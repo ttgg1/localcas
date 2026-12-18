@@ -113,6 +113,29 @@ pub fn expr_to_latex(expr: &Expr) -> String {
                 range
             )
         }
+        Expr::Taylor {
+            expr,
+            var,
+            point,
+            order,
+            ..
+        } => {
+            let mut args = vec![expr_to_latex(expr)];
+            if let Some(var) = var {
+                let point_tex = point
+                    .as_deref()
+                    .map(expr_to_latex)
+                    .unwrap_or_else(|| "0".to_string());
+                args.push(format!("{} = {}", ident_to_latex(var), point_tex));
+                if let Some(order) = order {
+                    args.push(order.to_string());
+                }
+            }
+            format!(
+                "\\operatorname{{taylor}}\\left({}\\right)",
+                args.join(",\\ ")
+            )
+        }
     }
 }
 
@@ -182,7 +205,8 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::Derivative { .. }
         | Expr::Limit { .. }
         | Expr::SumProduct { .. }
-        | Expr::Plot { .. } => PREC_ATOM,
+        | Expr::Plot { .. }
+        | Expr::Taylor { .. } => PREC_ATOM,
     }
 }
 
@@ -377,5 +401,45 @@ mod tests {
             r"\operatorname{solve}\left(x = 2,\ x\right)"
         );
         assert_eq!(tex("a = v_0 + 1"), r"a = v_{0} + 1");
+    }
+
+    #[test]
+    fn latex_renders_taylor_previews() {
+        assert_eq!(
+            tex("taylor(sin(x))"),
+            r"\operatorname{taylor}\left(\sin\left(x\right)\right)"
+        );
+        assert_eq!(
+            tex("taylor(ln(x), x=1)"),
+            r"\operatorname{taylor}\left(\ln\left(x\right),\ x = 1\right)"
+        );
+        assert_eq!(
+            tex("taylor(exp(x), x=0, 5)"),
+            r"\operatorname{taylor}\left(\exp\left(x\right),\ x = 0,\ 5\right)"
+        );
+        assert_eq!(
+            tex("taylor(sin(phi*x), x=0, 3)"),
+            r"\operatorname{taylor}\left(\sin\left(\phi \cdot x\right),\ x = 0,\ 3\right)"
+        );
+        assert_eq!(
+            tex("taylor(sin(θ), θ=0, 2)"),
+            r"\operatorname{taylor}\left(\sin\left(\theta\right),\ \theta = 0,\ 2\right)"
+        );
+        assert_eq!(
+            tex("taylor(ln(x), x=pi/2)"),
+            r"\operatorname{taylor}\left(\ln\left(x\right),\ x = \frac{\pi}{2}\right)"
+        );
+        assert_eq!(
+            tex("taylor(sin(x)) + 1"),
+            r"\operatorname{taylor}\left(\sin\left(x\right)\right) + 1"
+        );
+        assert_eq!(
+            tex("2*taylor(exp(x), x=0, 2)"),
+            r"2 \cdot \operatorname{taylor}\left(\exp\left(x\right),\ x = 0,\ 2\right)"
+        );
+        assert_eq!(
+            tex("taylor(sin(x))^2"),
+            r"\operatorname{taylor}\left(\sin\left(x\right)\right)^{2}"
+        );
     }
 }

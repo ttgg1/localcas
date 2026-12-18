@@ -268,6 +268,7 @@ fn construct_key(normalized: &str) -> Option<&'static str> {
         "lim" => Some("limit"),
         "sum" => Some("sum"),
         "prod" => Some("prod"),
+        "taylor" => Some("taylor"),
         "solve" => Some("solve"),
         "simplify" => Some("simplify"),
         "factor" => Some("factor"),
@@ -347,6 +348,7 @@ mod tests {
         "prod",
         "solve",
         "simplify",
+        "taylor",
         "factor",
         "expand",
         "approx",
@@ -530,6 +532,50 @@ mod tests {
     }
 
     #[test]
+    fn taylor_help_entry_context_and_completions() {
+        let entry = entry("taylor").expect("taylor help entry");
+        assert_eq!(entry.title, "Taylor expansions");
+        assert_eq!(entry.category, "Calculus");
+        assert_eq!(
+            entry.syntax,
+            &["taylor(expr)", "taylor(expr, x=a)", "taylor(expr, x=a, n)",]
+        );
+        let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+        assert_eq!(
+            examples,
+            vec![
+                "taylor(sin(x))",
+                "taylor(ln(x), x=1)",
+                "taylor(exp(x), x=0, 5)",
+            ]
+        );
+        for example in entry.examples {
+            let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+                panic!("taylor example {:?} failed: {diags:?}", example.input)
+            });
+            assert!(!compiled.sage_code.trim().is_empty());
+        }
+        assert_eq!(entry.sage_equivalent, "f.taylor(x, a, n)");
+        let note = entry.note.expect("taylor note");
+        assert!(note.contains("a=0"), "note: {note}");
+        assert!(note.contains("n=3"), "note: {note}");
+        assert!(
+            note.to_lowercase().contains("truncated") || note.contains("degree"),
+            "note: {note}"
+        );
+
+        assert_eq!(context_key("taylor(sin(x))", 0), "taylor");
+        assert_eq!(context_key("taylor(sin(x))", 4), "taylor");
+        assert_eq!(context_key("taylor(sin(x))", 8), "functions");
+        assert_eq!(context_key("2 * taylor(exp(x))", 0), "taylor");
+        assert_eq!(context_key("solve(taylor(x) = 0, x)", 6), "taylor");
+
+        let c = completions("ta", &[]);
+        assert!(c.iter().any(|x| x.text == "taylor" && !x.detail.is_empty()));
+        assert!(completions("", &[]).iter().any(|x| x.text == "taylor"));
+    }
+
+    #[test]
     fn help_vocabulary_stays_within_shared_reserved_names() {
         use crate::mathlang::names;
 
@@ -603,8 +649,8 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing {text}"))
         };
         let commands = [
-            "int", "d/dx", "lim", "sum", "prod", "solve", "simplify", "factor", "expand", "approx",
-            "plot",
+            "int", "d/dx", "lim", "sum", "prod", "taylor", "solve", "simplify", "factor", "expand",
+            "approx", "plot",
         ];
         for pair in commands.windows(2) {
             assert!(pos(pair[0]) < pos(pair[1]), "command order: {pair:?}");

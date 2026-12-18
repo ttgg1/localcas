@@ -140,6 +140,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Integral** (indefinite or definite) | `int x^2 sin(x) dx`, `int x^2 dx, x=0..pi`, `int 0..pi sin(x) dx`, `int 1/(1+x^2) dx, x=-inf..inf` | `integrate(x**2*sin(x), x)`, `integrate(sin(x), (x, 0, pi))` |
 | **Derivative** | `d/dx (x^3 e^x)`, `d/dθ sin(θ)` | `diff(x**3*e**x, x)` |
 | **Limit** | `lim x->0 sin(x)/x`, `lim x->-inf 1/x`, `lim x->(pi/2) sin(x)` | `limit(sin(x)/x, x=0)` |
+| **Taylor series** | `taylor(sin(x))` → `x - x^3/6`, `taylor(ln(x), x=1)`, `taylor(exp(x), x=0, 5)` | `f.taylor(x, a, n)` |
 | **Sum / product** | `sum 1/n^2, n=1..inf`, `prod n, n=1..5` | `sum(1/n**2, n, 1, oo)`, `product(n, n, 1, 5)` |
 | **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4)`, `solve(x^2 = 4, x)` | `solve(x**2-5*x+6==0, x)` |
 | **Algebra** | `simplify(x + x)`, `factor(x^2 - 1)`, `expand((x+1)^2)` | `simplify(x+x)`, `factor(x**2-1)`, `expand((x+1)**2)` |
@@ -167,6 +168,15 @@ Details worth knowing:
   function and command names) remain built-in and can't be declared as
   constants. Redeclaring a constant is harmless, and a later
   `name = <expression>` assignment replaces it with a value.
+- **Taylor series**: syntax is `taylor(expr)`, `taylor(expr, x=a)`, or
+  `taylor(expr, x=a, n)`. Defaults are `a=0` (Maclaurin) and `n=3`; terms
+  through degree `n` are returned as a truncated polynomial (no `O(...)`
+  remainder), and `n` must be a non-negative integer. With one argument, the
+  expansion variable is inferred only when `expr` has exactly one free symbol;
+  otherwise pass it explicitly, e.g. `taylor(x*y, x=0)`. Declared symbolic
+  constants stay symbolic, e.g. after `phi = const`,
+  `taylor(sin(phi*x), x=0, 3)` keeps `phi`. Examples: `taylor(sin(x))` →
+  `x - x^3/6`, `taylor(ln(x), x=1)`, `taylor(exp(x), x=0, 5)`.
 - **Bounds and limit targets** (leading integral bounds and limit targets)
   must be a bound atom: a number, identifier/constant, signed atom, or a
   parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).

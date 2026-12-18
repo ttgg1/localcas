@@ -117,6 +117,32 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         note: None,
     },
     HelpEntry {
+        key: "taylor",
+        title: "Taylor expansions",
+        category: "Calculus",
+        summary: "Expand an expression as a truncated Taylor polynomial about a point (Maclaurin by default).",
+        syntax: &[
+            "taylor(expr)",
+            "taylor(expr, x=a)",
+            "taylor(expr, x=a, n)",
+        ],
+        examples: &[
+            HelpExample {
+                input: "taylor(sin(x))",
+            },
+            HelpExample {
+                input: "taylor(ln(x), x=1)",
+            },
+            HelpExample {
+                input: "taylor(exp(x), x=0, 5)",
+            },
+        ],
+        sage_equivalent: "f.taylor(x, a, n)",
+        note: Some(
+            "Defaults are a=0 (Maclaurin) and n=3, keeping terms through degree n as a truncated polynomial (no big-O remainder). With one argument, the expansion variable is inferred only when the expression has exactly one free symbol; otherwise pass it explicitly, e.g. `taylor(x*y, x=0)`.",
+        ),
+    },
+    HelpEntry {
         key: "solve",
         title: "Solve",
         category: "Algebra",
@@ -337,6 +363,7 @@ pub(super) static COMMANDS: &[(&str, &str)] = &[
     ("lim", "Limit"),
     ("sum", "Sum"),
     ("prod", "Product"),
+    ("taylor", "Taylor expansion"),
     ("solve", "Solve"),
     ("simplify", "Simplify"),
     ("factor", "Factor"),

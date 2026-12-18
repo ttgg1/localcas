@@ -87,6 +87,13 @@ pub enum Expr {
         upper: Option<Box<Expr>>,
         span: Span,
     },
+    Taylor {
+        expr: Box<Expr>,
+        var: Option<String>,
+        point: Option<Box<Expr>>,
+        order: Option<u32>,
+        span: Span,
+    },
 }
 
 impl Expr {
@@ -102,7 +109,8 @@ impl Expr {
             | Expr::Derivative { span, .. }
             | Expr::Limit { span, .. }
             | Expr::SumProduct { span, .. }
-            | Expr::Plot { span, .. } => *span,
+            | Expr::Plot { span, .. }
+            | Expr::Taylor { span, .. } => *span,
         }
     }
 }

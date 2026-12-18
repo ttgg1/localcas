@@ -97,6 +97,28 @@ pub fn expr_to_sage(expr: &Expr) -> String {
                 upper
             )
         }
+        Expr::Taylor {
+            expr,
+            var,
+            point,
+            order,
+            ..
+        } => match var {
+            None => format!("__localcas_taylor_auto__({})", expr_to_sage(expr)),
+            Some(var) => {
+                let point = point
+                    .as_deref()
+                    .map(expr_to_sage)
+                    .unwrap_or_else(|| "0".to_string());
+                format!(
+                    "({}).taylor({}, {}, {})",
+                    expr_to_sage(expr),
+                    ident_to_sage(var),
+                    point,
+                    order.unwrap_or(3)
+                )
+            }
+        },
     }
 }
 
@@ -173,7 +195,8 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::Derivative { .. }
         | Expr::Limit { .. }
         | Expr::SumProduct { .. }
-        | Expr::Plot { .. } => PREC_ATOM,
+        | Expr::Plot { .. }
+        | Expr::Taylor { .. } => PREC_ATOM,
     }
 }
 
@@ -339,6 +362,34 @@ mod tests {
                 span: Span::new(0, 4),
             }),
             "2*oo"
+        );
+    }
+
+    #[test]
+    fn sage_lowers_taylor_forms() {
+        assert_eq!(sage("taylor(sin(x))"), "__localcas_taylor_auto__(sin(x))");
+        assert_eq!(sage("taylor(ln(x), x=1)"), "(log(x)).taylor(x, 1, 3)");
+        assert_eq!(sage("taylor(exp(x), x=0, 5)"), "(exp(x)).taylor(x, 0, 5)");
+        assert_eq!(
+            sage("taylor(sin(phi*x), x=0, 3)"),
+            "(sin(phi*x)).taylor(x, 0, 3)"
+        );
+        assert_eq!(
+            sage("taylor(sin(θ), θ=0, 2)"),
+            "(sin(theta)).taylor(theta, 0, 2)"
+        );
+        assert_eq!(
+            sage("taylor(sin(x), x=pi/2)"),
+            "(sin(x)).taylor(x, pi/2, 3)"
+        );
+        assert_eq!(sage("taylor(sin(x), x=0, 0)"), "(sin(x)).taylor(x, 0, 0)");
+        assert_eq!(
+            sage("taylor(sin(x)) + 1"),
+            "__localcas_taylor_auto__(sin(x))+1"
+        );
+        assert_eq!(
+            sage("2*taylor(exp(x), x=0, 2)"),
+            "2*(exp(x)).taylor(x, 0, 2)"
         );
     }
 }
