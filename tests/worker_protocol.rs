@@ -508,6 +508,56 @@ fn symbolic_constants_remain_symbolic_through_calculus() {
 }
 
 #[test]
+fn rejected_reserved_constant_declarations_cannot_reach_the_worker_session() {
+    let mut worker = Worker::spawn();
+
+    for input in [
+        "var = const",
+        "N = const",
+        "diff = const",
+        "integrate = const",
+        "limit = const",
+        "product = const",
+        "__builtins__ = const",
+        "__localcas_solve_auto__ = const",
+    ] {
+        let err = localcas::mathlang::compile(input).unwrap_err();
+        assert!(
+            err[0].message.contains("built-in or reserved"),
+            "{input}: {:?}",
+            err[0].message
+        );
+    }
+
+    // The rejected declarations never reach the worker, so its friendly
+    // built-ins and internal helpers remain intact.
+    let r = expect_result(worker.eval(100, EvalKind::Expression, "diff(x**3, x)"));
+    assert!(
+        r.ok,
+        "diff failed after rejected declarations: {:?}",
+        r.error
+    );
+    assert_eq!(r.text.as_deref(), Some("3*x^2"));
+    let r = expect_result(worker.eval(101, EvalKind::Expression, "N(pi, digits=5)"));
+    assert!(r.ok, "N failed after rejected declarations: {:?}", r.error);
+    assert_eq!(r.text.as_deref(), Some("3.1416"));
+
+    // A valid symbolic constant declaration still works normally.
+    let compiled = localcas::mathlang::compile("phi = const").unwrap();
+    let response = worker.send(&Request::Eval {
+        id: 102,
+        kind: EvalKind::Assignment,
+        code: compiled.sage_code,
+        name: Some("phi".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: false,
+    });
+    let r = expect_result(response);
+    assert!(r.ok, "valid constant declaration failed: {:?}", r.error);
+}
+
+#[test]
 fn replay_mode_is_strict_and_does_not_autocreate_symbolic_variables() {
     let mut worker = Worker::spawn();
 

@@ -536,7 +536,8 @@ mod tests {
         };
         save_settings(&dir, &with_override).unwrap();
         let saved_json = fs::read_to_string(dir.join("settings.json")).unwrap();
-        assert!(saved_json.contains("\"pandoc\": \"/usr/bin/pandoc\""));
+        let saved_value: serde_json::Value = serde_json::from_str(&saved_json).unwrap();
+        assert_eq!(saved_value["pandoc"], "/usr/bin/pandoc");
         assert_eq!(load_settings(&dir), with_override);
 
         // None round-trips too, including clearing a previous override.

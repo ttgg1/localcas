@@ -530,6 +530,54 @@ mod tests {
     }
 
     #[test]
+    fn help_vocabulary_stays_within_shared_reserved_names() {
+        use crate::mathlang::names;
+
+        let help_names: HashSet<&str> = registry::FUNCTIONS
+            .iter()
+            .map(|(name, _)| *name)
+            .chain(registry::COMMANDS.iter().map(|(name, _)| *name))
+            .collect();
+        for (name, detail) in registry::FUNCTIONS {
+            assert!(
+                names::is_reserved_constant_name(name),
+                "help function `{name}` ({detail}) is missing from the reserved vocabulary"
+            );
+        }
+        for (name, detail) in registry::COMMANDS {
+            if *name == "d/dx" || name.starts_with("sage:") {
+                continue;
+            }
+            assert!(
+                names::is_reserved_constant_name(name),
+                "help command `{name}` ({detail}) is missing from the reserved vocabulary"
+            );
+        }
+        for name in names::FRIENDLY_FUNCTIONS {
+            assert!(
+                help_names.contains(name),
+                "shared friendly function `{name}` is missing from the help registry"
+            );
+        }
+        for name in names::FRIENDLY_COMMANDS {
+            assert!(
+                help_names.contains(name),
+                "shared friendly command `{name}` is missing from the help registry"
+            );
+            assert!(
+                construct_key(name).is_some(),
+                "help context scanner is missing command `{name}`"
+            );
+        }
+        for name in ["pi", "e", "inf"] {
+            assert!(
+                help_names.contains(name),
+                "help registry is missing constant `{name}`"
+            );
+        }
+    }
+
+    #[test]
     fn completions_include_commands_functions_and_vars() {
         let c = completions("si", &[]);
         assert!(c

@@ -257,7 +257,9 @@ result.
 
 If `pandoc` is missing or the command fails, an inline
 `Copy Typst failed: …` message appears below the action row and the button
-stays available so you can retry after fixing the issue. **Copy LaTeX**,
+stays available so you can retry after fixing the issue. A hung `pandoc`
+process is stopped after 10 seconds and reported as a failure. Changing the
+pandoc executable invalidates cached finished conversions. **Copy LaTeX**,
 **Copy Sage**, and **Copy text** continue to work independently. To use a
 different pandoc executable, set **Pandoc executable (Copy Typst)** in
 **Settings**; leave it blank to use `pandoc` on `PATH`.

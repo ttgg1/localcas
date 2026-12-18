@@ -7,6 +7,7 @@ pub mod ast;
 pub mod diagnostics;
 pub mod latex;
 pub mod lexer;
+pub mod names;
 pub mod parser;
 pub mod sage;
 
@@ -205,6 +206,33 @@ mod tests {
                 name: "theta".into()
             }
         );
+    }
+
+    #[test]
+    fn reserved_constant_declarations_do_not_compile() {
+        for input in [
+            "var = const",
+            "N = const",
+            "diff = const",
+            "integrate = const",
+            "limit = const",
+            "product = const",
+            "oo = const",
+            "pi = const",
+            "sin = const",
+            "int = const",
+            "__builtins__ = const",
+            "__localcas_solve_auto__ = const",
+        ] {
+            let err = compile(input).unwrap_err();
+            assert!(!err.is_empty(), "{input} should not compile");
+            assert!(
+                err[0].message.contains("built-in or reserved"),
+                "{input}: {:?}",
+                err[0].message
+            );
+        }
+        assert!(compile("phi = const").is_ok());
     }
 
     #[test]

@@ -1,12 +1,15 @@
 use std::collections::HashMap;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use egui::Context;
 
 pub const PANDOC_DEFAULT: &str = "pandoc";
+/// Maximum time a pandoc conversion may run before it is killed.
+const PANDOC_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// LaTeX math input accepted by pandoc's LaTeX reader (wrapped in `$...$`).
 pub fn typst_math_input(latex: &str) -> String {
@@ -30,6 +33,14 @@ pub fn strip_typst_delimiters(output: &str) -> String {
 /// `$...$` pair is stripped from pandoc's Typst output, returning the math
 /// body users wrap in `$...$` in Typst documents.
 pub fn convert_latex_to_typst(pandoc: &str, latex: &str) -> Result<String, String> {
+    convert_latex_to_typst_with_timeout(pandoc, latex, PANDOC_TIMEOUT)
+}
+
+fn convert_latex_to_typst_with_timeout(
+    pandoc: &str,
+    latex: &str,
+    timeout: Duration,
+) -> Result<String, String> {
     let mut child = Command::new(pandoc)
         .args(["-f", "latex", "-t", "typst"])
         .stdin(Stdio::piped())
@@ -49,20 +60,64 @@ pub fn convert_latex_to_typst(pandoc: &str, latex: &str) -> Result<String, Strin
         let _ = stdin.write_all(typst_math_input(latex).as_bytes());
     }
 
-    let output = child
-        .wait_with_output()
-        .map_err(|err| format!("failed to wait for pandoc executable `{pandoc}`: {err}"))?;
+    // Drain stdout/stderr on helper threads so a chatty or hung child cannot
+    // fill the pipes while we wait, and so a timed-out child can be killed
+    // without blocking on the output handles.
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+    let stdout_reader = thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stdout_pipe {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let stderr_reader = thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = stderr_pipe {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    });
 
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(format!(
+                        "pandoc executable `{pandoc}` timed out after {timeout:?} and was stopped; \
+                         install pandoc or set its path in Settings"
+                    ));
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+            Err(err) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "failed to wait for pandoc executable `{pandoc}`: {err}"
+                ));
+            }
+        }
+    };
+
+    let stdout = stdout_reader.join().unwrap_or_default();
+    let stderr = stderr_reader.join().unwrap_or_default();
+
+    if !status.success() {
+        let stderr = String::from_utf8_lossy(&stderr);
         let stderr = stderr.trim();
         if stderr.is_empty() {
-            return Err(format!("pandoc exited with {}", output.status));
+            return Err(format!("pandoc exited with {status}"));
         }
         return Err(format!("pandoc failed: {stderr}"));
     }
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stdout = String::from_utf8_lossy(&stdout);
     let typst = strip_typst_delimiters(&stdout);
     if typst.is_empty() {
         return Err("pandoc produced no Typst output".to_string());
@@ -122,6 +177,13 @@ impl TypstCache {
         true
     }
 
+    /// Drop cached `Ready`/`Failed` entries (for example after changing the
+    /// pandoc executable) while leaving in-flight `Pending` conversions alone.
+    pub fn invalidate_finished(&mut self) {
+        self.entries
+            .retain(|_, entry| matches!(entry.status, TypstStatus::Pending));
+    }
+
     /// Apply an async conversion result if it matches a pending entry for the
     /// same id and LaTeX. Returns the Typst body on success for auto-copy.
     pub fn apply(
@@ -166,6 +228,13 @@ impl Default for TypstManager {
     }
 }
 
+fn effective_pandoc(pandoc: Option<&str>) -> &str {
+    pandoc
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(PANDOC_DEFAULT)
+}
+
 impl TypstManager {
     pub fn new() -> Self {
         let (tx, rx) = mpsc::channel();
@@ -178,7 +247,12 @@ impl TypstManager {
     }
 
     pub fn set_pandoc(&mut self, pandoc: Option<String>) {
+        let changed =
+            effective_pandoc(self.pandoc.as_deref()) != effective_pandoc(pandoc.as_deref());
         self.pandoc = pandoc;
+        if changed {
+            self.cache.invalidate_finished();
+        }
     }
 
     pub fn status(&self, id: u64, latex: &str) -> Option<&TypstStatus> {
@@ -192,13 +266,7 @@ impl TypstManager {
             return;
         }
 
-        let pandoc = self
-            .pandoc
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .unwrap_or(PANDOC_DEFAULT)
-            .to_string();
+        let pandoc = effective_pandoc(self.pandoc.as_deref()).to_string();
         let latex_owned = latex.to_string();
         let tx = self.tx.clone();
         let repaint_ctx = ctx.clone();
@@ -269,12 +337,16 @@ mod tests {
             .unwrap_or(false)
     }
 
-    #[test]
-    fn real_pandoc_converts_acceptance_expressions() {
+    fn require_pandoc() {
         assert!(
             pandoc_available(),
             "pandoc is required for real-pandoc acceptance tests; install pandoc"
         );
+    }
+
+    #[test]
+    fn real_pandoc_converts_acceptance_expressions() {
+        require_pandoc();
         assert_eq!(
             convert_latex_to_typst(PANDOC_DEFAULT, r"\frac{1}{1 + x^{2}}"),
             Ok("frac(1, 1 + x^2)".to_string())
@@ -298,6 +370,26 @@ mod tests {
         assert!(err.contains("/nonexistent/localcas-pandoc"), "err: {err}");
         assert!(err.to_lowercase().contains("install"), "err: {err}");
         assert!(err.contains("Settings"), "err: {err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hanging_pandoc_times_out_and_is_killed() {
+        let executable = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/hanging-pandoc");
+
+        let started = Instant::now();
+        let err =
+            convert_latex_to_typst_with_timeout(executable, "x^2", Duration::from_millis(200))
+                .unwrap_err();
+        let elapsed = started.elapsed();
+
+        assert!(err.contains("timed out"), "err: {err}");
+        assert!(err.contains(executable), "err: {err}");
+        assert!(err.contains("Settings"), "err: {err}");
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "timed-out conversion should return promptly, elapsed: {elapsed:?}"
+        );
     }
 
     #[test]
@@ -393,7 +485,39 @@ mod tests {
     }
 
     #[test]
+    fn changing_pandoc_invalidates_finished_cache_entries_but_keeps_pending() {
+        let mut manager = TypstManager::new();
+        assert!(manager.cache.begin(1, "ready"));
+        assert_eq!(
+            manager.cache.apply(1, "ready", Ok("body".into())),
+            Some("body".to_string())
+        );
+        assert!(manager.cache.begin(2, "pending"));
+        assert!(manager.cache.begin(3, "failed"));
+        manager.cache.apply(3, "failed", Err("boom".into()));
+
+        manager.set_pandoc(Some("/opt/pandoc".into()));
+        assert_eq!(manager.status(1, "ready"), None);
+        assert_eq!(manager.status(3, "failed"), None);
+        assert_eq!(manager.status(2, "pending"), Some(&TypstStatus::Pending));
+
+        // Setting the same effective executable keeps finished results.
+        assert!(manager.cache.begin(4, "keep"));
+        manager.cache.apply(4, "keep", Ok("kept".into()));
+        manager.set_pandoc(Some("  /opt/pandoc  ".into()));
+        assert_eq!(
+            manager.status(4, "keep"),
+            Some(&TypstStatus::Ready("kept".to_string()))
+        );
+
+        manager.set_pandoc(None);
+        assert_eq!(manager.status(4, "keep"), None);
+        assert_eq!(manager.status(2, "pending"), Some(&TypstStatus::Pending));
+    }
+
+    #[test]
     fn manager_converts_real_pandoc_off_the_ui_thread_and_polls_to_ready() {
+        require_pandoc();
         let ctx = egui::Context::default();
         let mut manager = TypstManager::new();
         let latex = r"\frac{1}{1 + x^{2}}";
@@ -423,6 +547,7 @@ mod tests {
 
     #[test]
     fn manager_poll_auto_copies_finished_typst_result() {
+        require_pandoc();
         let ctx = egui::Context::default();
         let mut manager = TypstManager::new();
         let latex = r"\frac{1}{1 + x^{2}}";
@@ -453,6 +578,7 @@ mod tests {
 
     #[test]
     fn manager_uses_override_and_records_failures_for_retry() {
+        require_pandoc();
         let ctx = egui::Context::default();
         let mut manager = TypstManager::new();
         manager.set_pandoc(Some("  /nonexistent/localcas-pandoc  ".to_string()));
@@ -471,8 +597,10 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
 
-        // Failed entry can be retried after fixing the override.
+        // Failed entry can be retried after fixing the override; changing the
+        // override also invalidates the stale failure immediately.
         manager.set_pandoc(None);
+        assert_eq!(manager.status(3, latex), None);
         manager.request(&ctx, 3, latex);
         assert_eq!(manager.status(3, latex), Some(&TypstStatus::Pending));
         let deadline = Instant::now() + Duration::from_secs(10);

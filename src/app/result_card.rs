@@ -60,6 +60,7 @@ pub(super) fn result_card(
                 typst,
                 math_style,
                 320.0,
+                false,
             );
         });
 }
@@ -72,8 +73,10 @@ fn copy_actions(
     text: &str,
     stdout: &str,
     typst: &mut TypstManager,
+    compact_failure: bool,
 ) {
-    let mut typst_failure: Option<String> = None;
+    let mut typst_failure: Option<&str> = None;
+    let mut typst_request: Option<&str> = None;
     ui.horizontal_wrapped(|ui| {
         if ui.button("Copy LaTeX").clicked() {
             ui.ctx().copy_text(copy_latex_text(latex, text));
@@ -84,7 +87,7 @@ fn copy_actions(
             latex.filter(|value| !value.trim().is_empty())
         };
         if let Some(typst_latex) = typst_latex {
-            match typst.status(entry.id, typst_latex).cloned() {
+            match typst.status(entry.id, typst_latex) {
                 Some(TypstStatus::Pending) => {
                     ui.add_enabled(false, egui::Button::new("Converting…"))
                         .on_disabled_hover_text("Converting LaTeX to Typst with pandoc…");
@@ -95,11 +98,11 @@ fn copy_actions(
                         .on_hover_text("Copy Typst math body (wrap in $…$ in Typst)")
                         .clicked()
                     {
-                        ui.ctx().copy_text(converted);
+                        ui.ctx().copy_text(converted.clone());
                     }
                 }
                 Some(TypstStatus::Failed(message)) => {
-                    typst_failure = Some(message);
+                    typst_failure = Some(message.as_str());
                     if ui
                         .button("Copy Typst")
                         .on_hover_text(
@@ -107,7 +110,7 @@ fn copy_actions(
                         )
                         .clicked()
                     {
-                        typst.request(ui.ctx(), entry.id, typst_latex);
+                        typst_request = Some(typst_latex);
                     }
                 }
                 None => {
@@ -116,7 +119,7 @@ fn copy_actions(
                         .on_hover_text("Copy Typst math body (wrap in $…$ in Typst)")
                         .clicked()
                     {
-                        typst.request(ui.ctx(), entry.id, typst_latex);
+                        typst_request = Some(typst_latex);
                     }
                 }
             }
@@ -129,14 +132,18 @@ fn copy_actions(
         }
     });
     if let Some(message) = typst_failure {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(format!("Copy Typst failed: {message}"))
-                    .small()
-                    .color(ui.visuals().error_fg_color),
-            )
-            .wrap(),
-        );
+        let label = egui::RichText::new(format!("Copy Typst failed: {message}"))
+            .small()
+            .color(ui.visuals().error_fg_color);
+        if compact_failure {
+            ui.add(egui::Label::new(label).truncate())
+                .on_hover_text(message);
+        } else {
+            ui.add(egui::Label::new(label).wrap());
+        }
+    }
+    if let Some(typst_latex) = typst_request {
+        typst.request(ui.ctx(), entry.id, typst_latex);
     }
 }
 
@@ -153,6 +160,7 @@ pub(super) fn outcome_view(
     typst: &mut TypstManager,
     math_style: &MathStyle,
     max_plot_height: f32,
+    compact_failure: bool,
 ) {
     match &entry.outcome {
         Outcome::Pending => {
@@ -200,6 +208,7 @@ pub(super) fn outcome_view(
                 text.as_str(),
                 stdout.as_str(),
                 typst,
+                compact_failure,
             );
         }
         Outcome::Plot {
@@ -311,7 +320,7 @@ mod tests {
         typst: &mut TypstManager,
     ) -> Vec<String> {
         let output = ctx.run_ui(Default::default(), |ui| {
-            copy_actions(ui, entry, latex, "fallback", "out", typst);
+            copy_actions(ui, entry, latex, "fallback", "out", typst, false);
         });
         let mut texts = Vec::new();
         for clipped in &output.shapes {
@@ -319,6 +328,40 @@ mod tests {
         }
         output.drop_without_applying_deltas();
         texts
+    }
+
+    fn collect_text_rows(shape: &egui::Shape, out: &mut Vec<(String, usize)>) {
+        match shape {
+            egui::Shape::Text(text) => {
+                out.push((text.galley.text().to_string(), text.galley.rows.len()))
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_text_rows(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn render_action_rows(
+        ctx: &egui::Context,
+        entry: &HistoryEntry,
+        latex: Option<&str>,
+        typst: &mut TypstManager,
+        width: f32,
+        compact_failure: bool,
+    ) -> Vec<(String, usize)> {
+        let output = ctx.run_ui(Default::default(), |ui| {
+            ui.set_width(width);
+            copy_actions(ui, entry, latex, "fallback", "out", typst, compact_failure);
+        });
+        let mut rows = Vec::new();
+        for clipped in &output.shapes {
+            collect_text_rows(&clipped.shape, &mut rows);
+        }
+        output.drop_without_applying_deltas();
+        rows
     }
 
     #[test]
@@ -432,5 +475,58 @@ mod tests {
             error.contains("/nonexistent/localcas-pandoc"),
             "error: {error}"
         );
+    }
+
+    #[test]
+    fn compact_rail_failure_label_stays_single_row_while_desk_wraps() {
+        let ctx = egui::Context::default();
+        let entry = sample_entry(21);
+        let mut typst = TypstManager::new();
+        typst.set_pandoc(Some("/nonexistent/localcas-pandoc".to_string()));
+        typst.request(&ctx, entry.id, "x^2");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            typst.poll(&ctx);
+            if matches!(typst.status(entry.id, "x^2"), Some(TypstStatus::Failed(_))) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for Typst failure"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        let compact = render_action_rows(&ctx, &entry, Some("x^2"), &mut typst, 180.0, true);
+        let (compact_text, compact_rows) = compact
+            .iter()
+            .find(|(text, _)| text.starts_with("Copy Typst failed: "))
+            .unwrap_or_else(|| panic!("missing compact failure label in {compact:?}"));
+        assert!(
+            compact_text.contains("/nonexistent/localcas-pandoc"),
+            "compact text: {compact_text}"
+        );
+        assert_eq!(
+            *compact_rows, 1,
+            "compact failure label must stay on one row"
+        );
+
+        let desk = render_action_rows(&ctx, &entry, Some("x^2"), &mut typst, 180.0, false);
+        let (_, desk_rows) = desk
+            .iter()
+            .find(|(text, _)| text.starts_with("Copy Typst failed: "))
+            .unwrap_or_else(|| panic!("missing desk failure label in {desk:?}"));
+        assert!(
+            *desk_rows > 1,
+            "desk failure label should wrap at a narrow width, rows={desk_rows}"
+        );
+
+        // All action controls remain rendered alongside the compact failure.
+        for control in ["Copy LaTeX", "Copy Typst", "Copy Sage", "Copy text"] {
+            assert!(
+                compact.iter().any(|(text, _)| text == control),
+                "missing `{control}` in {compact:?}"
+            );
+        }
     }
 }

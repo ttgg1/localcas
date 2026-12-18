@@ -201,7 +201,8 @@ pub fn context_key_for(input: &str, cursor_byte: Option<usize>) -> &'static str 
     help::context_key(input, cursor_byte.unwrap_or(input.len()))
 }
 
-/// Collect unique assignment names from successful session history entries in order.
+/// Collect unique session variable and constant names from successful history
+/// entries in order.
 pub fn session_var_names(entries: &[HistoryEntry]) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     let mut names = Vec::new();

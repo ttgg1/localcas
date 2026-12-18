@@ -10,7 +10,12 @@ use super::typst::TypstManager;
 use super::{HistoryEntry, LocalCasApp, PlotTextures};
 
 /// Fixed height (points) for each virtualized rail history row.
-const RAIL_HISTORY_ROW_HEIGHT: f32 = 220.0;
+///
+/// Sized for the worst case: input preview (60), result/plot preview (100),
+/// action buttons, and one compact inline Copy Typst failure line, with room
+/// for frame margins and item spacing so row content never overlaps cards
+/// below or hides the action controls.
+const RAIL_HISTORY_ROW_HEIGHT: f32 = 300.0;
 /// Maximum height reserved for a plot thumbnail in the rail history.
 const RAIL_PLOT_MAX_HEIGHT: f32 = 100.0;
 
@@ -96,6 +101,9 @@ fn entry_card(
         egui::vec2(ui.available_width(), RAIL_HISTORY_ROW_HEIGHT),
         egui::Layout::top_down(egui::Align::Min),
         |ui| {
+            // Keep any unexpected overflow clipped to this fixed row rather
+            // than letting it paint over the next history card.
+            ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
             let mut frame =
                 egui::Frame::group(ui.style()).inner_margin(egui::Margin::symmetric(12, 10));
             if selected {
@@ -104,11 +112,15 @@ fn entry_card(
             frame.show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.set_min_height((RAIL_HISTORY_ROW_HEIGHT - 20.0).max(0.0));
-                ui.label(
-                    egui::RichText::new(entry.input.as_str())
-                        .monospace()
-                        .strong(),
-                );
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(entry.input.as_str())
+                            .monospace()
+                            .strong(),
+                    )
+                    .truncate(),
+                )
+                .on_hover_text(entry.input.as_str());
                 match &entry.kind {
                     CalculationKind::RawSage => {
                         ui.horizontal(|ui| {
@@ -143,6 +155,7 @@ fn entry_card(
                     typst,
                     math_style,
                     RAIL_PLOT_MAX_HEIGHT,
+                    true,
                 );
             });
         },
@@ -162,5 +175,17 @@ mod tests {
             let stroke = selected_card_stroke(ui.visuals());
             assert_eq!(stroke.color, ui.visuals().selection.bg_fill);
         });
+    }
+
+    #[test]
+    fn rail_row_height_fits_worst_case_compact_content() {
+        // Frame margins + input label + input preview + separator + result
+        // preview + action row + compact failure line + vertical item spacing.
+        let worst_case = 20.0 + 18.0 + 60.0 + 8.0 + 100.0 + 26.0 + 16.0 + 6.0 * 3.0;
+        assert!(
+            RAIL_HISTORY_ROW_HEIGHT >= worst_case,
+            "rail row {RAIL_HISTORY_ROW_HEIGHT} cannot fit worst-case content {worst_case}"
+        );
+        assert!(RAIL_HISTORY_ROW_HEIGHT - 20.0 >= worst_case - 20.0);
     }
 }

@@ -278,6 +278,38 @@ mod tests {
     }
 
     #[test]
+    fn sage_lowering_targets_stay_within_shared_reserved_names() {
+        use crate::mathlang::names::is_reserved_constant_name;
+
+        for target in [
+            "N",
+            "diff",
+            "integrate",
+            "limit",
+            "sum",
+            "product",
+            "solve",
+            "simplify",
+            "factor",
+            "expand",
+            "plot",
+            "log",
+            "arcsin",
+            "arccos",
+            "arctan",
+            "var",
+            "oo",
+            "pi",
+            "e",
+        ] {
+            assert!(
+                is_reserved_constant_name(target),
+                "lowering target `{target}` is missing from the reserved vocabulary"
+            );
+        }
+    }
+
+    #[test]
     fn sage_lowering_direct_ast_equation_and_plot_defaults() {
         assert_eq!(
             expr_to_sage(&Expr::Equation {
