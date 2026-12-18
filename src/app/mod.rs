@@ -1,3 +1,4 @@
+pub mod help_panel;
 pub mod input;
 mod paths;
 mod preview;
@@ -9,9 +10,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::mathlang::diagnostics::Diagnostic;
+use crate::mathlang::CompiledCalculation;
 use crate::render::MathRenderer;
 use crate::sage::{BridgeEvent, BridgeHandle, BridgeStatus};
 
+pub use help_panel::{
+    build_completion_state, context_key_for, current_word, insert_template, replace_completion,
+    session_var_names, CompletionState, HelpActions, HelpContext,
+};
 pub use input::recall_history;
 pub use paths::{cache_dir, config_dir, data_dir};
 pub use state::{
@@ -39,6 +45,9 @@ pub struct LocalCasApp {
     pub session: Session,
     pub input: String,
     pub diagnostics: Vec<Diagnostic>,
+    pub compiled_input: Option<(String, Result<CompiledCalculation, Vec<Diagnostic>>)>,
+    pub completion: Option<CompletionState>,
+    pub pending_cursor: Option<usize>,
     pub renderer: MathRenderer,
     pub bridge: BridgeHandle,
     pub status: BridgeStatus,
@@ -65,6 +74,9 @@ impl LocalCasApp {
             session,
             input: String::new(),
             diagnostics: Vec::new(),
+            compiled_input: None,
+            completion: None,
+            pending_cursor: None,
             renderer: MathRenderer::new(),
             bridge,
             status: BridgeStatus::Starting,
@@ -115,23 +127,25 @@ impl LocalCasApp {
             status_pill(ui, &self.status);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let _ = ui.button("Settings");
-                if ui.button("Help").clicked() {
+                if ui
+                    .button("Help")
+                    .on_hover_text("Toggle help rail (F1)")
+                    .clicked()
+                {
                     self.help_open = !self.help_open;
                 }
             });
         });
-    }
-
-    fn help_rail_ui(&self, ui: &mut egui::Ui) {
-        ui.heading("Help");
-        ui.separator();
-        ui.weak("Contextual help appears here.");
     }
 }
 
 impl eframe::App for LocalCasApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_bridge_events();
+
+        if ui.input(|input| input.key_pressed(egui::Key::F1)) {
+            self.help_open = true;
+        }
 
         egui::Panel::top("header").show(ui, |ui| self.header_ui(ui));
         if self.help_open {

@@ -5,10 +5,23 @@ use crate::mathlang::CalculationKind;
 use crate::render::{decode_png, MathRenderer};
 use crate::sage::BridgeHandle;
 
+use super::help_panel::{help_panel, HelpActions};
 use super::preview;
 use super::{HistoryEntry, LocalCasApp, Outcome};
 
 impl LocalCasApp {
+    pub(super) fn help_rail_ui(&mut self, ui: &mut egui::Ui) {
+        let context = self.current_help_context(ui.ctx());
+        let mut actions = HelpActions::default();
+        help_panel(ui, &context, &mut actions);
+        if let Some(example) = actions.load_example {
+            self.apply_example(&example);
+        }
+        if let Some(template) = actions.insert_template {
+            self.apply_template(ui.ctx(), template);
+        }
+    }
+
     pub(super) fn rail_view(&mut self, ui: &mut egui::Ui) {
         egui::Panel::bottom("rail_input")
             .frame(egui::Frame::NONE)

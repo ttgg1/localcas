@@ -1,4 +1,5 @@
-use crate::mathlang::{compile, CalculationKind};
+use crate::mathlang::diagnostics::Diagnostic;
+use crate::mathlang::{CalculationKind, CompiledCalculation};
 use crate::render::{MathRenderer, MathStyle};
 
 /// Show a small `Sage` badge next to raw Sage input.
@@ -32,13 +33,17 @@ pub fn math_or_fallback(
 ///
 /// Empty or invalid input shows a muted placeholder instead of an error flash;
 /// the first diagnostic is rendered under the input by the input card.
-pub fn show_input_preview(ui: &mut egui::Ui, renderer: &mut MathRenderer, input: &str) {
-    if input.trim().is_empty() {
+pub fn show_input_preview(
+    ui: &mut egui::Ui,
+    renderer: &mut MathRenderer,
+    compiled: Option<&Result<CompiledCalculation, Vec<Diagnostic>>>,
+) {
+    let Some(compiled) = compiled else {
         ui.weak("Type a calculation…");
         return;
-    }
-    match compile(input) {
-        Ok(compiled) => match compiled.kind {
+    };
+    match compiled {
+        Ok(compiled) => match &compiled.kind {
             CalculationKind::RawSage => {
                 ui.horizontal(|ui| {
                     sage_badge(ui);
