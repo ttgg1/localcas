@@ -15,6 +15,7 @@ pub enum BinaryOp {
     ImplicitMul,
     Div,
     Pow,
+    Cross,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +95,10 @@ pub enum Expr {
         order: Option<u32>,
         span: Span,
     },
+    Vector {
+        items: Vec<Expr>,
+        span: Span,
+    },
 }
 
 impl Expr {
@@ -110,7 +115,8 @@ impl Expr {
             | Expr::Limit { span, .. }
             | Expr::SumProduct { span, .. }
             | Expr::Plot { span, .. }
-            | Expr::Taylor { span, .. } => *span,
+            | Expr::Taylor { span, .. }
+            | Expr::Vector { span, .. } => *span,
         }
     }
 }

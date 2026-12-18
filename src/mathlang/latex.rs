@@ -136,6 +136,14 @@ pub fn expr_to_latex(expr: &Expr) -> String {
                 args.join(",\\ ")
             )
         }
+        Expr::Vector { items, .. } => {
+            let entries = items
+                .iter()
+                .map(expr_to_latex)
+                .collect::<Vec<_>>()
+                .join(" \\\\ ");
+            format!("\\begin{{pmatrix}} {entries} \\end{{pmatrix}}")
+        }
     }
 }
 
@@ -161,6 +169,11 @@ fn binary_to_latex(op: BinaryOp, lhs: &Expr, rhs: &Expr) -> String {
         ),
         BinaryOp::ImplicitMul => format!(
             "{} {}",
+            maybe_paren(lhs, PREC_MUL),
+            maybe_paren(rhs, PREC_MUL)
+        ),
+        BinaryOp::Cross => format!(
+            "{} \\times {}",
             maybe_paren(lhs, PREC_MUL),
             maybe_paren(rhs, PREC_MUL)
         ),
@@ -193,7 +206,7 @@ fn precedence(expr: &Expr) -> u8 {
     match expr {
         Expr::Binary { op, .. } => match op {
             BinaryOp::Add | BinaryOp::Sub => PREC_ADD,
-            BinaryOp::Mul | BinaryOp::ImplicitMul | BinaryOp::Div => PREC_MUL,
+            BinaryOp::Mul | BinaryOp::ImplicitMul | BinaryOp::Div | BinaryOp::Cross => PREC_MUL,
             BinaryOp::Pow => PREC_POW,
         },
         Expr::Unary { .. } => PREC_UNARY,
@@ -206,7 +219,8 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::Limit { .. }
         | Expr::SumProduct { .. }
         | Expr::Plot { .. }
-        | Expr::Taylor { .. } => PREC_ATOM,
+        | Expr::Taylor { .. }
+        | Expr::Vector { .. } => PREC_ATOM,
     }
 }
 
@@ -440,6 +454,81 @@ mod tests {
         assert_eq!(
             tex("taylor(sin(x))^2"),
             r"\operatorname{taylor}\left(\sin\left(x\right)\right)^{2}"
+        );
+    }
+
+    #[test]
+    fn latex_renders_vectors_and_vector_shortcuts() {
+        assert_eq!(tex("[1,2,3]"), r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}");
+        assert_eq!(
+            tex("[x, y, z]"),
+            r"\begin{pmatrix} x \\ y \\ z \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("[phi, 0, 1]"),
+            r"\begin{pmatrix} \phi \\ 0 \\ 1 \end{pmatrix}"
+        );
+        assert_eq!(tex("[θ, 1]"), r"\begin{pmatrix} \theta \\ 1 \end{pmatrix}");
+        assert_eq!(
+            tex("[x+1, 2x, sin(x)]"),
+            r"\begin{pmatrix} x + 1 \\ 2 x \\ \sin\left(x\right) \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("[1,2,3]*[x,y,z]"),
+            r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix} \cdot \begin{pmatrix} x \\ y \\ z \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("[1,2,3] x [x,y,z]"),
+            r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix} \times \begin{pmatrix} x \\ y \\ z \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("[1,2,3] × [1,2,3]"),
+            r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix} \times \begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("2*[1,2,3]"),
+            r"2 \cdot \begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("[x,y,z] x [1,2,3] + [1,0,0]"),
+            r"\begin{pmatrix} x \\ y \\ z \end{pmatrix} \times \begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix} + \begin{pmatrix} 1 \\ 0 \\ 0 \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("[1,2,3]^2"),
+            r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}^{2}"
+        );
+    }
+
+    #[test]
+    fn latex_renders_vector_calculus_calls() {
+        assert_eq!(
+            tex("dot([1,2,3], [x,y,z])"),
+            r"\operatorname{dot}\left(\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix},\ \begin{pmatrix} x \\ y \\ z \end{pmatrix}\right)"
+        );
+        assert_eq!(
+            tex("cross([x,y,z], [1,2,3])"),
+            r"\operatorname{cross}\left(\begin{pmatrix} x \\ y \\ z \end{pmatrix},\ \begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}\right)"
+        );
+        assert_eq!(
+            tex("norm([1,2,3])"),
+            r"\operatorname{norm}\left(\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}\right)"
+        );
+        assert_eq!(
+            tex("grad(x^2*y + z^3, [x,y,z])"),
+            r"\operatorname{grad}\left(x^{2} \cdot y + z^{3},\ \begin{pmatrix} x \\ y \\ z \end{pmatrix}\right)"
+        );
+        assert_eq!(tex("grad(x^2)"), r"\operatorname{grad}\left(x^{2}\right)");
+        assert_eq!(
+            tex("div([x^2*y, y*z, z^2], [x,y,z])"),
+            r"\operatorname{div}\left(\begin{pmatrix} x^{2} \cdot y \\ y \cdot z \\ z^{2} \end{pmatrix},\ \begin{pmatrix} x \\ y \\ z \end{pmatrix}\right)"
+        );
+        assert_eq!(
+            tex("curl([x^2*y, y*z, z^2], [x,y,z])"),
+            r"\operatorname{curl}\left(\begin{pmatrix} x^{2} \cdot y \\ y \cdot z \\ z^{2} \end{pmatrix},\ \begin{pmatrix} x \\ y \\ z \end{pmatrix}\right)"
+        );
+        assert_eq!(
+            tex("laplacian(x^2*y + z^3, [x,y,z])"),
+            r"\operatorname{laplacian}\left(x^{2} \cdot y + z^{3},\ \begin{pmatrix} x \\ y \\ z \end{pmatrix}\right)"
         );
     }
 }
