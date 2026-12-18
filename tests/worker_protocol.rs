@@ -1016,6 +1016,77 @@ fn vectors_symbolic_constants_coordinate_inference_and_friendly_errors() {
 }
 
 #[test]
+fn vectors_constant_numeric_fields_support_div_and_curl() {
+    let mut worker = Worker::spawn();
+    let mut next_id = 280;
+    let mut eval = |worker: &mut Worker, input: &str| {
+        let id = next_id;
+        next_id += 1;
+        let response = worker.eval(id, EvalKind::Expression, &friendly_code(input));
+        expect_result(response)
+    };
+
+    for input in [
+        "div([1,2,3], [x,y,z])",
+        "div([1,2,3]/2, [x,y,z])",
+        "div([1/2, 2/3, 3/4], [x,y,z])",
+    ] {
+        let r = eval(&mut worker, input);
+        assert!(r.ok, "{input} failed: {:?}", r.error);
+        assert_eq!(r.latex.as_deref(), Some("0"), "{input}");
+        assert_eq!(r.text.as_deref(), Some("0"), "{input}");
+    }
+
+    for input in [
+        "curl([1,2,3], [x,y,z])",
+        "curl([1,2,3]/2, [x,y,z])",
+        "curl([1/2, 2/3, 3/4], [x,y,z])",
+    ] {
+        let r = eval(&mut worker, input);
+        assert!(r.ok, "{input} failed: {:?}", r.error);
+        assert_eq!(
+            r.latex.as_deref(),
+            Some(r"\begin{pmatrix} 0 \\ 0 \\ 0 \end{pmatrix}"),
+            "{input}"
+        );
+        assert_eq!(r.text.as_deref(), Some("(0, 0, 0)"), "{input}");
+    }
+
+    let r = expect_result(worker.eval(299, EvalKind::Expression, "2+2"));
+    assert!(r.ok, "worker should remain usable: {:?}", r.error);
+}
+
+#[test]
+fn vectors_unsupported_operations_return_friendly_worker_errors() {
+    let mut worker = Worker::spawn();
+    for (id, code, needles) in [
+        (300, "vector([1,2,3])**2", &["vector", "norm"][..]),
+        (301, "vector([1,2,3])+1", &["vector", "scalar"][..]),
+        (302, "vector([1,2,3])-1", &["vector", "scalar"][..]),
+        (
+            303,
+            "vector([vector([1,2]), vector([3,4])])",
+            &["vector", "nested"][..],
+        ),
+    ] {
+        let r = expect_result(worker.eval(id, EvalKind::Expression, code));
+        assert!(!r.ok, "{code} should fail with a friendly error");
+        let err = r.error.expect("missing error");
+        assert_eq!(err.kind, "ValueError", "{code}: {err:?}");
+        for needle in needles {
+            assert!(
+                err.message.to_lowercase().contains(needle),
+                "{code}: expected {needle:?} in {:?}",
+                err.message
+            );
+        }
+    }
+
+    let r = expect_result(worker.eval(304, EvalKind::Expression, "2+2"));
+    assert!(r.ok, "worker should remain usable: {:?}", r.error);
+}
+
+#[test]
 fn styled_plots_follow_requested_plot_style_and_legacy_default_works() {
     let mut worker = Worker::spawn();
     let dark = plot_style(&scheme_by_id("dark_laboratory"));

@@ -21,10 +21,12 @@ _saved_err = sys.stderr
 sys.stdout = _import_out
 sys.stderr = _import_err
 try:
+    from sage.all import SR as _sage_SR
     from sage.all import diff as _sage_diff
     from sage.all import latex as _sage_latex
     from sage.all import solve as _sage_solve
     from sage.all import var as _sage_var
+    from sage.all import vector as _sage_vector
     from sage.modules.free_module_element import FreeModuleElement as _SageVector
     from sage.repl.preparse import preparse as _preparse
     from sage.version import version as _sage_version
@@ -131,7 +133,7 @@ def _localcas_taylor_auto(expr):
 def _localcas_variables(value):
     try:
         return tuple(value.variables())
-    except Exception:
+    except (AttributeError, TypeError):
         return ()
 
 
@@ -147,7 +149,7 @@ def _localcas_vector_variables(value):
 def _localcas_is_coordinate(value):
     try:
         return bool(value.is_symbol())
-    except Exception:
+    except (AttributeError, TypeError):
         return False
 
 
@@ -257,12 +259,37 @@ def _localcas_grad(f, coords=None):
         )
 
 
+def _localcas_symbolic_vector(value, call):
+    """Coerce vector components into Sage's symbolic ring.
+
+    Numeric Sage vectors live in non-symbolic rings whose elements lack
+    derivative methods; symbolic coercion makes constant numeric fields work
+    with ``.div``/``.curl`` and gives uniform symbolic results.
+    """
+    try:
+        return _sage_vector([_sage_SR(component) for component in value])
+    except Exception:
+        raise ValueError(
+            "%s could not convert the vector field to symbolic components; "
+            "use symbolic or numeric components such as [x^2, y, z]." % call
+        )
+
+
 def _localcas_div(F, coords=None):
     _localcas_require_vector(F, "div(F, [x, y, z])", "its argument")
     coordinate_list = _localcas_coordinates(
         coords, "div", _localcas_vector_variables(F), len(F)
     )
-    return F.div(coordinate_list)
+    symbolic_field = _localcas_symbolic_vector(F, "div")
+    try:
+        return symbolic_field.div(coordinate_list)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "div(F, [x, y, z]) could not compute the divergence: %s. "
+            "Check that the vector field components are differentiable in "
+            "the coordinates." % detail
+        )
 
 
 def _localcas_curl(F, coords=None):
@@ -275,7 +302,16 @@ def _localcas_curl(F, coords=None):
     coordinate_list = _localcas_coordinates(
         coords, "curl", _localcas_vector_variables(F), len(F)
     )
-    return F.curl(coordinate_list)
+    symbolic_field = _localcas_symbolic_vector(F, "curl")
+    try:
+        return symbolic_field.curl(coordinate_list)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "curl(F, [x, y, z]) could not compute the curl: %s. "
+            "Check that the vector field components are differentiable in "
+            "the coordinates." % detail
+        )
 
 
 def _localcas_laplacian(f, coords=None):
@@ -418,10 +454,39 @@ def _vector_latex(value):
     return "\\begin{pmatrix} " + " \\\\ ".join(entries) + " \\end{pmatrix}"
 
 
+def _friendly_exception(exc):
+    message = str(exc)
+    if isinstance(exc, NotImplementedError) and not message.strip():
+        return ValueError(
+            "this operation is not supported for these operands; for vectors "
+            "use norm(u), dot(u, u), or extract components."
+        )
+    if isinstance(exc, TypeError):
+        if "unsupported operand" in message and (
+            "Ambient free module" in message or "vector" in message.lower()
+        ):
+            return ValueError(
+                "cannot combine a vector and a scalar with `+`/`-`; use matching "
+                "vectors such as [1, 2, 3] + [4, 5, 6], or `*` for scalar multiplication."
+            )
+        if "unable to find a common ring for all elements" in message:
+            return ValueError(
+                "vector components must be scalar expressions; nested vectors are not supported."
+            )
+    return exc
+
+
 def _format_value(value):
     latex_value = None
     if isinstance(value, _SageVector):
         latex_value = _vector_latex(value)
+        if latex_value is None:
+            try:
+                rendered = _sage_latex(value)
+                if rendered is not None:
+                    latex_value = str(rendered)
+            except Exception:
+                latex_value = None
     else:
         try:
             rendered = _sage_latex(value)
@@ -604,7 +669,8 @@ def _handle_eval(request):
             raise ValueError("unknown eval kind: %r" % (kind,))
     except BaseException as exc:
         response["ok"] = False
-        response["error"] = {"kind": type(exc).__name__, "message": str(exc)}
+        friendly = _friendly_exception(exc)
+        response["error"] = {"kind": type(friendly).__name__, "message": str(friendly)}
     finally:
         sys.stdout = saved_out
         sys.stderr = saved_err

@@ -176,6 +176,7 @@ fn scan_input(input: &str) -> ScanResult {
         i = end;
     }
 
+    result.constructs.sort_by_key(|hit| (hit.start, hit.end));
     result
 }
 
@@ -196,6 +197,16 @@ fn scan_vector_literals(input: &str) -> Vec<ConstructHit> {
             }
             _ => {}
         }
+    }
+    // While editing, an unmatched `[` still counts as a vector literal
+    // through the end of the input (inclusive of a cursor at EOF).
+    let open_end = input.len().saturating_add(1);
+    for start in stack {
+        hits.push(ConstructHit {
+            start,
+            end: open_end,
+            key: "vectors",
+        });
     }
     hits
 }
@@ -398,9 +409,10 @@ mod tests {
                 (1..=4).contains(&e.syntax.len()),
                 "{key} needs 1-4 syntax forms"
             );
+            let max_examples = if *key == "vectors" { 9 } else { 3 };
             assert!(
-                (1..=9).contains(&e.examples.len()),
-                "{key} needs 1-9 examples"
+                (1..=max_examples).contains(&e.examples.len()),
+                "{key} needs 1-{max_examples} examples"
             );
             assert!(e.syntax.iter().all(|s| !s.is_empty()));
             assert!(e.examples.iter().all(|ex| !ex.input.is_empty()));
@@ -602,6 +614,18 @@ mod tests {
     }
 
     #[test]
+    fn context_vector_scanner_orders_constructs_and_handles_unclosed_literals() {
+        assert_eq!(context_key("taylor(sin(x)) + [1,2,3]", 15), "taylor");
+        assert_eq!(context_key("solve(x = 1, x) + [1,2,3]", 16), "solve");
+        assert_eq!(context_key("[1, 2, 3", 0), "vectors");
+        assert_eq!(context_key("[1, 2, 3", 5), "vectors");
+        assert_eq!(context_key("[1, 2, 3", 8), "vectors");
+        assert_eq!(context_key("[", 1), "vectors");
+        assert_eq!(context_key("sin([1,2,3])", 0), "functions");
+        assert_eq!(context_key("sin([1,2,3])", 5), "vectors");
+    }
+
+    #[test]
     fn help_vocabulary_stays_within_shared_reserved_names() {
         use crate::mathlang::names;
 
@@ -698,6 +722,8 @@ mod tests {
         assert!(note.contains("`div(...)`"), "note: {note}");
         assert!(note.contains("`/`"), "note: {note}");
         assert!(note.contains("free symbol"), "note: {note}");
+        assert!(note.contains("count as free symbols"), "note: {note}");
+        assert!(note.contains("match the vector length"), "note: {note}");
 
         for (input, cursor) in [
             ("[1,2,3]", 0),

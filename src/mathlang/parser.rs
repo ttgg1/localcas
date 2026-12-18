@@ -213,8 +213,14 @@ impl Parser {
                 Some(TokenKind::Minus) => BinaryOp::Sub,
                 _ => break,
             };
+            let op_span = self.peek().expect("peeked operator").span;
             self.advance();
             let rhs = self.parse_mul()?;
+            let lhs_is_vector = is_vector_valued(&lhs);
+            let rhs_is_vector = is_vector_valued(&rhs);
+            if lhs_is_vector != rhs_is_vector {
+                return Err(vector_scalar_arithmetic(op, op_span, lhs_is_vector));
+            }
             let span = Span::new(lhs.span().start, rhs.span().end);
             lhs = Expr::Binary {
                 op,
@@ -241,7 +247,7 @@ impl Parser {
 
             if let Some(cross_token) = self.cross_candidate() {
                 let next_is_lbracket = matches!(self.peek_kind_at(1), Some(TokenKind::LBracket));
-                let lhs_is_vector = self.lhs_ends_with_vector_literal(&lhs);
+                let lhs_is_vector = is_vector_valued(&lhs);
                 match cross_token.kind {
                     TokenKind::Cross => {
                         if !(lhs_is_vector && next_is_lbracket) {
@@ -249,13 +255,11 @@ impl Parser {
                         }
                     }
                     TokenKind::Ident(_) => {
-                        if next_is_lbracket && !lhs_is_vector {
-                            return Err(cross_misuse(&cross_token));
-                        }
-                        if !next_is_lbracket
-                            && lhs_is_vector
-                            && self.next_after_cross_starts_operand()
-                        {
+                        if next_is_lbracket {
+                            if !lhs_is_vector {
+                                return Err(cross_misuse(&cross_token));
+                            }
+                        } else if lhs_is_vector && self.cross_followed_by_numeric_literal() {
                             return Err(cross_misuse(&cross_token));
                         }
                     }
@@ -311,16 +315,14 @@ impl Parser {
         }
     }
 
-    fn lhs_ends_with_vector_literal(&self, lhs: &Expr) -> bool {
-        matches!(lhs, Expr::Vector { .. })
-            || (self.pos > 0 && matches!(self.tokens[self.pos - 1].kind, TokenKind::RBracket))
-    }
-
-    fn next_after_cross_starts_operand(&self) -> bool {
-        matches!(
-            self.peek_kind_at(1),
-            Some(TokenKind::Number(_)) | Some(TokenKind::Ident(_)) | Some(TokenKind::LParen)
-        )
+    fn cross_followed_by_numeric_literal(&self) -> bool {
+        match self.peek_kind_at(1) {
+            Some(TokenKind::Number(_)) => true,
+            Some(TokenKind::Plus | TokenKind::Minus) => {
+                matches!(self.peek_kind_at(2), Some(TokenKind::Number(_)))
+            }
+            _ => false,
+        }
     }
 
     fn parse_unary(&mut self) -> ParseResult<Expr> {
@@ -345,6 +347,17 @@ impl Parser {
         let base = self.parse_primary()?;
 
         if matches!(self.peek_kind(), Some(TokenKind::Caret)) {
+            let caret_span = self.peek().expect("peeked caret").span;
+            if is_vector_valued(&base) {
+                return Err(Diagnostic {
+                    span: caret_span,
+                    message: "vector powers are not supported".to_string(),
+                    hint: Some(
+                        "use norm(u), dot(u, u), or extract components; `*` between vectors is the dot product"
+                            .to_string(),
+                    ),
+                });
+            }
             self.advance();
             let exponent = self.parse_unary()?;
             let span = Span::new(base.span().start, exponent.span().end);
@@ -461,6 +474,15 @@ impl Parser {
                     return Err(err);
                 }
             };
+            if is_vector_valued(&item) {
+                self.stop_adjacent_numbers = previous_guard;
+                return Err(Diagnostic {
+                    span: item.span(),
+                    message: "vector components must be scalar expressions; nested vectors are not supported"
+                        .to_string(),
+                    hint: Some("use scalar components, e.g. `[1, 2, 3]`".to_string()),
+                });
+            }
             items.push(item);
 
             match self.peek() {
@@ -1299,6 +1321,39 @@ fn cross_misuse(token: &Token) -> Diagnostic {
         span: token.span,
         message: "the cross-product shortcut requires a vector literal on both sides; use `*` for scalar multiplication or `cross(u, v)` for vector variables".to_string(),
         hint: Some("write `[1, 2, 3] x [4, 5, 6]` for a cross product".to_string()),
+    }
+}
+
+fn vector_scalar_arithmetic(op: BinaryOp, span: Span, lhs_is_vector: bool) -> Diagnostic {
+    let message = match op {
+        BinaryOp::Add => "cannot add a vector and a scalar".to_string(),
+        BinaryOp::Sub if lhs_is_vector => "cannot subtract a scalar from a vector".to_string(),
+        BinaryOp::Sub => "cannot subtract a vector from a scalar".to_string(),
+        _ => unreachable!("only addition and subtraction reach this diagnostic"),
+    };
+    Diagnostic {
+        span,
+        message,
+        hint: Some(
+            "write a vector on both sides, e.g. `[1, 2, 3] + [4, 5, 6]`, or use `*` for scalar multiplication"
+                .to_string(),
+        ),
+    }
+}
+
+fn is_vector_valued(expr: &Expr) -> bool {
+    match expr {
+        Expr::Vector { .. } => true,
+        Expr::Unary { expr, .. } => is_vector_valued(expr),
+        Expr::Binary { op, lhs, rhs, .. } => match op {
+            BinaryOp::Cross => true,
+            BinaryOp::Add | BinaryOp::Sub => is_vector_valued(lhs) && is_vector_valued(rhs),
+            BinaryOp::Mul | BinaryOp::ImplicitMul => is_vector_valued(lhs) != is_vector_valued(rhs),
+            BinaryOp::Div => is_vector_valued(lhs) && !is_vector_valued(rhs),
+            BinaryOp::Pow => false,
+        },
+        Expr::Call { name, .. } => matches!(name.as_str(), "cross" | "grad" | "curl"),
+        _ => false,
     }
 }
 
@@ -2148,7 +2203,6 @@ mod tests {
             "[θ, 1]",
             "[x+1, 2x, sin(x)]",
             "  [ 1 , 2 , 3 ]  ",
-            "[[1,2],[3,4]]",
         ] {
             let parsed = expr(input);
             assert!(parsed.span().start < parsed.span().end, "{input}");
@@ -2231,6 +2285,59 @@ mod tests {
     }
 
     #[test]
+    fn rejects_nested_vector_literals_with_positioned_diagnostics() {
+        for (input, span) in [
+            ("[[1,2],[3,4]]", Span::new(1, 6)),
+            ("[1, [2,3]]", Span::new(4, 9)),
+            ("[2*[1,2], 3]", Span::new(1, 8)),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert!(
+                err[0].message.contains("vector") && err[0].message.contains("scalar"),
+                "{input}: {:?}",
+                err[0].message
+            );
+            assert!(err[0].hint.is_some(), "{input}");
+        }
+    }
+
+    #[test]
+    fn rejects_unsupported_vector_operators_with_positioned_diagnostics() {
+        for (input, span) in [
+            ("[1,2,3]^2", Span::new(7, 8)),
+            ("(2*[1,2,3])^2", Span::new(11, 12)),
+            ("[1,2,3]+1", Span::new(7, 8)),
+            ("1+[1,2,3]", Span::new(1, 2)),
+            ("[1,2,3]-1", Span::new(7, 8)),
+            ("1-[1,2,3]", Span::new(1, 2)),
+            ("[1,2,3]+x", Span::new(7, 8)),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert!(
+                err[0].message.contains("vector"),
+                "{input}: {:?}",
+                err[0].message
+            );
+            assert!(err[0].hint.is_some(), "{input}");
+        }
+
+        // Supported vector combinations stay valid.
+        for input in [
+            "[1,2,3]+[4,5,6]",
+            "2*[1,2,3] + [4,5,6]",
+            "[1,2,3]*[1,2,3] + 1",
+            "[1,2,3] x [4,5,6] + [1,0,0]",
+            "[1,2,3]*2",
+        ] {
+            assert!(parse(input).is_ok(), "{input}: {:?}", parse(input));
+        }
+    }
+
+    #[test]
     fn parses_cross_shortcut_and_preserves_ordinary_x() {
         for input in [
             "[1,2,3] x [1,2,3]",
@@ -2290,6 +2397,59 @@ mod tests {
             crate::mathlang::sage::expr_to_sage(&expr("[1,2,3] × [1,2,3]")),
             "__localcas_cross__(vector([1, 2, 3]), vector([1, 2, 3]))"
         );
+
+        // `x` followed by an identifier, call, or parenthesis is ordinary
+        // implicit multiplication, not a rejected cross candidate.
+        assert!(matches!(
+            expr("[1,2,3] x y"),
+            Expr::Binary {
+                op: BinaryOp::ImplicitMul,
+                ..
+            }
+        ));
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("[1,2,3] x y")),
+            "vector([1, 2, 3])*x*y"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("[1,2,3] x sin(x)")),
+            "vector([1, 2, 3])*x*sin(x)"
+        );
+        assert!(matches!(
+            expr("[1,2,3] x(x+1)"),
+            Expr::Binary {
+                op: BinaryOp::ImplicitMul,
+                ..
+            }
+        ));
+        assert!(matches!(
+            expr("int [x,y,z] x dx"),
+            Expr::Integral { ref var, ref integrand, .. }
+                if var == "x"
+                    && matches!(**integrand, Expr::Binary {
+                        op: BinaryOp::ImplicitMul,
+                        ..
+                    })
+        ));
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("int [x,y,z] x dx")),
+            "integrate(vector([x, y, z])*x, x)"
+        );
+
+        // Structural vector-valued tracking: dot products are scalars, while
+        // scaled vectors and parenthesized cross products remain vectors.
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("(2*[1,2,3]) x [4,5,6]")),
+            "__localcas_cross__(2*vector([1, 2, 3]), vector([4, 5, 6]))"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("([1,2,3] x [4,5,6]) x [7,8,9]")),
+            "__localcas_cross__(__localcas_cross__(vector([1, 2, 3]), vector([4, 5, 6])), vector([7, 8, 9]))"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("([1,2,3]+[4,5,6]) x [7,8,9]")),
+            "__localcas_cross__(vector([1, 2, 3])+vector([4, 5, 6]), vector([7, 8, 9]))"
+        );
     }
 
     #[test]
@@ -2297,6 +2457,9 @@ mod tests {
         for (input, span) in [
             ("2 x [1,2,3]", Span::new(2, 3)),
             ("[1,2,3] x 2", Span::new(8, 9)),
+            ("[1,2,3] x -2", Span::new(8, 9)),
+            ("[1,2,3] x +2", Span::new(8, 9)),
+            ("[1,2,3]*[1,2,3] x [1,0,0]", Span::new(16, 17)),
             ("2 × [1,2,3]", Span::new(2, 4)),
             ("[1,2,3] × 2", Span::new(8, 10)),
         ] {

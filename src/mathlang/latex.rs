@@ -493,10 +493,6 @@ mod tests {
             tex("[x,y,z] x [1,2,3] + [1,0,0]"),
             r"\begin{pmatrix} x \\ y \\ z \end{pmatrix} \times \begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix} + \begin{pmatrix} 1 \\ 0 \\ 0 \end{pmatrix}"
         );
-        assert_eq!(
-            tex("[1,2,3]^2"),
-            r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}^{2}"
-        );
     }
 
     #[test]

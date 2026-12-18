@@ -16,9 +16,6 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             HelpExample { input: "2x + 3" },
             HelpExample { input: "int x^2 dx" },
             HelpExample { input: "a = 5" },
-            HelpExample {
-                input: "[1,2,3]*[1,2,3]",
-            },
         ],
         sage_equivalent: "2*x + 3",
         note: Some(
@@ -187,7 +184,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "vector([...]), u.dot_product(v), u.cross_product(v), u.norm(), f.gradient(coords), F.div(coords), F.curl(coords), sum(diff(f, v, 2) for v in coords)",
         note: Some(
-            "Vector literals use brackets: `[1, 2, 3]`. `*` between vectors is the dot product (scalar scaling works on either side), and `x` (or `×`) is the cross-product shortcut only between vector literals: `[1,2,3] x [1,2,3]`; elsewhere `x` stays an ordinary variable, so use `cross(u, v)` for vector variables and `*` for scalar multiplication. `dot`, `cross`, `norm`, `grad`, `div`, `curl`, and `laplacian` are function calls: `div(...)` is a function and `/` remains division. The coordinate list may be omitted for `grad` and `laplacian` (and single-variable vector fields) when the expression has exactly one free symbol; otherwise pass coordinates such as `[x, y, z]`. Symbolic constants declared with `name = const` stay symbolic.",
+            "Vector literals use brackets: `[1, 2, 3]`. `*` between vectors is the dot product (scalar scaling works on either side), and `x` (or `×`) is the cross-product shortcut only between vector literals: `[1,2,3] x [1,2,3]`; elsewhere `x` stays an ordinary variable, so use `cross(u, v)` for vector variables and `*` for scalar multiplication. Vector components must be scalar expressions (nested vectors are rejected), and vector powers are not supported. `dot`, `cross`, `norm`, `grad`, `div`, `curl`, and `laplacian` are function calls: `div(...)` is a function and `/` remains division. The coordinate list may be omitted for `grad` and `laplacian` (and single-variable vector fields) when the expression has exactly one free symbol; declared symbolic constants count as free symbols, and `div`/`curl` require the coordinate count to match the vector length (so pass `[x, y, z]` explicitly for 3-component fields). Symbolic constants declared with `name = const` stay symbolic.",
         ),
     },
     HelpEntry {
