@@ -33,8 +33,81 @@ finally:
 _NS = {}
 exec("from sage.all import *", _NS)
 
+# Names from sage.all that friendly lowering may call or use as constants.
+# Other star-imported names (e.g. `n`, `i`, `r`, `beta`) must not shadow
+# friendly free variables, which become symbolic `var(...)`s on demand.
+_FRIENDLY_SAGE_NAMES = frozenset(
+    {
+        "sin",
+        "cos",
+        "tan",
+        "cot",
+        "sec",
+        "csc",
+        "arcsin",
+        "arccos",
+        "arctan",
+        "sinh",
+        "cosh",
+        "tanh",
+        "log",
+        "exp",
+        "sqrt",
+        "integrate",
+        "diff",
+        "limit",
+        "sum",
+        "product",
+        "solve",
+        "simplify",
+        "factor",
+        "expand",
+        "plot",
+        "N",
+        "pi",
+        "e",
+        "oo",
+    }
+)
+# Names introduced by user assignments (friendly or raw) or auto-created
+# symbolic variables; these shadow the friendly Sage defaults above.
+_USER_NAMES = set()
+
 _NAME_ERROR = re.compile(r"name '([^']+)' is not defined")
 _MAX_AUTOVAR_RETRIES = 32
+
+
+def _friendly_namespace():
+    ns = {"__builtins__": __builtins__}
+    for name in _FRIENDLY_SAGE_NAMES:
+        if name in _NS:
+            ns[name] = _NS[name]
+    for name in _USER_NAMES:
+        if name in _NS:
+            ns[name] = _NS[name]
+    return ns
+
+
+def _sync_friendly_namespace(ns):
+    for name, value in ns.items():
+        if name == "__builtins__":
+            continue
+        if name in _FRIENDLY_SAGE_NAMES and name not in _USER_NAMES:
+            continue
+        if name in _NS and _NS[name] is value:
+            continue
+        if name.startswith("__"):
+            continue
+        _NS[name] = value
+        _USER_NAMES.add(name)
+
+
+def _mark_raw_changes(before):
+    for name, value in _NS.items():
+        if name == "__builtins__" or name.startswith("__"):
+            continue
+        if name not in before or before[name] is not value:
+            _USER_NAMES.add(name)
 
 
 def _missing_name(exc):
@@ -132,28 +205,37 @@ def _handle_eval(request):
             raise ValueError("eval request requires string 'code'")
 
         if kind == "expression":
-            value = _eval_with_autovar(code, _NS)
+            ns = _friendly_namespace()
+            value = _eval_with_autovar(code, ns)
+            _sync_friendly_namespace(ns)
             latex_value, text_value = _format_value(value)
             response["latex"] = latex_value
             response["text"] = text_value
         elif kind == "assignment":
             if not isinstance(name, str) or not name:
                 raise ValueError("assignment requires a non-empty 'name'")
-            value = _eval_with_autovar(code, _NS)
+            ns = _friendly_namespace()
+            value = _eval_with_autovar(code, ns)
+            _sync_friendly_namespace(ns)
             _NS[name] = value
+            _USER_NAMES.add(name)
             latex_value, text_value = _format_value(value)
             response["latex"] = latex_value
             response["text"] = text_value
         elif kind == "raw":
             prepared = _preparse(code)
+            before = dict(_NS)
             value = _run_auto_with_autovar(prepared, _NS)
+            _mark_raw_changes(before)
             latex_value, text_value = _format_value(value)
             response["latex"] = latex_value
             response["text"] = text_value
         elif kind == "plot":
             if not isinstance(plot_path, str) or not plot_path:
                 raise ValueError("plot requires a non-empty 'plot_path'")
-            value = _eval_with_autovar(code, _NS)
+            ns = _friendly_namespace()
+            value = _eval_with_autovar(code, ns)
+            _sync_friendly_namespace(ns)
             if not hasattr(value, "save"):
                 raise TypeError(
                     "plot expression did not return a Sage graphics object"

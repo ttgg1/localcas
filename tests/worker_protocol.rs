@@ -230,3 +230,56 @@ fn handshake_latex_plot_raw_error_and_stdout() {
     assert!(r.ok, "worker should survive errors, error: {:?}", r.error);
     assert_eq!(r.latex.as_deref(), Some("4"));
 }
+
+#[test]
+fn friendly_free_variables_shadow_sage_builtin_names() {
+    let mut worker = Worker::spawn();
+
+    // `n` is a Sage builtin (numerical_approx), but in friendly input it is a
+    // free symbolic variable, e.g. in `sum 1/n^2, n=1..inf`.
+    let r = expect_result(worker.eval(20, EvalKind::Expression, "sum(1/n**2, n, 1, oo)"));
+    assert!(r.ok, "sum with n failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some(r"\frac{1}{6} \, \pi^{2}"));
+
+    let r = expect_result(worker.eval(21, EvalKind::Expression, "product(n, n, 1, 5)"));
+    assert!(r.ok, "product with n failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("120"));
+
+    // Other single-letter / Greek names that collide with sage.all attributes
+    // are symbolic variables too.
+    let r = expect_result(worker.eval(22, EvalKind::Expression, "i**2"));
+    assert!(r.ok, "i**2 failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("i^{2}"));
+
+    let r = expect_result(worker.eval(23, EvalKind::Expression, "r**2"));
+    assert!(r.ok, "r**2 failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("r^{2}"));
+
+    // Friendly assignments still shadow free variables, and raw Sage keeps
+    // working in the shared namespace (including variables defined by raw).
+    let response = worker.send(&Request::Eval {
+        id: 24,
+        kind: EvalKind::Assignment,
+        code: "5".into(),
+        name: Some("a".into()),
+        plot_path: None,
+    });
+    let r = expect_result(response);
+    assert!(r.ok, "assignment failed: {:?}", r.error);
+    let r = expect_result(worker.eval(25, EvalKind::Expression, "a**2"));
+    assert!(r.ok, "a**2 failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("25"));
+
+    let r = expect_result(worker.eval(26, EvalKind::Raw, "rawvar = 7"));
+    assert!(r.ok, "raw assignment failed: {:?}", r.error);
+    let r = expect_result(worker.eval(27, EvalKind::Expression, "rawvar**2"));
+    assert!(r.ok, "rawvar**2 failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("49"));
+
+    let r = expect_result(worker.eval(28, EvalKind::Raw, "factor(x^2 - 1)"));
+    assert!(r.ok, "raw factor failed: {:?}", r.error);
+    assert_eq!(
+        r.latex.as_deref(),
+        Some(r"{\left(x + 1\right)} {\left(x - 1\right)}")
+    );
+}
