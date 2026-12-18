@@ -1,0 +1,158 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use crate::render::{decode_png, MathRenderer};
+use crate::sage::BridgeHandle;
+
+use super::preview;
+use super::state::{copy_latex_text, copy_plain_text, outcome_status_label};
+use super::{HistoryEntry, Outcome};
+
+/// Small colored status dot for a history outcome (with a tooltip label).
+pub(super) fn status_dot(ui: &mut egui::Ui, outcome: &Outcome) {
+    let (glyph, color) = match outcome {
+        Outcome::Pending => ("●", ui.visuals().warn_fg_color),
+        Outcome::Value { .. } => ("●", egui::Color32::from_rgb(96, 190, 120)),
+        Outcome::Plot { .. } => ("●", egui::Color32::from_rgb(100, 160, 230)),
+        Outcome::Error { .. } => ("●", ui.visuals().error_fg_color),
+        Outcome::Cancelled => ("○", ui.visuals().weak_text_color()),
+    };
+    let _ = ui
+        .label(egui::RichText::new(glyph).color(color))
+        .on_hover_text(outcome_status_label(outcome));
+}
+
+/// Result card for the selected (or latest) history entry in the desk view.
+pub(super) fn result_card(
+    ui: &mut egui::Ui,
+    entry: &HistoryEntry,
+    renderer: &mut MathRenderer,
+    plot_textures: &mut HashMap<PathBuf, Result<egui::TextureHandle, String>>,
+    bridge: &BridgeHandle,
+) {
+    egui::Frame::group(ui.style())
+        .inner_margin(egui::Margin::symmetric(14, 12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                status_dot(ui, &entry.outcome);
+                ui.label(
+                    egui::RichText::new(entry.input.as_str())
+                        .monospace()
+                        .strong(),
+                );
+            });
+            ui.separator();
+            outcome_view(ui, entry, renderer, plot_textures, bridge);
+        });
+}
+
+/// Shared rendering of a history entry's outcome.
+///
+/// Used by the REPL rail history cards and the Calculator desk result card.
+pub(super) fn outcome_view(
+    ui: &mut egui::Ui,
+    entry: &HistoryEntry,
+    renderer: &mut MathRenderer,
+    plot_textures: &mut HashMap<PathBuf, Result<egui::TextureHandle, String>>,
+    bridge: &BridgeHandle,
+) {
+    match &entry.outcome {
+        Outcome::Pending => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.weak("Running…");
+                if ui.button("Cancel").clicked() {
+                    bridge.cancel(entry.id);
+                }
+            });
+        }
+        Outcome::Value {
+            latex,
+            text,
+            stdout,
+        } => {
+            if let Some(latex) = latex.as_deref().filter(|value| !value.trim().is_empty()) {
+                let fallback = if text.trim().is_empty() {
+                    latex
+                } else {
+                    text.as_str()
+                };
+                preview::math_or_fallback(ui, renderer, latex, fallback);
+            } else if !text.trim().is_empty() {
+                ui.label(egui::RichText::new(text.as_str()).monospace());
+            }
+
+            if !stdout.is_empty() {
+                ui.add_space(4.0);
+                ui.weak("stdout");
+                ui.label(egui::RichText::new(stdout.as_str()).monospace());
+            }
+
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Copy LaTeX").clicked() {
+                    ui.ctx()
+                        .copy_text(copy_latex_text(latex.as_deref(), text.as_str()));
+                }
+                if ui.button("Copy Sage").clicked() {
+                    ui.ctx().copy_text(entry.sage_display.clone());
+                }
+                if ui.button("Copy text").clicked() {
+                    ui.ctx().copy_text(copy_plain_text(
+                        latex.as_deref(),
+                        text.as_str(),
+                        stdout.as_str(),
+                    ));
+                }
+            });
+        }
+        Outcome::Plot { image_path } => {
+            let texture = plot_textures.entry(image_path.clone()).or_insert_with(|| {
+                let decoded = decode_png(image_path)?;
+                let color_image = egui::ColorImage::from_rgba_unmultiplied(
+                    [decoded.width as usize, decoded.height as usize],
+                    &decoded.rgba,
+                );
+                Ok(ui.ctx().load_texture(
+                    format!("plot-{}", entry.id),
+                    color_image,
+                    egui::TextureOptions::LINEAR,
+                ))
+            });
+            match texture {
+                Ok(handle) => {
+                    let max_width = ui.available_width().max(1.0);
+                    let image = egui::Image::from_texture(&*handle)
+                        .max_size(egui::vec2(max_width, 320.0))
+                        .maintain_aspect_ratio(true);
+                    ui.add(image);
+                }
+                Err(err) => {
+                    ui.weak(format!("Could not load plot: {err}"));
+                }
+            }
+            ui.horizontal(|ui| {
+                if ui.button("Copy Sage").clicked() {
+                    ui.ctx().copy_text(entry.sage_display.clone());
+                }
+            });
+        }
+        Outcome::Error { message } => {
+            egui::Frame::new()
+                .fill(ui.visuals().extreme_bg_color)
+                .corner_radius(4)
+                .inner_margin(egui::Margin::symmetric(8, 6))
+                .show(ui, |ui| {
+                    ui.colored_label(ui.visuals().error_fg_color, message.as_str());
+                });
+            ui.horizontal(|ui| {
+                if ui.button("Copy Sage").clicked() {
+                    ui.ctx().copy_text(entry.sage_display.clone());
+                }
+            });
+        }
+        Outcome::Cancelled => {
+            ui.weak("Cancelled");
+        }
+    }
+}

@@ -9,7 +9,7 @@ use super::help_panel::{
 use super::preview;
 use super::{HistoryEntry, LocalCasApp};
 
-fn input_id() -> egui::Id {
+pub(super) fn input_id() -> egui::Id {
     egui::Id::unique("localcas-input")
 }
 
@@ -108,6 +108,16 @@ fn completion_popup_ui(
 
 impl LocalCasApp {
     pub(super) fn input_card(&mut self, ui: &mut egui::Ui) {
+        self.input_card_inner(ui, true);
+    }
+
+    /// Input card without the inline preview, used by the Calculator desk
+    /// where the large preview sits above the input.
+    pub(super) fn desk_input_card(&mut self, ui: &mut egui::Ui) {
+        self.input_card_inner(ui, false);
+    }
+
+    fn input_card_inner(&mut self, ui: &mut egui::Ui, show_preview: bool) {
         egui::Frame::group(ui.style())
             .inner_margin(egui::Margin::symmetric(12, 10))
             .fill(ui.visuals().faint_bg_color)
@@ -118,45 +128,33 @@ impl LocalCasApp {
                     set_editor_cursor(ui.ctx(), &self.input, cursor);
                 }
 
-                {
-                    let LocalCasApp {
-                        renderer,
-                        compiled_input,
-                        input,
-                        ..
-                    } = self;
-                    if input.trim().is_empty() {
-                        *compiled_input = None;
-                    } else if compiled_input
-                        .as_ref()
-                        .map(|(text, _)| text != input)
-                        .unwrap_or(true)
-                    {
-                        *compiled_input = Some((input.clone(), compile(input)));
-                    }
-                    let compiled = compiled_input.as_ref().map(|(_, result)| result);
-                    preview::show_input_preview(ui, renderer, compiled);
+                self.sync_compiled_input();
+                if show_preview {
+                    let compiled = self.compiled_input.as_ref().map(|(_, result)| result);
+                    preview::show_input_preview(ui, &mut self.renderer, compiled);
                 }
                 ui.add_space(6.0);
 
                 let input_focused = ui.memory(|memory| memory.has_focus(input_id()));
-                let (up_pressed, down_pressed) = if input_focused || self.focus_input {
-                    let pressed = ui.input(|input| {
-                        (
-                            input.key_pressed(egui::Key::ArrowUp),
-                            input.key_pressed(egui::Key::ArrowDown),
-                        )
-                    });
-                    if pressed.0 || pressed.1 {
-                        ui.input_mut(|input| {
-                            input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp);
-                            input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown);
+                let keys_enabled = !self.settings_open;
+                let (up_pressed, down_pressed) =
+                    if keys_enabled && (input_focused || self.focus_input) {
+                        let pressed = ui.input(|input| {
+                            (
+                                input.key_pressed(egui::Key::ArrowUp),
+                                input.key_pressed(egui::Key::ArrowDown),
+                            )
                         });
-                    }
-                    pressed
-                } else {
-                    (false, false)
-                };
+                        if pressed.0 || pressed.1 {
+                            ui.input_mut(|input| {
+                                input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp);
+                                input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown);
+                            });
+                        }
+                        pressed
+                    } else {
+                        (false, false)
+                    };
 
                 let output = egui::TextEdit::singleline(&mut self.input)
                     .id(input_id())
@@ -178,7 +176,8 @@ impl LocalCasApp {
                     .or_else(|| editor_cursor_byte(ui.ctx(), &self.input));
                 let cursor = cursor_byte.unwrap_or(self.input.len());
 
-                let (enter_pressed, escape_pressed, tab_pressed, backtab_pressed) =
+                let (enter_pressed, escape_pressed, tab_pressed, backtab_pressed) = if keys_enabled
+                {
                     ui.input(|input| {
                         let mut tab = false;
                         let mut backtab = false;
@@ -203,7 +202,10 @@ impl LocalCasApp {
                             tab,
                             backtab,
                         )
-                    });
+                    })
+                } else {
+                    (false, false, false, false)
+                };
 
                 if response.changed() {
                     self.history_cursor = None;
@@ -284,7 +286,7 @@ impl LocalCasApp {
                     refocus = true;
                 }
 
-                if accept.is_none() {
+                if keys_enabled && accept.is_none() {
                     if let Some(state) = completion.as_ref() {
                         if let Some(clicked) = completion_popup_ui(ui, &response, state) {
                             let mut chosen = state.clone();
@@ -320,11 +322,25 @@ impl LocalCasApp {
 
                 self.completion = completion;
 
-                if refocus || self.focus_input {
+                if !self.settings_open && (refocus || self.focus_input) {
                     response.request_focus();
                     self.focus_input = false;
                 }
             });
+    }
+
+    /// Recompile the cached live preview when the input buffer changed.
+    pub(super) fn sync_compiled_input(&mut self) {
+        if self.input.trim().is_empty() {
+            self.compiled_input = None;
+        } else if self
+            .compiled_input
+            .as_ref()
+            .map(|(text, _)| text != &self.input)
+            .unwrap_or(true)
+        {
+            self.compiled_input = Some((self.input.clone(), compile(&self.input)));
+        }
     }
 
     fn refresh_completion(&mut self, cursor_byte: usize) {
@@ -371,14 +387,7 @@ impl LocalCasApp {
             self.diagnostics.clear();
             return;
         }
-        let needs_compile = self
-            .compiled_input
-            .as_ref()
-            .map(|(text, _)| text != &self.input)
-            .unwrap_or(true);
-        if needs_compile {
-            self.compiled_input = Some((self.input.clone(), compile(&self.input)));
-        }
+        self.sync_compiled_input();
         let diagnostics = match &self
             .compiled_input
             .as_ref()

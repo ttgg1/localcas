@@ -116,6 +116,49 @@ impl Session {
     }
 }
 
+pub fn selected_entry(session: &Session) -> Option<&HistoryEntry> {
+    match session.selected {
+        Some(id) => session
+            .entries
+            .iter()
+            .find(|entry| entry.id == id)
+            .or_else(|| session.entries.last()),
+        None => session.entries.last(),
+    }
+}
+
+/// Human-readable status label used for history dots and tooltips.
+pub(super) fn outcome_status_label(outcome: &Outcome) -> &'static str {
+    match outcome {
+        Outcome::Pending => "Pending",
+        Outcome::Value { .. } => "Result",
+        Outcome::Plot { .. } => "Plot",
+        Outcome::Error { .. } => "Error",
+        Outcome::Cancelled => "Cancelled",
+    }
+}
+
+/// Text copied by the `Copy LaTeX` action: the result LaTeX when present,
+/// otherwise the plain-text fallback.
+pub(super) fn copy_latex_text(latex: Option<&str>, fallback: &str) -> String {
+    latex
+        .filter(|value| !value.is_empty())
+        .unwrap_or(fallback)
+        .to_string()
+}
+
+/// Text copied by the `Copy text` action: the plain-text result when present,
+/// otherwise the LaTeX fallback, then stdout.
+pub(super) fn copy_plain_text(latex: Option<&str>, text: &str, stdout: &str) -> String {
+    if !text.trim().is_empty() {
+        text.to_string()
+    } else if let Some(latex) = latex.filter(|value| !value.trim().is_empty()) {
+        latex.to_string()
+    } else {
+        stdout.to_string()
+    }
+}
+
 fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -264,6 +307,62 @@ mod tests {
             outcome: Outcome::Pending,
             ..value_entry(id, "")
         }
+    }
+
+    #[test]
+    fn selected_entry_falls_back_to_latest() {
+        let empty = Session::new(Vec::new());
+        assert!(selected_entry(&empty).is_none());
+
+        let mut session = Session::new(vec![value_entry(1, "a"), value_entry(2, "b")]);
+        assert_eq!(selected_entry(&session).map(|entry| entry.id), Some(2));
+
+        session.select(Some(1));
+        assert_eq!(selected_entry(&session).map(|entry| entry.id), Some(1));
+
+        session.select(Some(99));
+        assert_eq!(selected_entry(&session).map(|entry| entry.id), Some(2));
+
+        session.select(None);
+        assert_eq!(selected_entry(&session).map(|entry| entry.id), Some(2));
+
+        session.select(Some(2));
+        assert_eq!(selected_entry(&session).map(|entry| entry.id), Some(2));
+    }
+
+    #[test]
+    fn copy_helpers_and_status_labels_cover_outcomes() {
+        assert_eq!(copy_latex_text(Some(r"\frac{1}{2}"), "1/2"), r"\frac{1}{2}");
+        assert_eq!(copy_latex_text(Some(""), "1/2"), "1/2");
+        assert_eq!(copy_latex_text(None, "1/2"), "1/2");
+
+        assert_eq!(copy_plain_text(Some(r"x^2"), "x^2", "out"), "x^2");
+        assert_eq!(copy_plain_text(Some(r"x^2"), "  ", "out"), r"x^2");
+        assert_eq!(copy_plain_text(None, "", "out"), "out");
+        assert_eq!(copy_plain_text(None, "", ""), "");
+
+        assert_eq!(outcome_status_label(&Outcome::Pending), "Pending");
+        assert_eq!(
+            outcome_status_label(&Outcome::Value {
+                latex: None,
+                text: String::new(),
+                stdout: String::new(),
+            }),
+            "Result"
+        );
+        assert_eq!(
+            outcome_status_label(&Outcome::Plot {
+                image_path: PathBuf::from("plot.png"),
+            }),
+            "Plot"
+        );
+        assert_eq!(
+            outcome_status_label(&Outcome::Error {
+                message: "boom".to_string(),
+            }),
+            "Error"
+        );
+        assert_eq!(outcome_status_label(&Outcome::Cancelled), "Cancelled");
     }
 
     #[test]

@@ -1,8 +1,10 @@
+mod desk;
 pub mod help_panel;
 pub mod input;
 mod paths;
 mod preview;
 mod rail;
+mod result_card;
 mod state;
 
 use std::collections::HashMap;
@@ -21,8 +23,8 @@ pub use help_panel::{
 pub use input::recall_history;
 pub use paths::{cache_dir, config_dir, data_dir};
 pub use state::{
-    load_history, load_settings, outcome_from_result, save_history, save_settings, HistoryEntry,
-    LayoutMode, Outcome, Session, Settings, HISTORY_CAP,
+    load_history, load_settings, outcome_from_result, save_history, save_settings, selected_entry,
+    HistoryEntry, LayoutMode, Outcome, Session, Settings, HISTORY_CAP,
 };
 
 pub fn run() -> eframe::Result<()> {
@@ -42,6 +44,10 @@ pub fn run() -> eframe::Result<()> {
 
 pub struct LocalCasApp {
     pub settings: Settings,
+    pub settings_open: bool,
+    pub settings_layout: LayoutMode,
+    pub settings_sage_python: String,
+    pub settings_error: Option<String>,
     pub session: Session,
     pub input: String,
     pub diagnostics: Vec<Diagnostic>,
@@ -61,6 +67,8 @@ pub struct LocalCasApp {
 impl LocalCasApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let settings = load_settings(&config_dir());
+        let settings_layout = settings.layout;
+        let settings_sage_python = settings.sage_python.clone().unwrap_or_default();
         let session = Session::new(load_history(&data_dir()));
         let plot_dir = cache_dir().join("plots");
         let _ = std::fs::create_dir_all(&plot_dir);
@@ -71,6 +79,10 @@ impl LocalCasApp {
 
         Self {
             settings,
+            settings_open: false,
+            settings_layout,
+            settings_sage_python,
+            settings_error: None,
             session,
             input: String::new(),
             diagnostics: Vec::new(),
@@ -120,22 +132,137 @@ impl LocalCasApp {
         }
     }
 
+    fn open_settings(&mut self, ctx: &egui::Context) {
+        ctx.memory_mut(|memory| memory.surrender_focus(input::input_id()));
+        self.settings_layout = self.settings.layout;
+        self.settings_sage_python = self.settings.sage_python.clone().unwrap_or_default();
+        self.settings_open = true;
+    }
+
+    fn close_settings(&mut self) {
+        self.settings_open = false;
+        self.focus_input = true;
+    }
+
+    fn toggle_layout(&mut self) {
+        self.settings.layout = match self.settings.layout {
+            LayoutMode::Rail => LayoutMode::Desk,
+            LayoutMode::Desk => LayoutMode::Rail,
+        };
+        self.persist_settings();
+    }
+
+    fn persist_settings(&mut self) {
+        match save_settings(&config_dir(), &self.settings) {
+            Ok(()) => self.settings_error = None,
+            Err(err) => {
+                self.settings_error = Some(format!("Could not save settings: {err}"));
+            }
+        }
+    }
+
     fn header_ui(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("localcas").strong().size(18.0));
             ui.add_space(8.0);
             status_pill(ui, &self.status);
+            if let Some(error) = &self.settings_error {
+                ui.colored_label(ui.visuals().error_fg_color, error.as_str());
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let _ = ui.button("Settings");
+                if ui
+                    .button("Settings")
+                    .on_hover_text("Open settings (Ctrl+,)")
+                    .clicked()
+                {
+                    self.open_settings(ui.ctx());
+                }
                 if ui
                     .button("Help")
-                    .on_hover_text("Toggle help rail (F1)")
+                    .on_hover_text("Toggle help (F1)")
                     .clicked()
                 {
                     self.help_open = !self.help_open;
                 }
+                if ui.button("?").on_hover_text("Toggle help (F1)").clicked() {
+                    self.help_open = !self.help_open;
+                }
             });
         });
+    }
+
+    fn settings_dialog_ui(&mut self, ctx: &egui::Context) {
+        if !self.settings_open {
+            return;
+        }
+
+        let mut save = false;
+        let mut cancel = false;
+        let modal = egui::Modal::new(egui::Id::unique("localcas_settings")).show(ctx, |ui| {
+            ui.set_width(380.0);
+            ui.heading("Settings");
+            ui.add_space(8.0);
+
+            ui.strong("Layout");
+            ui.radio_value(
+                &mut self.settings_layout,
+                LayoutMode::Rail,
+                "REPL + help rail",
+            );
+            ui.radio_value(
+                &mut self.settings_layout,
+                LayoutMode::Desk,
+                "Calculator desk",
+            );
+
+            ui.add_space(10.0);
+            ui.strong("Sage Python interpreter");
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(
+                        "Optional override for a Python that can import sage.all. \
+                         Leave blank to auto-detect; takes effect on next launch.",
+                    )
+                    .weak(),
+                )
+                .wrap(),
+            );
+            ui.add(
+                egui::TextEdit::singleline(&mut self.settings_sage_python)
+                    .hint_text("Auto-detect")
+                    .desired_width(f32::INFINITY),
+            );
+
+            if let Some(error) = &self.settings_error {
+                ui.add_space(6.0);
+                ui.colored_label(ui.visuals().error_fg_color, error.as_str());
+            }
+
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                if ui.button("Save").clicked() {
+                    save = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
+            });
+        });
+
+        let should_close = modal.should_close();
+        if save {
+            let override_path = self.settings_sage_python.trim();
+            self.settings.layout = self.settings_layout;
+            self.settings.sage_python = if override_path.is_empty() {
+                None
+            } else {
+                Some(override_path.to_string())
+            };
+            self.persist_settings();
+            self.close_settings();
+        } else if cancel || should_close {
+            self.close_settings();
+        }
     }
 }
 
@@ -143,19 +270,58 @@ impl eframe::App for LocalCasApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_bridge_events();
 
-        if ui.input(|input| input.key_pressed(egui::Key::F1)) {
-            self.help_open = true;
+        let ctx = ui.ctx().clone();
+
+        if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F1)) {
+            self.help_open = !self.help_open;
+        }
+        if !self.settings_open
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma))
+        {
+            self.open_settings(&ctx);
+        }
+        if !self.settings_open
+            && ui.input_mut(|input| {
+                input.consume_key(
+                    egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                    egui::Key::L,
+                )
+            })
+        {
+            self.toggle_layout();
         }
 
         egui::Panel::top("header").show(ui, |ui| self.header_ui(ui));
-        if self.help_open {
-            egui::Panel::right("help_rail")
-                .default_size(300.0)
-                .min_size(220.0)
-                .resizable(true)
-                .show(ui, |ui| self.help_rail_ui(ui));
+
+        match self.settings.layout {
+            LayoutMode::Rail => {
+                if self.help_open {
+                    egui::Panel::right("help_rail")
+                        .default_size(300.0)
+                        .min_size(220.0)
+                        .resizable(true)
+                        .show(ui, |ui| self.help_rail_ui(ui));
+                }
+                egui::CentralPanel::default().show(ui, |ui| self.rail_view(ui));
+            }
+            LayoutMode::Desk => {
+                egui::Panel::left("desk_history")
+                    .default_size(260.0)
+                    .min_size(180.0)
+                    .resizable(true)
+                    .show(ui, |ui| self.desk_history_ui(ui));
+                if self.help_open {
+                    egui::Panel::right("desk_help")
+                        .default_size(320.0)
+                        .min_size(220.0)
+                        .resizable(true)
+                        .show(ui, |ui| self.help_rail_ui(ui));
+                }
+                egui::CentralPanel::default().show(ui, |ui| self.desk_view(ui));
+            }
         }
-        egui::CentralPanel::default().show(ui, |ui| self.rail_view(ui));
+
+        self.settings_dialog_ui(&ctx);
     }
 }
 
