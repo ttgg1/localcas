@@ -23,7 +23,7 @@ Private repository: <https://github.com/ttgg1/localcas>
     (e.g. `/usr/bin/python` imports `sage.all`), discovery succeeds with no
     configuration.
   - If auto-discovery fails or you want a specific interpreter, open
-    **Settings** (gear button or `Ctrl+,`) and set **Sage Python
+    **Settings** (the header's **Settings** button or `Ctrl+,`) and set **Sage Python
     interpreter** to the path of a Python executable that can import
     `sage.all`. The override takes effect on the next launch. The header
     status pill shows the connection state (e.g. `● Sage 10.10`) or an error
@@ -112,11 +112,11 @@ chips that insert a snippet with the cursor in the first blank.
 | Key | Action |
 |---|---|
 | `Enter` | Evaluate input (queued if another calculation is running) |
-| `Esc` | Clear input |
+| `Esc` | Dismiss the completion popup if open; otherwise clear input |
 | `Up` / `Down` | Recall previous/next history input |
 | `Tab` (or `Shift+Tab`) | Open/cycle completion popup; accept the selected completion |
 | `F1` or the `?` button | Toggle the help panel |
-| `Ctrl+,` or the gear button | Open Settings |
+| `Ctrl+,` or the **Settings** button | Open Settings |
 | `Ctrl+Shift+L` | Switch layout (REPL + help rail / Calculator desk) |
 
 ### Settings and persisted data
@@ -144,4 +144,6 @@ cargo test
 
 `cargo test` includes unit tests for the parser/LaTeX/Sage lowering, renderer,
 help registry, and app state, plus integration tests against the real local
-Sage installation (skipped with a clear message if Sage is unavailable).
+Sage installation. Those integration tests require Sage: if no Sage-capable
+Python interpreter is found they fail with a clear message rather than being
+skipped.
