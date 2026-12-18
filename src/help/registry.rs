@@ -217,7 +217,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)",
         note: Some(
-            "Matrix literals use double brackets: `[[1, 2], [3, 4]]`. Every row must be non-empty, bracket-delimited, and the same length, and entries must be scalar expressions (nested vectors or matrices are rejected). Matrix `+`/`-` is elementwise, scalar scaling works on either side (`2*M`, `M*2`), and `*` is shape-aware via Sage: matrix × vector yields a vector, matrix × matrix is matrix multiplication, while vector × vector remains the dot product. `det`, `inverse`, `trace`, `eigenvalues`, `eigenvectors`, and `charpoly` require square matrices; `inverse` also requires a nonsingular matrix, while `transpose`, `rank`, and `rref` accept rectangular matrices. Mismatched shapes and wrong types give friendly errors. `det`, `transpose`, `inverse`, `rank`, `trace`, `rref`, `eigenvalues`, `eigenvectors`, and `charpoly` are function calls; `div(...)` is divergence and unrelated to determinants or division (`/` remains division). Solve linear systems with a list of equations and a list of variables, e.g. `solve([x + y = 3, x - y = 1], [x, y])`, returning assignments such as `x = 2, y = 1`. Single equations use `solve(equation, variable)` with one variable and reject vector variable lists. When a system contains symbolic parameters or constants, pass the variable list explicitly; omitting it infers variables from all free symbols in the equations (including constants). Symbolic parameters/constants otherwise stay symbolic.",
+            "Matrix literals use double brackets: `[[1, 2], [3, 4]]`. Every row must be non-empty, bracket-delimited, and the same length, and entries must be scalar expressions (nested vectors, matrices, and matrix-valued commands are rejected). Matrix `+`/`-` is elementwise only between matrices with the same shape; mixing a matrix with a scalar or vector gives a friendly error, and scalar scaling works on either side (`2*M`, `M*2`). `*` is shape-aware via Sage: matrix × vector yields a vector, matrix × matrix is matrix multiplication, while vector × vector remains the dot product. Integer division and rational entries stay exact, while decimal literals stay approximate. `det`, `inverse`, `trace`, `eigenvalues`, `eigenvectors`, and `charpoly` require square matrices; `inverse` also requires a nonsingular matrix, while `transpose`, `rank`, and `rref` accept rectangular matrices. Mismatched shapes and wrong types give friendly errors. `det`, `transpose`, `inverse`, `rank`, `trace`, `rref`, `eigenvalues`, `eigenvectors`, and `charpoly` are function calls; `div(...)` is divergence and unrelated to determinants or division (`/` remains division). Solve linear systems with a list of equations and a list of variables, e.g. `solve([x + y = 3, x - y = 1], [x, y])`, returning assignments such as `x = 2, y = 1`. Single equations use `solve(equation, variable)` with one variable and reject vector variable lists. When a system contains symbolic parameters or constants, pass the variable list explicitly; omitting it infers variables from all free symbols in the equations (including constants). Symbolic parameters/constants otherwise stay symbolic. Inconsistent, underdetermined, or malformed systems give friendly errors; consistent redundant overdetermined equations are accepted.",
         ),
     },
     HelpEntry {
@@ -256,7 +256,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "phi = var('phi')",
         note: Some(
-            "Symbolic constants stay symbolic in results instead of becoming numbers. Built-in names such as `pi`, `e`, `inf`, and function or command names remain built-in and cannot be declared. Redeclaring a constant is harmless; a later `name = <expression>` assignment replaces it with a value.",
+            "Symbolic constants stay symbolic in results instead of becoming numbers. Built-in names such as `pi`, `e`, `inf`, and function or command names remain built-in and cannot be declared or used as ordinary assignment targets. Redeclaring a constant is harmless; a later `name = <expression>` assignment replaces it with a value.",
         ),
     },
     HelpEntry {
@@ -346,7 +346,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "a = 5",
         note: Some(
-            "Use `solve(...)` for equations; a leading `name =` is an assignment.",
+            "Use `solve(...)` for equations; a leading `name =` is an assignment. Built-in, command, and reserved `__` names cannot be assigned.",
         ),
     },
     HelpEntry {

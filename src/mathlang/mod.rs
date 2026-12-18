@@ -107,7 +107,7 @@ mod tests {
         assert_eq!(code("prod n, n=1..5").sage_code, "product(n, n, 1, 5)");
         assert_eq!(
             code("solve(x^2 - 5x + 6 = 0, x)").sage_code,
-            "solve(x**2-5*x+6==0, x)"
+            "__localcas_solve_one__(x**2-5*x+6==0, x)"
         );
         assert_eq!(code("approx(pi, 10)").sage_code, "N(pi, digits=10)");
         assert_eq!(code("ln(x)").sage_code, "log(x)");
@@ -316,7 +316,10 @@ mod tests {
         assert_eq!(a.kind, CalculationKind::Assignment { name: "a".into() });
 
         let s = code("solve(taylor(sin(x)) = 0, x)");
-        assert_eq!(s.sage_code, "solve(__localcas_taylor_auto__(sin(x))==0, x)");
+        assert_eq!(
+            s.sage_code,
+            "__localcas_solve_one__(__localcas_taylor_auto__(sin(x))==0, x)"
+        );
         assert_eq!(s.kind, CalculationKind::Expression);
 
         let p = code("plot(taylor(sin(x)))");

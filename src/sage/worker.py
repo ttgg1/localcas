@@ -5,6 +5,7 @@ saved original stdout. User output is captured separately so `print` calls in
 evaluated code cannot corrupt the protocol stream.
 """
 
+import ast
 import io
 import json
 import operator
@@ -77,6 +78,8 @@ _FRIENDLY_SAGE_NAMES = frozenset(
         "vector",
         "matrix",
         "SR",
+        "Integer",
+        "RealNumber",
         "pi",
         "e",
         "oo",
@@ -111,6 +114,52 @@ def _localcas_solve_auto(equation):
             "%s. Pass the variable explicitly, e.g. solve(equation, x)." % detail
         )
     return _sage_solve(equation, variables[0])
+
+
+def _localcas_solve_one(*args):
+    """Validate the friendly solve(equation, variable) form.
+
+    Rejects assigned vectors/matrices/lists and non-variable second arguments
+    with a friendly diagnostic instead of Sage's raw TypeError.
+    """
+    if len(args) != 2:
+        raise ValueError(
+            "solve(equation, variable) expects 2 arguments, got %d." % len(args)
+        )
+    equation, variable = args
+    try:
+        is_equation = equation.operator() == operator.eq
+    except Exception:
+        is_equation = False
+    if not is_equation:
+        raise ValueError(
+            "solve(equation, variable) expects an equation with `=`, e.g. "
+            "solve(x^2 = 4, x) or solve([equations], [variables]) for a system."
+        )
+    if isinstance(variable, _SageVector):
+        problem = "a vector"
+    elif isinstance(variable, _SageMatrix):
+        problem = "a matrix"
+    elif isinstance(variable, (list, tuple)):
+        problem = "a list"
+    elif not _localcas_is_coordinate(variable):
+        problem = "a %s value" % type(variable).__name__
+    else:
+        problem = None
+    if problem is not None:
+        raise ValueError(
+            "solve(equation, variable) expects a single variable, not %s. "
+            "Use solve(equation, variable) for one equation or "
+            "solve([equations], [variables]) for a system." % problem
+        )
+    try:
+        return _sage_solve(equation, variable)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "solve(equation, variable) could not solve this equation: %s. "
+            "Check the equation and variable." % detail
+        )
 
 
 def _localcas_taylor_auto(expr):
@@ -326,6 +375,42 @@ def _localcas_laplacian(f, coords=None):
         coords, "laplacian", _localcas_variables(f)
     )
     return sum(_sage_diff(f, variable, 2) for variable in coordinate_list)
+
+
+def _localcas_matrix_add_sub(lhs, rhs, op):
+    lhs_is_matrix = isinstance(lhs, _SageMatrix)
+    rhs_is_matrix = isinstance(rhs, _SageMatrix)
+    if not (lhs_is_matrix or rhs_is_matrix):
+        return lhs + rhs if op == "add" else lhs - rhs
+    verb = "add" if op == "add" else "subtract"
+    if not (lhs_is_matrix and rhs_is_matrix):
+        other = rhs if lhs_is_matrix else lhs
+        if isinstance(other, _SageVector):
+            kind = "a vector"
+        elif isinstance(other, (list, tuple)):
+            kind = "a list"
+        else:
+            kind = "a scalar or non-matrix expression"
+        raise ValueError(
+            "matrix addition and subtraction require two matrices with the same "
+            "shape; cannot %s a matrix and %s. Use matrix +/- matrix, or `*` "
+            "for scalar scaling." % (verb, kind)
+        )
+    if lhs.nrows() != rhs.nrows() or lhs.ncols() != rhs.ncols():
+        raise ValueError(
+            "matrix addition and subtraction require matrices with the same "
+            "shape, got %d x %d and %d x %d."
+            % (lhs.nrows(), lhs.ncols(), rhs.nrows(), rhs.ncols())
+        )
+    return lhs + rhs if op == "add" else lhs - rhs
+
+
+def _localcas_add(lhs, rhs):
+    return _localcas_matrix_add_sub(lhs, rhs, "add")
+
+
+def _localcas_sub(lhs, rhs):
+    return _localcas_matrix_add_sub(lhs, rhs, "sub")
 
 
 def _localcas_exact_matrix_entry(entry):
@@ -726,6 +811,9 @@ def _friendly_namespace():
     ns = {
         "__builtins__": __builtins__,
         "__localcas_solve_auto__": _localcas_solve_auto,
+        "__localcas_solve_one__": _localcas_solve_one,
+        "__localcas_add__": _localcas_add,
+        "__localcas_sub__": _localcas_sub,
         "__localcas_taylor_auto__": _localcas_taylor_auto,
         "__localcas_dot__": _localcas_dot,
         "__localcas_cross__": _localcas_cross,
@@ -790,21 +878,53 @@ def _missing_name(exc):
     return name
 
 
+_LOCALCAS_ARITHMETIC_HELPERS = {
+    ast.Add: "__localcas_add__",
+    ast.Sub: "__localcas_sub__",
+}
+
+
+class _LocalcasArithmeticTransformer(ast.NodeTransformer):
+    """Validate matrix +/- operands before Sage's scalar diagonal shift."""
+
+    def visit_BinOp(self, node):
+        self.generic_visit(node)
+        helper = _LOCALCAS_ARITHMETIC_HELPERS.get(type(node.op))
+        if helper is None:
+            return node
+        call = ast.Call(
+            func=ast.Name(id=helper, ctx=ast.Load()),
+            args=[node.left, node.right],
+            keywords=[],
+        )
+        return ast.copy_location(call, node)
+
+
+def _compile_friendly(code):
+    """Preparse friendly code for exact rationals and wrap matrix arithmetic."""
+    prepared = _preparse(code)
+    tree = ast.parse(prepared, "<sage>", "eval")
+    tree = _LocalcasArithmeticTransformer().visit(tree)
+    ast.fix_missing_locations(tree)
+    return compile(tree, "<sage>", "eval")
+
+
 def _eval_with_autovar(code, ns):
+    compiled = _compile_friendly(code)
     for _ in range(_MAX_AUTOVAR_RETRIES):
         try:
-            return eval(code, ns)
+            return eval(compiled, ns)
         except NameError as exc:
             name = _missing_name(exc)
             if name is None or name in ns:
                 raise
             ns[name] = _sage_var(name)
-    return eval(code, ns)
+    return eval(compiled, ns)
 
 
 def _eval_strict(code, ns):
     """Evaluate without creating symbolic variables on NameError."""
-    return eval(code, ns)
+    return eval(_compile_friendly(code), ns)
 
 
 def _compile_auto(code):

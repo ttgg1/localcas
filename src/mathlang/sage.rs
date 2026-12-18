@@ -235,6 +235,11 @@ fn call_to_sage(name: &str, args: &[Expr]) -> String {
         "solve" if args.len() == 1 => {
             format!("__localcas_solve_auto__({})", expr_to_sage(&args[0]))
         }
+        // Two-argument single-equation solve validates that the second argument
+        // is a single variable (not an assigned vector/matrix/list).
+        "solve" if args.len() == 2 => {
+            format!("__localcas_solve_one__({})", join_args(args))
+        }
         "det" => format!("__localcas_det__({})", join_args(args)),
         "transpose" => format!("__localcas_transpose__({})", join_args(args)),
         "inverse" => format!("__localcas_inverse__({})", join_args(args)),
@@ -320,7 +325,10 @@ mod tests {
         assert_eq!(sage("approx(pi)"), "N(pi)");
         assert_eq!(sage("approx(pi, 10)"), "N(pi, digits=10)");
         assert_eq!(sage("solve(x^2 = 4)"), "__localcas_solve_auto__(x**2==4)");
-        assert_eq!(sage("solve(x^2 = 4, x)"), "solve(x**2==4, x)");
+        assert_eq!(
+            sage("solve(x^2 = 4, x)"),
+            "__localcas_solve_one__(x**2==4, x)"
+        );
         assert_eq!(sage("simplify(x + x)"), "simplify(x+x)");
         assert_eq!(sage("factor(x^2 - 1)"), "factor(x**2-1)");
         assert_eq!(sage("expand((x+1)^2)"), "expand((x+1)**2)");
@@ -373,6 +381,8 @@ mod tests {
             "laplacian",
             "matrix",
             "SR",
+            "Integer",
+            "RealNumber",
             "det",
             "transpose",
             "inverse",
@@ -392,6 +402,9 @@ mod tests {
             "__localcas_eigenvectors__",
             "__localcas_charpoly__",
             "__localcas_solve_system__",
+            "__localcas_solve_one__",
+            "__localcas_add__",
+            "__localcas_sub__",
             "__localcas_dot__",
             "__localcas_cross__",
             "__localcas_norm__",
@@ -598,6 +611,9 @@ mod tests {
             sage("[1,2] - [[1,2],[3,4]]"),
             "vector([1, 2])-matrix(SR, [[1, 2], [3, 4]])"
         );
+        assert_eq!(sage("M + [1,2]"), "M+vector([1, 2])");
+        assert_eq!(sage("2*M + [1,2]"), "2*M+vector([1, 2])");
+        assert_eq!(sage("(M) - [1,2]"), "M-vector([1, 2])");
         assert_eq!(
             sage("det([[1,2],[3,4]])"),
             "__localcas_det__(matrix(SR, [[1, 2], [3, 4]]))"
@@ -655,6 +671,13 @@ mod tests {
             "__localcas_solve_system__([x+y==phi, x-y==1], vector([x, y]))"
         );
         assert_eq!(sage("solve(x^2 = 4)"), "__localcas_solve_auto__(x**2==4)");
-        assert_eq!(sage("solve(x^2 = 4, x)"), "solve(x**2==4, x)");
+        assert_eq!(
+            sage("solve(x^2 = 4, x)"),
+            "__localcas_solve_one__(x**2==4, x)"
+        );
+        assert_eq!(
+            sage("solve(x = 1, vars)"),
+            "__localcas_solve_one__(x==1, vars)"
+        );
     }
 }

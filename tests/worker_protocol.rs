@@ -763,6 +763,19 @@ fn friendly_code(input: &str) -> String {
         .sage_code
 }
 
+fn assign_friendly(worker: &mut Worker, id: u64, input: &str, name: &str) -> Outcome {
+    let response = worker.send(&Request::Eval {
+        id,
+        kind: EvalKind::Assignment,
+        code: friendly_code(input),
+        name: Some(name.into()),
+        plot_path: None,
+        plot_style: None,
+        replay: false,
+    });
+    expect_result(response)
+}
+
 #[test]
 fn vectors_and_vector_calculus_acceptance_examples() {
     let mut worker = Worker::spawn();
@@ -1274,6 +1287,12 @@ fn matrices_and_linear_systems_acceptance_examples() {
     assert!(r.ok, "inferred system solve failed: {:?}", r.error);
     assert_eq!(r.latex.as_deref(), Some(r"x = 2,\ y = 1"));
     assert_eq!(r.text.as_deref(), Some("x = 2, y = 1"));
+
+    // Consistent redundant overdetermined systems are accepted.
+    let r = eval(&mut worker, "solve([x+y=3, x-y=1, x+y=3], [x,y])");
+    assert!(r.ok, "redundant consistent system failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some(r"x = 2,\ y = 1"));
+    assert_eq!(r.text.as_deref(), Some("x = 2, y = 1"));
 }
 
 #[test]
@@ -1529,4 +1548,220 @@ fn styled_plots_follow_requested_plot_style_and_legacy_default_works() {
     assert!(legacy_img.width > 0 && legacy_img.height > 0);
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn matrices_reject_non_matrix_addition_and_subtraction() {
+    let mut worker = Worker::spawn();
+    let r = assign_friendly(&mut worker, 500, "M = [[1,2],[3,4]]", "M");
+    assert!(r.ok, "assign M failed: {:?}", r.error);
+
+    let mut next_id = 501;
+    for input in [
+        "[[1,2],[3,4]] + 1",
+        "[[1,2],[3,4]] - 1",
+        "1 - [[1,2],[3,4]]",
+        "[[1,2],[3,4]] + x",
+        "x + [[1,2],[3,4]]",
+        "x - [[1,2],[3,4]]",
+        "[[1,2],[3,4]] + 1/2",
+        "M + 1",
+        "M - 1",
+        "1 - M",
+        "1 + M",
+        "M + x",
+        "x + M",
+        "x - M",
+        "M - x",
+        "M + 1/2",
+        "1/2 - M",
+        "2*M + 1",
+        "(M + M) + 1",
+        "M + [1,2]",
+        "M - [1,2]",
+        "2*M + [1,2]",
+        "(M) - [1,2]",
+    ] {
+        let id = next_id;
+        next_id += 1;
+        let r = expect_result(worker.eval(id, EvalKind::Expression, &friendly_code(input)));
+        assert!(!r.ok, "{input} should fail with a friendly error");
+        let err = r.error.expect("missing error");
+        assert_eq!(err.kind, "ValueError", "{input}: {err:?}");
+        let message = err.message.to_lowercase();
+        assert!(
+            message.contains("matrix") && message.contains("same shape"),
+            "{input}: {:?}",
+            err.message
+        );
+        assert!(message.contains("scalar"), "{input}: {:?}", err.message);
+    }
+
+    for (input, latex, text) in [
+        (
+            "[[1,2],[3,4]] + [[1,0],[0,1]]",
+            r"\begin{pmatrix} 2 & 2 \\ 3 & 5 \end{pmatrix}",
+            "[[2, 2], [3, 5]]",
+        ),
+        (
+            "[[1,2],[3,4]] - [[1,0],[0,1]]",
+            r"\begin{pmatrix} 0 & 2 \\ 3 & 3 \end{pmatrix}",
+            "[[0, 2], [3, 3]]",
+        ),
+        (
+            "M + M",
+            r"\begin{pmatrix} 2 & 4 \\ 6 & 8 \end{pmatrix}",
+            "[[2, 4], [6, 8]]",
+        ),
+    ] {
+        let id = next_id;
+        next_id += 1;
+        let r = expect_result(worker.eval(id, EvalKind::Expression, &friendly_code(input)));
+        assert!(r.ok, "{input} failed: {:?}", r.error);
+        assert_eq!(r.latex.as_deref(), Some(latex), "{input}");
+        assert_eq!(r.text.as_deref(), Some(text), "{input}");
+    }
+
+    for (input, needles) in [
+        ("M + [[1,2,3]]", &["matrix", "same shape"][..]),
+        ("M - [[1,2,3]]", &["matrix", "same shape"][..]),
+    ] {
+        let r = expect_result(worker.eval(next_id, EvalKind::Expression, &friendly_code(input)));
+        next_id += 1;
+        assert!(!r.ok, "{input} should fail");
+        let err = r.error.expect("missing error");
+        assert_eq!(err.kind, "ValueError", "{input}: {err:?}");
+        for needle in needles {
+            assert!(
+                err.message.to_lowercase().contains(needle),
+                "{input}: expected {needle:?} in {:?}",
+                err.message
+            );
+        }
+    }
+
+    let r = expect_result(worker.eval(next_id, EvalKind::Expression, "2+2"));
+    assert!(r.ok, "worker should remain usable: {:?}", r.error);
+}
+
+#[test]
+fn rational_arithmetic_stays_exact_in_scalars_matrices_and_systems() {
+    let mut worker = Worker::spawn();
+    let mut next_id = 600;
+    let mut eval = |worker: &mut Worker, input: &str| {
+        let id = next_id;
+        next_id += 1;
+        expect_result(worker.eval(id, EvalKind::Expression, &friendly_code(input)))
+    };
+
+    for (input, latex, text) in [
+        ("1/2 + 1/3", r"\frac{5}{6}", "5/6"),
+        (
+            "[[x + 1/2, 0], [0, 1]]",
+            r"\begin{pmatrix} x + \frac{1}{2} & 0 \\ 0 & 1 \end{pmatrix}",
+            "[[x + 1/2, 0], [0, 1]]",
+        ),
+        (
+            "[[1/2 + 1/3, 0], [0, 1]]",
+            r"\begin{pmatrix} \frac{5}{6} & 0 \\ 0 & 1 \end{pmatrix}",
+            "[[5/6, 0], [0, 1]]",
+        ),
+        ("det([[x + 1/2, 0], [0, 1]])", r"x + \frac{1}{2}", "x + 1/2"),
+        ("det([[1/2 + 1/3, 0], [0, 1]])", r"\frac{5}{6}", "5/6"),
+        (
+            "inverse([[1, 1/2], [0, 1]])",
+            r"\begin{pmatrix} 1 & -\frac{1}{2} \\ 0 & 1 \end{pmatrix}",
+            "[[1, -1/2], [0, 1]]",
+        ),
+        (
+            "inverse([[1/2, 1/3], [1/4, 1/5]])",
+            r"\begin{pmatrix} 12 & -20 \\ -15 & 30 \end{pmatrix}",
+            "[[12, -20], [-15, 30]]",
+        ),
+        (
+            "solve([x/2 = 1/3, y = 1/2], [x,y])",
+            r"x = \frac{2}{3},\ y = \frac{1}{2}",
+            "x = 2/3, y = 1/2",
+        ),
+    ] {
+        let r = eval(&mut worker, input);
+        assert!(r.ok, "{input} failed: {:?}", r.error);
+        assert_eq!(r.latex.as_deref(), Some(latex), "{input}");
+        assert_eq!(r.text.as_deref(), Some(text), "{input}");
+    }
+
+    // Values assigned from exact rational expressions keep exact division too.
+    let r = assign_friendly(&mut worker, 650, "half = 1/2", "half");
+    assert!(r.ok, "assign half failed: {:?}", r.error);
+    let r = eval(&mut worker, "[[x + half, 0], [0, 1]]");
+    assert!(r.ok, "matrix with half failed: {:?}", r.error);
+    assert_eq!(r.text.as_deref(), Some("[[x + 1/2, 0], [0, 1]]"));
+
+    // Intentional decimal approximations remain approximate, and approx works.
+    let r = eval(&mut worker, "approx(1/3)");
+    assert!(r.ok, "approx(1/3) failed: {:?}", r.error);
+    assert!(
+        r.latex.as_deref().unwrap_or("").contains("0.333333"),
+        "approx(1/3) latex: {:?}",
+        r.latex
+    );
+    let r = eval(&mut worker, "[[1.5, 0], [0, 1]]");
+    assert!(r.ok, "decimal matrix failed: {:?}", r.error);
+    assert!(
+        r.text.as_deref().unwrap_or("").contains("1.50000000000000"),
+        "decimal matrix text: {:?}",
+        r.text
+    );
+    assert!(
+        !r.text.as_deref().unwrap_or("").contains("3/2"),
+        "decimal literal must stay approximate, not exact: {:?}",
+        r.text
+    );
+}
+
+#[test]
+fn solve_single_equation_rejects_assigned_and_invalid_variables() {
+    let mut worker = Worker::spawn();
+    let r = assign_friendly(&mut worker, 700, "vars = [x,y]", "vars");
+    assert!(r.ok, "assign vars failed: {:?}", r.error);
+    let r = assign_friendly(&mut worker, 701, "matrixvars = [[x,y]]", "matrixvars");
+    assert!(r.ok, "assign matrixvars failed: {:?}", r.error);
+    let r = assign_friendly(&mut worker, 702, "singlevec = [x]", "singlevec");
+    assert!(r.ok, "assign singlevec failed: {:?}", r.error);
+    let r = assign_friendly(&mut worker, 703, "scalarvars = 5", "scalarvars");
+    assert!(r.ok, "assign scalarvars failed: {:?}", r.error);
+
+    let mut next_id = 704;
+    for input in [
+        "solve(x = 1, vars)",
+        "solve(x = 1, matrixvars)",
+        "solve(x = 1, singlevec)",
+        "solve(x = 1, scalarvars)",
+        "solve(x = 1, 2)",
+        "solve(x = 1, x + 1)",
+    ] {
+        let id = next_id;
+        next_id += 1;
+        let r = expect_result(worker.eval(id, EvalKind::Expression, &friendly_code(input)));
+        assert!(!r.ok, "{input} should fail with a friendly error");
+        let err = r.error.expect("missing error");
+        assert_eq!(err.kind, "ValueError", "{input}: {err:?}");
+        let message = err.message.to_lowercase();
+        assert!(
+            message.contains("solve")
+                && message.contains("single variable")
+                && message.contains("system"),
+            "{input}: {:?}",
+            err.message
+        );
+    }
+
+    let r = expect_result(worker.eval(
+        next_id,
+        EvalKind::Expression,
+        &friendly_code("solve(x = 1, x)"),
+    ));
+    assert!(r.ok, "valid single-variable solve failed: {:?}", r.error);
+    let r = expect_result(worker.eval(next_id + 1, EvalKind::Expression, "2+2"));
+    assert!(r.ok, "worker should remain usable: {:?}", r.error);
 }

@@ -105,6 +105,20 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
             TokenKind::Ident(name) => name,
             _ => unreachable!("assignment check guarantees identifier token"),
         };
+        if is_reserved_constant_name(&name) {
+            let hint = if name.starts_with("__") {
+                "names starting with `__` are reserved for internal use; choose another name, e.g. `M = [[1, 2], [3, 4]]`"
+            } else {
+                "choose another name, e.g. `M = [[1, 2], [3, 4]]`"
+            };
+            return Err(vec![Diagnostic {
+                span: name_token.span,
+                message: format!(
+                    "`{name}` is a built-in or reserved name and cannot be used as an assignment target"
+                ),
+                hint: Some(hint.to_string()),
+            }]);
+        }
         parser
             .advance()
             .expect("assignment check guarantees equals token");
@@ -219,7 +233,11 @@ impl Parser {
             let lhs_is_vector = is_vector_valued(&lhs);
             let rhs_is_vector = is_vector_valued(&rhs);
             let matrix_involved = is_matrix_shaped(&lhs) || is_matrix_shaped(&rhs);
-            if lhs_is_vector != rhs_is_vector && !matrix_involved {
+            // An opaque left operand (identifier or expression built from one)
+            // may be an assigned matrix/vector, so defer vector-on-right
+            // mixing to the worker instead of claiming it is a scalar.
+            let defer_to_worker = rhs_is_vector && !lhs_is_vector && is_opaque_operand(&lhs);
+            if lhs_is_vector != rhs_is_vector && !matrix_involved && !defer_to_worker {
                 return Err(vector_scalar_arithmetic(op, op_span, lhs_is_vector));
             }
             let span = Span::new(lhs.span().start, rhs.span().end);
@@ -567,7 +585,7 @@ impl Parser {
             }
 
             let item = self.parse_expr()?;
-            if is_vector_valued(&item) || matches!(item, Expr::Matrix { .. }) {
+            if is_vector_valued(&item) || is_matrix_shaped(&item) {
                 return Err(Diagnostic {
                     span: item.span(),
                     message: "matrix entries must be scalar expressions; nested vectors and matrices are not supported"
@@ -659,7 +677,7 @@ impl Parser {
                     return Err(err);
                 }
             };
-            if is_vector_valued(&item) || matches!(item, Expr::Matrix { .. }) {
+            if is_vector_valued(&item) || is_matrix_shaped(&item) {
                 self.stop_adjacent_numbers = previous_guard;
                 return Err(Diagnostic {
                     span: item.span(),
@@ -1723,6 +1741,18 @@ fn is_matrix_shaped(expr: &Expr) -> bool {
         Expr::Call { name, .. } => {
             matches!(name.as_str(), "matrix" | "transpose" | "inverse" | "rref")
         }
+        _ => false,
+    }
+}
+
+fn is_opaque_operand(expr: &Expr) -> bool {
+    match expr {
+        Expr::Ident { .. } => true,
+        Expr::Unary { expr, .. } => is_opaque_operand(expr),
+        Expr::Binary { op, lhs, rhs, .. } => match op {
+            BinaryOp::Cross => false,
+            _ => is_opaque_operand(lhs) || is_opaque_operand(rhs),
+        },
         _ => false,
     }
 }
@@ -3466,6 +3496,136 @@ mod tests {
                 format!("too many arguments to `{name}`: expects 1 argument, found 2")
             );
             assert_eq!(err[0].hint.as_deref(), Some(expected_hint.as_str()));
+        }
+    }
+
+    #[test]
+    fn assigned_matrix_arithmetic_with_vectors_parses_for_worker_validation() {
+        for input in [
+            "M + [1,2]",
+            "M - [1,2]",
+            "2*M + [1,2]",
+            "2*M - [1,2]",
+            "(M) - [1,2]",
+            "M + [x,y]",
+        ] {
+            assert!(parse(input).is_ok(), "{input}: {:?}", parse(input));
+        }
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("M + [1,2]")),
+            "M+vector([1, 2])"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("2*M + [1,2]")),
+            "2*M+vector([1, 2])"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("(M) - [1,2]")),
+            "M-vector([1, 2])"
+        );
+
+        // Clearly syntactic vector/scalar mismatches keep their parser errors.
+        for (input, span, message) in [
+            (
+                "[1,2,3]+1",
+                Span::new(7, 8),
+                "cannot add a vector and a scalar",
+            ),
+            (
+                "1+[1,2,3]",
+                Span::new(1, 2),
+                "cannot add a vector and a scalar",
+            ),
+            (
+                "[1,2,3]-1",
+                Span::new(7, 8),
+                "cannot subtract a scalar from a vector",
+            ),
+            (
+                "1-[1,2,3]",
+                Span::new(1, 2),
+                "cannot subtract a vector from a scalar",
+            ),
+            (
+                "[1,2,3]+x",
+                Span::new(7, 8),
+                "cannot add a vector and a scalar",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(err[0].message, message, "{input}");
+        }
+    }
+
+    #[test]
+    fn matrix_valued_calls_are_rejected_as_matrix_and_vector_entries() {
+        for (input, span, message, hint) in [
+            (
+                "[[transpose([[1,0],[0,1]]), 0]]",
+                Span::new(2, 26),
+                "matrix entries must be scalar expressions; nested vectors and matrices are not supported",
+                "use scalar entries such as `[[1, 2], [3, 4]]`",
+            ),
+            (
+                "[inverse([[1,0],[0,1]])]",
+                Span::new(1, 23),
+                "vector components must be scalar expressions; nested vectors and matrices are not supported",
+                "use scalar components, e.g. `[1, 2, 3]`",
+            ),
+            (
+                "[[rref([[1,2],[3,4]]), 0]]",
+                Span::new(2, 21),
+                "matrix entries must be scalar expressions; nested vectors and matrices are not supported",
+                "use scalar entries such as `[[1, 2], [3, 4]]`",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(err[0].message, message, "{input}");
+            assert_eq!(err[0].hint.as_deref(), Some(hint), "{input}");
+        }
+        // Scalar-valued commands remain valid entries.
+        assert!(parse("[[det([[1,2],[3,4]]), rank([[1,2],[3,4]])]]").is_ok());
+    }
+
+    #[test]
+    fn reserved_names_cannot_be_assignment_targets() {
+        for name in [
+            "matrix",
+            "det",
+            "transpose",
+            "SR",
+            "vector",
+            "solve",
+            "pi",
+            "N",
+            "__builtins__",
+            "__localcas_det__",
+        ] {
+            let input = format!("{name} = 5");
+            let err = parse(&input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, Span::new(0, name.len()), "{input}");
+            assert!(
+                err[0].message.contains("built-in or reserved")
+                    && err[0].message.contains("assignment"),
+                "{input}: {:?}",
+                err[0].message
+            );
+            assert!(err[0].hint.is_some(), "{input}");
+        }
+
+        for input in [
+            "M = [[1,2],[3,4]]",
+            "vars = [x,y]",
+            "v = [1,2,3]",
+            "a = 5",
+            "phi = const",
+        ] {
+            assert!(parse(input).is_ok(), "{input}: {:?}", parse(input));
         }
     }
 }

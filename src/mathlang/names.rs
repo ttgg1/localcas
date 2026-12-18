@@ -57,6 +57,8 @@ pub const WORKER_TARGETS: &[&str] = &[
     "vector",
     "matrix",
     "SR",
+    "Integer",
+    "RealNumber",
 ];
 
 /// Whether `name` is a built-in, reserved friendly construct/function, worker
@@ -90,6 +92,9 @@ mod tests {
         assert!(is_reserved_constant_name("__builtins__"));
         assert!(is_reserved_constant_name("__localcas_solve_auto__"));
         assert!(is_reserved_constant_name("__localcas_taylor_auto__"));
+        assert!(is_reserved_constant_name("__localcas_solve_one__"));
+        assert!(is_reserved_constant_name("__localcas_add__"));
+        assert!(is_reserved_constant_name("__localcas_sub__"));
         assert!(is_reserved_constant_name("__localcas_dot__"));
         assert!(is_reserved_constant_name("__localcas_cross__"));
         assert!(is_reserved_constant_name("__localcas_norm__"));
@@ -107,6 +112,11 @@ mod tests {
         assert!(is_reserved_constant_name("__localcas_eigenvectors__"));
         assert!(is_reserved_constant_name("__localcas_charpoly__"));
         assert!(is_reserved_constant_name("__localcas_solve_system__"));
+        assert!(is_reserved_constant_name("__localcas_solve_one__"));
+        assert!(is_reserved_constant_name("__localcas_add__"));
+        assert!(is_reserved_constant_name("__localcas_sub__"));
+        assert!(is_reserved_constant_name("Integer"));
+        assert!(is_reserved_constant_name("RealNumber"));
         assert!(is_reserved_constant_name("matrix"));
         assert!(is_reserved_constant_name("SR"));
         assert!(is_reserved_constant_name("vector"));
@@ -178,6 +188,8 @@ mod tests {
             "vector",
             "matrix",
             "SR",
+            "Integer",
+            "RealNumber",
         ] {
             assert!(
                 names.contains(&expected),
@@ -186,5 +198,8 @@ mod tests {
         }
         assert!(is_reserved_constant_name("__localcas_solve_auto__"));
         assert!(is_reserved_constant_name("__localcas_taylor_auto__"));
+        assert!(is_reserved_constant_name("__localcas_solve_one__"));
+        assert!(is_reserved_constant_name("__localcas_add__"));
+        assert!(is_reserved_constant_name("__localcas_sub__"));
     }
 }

@@ -167,8 +167,9 @@ Details worth knowing:
   `phi = const`. Symbolic constants stay symbolic in results instead of
   becoming values, including through `d/dx`, `int`, and `lim`; for
   example `d/dx (phi x^2)` keeps `phi`. Built-in names (`pi`, `e`, `inf`,
-  function and command names) remain built-in and can't be declared as
-  constants. Redeclaring a constant is harmless, and a later
+  function and command names) and reserved `__` worker names can't be
+  declared as constants or used as ordinary assignment targets (e.g.
+  `matrix = 5` is rejected). Redeclaring a constant is harmless, and a later
   `name = <expression>` assignment replaces it with a value.
 - **Taylor series**: syntax is `taylor(expr)`, `taylor(expr, x=a)`, or
   `taylor(expr, x=a, n)`. Defaults are `a=0` (Maclaurin) and `n=3`; terms
@@ -217,11 +218,18 @@ Details worth knowing:
 - **Matrices and linear systems**: `[[1, 2], [3, 4]]` creates a Sage matrix
   over the symbolic ring; rows are non-empty comma-separated bracket lists of
   equal length, and entries may be any scalar friendly expressions (ragged,
-  empty, or nested row literals get positioned diagnostics). Matrix `+`/`-` is
-  elementwise, scalar scaling works on either side (`2*M`, `M*2`, `x*M`,
-  `M*x`), and `*` is shape-aware via Sage: matrix × vector yields a vector
+  empty, or nested row literals get positioned diagnostics; matrix-valued
+  commands are rejected as entries). Matrix `+`/`-` is elementwise only
+  between matrices with the same shape; matrix `+`/`-` scalar or vector
+  produces a friendly error instead of shifting the diagonal, and scalar
+  scaling works on either side (`2*M`, `M*2`, `x*M`, `M*x`). `*` is
+  shape-aware via Sage: matrix × vector yields a vector
   (`[[1,2],[3,4]]*[x,y]` → `(x + 2y, 3x + 4y)`), matrix × matrix is matrix
   multiplication, and vector × vector remains the dot product shortcut.
+  Integer division and rational entries stay exact in matrices,
+  determinants, inverses, and systems (e.g. `x + 1/2` stays `x + 1/2`, not
+  `x + 0.5`); decimal literals stay approximate and `approx(...)` works as
+  before.
   `det(M)`, `transpose(M)`, `inverse(M)`, `rank(M)`, `trace(M)`, `rref(M)`,
   `eigenvalues(M)`, `eigenvectors(M)`, and `charpoly(M)` are available;
   `det`, `inverse`, `trace`, `eigenvalues`, `eigenvectors`, and `charpoly`
@@ -237,9 +245,10 @@ Details worth knowing:
   all free symbols in the equations, including declared constants, so pass
   `[x, y]` for parameterized systems). Single equations use
   `solve(equation, variable)` with one variable and reject vector variable
-  lists. Inconsistent, underdetermined, or malformed systems return friendly
-  errors. `div(...)` remains the divergence function, unrelated to
-  determinants or division (`/` is division).
+  lists (including assigned vectors/matrices). Inconsistent, underdetermined,
+  or malformed systems return friendly errors; consistent redundant
+  overdetermined equations are accepted. `div(...)` remains the divergence
+  function, unrelated to determinants or division (`/` is division).
 - **Raw Sage**: lines starting with `sage:` are sent to Sage with Sage's
   preparser applied and share the same session namespace. They have no
   friendly LaTeX preview; the result is typeset via Sage's `latex()` when
