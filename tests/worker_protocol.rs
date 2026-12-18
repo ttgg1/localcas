@@ -454,6 +454,108 @@ fn one_argument_solve_requires_a_single_free_variable() {
 }
 
 #[test]
+fn taylor_expansions_default_order_and_explicit_forms() {
+    let mut worker = Worker::spawn();
+    let code = |input: &str| {
+        localcas::mathlang::compile(input)
+            .unwrap_or_else(|diags| panic!("compile {input:?} failed: {diags:?}"))
+            .sage_code
+    };
+
+    // Single-argument form infers x and expands as a degree-3 Maclaurin series.
+    let r = expect_result(worker.eval(110, EvalKind::Expression, &code("taylor(sin(x))")));
+    assert!(r.ok, "taylor(sin(x)) failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some(r"-\frac{1}{6} \, x^{3} + x"));
+    assert_eq!(r.text.as_deref(), Some("-1/6*x^3 + x"));
+
+    // Explicit point defaults to order 3.
+    let r = expect_result(worker.eval(111, EvalKind::Expression, &code("taylor(ln(x), x=1)")));
+    assert!(r.ok, "taylor(ln(x), x=1) failed: {:?}", r.error);
+    assert_eq!(
+        r.latex.as_deref(),
+        Some(
+            r"\frac{1}{3} \, {\left(x - 1\right)}^{3} - \frac{1}{2} \, {\left(x - 1\right)}^{2} + x - 1"
+        )
+    );
+
+    // Explicit order 5 gives a degree-5 Maclaurin polynomial.
+    let r = expect_result(worker.eval(112, EvalKind::Expression, &code("taylor(exp(x), x=0, 5)")));
+    assert!(r.ok, "taylor(exp(x), x=0, 5) failed: {:?}", r.error);
+    let latex = r.latex.as_deref().expect("degree-5 taylor latex");
+    assert_eq!(
+        latex,
+        r"\frac{1}{120} \, x^{5} + \frac{1}{24} \, x^{4} + \frac{1}{6} \, x^{3} + \frac{1}{2} \, x^{2} + x + 1"
+    );
+    assert!(latex.contains("x^{5}"));
+
+    // Declared symbolic constants stay symbolic in the expansion.
+    let compiled = localcas::mathlang::compile("phi = const").unwrap();
+    let r = expect_result(worker.send(&Request::Eval {
+        id: 113,
+        kind: EvalKind::Assignment,
+        code: compiled.sage_code,
+        name: Some("phi".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: false,
+    }));
+    assert!(r.ok, "constant declaration failed: {:?}", r.error);
+    let r = expect_result(worker.eval(
+        114,
+        EvalKind::Expression,
+        &code("taylor(sin(phi*x), x=0, 3)"),
+    ));
+    assert!(r.ok, "taylor(sin(phi*x), x=0, 3) failed: {:?}", r.error);
+    assert_eq!(
+        r.latex.as_deref(),
+        Some(r"-\frac{1}{6} \, \phi^{3} x^{3} + \phi x")
+    );
+    assert!(r.latex.as_deref().unwrap().contains(r"\phi"));
+
+    // Multi-free-variable single-argument form is a friendly error, not a
+    // parametric or arbitrary expansion.
+    let r = expect_result(worker.eval(115, EvalKind::Expression, &code("taylor(x*y)")));
+    assert!(
+        !r.ok,
+        "taylor(x*y) must fail with a friendly diagnostic, got {:?}",
+        r.latex
+    );
+    let err = r.error.expect("taylor(x*y) must include error details");
+    assert_eq!(err.kind, "ValueError");
+    assert!(
+        err.message.contains("free variable")
+            && err.message.contains("found 2 free variables")
+            && err.message.contains("Pass it explicitly"),
+        "unexpected taylor diagnostic: {}",
+        err.message
+    );
+
+    let r = expect_result(worker.eval(116, EvalKind::Expression, &code("taylor(2)")));
+    assert!(!r.ok, "taylor(2) must fail without a free variable");
+    let err = r.error.expect("taylor(2) must include error details");
+    assert_eq!(err.kind, "ValueError");
+    assert!(
+        err.message.contains("found no free variables")
+            && err.message.contains("Pass it explicitly"),
+        "unexpected taylor diagnostic: {}",
+        err.message
+    );
+
+    // Explicit variable still supports expressions with several symbols.
+    let r = expect_result(worker.eval(117, EvalKind::Expression, &code("taylor(x*y, x=0, 1)")));
+    assert!(
+        r.ok,
+        "explicit multivariate taylor(x*y, x=0, 1) should work: {:?}",
+        r.error
+    );
+    let latex = r
+        .latex
+        .as_deref()
+        .expect("explicit multivariate taylor latex");
+    assert!(latex.contains('x') && latex.contains('y'), "latex: {latex}");
+}
+
+#[test]
 fn symbolic_constants_remain_symbolic_through_calculus() {
     let mut worker = Worker::spawn();
 

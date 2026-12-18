@@ -314,6 +314,8 @@ impl Parser {
                     self.parse_derivative(token.span.start)
                 } else if name == "plot" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
                     self.parse_plot(token.span.start)
+                } else if name == "taylor" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
+                    self.parse_taylor(token.span.start)
                 } else if matches!(self.peek_kind(), Some(TokenKind::LParen)) {
                     self.parse_call(name, token.span.start)
                 } else {
@@ -455,6 +457,268 @@ impl Parser {
             upper,
             span: Span::new(start, close_span.end),
         })
+    }
+
+    fn parse_taylor(&mut self, start: usize) -> ParseResult<Expr> {
+        let open = self
+            .advance()
+            .expect("taylor parser entered only when `(` is next");
+        self.expect_after_open(&open)?;
+
+        let expr = self.parse_expr()?;
+
+        let (var, point, order) = match self.peek_kind() {
+            Some(TokenKind::RParen) => (None, None, None),
+            Some(TokenKind::Comma) => {
+                self.advance();
+
+                let var_token = match self.peek().cloned() {
+                    Some(token) if matches!(token.kind, TokenKind::Ident(_)) => {
+                        self.advance();
+                        token
+                    }
+                    Some(token) if matches!(token.kind, TokenKind::Equals) => {
+                        return Err(Diagnostic {
+                            span: token.span,
+                            message: "expected expansion variable before `=`, found `=`"
+                                .to_string(),
+                            hint: Some(
+                                "write `x=0` with the expansion variable before `=`".to_string(),
+                            ),
+                        });
+                    }
+                    Some(token) => {
+                        let hint = if matches!(token.kind, TokenKind::RParen) {
+                            "write `taylor(expr, x=a)` with an expansion variable and point"
+                                .to_string()
+                        } else {
+                            "use `x=a` to name the expansion variable and point, e.g. `taylor(expr, x=0)`"
+                                .to_string()
+                        };
+                        return Err(Diagnostic {
+                            span: token.span,
+                            message: format!(
+                                "expected expansion variable in taylor(...), found `{}`",
+                                token.lexeme
+                            ),
+                            hint: Some(hint),
+                        });
+                    }
+                    None => {
+                        return Err(Diagnostic {
+                            span: self.eof_span(),
+                            message:
+                                "expected expansion variable in taylor(...), found end of input"
+                                    .to_string(),
+                            hint: Some(
+                                "write `taylor(expr, x=a)` with an expansion variable and point"
+                                    .to_string(),
+                            ),
+                        });
+                    }
+                };
+                let var = match var_token.kind {
+                    TokenKind::Ident(name) => name,
+                    _ => unreachable!("checked identifier token above"),
+                };
+
+                match self.peek_kind() {
+                    Some(TokenKind::Equals) => {
+                        self.advance();
+                    }
+                    Some(_) => {
+                        let token = self.peek().expect("peeked token");
+                        return Err(Diagnostic {
+                            span: token.span,
+                            message: format!(
+                                "expected `=` after expansion variable `{var}`, found `{}`",
+                                token.lexeme
+                            ),
+                            hint: Some(format!("write `{var}=0` to set the expansion point")),
+                        });
+                    }
+                    None => {
+                        return Err(Diagnostic {
+                            span: self.eof_span(),
+                            message: format!(
+                                "expected `=` after expansion variable `{var}`, found end of input"
+                            ),
+                            hint: Some(format!("write `{var}=0` to set the expansion point")),
+                        });
+                    }
+                }
+
+                match self.peek_kind() {
+                    None | Some(TokenKind::RParen) | Some(TokenKind::Comma) => {
+                        let (span, found) = match self.peek() {
+                            Some(token) => (token.span, format!("found `{}`", token.lexeme)),
+                            None => (self.eof_span(), "found end of input".to_string()),
+                        };
+                        return Err(Diagnostic {
+                            span,
+                            message: format!(
+                                "expected expansion point expression after `=` in taylor(...), {found}"
+                            ),
+                            hint: Some(format!(
+                                "write `{var}=0` or another expression such as `{var}=pi/2`"
+                            )),
+                        });
+                    }
+                    Some(_) => {}
+                }
+                let point = self.parse_expr()?;
+
+                match self.peek_kind() {
+                    Some(TokenKind::RParen) => (Some(var), Some(Box::new(point)), None),
+                    Some(TokenKind::Comma) => {
+                        self.advance();
+                        let order = self.parse_taylor_order()?;
+                        match self.peek_kind() {
+                            Some(TokenKind::RParen) => {
+                                (Some(var), Some(Box::new(point)), Some(order))
+                            }
+                            Some(TokenKind::Comma) => {
+                                let token = self.peek().expect("peeked token");
+                                return Err(Diagnostic {
+                                    span: token.span,
+                                    message: "too many arguments to `taylor(...)`; expected `taylor(expr, x=a, n)`"
+                                        .to_string(),
+                                    hint: Some("remove the extra argument".to_string()),
+                                });
+                            }
+                            Some(_) => {
+                                let token = self.peek().expect("peeked token");
+                                return Err(Diagnostic {
+                                    span: token.span,
+                                    message: format!(
+                                        "expected `)` in call to `taylor`, found `{}`",
+                                        token.lexeme
+                                    ),
+                                    hint: None,
+                                });
+                            }
+                            None => return Err(self.unclosed_paren(open.span)),
+                        }
+                    }
+                    Some(TokenKind::Equals) => {
+                        let token = self.peek().expect("peeked token");
+                        return Err(Diagnostic {
+                            span: token.span,
+                            message: "unexpected `=` in `taylor(...)`: expected `,` or `)`"
+                                .to_string(),
+                            hint: Some(
+                                "use a single `=` for the named expansion point, e.g. `taylor(expr, x=a)`"
+                                    .to_string(),
+                            ),
+                        });
+                    }
+                    Some(_) => {
+                        let token = self.peek().expect("peeked token");
+                        return Err(Diagnostic {
+                            span: token.span,
+                            message: format!(
+                                "expected `,` or `)` in call to `taylor`, found `{}`",
+                                token.lexeme
+                            ),
+                            hint: None,
+                        });
+                    }
+                    None => return Err(self.unclosed_paren(open.span)),
+                }
+            }
+            Some(TokenKind::Equals) => {
+                let token = self.peek().expect("peeked token");
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: "unexpected `=` in `taylor(...)`: expected `,` or `)`".to_string(),
+                    hint: Some(
+                        "use a single `=` for the named expansion point, e.g. `taylor(expr, x=a)`"
+                            .to_string(),
+                    ),
+                });
+            }
+            Some(_) => {
+                let token = self.peek().expect("peeked token");
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "expected `,` or `)` in call to `taylor`, found `{}`",
+                        token.lexeme
+                    ),
+                    hint: None,
+                });
+            }
+            None => return Err(self.unclosed_paren(open.span)),
+        };
+
+        let close = self
+            .advance()
+            .expect("taylor parser breaks only on `)` when present");
+        Ok(Expr::Taylor {
+            expr: Box::new(expr),
+            var,
+            point,
+            order,
+            span: Span::new(start, close.span.end),
+        })
+    }
+
+    fn parse_taylor_order(&mut self) -> ParseResult<u32> {
+        let Some(token) = self.peek().cloned() else {
+            return Err(Diagnostic {
+                span: self.eof_span(),
+                message: "expected non-negative integer order in taylor(...), found end of input"
+                    .to_string(),
+                hint: Some("provide an integer order such as `taylor(expr, x=0, 3)`".to_string()),
+            });
+        };
+        match &token.kind {
+            TokenKind::Number(value) => {
+                if !value.chars().all(|ch| ch.is_ascii_digit()) {
+                    return Err(Diagnostic {
+                        span: token.span,
+                        message: format!(
+                            "taylor(...) order must be a non-negative integer, found `{}`",
+                            token.lexeme
+                        ),
+                        hint: Some(
+                            "use an integer order such as `taylor(expr, x=0, 3)`".to_string(),
+                        ),
+                    });
+                }
+                let order = value.parse::<u32>().map_err(|_| Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "taylor(...) order `{}` is too large for a non-negative integer",
+                        token.lexeme
+                    ),
+                    hint: Some("use a smaller integer order such as 3".to_string()),
+                })?;
+                self.advance();
+                Ok(order)
+            }
+            TokenKind::Minus => Err(Diagnostic {
+                span: token.span,
+                message: "taylor(...) order must be a non-negative integer, found `-`".to_string(),
+                hint: Some("use a non-negative integer order such as 0 or 3".to_string()),
+            }),
+            TokenKind::Ident(_) => Err(Diagnostic {
+                span: token.span,
+                message: format!(
+                    "taylor(...) order must be a non-negative integer literal, found `{}`",
+                    token.lexeme
+                ),
+                hint: Some("use an integer order such as `taylor(expr, x=0, 3)`".to_string()),
+            }),
+            _ => Err(Diagnostic {
+                span: token.span,
+                message: format!(
+                    "expected non-negative integer order in taylor(...), found `{}`",
+                    token.lexeme
+                ),
+                hint: Some("provide an integer order such as `taylor(expr, x=0, 3)`".to_string()),
+            }),
+        }
     }
 
     fn parse_integral(&mut self, start: usize) -> ParseResult<Expr> {
@@ -781,7 +1045,8 @@ fn set_span(expr: &mut Expr, span: Span) {
         | Expr::Derivative { span: s, .. }
         | Expr::Limit { span: s, .. }
         | Expr::SumProduct { span: s, .. }
-        | Expr::Plot { span: s, .. } => *s = span,
+        | Expr::Plot { span: s, .. }
+        | Expr::Taylor { span: s, .. } => *s = span,
     }
 }
 
@@ -1329,6 +1594,7 @@ mod tests {
             "expand",
             "approx",
             "plot",
+            "taylor",
             // Sage/worker targets emitted by friendly lowering or the worker.
             "var",
             "N",
@@ -1339,6 +1605,7 @@ mod tests {
             // Internal worker names / any leading double-underscore name.
             "__builtins__",
             "__localcas_solve_auto__",
+            "__localcas_taylor_auto__",
             "__custom_internal",
         ];
         for name in reserved {
@@ -1391,5 +1658,304 @@ mod tests {
         assert_eq!(err[0].message, "Enter Sage code after 'sage:'");
         assert!(parse("sage:").is_err());
         assert!(parse("   ").is_err());
+    }
+
+    #[test]
+    fn parses_taylor_forms_and_defaults() {
+        let Expr::Taylor {
+            expr: inner,
+            var,
+            point,
+            order,
+            span,
+        } = expr("taylor(sin(x))")
+        else {
+            panic!("expected taylor");
+        };
+        assert!(
+            matches!(*inner, Expr::Call { ref name, ref args, .. } if name == "sin" && args.len() == 1)
+        );
+        assert_eq!(var, None);
+        assert!(point.is_none());
+        assert_eq!(order, None);
+        assert_eq!(span, Span::new(0, 14));
+
+        let Expr::Taylor {
+            expr: inner,
+            var,
+            point,
+            order,
+            span,
+        } = expr("taylor(ln(x), x=1)")
+        else {
+            panic!("expected taylor");
+        };
+        assert!(matches!(*inner, Expr::Call { ref name, .. } if name == "ln"));
+        assert_eq!(var.as_deref(), Some("x"));
+        assert!(matches!(point.as_deref(), Some(Expr::Number { value, .. }) if value == "1"));
+        assert_eq!(order, None);
+        assert_eq!(span, Span::new(0, 18));
+
+        let Expr::Taylor {
+            expr: inner,
+            var,
+            point,
+            order,
+            span,
+        } = expr("taylor(exp(x), x=0, 5)")
+        else {
+            panic!("expected taylor");
+        };
+        assert!(matches!(*inner, Expr::Call { ref name, .. } if name == "exp"));
+        assert_eq!(var.as_deref(), Some("x"));
+        assert!(matches!(point.as_deref(), Some(Expr::Number { value, .. }) if value == "0"));
+        assert_eq!(order, Some(5));
+        assert_eq!(span, Span::new(0, 22));
+
+        let Expr::Taylor {
+            expr: inner,
+            var,
+            point,
+            order,
+            ..
+        } = expr("taylor(sin(phi*x), x=0, 3)")
+        else {
+            panic!("expected taylor");
+        };
+        assert!(matches!(*inner, Expr::Call { ref name, ref args, .. }
+                if name == "sin"
+                    && matches!(args[0], Expr::Binary { op: BinaryOp::Mul, .. })));
+        assert_eq!(var.as_deref(), Some("x"));
+        assert!(matches!(point.as_deref(), Some(Expr::Number { value, .. }) if value == "0"));
+        assert_eq!(order, Some(3));
+
+        // Greek variables normalize, and the expansion point may be any expression.
+        let Expr::Taylor {
+            expr: inner,
+            var,
+            order,
+            ..
+        } = expr("taylor(sin(θ), θ=0, 2)")
+        else {
+            panic!("expected taylor");
+        };
+        assert!(matches!(*inner, Expr::Call { ref args, .. }
+                if matches!(args[0], Expr::Ident { ref name, .. } if name == "theta")));
+        assert_eq!(var.as_deref(), Some("theta"));
+        assert_eq!(order, Some(2));
+
+        let Expr::Taylor { point, order, .. } = expr("taylor(sin(x), x=pi/2)") else {
+            panic!("expected taylor");
+        };
+        assert!(matches!(
+            point.as_deref(),
+            Some(Expr::Binary {
+                op: BinaryOp::Div,
+                ..
+            })
+        ));
+        assert_eq!(order, None);
+    }
+
+    #[test]
+    fn taylor_is_whitespace_insensitive_and_composes() {
+        let Expr::Taylor {
+            expr: inner,
+            var,
+            point,
+            order,
+            span,
+        } = expr("  taylor ( sin ( x ) , x = 0 , 2 ) ")
+        else {
+            panic!("expected taylor");
+        };
+        assert!(matches!(*inner, Expr::Call { ref name, .. } if name == "sin"));
+        assert_eq!(var.as_deref(), Some("x"));
+        assert!(matches!(point.as_deref(), Some(Expr::Number { value, .. }) if value == "0"));
+        assert_eq!(order, Some(2));
+        assert_eq!(span, Span::new(2, 34));
+
+        let Expr::Binary {
+            op: BinaryOp::Add,
+            lhs,
+            rhs,
+            ..
+        } = expr("taylor(sin(x)) + 1")
+        else {
+            panic!("expected addition");
+        };
+        assert!(matches!(
+            *lhs,
+            Expr::Taylor {
+                var: None,
+                point: None,
+                order: None,
+                ..
+            }
+        ));
+        assert!(matches!(*rhs, Expr::Number { ref value, .. } if value == "1"));
+
+        let Expr::Binary {
+            op: BinaryOp::Mul,
+            lhs,
+            rhs,
+            ..
+        } = expr("2*taylor(exp(x), x=0, 2)")
+        else {
+            panic!("expected multiplication");
+        };
+        assert!(matches!(*lhs, Expr::Number { ref value, .. } if value == "2"));
+        assert!(matches!(
+            *rhs,
+            Expr::Taylor {
+                var: Some(ref var),
+                point: Some(_),
+                order: Some(2),
+                ..
+            } if var == "x"
+        ));
+
+        let Expr::Binary {
+            op: BinaryOp::Pow,
+            lhs,
+            ..
+        } = expr("taylor(sin(x))^2")
+        else {
+            panic!("expected power");
+        };
+        assert!(matches!(*lhs, Expr::Taylor { .. }));
+
+        let Expr::Taylor {
+            expr: inner,
+            var: Some(ref outer_var),
+            order: Some(2),
+            ..
+        } = expr("taylor(sin(taylor(exp(x), x=0, 1)), x=0, 2)")
+        else {
+            panic!("expected outer taylor");
+        };
+        assert_eq!(outer_var, "x");
+        assert!(matches!(
+            *inner,
+            Expr::Call { ref args, .. }
+                if matches!(args[0], Expr::Taylor { order: Some(1), .. })
+        ));
+
+        let Expr::Call { ref args, .. } = expr("sin(taylor(x, x=0, 2))") else {
+            panic!("expected sin call");
+        };
+        assert!(matches!(
+            args[0],
+            Expr::Taylor {
+                var: Some(_),
+                order: Some(2),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn taylor_rejects_malformed_forms_with_positioned_diagnostics() {
+        let err = parse("taylor()").unwrap_err();
+        assert_eq!(err.len(), 1);
+        assert_eq!(err[0].span, Span::new(7, 8));
+        assert!(
+            err[0].message.contains("expected expression"),
+            "{:?}",
+            err[0]
+        );
+
+        for (input, span, offending) in [
+            ("taylor(sin(x), x=0, -1)", Span::new(20, 21), "-"),
+            ("taylor(sin(x), x=0, 2.5)", Span::new(20, 23), "2.5"),
+            ("taylor(sin(x), x=0, x)", Span::new(20, 21), "x"),
+            ("taylor(sin(x), x=0, 1.0)", Span::new(20, 23), "1.0"),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert!(
+                err[0].message.contains("order") && err[0].message.contains("integer"),
+                "{input}: {:?}",
+                err[0]
+            );
+            assert!(err[0].message.contains(offending), "{input}: {:?}", err[0]);
+            assert!(err[0].hint.is_some(), "{input}");
+        }
+        let err = parse("taylor(sin(x), x=0, 4294967296)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(20, 30));
+        assert!(err[0].message.contains("order"), "{:?}", err[0]);
+        assert!(err[0].hint.is_some());
+
+        let err = parse("taylor(sin(x), x=0, )").unwrap_err();
+        assert_eq!(err[0].span, Span::new(20, 21));
+        assert!(err[0].message.contains("order"), "{:?}", err[0]);
+        assert!(err[0].hint.is_some());
+
+        let err = parse("taylor(sin(x), x=0, 3, 4)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(21, 22));
+        assert!(
+            err[0].message.contains("too many arguments"),
+            "{:?}",
+            err[0]
+        );
+        assert!(err[0].hint.is_some());
+
+        let err = parse("taylor(sin(x), 0)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(15, 16));
+        assert!(err[0].message.contains("variable"), "{:?}", err[0]);
+        assert!(err[0].hint.as_deref().unwrap_or("").contains("x="));
+
+        let err = parse("taylor(sin(x), =0)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(15, 16));
+        assert!(err[0].message.contains("variable"), "{:?}", err[0]);
+        assert!(err[0].message.contains("before `=`"), "{:?}", err[0]);
+        assert!(err[0].hint.is_some());
+
+        let err = parse("taylor(sin(x), )").unwrap_err();
+        assert_eq!(err[0].span, Span::new(15, 16));
+        assert!(err[0].message.contains("variable"), "{:?}", err[0]);
+
+        let err = parse("taylor(sin(x), x 0)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(17, 18));
+        assert!(err[0].message.contains('='), "{:?}", err[0]);
+        assert!(err[0].hint.as_deref().unwrap_or("").contains("x="));
+
+        let err = parse("taylor(sin(x), x=)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(17, 18));
+        assert!(err[0].message.contains("point"), "{:?}", err[0]);
+        assert!(err[0].hint.is_some());
+
+        let err = parse("taylor(sin(x), x=0=1)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(18, 19));
+        assert!(err[0].message.contains("`=`"), "{:?}", err[0]);
+        assert!(err[0].hint.as_deref().unwrap_or("").contains("taylor"));
+
+        let err = parse("taylor(sin(x) = 0)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(14, 15));
+        assert!(err[0].message.contains("`=`"), "{:?}", err[0]);
+        assert!(err[0].hint.as_deref().unwrap_or("").contains("taylor"));
+
+        for input in [
+            "taylor(",
+            "taylor(sin(x)",
+            "taylor(sin(x), x=0",
+            "taylor(sin(x), x=0, 3",
+            "taylor(sin(x), x=0, 3,",
+        ] {
+            let err = parse(input).unwrap_err();
+            assert!(!err.is_empty(), "{input} should fail");
+        }
+        let err = parse("taylor(sin(x), x=0, 3^2)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(21, 22));
+        assert!(err[0].message.contains("expected `)`"), "{:?}", err[0]);
+
+        let err = parse("taylor(sin(x), x=0, 3,)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(21, 22));
+        assert!(
+            err[0].message.contains("too many arguments"),
+            "{:?}",
+            err[0]
+        );
     }
 }

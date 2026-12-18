@@ -221,8 +221,10 @@ mod tests {
             "pi = const",
             "sin = const",
             "int = const",
+            "taylor = const",
             "__builtins__ = const",
             "__localcas_solve_auto__ = const",
+            "__localcas_taylor_auto__ = const",
         ] {
             let err = compile(input).unwrap_err();
             assert!(!err.is_empty(), "{input} should not compile");
@@ -249,5 +251,46 @@ mod tests {
             let roundtrip: CalculationKind = serde_json::from_str(&json).unwrap();
             assert_eq!(roundtrip, kind);
         }
+    }
+
+    #[test]
+    fn compiles_taylor_and_cross_command_interactions() {
+        let t = code("taylor(sin(x))");
+        assert_eq!(t.input, "taylor(sin(x))");
+        assert_eq!(
+            t.latex.as_deref(),
+            Some(r"\operatorname{taylor}\left(\sin\left(x\right)\right)")
+        );
+        assert_eq!(t.sage_code, "__localcas_taylor_auto__(sin(x))");
+        assert_eq!(t.sage_display, t.sage_code);
+        assert_eq!(t.kind, CalculationKind::Expression);
+
+        let t = code("  taylor(ln(x), x=1)  ");
+        assert_eq!(t.input, "taylor(ln(x), x=1)");
+        assert_eq!(
+            t.latex.as_deref(),
+            Some(r"\operatorname{taylor}\left(\ln\left(x\right),\ x = 1\right)")
+        );
+        assert_eq!(t.sage_code, "(log(x)).taylor(x, 1, 3)");
+        assert_eq!(t.kind, CalculationKind::Expression);
+
+        let a = code("a = taylor(sin(x))");
+        assert_eq!(a.sage_code, "__localcas_taylor_auto__(sin(x))");
+        assert_eq!(a.sage_display, "a = __localcas_taylor_auto__(sin(x))");
+        assert_eq!(a.kind, CalculationKind::Assignment { name: "a".into() });
+
+        let s = code("solve(taylor(sin(x)) = 0, x)");
+        assert_eq!(s.sage_code, "solve(__localcas_taylor_auto__(sin(x))==0, x)");
+        assert_eq!(s.kind, CalculationKind::Expression);
+
+        let p = code("plot(taylor(sin(x)))");
+        assert_eq!(
+            p.sage_code,
+            "plot(__localcas_taylor_auto__(sin(x)), (x, -5, 5))"
+        );
+        assert_eq!(p.kind, CalculationKind::Plot);
+
+        let i = code("int taylor(x, x=0, 2) dx");
+        assert_eq!(i.sage_code, "integrate((x).taylor(x, 0, 2), x)");
     }
 }

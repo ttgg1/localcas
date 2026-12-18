@@ -102,10 +102,34 @@ def _localcas_solve_auto(equation):
     return _sage_solve(equation, variables[0])
 
 
+def _localcas_taylor_auto(expr):
+    """Session-aware single-argument friendly taylor (Maclaurin, degree 3).
+
+    Requires exactly one free symbolic variable so multivariate expressions
+    produce a friendly diagnostic instead of an arbitrary expansion variable.
+    """
+    try:
+        variables = tuple(expr.variables())
+    except Exception:
+        variables = ()
+    if len(variables) != 1:
+        detail = (
+            "found %d free variables" % len(variables)
+            if variables
+            else "found no free variables"
+        )
+        raise ValueError(
+            "taylor(expr) needs exactly one free variable to infer the expansion variable; "
+            "%s. Pass it explicitly, e.g. taylor(expr, x=0)." % detail
+        )
+    return expr.taylor(variables[0], 0, 3)
+
+
 def _friendly_namespace():
     ns = {
         "__builtins__": __builtins__,
         "__localcas_solve_auto__": _localcas_solve_auto,
+        "__localcas_taylor_auto__": _localcas_taylor_auto,
     }
     for name in _FRIENDLY_SAGE_NAMES:
         if name in _NS:

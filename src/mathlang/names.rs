@@ -18,6 +18,7 @@ pub const FRIENDLY_CONSTANTS: &[&str] = &["pi", "e", "inf", "oo"];
 /// Friendly construct/command names.
 pub const FRIENDLY_COMMANDS: &[&str] = &[
     "int", "lim", "sum", "prod", "solve", "simplify", "factor", "expand", "approx", "plot",
+    "taylor",
 ];
 
 /// Sage/worker targets emitted by friendly lowering or injected by the worker.
@@ -50,8 +51,10 @@ mod tests {
             assert!(is_reserved_constant_name(name), "`{name}` must be reserved");
         }
         assert!(is_reserved_constant_name("const"));
+        assert!(is_reserved_constant_name("taylor"));
         assert!(is_reserved_constant_name("__builtins__"));
         assert!(is_reserved_constant_name("__localcas_solve_auto__"));
+        assert!(is_reserved_constant_name("__localcas_taylor_auto__"));
         assert!(is_reserved_constant_name("__anything"));
         for name in ["phi", "x", "alpha", "_phi", "my_var"] {
             assert!(
@@ -108,5 +111,6 @@ mod tests {
             );
         }
         assert!(is_reserved_constant_name("__localcas_solve_auto__"));
+        assert!(is_reserved_constant_name("__localcas_taylor_auto__"));
     }
 }
