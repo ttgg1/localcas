@@ -1,0 +1,536 @@
+mod registry;
+
+use std::collections::HashSet;
+
+pub use registry::{all_entries, entry, quick_start, templates};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HelpExample {
+    pub input: &'static str,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HelpEntry {
+    pub key: &'static str,
+    pub title: &'static str,
+    pub category: &'static str,
+    pub summary: &'static str,
+    pub syntax: &'static [&'static str],
+    pub examples: &'static [HelpExample],
+    pub sage_equivalent: &'static str,
+    pub note: Option<&'static str>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Template {
+    pub label: &'static str,
+    pub before: &'static str,
+    pub after: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Completion {
+    pub text: String,
+    pub detail: &'static str,
+}
+
+/// Resolve which help entry best matches the input and cursor position.
+///
+/// The cursor is a byte offset. Out-of-range or inside-character offsets are
+/// clamped forward to a character boundary so slicing/scanning never panics.
+pub fn context_key(input: &str, cursor_byte: usize) -> &'static str {
+    if input.trim_start().starts_with("sage:") {
+        return "raw_sage";
+    }
+
+    let cursor = clamp_cursor(input, cursor_byte);
+    let scan = scan_input(input);
+    let assignment = top_level_assignment(input);
+
+    if let Some(hit) = scan
+        .constructs
+        .iter()
+        .find(|hit| hit.start <= cursor && cursor < hit.end)
+    {
+        return hit.key;
+    }
+    if let Some((start, end)) = assignment {
+        if start <= cursor && cursor < end {
+            return "assignment";
+        }
+    }
+    if scan
+        .functions
+        .iter()
+        .any(|&(start, end)| start <= cursor && cursor < end)
+    {
+        return "functions";
+    }
+    if let Some(hit) = scan.constructs.first() {
+        return hit.key;
+    }
+    if assignment.is_some() {
+        return "assignment";
+    }
+    "quick_start"
+}
+
+pub fn completions(prefix: &str, session_vars: &[String]) -> Vec<Completion> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+
+    for &(text, detail) in registry::COMMANDS {
+        if text.starts_with(prefix) && seen.insert(text.to_string()) {
+            out.push(Completion {
+                text: text.to_string(),
+                detail,
+            });
+        }
+    }
+    for &(text, detail) in registry::FUNCTIONS {
+        if text.starts_with(prefix) && seen.insert(text.to_string()) {
+            out.push(Completion {
+                text: text.to_string(),
+                detail,
+            });
+        }
+    }
+    for var in session_vars {
+        if !var.is_empty() && var.starts_with(prefix) && seen.insert(var.clone()) {
+            out.push(Completion {
+                text: var.clone(),
+                detail: "Session variable",
+            });
+        }
+    }
+
+    out
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ConstructHit {
+    start: usize,
+    end: usize,
+    key: &'static str,
+}
+
+#[derive(Debug, Default)]
+struct ScanResult {
+    constructs: Vec<ConstructHit>,
+    functions: Vec<(usize, usize)>,
+}
+
+fn clamp_cursor(input: &str, cursor_byte: usize) -> usize {
+    let mut cursor = cursor_byte.min(input.len());
+    while cursor < input.len() && !input.is_char_boundary(cursor) {
+        cursor += 1;
+    }
+    cursor
+}
+
+fn scan_input(input: &str) -> ScanResult {
+    let mut result = ScanResult::default();
+    let mut i = 0;
+
+    while i < input.len() {
+        let ch = input[i..].chars().next().expect("index is within input");
+        if !is_ident_start(ch) {
+            i += ch.len_utf8();
+            continue;
+        }
+
+        if let Some(end) = match_derivative(input, i) {
+            result.constructs.push(ConstructHit {
+                start: i,
+                end,
+                key: "derivative",
+            });
+            i = end;
+            continue;
+        }
+
+        let start = i;
+        let mut end = i + ch.len_utf8();
+        while end < input.len() {
+            let next = input[end..].chars().next().expect("index is within input");
+            if is_ident_continue(next) {
+                end += next.len_utf8();
+            } else {
+                break;
+            }
+        }
+
+        let normalized = normalize_word(&input[start..end]);
+        if let Some(key) = construct_key(&normalized) {
+            result.constructs.push(ConstructHit { start, end, key });
+        } else if is_function_word(&normalized) {
+            result.functions.push((start, end));
+        }
+
+        i = end;
+    }
+
+    result
+}
+
+fn top_level_assignment(input: &str) -> Option<(usize, usize)> {
+    let trimmed = input.trim_start();
+    let leading = input.len() - trimmed.len();
+
+    let mut chars = trimmed.char_indices();
+    let (_, first) = chars.next()?;
+    if !is_ident_start(first) {
+        return None;
+    }
+
+    let mut name_end = first.len_utf8();
+    for (idx, ch) in chars {
+        if is_ident_continue(ch) {
+            name_end = idx + ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+
+    let after = trimmed[name_end..].trim_start();
+    if after.starts_with('=') {
+        Some((leading, leading + name_end))
+    } else {
+        None
+    }
+}
+
+fn match_derivative(input: &str, start: usize) -> Option<usize> {
+    if input[..start]
+        .chars()
+        .next_back()
+        .is_some_and(is_ident_continue)
+    {
+        return None;
+    }
+    let rest = input.get(start..)?;
+    let after = rest.strip_prefix("d/d")?;
+
+    match after.chars().next() {
+        None => Some(start + 3),
+        Some(ch) if is_differential_var_char(ch) => {
+            let end = start + 3 + ch.len_utf8();
+            if input[end..].chars().next().is_some_and(is_ident_continue) {
+                None
+            } else {
+                Some(end)
+            }
+        }
+        Some(ch) if is_ident_continue(ch) => None,
+        Some(_) => Some(start + 3),
+    }
+}
+
+fn is_differential_var_char(ch: char) -> bool {
+    ch.is_ascii_alphabetic() || matches!(ch, 'α'..='ω')
+}
+
+fn construct_key(normalized: &str) -> Option<&'static str> {
+    match normalized {
+        "int" => Some("int"),
+        "lim" => Some("limit"),
+        "sum" => Some("sum"),
+        "prod" => Some("prod"),
+        "solve" => Some("solve"),
+        "simplify" => Some("simplify"),
+        "factor" => Some("factor"),
+        "expand" => Some("expand"),
+        "approx" => Some("approx"),
+        "plot" => Some("plot"),
+        _ => None,
+    }
+}
+
+fn is_function_word(normalized: &str) -> bool {
+    registry::FUNCTIONS
+        .iter()
+        .any(|(name, _)| *name == normalized)
+}
+
+fn is_ident_start(ch: char) -> bool {
+    ch.is_ascii_alphabetic() || ch == '_' || is_ident_greek(ch)
+}
+
+fn is_ident_continue(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_' || is_ident_greek(ch)
+}
+
+fn is_ident_greek(ch: char) -> bool {
+    matches!(ch, 'α'..='ω' | 'Σ' | '∏' | '∞')
+}
+
+fn normalize_word(word: &str) -> String {
+    let mut out = String::with_capacity(word.len());
+    for ch in word.chars() {
+        match ch {
+            'α' => out.push_str("alpha"),
+            'β' => out.push_str("beta"),
+            'γ' => out.push_str("gamma"),
+            'δ' => out.push_str("delta"),
+            'ε' => out.push_str("epsilon"),
+            'ζ' => out.push_str("zeta"),
+            'η' => out.push_str("eta"),
+            'θ' => out.push_str("theta"),
+            'ι' => out.push_str("iota"),
+            'κ' => out.push_str("kappa"),
+            'λ' => out.push_str("lambda"),
+            'μ' => out.push_str("mu"),
+            'ν' => out.push_str("nu"),
+            'ξ' => out.push_str("xi"),
+            'ο' => out.push_str("omicron"),
+            'π' => out.push_str("pi"),
+            'ρ' => out.push_str("rho"),
+            'σ' | 'ς' => out.push_str("sigma"),
+            'τ' => out.push_str("tau"),
+            'υ' => out.push_str("upsilon"),
+            'φ' => out.push_str("phi"),
+            'χ' => out.push_str("chi"),
+            'ψ' => out.push_str("psi"),
+            'ω' => out.push_str("omega"),
+            'Σ' => out.push_str("sum"),
+            '∏' => out.push_str("prod"),
+            '∞' => out.push_str("inf"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    const REQUIRED_KEYS: &[&str] = &[
+        "quick_start",
+        "int",
+        "derivative",
+        "limit",
+        "sum",
+        "prod",
+        "solve",
+        "simplify",
+        "factor",
+        "expand",
+        "approx",
+        "plot",
+        "assignment",
+        "raw_sage",
+        "functions",
+    ];
+
+    #[test]
+    fn registry_covers_all_constructs() {
+        for key in REQUIRED_KEYS {
+            let e = entry(key).unwrap_or_else(|| panic!("missing {key}"));
+            assert_eq!(e.key, *key);
+            assert!(!e.title.is_empty(), "{key} title empty");
+            assert!(!e.category.is_empty(), "{key} category empty");
+            assert!(!e.summary.is_empty(), "{key} summary empty");
+            assert!(!e.sage_equivalent.is_empty(), "{key} sage empty");
+            assert!(
+                (1..=3).contains(&e.syntax.len()),
+                "{key} needs 1-3 syntax forms"
+            );
+            assert!(
+                (1..=3).contains(&e.examples.len()),
+                "{key} needs 1-3 examples"
+            );
+            assert!(e.syntax.iter().all(|s| !s.is_empty()));
+            assert!(e.examples.iter().all(|ex| !ex.input.is_empty()));
+
+            for example in e.examples {
+                let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+                    panic!(
+                        "{key} example {:?} failed to compile: {diags:?}",
+                        example.input
+                    )
+                });
+                assert!(
+                    !compiled.sage_code.trim().is_empty(),
+                    "{key} example {:?} compiled to empty Sage",
+                    example.input
+                );
+            }
+        }
+        assert!(entry("does_not_exist").is_none());
+        assert_eq!(all_entries().len(), REQUIRED_KEYS.len());
+        let mut seen = HashSet::new();
+        for e in all_entries() {
+            assert!(seen.insert(e.key), "duplicate registry key {}", e.key);
+        }
+        assert_eq!(quick_start().key, "quick_start");
+        assert_eq!(entry("quick_start").map(|e| e.key), Some("quick_start"));
+        assert_eq!(templates().len(), 10);
+        assert_eq!(
+            (
+                templates()[0].label,
+                templates()[0].before,
+                templates()[0].after
+            ),
+            ("∫", "int ", " dx")
+        );
+    }
+
+    #[test]
+    fn templates_match_spec_and_order() {
+        let expected = [
+            ("∫", "int ", " dx"),
+            ("d/dx", "d/dx ", ""),
+            ("lim", "lim x->", " "),
+            ("Σ", "sum ", ", n=1.."),
+            ("solve", "solve(", ", x)"),
+            ("simplify", "simplify(", ")"),
+            ("factor", "factor(", ")"),
+            ("expand", "expand(", ")"),
+            ("approx", "approx(", ")"),
+            ("plot", "plot(", ", x=-5..5)"),
+        ];
+        let actual = templates();
+        assert_eq!(actual.len(), expected.len());
+        for (i, (label, before, after)) in expected.iter().enumerate() {
+            let t = &actual[i];
+            assert_eq!((t.label, t.before, t.after), (*label, *before, *after));
+        }
+    }
+
+    #[test]
+    fn context_follows_cursor_and_constructs() {
+        assert_eq!(context_key("", 0), "quick_start");
+        assert_eq!(context_key("   ", 0), "quick_start");
+        assert_eq!(context_key("x + 1", 2), "quick_start");
+        assert_eq!(context_key("int x^2 dx", 2), "int");
+        assert_eq!(context_key("int x^2 dx", 9), "int");
+        assert_eq!(context_key("solve(x^2 = 4, x)", 1), "solve");
+        assert_eq!(context_key("sin(x)", 0), "functions");
+        assert_eq!(context_key("sin(x)", 2), "functions");
+        assert_eq!(context_key("a = 5", 0), "assignment");
+        assert_eq!(context_key("sage: factor(x^2 - 1)", 0), "raw_sage");
+
+        assert_eq!(context_key("d/dx (x^3 e^x)", 0), "derivative");
+        assert_eq!(context_key("d/dx (x^3 e^x)", 2), "derivative");
+        assert_eq!(context_key("d/dx (x^3 e^x)", 3), "derivative");
+        assert_eq!(context_key("d/dx (x^3 e^x)", 10), "functions");
+        assert_eq!(context_key("lim x->0 sin(x)/x", 1), "limit");
+        assert_eq!(context_key("sum 1/n^2, n=1..inf", 0), "sum");
+        assert_eq!(context_key("Σ 1/n^2, n=1..inf", 0), "sum");
+        assert_eq!(context_key("prod n, n=1..5", 0), "prod");
+        assert_eq!(context_key("∏ n, n=1..5", 0), "prod");
+        assert_eq!(context_key("simplify(x + x)", 0), "simplify");
+        assert_eq!(context_key("factor(x^2 - 1)", 0), "factor");
+        assert_eq!(context_key("expand((x+1)^2)", 0), "expand");
+        assert_eq!(context_key("approx(pi)", 0), "approx");
+        assert_eq!(context_key("plot(sin(x))", 0), "plot");
+        // Function identifier under the cursor inside a construct.
+        assert_eq!(context_key("plot(sin(x))", 5), "functions");
+        assert_eq!(context_key("int x^2 sin(x) dx", 8), "functions");
+    }
+
+    #[test]
+    fn context_matches_word_boundaries_and_special_forms() {
+        assert_eq!(context_key("sine(x)", 0), "quick_start");
+        assert_eq!(context_key("sine(x)", 2), "quick_start");
+        assert_eq!(context_key("integer", 0), "quick_start");
+        assert_eq!(context_key("xxint", 0), "quick_start");
+        assert_eq!(context_key("intx", 0), "quick_start");
+        assert_eq!(context_key("x + sinx", 0), "quick_start");
+        assert_eq!(context_key("ad/dx", 0), "quick_start");
+        assert_eq!(context_key("d/dxy", 0), "quick_start");
+
+        assert_eq!(context_key("  sage: int x dx", 0), "raw_sage");
+        assert_eq!(context_key("sage: int x dx", 6), "raw_sage");
+        assert_eq!(context_key("  a = 5", 2), "assignment");
+        assert_eq!(context_key("a = 5", 2), "assignment");
+        assert_eq!(context_key("a = sin(x)", 0), "assignment");
+        assert_eq!(context_key("a = sin(x)", 4), "functions");
+        assert_eq!(context_key("a=5", 0), "assignment");
+        assert_eq!(context_key("solve(x = 2, x)", 0), "solve");
+    }
+
+    #[test]
+    fn context_clamps_invalid_utf8_offsets_without_panicking() {
+        let _ = context_key("π + x", 1); // inside multi-byte char: no panic
+        assert_eq!(context_key("π + x", 1), "quick_start");
+        assert_eq!(context_key("π + x", 0), "functions");
+        let _ = context_key("π + x", 2);
+        assert_eq!(context_key("π + x", 999), "quick_start");
+        assert_eq!(context_key("int x^2 dx", 999), "int");
+        assert_eq!(context_key("d/dθ x", 3), "derivative");
+        let _ = context_key("d/dθ x", 4);
+        assert_eq!(context_key("d/dθ x", 4), "derivative");
+        assert_eq!(context_key("迷", 1), "quick_start");
+        let _ = context_key("迷", 2);
+        let _ = context_key("迷 + 1", usize::MAX);
+    }
+
+    #[test]
+    fn completions_include_commands_functions_and_vars() {
+        let c = completions("si", &[]);
+        assert!(c
+            .iter()
+            .any(|x| x.text == "simplify" && !x.detail.is_empty()));
+        assert!(c.iter().any(|x| x.text == "sin"));
+        assert!(completions("in", &[]).iter().any(|x| x.text == "int"));
+        assert!(completions("al", &["alpha".into()])
+            .iter()
+            .any(|x| x.text == "alpha"));
+    }
+
+    #[test]
+    fn completions_order_dedup_and_details() {
+        let c = completions(
+            "",
+            &["sin".into(), "alpha".into(), "alpha".into(), "int".into()],
+        );
+        assert!(!c.is_empty());
+        let pos = |text: &str| {
+            c.iter()
+                .position(|x| x.text == text)
+                .unwrap_or_else(|| panic!("missing {text}"))
+        };
+        let commands = [
+            "int", "d/dx", "lim", "sum", "prod", "solve", "simplify", "factor", "expand", "approx",
+            "plot",
+        ];
+        for pair in commands.windows(2) {
+            assert!(pos(pair[0]) < pos(pair[1]), "command order: {pair:?}");
+        }
+        let first_function = c
+            .iter()
+            .position(|x| x.text == "sin")
+            .expect("sin completion");
+        assert!(commands.iter().all(|cmd| pos(cmd) < first_function));
+        assert!(pos("sin") < pos("alpha"));
+        assert_eq!(c.iter().filter(|x| x.text == "sin").count(), 1);
+        assert_eq!(c.iter().filter(|x| x.text == "int").count(), 1);
+        assert_eq!(c.iter().filter(|x| x.text == "alpha").count(), 1);
+        assert!(c.iter().all(|x| !x.detail.is_empty()));
+        assert!(c
+            .iter()
+            .any(|x| x.text == "alpha" && x.detail == "Session variable"));
+        let mut seen = HashSet::new();
+        for comp in &c {
+            assert!(seen.insert(comp.text.clone()), "duplicate {}", comp.text);
+        }
+    }
+
+    #[test]
+    fn completions_are_case_sensitive_and_prefix_only() {
+        assert!(completions("SI", &[]).is_empty());
+        assert!(completions("Int", &[]).is_empty());
+        assert!(completions("zz", &[]).is_empty());
+        let empty = completions("", &[]);
+        assert!(empty.iter().any(|x| x.text == "int"));
+        assert!(empty.iter().all(|x| !x.detail.is_empty()));
+        assert!(empty.iter().any(|x| x.text == "pi"));
+        assert!(empty.iter().any(|x| x.text == "sqrt"));
+        let vars = completions("", &["w".into()]);
+        assert_eq!(vars.last().expect("vars last").text, "w");
+        assert_eq!(vars.last().expect("vars last").detail, "Session variable");
+    }
+}

@@ -28,6 +28,8 @@ Sage remains the source of truth for all computation; the app is the friendly fr
 - Two layouts over one shared session: **REPL + help rail** and **Calculator desk**, switchable in Settings.
 - Responsive UI: Sage work and typesetting never block the frame loop; long computations can be cancelled.
 - Parser/AST designed so v2 units and v2 interactive plotting drop in without a rewrite.
+- **Installable Linux binary (v1, Linux x86_64 only):** a self-contained release executable distributed through GitHub Releases, with an automatic GitHub Actions nightly build/publish workflow (rolling `nightly` pre-release), a `PKGBUILD` for Arch-family packaging from that tarball, and an install script plus manual and from-source install paths.
+- **Color schemes and scheme-driven plot colors (v1):** curated named app color schemes (dark/light/high-contrast plus editor-style themes) that theme the whole UI, the typeset math foreground, and the plot colors/background; switchable live in Settings and persisted. Inspired by the user's separate `vector-field-explorer` project.
 
 ## Non-goals (v1)
 
@@ -37,7 +39,7 @@ Sage remains the source of truth for all computation; the app is the friendly fr
 - Notebook documents, multiline cells, sharing/export, cloud sync, remote kernels.
 - Natural-language input or an embedded AI chat.
 - Live-pulling Sage docs from the internet; help content is curated in-app.
-- Bundling or installing Sage; cross-platform packaging beyond running on this Linux machine.
+- Bundling or installing Sage; cross-platform packaging (macOS/Windows) and distro packages (deb/rpm/flatpak/AppImage) beyond the Linux x86_64 binary.
 
 ## Anti-goals
 
@@ -54,6 +56,10 @@ Sage remains the source of truth for all computation; the app is the friendly fr
 - Runtime computations happen only in the local Sage process.
 - Repo starts empty and is not yet a git repository.
 - The project must be published to a **private GitHub repository on the user's account** (`ttgg1`; `gh` is authenticated with `repo` scope, SSH protocol). Keep the repo private.
+- Packaging v1 is **Linux x86_64 only**; release artifacts still require a local Sage installation + Sage-capable Python at runtime (Sage is not bundled). The host is CachyOS/Arch-based with `makepkg`, `fakeroot`, `strip`, `pacman`, `namcap`, `gh`, `curl`, `wget`, and `sagemath` 10.10 installed; `ldd` shows the release binary needs only glibc (`libc.so.6`, `libm.so.6`, `libgcc_s.so.1`). The repo has no project LICENSE file yet — packaging must use a neutral placeholder license reference, not invent one.
+- The GitHub repo is **private**, so GitHub release assets and raw files are not downloadable unauthenticated; install docs/scripts must support authenticated downloads (`gh` CLI with auth, or a bearer token env var) and treat explicit `LOCALCAS_RELEASE_BASE_URL` downloads as unauthenticated/offline-friendly.
+- Plot theming relies on Sage 10.10 `Graphics` behavior verified locally: `plot(..., color=..., gridlines=..., frame=...)` options work, `axes_color`/`axes_label_color`/`tick_label_color`/`axes_width` are Graphics mutators, `gridlinesstyle` accepts a color dict, `save(..., transparent=True)` works, while `bgcolor=` is rejected (so background is composited by the app onto the scheme's plot surface).
+- The reference project `vector-field-explorer` is GPL-3.0 and `localcas` has no license chosen; only ideas/palette values may be drawn from it, not copied code.
 
 ## Approaches considered and chosen
 
@@ -136,9 +142,10 @@ The grammar must be structured so the parser can later accept units (e.g. identi
 ### Live preview
 
 - Parse on every input change (cheap, pure Rust). Valid input → AST → LaTeX → RaTeX → preview in the preview slot.
+- RaTeX parsing/layout/rasterization runs off the UI thread: the UI requests `(key, latex, style)`, a worker returns RGBA, and the UI polls results each frame and uploads textures on the UI thread, showing a subtle placeholder while typesetting. Ready/failed textures are cached by LaTeX + style in a bounded LRU, and stale results are discarded via a generation counter on scheme change. Rail history (and the Desk history sidebar) are row-virtualized so only visible entries render/request formulas.
 - Invalid/incomplete input while typing → no harsh error styling; show a subtle, positioned diagnostic hint under the input (e.g. "unclosed (", "expecting expression after +") and keep the last valid preview dimmed or a neutral placeholder (builder's call; must not feel flashing/jumpy). On Enter, the error becomes prominent.
 - Raw `sage:` input shows a monospace code preview with a "Sage" badge; no LaTeX preview attempt.
-- Render results are cached by LaTeX + style; stale renders are discarded via a generation counter. Typical expressions must update within a frame or two per keystroke.
+- Typical expressions must update within a frame or two per keystroke.
 - Empty input: neutral placeholder ("Type a calculation…") plus maybe one rotating quick-start example; help rail shows Quick Start.
 
 ### Execution, results, errors
@@ -149,7 +156,7 @@ The grammar must be structured so the parser can later accept units (e.g. identi
 - **Plot results**: bridge saves the PNG into the app cache/temp directory and returns the path (or bytes); app loads it as an image texture and shows it in the result area (scaled to fit, no interactive controls in v1).
 - Copy actions (desk result card and history entries where sensible): Copy LaTeX, Copy Sage, Copy plain text result.
 - Session history entry stores: friendly input, preview LaTeX (or raw flag), compiled Sage source, outcome (value LaTeX/text/stdout/image path/error), timestamp. History persists across launches (state file, capped, e.g. last 200 entries); the Sage variable namespace starts fresh per launch (documented in UI? at least expected).
-- **Cancellation and recovery**: Each pending calculation has its own Cancel control. Cancelling a queued (not yet running) request simply removes it from the queue. Cancelling the running calculation kills the worker; the bridge supervisor respawns it and replays recorded successful top-level assignments to restore variables (reported if replay fails), then queued requests continue in order. Unexpected worker death is shown in the status pill; next evaluation/restart recovers the same way. Request IDs prevent stale responses from landing in the UI. No automatic timeout (integrals can legitimately take long); Cancel is the escape hatch.
+- **Cancellation and recovery**: Each pending calculation has its own Cancel control. Cancelling a queued (not yet running) request simply removes it from the queue. Cancelling the running calculation kills the worker; the bridge supervisor respawns it and silently replays recorded successful top-level assignments and successful raw Sage runs (variables, functions, etc.) in order in a strict namespace with no auto-created symbolic variables, so missing dependencies fail loudly instead of becoming placeholders. A failed replay entry is reported and dropped from the log, affected queued/running requests receive terminal error outcomes, status returns to a usable state, and future submissions work without retrying poison entries. Unexpected worker death is shown in the status pill; next evaluation/restart recovers the same way. Request IDs prevent stale responses from landing in the UI. No automatic timeout (integrals can legitimately take long); Cancel is the escape hatch.
 
 ### Help and ease of use
 
@@ -157,14 +164,20 @@ The grammar must be structured so the parser can later accept units (e.g. identi
 - **Context selection**: derive from the construct/identifier covering the cursor or recognized in the input (e.g. typing `int ...` selects Integral help; clicking into `solve(...)` selects Solve; empty input → Quick Start). Unknown raw Sage → generic Raw Sage help.
 - **Help panel** (rail in layout B, drawer in layout C): renders the entry with **clickable examples** (load the example into the input and focus it; do not auto-run) and **template chips** that insert a snippet with the cursor placed at the first blank (e.g. `int | dx`).
 - **Syntax diagnostics**: span-based messages, friendly wording, hints for common mistakes (unclosed delimiter, missing `dx`, equation outside `solve`, unknown command near a known one).
-- **Completion**: Tab opens/accepts completion for curated command/function names and session variable names; popup shows candidates with one-line descriptions where available. Keep it simple; no Sage-namespace introspection in v1.
+- **Completion**: Tab opens/accepts completion for curated command/function names and session variable names; popup shows candidates with one-line descriptions where available. Plain typing never opens or accepts the popup, and Enter always evaluates; Shift+Tab cycles backward and Escape dismisses the popup before clearing input. Keep it simple; no Sage-namespace introspection in v1.
 - Keyboard hints visible in the input card; plan for accessibility of focus (input focused on launch; clicking example focuses input).
 
 ### Persistence and settings
 
-- Settings: layout mode, Sage Python interpreter override (optional), window size/position if easy, maybe theme if trivial (default native dark/light following egui defaults — no custom theme required). Stored in a local JSON config file (XDG path on Linux).
+- Settings: layout mode, **color scheme** (named scheme id; default dark scheme), Sage Python interpreter override (optional), window size/position if easy. Stored in a local JSON config file (XDG path on Linux). Older or invalid settings without a color scheme load the default scheme without failing.
 - History: persisted separately (XDG data path) with a cap; pruning oldest first.
 - Plot images: app cache/temp, cleaned/reused by content hash or deleted on exit (builder's call).
+
+### Color schemes and plot theming (v1)
+
+- **Named schemes as pure data.** A scheme is a self-contained palette: UI colors (window/panel background, widget fills/strokes, text, accent, selection, corner rounding), the **math foreground color** used for live preview and typeset results, and a **plot palette** (background surface, grid, box/axes, axis/tick/label colors, and a curve-color ramp). Default scheme **Dark Laboratory** matches today's dark look; **White Paper** is the light scheme; **High Contrast** favors legibility. Add curated editor-style schemes inspired by `vector-field-explorer` (e.g. Tokyo Night, Catppuccin Mocha and Latte, Nord, Gruvbox Dark/Light, Solarized Dark/Light, Dracula, One Dark, Monokai; exact curated subset is the builder's call as long as there is a dark default, a light scheme, a high-contrast scheme, and several distinct named themes with distinct plot ramps). Scheme data is static/in-app (offline, no fonts fetched).
+- **Application.** Selecting a scheme in Settings applies immediately everywhere: egui visuals for both layouts, help/drawers/popups, math preview and result typesetting color, and plot rendering. Selection text on the accent color is chosen (black/white) for WCAG contrast. Switching scheme never resets input, history, selection, pending work, or the bridge. Persisted in `settings.json`; missing/unknown scheme id falls back to Dark Laboratory.
+- **Plot colors follow the scheme.** `plot(...)` renders with the active scheme's plot palette: curve color from the scheme's ramp (e.g. first curve color), grid/axes/tick/label colors and gridline style from the scheme, and the plot background from the scheme's plot surface. Since Sage 10.10 rejects `bgcolor=`, the plot is saved transparent with scheme-colored curves/axes/grid and composited by localcas onto the scheme's plot background (either in the app or via the worker; builder decides). The app passes the active plot style to the worker for plot kind requests (protocol extension allowed) so plot styling is not hard-coded in lowered Sage source. Already-rendered history plots keep the look they were generated with (store their background/style with the plot outcome or bake the composite opaque) so changing schemes does not produce mismatched backgrounds; newly evaluated plots use the current scheme.
 
 ## Technical design
 
@@ -201,13 +214,25 @@ Proposed modules (single crate with modules, or a small workspace if the builder
 
 ### Rendering
 
-- Use RaTeX parser/layout/render (or SVG→raster) with embedded KaTeX fonts (`ratex-katex-fonts`). Convert rendered bitmap to `egui::ColorImage`/texture; cache by `(latex, font_size, color, dpr)`. Dispose/reuse textures sensibly. If RaTeX errors on a string, fall back to showing the raw LaTeX/text rather than crashing or blanking.
+- Use RaTeX parser/layout/render (or SVG→raster) with embedded KaTeX fonts (`ratex-katex-fonts`). Rasterize on a background worker thread and convert returned RGBA bitmaps to `egui::ColorImage`/textures on the UI thread; cache by `(latex, font_size, color, dpr)` in a bounded LRU, discard stale generations on scheme change, and scale by `pixels_per_point` for HiDPI. If RaTeX errors on a string, fall back to showing the raw LaTeX/text rather than crashing or blanking.
 
 ### Threading and state
 
 - UI thread owns `Session` and `Settings`; never blocks on Sage I/O.
 - Bridge supervisor thread owns child process I/O; requests/responses/cancel/status via channels; completion triggers repaint.
-- Pending calculation shown as a history item; on response, matched by id; stale ids discarded. Cancellation/replay tracked in session (list of successful assignments in order).
+- Pending calculation shown as a history item; on response, matched by id; stale ids discarded. Cancellation/replay tracked in session (ordered log of successful assignments and raw Sage runs).
+
+### Packaging and distribution (v1, Linux only)
+
+- **Artifact:** `cargo build --release --locked` yields `target/release/localcas` — a single self-contained executable (Python worker embedded via `include_str!`, KaTeX fonts embedded); Sage and Python remain runtime prerequisites resolved locally.
+- **CLI:** `localcas --version` / `-V` prints `localcas <version>` and exits 0 before GUI init (works headless).
+- **Nightly workflow:** `.github/workflows/nightly.yml` runs on a nightly cron schedule, on `workflow_dispatch`, and on push to `main` (concurrency group `nightly`, `contents: write`). On `ubuntu-latest` it builds the release binary, packages `localcas-x86_64-unknown-linux-gnu.tar.gz` (binary `localcas` at archive root) plus `SHA256SUMS`, and creates/updates a rolling pre-release tagged `nightly` with both assets (overwriting previous assets). Publishing happens only after a successful build/package.
+- **Install script:** `scripts/install.sh` (POSIX `sh`) downloads the `nightly` release assets, verifies SHA-256, refuses non-Linux hosts, and installs the binary to `${PREFIX:-$HOME/.local/bin}/localcas` without requiring root; exits non-zero and installs nothing on any failure; prints a PATH hint when needed.
+  - `LOCALCAS_RELEASE_BASE_URL` overrides the base URL for offline/local tests (`file://` supported via curl) and downloads unauthenticated from it.
+  - Because the repo is private, when the override is unset: if `gh` is installed and authenticated, use `gh release download nightly --repo ttgg1/localcas` for the assets; else if `GH_TOKEN`/`GITHUB_TOKEN` is set, download with curl/wget using `Authorization: Bearer $TOKEN`; else fail with a clear actionable message (an unauthenticated attempt may still be tried if the repo is ever made public). Missing-auth, download failure, missing asset, or checksum mismatch must exit non-zero with nothing installed.
+- **PKGBUILD:** repo-root `PKGBUILD` packages `localcas` for Arch-family systems from the prebuilt `nightly` tarball: `arch=('x86_64')`, `pkgver=0.1.0`, `pkgrel=1`, `provides=('localcas')`, `source` built from `${LOCALCAS_RELEASE_BASE_URL:-https://github.com/ttgg1/localcas/releases/download/nightly}/localcas-x86_64-unknown-linux-gnu.tar.gz`, `sha256sums=('SKIP')` with a comment on pinning checksums for stable releases, `depends` covering `sagemath`, `glibc`, `gcc-libs`, and no makedepends; `package()` installs the extracted binary to `$pkgdir/usr/bin/localcas` (755). No project license has been chosen, so `license` uses a neutral placeholder reference (e.g. `LicenseRef-proprietary`) with a TODO comment rather than inventing one. Comments document the private-repo flow: `gh release download nightly --repo ttgg1/localcas -p localcas-x86_64-unknown-linux-gnu.tar.gz -D <dir>` then `LOCALCAS_RELEASE_BASE_URL=file://<dir> makepkg -si`.
+- **PKGBUILD tests:** `scripts/test-pkgbuild.sh` validates `PKGBUILD` syntax (`bash -n`), runs `package()` in a temp srcdir/pkgdir against a fake tarball, and runs a real `makepkg` build in a temp copy against a fake `file://` release tarball (namcap informational only, not a failure gate).
+- **Docs:** README documents the nightly release (Linux x86_64 only, rolling pre-release updated nightly and on merge to `main`), install paths: clone + `sh scripts/install.sh` (works with `gh` auth or `GH_TOKEN`; note that raw GitHub one-liners require auth because the repo is private), `PKGBUILD`/`makepkg -si` usage (including the private-repo download flow), manual download + checksum via `gh release download`, and from-source `cargo install --path . --locked` / `cargo build --release --locked`.
 
 ### V2 hooks (do not implement now)
 
@@ -220,7 +245,7 @@ Proposed modules (single crate with modules, or a small workspace if the builder
 - Initialize git in the repo; copy this design to `docs/superpowers/specs/2026-12-18-localcas-design.md` and commit.
 - Create the private GitHub repository on the user's account (`gh repo create localcas --private --source=. --remote=origin --push` while authenticated as `ttgg1`; first verify `gh auth status` and that `ttgg1/localcas` does not already exist; keep it private). Push all work there as it progresses.
 - Install mattpocock skills for this repo (e.g. `npx skills@latest add mattpocock/skills -a opencode` or equivalent into the repo's skills location) alongside superpowers; run `setup-matt-pocock-skills` choosing a **local Markdown file issue tracker** and docs location; keep `.superpowers/` out of git.
-- Pipeline: **Orchestrator** = main session, following mattpocock spec → tickets → implementation flow (`to-spec`, `to-tickets`, `implement-spec`); **Implementer** subagents build tickets test-first (mattpocock `tdd` at pre-agreed seams); **Reviewer** subagents run the two-axis `code-review` (Standards + Spec, parallel) after integration. All pipeline agents run on `opencode-go/deepseek-v4.1-flash-fast` (DeepSeek V4.1 Flash 1214 Fast).
+- Pipeline: **Orchestrator** = main session, following mattpocock spec → tickets → implementation flow (`to-spec`, `to-tickets`, `implement-spec`); **Implementer** subagents build tickets test-first (mattpocock `tdd` at pre-agreed seams); **Reviewer** subagents run the two-axis `code-review` (Standards + Spec, parallel) after integration. All pipeline agents run on `opencode-go/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1214).
 - Superpowers skills remain available (brainstorming, writing-plans, verification-before-completion, etc.).
 
 ## Testing and verification
@@ -238,6 +263,8 @@ Proposed modules (single crate with modules, or a small workspace if the builder
   - `plot(sin(x), x=-5..5)` shows an image; `sage: factor(x^2 - 1)` works.
   - Switch layouts in Settings; quit and relaunch → layout and history persisted.
   - Type invalid input → friendly inline diagnostic; F1/help panel context changes with input; clickable example loads input; template inserts at cursor.
+- Color schemes and plot theming: pure-table tests that every scheme is complete, distinct-named, and selection text clears WCAG contrast against the accent; math rendering uses the scheme's foreground color; `plot` lowering/worker saves a styled transparent PNG (curve color from scheme ramp, styled axes/ticks/grid) and the displayed result is composited onto the scheme's plot background; settings round-trip persists the scheme and old/invalid settings fall back to the dark default. Manual check: change scheme in Settings in both layouts, confirm preview/result math color, plot curve/axes/grid/background, and persistence after relaunch; previously rendered history plots stay legible.
+- Packaging: `localcas --version`/`-V` works headless; `scripts/install.sh` tests (fake release via `file://` with install/executable/content assertions; checksum-mismatch/missing-asset/non-Linux/missing-auth failure leaves nothing installed; `gh`-auth and token paths covered or simulated); `scripts/test-pkgbuild.sh` (`bash -n`, `package()` harness, and a real `makepkg` build in a temp copy against a fake `file://` release tarball); nightly workflow YAML validates and its packaging commands reproduce locally; after merge to `main`, the workflow run succeeds, the `nightly` pre-release carries both assets with matching checksum, and a real `LOCALCAS_RELEASE_BASE_URL=file://...` `makepkg` build succeeds against the downloaded nightly tarball.
 
 ## What's left to the builder
 
@@ -246,4 +273,5 @@ Proposed modules (single crate with modules, or a small workspace if the builder
 - Bridge interpreter discovery details, process lifecycle/restart edge cases, replay semantics, and JSON field names; plot temp-file lifecycle.
 - Config/history file locations and migration/versioning.
 - Keyboard shortcut for layout switching; whether history sidebar is newest-first or oldest-first; dimmed preview behavior on incomplete input; visual polish.
+- Curated color-scheme palettes (exact hex colors/themes and plot ramps), how plot background compositing is split between worker and app, and where plot styling is stored in history outcomes.
 - Ticket breakdown and ordering for the implementation plan.

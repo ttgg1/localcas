@@ -1,0 +1,640 @@
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, ChildStdout};
+
+use localcas::app::scheme::{plot_style, scheme_by_id, PlotStyle};
+use localcas::render::decode_png;
+use localcas::sage::interpreter::{discover_interpreter, spawn_worker};
+use localcas::sage::protocol::{ErrorInfo, EvalKind, Request, Response};
+
+fn has_exact_pixel(image: &localcas::render::DecodedImage, color: [u8; 3]) -> bool {
+    image.rgba.as_chunks::<4>().0.iter().any(|pixel| {
+        pixel[3] == 255 && pixel[0] == color[0] && pixel[1] == color[1] && pixel[2] == color[2]
+    })
+}
+
+fn all_pixels_opaque(image: &localcas::render::DecodedImage) -> bool {
+    image
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|pixel| pixel[3] == 255)
+}
+
+struct Worker {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+}
+
+impl Worker {
+    fn spawn() -> Self {
+        let interp = discover_interpreter(None).unwrap_or_else(|err| {
+            panic!("Sage-capable Python interpreter not found (Sage is expected here): {err}")
+        });
+        let mut child =
+            spawn_worker(&interp).unwrap_or_else(|err| panic!("failed to spawn worker: {err}"));
+        let stdin = child.stdin.take().expect("worker stdin is piped");
+        let stdout = BufReader::new(child.stdout.take().expect("worker stdout is piped"));
+        Self {
+            child,
+            stdin,
+            stdout,
+        }
+    }
+
+    fn send(&mut self, request: &Request) -> Response {
+        let line = serde_json::to_string(request).expect("request serializes");
+        writeln!(self.stdin, "{line}").expect("write request");
+        self.stdin.flush().expect("flush request");
+        let mut response_line = String::new();
+        let read = self
+            .stdout
+            .read_line(&mut response_line)
+            .expect("read response");
+        assert!(read > 0, "worker closed stdout before responding");
+        serde_json::from_str(response_line.trim_end())
+            .unwrap_or_else(|err| panic!("invalid response line {response_line:?}: {err}"))
+    }
+
+    fn eval(&mut self, id: u64, kind: EvalKind, code: &str) -> Response {
+        self.send(&Request::Eval {
+            id,
+            kind,
+            code: code.to_string(),
+            name: None,
+            plot_path: None,
+            plot_style: None,
+            replay: false,
+        })
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[derive(Debug)]
+#[allow(dead_code)]
+struct Outcome {
+    id: u64,
+    ok: bool,
+    latex: Option<String>,
+    text: Option<String>,
+    stdout: String,
+    stderr: String,
+    image_path: Option<String>,
+    error: Option<ErrorInfo>,
+}
+
+fn expect_result(response: Response) -> Outcome {
+    match response {
+        Response::Result {
+            id,
+            ok,
+            latex,
+            text,
+            stdout,
+            stderr,
+            image_path,
+            error,
+        } => Outcome {
+            id,
+            ok,
+            latex,
+            text,
+            stdout,
+            stderr,
+            image_path,
+            error,
+        },
+        other => panic!("expected Result, got {other:?}"),
+    }
+}
+
+#[test]
+fn protocol_json_shapes_roundtrip() {
+    let ping = Request::Ping { id: 1 };
+    assert_eq!(
+        serde_json::to_string(&ping).unwrap(),
+        r#"{"type":"ping","id":1}"#
+    );
+
+    let eval = Request::Eval {
+        id: 2,
+        kind: EvalKind::Expression,
+        code: "integrate(1/(1+x**2), x)".into(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+        replay: false,
+    };
+    assert_eq!(
+        serde_json::to_string(&eval).unwrap(),
+        r#"{"type":"eval","id":2,"kind":"expression","code":"integrate(1/(1+x**2), x)","name":null,"plot_path":null}"#
+    );
+
+    // Styled eval carries plot_style as data; requests without it still parse.
+    let style = plot_style(&scheme_by_id("dark_laboratory"));
+    let styled = Request::Eval {
+        id: 3,
+        kind: EvalKind::Plot,
+        code: "plot(sin(x), (x, -5, 5))".into(),
+        name: None,
+        plot_path: Some("/tmp/plot.png".into()),
+        plot_style: Some(style),
+        replay: false,
+    };
+    let styled_json = serde_json::to_string(&styled).unwrap();
+    assert!(styled_json.contains("\"plot_style\""));
+    let parsed: Request = serde_json::from_str(&styled_json).unwrap();
+    assert_eq!(parsed, styled);
+
+    let legacy: Request = serde_json::from_str(
+        r#"{"type":"eval","id":4,"kind":"plot","code":"plot(sin(x), (x, -5, 5))","name":null,"plot_path":null}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        legacy,
+        Request::Eval {
+            id: 4,
+            kind: EvalKind::Plot,
+            code: "plot(sin(x), (x, -5, 5))".into(),
+            name: None,
+            plot_path: None,
+            plot_style: None,
+            replay: false,
+        }
+    );
+
+    let pong: Response =
+        serde_json::from_str(r#"{"type":"pong","id":1,"sage_version":"10.10"}"#).unwrap();
+    assert_eq!(
+        pong,
+        Response::Pong {
+            id: 1,
+            sage_version: "10.10".into()
+        }
+    );
+
+    for (kind, json) in [
+        (EvalKind::Expression, r#""expression""#),
+        (EvalKind::Assignment, r#""assignment""#),
+        (EvalKind::Plot, r#""plot""#),
+        (EvalKind::Raw, r#""raw""#),
+    ] {
+        assert_eq!(serde_json::to_string(&kind).unwrap(), json);
+    }
+}
+
+#[test]
+fn handshake_latex_plot_raw_error_and_stdout() {
+    let mut worker = Worker::spawn();
+
+    // ping -> ok Pong with non-empty sage_version
+    match worker.send(&Request::Ping { id: 1 }) {
+        Response::Pong { id, sage_version } => {
+            assert_eq!(id, 1);
+            assert!(!sage_version.is_empty(), "sage_version must be non-empty");
+        }
+        other => panic!("expected Pong, got {other:?}"),
+    }
+
+    // eval expression code "integrate(1/(1+x**2), x)" -> ok, latex == Some(r"\arctan\left(x\right)")
+    let r = expect_result(worker.eval(2, EvalKind::Expression, "integrate(1/(1+x**2), x)"));
+    assert_eq!(r.id, 2);
+    assert!(r.ok, "integrate should succeed, error: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some(r"\arctan\left(x\right)"));
+
+    // eval assignment code "5" name Some("a") -> ok; then expression code "a**2" -> latex == Some("25")
+    let response = worker.send(&Request::Eval {
+        id: 3,
+        kind: EvalKind::Assignment,
+        code: "5".into(),
+        name: Some("a".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: false,
+    });
+    let r = expect_result(response);
+    assert_eq!(r.id, 3);
+    assert!(r.ok, "assignment should succeed, error: {:?}", r.error);
+
+    let r = expect_result(worker.eval(4, EvalKind::Expression, "a**2"));
+    assert_eq!(r.id, 4);
+    assert!(
+        r.ok,
+        "expression using assigned name should succeed, error: {:?}",
+        r.error
+    );
+    assert_eq!(r.latex.as_deref(), Some("25"));
+
+    // eval raw code "factor(x^2 - 1)" -> ok, latex is Some
+    let r = expect_result(worker.eval(5, EvalKind::Raw, "factor(x^2 - 1)"));
+    assert_eq!(r.id, 5);
+    assert!(r.ok, "raw factor should succeed, error: {:?}", r.error);
+    assert!(r.latex.is_some(), "raw factor should produce LaTeX");
+
+    // eval plot code "plot(sin(x), (x, -5, 5))" with temp plot_path -> ok, image_path is Some and file starts with PNG magic bytes
+    let plot_path =
+        std::env::temp_dir().join(format!("localcas-worker-test-{}.png", std::process::id()));
+    let _ = std::fs::remove_file(&plot_path);
+    let response = worker.send(&Request::Eval {
+        id: 6,
+        kind: EvalKind::Plot,
+        code: "plot(sin(x), (x, -5, 5))".into(),
+        name: None,
+        plot_path: Some(plot_path.to_string_lossy().into_owned()),
+        plot_style: None,
+        replay: false,
+    });
+    let r = expect_result(response);
+    assert_eq!(r.id, 6);
+    assert!(r.ok, "plot should succeed, error: {:?}", r.error);
+    assert_eq!(
+        r.image_path.as_deref(),
+        Some(plot_path.to_string_lossy().as_ref())
+    );
+    let bytes = std::fs::read(&plot_path).expect("plot file should exist");
+    assert!(
+        bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "plot file should start with PNG magic bytes"
+    );
+    let _ = std::fs::remove_file(&plot_path);
+
+    // eval raw code "print(\"hello\")" -> ok, stdout contains "hello"
+    let r = expect_result(worker.eval(7, EvalKind::Raw, "print(\"hello\")"));
+    assert_eq!(r.id, 7);
+    assert!(r.ok, "raw print should succeed, error: {:?}", r.error);
+    assert!(
+        r.stdout.contains("hello"),
+        "captured stdout was {:?}",
+        r.stdout
+    );
+    assert!(
+        r.latex.is_none() && r.text.is_none(),
+        "raw statements returning None must not render a result: latex={:?} text={:?}",
+        r.latex,
+        r.text
+    );
+
+    // Raw assignments are statements too: no `None` result, only the namespace change.
+    let r = expect_result(worker.eval(70, EvalKind::Raw, "raw_none_probe = 7"));
+    assert!(r.ok, "raw assignment failed: {:?}", r.error);
+    assert!(
+        r.latex.is_none() && r.text.is_none(),
+        "raw assignment must not show None as a result: latex={:?} text={:?}",
+        r.latex,
+        r.text
+    );
+    let r = expect_result(worker.eval(71, EvalKind::Expression, "raw_none_probe**2"));
+    assert!(r.ok, "rawvar lookup failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("49"));
+
+    // eval expression code "1/0" -> ok == false, error.kind == "ZeroDivisionError"
+    let r = expect_result(worker.eval(8, EvalKind::Expression, "1/0"));
+    assert_eq!(r.id, 8);
+    assert!(!r.ok, "1/0 should fail");
+    let error = r.error.expect("failed eval must include error");
+    assert_eq!(error.kind, "ZeroDivisionError");
+
+    // follow-up expression code "2+2" -> ok, latex == Some("4") // worker survived error
+    let r = expect_result(worker.eval(9, EvalKind::Expression, "2+2"));
+    assert_eq!(r.id, 9);
+    assert!(r.ok, "worker should survive errors, error: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("4"));
+}
+
+#[test]
+fn friendly_free_variables_shadow_sage_builtin_names() {
+    let mut worker = Worker::spawn();
+
+    // `n` is a Sage builtin (numerical_approx), but in friendly input it is a
+    // free symbolic variable, e.g. in `sum 1/n^2, n=1..inf`.
+    let r = expect_result(worker.eval(20, EvalKind::Expression, "sum(1/n**2, n, 1, oo)"));
+    assert!(r.ok, "sum with n failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some(r"\frac{1}{6} \, \pi^{2}"));
+
+    let r = expect_result(worker.eval(21, EvalKind::Expression, "product(n, n, 1, 5)"));
+    assert!(r.ok, "product with n failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("120"));
+
+    // Other single-letter / Greek names that collide with sage.all attributes
+    // are symbolic variables too.
+    let r = expect_result(worker.eval(22, EvalKind::Expression, "i**2"));
+    assert!(r.ok, "i**2 failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("i^{2}"));
+
+    let r = expect_result(worker.eval(23, EvalKind::Expression, "r**2"));
+    assert!(r.ok, "r**2 failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("r^{2}"));
+
+    // Friendly assignments still shadow free variables, and raw Sage keeps
+    // working in the shared namespace (including variables defined by raw).
+    let response = worker.send(&Request::Eval {
+        id: 24,
+        kind: EvalKind::Assignment,
+        code: "5".into(),
+        name: Some("a".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: false,
+    });
+    let r = expect_result(response);
+    assert!(r.ok, "assignment failed: {:?}", r.error);
+    let r = expect_result(worker.eval(25, EvalKind::Expression, "a**2"));
+    assert!(r.ok, "a**2 failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("25"));
+
+    let r = expect_result(worker.eval(26, EvalKind::Raw, "rawvar = 7"));
+    assert!(r.ok, "raw assignment failed: {:?}", r.error);
+    let r = expect_result(worker.eval(27, EvalKind::Expression, "rawvar**2"));
+    assert!(r.ok, "rawvar**2 failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("49"));
+
+    let r = expect_result(worker.eval(28, EvalKind::Raw, "factor(x^2 - 1)"));
+    assert!(r.ok, "raw factor failed: {:?}", r.error);
+    assert_eq!(
+        r.latex.as_deref(),
+        Some(r"{\left(x + 1\right)} {\left(x - 1\right)}")
+    );
+}
+
+#[test]
+fn raw_assignment_before_error_remains_visible_to_friendly_input() {
+    let mut worker = Worker::spawn();
+
+    // Raw code may mutate the shared namespace and then raise; the mutation
+    // still happened and must stay visible to friendly input.
+    let r = expect_result(worker.eval(30, EvalKind::Raw, "rawerr = 7; 1/0"));
+    assert!(
+        !r.ok,
+        "raw code after assignment should still report the error"
+    );
+    let err = r.error.expect("raw error must include details");
+    assert_eq!(err.kind, "ZeroDivisionError");
+
+    let r = expect_result(worker.eval(31, EvalKind::Expression, "rawerr**2"));
+    assert!(r.ok, "rawerr**2 failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("49"));
+
+    // Reassigning a name that collides with a sage.all attribute before an
+    // error must also stay user-owned in friendly evaluation.
+    let r = expect_result(worker.eval(32, EvalKind::Raw, "n = 5; 1/0"));
+    assert!(!r.ok, "raw code should report the error");
+    let err = r.error.expect("raw error must include details");
+    assert_eq!(err.kind, "ZeroDivisionError");
+
+    let r = expect_result(worker.eval(33, EvalKind::Expression, "n**2"));
+    assert!(r.ok, "n**2 failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("25"));
+}
+
+#[test]
+fn one_argument_solve_requires_a_single_free_variable() {
+    let mut worker = Worker::spawn();
+    let code = |input: &str| {
+        localcas::mathlang::compile(input)
+            .unwrap_or_else(|diags| panic!("compile {input:?} failed: {diags:?}"))
+            .sage_code
+    };
+
+    // Inferred single free variable works.
+    let r = expect_result(worker.eval(60, EvalKind::Expression, &code("solve(x^2 = 4)")));
+    assert!(r.ok, "solve(x^2 = 4) failed: {:?}", r.error);
+    assert!(r.latex.is_some());
+
+    // Explicit variable form works.
+    let r = expect_result(worker.eval(61, EvalKind::Expression, &code("solve(x^2 = 4, x)")));
+    assert!(r.ok, "solve(x^2 = 4, x) failed: {:?}", r.error);
+    assert!(r.latex.is_some());
+
+    // Multiple free symbols without an explicit solve variable is a friendly
+    // error instead of Sage's parametric `r1` output.
+    let r = expect_result(worker.eval(62, EvalKind::Expression, &code("solve(x + y = 1)")));
+    assert!(
+        !r.ok,
+        "multivariate solve(eq) must fail with a friendly diagnostic, got {:?}",
+        r.latex
+    );
+    let err = r
+        .error
+        .expect("multivariate solve must include error details");
+    assert!(
+        err.message.contains("free variable") && err.message.contains("explicitly"),
+        "unexpected solve diagnostic: {}",
+        err.message
+    );
+    let r = expect_result(worker.eval(63, EvalKind::Expression, &code("solve(x + y = 1, x)")));
+    assert!(
+        r.ok,
+        "explicit multivariate solve(eq, x) remains available: {:?}",
+        r.error
+    );
+
+    // Assigned coefficients are values, not free symbols: after `a = 5`,
+    // solve(a*x^2 = 4) has exactly one free symbol (x).
+    let response = worker.send(&Request::Eval {
+        id: 64,
+        kind: EvalKind::Assignment,
+        code: "5".into(),
+        name: Some("a".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: false,
+    });
+    let r = expect_result(response);
+    assert!(r.ok, "assignment a=5 failed: {:?}", r.error);
+    let r = expect_result(worker.eval(65, EvalKind::Expression, &code("solve(a*x^2 = 4)")));
+    assert!(r.ok, "solve(a*x^2 = 4) with a=5 failed: {:?}", r.error);
+    assert!(r.latex.is_some());
+}
+
+#[test]
+fn replay_mode_is_strict_and_does_not_autocreate_symbolic_variables() {
+    let mut worker = Worker::spawn();
+
+    let r = expect_result(worker.send(&Request::Eval {
+        id: 80,
+        kind: EvalKind::Assignment,
+        code: "5".into(),
+        name: Some("replayed".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: true,
+    }));
+    assert!(
+        r.ok,
+        "strict replay of literal assignment failed: {:?}",
+        r.error
+    );
+    let r = expect_result(worker.eval(81, EvalKind::Expression, "replayed**2"));
+    assert!(r.ok, "replayed assignment missing: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("25"));
+
+    // Strict assignment replay must fail loudly on a missing dependency
+    // instead of silently auto-creating a symbolic variable.
+    let r = expect_result(worker.send(&Request::Eval {
+        id: 82,
+        kind: EvalKind::Assignment,
+        code: "ghostvar + 1".into(),
+        name: Some("bad_assignment".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: true,
+    }));
+    assert!(
+        !r.ok,
+        "strict assignment replay must not auto-create ghostvar"
+    );
+    let err = r.error.expect("replay failure must include error");
+    assert_eq!(err.kind, "NameError");
+    assert!(err.message.contains("ghostvar"));
+
+    // Strict raw replay has the same no-autovar guarantee.
+    let r = expect_result(worker.send(&Request::Eval {
+        id: 83,
+        kind: EvalKind::Raw,
+        code: "ghost_rawvar + 1".into(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+        replay: true,
+    }));
+    assert!(!r.ok, "strict raw replay must not auto-create ghost_rawvar");
+    let err = r.error.expect("raw replay failure must include error");
+    assert_eq!(err.kind, "NameError");
+    assert!(err.message.contains("ghost_rawvar"));
+
+    // Strict raw replay still restores definitions in the shared namespace.
+    let r = expect_result(worker.send(&Request::Eval {
+        id: 84,
+        kind: EvalKind::Raw,
+        code: "replayed_raw = 4".into(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+        replay: true,
+    }));
+    assert!(r.ok, "strict raw replay failed: {:?}", r.error);
+    let r = expect_result(worker.eval(85, EvalKind::Expression, "replayed_raw**2"));
+    assert!(r.ok, "replayed raw variable missing: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("16"));
+
+    let r = expect_result(worker.eval(86, EvalKind::Expression, "2+2"));
+    assert!(
+        r.ok,
+        "worker should remain usable after replay failures: {:?}",
+        r.error
+    );
+}
+
+fn send_styled_plot(
+    worker: &mut Worker,
+    id: u64,
+    path: &std::path::Path,
+    style: PlotStyle,
+) -> Outcome {
+    let _ = std::fs::remove_file(path);
+    let response = worker.send(&Request::Eval {
+        id,
+        kind: EvalKind::Plot,
+        code: "plot(sin(x), (x, -5, 5))".into(),
+        name: None,
+        plot_path: Some(path.to_string_lossy().into_owned()),
+        plot_style: Some(style),
+        replay: false,
+    });
+    expect_result(response)
+}
+
+#[test]
+fn styled_plots_follow_requested_plot_style_and_legacy_default_works() {
+    let mut worker = Worker::spawn();
+    let dark = plot_style(&scheme_by_id("dark_laboratory"));
+    let light = plot_style(&scheme_by_id("white_paper"));
+    assert_ne!(dark.background, light.background);
+    assert_ne!(dark.curve, light.curve);
+    for (name, style) in [("dark", dark), ("light", light)] {
+        assert!(
+            style.curve[0] != style.curve[1] || style.curve[1] != style.curve[2],
+            "{name} curve should be colored, not grayscale"
+        );
+    }
+
+    let dir = std::env::temp_dir().join(format!("localcas-styled-plot-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let dark_path = dir.join("dark.png");
+    let light_path = dir.join("light.png");
+
+    let r = send_styled_plot(&mut worker, 40, &dark_path, dark);
+    assert!(r.ok, "dark styled plot failed: {:?}", r.error);
+    assert_eq!(
+        r.image_path.as_deref(),
+        Some(dark_path.to_string_lossy().as_ref())
+    );
+    let dark_img = decode_png(&dark_path).expect("dark plot PNG decodes");
+    assert!(
+        all_pixels_opaque(&dark_img),
+        "worker must composite the plot onto its background"
+    );
+    assert!(
+        has_exact_pixel(&dark_img, dark.background),
+        "dark plot is missing its background color {:?}",
+        dark.background
+    );
+    assert!(
+        has_exact_pixel(&dark_img, dark.curve),
+        "dark plot is missing its curve color {:?}",
+        dark.curve
+    );
+
+    let r = send_styled_plot(&mut worker, 41, &light_path, light);
+    assert!(r.ok, "light styled plot failed: {:?}", r.error);
+    assert_eq!(
+        r.image_path.as_deref(),
+        Some(light_path.to_string_lossy().as_ref())
+    );
+    let light_img = decode_png(&light_path).expect("light plot PNG decodes");
+    assert!(all_pixels_opaque(&light_img));
+    assert!(
+        has_exact_pixel(&light_img, light.background),
+        "light plot is missing its background color {:?}",
+        light.background
+    );
+    assert!(
+        has_exact_pixel(&light_img, light.curve),
+        "light plot is missing its curve color {:?}",
+        light.curve
+    );
+    assert!(
+        !has_exact_pixel(&light_img, dark.background),
+        "light plot should not contain the dark background"
+    );
+    assert_ne!(
+        dark_img.rgba, light_img.rgba,
+        "two different PlotStyles must produce different images"
+    );
+
+    // Legacy request without a style still renders normally.
+    let legacy_path = dir.join("legacy.png");
+    let _ = std::fs::remove_file(&legacy_path);
+    let response = worker.send(&Request::Eval {
+        id: 42,
+        kind: EvalKind::Plot,
+        code: "plot(sin(x), (x, -5, 5))".into(),
+        name: None,
+        plot_path: Some(legacy_path.to_string_lossy().into_owned()),
+        plot_style: None,
+        replay: false,
+    });
+    let r = expect_result(response);
+    assert!(r.ok, "legacy unstyled plot failed: {:?}", r.error);
+    let legacy_img = decode_png(&legacy_path).expect("legacy plot PNG decodes");
+    assert!(legacy_img.width > 0 && legacy_img.height > 0);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

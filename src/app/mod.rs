@@ -1,0 +1,579 @@
+mod desk;
+pub mod help_panel;
+pub mod input;
+mod paths;
+mod preview;
+mod rail;
+mod result_card;
+pub mod scheme;
+mod state;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use crate::mathlang::diagnostics::Diagnostic;
+use crate::mathlang::CompiledCalculation;
+use crate::render::MathRenderer;
+use crate::sage::{BridgeEvent, BridgeHandle, BridgeStatus};
+
+pub use help_panel::{
+    build_completion_state, context_key_for, current_word, insert_template, replace_completion,
+    session_var_names, CompletionState, HelpActions, HelpContext,
+};
+pub use input::recall_history;
+pub use paths::{cache_dir, config_dir, data_dir};
+use scheme::{all_schemes, apply_visuals, plot_style, scheme_by_id, ColorScheme};
+pub use state::{
+    load_history, load_settings, outcome_from_result, outcome_from_result_with_background,
+    save_history, save_settings, selected_entry, HistoryEntry, LayoutMode, Outcome, Session,
+    Settings, HISTORY_CAP,
+};
+
+pub type PlotTextures = HashMap<(PathBuf, [u8; 3]), Result<egui::TextureHandle, String>>;
+
+/// Below this content width the help rail/drawer auto-collapses unless the
+/// user explicitly toggles it open (it remains toggleable at any width).
+pub const HELP_AUTO_COLLAPSE_WIDTH: f32 = 900.0;
+
+pub fn help_panel_visible(
+    help_open: bool,
+    available_width: f32,
+    explicit_narrow_open: bool,
+) -> bool {
+    help_open && (explicit_narrow_open || available_width >= HELP_AUTO_COLLAPSE_WIDTH)
+}
+
+pub fn toggle_help_state(
+    help_open: bool,
+    explicit_narrow_open: bool,
+    available_width: f32,
+) -> (bool, bool) {
+    let visible = help_panel_visible(help_open, available_width, explicit_narrow_open);
+    let narrow = available_width < HELP_AUTO_COLLAPSE_WIDTH;
+    if visible {
+        (false, false)
+    } else {
+        (true, narrow)
+    }
+}
+
+pub fn run() -> eframe::Result<()> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("localcas")
+            .with_inner_size([1100.0, 760.0])
+            .with_min_inner_size([720.0, 520.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "localcas",
+        options,
+        Box::new(|cc| Ok(Box::new(LocalCasApp::new(cc)))),
+    )
+}
+
+pub struct LocalCasApp {
+    pub settings: Settings,
+    pub settings_open: bool,
+    pub settings_layout: LayoutMode,
+    pub settings_scheme: String,
+    pub settings_sage_python: String,
+    pub settings_error: Option<String>,
+    pub session: Session,
+    pub input: String,
+    pub diagnostics: Vec<Diagnostic>,
+    pub diagnostic_submitted: bool,
+    pub compiled_input: Option<(String, Result<CompiledCalculation, Vec<Diagnostic>>)>,
+    pub completion: Option<CompletionState>,
+    pub pending_cursor: Option<usize>,
+    pub renderer: MathRenderer,
+    pub render_generation: u64,
+    pub last_scheme_id: String,
+    pub bridge: BridgeHandle,
+    pub status: BridgeStatus,
+    pub plot_textures: PlotTextures,
+    pub plot_dir: PathBuf,
+    pub pending_plot_backgrounds: HashMap<u64, [u8; 3]>,
+    pub history_cursor: Option<usize>,
+    pub help_open: bool,
+    pub help_explicit_narrow: bool,
+    pub focus_input: bool,
+    pub replay_warning: Option<String>,
+}
+
+impl LocalCasApp {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        let settings = load_settings(&config_dir());
+        let settings_layout = settings.layout;
+        let settings_scheme = settings.color_scheme.clone();
+        let settings_sage_python = settings.sage_python.clone().unwrap_or_default();
+        let session = Session::new(load_history(&data_dir()));
+        let plot_dir = cache_dir().join("plots");
+        let _ = std::fs::create_dir_all(&plot_dir);
+
+        // Apply the persisted scheme before the first frame.
+        let initial_scheme = scheme_by_id(&settings.color_scheme);
+        apply_visuals(&cc.egui_ctx, &initial_scheme);
+        let mut renderer = MathRenderer::new(&cc.egui_ctx);
+        renderer.set_generation(1);
+
+        let repaint_ctx = cc.egui_ctx.clone();
+        let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(move || repaint_ctx.request_repaint());
+        let bridge = BridgeHandle::spawn(settings.sage_python.clone(), plot_dir.clone(), notify);
+
+        Self {
+            settings,
+            settings_open: false,
+            settings_layout,
+            settings_scheme,
+            settings_sage_python,
+            settings_error: None,
+            session,
+            input: String::new(),
+            diagnostics: Vec::new(),
+            diagnostic_submitted: false,
+            compiled_input: None,
+            completion: None,
+            pending_cursor: None,
+            renderer,
+            render_generation: 1,
+            last_scheme_id: initial_scheme.id.to_string(),
+            bridge,
+            status: BridgeStatus::Starting,
+            plot_textures: HashMap::new(),
+            plot_dir,
+            pending_plot_backgrounds: HashMap::new(),
+            history_cursor: None,
+            help_open: true,
+            help_explicit_narrow: false,
+            focus_input: true,
+            replay_warning: None,
+        }
+    }
+
+    fn toggle_help(&mut self, available_width: f32) {
+        let (open, explicit) =
+            toggle_help_state(self.help_open, self.help_explicit_narrow, available_width);
+        self.help_open = open;
+        self.help_explicit_narrow = explicit;
+    }
+
+    /// Scheme currently applied to the UI: the settings draft while the
+    /// settings dialog is open (for live preview), otherwise the saved one.
+    pub(super) fn active_scheme(&self) -> ColorScheme {
+        let id = if self.settings_open {
+            &self.settings_scheme
+        } else {
+            &self.settings.color_scheme
+        };
+        scheme_by_id(id)
+    }
+
+    pub fn poll_bridge_events(&mut self) {
+        let mut terminal_outcome = false;
+        while let Ok(event) = self.bridge.events().try_recv() {
+            match event {
+                BridgeEvent::Status(status) => self.status = status,
+                // Started carries no status payload; the entry stays Pending
+                // until a Completed/Cancelled event arrives.
+                BridgeEvent::Started { .. } => {}
+                BridgeEvent::Completed { id, outcome } => {
+                    let kind = self
+                        .session
+                        .entries
+                        .iter()
+                        .find(|entry| entry.id == id)
+                        .map(|entry| entry.kind.clone());
+                    if let Some(kind) = kind {
+                        let background = self
+                            .pending_plot_backgrounds
+                            .remove(&id)
+                            .unwrap_or_else(|| plot_style(&scheme::default_scheme()).background);
+                        let mapped =
+                            outcome_from_result_with_background(&kind, outcome, background);
+                        self.session.complete(id, mapped);
+                        terminal_outcome = true;
+                    }
+                }
+                BridgeEvent::Cancelled { id } => {
+                    self.pending_plot_backgrounds.remove(&id);
+                    self.session.cancel(id);
+                    terminal_outcome = true;
+                }
+                BridgeEvent::ReplayWarning { message } => {
+                    self.replay_warning = Some(message);
+                }
+            }
+        }
+        if terminal_outcome {
+            let _ = save_history(&data_dir(), &self.session.history_for_save());
+        }
+    }
+
+    fn open_settings(&mut self, ctx: &egui::Context) {
+        ctx.memory_mut(|memory| memory.surrender_focus(input::input_id()));
+        self.settings_layout = self.settings.layout;
+        self.settings_scheme = self.settings.color_scheme.clone();
+        self.settings_sage_python = self.settings.sage_python.clone().unwrap_or_default();
+        self.settings_open = true;
+    }
+
+    fn close_settings(&mut self) {
+        self.settings_open = false;
+        self.settings_scheme = self.settings.color_scheme.clone();
+        self.focus_input = true;
+    }
+
+    fn toggle_layout(&mut self) {
+        self.settings.layout = match self.settings.layout {
+            LayoutMode::Rail => LayoutMode::Desk,
+            LayoutMode::Desk => LayoutMode::Rail,
+        };
+        self.persist_settings();
+    }
+
+    fn persist_settings(&mut self) {
+        match save_settings(&config_dir(), &self.settings) {
+            Ok(()) => self.settings_error = None,
+            Err(err) => {
+                self.settings_error = Some(format!("Could not save settings: {err}"));
+            }
+        }
+    }
+
+    fn header_ui(&mut self, ui: &mut egui::Ui) {
+        let available_width = ui.ctx().content_rect().width();
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("localcas").strong().size(18.0));
+            ui.add_space(8.0);
+            status_pill(ui, &self.status);
+            if let Some(error) = &self.settings_error {
+                ui.colored_label(ui.visuals().error_fg_color, error.as_str());
+            }
+            if let Some(warning) = self.replay_warning.clone() {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    "Session state partially restored",
+                )
+                .on_hover_text(warning);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .button("Settings")
+                    .on_hover_text("Open settings (Ctrl+,)")
+                    .clicked()
+                {
+                    self.open_settings(ui.ctx());
+                }
+                if ui
+                    .button("Help")
+                    .on_hover_text("Toggle help (F1)")
+                    .clicked()
+                {
+                    self.toggle_help(available_width);
+                }
+                if ui.button("?").on_hover_text("Toggle help (F1)").clicked() {
+                    self.toggle_help(available_width);
+                }
+            });
+        });
+    }
+
+    fn settings_dialog_ui(&mut self, ctx: &egui::Context) {
+        if !self.settings_open {
+            return;
+        }
+
+        let mut save = false;
+        let mut cancel = false;
+        let modal = egui::Modal::new(egui::Id::unique("localcas_settings")).show(ctx, |ui| {
+            ui.set_width(380.0);
+            ui.heading("Settings");
+            ui.add_space(8.0);
+
+            ui.strong("Layout");
+            ui.radio_value(
+                &mut self.settings_layout,
+                LayoutMode::Rail,
+                "REPL + help rail",
+            );
+            ui.radio_value(
+                &mut self.settings_layout,
+                LayoutMode::Desk,
+                "Calculator desk",
+            );
+
+            ui.add_space(10.0);
+            ui.strong("Color scheme");
+            egui::Grid::new("localcas_settings_color_scheme")
+                .num_columns(2)
+                .spacing([12.0, 4.0])
+                .show(ui, |ui| {
+                    let schemes = all_schemes();
+                    for (index, scheme) in schemes.iter().enumerate() {
+                        ui.radio_value(
+                            &mut self.settings_scheme,
+                            scheme.id.to_string(),
+                            scheme.name,
+                        );
+                        if index % 2 == 1 {
+                            ui.end_row();
+                        }
+                    }
+                    if schemes.len() % 2 == 1 {
+                        ui.end_row();
+                    }
+                });
+
+            ui.add_space(10.0);
+            ui.strong("Sage Python interpreter");
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(
+                        "Optional override for a Python that can import sage.all. \
+                         Leave blank to auto-detect; takes effect on next launch.",
+                    )
+                    .weak(),
+                )
+                .wrap(),
+            );
+            ui.add(
+                egui::TextEdit::singleline(&mut self.settings_sage_python)
+                    .hint_text("Auto-detect")
+                    .desired_width(f32::INFINITY),
+            );
+            if let BridgeStatus::Error(details) = &self.status {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(details.as_str())
+                            .small()
+                            .color(ui.visuals().error_fg_color),
+                    )
+                    .wrap(),
+                );
+            }
+
+            if let Some(error) = &self.settings_error {
+                ui.add_space(6.0);
+                ui.colored_label(ui.visuals().error_fg_color, error.as_str());
+            }
+
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                if ui.button("Save").clicked() {
+                    save = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
+            });
+        });
+
+        let should_close = modal.should_close();
+        if save {
+            let override_path = self.settings_sage_python.trim();
+            self.settings.layout = self.settings_layout;
+            self.settings.color_scheme = self.settings_scheme.clone();
+            self.settings.sage_python = if override_path.is_empty() {
+                None
+            } else {
+                Some(override_path.to_string())
+            };
+            self.persist_settings();
+            self.close_settings();
+        } else if cancel || should_close {
+            self.close_settings();
+        }
+
+        // Live-apply the draft scheme after a picker change; Cancel reverts
+        // on the next frame through `settings.color_scheme`.
+        if self.settings_open {
+            apply_visuals(ctx, &scheme_by_id(&self.settings_scheme));
+        }
+    }
+}
+
+impl eframe::App for LocalCasApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.poll_bridge_events();
+
+        let ctx = ui.ctx().clone();
+        let active_scheme = self.active_scheme();
+        if active_scheme.id != self.last_scheme_id {
+            self.last_scheme_id = active_scheme.id.to_string();
+            self.render_generation = self.render_generation.wrapping_add(1);
+            self.renderer.set_generation(self.render_generation);
+        }
+        self.renderer.poll(&ctx);
+        apply_visuals(&ctx, &active_scheme);
+
+        let available_width = ui.ctx().content_rect().width();
+        if available_width >= HELP_AUTO_COLLAPSE_WIDTH {
+            self.help_explicit_narrow = false;
+        }
+        if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F1)) {
+            self.toggle_help(available_width);
+        }
+        if !self.settings_open
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma))
+        {
+            self.open_settings(&ctx);
+        }
+        if !self.settings_open
+            && ui.input_mut(|input| {
+                input.consume_key(
+                    egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                    egui::Key::L,
+                )
+            })
+        {
+            self.toggle_layout();
+        }
+
+        egui::Panel::top("header").show(ui, |ui| self.header_ui(ui));
+
+        let show_help =
+            help_panel_visible(self.help_open, available_width, self.help_explicit_narrow);
+        match self.settings.layout {
+            LayoutMode::Rail => {
+                if show_help {
+                    egui::Panel::right("help_rail")
+                        .default_size(300.0)
+                        .min_size(220.0)
+                        .resizable(true)
+                        .show(ui, |ui| self.help_rail_ui(ui));
+                }
+                egui::CentralPanel::default().show(ui, |ui| self.rail_view(ui));
+            }
+            LayoutMode::Desk => {
+                egui::Panel::left("desk_history")
+                    .default_size(260.0)
+                    .min_size(180.0)
+                    .resizable(true)
+                    .show(ui, |ui| self.desk_history_ui(ui));
+                if show_help {
+                    egui::Panel::right("desk_help")
+                        .default_size(320.0)
+                        .min_size(220.0)
+                        .resizable(true)
+                        .show(ui, |ui| self.help_rail_ui(ui));
+                }
+                egui::CentralPanel::default().show(ui, |ui| self.desk_view(ui));
+            }
+        }
+
+        self.settings_dialog_ui(&ctx);
+    }
+}
+
+pub fn status_text(status: &BridgeStatus) -> String {
+    match status {
+        BridgeStatus::Starting => "Starting…".to_string(),
+        BridgeStatus::Ready { version } => {
+            let version = version.trim();
+            if version.is_empty() {
+                "● Sage".to_string()
+            } else {
+                format!("● Sage {version}")
+            }
+        }
+        BridgeStatus::Restarting => "Restarting…".to_string(),
+        BridgeStatus::Error(message) => {
+            let lower = message.to_ascii_lowercase();
+            if lower.contains("failed to find")
+                || lower.contains("interpreter")
+                || lower.contains("no python")
+                || lower.contains("failed to spawn worker")
+            {
+                "Sage not found — check Settings".to_string()
+            } else {
+                "Sage error — check Settings".to_string()
+            }
+        }
+    }
+}
+
+/// Full diagnostic details (shown as a tooltip and in Settings).
+pub fn status_detail(status: &BridgeStatus) -> Option<&str> {
+    match status {
+        BridgeStatus::Error(message) => Some(message.as_str()),
+        _ => None,
+    }
+}
+
+fn status_pill(ui: &mut egui::Ui, status: &BridgeStatus) {
+    let text = status_text(status);
+    let text_color = match status {
+        BridgeStatus::Ready { .. } => ui.visuals().text_color(),
+        BridgeStatus::Error(_) => ui.visuals().error_fg_color,
+        BridgeStatus::Starting | BridgeStatus::Restarting => ui.visuals().weak_text_color(),
+    };
+    let response = egui::Frame::new()
+        .fill(ui.visuals().faint_bg_color)
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(8, 3))
+        .show(ui, |ui| {
+            ui.label(egui::RichText::new(text).small().color(text_color));
+        })
+        .response;
+    if let Some(details) = status_detail(status) {
+        response.on_hover_text(details);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_text_matches_bridge_states() {
+        assert_eq!(status_text(&BridgeStatus::Starting), "Starting…");
+        assert_eq!(
+            status_text(&BridgeStatus::Ready {
+                version: "10.10".to_string()
+            }),
+            "● Sage 10.10"
+        );
+        assert_eq!(
+            status_text(&BridgeStatus::Ready {
+                version: String::new()
+            }),
+            "● Sage"
+        );
+        assert_eq!(status_text(&BridgeStatus::Restarting), "Restarting…");
+        assert_eq!(
+            status_text(&BridgeStatus::Error(
+                "no Python interpreter able to import sage.all was found; tried: ...".to_string()
+            )),
+            "Sage not found — check Settings"
+        );
+        let error = BridgeStatus::Error("full probe details".to_string());
+        assert_eq!(
+            status_text(&error),
+            "Sage error — check Settings",
+            "non-discovery errors also stay concise"
+        );
+        assert_eq!(status_detail(&error), Some("full probe details"));
+        assert_eq!(status_detail(&BridgeStatus::Starting), None);
+    }
+
+    #[test]
+    fn help_panel_auto_collapses_when_narrow_but_stays_toggleable() {
+        assert!(help_panel_visible(true, 1100.0, false));
+        assert!(!help_panel_visible(true, 700.0, false));
+        assert!(help_panel_visible(true, 700.0, true));
+
+        // Narrow + auto-collapsed: first explicit toggle opens it.
+        let (open, explicit) = toggle_help_state(true, false, 700.0);
+        assert_eq!((open, explicit), (true, true));
+        assert!(help_panel_visible(open, 700.0, explicit));
+        // Second explicit toggle closes it.
+        let (open, explicit) = toggle_help_state(open, explicit, 700.0);
+        assert_eq!((open, explicit), (false, false));
+        // Wide + open: toggle closes.
+        assert_eq!(toggle_help_state(true, false, 1100.0), (false, false));
+        // Wide + closed: toggle opens.
+        assert_eq!(toggle_help_state(false, false, 1100.0), (true, false));
+    }
+}

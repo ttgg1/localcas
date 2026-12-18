@@ -1,0 +1,191 @@
+use crate::mathlang::ast::{Calculation, Expr};
+use crate::mathlang::diagnostics::Diagnostic;
+use crate::mathlang::latex::calculation_to_latex;
+use crate::mathlang::parser::parse;
+
+pub mod ast;
+pub mod diagnostics;
+pub mod latex;
+pub mod lexer;
+pub mod parser;
+pub mod sage;
+
+pub use ast::CalculationKind;
+pub use sage::expr_to_sage;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompiledCalculation {
+    pub input: String,
+    pub latex: Option<String>,
+    pub sage_display: String,
+    pub sage_code: String,
+    pub kind: CalculationKind,
+}
+
+pub fn compile(input: &str) -> Result<CompiledCalculation, Vec<Diagnostic>> {
+    let calculation = parse(input)?;
+    let latex = calculation_to_latex(&calculation);
+    let trimmed_input = input.trim().to_string();
+
+    match calculation {
+        Calculation::Expression(expr) => {
+            let sage_code = expr_to_sage(&expr);
+            let kind = if matches!(expr, Expr::Plot { .. }) {
+                CalculationKind::Plot
+            } else {
+                CalculationKind::Expression
+            };
+            Ok(CompiledCalculation {
+                input: trimmed_input,
+                latex,
+                sage_display: sage_code.clone(),
+                sage_code,
+                kind,
+            })
+        }
+        Calculation::Assignment { name, value, .. } => {
+            let sage_code = expr_to_sage(&value);
+            let sage_display = format!("{name} = {sage_code}");
+            Ok(CompiledCalculation {
+                input: trimmed_input,
+                latex,
+                sage_display,
+                sage_code,
+                kind: CalculationKind::Assignment { name },
+            })
+        }
+        Calculation::RawSage { code, .. } => Ok(CompiledCalculation {
+            input: trimmed_input,
+            latex: None,
+            sage_display: code.clone(),
+            sage_code: code,
+            kind: CalculationKind::RawSage,
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn code(s: &str) -> CompiledCalculation {
+        compile(s).unwrap()
+    }
+
+    #[test]
+    fn sage_lowering_acceptance_examples() {
+        assert_eq!(
+            code("int x^2 sin(x) dx").sage_code,
+            "integrate(x**2*sin(x), x)"
+        );
+        assert_eq!(
+            code("int 0..pi x^2 sin(x) dx").sage_code,
+            "integrate(x**2*sin(x), (x, 0, pi))"
+        );
+        assert_eq!(
+            code("int 1/(1+x^2) dx, x=-inf..inf").sage_code,
+            "integrate(1/(1+x**2), (x, -oo, oo))"
+        );
+        assert_eq!(code("d/dx (x^3 e^x)").sage_code, "diff(x**3*e**x, x)");
+        assert_eq!(code("lim x->0 sin(x)/x").sage_code, "limit(sin(x)/x, x=0)");
+        assert_eq!(
+            code("sum 1/n^2, n=1..inf").sage_code,
+            "sum(1/n**2, n, 1, oo)"
+        );
+        assert_eq!(code("prod n, n=1..5").sage_code, "product(n, n, 1, 5)");
+        assert_eq!(
+            code("solve(x^2 - 5x + 6 = 0, x)").sage_code,
+            "solve(x**2-5*x+6==0, x)"
+        );
+        assert_eq!(code("approx(pi, 10)").sage_code, "N(pi, digits=10)");
+        assert_eq!(code("ln(x)").sage_code, "log(x)");
+        assert_eq!(code("asin(x)").sage_code, "arcsin(x)");
+    }
+
+    #[test]
+    fn plot_assignment_and_raw_shapes() {
+        let p = code("plot(sin(x), x=-5..5)");
+        assert_eq!(
+            (p.sage_code.as_str(), p.kind),
+            ("plot(sin(x), (x, -5, 5))", CalculationKind::Plot)
+        );
+        assert_eq!(code("plot(sin(x))").sage_code, "plot(sin(x), (x, -5, 5))");
+        let a = code("a = 5");
+        assert_eq!(
+            (
+                a.sage_code.as_str(),
+                a.sage_display.as_str(),
+                a.kind.clone()
+            ),
+            (
+                "5",
+                "a = 5",
+                CalculationKind::Assignment { name: "a".into() }
+            )
+        );
+        let r = code("sage: factor(x^2 - 1)");
+        assert_eq!(
+            (
+                r.sage_code.as_str(),
+                r.sage_display.as_str(),
+                r.latex,
+                r.kind
+            ),
+            (
+                "factor(x^2 - 1)",
+                "factor(x^2 - 1)",
+                None,
+                CalculationKind::RawSage
+            )
+        );
+    }
+
+    #[test]
+    fn compile_diagnostics_for_bad_input() {
+        assert!(!compile("").unwrap_err().is_empty());
+        assert!(!compile("   ").unwrap_err().is_empty());
+        assert!(compile("sage:   ").unwrap_err()[0]
+            .message
+            .contains("Sage code"));
+        let err = compile("x^2 = 4").unwrap_err();
+        assert!(err[0].hint.as_deref().unwrap_or("").contains("solve"));
+    }
+
+    #[test]
+    fn compile_keeps_latex_kinds_and_trims_input() {
+        let e = code("  sin(x)  ");
+        assert_eq!(e.input, "sin(x)");
+        assert_eq!(e.latex.as_deref(), Some(r"\sin\left(x\right)"));
+        assert_eq!(e.sage_code, e.sage_display);
+        assert_eq!(e.kind, CalculationKind::Expression);
+
+        let a = code("a = v_0 + 1");
+        assert_eq!(a.input, "a = v_0 + 1");
+        assert_eq!(a.latex.as_deref(), Some("a = v_{0} + 1"));
+        assert_eq!(a.sage_code, "v_0+1");
+        assert_eq!(a.sage_display, "a = v_0+1");
+        assert_eq!(a.kind, CalculationKind::Assignment { name: "a".into() });
+
+        let p = code("plot(sin(x))");
+        assert_eq!(
+            p.latex.as_deref(),
+            Some(r"\operatorname{plot}\left(\sin\left(x\right)\right)")
+        );
+        assert_eq!(p.kind, CalculationKind::Plot);
+    }
+
+    #[test]
+    fn calculation_kind_serde_roundtrip() {
+        let kinds = [
+            CalculationKind::Expression,
+            CalculationKind::Assignment { name: "a".into() },
+            CalculationKind::Plot,
+            CalculationKind::RawSage,
+        ];
+        for kind in kinds {
+            let json = serde_json::to_string(&kind).unwrap();
+            let roundtrip: CalculationKind = serde_json::from_str(&json).unwrap();
+            assert_eq!(roundtrip, kind);
+        }
+    }
+}

@@ -1,0 +1,268 @@
+# localcas
+
+`localcas` is a native desktop calculator front end for a local
+[SageMath](https://www.sagemath.org/) installation. You type friendly,
+calculator-style math (such as `int x^2 sin(x) dx` or
+`solve(x^2 - 5x + 6 = 0, x)`), see it typeset live in LaTeX as you type, and
+press Enter to evaluate it with Sage in a persistent session. Sage remains the
+source of truth for every calculation; `localcas` handles input, live preview,
+typeset results, and contextual help.
+
+Private repository: <https://github.com/ttgg1/localcas>
+
+## Prerequisites
+
+- **Rust** (stable toolchain with Cargo).
+- **Linux x86_64** for the prebuilt release binaries: only Linux x86_64
+  binaries are packaged in v1, and `scripts/install.sh` refuses other
+  operating systems and architectures (e.g. ARM Linux). From-source builds
+  need a Linux desktop with the toolchain and Sage below.
+- **A local SageMath installation** (tested with Sage 10.10) plus a Python
+  interpreter that can `import sage.all` and
+  `from sage.repl.preparse import preparse`.
+  - `localcas` discovers an interpreter automatically at startup by probing,
+    in order: the Settings override, `sage -python`, `python3`, `python`, and
+    `/usr/bin/python`, using the first one that can import `sage.all`.
+  - On a typical Linux install where Sage is exposed through system Python
+    (e.g. `/usr/bin/python` imports `sage.all`), discovery succeeds with no
+    configuration.
+  - If auto-discovery fails or you want a specific interpreter, open
+    **Settings** (the header's **Settings** button or `Ctrl+,`) and set **Sage Python
+    interpreter** to the path of a Python executable that can import
+    `sage.all`. The override takes effect on the next launch. The header
+    status pill shows the connection state (e.g. `● Sage 10.10`) or an error
+    if no interpreter is found.
+
+Sage itself is not bundled; the installed Sage must be present at runtime.
+
+## Install
+
+Prebuilt **Linux x86_64** binaries are published as a rolling `nightly`
+pre-release at <https://github.com/ttgg1/localcas/releases/tag/nightly>. It is
+rebuilt nightly and on every push to `main`, replacing the previous nightly
+assets. Other platforms are not packaged in v1. The runtime prerequisites above
+still apply: the binary includes its helper code and fonts, but you need a
+local SageMath installation and a Sage-capable Python interpreter.
+
+> **Private repository:** GitHub release assets and raw files are not
+> downloadable without authentication. Raw `curl ... | sh` one-liners will not
+> work; use the clone flow below or authenticate with `gh` / a token.
+
+### Install script (from a clone)
+
+```sh
+gh auth login            # or set GH_TOKEN / GITHUB_TOKEN below
+git clone https://github.com/ttgg1/localcas.git
+cd localcas
+sh scripts/install.sh    # installs to ~/.local/bin/localcas (no root needed)
+```
+
+`scripts/install.sh` downloads the `nightly` release assets
+(`localcas-x86_64-unknown-linux-gnu.tar.gz` and `SHA256SUMS`), verifies the
+SHA-256 checksum before extracting, refuses non-Linux hosts and non-x86_64
+architectures (e.g. ARM Linux), and exits non-zero without installing anything
+on failure.
+
+- When `LOCALCAS_RELEASE_BASE_URL` is unset, the script uses an authenticated
+  `gh` CLI (`gh auth status`) if available. Otherwise it uses `GH_TOKEN` or
+  `GITHUB_TOKEN` with an `Authorization: Bearer` header via curl or wget; with
+  neither it fails with instructions on how to authenticate.
+- Set `PREFIX` to change the install directory, e.g.
+  `PREFIX=/usr/local sh scripts/install.sh`.
+- Set `LOCALCAS_RELEASE_BASE_URL` to download both assets unauthenticated from
+  another base URL (a mirror, or a local `file://` directory prepared with
+  `gh release download`).
+- If the install directory is not on your `PATH`, the script prints a hint;
+  add it with e.g. `export PATH="$HOME/.local/bin:$PATH"`.
+
+### Arch Linux / pacman (`PKGBUILD`)
+
+The repository-root `PKGBUILD` packages the prebuilt nightly tarball (runtime
+dependencies: `glibc`, `gcc-libs`, `sagemath`). Because the repository is
+private, download the tarball with `gh` and point `makepkg` at the local
+directory:
+
+```sh
+gh release download nightly --repo ttgg1/localcas \
+  -p localcas-x86_64-unknown-linux-gnu.tar.gz -D /tmp/localcas-release
+LOCALCAS_RELEASE_BASE_URL=file:///tmp/localcas-release makepkg -si
+```
+
+`LOCALCAS_RELEASE_BASE_URL` can instead be any other release base URL or
+mirror. Nightly builds skip the checksum (`sha256sums=('SKIP')`); stable
+releases will pin checksums.
+
+### Manual download
+
+```sh
+gh release download nightly --repo ttgg1/localcas \
+  -p localcas-x86_64-unknown-linux-gnu.tar.gz -p SHA256SUMS -D /tmp/localcas-release
+cd /tmp/localcas-release
+sha256sum -c SHA256SUMS
+tar -xzf localcas-x86_64-unknown-linux-gnu.tar.gz
+install -Dm755 localcas "$HOME/.local/bin/localcas"
+```
+
+### From source
+
+```sh
+cargo install --path . --locked
+# or build a release binary without installing it:
+cargo build --release --locked
+# then use target/release/localcas
+```
+
+Run `localcas --version` (or `-V`) to print the installed version without
+opening a window.
+
+## Run from source
+
+```sh
+cargo run
+```
+
+The app opens a native desktop window. Calculations run in a background Sage
+worker process, so the UI stays responsive while Sage computes.
+
+## Notation cheat-sheet
+
+Friendly input is whitespace-insensitive, single-line math. The live preview
+above the input shows how your input is parsed, and every result can be copied
+as LaTeX or as its equivalent Sage command.
+
+| Construct | Examples | Sage equivalent |
+|---|---|---|
+| **Integral** (indefinite or definite) | `int x^2 sin(x) dx`, `int x^2 dx, x=0..pi`, `int 0..pi sin(x) dx`, `int 1/(1+x^2) dx, x=-inf..inf` | `integrate(x**2*sin(x), x)`, `integrate(sin(x), (x, 0, pi))` |
+| **Derivative** | `d/dx (x^3 e^x)`, `d/dθ sin(θ)` | `diff(x**3*e**x, x)` |
+| **Limit** | `lim x->0 sin(x)/x`, `lim x->-inf 1/x`, `lim x->(pi/2) sin(x)` | `limit(sin(x)/x, x=0)` |
+| **Sum / product** | `sum 1/n^2, n=1..inf`, `prod n, n=1..5` | `sum(1/n**2, n, 1, oo)`, `product(n, n, 1, 5)` |
+| **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4)`, `solve(x^2 = 4, x)` | `solve(x**2-5*x+6==0, x)` |
+| **Algebra** | `simplify(x + x)`, `factor(x^2 - 1)`, `expand((x+1)^2)` | `simplify(x+x)`, `factor(x**2-1)`, `expand((x+1)**2)` |
+| **Numeric approximation** | `approx(pi)`, `approx(pi, 10)` | `N(pi, digits=10)` |
+| **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)` | `plot(sin(x), (x, -5, 5))` |
+| **Assignment** | `a = 5` then `a^2` | `a = 5` |
+| **Raw Sage escape hatch** | `sage: factor(x^2 - 1)` | sent to Sage as-is (with Sage preparsing) |
+
+Details worth knowing:
+
+- **Implicit multiplication** works by juxtaposition: `2x`, `x sin(x)`,
+  `(x+1)(x-1)`, `2(x+1)`. It has the same precedence as `*` and `/` and is
+  left-associative, so `1/2x` means `(1/2)*x`.
+- **Powers and unary minus**: `^` binds tighter than unary minus, so
+  `-x^2` means `-(x^2)`. `^` is right-associative.
+- **Constants and names**: `pi`/`π`, `inf`/`∞`, `e`, and Greek letters such as
+  `θ`, `ω` are accepted; Greek letters map to their ASCII names for Sage.
+  Variables do not need to be declared — unbound symbols become symbolic
+  variables automatically. Previously assigned names keep their values.
+- **Bounds and limit targets** (leading integral bounds and limit targets)
+  must be a bound atom: a number, identifier/constant, signed atom, or a
+  parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).
+  The comma form `int f dx, x=a..b` accepts any expressions as bounds.
+- **Equations** using `=` are only valid inside `solve(...)`; a leading
+  `name = expression` is a session assignment. `solve(equation)` infers the
+  variable only when exactly one free symbol remains (assigned names count as
+  values, so after `a = 5` the equation `a*x^2 = 4` has one free symbol `x`);
+  with several free symbols it returns a friendly error asking you to pass the
+  variable, e.g. `solve(x + y = 1, x)`.
+- **Raw Sage**: lines starting with `sage:` are sent to Sage with Sage's
+  preparser applied and share the same session namespace. They have no
+  friendly LaTeX preview; the result is typeset via Sage's `latex()` when
+  possible, otherwise plain text/stdout is shown. Raw statements that produce
+  no value (such as `print(...)` or `rawvar = 2`) show only their stdout, not a
+  `None` result.
+- **Not in friendly notation (use `sage:`)**: multiple statements, function
+  definitions, lists/matrices, inequalities, systems, multivariate solve.
+- **Cancellation**: each running calculation has a **Cancel** button. A
+  cancelled running calculation is killed and the worker restarts, replaying
+  previously recorded assignments and successful raw Sage state (variables,
+  functions, etc.) in order in a strict namespace so dependencies fail loudly
+  instead of becoming symbolic placeholders. If a replay entry still fails, it
+  is reported and dropped, affected queued work gets an error outcome, and
+  later calculations continue normally. Queued calculations run in order.
+
+## Layouts, help, and shortcuts
+
+Two layouts share the same session; switch them in **Settings** or with
+`Ctrl+Shift+L`. Switching keeps the input buffer, preview, history, selection,
+pending work, and help state.
+
+- **REPL + help rail** (default): scrollback of calculations with the input
+  card and live preview at the bottom, plus a contextual help rail on the
+  right.
+- **Calculator desk**: selectable history sidebar on the left, large live
+  preview and input line in the center, template buttons
+  (`∫`, `d/dx`, `lim`, `Σ`, `solve`, `simplify`, `factor`, `expand`, `approx`,
+  `plot`), a result card with **Copy LaTeX** / **Copy Sage** / **Copy text**
+  buttons, and a collapsible help drawer.
+
+The help panel shows the construct currently under the cursor (or Quick Start
+when the input is empty): meaning, syntax forms, the equivalent Sage command,
+clickable examples (they load into the input without running), and template
+chips that insert a snippet with the cursor in the first blank.
+
+### Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| `Enter` | Evaluate input (queued if another calculation is running) |
+| `Esc` | Dismiss the completion popup if open; otherwise clear input |
+| `Up` / `Down` | Recall previous/next history input |
+| `Tab` (or `Shift+Tab`) | Open/cycle the completion popup; accept the selected completion (a sole candidate is accepted immediately) |
+| `F1` or the `?` button | Toggle the help panel (collapses automatically on narrow windows; still toggleable) |
+| `Ctrl+,` or the **Settings** button | Open Settings |
+| `Ctrl+Shift+L` | Switch layout (REPL + help rail / Calculator desk) |
+
+Typing plain identifiers never opens or accepts the completion popup: the
+popup is only opened explicitly with `Tab`, and `Enter` always evaluates the
+calculation.
+
+### Color schemes
+
+Open **Settings** (gear button or `Ctrl+,`) to choose a named color scheme.
+The picker includes the default **Dark Laboratory**, **White Paper**, **High
+Contrast**, and curated editor themes (Tokyo Night, Catppuccin Mocha/Latte,
+Nord, Gruvbox Dark, Solarized Light, Dracula, One Dark, Monokai). Selecting a
+scheme applies it immediately to the whole app while the dialog is open — UI
+chrome, typeset math preview/result foreground, and plot styling — and
+**Save** persists the scheme id; **Cancel** reverts to the saved scheme. A
+missing or unknown scheme id in settings falls back to Dark Laboratory without
+failing startup. New plots use the active scheme's palette; already-rendered
+history plots keep the background/style they were generated with.
+
+### Settings and persisted data
+
+Settings and history are stored as JSON under the standard XDG directories
+(respecting `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, with `~`
+fallbacks):
+
+- `$XDG_CONFIG_HOME/localcas/settings.json` — layout, color scheme id
+  (`color_scheme`, default `"dark_laboratory"`), and optional Sage Python
+  interpreter override.
+- `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
+  200 entries; pending calculations are not saved).
+- `$XDG_CACHE_HOME/localcas/` — cache/plot artifacts.
+
+Missing or corrupt JSON files fall back to defaults without failing startup.
+The Sage variable namespace starts fresh on each launch; history persists.
+
+## Testing and development
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+`cargo test` includes unit tests for the parser/LaTeX/Sage lowering, renderer,
+help registry, and app state, plus integration tests against the real local
+Sage installation. Those integration tests require Sage: if no Sage-capable
+Python interpreter is found they fail with a clear message rather than being
+skipped.
+
+Installer and packaging scripts have their own shell tests (the packaging test
+needs `makepkg` on an Arch-family system):
+
+```sh
+sh scripts/test-install.sh
+sh scripts/test-pkgbuild.sh
+```

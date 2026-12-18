@@ -1,0 +1,370 @@
+use crate::mathlang::ast::{BinaryOp, Calculation, Expr, SumKind, UnaryOp};
+
+const PREC_ADD: u8 = 1;
+const PREC_MUL: u8 = 2;
+const PREC_UNARY: u8 = 3;
+const PREC_POW: u8 = 4;
+const PREC_ATOM: u8 = 5;
+
+pub fn calculation_to_latex(calc: &Calculation) -> Option<String> {
+    match calc {
+        Calculation::Expression(expr) => Some(expr_to_latex(expr)),
+        Calculation::Assignment { name, value, .. } => Some(format!(
+            "{} = {}",
+            ident_to_latex(name),
+            expr_to_latex(value)
+        )),
+        Calculation::RawSage { .. } => None,
+    }
+}
+
+pub fn expr_to_latex(expr: &Expr) -> String {
+    match expr {
+        Expr::Number { value, .. } => value.clone(),
+        Expr::Ident { name, .. } => ident_to_latex(name),
+        Expr::Unary { op, expr, .. } => {
+            let inner = maybe_paren(expr, PREC_UNARY);
+            match op {
+                UnaryOp::Neg => format!("-{inner}"),
+                UnaryOp::Pos => format!("+{inner}"),
+            }
+        }
+        Expr::Binary { op, lhs, rhs, .. } => binary_to_latex(*op, lhs, rhs),
+        Expr::Call { name, args, .. } => call_to_latex(name, args),
+        Expr::Equation { lhs, rhs, .. } => {
+            format!("{} = {}", expr_to_latex(lhs), expr_to_latex(rhs))
+        }
+        Expr::Integral {
+            integrand,
+            var,
+            lower,
+            upper,
+            ..
+        } => {
+            let bounds = match (lower, upper) {
+                (Some(lower), Some(upper)) => {
+                    format!("_{{{}}}^{{{}}}", expr_to_latex(lower), expr_to_latex(upper))
+                }
+                (Some(lower), None) => format!("_{{{}}}", expr_to_latex(lower)),
+                (None, Some(upper)) => format!("^{{{}}}", expr_to_latex(upper)),
+                (None, None) => String::new(),
+            };
+            format!(
+                "\\int{bounds} {}\\,d{}",
+                expr_to_latex(integrand),
+                ident_to_latex(var)
+            )
+        }
+        Expr::Derivative { var, expr, .. } => format!(
+            "\\frac{{d}}{{d{}}}\\left({}\\right)",
+            ident_to_latex(var),
+            expr_to_latex(expr)
+        ),
+        Expr::Limit {
+            var, target, expr, ..
+        } => format!(
+            "\\lim_{{{} \\to {}}} {}",
+            ident_to_latex(var),
+            expr_to_latex(target),
+            expr_to_latex(expr)
+        ),
+        Expr::SumProduct {
+            kind,
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => {
+            let cmd = match kind {
+                SumKind::Sum => "\\sum",
+                SumKind::Product => "\\prod",
+            };
+            format!(
+                "{cmd}_{{{}={}}}^{{{}}} {}",
+                ident_to_latex(var),
+                expr_to_latex(lower),
+                expr_to_latex(upper),
+                expr_to_latex(expr)
+            )
+        }
+        Expr::Plot {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => {
+            let range = match (lower, upper) {
+                (Some(lower), Some(upper)) => format!(
+                    ",\\ {} = {} \\ldots {}",
+                    ident_to_latex(var),
+                    expr_to_latex(lower),
+                    expr_to_latex(upper)
+                ),
+                _ => String::new(),
+            };
+            format!(
+                "\\operatorname{{plot}}\\left({}{}\\right)",
+                expr_to_latex(expr),
+                range
+            )
+        }
+    }
+}
+
+fn binary_to_latex(op: BinaryOp, lhs: &Expr, rhs: &Expr) -> String {
+    match op {
+        BinaryOp::Add => format!(
+            "{} + {}",
+            maybe_paren(lhs, PREC_ADD),
+            maybe_paren(rhs, PREC_ADD)
+        ),
+        BinaryOp::Sub => {
+            let rhs_tex = if precedence(rhs) <= PREC_ADD {
+                wrap(expr_to_latex(rhs))
+            } else {
+                expr_to_latex(rhs)
+            };
+            format!("{} - {}", maybe_paren(lhs, PREC_ADD), rhs_tex)
+        }
+        BinaryOp::Mul => format!(
+            "{} \\cdot {}",
+            maybe_paren(lhs, PREC_MUL),
+            maybe_paren(rhs, PREC_MUL)
+        ),
+        BinaryOp::ImplicitMul => format!(
+            "{} {}",
+            maybe_paren(lhs, PREC_MUL),
+            maybe_paren(rhs, PREC_MUL)
+        ),
+        BinaryOp::Div => format!("\\frac{{{}}}{{{}}}", expr_to_latex(lhs), expr_to_latex(rhs)),
+        BinaryOp::Pow => {
+            let base = if precedence(lhs) < PREC_ATOM {
+                wrap(expr_to_latex(lhs))
+            } else {
+                expr_to_latex(lhs)
+            };
+            format!("{}^{{{}}}", base, expr_to_latex(rhs))
+        }
+    }
+}
+
+fn maybe_paren(expr: &Expr, parent_prec: u8) -> String {
+    let rendered = expr_to_latex(expr);
+    if precedence(expr) < parent_prec {
+        wrap(rendered)
+    } else {
+        rendered
+    }
+}
+
+fn wrap(rendered: String) -> String {
+    format!("\\left({rendered}\\right)")
+}
+
+fn precedence(expr: &Expr) -> u8 {
+    match expr {
+        Expr::Binary { op, .. } => match op {
+            BinaryOp::Add | BinaryOp::Sub => PREC_ADD,
+            BinaryOp::Mul | BinaryOp::ImplicitMul | BinaryOp::Div => PREC_MUL,
+            BinaryOp::Pow => PREC_POW,
+        },
+        Expr::Unary { .. } => PREC_UNARY,
+        Expr::Equation { .. } => 0,
+        Expr::Number { .. }
+        | Expr::Ident { .. }
+        | Expr::Call { .. }
+        | Expr::Integral { .. }
+        | Expr::Derivative { .. }
+        | Expr::Limit { .. }
+        | Expr::SumProduct { .. }
+        | Expr::Plot { .. } => PREC_ATOM,
+    }
+}
+
+fn call_to_latex(name: &str, args: &[Expr]) -> String {
+    let joined_args = || {
+        args.iter()
+            .map(expr_to_latex)
+            .collect::<Vec<_>>()
+            .join(",\\ ")
+    };
+    match name {
+        "sqrt" if args.len() == 1 => format!("\\sqrt{{{}}}", expr_to_latex(&args[0])),
+        "abs" if args.len() == 1 => format!("\\left|{}\\right|", expr_to_latex(&args[0])),
+        _ => match function_command(name) {
+            Some(command) => format!("{command}\\left({}\\right)", joined_args()),
+            None => format!("\\operatorname{{{}}}\\left({}\\right)", name, joined_args()),
+        },
+    }
+}
+
+fn function_command(name: &str) -> Option<&'static str> {
+    match name {
+        "sin" => Some("\\sin"),
+        "cos" => Some("\\cos"),
+        "tan" => Some("\\tan"),
+        "cot" => Some("\\cot"),
+        "sec" => Some("\\sec"),
+        "csc" => Some("\\csc"),
+        "sinh" => Some("\\sinh"),
+        "cosh" => Some("\\cosh"),
+        "tanh" => Some("\\tanh"),
+        "coth" => Some("\\coth"),
+        "asin" | "arcsin" => Some("\\arcsin"),
+        "acos" | "arccos" => Some("\\arccos"),
+        "atan" | "arctan" => Some("\\arctan"),
+        "ln" => Some("\\ln"),
+        "log" => Some("\\log"),
+        "exp" => Some("\\exp"),
+        _ => None,
+    }
+}
+
+fn ident_to_latex(name: &str) -> String {
+    if let Some((base, subscript)) = name.split_once('_') {
+        let base_tex = symbol_command(base).map_or_else(|| base.to_string(), str::to_string);
+        let sub_tex =
+            symbol_command(subscript).map_or_else(|| subscript.to_string(), str::to_string);
+        format!("{base_tex}_{{{sub_tex}}}")
+    } else {
+        symbol_command(name).map_or_else(|| name.to_string(), str::to_string)
+    }
+}
+
+fn symbol_command(name: &str) -> Option<&'static str> {
+    match name {
+        "alpha" => Some("\\alpha"),
+        "beta" => Some("\\beta"),
+        "gamma" => Some("\\gamma"),
+        "delta" => Some("\\delta"),
+        "epsilon" => Some("\\epsilon"),
+        "zeta" => Some("\\zeta"),
+        "eta" => Some("\\eta"),
+        "theta" => Some("\\theta"),
+        "iota" => Some("\\iota"),
+        "kappa" => Some("\\kappa"),
+        "lambda" => Some("\\lambda"),
+        "mu" => Some("\\mu"),
+        "nu" => Some("\\nu"),
+        "xi" => Some("\\xi"),
+        "omicron" => Some("\\omicron"),
+        "pi" => Some("\\pi"),
+        "rho" => Some("\\rho"),
+        "sigma" => Some("\\sigma"),
+        "tau" => Some("\\tau"),
+        "upsilon" => Some("\\upsilon"),
+        "phi" => Some("\\phi"),
+        "chi" => Some("\\chi"),
+        "psi" => Some("\\psi"),
+        "omega" => Some("\\omega"),
+        "inf" => Some("\\infty"),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mathlang::parser::parse;
+
+    fn tex(s: &str) -> String {
+        calculation_to_latex(&parse(s).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn latex_acceptance_examples() {
+        assert_eq!(
+            tex("int x^2 sin(x) dx"),
+            r"\int x^{2} \sin\left(x\right)\,dx"
+        );
+        assert_eq!(
+            tex("int x^2 sin(x) dx, x=0..pi"),
+            r"\int_{0}^{\pi} x^{2} \sin\left(x\right)\,dx"
+        );
+        assert_eq!(
+            tex("d/dx (x^3 e^x)"),
+            r"\frac{d}{dx}\left(x^{3} e^{x}\right)"
+        );
+        assert_eq!(
+            tex("lim x->0 sin(x)/x"),
+            r"\lim_{x \to 0} \frac{\sin\left(x\right)}{x}"
+        );
+        assert_eq!(
+            tex("sum 1/n^2, n=1..inf"),
+            r"\sum_{n=1}^{\infty} \frac{1}{n^{2}}"
+        );
+        assert_eq!(
+            tex("solve(x^2 - 5x + 6 = 0, x)"),
+            r"\operatorname{solve}\left(x^{2} - 5 x + 6 = 0,\ x\right)"
+        );
+        assert_eq!(tex("a = 5"), "a = 5");
+        assert_eq!(
+            tex("plot(sin(x), x=-5..5)"),
+            r"\operatorname{plot}\left(\sin\left(x\right),\ x = -5 \ldots 5\right)"
+        );
+        assert_eq!(
+            calculation_to_latex(&parse("sage: factor(x^2 - 1)").unwrap()),
+            None
+        );
+    }
+
+    #[test]
+    fn latex_symbols_functions_and_precedence() {
+        assert_eq!(tex("2 * x"), r"2 \cdot x");
+        assert_eq!(tex("2x"), "2 x");
+        assert_eq!(tex("x/(x+1)"), r"\frac{x}{x + 1}");
+        assert_eq!(tex("(x+1)(x-1)"), r"\left(x + 1\right) \left(x - 1\right)");
+        assert_eq!(
+            tex("ln(pi) + sqrt(v_0)"),
+            r"\ln\left(\pi\right) + \sqrt{v_{0}}"
+        );
+    }
+
+    #[test]
+    fn latex_calculus_and_greek() {
+        assert_eq!(
+            tex("int 0..pi x^2 sin(x) dx"),
+            r"\int_{0}^{\pi} x^{2} \sin\left(x\right)\,dx"
+        );
+        assert_eq!(
+            tex("d/dθ sin(θ)"),
+            r"\frac{d}{d\theta}\left(\sin\left(\theta\right)\right)"
+        );
+        assert_eq!(tex("lim x->-inf 1/x"), r"\lim_{x \to -\infty} \frac{1}{x}");
+        assert_eq!(
+            tex("prod 1/n^2, n=1..inf"),
+            r"\prod_{n=1}^{\infty} \frac{1}{n^{2}}"
+        );
+        assert_eq!(
+            tex("sum 1/n^2, n=1..10"),
+            r"\sum_{n=1}^{10} \frac{1}{n^{2}}"
+        );
+    }
+
+    #[test]
+    fn latex_misc_functions_and_precedence() {
+        assert_eq!(tex("abs(x - 1)"), r"\left|x - 1\right|");
+        assert_eq!(tex("asin(x)"), r"\arcsin\left(x\right)");
+        assert_eq!(tex("arcsin(x)"), r"\arcsin\left(x\right)");
+        assert_eq!(tex("log(x)"), r"\log\left(x\right)");
+        assert_eq!(tex("exp(x)"), r"\exp\left(x\right)");
+        assert_eq!(tex("sqrt(x + 1)"), r"\sqrt{x + 1}");
+        assert_eq!(tex("f(x, y)"), r"\operatorname{f}\left(x,\ y\right)");
+        assert_eq!(tex("-(x + 1)"), r"-\left(x + 1\right)");
+        assert_eq!(tex("(x + 1)^2"), r"\left(x + 1\right)^{2}");
+        assert_eq!(tex("(1/x)^2"), r"\left(\frac{1}{x}\right)^{2}");
+        assert_eq!(tex("1 - (2 - 3)"), r"1 - \left(2 - 3\right)");
+        assert_eq!(
+            tex("plot(cos(x))"),
+            r"\operatorname{plot}\left(\cos\left(x\right)\right)"
+        );
+        assert_eq!(tex("v_0 + θ_1"), r"v_{0} + \theta_{1}");
+        assert_eq!(
+            tex("solve(x = 2, x)"),
+            r"\operatorname{solve}\left(x = 2,\ x\right)"
+        );
+        assert_eq!(tex("a = v_0 + 1"), r"a = v_{0} + 1");
+    }
+}
