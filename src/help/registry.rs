@@ -1,0 +1,366 @@
+use super::{HelpEntry, HelpExample, Template};
+
+pub(super) static ENTRIES: &[HelpEntry] = &[
+    HelpEntry {
+        key: "quick_start",
+        title: "Quick Start",
+        category: "Getting started",
+        summary: "Type a calculation in friendly notation and press Enter; Tab completes names and F1 opens this help.",
+        syntax: &["<expression>", "name = <expression>", "sage: <Sage code>"],
+        examples: &[
+            HelpExample { input: "2x + 3" },
+            HelpExample { input: "int x^2 dx" },
+            HelpExample { input: "a = 5" },
+        ],
+        sage_equivalent: "2*x + 3",
+        note: Some(
+            "Implicit multiplication has the same precedence as * and / and is left-associative: 1/2x means (1/2)*x, and -x^2 means -(x^2).",
+        ),
+    },
+    HelpEntry {
+        key: "int",
+        title: "Integral",
+        category: "Calculus",
+        summary: "Integrate an expression with respect to a variable, optionally over bounds.",
+        syntax: &[
+            "int <integrand> d<var>",
+            "int <integrand> d<var>, <var>=<lower>..<upper>",
+            "int <lower>..<upper> <integrand> d<var>",
+        ],
+        examples: &[
+            HelpExample { input: "int x^2 dx" },
+            HelpExample {
+                input: "int x^2 sin(x) dx, x=0..pi",
+            },
+            HelpExample {
+                input: "int 1/(1+x^2) dx, x=-inf..inf",
+            },
+        ],
+        sage_equivalent: "integrate(x**2*sin(x), (x, 0, pi))",
+        note: Some(
+            "Leading bounds must be bound atoms (number, constant or identifier, signed atom, or parenthesized expression), e.g. `int 0..(2*pi) x dx`. In the comma form, bounds may be any expression. `int` takes the following expression as its integrand up to the differential.",
+        ),
+    },
+    HelpEntry {
+        key: "derivative",
+        title: "Derivative",
+        category: "Calculus",
+        summary: "Differentiate an expression with respect to a variable.",
+        syntax: &["d/d<var> <expression>"],
+        examples: &[
+            HelpExample {
+                input: "d/dx (x^3 e^x)",
+            },
+            HelpExample { input: "d/dx sin(x)" },
+        ],
+        sage_equivalent: "diff(x**3*e**x, x)",
+        note: Some(
+            "Greek variables work too, e.g. `d/dθ sin(θ)`. `d/d` takes the following expression as its operand.",
+        ),
+    },
+    HelpEntry {
+        key: "limit",
+        title: "Limit",
+        category: "Calculus",
+        summary: "Take the limit of an expression as a variable approaches a value.",
+        syntax: &["lim <var>-><target> <expression>"],
+        examples: &[
+            HelpExample {
+                input: "lim x->0 sin(x)/x",
+            },
+            HelpExample { input: "lim x->-inf 1/x" },
+        ],
+        sage_equivalent: "limit(sin(x)/x, x=0)",
+        note: Some(
+            "The target must be a bound atom; parenthesize expressions such as `lim x->(pi/2) sin(x)`.",
+        ),
+    },
+    HelpEntry {
+        key: "sum",
+        title: "Sum",
+        category: "Calculus",
+        summary: "Sum a term over an integer range; `Σ` is accepted as an alias.",
+        syntax: &[
+            "sum <expr>, <var>=<lower>..<upper>",
+            "Σ <expr>, <var>=<lower>..<upper>",
+        ],
+        examples: &[
+            HelpExample {
+                input: "sum 1/n^2, n=1..inf",
+            },
+            HelpExample { input: "sum n, n=1..10" },
+        ],
+        sage_equivalent: "sum(1/n**2, n, 1, oo)",
+        note: Some("`inf` or `∞` may be used for an infinite upper limit."),
+    },
+    HelpEntry {
+        key: "prod",
+        title: "Product",
+        category: "Calculus",
+        summary: "Multiply a term over a range; `∏` is accepted as an alias.",
+        syntax: &[
+            "prod <expr>, <var>=<lower>..<upper>",
+            "∏ <expr>, <var>=<lower>..<upper>",
+        ],
+        examples: &[
+            HelpExample { input: "prod n, n=1..5" },
+            HelpExample {
+                input: "prod 1/n^2, n=1..10",
+            },
+        ],
+        sage_equivalent: "product(n, n, 1, 5)",
+        note: None,
+    },
+    HelpEntry {
+        key: "solve",
+        title: "Solve",
+        category: "Algebra",
+        summary: "Solve an equation for a variable; write the equation with `=` inside solve.",
+        syntax: &["solve(<equation>, <var>)", "solve(<equation>)"],
+        examples: &[
+            HelpExample {
+                input: "solve(x^2 - 5x + 6 = 0, x)",
+            },
+            HelpExample { input: "solve(x^2 = 4, x)" },
+        ],
+        sage_equivalent: "solve(x**2-5*x+6==0, x)",
+        note: Some(
+            "Equations with `=` are only valid inside `solve(...)`; a leading `name = value` is a session assignment.",
+        ),
+    },
+    HelpEntry {
+        key: "simplify",
+        title: "Simplify",
+        category: "Algebra",
+        summary: "Simplify an algebraic or trigonometric expression.",
+        syntax: &["simplify(<expression>)"],
+        examples: &[
+            HelpExample { input: "simplify(x + x)" },
+            HelpExample {
+                input: "simplify(sin(x)^2 + cos(x)^2)",
+            },
+        ],
+        sage_equivalent: "simplify(x+x)",
+        note: None,
+    },
+    HelpEntry {
+        key: "factor",
+        title: "Factor",
+        category: "Algebra",
+        summary: "Factor a polynomial or expression over the rationals.",
+        syntax: &["factor(<expression>)"],
+        examples: &[
+            HelpExample { input: "factor(x^2 - 1)" },
+            HelpExample {
+                input: "factor(x^2 - 5x + 6)",
+            },
+        ],
+        sage_equivalent: "factor(x**2-1)",
+        note: None,
+    },
+    HelpEntry {
+        key: "expand",
+        title: "Expand",
+        category: "Algebra",
+        summary: "Expand products and powers of an expression.",
+        syntax: &["expand(<expression>)"],
+        examples: &[
+            HelpExample {
+                input: "expand((x+1)^2)",
+            },
+            HelpExample {
+                input: "expand((x+1)(x-1))",
+            },
+        ],
+        sage_equivalent: "expand((x+1)**2)",
+        note: None,
+    },
+    HelpEntry {
+        key: "approx",
+        title: "Approximate",
+        category: "Algebra",
+        summary: "Numerically approximate an expression, optionally to a number of significant digits.",
+        syntax: &["approx(<expression>)", "approx(<expression>, <digits>)"],
+        examples: &[
+            HelpExample { input: "approx(pi)" },
+            HelpExample { input: "approx(pi, 10)" },
+        ],
+        sage_equivalent: "N(pi, digits=10)",
+        note: Some(
+            "The second argument is the number of significant digits; `approx(pi, 10)` lowers to `N(pi, digits=10)`.",
+        ),
+    },
+    HelpEntry {
+        key: "plot",
+        title: "Plot",
+        category: "Plotting",
+        summary: "Plot an expression over a variable range; the default range is x from -5 to 5.",
+        syntax: &["plot(<expression>)", "plot(<expression>, <var>=<lower>..<upper>)"],
+        examples: &[
+            HelpExample { input: "plot(sin(x))" },
+            HelpExample { input: "plot(x^2, x=-5..5)" },
+        ],
+        sage_equivalent: "plot(sin(x), (x, -5, 5))",
+        note: Some("Without a range, plot uses `x` over `-5..5`."),
+    },
+    HelpEntry {
+        key: "assignment",
+        title: "Assignment",
+        category: "Getting started",
+        summary: "Bind a name to a value or expression in the current session.",
+        syntax: &["<name> = <expression>"],
+        examples: &[
+            HelpExample { input: "a = 5" },
+            HelpExample { input: "v_0 = 2 pi" },
+        ],
+        sage_equivalent: "a = 5",
+        note: Some(
+            "Use `solve(...)` for equations; a leading `name =` is an assignment.",
+        ),
+    },
+    HelpEntry {
+        key: "raw_sage",
+        title: "Raw Sage",
+        category: "Advanced",
+        summary: "Send Sage code directly by starting the input with `sage:`.",
+        syntax: &["sage: <Sage code>"],
+        examples: &[
+            HelpExample {
+                input: "sage: factor(x^2 - 1)",
+            },
+            HelpExample {
+                input: "sage: matrix([[1,2],[3,4]]).det()",
+            },
+        ],
+        sage_equivalent: "factor(x^2 - 1)",
+        note: Some(
+            "Raw Sage bypasses friendly parsing, LaTeX preview, and construct-specific help.",
+        ),
+    },
+    HelpEntry {
+        key: "functions",
+        title: "Functions and constants",
+        category: "Reference",
+        summary: "Curated function and constant names; `ln` lowers to Sage `log`, `asin`/`arcsin`, `inf`/`∞`, and `pi`/`π` are accepted.",
+        syntax: &["<function>(<argument>)", "<function>(<arg1>, <arg2>, ...)"],
+        examples: &[
+            HelpExample { input: "sin(x)" },
+            HelpExample { input: "sqrt(x^2 + 1)" },
+            HelpExample { input: "ln(e)" },
+        ],
+        sage_equivalent: "sin(x), log(x), oo",
+        note: Some(
+            "Functions: sin, cos, tan, cot, sec, csc, asin/arcsin, acos/arccos, atan/arctan, sinh, cosh, tanh, ln/log, exp, sqrt, abs. Constants: pi/π, e, inf/∞. Precedence: `-x^2 = -(x^2)`, `2^3^2 = 2^(3^2)`, `1/2x = (1/2)*x`.",
+        ),
+    },
+];
+
+pub(super) static TEMPLATES: &[Template] = &[
+    Template {
+        label: "∫",
+        before: "int ",
+        after: " dx",
+    },
+    Template {
+        label: "d/dx",
+        before: "d/dx ",
+        after: "",
+    },
+    Template {
+        label: "lim",
+        before: "lim x->",
+        after: " ",
+    },
+    Template {
+        label: "Σ",
+        before: "sum ",
+        after: ", n=1..",
+    },
+    Template {
+        label: "solve",
+        before: "solve(",
+        after: ", x)",
+    },
+    Template {
+        label: "simplify",
+        before: "simplify(",
+        after: ")",
+    },
+    Template {
+        label: "factor",
+        before: "factor(",
+        after: ")",
+    },
+    Template {
+        label: "expand",
+        before: "expand(",
+        after: ")",
+    },
+    Template {
+        label: "approx",
+        before: "approx(",
+        after: ")",
+    },
+    Template {
+        label: "plot",
+        before: "plot(",
+        after: ", x=-5..5)",
+    },
+];
+
+pub(super) static COMMANDS: &[(&str, &str)] = &[
+    ("int", "Integral"),
+    ("d/dx", "Derivative"),
+    ("lim", "Limit"),
+    ("sum", "Sum"),
+    ("prod", "Product"),
+    ("solve", "Solve"),
+    ("simplify", "Simplify"),
+    ("factor", "Factor"),
+    ("expand", "Expand"),
+    ("approx", "Approximate"),
+    ("plot", "Plot"),
+    ("sage:", "Raw Sage input"),
+];
+
+pub(super) static FUNCTIONS: &[(&str, &str)] = &[
+    ("sin", "Function sin(x)"),
+    ("cos", "Function cos(x)"),
+    ("tan", "Function tan(x)"),
+    ("cot", "Function cot(x)"),
+    ("sec", "Function sec(x)"),
+    ("csc", "Function csc(x)"),
+    ("asin", "Function asin(x) (Sage arcsin)"),
+    ("arcsin", "Function arcsin(x) (alias of asin)"),
+    ("acos", "Function acos(x) (Sage arccos)"),
+    ("arccos", "Function arccos(x) (alias of acos)"),
+    ("atan", "Function atan(x) (Sage arctan)"),
+    ("arctan", "Function arctan(x) (alias of atan)"),
+    ("sinh", "Function sinh(x)"),
+    ("cosh", "Function cosh(x)"),
+    ("tanh", "Function tanh(x)"),
+    ("ln", "Function ln(x) (Sage log)"),
+    ("log", "Function log(x)"),
+    ("exp", "Function exp(x)"),
+    ("sqrt", "Function sqrt(x)"),
+    ("abs", "Function abs(x)"),
+    ("pi", "Constant pi"),
+    ("e", "Constant e"),
+    ("inf", "Constant infinity (Sage oo)"),
+];
+
+pub fn all_entries() -> &'static [HelpEntry] {
+    ENTRIES
+}
+
+pub fn entry(key: &str) -> Option<&'static HelpEntry> {
+    ENTRIES.iter().find(|entry| entry.key == key)
+}
+
+pub fn quick_start() -> &'static HelpEntry {
+    entry("quick_start").expect("quick_start entry must exist in the registry")
+}
+
+pub fn templates() -> &'static [Template] {
+    TEMPLATES
+}
