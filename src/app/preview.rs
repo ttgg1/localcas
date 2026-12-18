@@ -34,8 +34,9 @@ pub fn math_or_fallback(
     renderer: &mut MathRenderer,
     latex: &str,
     fallback: &str,
+    style: &MathStyle,
 ) {
-    math_or_fallback_with_style(ui, renderer, latex, fallback, &MathStyle::default());
+    math_or_fallback_with_style(ui, renderer, latex, fallback, style);
 }
 
 fn show_compiled_input_preview(
@@ -86,22 +87,25 @@ pub fn show_input_preview(
     ui: &mut egui::Ui,
     renderer: &mut MathRenderer,
     compiled: Option<&Result<CompiledCalculation, Vec<Diagnostic>>>,
+    style: &MathStyle,
 ) {
-    show_compiled_input_preview(ui, renderer, compiled, &MathStyle::default());
+    show_compiled_input_preview(ui, renderer, compiled, style);
 }
 
 /// Larger live preview for the Calculator desk main area.
 ///
 /// Shares the same compilation/fallback behavior and cached renderer as
-/// [`show_input_preview`], with a larger math font size.
+/// [`show_input_preview`], with a larger math font size and the same scheme
+/// foreground color.
 pub fn show_large_input_preview(
     ui: &mut egui::Ui,
     renderer: &mut MathRenderer,
     compiled: Option<&Result<CompiledCalculation, Vec<Diagnostic>>>,
+    style: &MathStyle,
 ) {
-    let style = MathStyle {
+    let large = MathStyle {
         font_size: 38,
-        ..MathStyle::default()
+        ..style.clone()
     };
-    show_compiled_input_preview(ui, renderer, compiled, &style);
+    show_compiled_input_preview(ui, renderer, compiled, &large);
 }

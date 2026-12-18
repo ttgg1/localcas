@@ -142,6 +142,33 @@ pub fn decode_png(path: &Path) -> Result<DecodedImage, String> {
     decode_png_bytes(&bytes)
 }
 
+/// Composite straight-alpha RGBA pixels over an opaque background color,
+/// returning opaque RGBA pixels.
+pub fn composite_over_background(decoded: &DecodedImage, background: [u8; 3]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(decoded.rgba.len());
+    for pixel in decoded.rgba.as_chunks::<4>().0 {
+        let alpha = pixel[3] as u32;
+        let inv = 255 - alpha;
+        for channel in 0..3 {
+            let blended =
+                (pixel[channel] as u32 * alpha + background[channel] as u32 * inv + 127) / 255;
+            out.push(blended as u8);
+        }
+        out.push(255);
+    }
+    out
+}
+
+/// Decode a PNG file and composite any transparency onto `background`.
+pub fn decode_png_on_background(path: &Path, background: [u8; 3]) -> Result<DecodedImage, String> {
+    let decoded = decode_png(path)?;
+    Ok(DecodedImage {
+        width: decoded.width,
+        height: decoded.height,
+        rgba: composite_over_background(&decoded, background),
+    })
+}
+
 fn decode_png_bytes(bytes: &[u8]) -> Result<DecodedImage, String> {
     let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
         .map_err(|err| format!("failed to decode PNG: {err}"))?;
@@ -249,6 +276,24 @@ mod tests {
         let scaled = rasterize_latex(r"\int x^{2}\,dx", &scaled_style).unwrap();
         assert!(scaled.width > base.width);
         assert!(scaled.height > base.height);
+    }
+
+    #[test]
+    fn composite_over_background_blends_transparent_pixels() {
+        let decoded = DecodedImage {
+            width: 3,
+            height: 1,
+            rgba: vec![255, 0, 0, 255, 0, 255, 0, 128, 10, 20, 30, 0],
+        };
+        let composited = composite_over_background(&decoded, [100, 110, 120]);
+        assert_eq!(
+            composited,
+            vec![
+                255, 0, 0, 255, // opaque stays exact
+                50, 183, 60, 255, // half green over background
+                100, 110, 120, 255, // fully transparent becomes background
+            ]
+        );
     }
 
     #[test]

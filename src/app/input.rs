@@ -2,6 +2,8 @@ use crate::help::Template;
 use crate::mathlang::{compile, CalculationKind};
 use crate::sage::{EvalKind, EvalRequest};
 
+use super::scheme::{math_style, plot_style};
+
 use super::help_panel::{
     self, build_completion_state, byte_offset_from_char, char_index_from_byte, current_word,
     insert_template, session_var_names, update_completion_state, CompletionState,
@@ -130,8 +132,9 @@ impl LocalCasApp {
 
                 self.sync_compiled_input();
                 if show_preview {
+                    let style = math_style(&self.active_scheme());
                     let compiled = self.compiled_input.as_ref().map(|(_, result)| result);
-                    preview::show_input_preview(ui, &mut self.renderer, compiled);
+                    preview::show_input_preview(ui, &mut self.renderer, compiled, &style);
                 }
                 ui.add_space(6.0);
 
@@ -437,6 +440,14 @@ impl LocalCasApp {
                     CalculationKind::RawSage => (EvalKind::Raw, None),
                 };
 
+                let style = plot_style(&self.active_scheme());
+                let plot_style_field = if kind == EvalKind::Plot {
+                    self.pending_plot_backgrounds.insert(id, style.background);
+                    Some(style)
+                } else {
+                    None
+                };
+
                 self.session.push_pending(id, trimmed, &compiled);
                 self.bridge.submit(EvalRequest {
                     id,
@@ -444,6 +455,7 @@ impl LocalCasApp {
                     code: compiled.sage_code,
                     name,
                     plot_path,
+                    plot_style: plot_style_field,
                 });
                 self.clear_input();
             }

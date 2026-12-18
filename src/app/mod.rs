@@ -5,6 +5,7 @@ mod paths;
 mod preview;
 mod rail;
 mod result_card;
+pub mod scheme;
 mod state;
 
 use std::collections::HashMap;
@@ -22,10 +23,14 @@ pub use help_panel::{
 };
 pub use input::recall_history;
 pub use paths::{cache_dir, config_dir, data_dir};
+use scheme::{all_schemes, apply_visuals, plot_style, scheme_by_id, ColorScheme};
 pub use state::{
-    load_history, load_settings, outcome_from_result, save_history, save_settings, selected_entry,
-    HistoryEntry, LayoutMode, Outcome, Session, Settings, HISTORY_CAP,
+    load_history, load_settings, outcome_from_result, outcome_from_result_with_background,
+    save_history, save_settings, selected_entry, HistoryEntry, LayoutMode, Outcome, Session,
+    Settings, HISTORY_CAP,
 };
+
+pub type PlotTextures = HashMap<(PathBuf, [u8; 3]), Result<egui::TextureHandle, String>>;
 
 pub fn run() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -46,6 +51,7 @@ pub struct LocalCasApp {
     pub settings: Settings,
     pub settings_open: bool,
     pub settings_layout: LayoutMode,
+    pub settings_scheme: String,
     pub settings_sage_python: String,
     pub settings_error: Option<String>,
     pub session: Session,
@@ -57,8 +63,9 @@ pub struct LocalCasApp {
     pub renderer: MathRenderer,
     pub bridge: BridgeHandle,
     pub status: BridgeStatus,
-    pub plot_textures: HashMap<PathBuf, Result<egui::TextureHandle, String>>,
+    pub plot_textures: PlotTextures,
     pub plot_dir: PathBuf,
+    pub pending_plot_backgrounds: HashMap<u64, [u8; 3]>,
     pub history_cursor: Option<usize>,
     pub help_open: bool,
     pub focus_input: bool,
@@ -68,10 +75,14 @@ impl LocalCasApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let settings = load_settings(&config_dir());
         let settings_layout = settings.layout;
+        let settings_scheme = settings.color_scheme.clone();
         let settings_sage_python = settings.sage_python.clone().unwrap_or_default();
         let session = Session::new(load_history(&data_dir()));
         let plot_dir = cache_dir().join("plots");
         let _ = std::fs::create_dir_all(&plot_dir);
+
+        // Apply the persisted scheme before the first frame.
+        apply_visuals(&cc.egui_ctx, &scheme_by_id(&settings.color_scheme));
 
         let repaint_ctx = cc.egui_ctx.clone();
         let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(move || repaint_ctx.request_repaint());
@@ -81,6 +92,7 @@ impl LocalCasApp {
             settings,
             settings_open: false,
             settings_layout,
+            settings_scheme,
             settings_sage_python,
             settings_error: None,
             session,
@@ -94,10 +106,22 @@ impl LocalCasApp {
             status: BridgeStatus::Starting,
             plot_textures: HashMap::new(),
             plot_dir,
+            pending_plot_backgrounds: HashMap::new(),
             history_cursor: None,
             help_open: true,
             focus_input: true,
         }
+    }
+
+    /// Scheme currently applied to the UI: the settings draft while the
+    /// settings dialog is open (for live preview), otherwise the saved one.
+    pub(super) fn active_scheme(&self) -> ColorScheme {
+        let id = if self.settings_open {
+            &self.settings_scheme
+        } else {
+            &self.settings.color_scheme
+        };
+        scheme_by_id(id)
     }
 
     pub fn poll_bridge_events(&mut self) {
@@ -116,12 +140,18 @@ impl LocalCasApp {
                         .find(|entry| entry.id == id)
                         .map(|entry| entry.kind.clone());
                     if let Some(kind) = kind {
-                        let mapped = outcome_from_result(&kind, outcome);
+                        let background = self
+                            .pending_plot_backgrounds
+                            .remove(&id)
+                            .unwrap_or_else(|| plot_style(&scheme::default_scheme()).background);
+                        let mapped =
+                            outcome_from_result_with_background(&kind, outcome, background);
                         self.session.complete(id, mapped);
                         terminal_outcome = true;
                     }
                 }
                 BridgeEvent::Cancelled { id } => {
+                    self.pending_plot_backgrounds.remove(&id);
                     self.session.cancel(id);
                     terminal_outcome = true;
                 }
@@ -135,12 +165,14 @@ impl LocalCasApp {
     fn open_settings(&mut self, ctx: &egui::Context) {
         ctx.memory_mut(|memory| memory.surrender_focus(input::input_id()));
         self.settings_layout = self.settings.layout;
+        self.settings_scheme = self.settings.color_scheme.clone();
         self.settings_sage_python = self.settings.sage_python.clone().unwrap_or_default();
         self.settings_open = true;
     }
 
     fn close_settings(&mut self) {
         self.settings_open = false;
+        self.settings_scheme = self.settings.color_scheme.clone();
         self.focus_input = true;
     }
 
@@ -216,6 +248,28 @@ impl LocalCasApp {
             );
 
             ui.add_space(10.0);
+            ui.strong("Color scheme");
+            egui::Grid::new("localcas_settings_color_scheme")
+                .num_columns(2)
+                .spacing([12.0, 4.0])
+                .show(ui, |ui| {
+                    let schemes = all_schemes();
+                    for (index, scheme) in schemes.iter().enumerate() {
+                        ui.radio_value(
+                            &mut self.settings_scheme,
+                            scheme.id.to_string(),
+                            scheme.name,
+                        );
+                        if index % 2 == 1 {
+                            ui.end_row();
+                        }
+                    }
+                    if schemes.len() % 2 == 1 {
+                        ui.end_row();
+                    }
+                });
+
+            ui.add_space(10.0);
             ui.strong("Sage Python interpreter");
             ui.add(
                 egui::Label::new(
@@ -253,6 +307,7 @@ impl LocalCasApp {
         if save {
             let override_path = self.settings_sage_python.trim();
             self.settings.layout = self.settings_layout;
+            self.settings.color_scheme = self.settings_scheme.clone();
             self.settings.sage_python = if override_path.is_empty() {
                 None
             } else {
@@ -263,6 +318,12 @@ impl LocalCasApp {
         } else if cancel || should_close {
             self.close_settings();
         }
+
+        // Live-apply the draft scheme after a picker change; Cancel reverts
+        // on the next frame through `settings.color_scheme`.
+        if self.settings_open {
+            apply_visuals(ctx, &scheme_by_id(&self.settings_scheme));
+        }
     }
 }
 
@@ -271,6 +332,7 @@ impl eframe::App for LocalCasApp {
         self.poll_bridge_events();
 
         let ctx = ui.ctx().clone();
+        apply_visuals(&ctx, &self.active_scheme());
 
         if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F1)) {
             self.help_open = !self.help_open;

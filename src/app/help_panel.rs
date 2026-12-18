@@ -382,6 +382,7 @@ mod tests {
                 CalculationKind::Plot,
                 Outcome::Plot {
                     image_path: std::path::PathBuf::from("plot.png"),
+                    background: [0, 0, 0],
                 },
             ),
             entry_with_outcome(
@@ -430,6 +431,7 @@ mod tests {
                 },
                 Outcome::Plot {
                     image_path: std::path::PathBuf::from("plots/10.png"),
+                    background: [0, 0, 0],
                 },
             ),
         ];

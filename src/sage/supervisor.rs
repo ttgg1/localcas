@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use crate::app::scheme::PlotStyle;
+
 use super::interpreter::{discover_interpreter, spawn_worker, Interpreter};
 use super::protocol::{ErrorInfo, EvalKind, Request, Response};
 
@@ -42,6 +44,7 @@ pub struct EvalRequest {
     pub code: String,
     pub name: Option<String>,
     pub plot_path: Option<String>,
+    pub plot_style: Option<PlotStyle>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -434,6 +437,7 @@ impl Supervisor {
             code: request.code.clone(),
             name: request.name.clone(),
             plot_path: request.plot_path.clone(),
+            plot_style: request.plot_style,
         };
         let sent = match self.worker.as_mut() {
             Some(worker) => write_request(&mut worker.stdin, &message),
@@ -597,6 +601,7 @@ impl Supervisor {
             code: assignment.code.clone(),
             name: Some(assignment.name.clone()),
             plot_path: None,
+            plot_style: None,
         };
         let sent = match self.worker.as_mut() {
             Some(worker) => write_request(&mut worker.stdin, &message),

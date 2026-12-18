@@ -18,9 +18,19 @@ pub enum LayoutMode {
     Desk,
 }
 
+fn default_color_scheme_id() -> String {
+    crate::app::scheme::default_scheme().id.to_string()
+}
+
+fn default_plot_background() -> [u8; 3] {
+    crate::app::scheme::plot_style(&crate::app::scheme::default_scheme()).background
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub layout: LayoutMode,
+    #[serde(default = "default_color_scheme_id")]
+    pub color_scheme: String,
     pub sage_python: Option<String>,
 }
 
@@ -28,8 +38,20 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             layout: LayoutMode::Rail,
+            color_scheme: default_color_scheme_id(),
             sage_python: None,
         }
+    }
+}
+
+impl Settings {
+    /// Canonicalize persisted values: unknown or stale scheme ids fall back to
+    /// the dark default without failing startup.
+    pub fn sanitized(mut self) -> Self {
+        self.color_scheme = crate::app::scheme::scheme_by_id(&self.color_scheme)
+            .id
+            .to_string();
+        self
     }
 }
 
@@ -43,6 +65,8 @@ pub enum Outcome {
     },
     Plot {
         image_path: PathBuf,
+        #[serde(default = "default_plot_background")]
+        background: [u8; 3],
     },
     Error {
         message: String,
@@ -180,13 +204,15 @@ fn normalize_history(entries: &[HistoryEntry]) -> Vec<HistoryEntry> {
 pub fn load_settings(dir: &Path) -> Settings {
     fs::read_to_string(dir.join(SETTINGS_FILE))
         .ok()
-        .and_then(|contents| serde_json::from_str(&contents).ok())
+        .and_then(|contents| serde_json::from_str::<Settings>(&contents).ok())
         .unwrap_or_default()
+        .sanitized()
 }
 
 pub fn save_settings(dir: &Path, s: &Settings) -> io::Result<()> {
     fs::create_dir_all(dir)?;
-    let json = serde_json::to_string_pretty(s)
+    let s = s.clone().sanitized();
+    let json = serde_json::to_string_pretty(&s)
         .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
     fs::write(dir.join(SETTINGS_FILE), json)
 }
@@ -215,14 +241,25 @@ pub fn save_history(dir: &Path, entries: &[HistoryEntry]) -> io::Result<()> {
     fs::write(dir.join(HISTORY_FILE), json)
 }
 
-/// Map a bridge result to a history outcome.
-///
-/// A successful plot with an image path becomes [`Outcome::Plot`]; a plot
-/// result without a path falls back to [`Outcome::Value`] so any text still
-/// reaches the history.
+/// Map a bridge result to a history outcome with the default scheme's plot
+/// background.
 pub fn outcome_from_result(
     kind: &CalculationKind,
     result: Result<BridgeResult, String>,
+) -> Outcome {
+    outcome_from_result_with_background(kind, result, default_plot_background())
+}
+
+/// Map a bridge result to a history outcome.
+///
+/// A successful plot with an image path becomes [`Outcome::Plot`] carrying
+/// `plot_background` (the active scheme's plot background at submit time);
+/// a plot result without a path falls back to [`Outcome::Value`] so any text
+/// still reaches the history.
+pub fn outcome_from_result_with_background(
+    kind: &CalculationKind,
+    result: Result<BridgeResult, String>,
+    plot_background: [u8; 3],
 ) -> Outcome {
     match result {
         Err(message) => Outcome::Error { message },
@@ -237,6 +274,7 @@ pub fn outcome_from_result(
                 if let Some(path) = result.image_path.filter(|path| !path.is_empty()) {
                     return Outcome::Plot {
                         image_path: PathBuf::from(path),
+                        background: plot_background,
                     };
                 }
             }
@@ -353,6 +391,7 @@ mod tests {
         assert_eq!(
             outcome_status_label(&Outcome::Plot {
                 image_path: PathBuf::from("plot.png"),
+                background: default_plot_background(),
             }),
             "Plot"
         );
@@ -374,6 +413,7 @@ mod tests {
             Settings::default(),
             Settings {
                 layout: LayoutMode::Rail,
+                color_scheme: "dark_laboratory".to_string(),
                 sage_python: None,
             }
         );
@@ -382,6 +422,7 @@ mod tests {
         let dir = root.path().join("nested").join("settings");
         let settings = Settings {
             layout: LayoutMode::Desk,
+            color_scheme: "nord".to_string(),
             sage_python: Some("/usr/bin/python".to_string()),
         };
         save_settings(&dir, &settings).unwrap();
@@ -390,6 +431,84 @@ mod tests {
 
         fs::write(dir.join("settings.json"), "not json").unwrap();
         assert_eq!(load_settings(&dir), Settings::default());
+    }
+
+    #[test]
+    fn settings_color_scheme_defaults_roundtrip_and_unknown_fallback() {
+        use crate::app::scheme::{default_scheme, plot_style};
+
+        assert_eq!(Settings::default().color_scheme, "dark_laboratory");
+        assert_eq!(
+            Settings::default().color_scheme,
+            default_scheme().id.to_string()
+        );
+
+        let root = TestDir::new("scheme-settings");
+        let dir = root.path().join("dir");
+        fs::create_dir_all(&dir).unwrap();
+
+        // Old settings JSON without the field loads the default scheme.
+        fs::write(
+            dir.join("settings.json"),
+            r#"{"layout":"Desk","sage_python":null}"#,
+        )
+        .unwrap();
+        let loaded = load_settings(&dir);
+        assert_eq!(loaded.layout, LayoutMode::Desk);
+        assert_eq!(loaded.color_scheme, "dark_laboratory");
+
+        // Known scheme persists across save/load.
+        let settings = Settings {
+            layout: LayoutMode::Rail,
+            color_scheme: "tokyo_night".to_string(),
+            sage_python: None,
+        };
+        save_settings(&dir, &settings).unwrap();
+        assert_eq!(load_settings(&dir), settings);
+
+        // Unknown id falls back to the dark default on load and apply.
+        fs::write(
+            dir.join("settings.json"),
+            r#"{"layout":"Rail","color_scheme":"neon_unknown","sage_python":null}"#,
+        )
+        .unwrap();
+        let loaded = load_settings(&dir);
+        assert_eq!(loaded.color_scheme, "dark_laboratory");
+
+        // Settings::sanitized canonicalizes too, for arbitrary in-memory ids.
+        let mut unknown = Settings {
+            color_scheme: "nope".to_string(),
+            ..Settings::default()
+        };
+        unknown = unknown.sanitized();
+        assert_eq!(unknown.color_scheme, "dark_laboratory");
+
+        let _ = plot_style(&default_scheme());
+    }
+
+    #[test]
+    fn plot_outcome_background_defaults_and_roundtrips() {
+        use crate::app::scheme::{default_scheme, plot_style};
+
+        let default_background = plot_style(&default_scheme()).background;
+        let legacy: Outcome =
+            serde_json::from_str(r#"{"Plot":{"image_path":"plots/1.png"}}"#).unwrap();
+        assert_eq!(
+            legacy,
+            Outcome::Plot {
+                image_path: PathBuf::from("plots/1.png"),
+                background: default_background,
+            }
+        );
+
+        let styled = Outcome::Plot {
+            image_path: PathBuf::from("plots/2.png"),
+            background: [1, 2, 3],
+        };
+        let json = serde_json::to_string(&styled).unwrap();
+        let parsed: Outcome = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, styled);
+        assert!(json.contains("\"background\":[1,2,3]"));
     }
 
     #[test]
@@ -502,7 +621,19 @@ mod tests {
                 Ok(ok_result(Some("plot"), Some("text"), Some("plots/7.png")))
             ),
             Outcome::Plot {
-                image_path: PathBuf::from("plots/7.png")
+                image_path: PathBuf::from("plots/7.png"),
+                background: default_plot_background(),
+            }
+        );
+        assert_eq!(
+            outcome_from_result_with_background(
+                &CalculationKind::Plot,
+                Ok(ok_result(Some("plot"), Some("text"), Some("plots/8.png"))),
+                [10, 20, 30],
+            ),
+            Outcome::Plot {
+                image_path: PathBuf::from("plots/8.png"),
+                background: [10, 20, 30],
             }
         );
 

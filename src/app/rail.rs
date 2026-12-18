@@ -1,14 +1,12 @@
-use std::collections::HashMap;
-use std::path::PathBuf;
-
 use crate::mathlang::CalculationKind;
-use crate::render::MathRenderer;
+use crate::render::{MathRenderer, MathStyle};
 use crate::sage::BridgeHandle;
 
 use super::help_panel::{help_panel, HelpActions};
 use super::preview;
 use super::result_card;
-use super::{HistoryEntry, LocalCasApp};
+use super::scheme::math_style;
+use super::{HistoryEntry, LocalCasApp, PlotTextures};
 
 impl LocalCasApp {
     pub(super) fn help_rail_ui(&mut self, ui: &mut egui::Ui) {
@@ -34,6 +32,7 @@ impl LocalCasApp {
     }
 
     fn history_view(&mut self, ui: &mut egui::Ui) {
+        let style = math_style(&self.active_scheme());
         let entries = &self.session.entries;
         let selected = self.session.selected;
         let renderer = &mut self.renderer;
@@ -61,6 +60,7 @@ impl LocalCasApp {
                         renderer,
                         plot_textures,
                         bridge,
+                        &style,
                     );
                     ui.add_space(8.0);
                 }
@@ -73,8 +73,9 @@ fn entry_card(
     entry: &HistoryEntry,
     selected: bool,
     renderer: &mut MathRenderer,
-    plot_textures: &mut HashMap<PathBuf, Result<egui::TextureHandle, String>>,
+    plot_textures: &mut PlotTextures,
     bridge: &BridgeHandle,
+    math_style: &MathStyle,
 ) {
     let mut frame = egui::Frame::group(ui.style()).inner_margin(egui::Margin::symmetric(12, 10));
     if selected {
@@ -100,11 +101,11 @@ fn entry_card(
             }
             _ => {
                 if let Some(latex) = entry.latex.as_deref() {
-                    preview::math_or_fallback(ui, renderer, latex, &entry.sage_display);
+                    preview::math_or_fallback(ui, renderer, latex, &entry.sage_display, math_style);
                 }
             }
         }
         ui.separator();
-        result_card::outcome_view(ui, entry, renderer, plot_textures, bridge);
+        result_card::outcome_view(ui, entry, renderer, plot_textures, bridge, math_style);
     });
 }

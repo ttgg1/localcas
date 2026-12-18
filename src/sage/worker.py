@@ -175,11 +175,85 @@ def _format_value(value):
     return latex_value, text_value
 
 
+def _plot_style_color(style, key):
+    value = style.get(key)
+    if (
+        not isinstance(value, (list, tuple))
+        or len(value) != 3
+        or any(
+            isinstance(channel, bool)
+            or not isinstance(channel, int)
+            or not 0 <= channel <= 255
+            for channel in value
+        )
+    ):
+        raise ValueError("plot_style.%s must be an RGB triple" % key)
+    return tuple(value)
+
+
+def _plot_style_width(style, key, default):
+    value = style.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        raise ValueError("plot_style.%s must be a positive number" % key)
+    return float(value)
+
+
+def _hex_color(rgb):
+    return "#%02x%02x%02x" % tuple(rgb)
+
+
+def _styled_plot_function(base_plot, style):
+    curve = _plot_style_color(style, "curve")
+    grid = _plot_style_color(style, "grid")
+    grid_width = _plot_style_width(style, "grid_width", 1)
+
+    def styled_plot(*args, **kwargs):
+        kwargs["color"] = _hex_color(curve)
+        kwargs.setdefault("frame", True)
+        kwargs.setdefault("gridlines", True)
+        kwargs["gridlinesstyle"] = {
+            "color": _hex_color(grid),
+            "linewidth": grid_width,
+        }
+        kwargs.setdefault("figsize", (6.0, 4.0))
+        kwargs.setdefault("dpi", 100)
+        return base_plot(*args, **kwargs)
+
+    return styled_plot
+
+
+def _apply_graphics_style(graphics, style):
+    background = _plot_style_color(style, "background")
+    axes = _plot_style_color(style, "axes")
+    axes_label = _plot_style_color(style, "axes_label")
+    tick_label = _plot_style_color(style, "tick_label")
+    axes_width = _plot_style_width(style, "axes_width", 2)
+    graphics.axes_color(_hex_color(axes))
+    graphics.axes_label_color(_hex_color(axes_label))
+    graphics.tick_label_color(_hex_color(tick_label))
+    graphics.axes_width(axes_width)
+    return background
+
+
+def _composite_plot_background(path, background):
+    try:
+        from PIL import Image
+    except Exception:
+        # Without Pillow the transparent PNG is left as-is; the app
+        # composites it onto the stored plot background.
+        return
+    image = Image.open(path).convert("RGBA")
+    surface = Image.new("RGB", image.size, tuple(background))
+    surface.paste(image, (0, 0), image)
+    surface.save(path, format="PNG")
+
+
 def _handle_eval(request):
     kind = request.get("kind")
     code = request.get("code")
     name = request.get("name")
     plot_path = request.get("plot_path")
+    plot_style = request.get("plot_style")
 
     out_buf = io.StringIO()
     err_buf = io.StringIO()
@@ -235,14 +309,33 @@ def _handle_eval(request):
         elif kind == "plot":
             if not isinstance(plot_path, str) or not plot_path:
                 raise ValueError("plot requires a non-empty 'plot_path'")
+            if plot_style is not None and not isinstance(plot_style, dict):
+                raise ValueError("plot_style must be an object")
             ns = _friendly_namespace()
-            value = _eval_with_autovar(code, ns)
+            original_plot = ns.get("plot", _NS.get("plot"))
+            if plot_style is not None:
+                base_plot = ns.get("plot", _NS.get("plot"))
+                if not callable(base_plot):
+                    raise TypeError("plot is not callable")
+                ns["plot"] = _styled_plot_function(base_plot, plot_style)
+            try:
+                value = _eval_with_autovar(code, ns)
+            finally:
+                if original_plot is not None:
+                    ns["plot"] = original_plot
+                else:
+                    ns.pop("plot", None)
             _sync_friendly_namespace(ns)
             if not hasattr(value, "save"):
                 raise TypeError(
                     "plot expression did not return a Sage graphics object"
                 )
-            value.save(plot_path)
+            if plot_style is None:
+                value.save(plot_path)
+            else:
+                background = _apply_graphics_style(value, plot_style)
+                value.save(plot_path, transparent=True)
+                _composite_plot_background(plot_path, background)
             latex_value, text_value = _format_value(value)
             response["latex"] = latex_value
             response["text"] = text_value

@@ -1,12 +1,10 @@
-use std::collections::HashMap;
-use std::path::PathBuf;
-
-use crate::render::{decode_png, MathRenderer};
+use crate::render::{decode_png_on_background, MathRenderer, MathStyle};
 use crate::sage::BridgeHandle;
 
 use super::preview;
+use super::scheme::color32;
 use super::state::{copy_latex_text, copy_plain_text, outcome_status_label};
-use super::{HistoryEntry, Outcome};
+use super::{HistoryEntry, Outcome, PlotTextures};
 
 /// Small colored status dot for a history outcome (with a tooltip label).
 pub(super) fn status_dot(ui: &mut egui::Ui, outcome: &Outcome) {
@@ -27,8 +25,9 @@ pub(super) fn result_card(
     ui: &mut egui::Ui,
     entry: &HistoryEntry,
     renderer: &mut MathRenderer,
-    plot_textures: &mut HashMap<PathBuf, Result<egui::TextureHandle, String>>,
+    plot_textures: &mut PlotTextures,
     bridge: &BridgeHandle,
+    math_style: &MathStyle,
 ) {
     egui::Frame::group(ui.style())
         .inner_margin(egui::Margin::symmetric(14, 12))
@@ -43,7 +42,7 @@ pub(super) fn result_card(
                 );
             });
             ui.separator();
-            outcome_view(ui, entry, renderer, plot_textures, bridge);
+            outcome_view(ui, entry, renderer, plot_textures, bridge, math_style);
         });
 }
 
@@ -54,8 +53,9 @@ pub(super) fn outcome_view(
     ui: &mut egui::Ui,
     entry: &HistoryEntry,
     renderer: &mut MathRenderer,
-    plot_textures: &mut HashMap<PathBuf, Result<egui::TextureHandle, String>>,
+    plot_textures: &mut PlotTextures,
     bridge: &BridgeHandle,
+    math_style: &MathStyle,
 ) {
     match &entry.outcome {
         Outcome::Pending => {
@@ -78,7 +78,7 @@ pub(super) fn outcome_view(
                 } else {
                     text.as_str()
                 };
-                preview::math_or_fallback(ui, renderer, latex, fallback);
+                preview::math_or_fallback(ui, renderer, latex, fallback, math_style);
             } else if !text.trim().is_empty() {
                 ui.label(egui::RichText::new(text.as_str()).monospace());
             }
@@ -106,26 +106,42 @@ pub(super) fn outcome_view(
                 }
             });
         }
-        Outcome::Plot { image_path } => {
-            let texture = plot_textures.entry(image_path.clone()).or_insert_with(|| {
-                let decoded = decode_png(image_path)?;
+        Outcome::Plot {
+            image_path,
+            background,
+        } => {
+            let key = (image_path.clone(), *background);
+            let texture = plot_textures.entry(key).or_insert_with(|| {
+                let decoded = decode_png_on_background(image_path, *background)?;
                 let color_image = egui::ColorImage::from_rgba_unmultiplied(
                     [decoded.width as usize, decoded.height as usize],
                     &decoded.rgba,
                 );
                 Ok(ui.ctx().load_texture(
-                    format!("plot-{}", entry.id),
+                    format!(
+                        "plot-{}-{:02x}{:02x}{:02x}",
+                        entry.id, background[0], background[1], background[2]
+                    ),
                     color_image,
                     egui::TextureOptions::LINEAR,
                 ))
             });
             match texture {
                 Ok(handle) => {
-                    let max_width = ui.available_width().max(1.0);
-                    let image = egui::Image::from_texture(&*handle)
-                        .max_size(egui::vec2(max_width, 320.0))
-                        .maintain_aspect_ratio(true);
-                    ui.add(image);
+                    // Show the stored plot surface behind the image too, so a
+                    // legacy/transparent image stays legible with its own
+                    // background after switching schemes.
+                    egui::Frame::new()
+                        .fill(color32(*background))
+                        .corner_radius(4)
+                        .inner_margin(egui::Margin::same(0))
+                        .show(ui, |ui| {
+                            let max_width = ui.available_width().max(1.0);
+                            let image = egui::Image::from_texture(&*handle)
+                                .max_size(egui::vec2(max_width, 320.0))
+                                .maintain_aspect_ratio(true);
+                            ui.add(image);
+                        });
                 }
                 Err(err) => {
                     ui.weak(format!("Could not load plot: {err}"));

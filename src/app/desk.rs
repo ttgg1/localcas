@@ -3,6 +3,7 @@ use crate::help::Template;
 
 use super::preview;
 use super::result_card;
+use super::scheme::math_style;
 use super::selected_entry;
 use super::{HistoryEntry, LocalCasApp};
 
@@ -60,10 +61,11 @@ impl LocalCasApp {
 
                 self.sync_compiled_input();
                 {
+                    let style = math_style(&self.active_scheme());
                     let compiled = self.compiled_input.as_ref().map(|(_, result)| result);
                     ui.vertical_centered(|ui| {
                         ui.add_space(6.0);
-                        preview::show_large_input_preview(ui, &mut self.renderer, compiled);
+                        preview::show_large_input_preview(ui, &mut self.renderer, compiled, &style);
                         ui.add_space(6.0);
                     });
                 }
@@ -100,6 +102,7 @@ impl LocalCasApp {
     fn desk_result_ui(&mut self, ui: &mut egui::Ui) {
         ui.strong("Result");
         ui.add_space(4.0);
+        let style = math_style(&self.active_scheme());
         let LocalCasApp {
             session,
             renderer,
@@ -108,7 +111,9 @@ impl LocalCasApp {
             ..
         } = self;
         match selected_entry(session) {
-            Some(entry) => result_card::result_card(ui, entry, renderer, plot_textures, bridge),
+            Some(entry) => {
+                result_card::result_card(ui, entry, renderer, plot_textures, bridge, &style)
+            }
             None => {
                 egui::Frame::group(ui.style())
                     .inner_margin(egui::Margin::symmetric(14, 12))

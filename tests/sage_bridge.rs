@@ -4,6 +4,8 @@ use std::sync::mpsc::RecvTimeoutError;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use localcas::app::scheme::{plot_style, scheme_by_id};
+use localcas::render::decode_png;
 use localcas::sage::{
     BridgeEvent, BridgeHandle, BridgeResult, BridgeStatus, EvalKind, EvalRequest,
 };
@@ -108,6 +110,7 @@ fn eval_req(id: u64, kind: EvalKind, code: &str, name: Option<&str>) -> EvalRequ
         code: code.to_string(),
         name: name.map(str::to_string),
         plot_path: None,
+        plot_style: None,
     }
 }
 
@@ -325,6 +328,93 @@ fn unexpected_worker_death_fails_running_request_restarts_and_continues_queue() 
         5,
         "unexpected events after unexpected worker death: {tail:#?}"
     );
+}
+
+#[test]
+fn styled_plot_roundtrip_follows_requested_style_and_legacy_default_works() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+
+    let dark = plot_style(&scheme_by_id("dark_laboratory"));
+    let light = plot_style(&scheme_by_id("white_paper"));
+    assert_ne!(dark.background, light.background);
+    assert_ne!(dark.curve, light.curve);
+
+    let dark_path = h.plot_dir.join("styled-dark.png");
+    h.submit(EvalRequest {
+        id: 30,
+        kind: EvalKind::Plot,
+        code: "plot(sin(x), (x, -5, 5))".into(),
+        name: None,
+        plot_path: Some(dark_path.to_string_lossy().into_owned()),
+        plot_style: Some(dark),
+    });
+    expect_started(&mut h, 30);
+    let result = expect_completed(&mut h, 30).expect("styled dark plot should complete Ok");
+    assert!(result.ok, "styled dark plot failed: {:?}", result.error);
+    assert_eq!(
+        result.image_path.as_deref(),
+        Some(dark_path.to_string_lossy().as_ref())
+    );
+    let dark_img = decode_png(&dark_path).expect("styled dark plot decodes");
+    assert!(dark_img
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .any(|p| p[3] == 255 && p[..3] == dark.background));
+    assert!(dark_img.rgba.as_chunks::<4>().0.iter().any(|p| {
+        p[3] == 255 && p[0] == dark.curve[0] && p[1] == dark.curve[1] && p[2] == dark.curve[2]
+    }));
+
+    let light_path = h.plot_dir.join("styled-light.png");
+    h.submit(EvalRequest {
+        id: 31,
+        kind: EvalKind::Plot,
+        code: "plot(sin(x), (x, -5, 5))".into(),
+        name: None,
+        plot_path: Some(light_path.to_string_lossy().into_owned()),
+        plot_style: Some(light),
+    });
+    expect_started(&mut h, 31);
+    let result = expect_completed(&mut h, 31).expect("styled light plot should complete Ok");
+    assert!(result.ok, "styled light plot failed: {:?}", result.error);
+    let light_img = decode_png(&light_path).expect("styled light plot decodes");
+    assert!(light_img
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .any(|p| p[3] == 255 && p[..3] == light.background));
+    assert!(light_img.rgba.as_chunks::<4>().0.iter().any(|p| {
+        p[3] == 255 && p[0] == light.curve[0] && p[1] == light.curve[1] && p[2] == light.curve[2]
+    }));
+    assert!(
+        !light_img
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|p| p[3] == 255 && p[..3] == dark.background),
+        "light plot must not use the dark background"
+    );
+    assert_ne!(dark_img.rgba, light_img.rgba);
+
+    // Default/legacy styling still works when no plot_style is sent.
+    let legacy_path = h.plot_dir.join("legacy.png");
+    h.submit(EvalRequest {
+        id: 32,
+        kind: EvalKind::Plot,
+        code: "plot(sin(x), (x, -5, 5))".into(),
+        name: None,
+        plot_path: Some(legacy_path.to_string_lossy().into_owned()),
+        plot_style: None,
+    });
+    expect_started(&mut h, 32);
+    let result = expect_completed(&mut h, 32).expect("legacy plot should complete Ok");
+    assert!(result.ok, "legacy plot failed: {:?}", result.error);
+    let legacy_img = decode_png(&legacy_path).expect("legacy plot decodes");
+    assert!(legacy_img.width > 0 && legacy_img.height > 0);
 }
 
 #[test]
