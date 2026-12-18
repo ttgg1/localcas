@@ -17,12 +17,36 @@ pub const FRIENDLY_CONSTANTS: &[&str] = &["pi", "e", "inf", "oo"];
 
 /// Friendly construct/command names.
 pub const FRIENDLY_COMMANDS: &[&str] = &[
-    "int", "lim", "sum", "prod", "solve", "simplify", "factor", "expand", "approx", "plot",
+    "int",
+    "lim",
+    "sum",
+    "prod",
+    "solve",
+    "simplify",
+    "factor",
+    "expand",
+    "approx",
+    "plot",
     "taylor",
+    "dot",
+    "cross",
+    "norm",
+    "grad",
+    "div",
+    "curl",
+    "laplacian",
 ];
 
 /// Sage/worker targets emitted by friendly lowering or injected by the worker.
-pub const WORKER_TARGETS: &[&str] = &["var", "N", "diff", "integrate", "limit", "product"];
+pub const WORKER_TARGETS: &[&str] = &[
+    "var",
+    "N",
+    "diff",
+    "integrate",
+    "limit",
+    "product",
+    "vector",
+];
 
 /// Whether `name` is a built-in, reserved friendly construct/function, worker
 /// target, or internal (`__`-prefixed) name that cannot be declared as a
@@ -55,6 +79,21 @@ mod tests {
         assert!(is_reserved_constant_name("__builtins__"));
         assert!(is_reserved_constant_name("__localcas_solve_auto__"));
         assert!(is_reserved_constant_name("__localcas_taylor_auto__"));
+        assert!(is_reserved_constant_name("__localcas_dot__"));
+        assert!(is_reserved_constant_name("__localcas_cross__"));
+        assert!(is_reserved_constant_name("__localcas_norm__"));
+        assert!(is_reserved_constant_name("__localcas_grad__"));
+        assert!(is_reserved_constant_name("__localcas_div__"));
+        assert!(is_reserved_constant_name("__localcas_curl__"));
+        assert!(is_reserved_constant_name("__localcas_laplacian__"));
+        assert!(is_reserved_constant_name("vector"));
+        assert!(is_reserved_constant_name("dot"));
+        assert!(is_reserved_constant_name("cross"));
+        assert!(is_reserved_constant_name("norm"));
+        assert!(is_reserved_constant_name("grad"));
+        assert!(is_reserved_constant_name("div"));
+        assert!(is_reserved_constant_name("curl"));
+        assert!(is_reserved_constant_name("laplacian"));
         assert!(is_reserved_constant_name("__anything"));
         for name in ["phi", "x", "alpha", "_phi", "my_var"] {
             assert!(
@@ -104,6 +143,7 @@ mod tests {
             "plot",
             "pi",
             "oo",
+            "vector",
         ] {
             assert!(
                 names.contains(&expected),

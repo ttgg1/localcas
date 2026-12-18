@@ -11,6 +11,9 @@ pub enum TokenKind {
     Caret,
     LParen,
     RParen,
+    LBracket,
+    RBracket,
+    Cross,
     Comma,
     DotDot,
     Arrow,
@@ -80,6 +83,9 @@ pub fn lex(input: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
             '^' => Some(TokenKind::Caret),
             '(' => Some(TokenKind::LParen),
             ')' => Some(TokenKind::RParen),
+            '[' => Some(TokenKind::LBracket),
+            ']' => Some(TokenKind::RBracket),
+            '×' => Some(TokenKind::Cross),
             ',' => Some(TokenKind::Comma),
             '=' => Some(TokenKind::Equals),
             c if c.is_ascii_digit() => {
@@ -291,6 +297,28 @@ mod tests {
         assert_eq!(toks[2].kind, TokenKind::Ident("v_0".into()));
         assert_eq!(toks[3].kind, TokenKind::Ident("alphabetagamma".into()));
         assert_eq!(toks[3].lexeme, "αβγ");
+    }
+
+    #[test]
+    fn lexes_brackets_and_unicode_cross() {
+        let toks = lex("[1, 2] × [3]").unwrap();
+        let kinds: Vec<_> = toks.iter().map(|t| t.kind.clone()).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                TokenKind::LBracket,
+                TokenKind::Number("1".into()),
+                TokenKind::Comma,
+                TokenKind::Number("2".into()),
+                TokenKind::RBracket,
+                TokenKind::Cross,
+                TokenKind::LBracket,
+                TokenKind::Number("3".into()),
+                TokenKind::RBracket,
+            ]
+        );
+        assert_eq!(toks[5].lexeme, "×");
+        assert_eq!(toks[5].span, Span::new(7, 9));
     }
 
     #[test]

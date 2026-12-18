@@ -94,6 +94,7 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
         pos: 0,
         input_len: input.len(),
         stop_at_differential: false,
+        stop_adjacent_numbers: false,
     };
 
     if assignment {
@@ -165,6 +166,7 @@ struct Parser {
     pos: usize,
     input_len: usize,
     stop_at_differential: bool,
+    stop_adjacent_numbers: bool,
 }
 
 type ParseResult<T> = Result<T, Diagnostic>;
@@ -176,6 +178,14 @@ impl Parser {
 
     fn peek_kind(&self) -> Option<&TokenKind> {
         self.peek().map(|token| &token.kind)
+    }
+
+    fn peek_at(&self, offset: usize) -> Option<&Token> {
+        self.tokens.get(self.pos + offset)
+    }
+
+    fn peek_kind_at(&self, offset: usize) -> Option<&TokenKind> {
+        self.peek_at(offset).map(|token| &token.kind)
     }
 
     fn advance(&mut self) -> Option<Token> {
@@ -203,8 +213,14 @@ impl Parser {
                 Some(TokenKind::Minus) => BinaryOp::Sub,
                 _ => break,
             };
+            let op_span = self.peek().expect("peeked operator").span;
             self.advance();
             let rhs = self.parse_mul()?;
+            let lhs_is_vector = is_vector_valued(&lhs);
+            let rhs_is_vector = is_vector_valued(&rhs);
+            if lhs_is_vector != rhs_is_vector {
+                return Err(vector_scalar_arithmetic(op, op_span, lhs_is_vector));
+            }
             let span = Span::new(lhs.span().start, rhs.span().end);
             lhs = Expr::Binary {
                 op,
@@ -224,6 +240,45 @@ impl Parser {
             if self.stop_at_differential && self.peek().is_some_and(is_differential) {
                 break;
             }
+            if self.stop_adjacent_numbers && matches!(self.peek_kind(), Some(TokenKind::Number(_)))
+            {
+                break;
+            }
+
+            if let Some(cross_token) = self.cross_candidate() {
+                let next_is_lbracket = matches!(self.peek_kind_at(1), Some(TokenKind::LBracket));
+                let lhs_is_vector = is_vector_valued(&lhs);
+                match cross_token.kind {
+                    TokenKind::Cross => {
+                        if !(lhs_is_vector && next_is_lbracket) {
+                            return Err(cross_misuse(&cross_token));
+                        }
+                    }
+                    TokenKind::Ident(_) => {
+                        if next_is_lbracket {
+                            if !lhs_is_vector {
+                                return Err(cross_misuse(&cross_token));
+                            }
+                        } else if lhs_is_vector && self.cross_followed_by_numeric_literal() {
+                            return Err(cross_misuse(&cross_token));
+                        }
+                    }
+                    _ => unreachable!("cross_candidate only returns `x` or `×` tokens"),
+                }
+                if lhs_is_vector && next_is_lbracket {
+                    self.advance();
+                    let rhs = self.parse_unary()?;
+                    let span = Span::new(lhs.span().start, rhs.span().end);
+                    lhs = Expr::Binary {
+                        op: BinaryOp::Cross,
+                        lhs: Box::new(lhs),
+                        rhs: Box::new(rhs),
+                        span,
+                    };
+                    continue;
+                }
+            }
+
             let op = match self.peek_kind() {
                 Some(TokenKind::Star) => {
                     self.advance();
@@ -251,6 +306,25 @@ impl Parser {
         Ok(lhs)
     }
 
+    fn cross_candidate(&self) -> Option<Token> {
+        let token = self.peek()?;
+        match &token.kind {
+            TokenKind::Cross => Some(token.clone()),
+            TokenKind::Ident(name) if name == "x" => Some(token.clone()),
+            _ => None,
+        }
+    }
+
+    fn cross_followed_by_numeric_literal(&self) -> bool {
+        match self.peek_kind_at(1) {
+            Some(TokenKind::Number(_)) => true,
+            Some(TokenKind::Plus | TokenKind::Minus) => {
+                matches!(self.peek_kind_at(2), Some(TokenKind::Number(_)))
+            }
+            _ => false,
+        }
+    }
+
     fn parse_unary(&mut self) -> ParseResult<Expr> {
         let op = match self.peek_kind() {
             Some(TokenKind::Minus) => UnaryOp::Neg,
@@ -273,6 +347,17 @@ impl Parser {
         let base = self.parse_primary()?;
 
         if matches!(self.peek_kind(), Some(TokenKind::Caret)) {
+            let caret_span = self.peek().expect("peeked caret").span;
+            if is_vector_valued(&base) {
+                return Err(Diagnostic {
+                    span: caret_span,
+                    message: "vector powers are not supported".to_string(),
+                    hint: Some(
+                        "use norm(u), dot(u, u), or extract components; `*` between vectors is the dot product"
+                            .to_string(),
+                    ),
+                });
+            }
             self.advance();
             let exponent = self.parse_unary()?;
             let span = Span::new(base.span().start, exponent.span().end);
@@ -326,6 +411,7 @@ impl Parser {
                 }
             }
             TokenKind::LParen => self.parse_group(token.span),
+            TokenKind::LBracket => self.parse_vector(token),
             _ => Err(Diagnostic {
                 span: token.span,
                 message: format!("expected expression, found `{}`", token.lexeme),
@@ -334,10 +420,115 @@ impl Parser {
         }
     }
 
+    fn parse_vector(&mut self, open: Token) -> ParseResult<Expr> {
+        match self.peek() {
+            None => return Err(self.unclosed_bracket(open.span)),
+            Some(token) if matches!(token.kind, TokenKind::RBracket) => {
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: "vector literal cannot be empty".to_string(),
+                    hint: Some("write at least one component, e.g. `[1, 2, 3]`".to_string()),
+                });
+            }
+            Some(_) => {}
+        }
+
+        let previous_guard = self.stop_adjacent_numbers;
+        self.stop_adjacent_numbers = true;
+        let mut items = Vec::new();
+        loop {
+            match self.peek() {
+                None => {
+                    self.stop_adjacent_numbers = previous_guard;
+                    return Err(self.unclosed_bracket(open.span));
+                }
+                Some(token) if matches!(token.kind, TokenKind::RBracket) => {
+                    let span = token.span;
+                    self.stop_adjacent_numbers = previous_guard;
+                    return Err(Diagnostic {
+                        span,
+                        message: "expected vector component after `,`, found `]`".to_string(),
+                        hint: Some(
+                            "remove the trailing comma or add another component".to_string(),
+                        ),
+                    });
+                }
+                Some(token) if matches!(token.kind, TokenKind::Comma) => {
+                    let span = token.span;
+                    self.stop_adjacent_numbers = previous_guard;
+                    return Err(Diagnostic {
+                        span,
+                        message: "expected vector component, found `,`".to_string(),
+                        hint: Some(
+                            "separate components with a single comma, e.g. `[1, 2, 3]`".to_string(),
+                        ),
+                    });
+                }
+                Some(_) => {}
+            }
+
+            let item = match self.parse_expr() {
+                Ok(item) => item,
+                Err(err) => {
+                    self.stop_adjacent_numbers = previous_guard;
+                    return Err(err);
+                }
+            };
+            if is_vector_valued(&item) {
+                self.stop_adjacent_numbers = previous_guard;
+                return Err(Diagnostic {
+                    span: item.span(),
+                    message: "vector components must be scalar expressions; nested vectors are not supported"
+                        .to_string(),
+                    hint: Some("use scalar components, e.g. `[1, 2, 3]`".to_string()),
+                });
+            }
+            items.push(item);
+
+            match self.peek() {
+                Some(token) if matches!(token.kind, TokenKind::Comma) => {
+                    self.advance();
+                }
+                Some(token) if matches!(token.kind, TokenKind::RBracket) => {
+                    let end = token.span.end;
+                    self.advance();
+                    self.stop_adjacent_numbers = previous_guard;
+                    return Ok(Expr::Vector {
+                        items,
+                        span: Span::new(open.span.start, end),
+                    });
+                }
+                Some(token) => {
+                    let span = token.span;
+                    let lexeme = token.lexeme.clone();
+                    self.stop_adjacent_numbers = previous_guard;
+                    return Err(Diagnostic {
+                        span,
+                        message: format!("expected `,` or `]` in vector literal, found `{lexeme}`"),
+                        hint: Some(
+                            "separate vector components with commas, e.g. `[1, 2, 3]`".to_string(),
+                        ),
+                    });
+                }
+                None => {
+                    self.stop_adjacent_numbers = previous_guard;
+                    return Err(self.unclosed_bracket(open.span));
+                }
+            }
+        }
+    }
+
     fn parse_call(&mut self, name: String, start: usize) -> ParseResult<Expr> {
         let open = self
             .advance()
             .expect("call parser entered only when `(` is next");
+        let arity = vector_command_arity(&name);
+        if let Some(arity) = arity {
+            if matches!(self.peek_kind(), Some(TokenKind::RParen)) {
+                let close = self.peek().expect("peeked token");
+                return Err(arity_diagnostic(&name, arity, 0, close.span));
+            }
+        }
         self.expect_after_open(&open)?;
 
         let mut args = Vec::new();
@@ -379,6 +570,22 @@ impl Parser {
         let close = self
             .advance()
             .expect("loop exits on `)` only when it is present");
+        if let Some(arity) = arity {
+            let count = args.len();
+            if count < arity.min {
+                return Err(arity_diagnostic(&name, arity, count, close.span));
+            }
+            if count > arity.max {
+                return Err(Diagnostic {
+                    span: args[arity.max].span(),
+                    message: format!(
+                        "too many arguments to `{name}`: expects {}, found {count}",
+                        arity.expected
+                    ),
+                    hint: Some(format!("write `{}`", arity.signature)),
+                });
+            }
+        }
         Ok(Expr::Call {
             name,
             args,
@@ -1006,7 +1213,11 @@ impl Parser {
             }
         }
 
-        let mut inner = self.parse_expr()?;
+        let previous_guard = self.stop_adjacent_numbers;
+        self.stop_adjacent_numbers = false;
+        let inner_result = self.parse_expr();
+        self.stop_adjacent_numbers = previous_guard;
+        let mut inner = inner_result?;
 
         match self.peek() {
             Some(token) if matches!(token.kind, TokenKind::RParen) => {
@@ -1031,6 +1242,119 @@ impl Parser {
             hint: Some("add a matching `)`".to_string()),
         }
     }
+
+    fn unclosed_bracket(&self, open_span: Span) -> Diagnostic {
+        Diagnostic {
+            span: open_span,
+            message: "unclosed `[`".to_string(),
+            hint: Some("add a matching `]`".to_string()),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct CommandArity {
+    min: usize,
+    max: usize,
+    expected: &'static str,
+    signature: &'static str,
+}
+
+fn vector_command_arity(name: &str) -> Option<CommandArity> {
+    match name {
+        "dot" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "dot(u, v)",
+        }),
+        "cross" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "cross(u, v)",
+        }),
+        "norm" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "norm(u)",
+        }),
+        "grad" => Some(CommandArity {
+            min: 1,
+            max: 2,
+            expected: "1 or 2 arguments",
+            signature: "grad(f, [x, y, z])",
+        }),
+        "div" => Some(CommandArity {
+            min: 1,
+            max: 2,
+            expected: "1 or 2 arguments",
+            signature: "div(F, [x, y, z])",
+        }),
+        "curl" => Some(CommandArity {
+            min: 1,
+            max: 2,
+            expected: "1 or 2 arguments",
+            signature: "curl(F, [x, y, z])",
+        }),
+        "laplacian" => Some(CommandArity {
+            min: 1,
+            max: 2,
+            expected: "1 or 2 arguments",
+            signature: "laplacian(f, [x, y, z])",
+        }),
+        _ => None,
+    }
+}
+
+fn arity_diagnostic(name: &str, arity: CommandArity, found: usize, span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: format!("`{name}` expects {}, found {found}", arity.expected),
+        hint: Some(format!("write `{}`", arity.signature)),
+    }
+}
+
+fn cross_misuse(token: &Token) -> Diagnostic {
+    Diagnostic {
+        span: token.span,
+        message: "the cross-product shortcut requires a vector literal on both sides; use `*` for scalar multiplication or `cross(u, v)` for vector variables".to_string(),
+        hint: Some("write `[1, 2, 3] x [4, 5, 6]` for a cross product".to_string()),
+    }
+}
+
+fn vector_scalar_arithmetic(op: BinaryOp, span: Span, lhs_is_vector: bool) -> Diagnostic {
+    let message = match op {
+        BinaryOp::Add => "cannot add a vector and a scalar".to_string(),
+        BinaryOp::Sub if lhs_is_vector => "cannot subtract a scalar from a vector".to_string(),
+        BinaryOp::Sub => "cannot subtract a vector from a scalar".to_string(),
+        _ => unreachable!("only addition and subtraction reach this diagnostic"),
+    };
+    Diagnostic {
+        span,
+        message,
+        hint: Some(
+            "write a vector on both sides, e.g. `[1, 2, 3] + [4, 5, 6]`, or use `*` for scalar multiplication"
+                .to_string(),
+        ),
+    }
+}
+
+fn is_vector_valued(expr: &Expr) -> bool {
+    match expr {
+        Expr::Vector { .. } => true,
+        Expr::Unary { expr, .. } => is_vector_valued(expr),
+        Expr::Binary { op, lhs, rhs, .. } => match op {
+            BinaryOp::Cross => true,
+            BinaryOp::Add | BinaryOp::Sub => is_vector_valued(lhs) && is_vector_valued(rhs),
+            BinaryOp::Mul | BinaryOp::ImplicitMul => is_vector_valued(lhs) != is_vector_valued(rhs),
+            BinaryOp::Div => is_vector_valued(lhs) && !is_vector_valued(rhs),
+            BinaryOp::Pow => false,
+        },
+        Expr::Call { name, .. } => matches!(name.as_str(), "cross" | "grad" | "curl"),
+        _ => false,
+    }
 }
 
 fn set_span(expr: &mut Expr, span: Span) {
@@ -1046,7 +1370,8 @@ fn set_span(expr: &mut Expr, span: Span) {
         | Expr::Limit { span: s, .. }
         | Expr::SumProduct { span: s, .. }
         | Expr::Plot { span: s, .. }
-        | Expr::Taylor { span: s, .. } => *s = span,
+        | Expr::Taylor { span: s, .. }
+        | Expr::Vector { span: s, .. } => *s = span,
     }
 }
 
@@ -1595,6 +1920,14 @@ mod tests {
             "approx",
             "plot",
             "taylor",
+            "vector",
+            "dot",
+            "cross",
+            "norm",
+            "grad",
+            "div",
+            "curl",
+            "laplacian",
             // Sage/worker targets emitted by friendly lowering or the worker.
             "var",
             "N",
@@ -1606,6 +1939,13 @@ mod tests {
             "__builtins__",
             "__localcas_solve_auto__",
             "__localcas_taylor_auto__",
+            "__localcas_dot__",
+            "__localcas_cross__",
+            "__localcas_norm__",
+            "__localcas_grad__",
+            "__localcas_div__",
+            "__localcas_curl__",
+            "__localcas_laplacian__",
             "__custom_internal",
         ];
         for name in reserved {
@@ -1852,6 +2192,408 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn parses_vector_literals_and_their_spans() {
+        for input in [
+            "[1,2,3]",
+            "[x, y, z]",
+            "[phi, 0, 1]",
+            "[θ, 1]",
+            "[x+1, 2x, sin(x)]",
+            "  [ 1 , 2 , 3 ]  ",
+        ] {
+            let parsed = expr(input);
+            assert!(parsed.span().start < parsed.span().end, "{input}");
+        }
+        assert_eq!(expr("[1,2,3]").span(), Span::new(0, 7));
+        assert_eq!(expr("  [1, 2, 3]  ").span(), Span::new(2, 11));
+        assert_eq!(expr("[θ, 1]").span(), Span::new(0, 7));
+    }
+
+    #[test]
+    fn vector_literals_reject_malformed_forms_with_positioned_diagnostics() {
+        let err = parse("[]").unwrap_err();
+        assert_eq!(err.len(), 1);
+        assert_eq!(err[0].span, Span::new(1, 2));
+        assert_eq!(err[0].message, "vector literal cannot be empty");
+        assert_eq!(
+            err[0].hint.as_deref(),
+            Some("write at least one component, e.g. `[1, 2, 3]`")
+        );
+
+        for (input, span, message, hint) in [
+            (
+                "[1,2,]",
+                Span::new(5, 6),
+                "expected vector component after `,`, found `]`",
+                "remove the trailing comma or add another component",
+            ),
+            (
+                "[1,,2]",
+                Span::new(3, 4),
+                "expected vector component, found `,`",
+                "separate components with a single comma, e.g. `[1, 2, 3]`",
+            ),
+            (
+                "[,1]",
+                Span::new(1, 2),
+                "expected vector component, found `,`",
+                "separate components with a single comma, e.g. `[1, 2, 3]`",
+            ),
+            (
+                "[1 2]",
+                Span::new(3, 4),
+                "expected `,` or `]` in vector literal, found `2`",
+                "separate vector components with commas, e.g. `[1, 2, 3]`",
+            ),
+            (
+                "[1,2",
+                Span::new(0, 1),
+                "unclosed `[`",
+                "add a matching `]`",
+            ),
+            ("[", Span::new(0, 1), "unclosed `[`", "add a matching `]`"),
+            (
+                "[1,2,",
+                Span::new(0, 1),
+                "unclosed `[`",
+                "add a matching `]`",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(err[0].message, message, "{input}");
+            assert_eq!(err[0].hint.as_deref(), Some(hint), "{input}");
+        }
+
+        // Malformed component expression keeps its positioned diagnostic.
+        let err = parse("[1 + , 2]").unwrap_err();
+        assert_eq!(err[0].span, Span::new(5, 6));
+        assert!(
+            err[0].message.contains("expected expression"),
+            "{:?}",
+            err[0]
+        );
+
+        // Unmatched closing bracket is reported as leftover input.
+        let err = parse("[1,2]]").unwrap_err();
+        assert_eq!(err[0].span, Span::new(5, 6));
+        assert!(err[0].message.contains("unexpected"), "{:?}", err[0]);
+    }
+
+    #[test]
+    fn rejects_nested_vector_literals_with_positioned_diagnostics() {
+        for (input, span) in [
+            ("[[1,2],[3,4]]", Span::new(1, 6)),
+            ("[1, [2,3]]", Span::new(4, 9)),
+            ("[2*[1,2], 3]", Span::new(1, 8)),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert!(
+                err[0].message.contains("vector") && err[0].message.contains("scalar"),
+                "{input}: {:?}",
+                err[0].message
+            );
+            assert!(err[0].hint.is_some(), "{input}");
+        }
+    }
+
+    #[test]
+    fn rejects_unsupported_vector_operators_with_positioned_diagnostics() {
+        for (input, span) in [
+            ("[1,2,3]^2", Span::new(7, 8)),
+            ("(2*[1,2,3])^2", Span::new(11, 12)),
+            ("[1,2,3]+1", Span::new(7, 8)),
+            ("1+[1,2,3]", Span::new(1, 2)),
+            ("[1,2,3]-1", Span::new(7, 8)),
+            ("1-[1,2,3]", Span::new(1, 2)),
+            ("[1,2,3]+x", Span::new(7, 8)),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert!(
+                err[0].message.contains("vector"),
+                "{input}: {:?}",
+                err[0].message
+            );
+            assert!(err[0].hint.is_some(), "{input}");
+        }
+
+        // Supported vector combinations stay valid.
+        for input in [
+            "[1,2,3]+[4,5,6]",
+            "2*[1,2,3] + [4,5,6]",
+            "[1,2,3]*[1,2,3] + 1",
+            "[1,2,3] x [4,5,6] + [1,0,0]",
+            "[1,2,3]*2",
+        ] {
+            assert!(parse(input).is_ok(), "{input}: {:?}", parse(input));
+        }
+    }
+
+    #[test]
+    fn parses_cross_shortcut_and_preserves_ordinary_x() {
+        for input in [
+            "[1,2,3] x [1,2,3]",
+            "[1,2,3]x[1,2,3]",
+            "[1,2,3] x [x,y,z]",
+            "[x,y,z] x [1,2,3]",
+            "[1,2,3] × [1,2,3]",
+            "[x, y] x [1, 2]",
+            "([1,2,3]) x [4,5,6]",
+            "2*[1,2,3] x [1,0,0]",
+            "[1,2,3] x [1,2,3] + [1,0,0]",
+            "[1,2,3] x [1,2,3] * 2",
+        ] {
+            assert!(
+                parse(input).is_ok(),
+                "{input} should parse: {:?}",
+                parse(input)
+            );
+        }
+        assert_eq!(expr("[1,2,3] x [1,2,3]").span(), Span::new(0, 17));
+
+        // `x` remains an ordinary variable outside the vector-literal cross pattern.
+        assert!(matches!(
+            expr("x^2"),
+            Expr::Binary {
+                op: BinaryOp::Pow,
+                ..
+            }
+        ));
+        assert!(matches!(expr("x"), Expr::Ident { ref name, .. } if name == "x"));
+        assert!(matches!(
+            expr("2x"),
+            Expr::Binary {
+                op: BinaryOp::ImplicitMul,
+                ..
+            }
+        ));
+        assert!(matches!(
+            expr("[1,2,3]*x"),
+            Expr::Binary {
+                op: BinaryOp::Mul,
+                ..
+            }
+        ));
+        assert!(matches!(
+            expr("2*[1,2,3]"),
+            Expr::Binary {
+                op: BinaryOp::Mul,
+                ..
+            }
+        ));
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("[x,y] x [1,2]")),
+            "__localcas_cross__(vector([x, y]), vector([1, 2]))"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("[1,2,3] × [1,2,3]")),
+            "__localcas_cross__(vector([1, 2, 3]), vector([1, 2, 3]))"
+        );
+
+        // `x` followed by an identifier, call, or parenthesis is ordinary
+        // implicit multiplication, not a rejected cross candidate.
+        assert!(matches!(
+            expr("[1,2,3] x y"),
+            Expr::Binary {
+                op: BinaryOp::ImplicitMul,
+                ..
+            }
+        ));
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("[1,2,3] x y")),
+            "vector([1, 2, 3])*x*y"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("[1,2,3] x sin(x)")),
+            "vector([1, 2, 3])*x*sin(x)"
+        );
+        assert!(matches!(
+            expr("[1,2,3] x(x+1)"),
+            Expr::Binary {
+                op: BinaryOp::ImplicitMul,
+                ..
+            }
+        ));
+        assert!(matches!(
+            expr("int [x,y,z] x dx"),
+            Expr::Integral { ref var, ref integrand, .. }
+                if var == "x"
+                    && matches!(**integrand, Expr::Binary {
+                        op: BinaryOp::ImplicitMul,
+                        ..
+                    })
+        ));
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("int [x,y,z] x dx")),
+            "integrate(vector([x, y, z])*x, x)"
+        );
+
+        // Structural vector-valued tracking: dot products are scalars, while
+        // scaled vectors and parenthesized cross products remain vectors.
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("(2*[1,2,3]) x [4,5,6]")),
+            "__localcas_cross__(2*vector([1, 2, 3]), vector([4, 5, 6]))"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("([1,2,3] x [4,5,6]) x [7,8,9]")),
+            "__localcas_cross__(__localcas_cross__(vector([1, 2, 3]), vector([4, 5, 6])), vector([7, 8, 9]))"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("([1,2,3]+[4,5,6]) x [7,8,9]")),
+            "__localcas_cross__(vector([1, 2, 3])+vector([4, 5, 6]), vector([7, 8, 9]))"
+        );
+    }
+
+    #[test]
+    fn rejects_cross_shortcut_misuse_and_malformed_vector_calls() {
+        for (input, span) in [
+            ("2 x [1,2,3]", Span::new(2, 3)),
+            ("[1,2,3] x 2", Span::new(8, 9)),
+            ("[1,2,3] x -2", Span::new(8, 9)),
+            ("[1,2,3] x +2", Span::new(8, 9)),
+            ("[1,2,3]*[1,2,3] x [1,0,0]", Span::new(16, 17)),
+            ("2 × [1,2,3]", Span::new(2, 4)),
+            ("[1,2,3] × 2", Span::new(8, 10)),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert!(
+                err[0].message.contains("cross-product shortcut"),
+                "{input}: {:?}",
+                err[0].message
+            );
+            assert!(
+                err[0].message.contains("vector"),
+                "{input}: {:?}",
+                err[0].message
+            );
+            assert!(
+                err[0].message.contains("cross(u, v)"),
+                "{input}: {:?}",
+                err[0].message
+            );
+            assert!(err[0].hint.is_some(), "{input}");
+        }
+
+        for (input, span, name) in [
+            ("dot([1,2,3])", Span::new(11, 12), "dot"),
+            ("cross([1,2,3])", Span::new(13, 14), "cross"),
+            ("norm()", Span::new(5, 6), "norm"),
+            ("grad()", Span::new(5, 6), "grad"),
+            ("div()", Span::new(4, 5), "div"),
+            ("curl()", Span::new(5, 6), "curl"),
+            ("laplacian()", Span::new(10, 11), "laplacian"),
+            ("dot([1,2,3], [4,5,6], 7)", Span::new(22, 23), "dot"),
+            ("norm([1,2,3], 2)", Span::new(14, 15), "norm"),
+            ("grad(x, [x], y)", Span::new(13, 14), "grad"),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert!(err[0].message.contains(name), "{input}: {:?}", err[0]);
+            assert!(err[0].message.contains("argument"), "{input}: {:?}", err[0]);
+            assert!(err[0].hint.is_some(), "{input}");
+        }
+    }
+
+    #[test]
+    fn vector_literals_and_cross_have_expected_ast_shape() {
+        let Expr::Vector { items, span } = expr("[1, x+1, sin(x)]") else {
+            panic!("expected vector literal");
+        };
+        assert_eq!(span, Span::new(0, 16));
+        assert_eq!(items.len(), 3);
+        assert!(matches!(items[0], Expr::Number { ref value, .. } if value == "1"));
+        assert!(matches!(
+            items[1],
+            Expr::Binary {
+                op: BinaryOp::Add,
+                ..
+            }
+        ));
+        assert!(matches!(items[2], Expr::Call { ref name, .. } if name == "sin"));
+
+        let Expr::Binary { op, lhs, rhs, span } = expr("[1,2,3] x [x,y,z]") else {
+            panic!("expected cross binary");
+        };
+        assert_eq!(op, BinaryOp::Cross);
+        assert_eq!(span, Span::new(0, 17));
+        assert!(matches!(*lhs, Expr::Vector { .. }));
+        assert!(matches!(*rhs, Expr::Vector { .. }));
+
+        // Cross is left-associative with other multiplicative operators.
+        let Expr::Binary {
+            op: BinaryOp::Mul,
+            lhs,
+            rhs,
+            ..
+        } = expr("[1,2,3] x [1,2,3] * 2")
+        else {
+            panic!("expected multiplication");
+        };
+        assert!(matches!(
+            *lhs,
+            Expr::Binary {
+                op: BinaryOp::Cross,
+                ..
+            }
+        ));
+        assert!(matches!(*rhs, Expr::Number { .. }));
+
+        let Expr::Binary {
+            op: BinaryOp::Add,
+            lhs,
+            rhs,
+            ..
+        } = expr("[x,y,z] x [1,2,3] + [1,0,0]")
+        else {
+            panic!("expected addition");
+        };
+        assert!(matches!(
+            *lhs,
+            Expr::Binary {
+                op: BinaryOp::Cross,
+                ..
+            }
+        ));
+        assert!(matches!(*rhs, Expr::Vector { .. }));
+    }
+
+    #[test]
+    fn vector_cross_precedence_and_composition() {
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("[1,2,3] x [1,2,3] + [1,0,0]")),
+            "__localcas_cross__(vector([1, 2, 3]), vector([1, 2, 3]))+vector([1, 0, 0])"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("[1,2,3] x [1,2,3] * 2")),
+            "__localcas_cross__(vector([1, 2, 3]), vector([1, 2, 3]))*2"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("2 * [1,2,3] x [1,0,0]")),
+            "__localcas_cross__(2*vector([1, 2, 3]), vector([1, 0, 0]))"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("norm([1,2,3] x [4,5,6])")),
+            "__localcas_norm__(__localcas_cross__(vector([1, 2, 3]), vector([4, 5, 6])))"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("int [1,2,3]*[x,y,z] dx")),
+            "integrate(vector([1, 2, 3])*vector([x, y, z]), x)"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("dot([x,y,z] x [1,2,3], [1,0,0])")),
+            "__localcas_dot__(__localcas_cross__(vector([x, y, z]), vector([1, 2, 3])), vector([1, 0, 0]))"
+        );
     }
 
     #[test]

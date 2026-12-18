@@ -148,6 +148,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)` | `plot(sin(x), (x, -5, 5))` |
 | **Assignment** | `a = 5` then `a^2` | `a = 5` |
 | **Symbolic constant** | `phi = const`, then `d/dx (phi x^2)`, `int phi x dx` | `phi = var('phi')` |
+| **Vectors & vector calculus** | `[1, 2, 3]`, `[x, y, z]`, `[phi, 0, 1]`; dot `[1,2,3]*[x,y,z]` or `dot([1,2,3], [x,y,z])`; cross `[x,y,z] x [1,2,3]` (or `×`) or `cross(u, v)`; `norm([1,2,3])`; `grad(x^2*y + z^3, [x,y,z])`, `div([x^2*y, y*z, z^2], [x,y,z])`, `curl([x^2*y, y*z, z^2], [x,y,z])`, `laplacian(x^2*y + z^3, [x,y,z])` | `vector([...])`, `.dot_product(v)`, `.cross_product(v)`, `.norm()`, `.gradient(coords)`, `.div(coords)`, `.curl(coords)`, `sum(diff(f, v, 2) for v in coords)` |
 | **Raw Sage escape hatch** | `sage: factor(x^2 - 1)` | sent to Sage as-is (with Sage preparsing) |
 
 Details worth knowing:
@@ -187,6 +188,31 @@ Details worth knowing:
   values, so after `a = 5` the equation `a*x^2 = 4` has one free symbol `x`);
   with several free symbols it returns a friendly error asking you to pass the
   variable, e.g. `solve(x + y = 1, x)`.
+- **Vectors and vector calculus**: `[a, b, c]` creates a Sage vector;
+  components may be any scalar friendly expressions (including symbolic
+  constants, e.g. `[phi, 0, 1]`; nested vectors are rejected, and vector
+  powers are unsupported — use `norm(u)`, `dot(u, u)`, or components).
+  Vector `+`/`-` is elementwise, `*` between two vectors
+  is the dot product (`[1,2,3]*[1,2,3]` → `14`, `[1,2,3]*[x,y,z]` →
+  `x + 2y + 3z`), and scalar scaling works on either side (`2*[1,2,3]`,
+  `[1,2,3]*2`, `x*[1,2,3]`, `[1,2,3]*x`). Explicit `dot(u, v)`,
+  `cross(u, v)`, and `norm(u)` are also available. The cross-product shortcut
+  is `u x v` (or `u×v`) only between vector literals, with or without spaces
+  (`[1,2,3] x [1,2,3]`, `[1,2,3]x[1,2,3]`, `[x,y,z] x [1,2,3]`); `x` stays
+  an ordinary variable everywhere else, so use `cross(u, v)` for vector
+  variables and `*` for scalar multiplication. Numeric cross misuse such as
+  `[1,2,3] x 2` or `2 x [1,2,3]` is rejected with a friendly diagnostic, while
+  `[1,2,3] x y` remains implicit multiplication by `x` and `y`. `grad(f, [x, y, z])`,
+  `div(F, [x, y, z])`, `curl(F, [x, y, z])`, and `laplacian(f, [x, y, z])`
+  compute vector calculus (`div(...)` is a function; `/` remains division).
+  The coordinate list may be omitted only when the expression (or vector
+  field) has exactly one free symbol, e.g. `grad(x^2)`. Declared symbolic
+  constants (`name = const`) count as free symbols, so after `phi = const`
+  write `grad(phi*x^2, [x])`; `div`/`curl` also require the coordinate list
+  length to match the vector field dimension (e.g. a 3-component field needs
+  explicit `[x, y, z]`). Otherwise pass coordinates explicitly such as
+  `[x, y, z]`. Symbolic constants stay symbolic through vector calculus, e.g.
+  `grad(phi*x^2, [x])`.
 - **Raw Sage**: lines starting with `sage:` are sent to Sage with Sage's
   preparser applied and share the same session namespace. They have no
   friendly LaTeX preview; the result is typeset via Sage's `latex()` when
@@ -194,7 +220,8 @@ Details worth knowing:
   no value (such as `print(...)` or `rawvar = 2`) show only their stdout, not a
   `None` result.
 - **Not in friendly notation (use `sage:`)**: multiple statements, function
-  definitions, lists/matrices, inequalities, systems, multivariate solve.
+  definitions, general lists/matrices (other than vector literals), inequalities,
+  systems, multivariate solve.
 - **Cancellation**: each running calculation has a **Cancel** button. A
   cancelled running calculation is killed and the worker restarts, replaying
   previously recorded assignments and successful raw Sage state (variables,

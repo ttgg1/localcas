@@ -410,6 +410,23 @@ mod tests {
         assert!(decode_png(std::path::Path::new("/nonexistent/plot.png")).is_err());
     }
 
+    #[test]
+    fn rasterizes_pmatrix_vectors_and_operations() {
+        for latex in [
+            r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}",
+            r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix} \times \begin{pmatrix} x \\ y \\ z \end{pmatrix}",
+            r"\begin{pmatrix} 0 \\ 0 \\ 0 \end{pmatrix}",
+        ] {
+            let img = rasterize_latex(latex, &MathStyle::default()).unwrap();
+            assert!(img.width > 0 && img.height > 0, "{latex}");
+            assert_eq!(img.rgba.len(), (img.width * img.height * 4) as usize);
+            assert!(
+                img.rgba.as_chunks::<4>().0.iter().any(|p| p[3] > 0),
+                "{latex}"
+            );
+        }
+    }
+
     use std::time::{Duration, Instant};
 
     fn wait_ready(

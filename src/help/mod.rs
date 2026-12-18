@@ -132,7 +132,10 @@ fn clamp_cursor(input: &str, cursor_byte: usize) -> usize {
 }
 
 fn scan_input(input: &str) -> ScanResult {
-    let mut result = ScanResult::default();
+    let mut result = ScanResult {
+        constructs: scan_vector_literals(input),
+        functions: Vec::new(),
+    };
     let mut i = 0;
 
     while i < input.len() {
@@ -173,7 +176,39 @@ fn scan_input(input: &str) -> ScanResult {
         i = end;
     }
 
+    result.constructs.sort_by_key(|hit| (hit.start, hit.end));
     result
+}
+
+fn scan_vector_literals(input: &str) -> Vec<ConstructHit> {
+    let mut hits = Vec::new();
+    let mut stack = Vec::new();
+    for (idx, ch) in input.char_indices() {
+        match ch {
+            '[' => stack.push(idx),
+            ']' => {
+                if let Some(start) = stack.pop() {
+                    hits.push(ConstructHit {
+                        start,
+                        end: idx + ch.len_utf8(),
+                        key: "vectors",
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    // While editing, an unmatched `[` still counts as a vector literal
+    // through the end of the input (inclusive of a cursor at EOF).
+    let open_end = input.len().saturating_add(1);
+    for start in stack {
+        hits.push(ConstructHit {
+            start,
+            end: open_end,
+            key: "vectors",
+        });
+    }
+    hits
 }
 
 fn top_level_constant_declaration(input: &str) -> Option<(usize, usize)> {
@@ -275,6 +310,7 @@ fn construct_key(normalized: &str) -> Option<&'static str> {
         "expand" => Some("expand"),
         "approx" => Some("approx"),
         "plot" => Some("plot"),
+        "dot" | "cross" | "norm" | "grad" | "div" | "curl" | "laplacian" => Some("vectors"),
         _ => None,
     }
 }
@@ -357,6 +393,7 @@ mod tests {
         "constants",
         "raw_sage",
         "functions",
+        "vectors",
     ];
 
     #[test]
@@ -372,9 +409,10 @@ mod tests {
                 (1..=4).contains(&e.syntax.len()),
                 "{key} needs 1-4 syntax forms"
             );
+            let max_examples = if *key == "vectors" { 9 } else { 3 };
             assert!(
-                (1..=3).contains(&e.examples.len()),
-                "{key} needs 1-3 examples"
+                (1..=max_examples).contains(&e.examples.len()),
+                "{key} needs 1-{max_examples} examples"
             );
             assert!(e.syntax.iter().all(|s| !s.is_empty()));
             assert!(e.examples.iter().all(|ex| !ex.input.is_empty()));
@@ -576,6 +614,18 @@ mod tests {
     }
 
     #[test]
+    fn context_vector_scanner_orders_constructs_and_handles_unclosed_literals() {
+        assert_eq!(context_key("taylor(sin(x)) + [1,2,3]", 15), "taylor");
+        assert_eq!(context_key("solve(x = 1, x) + [1,2,3]", 16), "solve");
+        assert_eq!(context_key("[1, 2, 3", 0), "vectors");
+        assert_eq!(context_key("[1, 2, 3", 5), "vectors");
+        assert_eq!(context_key("[1, 2, 3", 8), "vectors");
+        assert_eq!(context_key("[", 1), "vectors");
+        assert_eq!(context_key("sin([1,2,3])", 0), "functions");
+        assert_eq!(context_key("sin([1,2,3])", 5), "vectors");
+    }
+
+    #[test]
     fn help_vocabulary_stays_within_shared_reserved_names() {
         use crate::mathlang::names;
 
@@ -624,6 +674,106 @@ mod tests {
     }
 
     #[test]
+    fn vectors_help_entry_context_and_completions() {
+        let entry = entry("vectors").expect("vectors help entry");
+        assert_eq!(entry.title, "Vectors & vector calculus");
+        assert_eq!(entry.category, "Calculus");
+        assert_eq!(
+            entry.syntax,
+            &[
+                "[a, b, c]",
+                "dot(u, v), cross(u, v), norm(u), u * v, u x v, u×v",
+                "grad(f, coords), div(F, coords), curl(F, coords), laplacian(f, coords)",
+                "grad(f), laplacian(f) (coords inferred when one free variable)",
+            ]
+        );
+        let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+        assert_eq!(
+            examples,
+            vec![
+                "[1,2,3]*[1,2,3]",
+                "[1,2,3] x [1,2,3]",
+                "dot([1,2,3], [x,y,z])",
+                "cross([x,y,z], [1,2,3])",
+                "norm([1,2,3])",
+                "grad(x^2*y + z^3, [x,y,z])",
+                "div([x^2*y, y*z, z^2], [x,y,z])",
+                "curl([x^2*y, y*z, z^2], [x,y,z])",
+                "laplacian(x^2*y + z^3, [x,y,z])",
+            ]
+        );
+        for example in entry.examples {
+            let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+                panic!("vectors example {:?} failed: {diags:?}", example.input)
+            });
+            assert!(
+                !compiled.sage_code.trim().is_empty(),
+                "vectors example {:?} compiled to empty Sage",
+                example.input
+            );
+        }
+        assert_eq!(
+            entry.sage_equivalent,
+            "vector([...]), u.dot_product(v), u.cross_product(v), u.norm(), f.gradient(coords), F.div(coords), F.curl(coords), sum(diff(f, v, 2) for v in coords)"
+        );
+        let note = entry.note.expect("vectors note");
+        assert!(note.contains("cross-product shortcut"), "note: {note}");
+        assert!(note.contains("ordinary variable"), "note: {note}");
+        assert!(note.contains("`div(...)`"), "note: {note}");
+        assert!(note.contains("`/`"), "note: {note}");
+        assert!(note.contains("free symbol"), "note: {note}");
+        assert!(note.contains("count as free symbols"), "note: {note}");
+        assert!(note.contains("match the vector length"), "note: {note}");
+
+        for (input, cursor) in [
+            ("[1,2,3]", 0),
+            ("[1,2,3]", 3),
+            ("[1,2,3]*[1,2,3]", 0),
+            ("[1,2,3]*[1,2,3]", 8),
+            ("[1,2,3] x [1,2,3]", 8),
+            ("dot([1,2,3], [x,y,z])", 0),
+            ("dot([1,2,3], [x,y,z])", 1),
+            ("dot([1,2,3], [x,y,z])", 12),
+            ("cross([x,y,z], [1,2,3])", 0),
+            ("norm([1,2,3])", 0),
+            ("grad(x^2*y + z^3, [x,y,z])", 0),
+            ("grad(x^2*y + z^3, [x,y,z])", 5),
+            ("div([x^2*y, y*z, z^2], [x,y,z])", 0),
+            ("curl([x^2*y, y*z, z^2], [x,y,z])", 0),
+            ("laplacian(x^2*y + z^3, [x,y,z])", 0),
+            ("v = [1,2,3]", 6),
+        ] {
+            assert_eq!(context_key(input, cursor), "vectors", "{input} at {cursor}");
+        }
+        assert_eq!(context_key("x^2", 0), "quick_start");
+        assert_eq!(context_key("v = [1,2,3]", 0), "assignment");
+        assert_eq!(context_key("sin([1,2,3])", 0), "functions");
+
+        for (prefix, expected) in [
+            ("d", &["dot", "div"][..]),
+            ("c", &["cross", "curl"][..]),
+            ("n", &["norm"][..]),
+            ("g", &["grad"][..]),
+            ("l", &["laplacian"][..]),
+        ] {
+            let c = completions(prefix, &[]);
+            for name in expected {
+                assert!(
+                    c.iter().any(|x| x.text == *name && !x.detail.is_empty()),
+                    "missing completion {name} for prefix {prefix}"
+                );
+            }
+        }
+        let all = completions("", &[]);
+        for name in ["dot", "cross", "norm", "grad", "div", "curl", "laplacian"] {
+            assert!(
+                all.iter().any(|x| x.text == name && !x.detail.is_empty()),
+                "missing completion {name}"
+            );
+        }
+    }
+
+    #[test]
     fn completions_include_commands_functions_and_vars() {
         let c = completions("si", &[]);
         assert!(c
@@ -649,8 +799,25 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing {text}"))
         };
         let commands = [
-            "int", "d/dx", "lim", "sum", "prod", "taylor", "solve", "simplify", "factor", "expand",
-            "approx", "plot",
+            "int",
+            "d/dx",
+            "lim",
+            "sum",
+            "prod",
+            "taylor",
+            "solve",
+            "simplify",
+            "factor",
+            "expand",
+            "approx",
+            "plot",
+            "dot",
+            "cross",
+            "norm",
+            "grad",
+            "div",
+            "curl",
+            "laplacian",
         ];
         for pair in commands.windows(2) {
             assert!(pos(pair[0]) < pos(pair[1]), "command order: {pair:?}");

@@ -119,6 +119,7 @@ pub fn expr_to_sage(expr: &Expr) -> String {
                 )
             }
         },
+        Expr::Vector { items, .. } => format!("vector([{}])", join_args(items)),
     }
 }
 
@@ -141,6 +142,11 @@ fn binary_to_sage(op: BinaryOp, lhs: &Expr, rhs: &Expr) -> String {
             "{}*{}",
             maybe_paren(lhs, PREC_MUL),
             maybe_paren(rhs, PREC_MUL)
+        ),
+        BinaryOp::Cross => format!(
+            "__localcas_cross__({}, {})",
+            expr_to_sage(lhs),
+            expr_to_sage(rhs)
         ),
         BinaryOp::Div => {
             let rhs_sage = if precedence(rhs) <= PREC_MUL {
@@ -183,7 +189,7 @@ fn precedence(expr: &Expr) -> u8 {
     match expr {
         Expr::Binary { op, .. } => match op {
             BinaryOp::Add | BinaryOp::Sub => PREC_ADD,
-            BinaryOp::Mul | BinaryOp::ImplicitMul | BinaryOp::Div => PREC_MUL,
+            BinaryOp::Mul | BinaryOp::ImplicitMul | BinaryOp::Div | BinaryOp::Cross => PREC_MUL,
             BinaryOp::Pow => PREC_POW,
         },
         Expr::Unary { .. } => PREC_UNARY,
@@ -196,7 +202,8 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::Limit { .. }
         | Expr::SumProduct { .. }
         | Expr::Plot { .. }
-        | Expr::Taylor { .. } => PREC_ATOM,
+        | Expr::Taylor { .. }
+        | Expr::Vector { .. } => PREC_ATOM,
     }
 }
 
@@ -212,6 +219,13 @@ fn call_to_sage(name: &str, args: &[Expr]) -> String {
         "solve" if args.len() == 1 => {
             format!("__localcas_solve_auto__({})", expr_to_sage(&args[0]))
         }
+        "dot" => format!("__localcas_dot__({})", join_args(args)),
+        "cross" => format!("__localcas_cross__({})", join_args(args)),
+        "norm" => format!("__localcas_norm__({})", join_args(args)),
+        "grad" => format!("__localcas_grad__({})", join_args(args)),
+        "div" => format!("__localcas_div__({})", join_args(args)),
+        "curl" => format!("__localcas_curl__({})", join_args(args)),
+        "laplacian" => format!("__localcas_laplacian__({})", join_args(args)),
         _ => {
             let mapped = match name {
                 "ln" => "log",
@@ -324,6 +338,21 @@ mod tests {
             "oo",
             "pi",
             "e",
+            "vector",
+            "dot",
+            "cross",
+            "norm",
+            "grad",
+            "div",
+            "curl",
+            "laplacian",
+            "__localcas_dot__",
+            "__localcas_cross__",
+            "__localcas_norm__",
+            "__localcas_grad__",
+            "__localcas_div__",
+            "__localcas_curl__",
+            "__localcas_laplacian__",
         ] {
             assert!(
                 is_reserved_constant_name(target),
@@ -390,6 +419,88 @@ mod tests {
         assert_eq!(
             sage("2*taylor(exp(x), x=0, 2)"),
             "2*(exp(x)).taylor(x, 0, 2)"
+        );
+    }
+
+    #[test]
+    fn sage_lowers_vector_literals_and_arithmetic() {
+        assert_eq!(sage("[1,2,3]"), "vector([1, 2, 3])");
+        assert_eq!(sage("[x, y, z]"), "vector([x, y, z])");
+        assert_eq!(sage("[phi, 0, 1]"), "vector([phi, 0, 1])");
+        assert_eq!(sage("[θ, 1]"), "vector([theta, 1])");
+        assert_eq!(sage("[x+1, 2x, sin(x)]"), "vector([x+1, 2*x, sin(x)])");
+        assert_eq!(
+            sage("[1,2,3]*[1,2,3]"),
+            "vector([1, 2, 3])*vector([1, 2, 3])"
+        );
+        assert_eq!(
+            sage("[1,2,3]*[x,y,z]"),
+            "vector([1, 2, 3])*vector([x, y, z])"
+        );
+        assert_eq!(sage("2*[1,2,3]"), "2*vector([1, 2, 3])");
+        assert_eq!(sage("[1,2,3]*2"), "vector([1, 2, 3])*2");
+        assert_eq!(sage("x*[1,2,3]"), "x*vector([1, 2, 3])");
+        assert_eq!(sage("[1,2,3]*x"), "vector([1, 2, 3])*x");
+        assert_eq!(
+            sage("[1,2,3] + [4,5,6] - [1,0,0]"),
+            "vector([1, 2, 3])+vector([4, 5, 6])-vector([1, 0, 0])"
+        );
+    }
+
+    #[test]
+    fn sage_lowers_cross_shortcut_and_vector_calculus_calls() {
+        assert_eq!(
+            sage("[1,2,3] x [1,2,3]"),
+            "__localcas_cross__(vector([1, 2, 3]), vector([1, 2, 3]))"
+        );
+        assert_eq!(
+            sage("[1,2,3]x[x,y,z]"),
+            "__localcas_cross__(vector([1, 2, 3]), vector([x, y, z]))"
+        );
+        assert_eq!(
+            sage("[1,2,3] × [1,2,3]"),
+            "__localcas_cross__(vector([1, 2, 3]), vector([1, 2, 3]))"
+        );
+        assert_eq!(
+            sage("[x,y,z] x [1,2,3] + [1,0,0]"),
+            "__localcas_cross__(vector([x, y, z]), vector([1, 2, 3]))+vector([1, 0, 0])"
+        );
+        assert_eq!(
+            sage("dot([1,2,3], [x,y,z])"),
+            "__localcas_dot__(vector([1, 2, 3]), vector([x, y, z]))"
+        );
+        assert_eq!(
+            sage("cross([x,y,z], [1,2,3])"),
+            "__localcas_cross__(vector([x, y, z]), vector([1, 2, 3]))"
+        );
+        assert_eq!(
+            sage("norm([1,2,3])"),
+            "__localcas_norm__(vector([1, 2, 3]))"
+        );
+        assert_eq!(
+            sage("grad(x^2*y + z^3, [x,y,z])"),
+            "__localcas_grad__(x**2*y+z**3, vector([x, y, z]))"
+        );
+        assert_eq!(sage("grad(x^2)"), "__localcas_grad__(x**2)");
+        assert_eq!(
+            sage("div([x^2*y, y*z, z^2], [x,y,z])"),
+            "__localcas_div__(vector([x**2*y, y*z, z**2]), vector([x, y, z]))"
+        );
+        assert_eq!(
+            sage("curl([x^2*y, y*z, z^2], [x,y,z])"),
+            "__localcas_curl__(vector([x**2*y, y*z, z**2]), vector([x, y, z]))"
+        );
+        assert_eq!(
+            sage("laplacian(x^2*y + z^3, [x,y,z])"),
+            "__localcas_laplacian__(x**2*y+z**3, vector([x, y, z]))"
+        );
+        assert_eq!(
+            sage("laplacian(phi*x^2, [x])"),
+            "__localcas_laplacian__(phi*x**2, vector([x]))"
+        );
+        assert_eq!(
+            sage("norm([1,2,3] x [4,5,6])"),
+            "__localcas_norm__(__localcas_cross__(vector([1, 2, 3]), vector([4, 5, 6])))"
         );
     }
 }

@@ -222,9 +222,24 @@ mod tests {
             "sin = const",
             "int = const",
             "taylor = const",
+            "vector = const",
+            "dot = const",
+            "cross = const",
+            "norm = const",
+            "grad = const",
+            "div = const",
+            "curl = const",
+            "laplacian = const",
             "__builtins__ = const",
             "__localcas_solve_auto__ = const",
             "__localcas_taylor_auto__ = const",
+            "__localcas_dot__ = const",
+            "__localcas_cross__ = const",
+            "__localcas_norm__ = const",
+            "__localcas_grad__ = const",
+            "__localcas_div__ = const",
+            "__localcas_curl__ = const",
+            "__localcas_laplacian__ = const",
         ] {
             let err = compile(input).unwrap_err();
             assert!(!err.is_empty(), "{input} should not compile");
@@ -292,5 +307,45 @@ mod tests {
 
         let i = code("int taylor(x, x=0, 2) dx");
         assert_eq!(i.sage_code, "integrate((x).taylor(x, 0, 2), x)");
+    }
+
+    #[test]
+    fn compiles_vectors_and_vector_calculus() {
+        let v = code("[1,2,3]");
+        assert_eq!(
+            v.latex.as_deref(),
+            Some(r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}")
+        );
+        assert_eq!(v.sage_code, "vector([1, 2, 3])");
+        assert_eq!(v.sage_display, v.sage_code);
+        assert_eq!(v.kind, CalculationKind::Expression);
+
+        let a = code("v = [x, y, z]");
+        assert_eq!(a.sage_code, "vector([x, y, z])");
+        assert_eq!(a.sage_display, "v = vector([x, y, z])");
+        assert_eq!(
+            a.latex.as_deref(),
+            Some(r"v = \begin{pmatrix} x \\ y \\ z \end{pmatrix}")
+        );
+        assert_eq!(a.kind, CalculationKind::Assignment { name: "v".into() });
+
+        let dot = code("[1,2,3]*[x,y,z]");
+        assert_eq!(dot.sage_code, "vector([1, 2, 3])*vector([x, y, z])");
+        let cross = code("[x,y,z] x [1,2,3]");
+        assert_eq!(
+            cross.sage_code,
+            "__localcas_cross__(vector([x, y, z]), vector([1, 2, 3]))"
+        );
+        let g = code("grad(x^2*y + z^3, [x,y,z])");
+        assert_eq!(
+            g.sage_code,
+            "__localcas_grad__(x**2*y+z**3, vector([x, y, z]))"
+        );
+        assert_eq!(
+            g.latex.as_deref(),
+            Some(
+                r"\operatorname{grad}\left(x^{2} \cdot y + z^{3},\ \begin{pmatrix} x \\ y \\ z \end{pmatrix}\right)"
+            )
+        );
     }
 }

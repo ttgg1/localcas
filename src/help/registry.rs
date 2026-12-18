@@ -143,6 +143,51 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ),
     },
     HelpEntry {
+        key: "vectors",
+        title: "Vectors & vector calculus",
+        category: "Calculus",
+        summary: "Create vectors with brackets, use dot and cross products, and compute norm, gradient, divergence, curl, and Laplacian.",
+        syntax: &[
+            "[a, b, c]",
+            "dot(u, v), cross(u, v), norm(u), u * v, u x v, u×v",
+            "grad(f, coords), div(F, coords), curl(F, coords), laplacian(f, coords)",
+            "grad(f), laplacian(f) (coords inferred when one free variable)",
+        ],
+        examples: &[
+            HelpExample {
+                input: "[1,2,3]*[1,2,3]",
+            },
+            HelpExample {
+                input: "[1,2,3] x [1,2,3]",
+            },
+            HelpExample {
+                input: "dot([1,2,3], [x,y,z])",
+            },
+            HelpExample {
+                input: "cross([x,y,z], [1,2,3])",
+            },
+            HelpExample {
+                input: "norm([1,2,3])",
+            },
+            HelpExample {
+                input: "grad(x^2*y + z^3, [x,y,z])",
+            },
+            HelpExample {
+                input: "div([x^2*y, y*z, z^2], [x,y,z])",
+            },
+            HelpExample {
+                input: "curl([x^2*y, y*z, z^2], [x,y,z])",
+            },
+            HelpExample {
+                input: "laplacian(x^2*y + z^3, [x,y,z])",
+            },
+        ],
+        sage_equivalent: "vector([...]), u.dot_product(v), u.cross_product(v), u.norm(), f.gradient(coords), F.div(coords), F.curl(coords), sum(diff(f, v, 2) for v in coords)",
+        note: Some(
+            "Vector literals use brackets: `[1, 2, 3]`. `*` between vectors is the dot product (scalar scaling works on either side), and `x` (or `×`) is the cross-product shortcut only between vector literals: `[1,2,3] x [1,2,3]`; elsewhere `x` stays an ordinary variable, so use `cross(u, v)` for vector variables and `*` for scalar multiplication. Vector components must be scalar expressions (nested vectors are rejected), and vector powers are not supported. `dot`, `cross`, `norm`, `grad`, `div`, `curl`, and `laplacian` are function calls: `div(...)` is a function and `/` remains division. The coordinate list may be omitted for `grad` and `laplacian` (and single-variable vector fields) when the expression has exactly one free symbol; declared symbolic constants count as free symbols, and `div`/`curl` require the coordinate count to match the vector length (so pass `[x, y, z]` explicitly for 3-component fields). Symbolic constants declared with `name = const` stay symbolic.",
+        ),
+    },
+    HelpEntry {
         key: "solve",
         title: "Solve",
         category: "Algebra",
@@ -370,6 +415,13 @@ pub(super) static COMMANDS: &[(&str, &str)] = &[
     ("expand", "Expand"),
     ("approx", "Approximate"),
     ("plot", "Plot"),
+    ("dot", "Function dot(u, v)"),
+    ("cross", "Function cross(u, v)"),
+    ("norm", "Function norm(u)"),
+    ("grad", "Function grad(f, coords?)"),
+    ("div", "Function div(F, coords?)"),
+    ("curl", "Function curl(F, coords?)"),
+    ("laplacian", "Function laplacian(f, coords?)"),
     ("sage:", "Raw Sage input"),
 ];
 
