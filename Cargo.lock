@@ -1814,6 +1814,7 @@ dependencies = [
  "ratex-layout",
  "ratex-parser",
  "ratex-render",
+ "ratex-types",
  "serde",
  "serde_json",
 ]
@@ -2756,6 +2757,7 @@ checksum = "81c91c7c9f70754d505f1073e79531ebc3cdc7d9b77e2e8709b59cd7ba9b8995"
 dependencies = [
  "ab_glyph",
  "ratex-font",
+ "ratex-katex-fonts",
  "ratex-types",
  "ratex-unicode-font",
 ]
@@ -2817,6 +2819,7 @@ dependencies = [
  "png 0.17.16",
  "ratex-font",
  "ratex-font-loader",
+ "ratex-katex-fonts",
  "ratex-layout",
  "ratex-parser",
  "ratex-types",
