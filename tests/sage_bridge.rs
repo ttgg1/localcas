@@ -1,0 +1,377 @@
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::RecvTimeoutError;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use localcas::sage::{
+    BridgeEvent, BridgeHandle, BridgeResult, BridgeStatus, EvalKind, EvalRequest,
+};
+
+const WAIT_TIMEOUT: Duration = Duration::from_secs(90);
+
+static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
+
+struct Harness {
+    bridge: BridgeHandle,
+    plot_dir: PathBuf,
+    log: Vec<BridgeEvent>,
+}
+
+impl Harness {
+    fn spawn() -> Self {
+        let n = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        let plot_dir =
+            std::env::temp_dir().join(format!("localcas-sage-bridge-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&plot_dir);
+        let bridge = BridgeHandle::spawn(None, plot_dir.clone(), Arc::new(|| {}));
+        Self {
+            bridge,
+            plot_dir,
+            log: Vec::new(),
+        }
+    }
+
+    fn wait_for(&mut self, description: &str, pred: impl Fn(&BridgeEvent) -> bool) -> BridgeEvent {
+        let deadline = Instant::now() + WAIT_TIMEOUT;
+        loop {
+            let now = Instant::now();
+            if now >= deadline {
+                panic!(
+                    "timed out waiting for {description}; events so far: {:#?}",
+                    self.log
+                );
+            }
+            match self.bridge.events().recv_timeout(deadline - now) {
+                Ok(event) => {
+                    self.log.push(event.clone());
+                    if pred(&event) {
+                        return event;
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    panic!(
+                        "timed out waiting for {description}; events so far: {:#?}",
+                        self.log
+                    );
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    panic!(
+                        "bridge event channel disconnected while waiting for {description}; events so far: {:#?}",
+                        self.log
+                    );
+                }
+            }
+        }
+    }
+
+    fn submit(&self, request: EvalRequest) {
+        self.bridge.submit(request);
+    }
+
+    fn cancel(&self, id: u64) {
+        self.bridge.cancel(id);
+    }
+
+    fn drain_for(&mut self, duration: Duration) -> Vec<BridgeEvent> {
+        let deadline = Instant::now() + duration;
+        let mut extra = Vec::new();
+        loop {
+            let now = Instant::now();
+            if now >= deadline {
+                break;
+            }
+            match self.bridge.events().recv_timeout(deadline - now) {
+                Ok(event) => {
+                    self.log.push(event.clone());
+                    extra.push(event);
+                }
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        extra
+    }
+}
+
+impl Drop for Harness {
+    fn drop(&mut self) {
+        self.bridge.shutdown();
+        let _ = std::fs::remove_dir_all(&self.plot_dir);
+    }
+}
+
+fn eval_req(id: u64, kind: EvalKind, code: &str, name: Option<&str>) -> EvalRequest {
+    EvalRequest {
+        id,
+        kind,
+        code: code.to_string(),
+        name: name.map(str::to_string),
+        plot_path: None,
+    }
+}
+
+fn expect_ready(h: &mut Harness) -> String {
+    let event = h.wait_for("Status(Ready)", |e| {
+        matches!(e, BridgeEvent::Status(BridgeStatus::Ready { .. }))
+    });
+    match event {
+        BridgeEvent::Status(BridgeStatus::Ready { version }) => version,
+        _ => unreachable!(),
+    }
+}
+
+fn expect_started(h: &mut Harness, id: u64) {
+    h.wait_for(
+        &format!("Started id {id}"),
+        |e| matches!(e, BridgeEvent::Started { id: got } if *got == id),
+    );
+}
+
+fn expect_cancelled(h: &mut Harness, id: u64) {
+    h.wait_for(
+        &format!("Cancelled id {id}"),
+        |e| matches!(e, BridgeEvent::Cancelled { id: got } if *got == id),
+    );
+}
+
+fn expect_completed(h: &mut Harness, id: u64) -> Result<BridgeResult, String> {
+    let event = h.wait_for(
+        &format!("Completed id {id}"),
+        |e| matches!(e, BridgeEvent::Completed { id: got, .. } if *got == id),
+    );
+    match event {
+        BridgeEvent::Completed { id: got, outcome } => {
+            assert_eq!(got, id);
+            outcome
+        }
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn evaluates_and_survives_protocol_errors() {
+    let mut h = Harness::spawn();
+    let version = expect_ready(&mut h);
+    assert!(!version.is_empty(), "Sage version must be non-empty");
+
+    h.submit(eval_req(
+        1,
+        EvalKind::Expression,
+        "integrate(1/(1+x**2), x)",
+        None,
+    ));
+    expect_started(&mut h, 1);
+    let result = expect_completed(&mut h, 1).expect("integral should complete Ok");
+    assert!(result.ok, "integral failed: {:?}", result.error);
+    assert_eq!(result.latex.as_deref(), Some(r"\arctan\left(x\right)"));
+
+    h.submit(eval_req(2, EvalKind::Expression, "1/0", None));
+    expect_started(&mut h, 2);
+    let result = expect_completed(&mut h, 2).expect("1/0 is a protocol-level failure, not Err");
+    assert!(!result.ok, "1/0 must fail");
+    let error = result.error.expect("failed eval must include error");
+    assert_eq!(error.kind, "ZeroDivisionError");
+
+    h.submit(eval_req(3, EvalKind::Expression, "2+2", None));
+    expect_started(&mut h, 3);
+    let result = expect_completed(&mut h, 3).expect("worker should survive evaluation error");
+    assert!(result.ok, "2+2 failed: {:?}", result.error);
+    assert_eq!(result.latex.as_deref(), Some("4"));
+}
+
+#[test]
+fn cancel_running_replays_assignments_and_runs_queue_in_order() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+
+    h.submit(eval_req(1, EvalKind::Assignment, "5", Some("a")));
+    expect_started(&mut h, 1);
+    let result = expect_completed(&mut h, 1).expect("assignment should complete Ok");
+    assert!(result.ok, "assignment failed: {:?}", result.error);
+
+    h.submit(eval_req(
+        2,
+        EvalKind::Raw,
+        "import time; time.sleep(30)",
+        None,
+    ));
+    expect_started(&mut h, 2);
+
+    h.submit(eval_req(3, EvalKind::Expression, "a+1", None));
+    h.submit(eval_req(4, EvalKind::Expression, "a+2", None));
+
+    // Cancelling queued id 3 must not disturb running id 2 or trigger a restart.
+    h.cancel(3);
+    expect_cancelled(&mut h, 3);
+    let events_between = h.drain_for(Duration::from_millis(200));
+    assert!(
+        events_between.is_empty(),
+        "cancelling queued id 3 emitted unexpected events: {events_between:#?}"
+    );
+
+    // Cancelling running id 2 kills the worker; the supervisor restarts, replays
+    // `a = 5` silently, and then runs queued id 4.
+    h.cancel(2);
+    expect_cancelled(&mut h, 2);
+    expect_started(&mut h, 4);
+    let result = expect_completed(&mut h, 4).expect("queued request should complete Ok");
+    assert!(result.ok, "a+2 failed: {:?}", result.error);
+    assert_eq!(result.latex.as_deref(), Some("7"));
+
+    let stale = h.drain_for(Duration::from_millis(200));
+    assert!(
+        stale.is_empty(),
+        "unexpected stale events after id 4 completed: {stale:#?}"
+    );
+
+    let cancel_2 = h
+        .log
+        .iter()
+        .position(|e| matches!(e, BridgeEvent::Cancelled { id } if *id == 2))
+        .expect("Cancelled id 2 must be logged");
+    let tail = &h.log[cancel_2 + 1..];
+    assert!(matches!(
+        tail.first(),
+        Some(BridgeEvent::Status(BridgeStatus::Restarting))
+    ));
+    assert!(matches!(
+        tail.get(1),
+        Some(BridgeEvent::Status(BridgeStatus::Ready { .. }))
+    ));
+    assert!(matches!(tail.get(2), Some(BridgeEvent::Started { id }) if *id == 4));
+    assert!(matches!(
+        tail.get(3),
+        Some(BridgeEvent::Completed { id: 4, .. })
+    ));
+    assert_eq!(
+        tail.len(),
+        4,
+        "unexpected events after cancelling running id 2: {tail:#?}"
+    );
+
+    assert!(
+        !h.log
+            .iter()
+            .any(|e| matches!(e, BridgeEvent::Started { id } if *id == 3)),
+        "cancelled queued request must not start: {:#?}",
+        h.log
+    );
+    assert!(
+        !h.log
+            .iter()
+            .any(|e| matches!(e, BridgeEvent::Completed { id, .. } if *id == 2 || *id == 3)),
+        "stale completion for cancelled request: {:#?}",
+        h.log
+    );
+}
+
+#[test]
+fn unexpected_worker_death_fails_running_request_restarts_and_continues_queue() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+
+    h.submit(eval_req(20, EvalKind::Assignment, "5", Some("a")));
+    expect_started(&mut h, 20);
+    let result = expect_completed(&mut h, 20).expect("assignment should complete Ok");
+    assert!(result.ok, "assignment failed: {:?}", result.error);
+
+    h.submit(eval_req(21, EvalKind::Raw, "import os; os._exit(0)", None));
+    expect_started(&mut h, 21);
+    h.submit(eval_req(22, EvalKind::Expression, "a+3", None));
+
+    let outcome = expect_completed(&mut h, 21);
+    assert!(
+        outcome.is_err(),
+        "worker death must complete the running request with Err, got {outcome:?}"
+    );
+    expect_started(&mut h, 22);
+    let result =
+        expect_completed(&mut h, 22).expect("queued request should complete after restart");
+    assert!(result.ok, "a+3 failed: {:?}", result.error);
+    assert_eq!(result.latex.as_deref(), Some("8"));
+
+    let stale = h.drain_for(Duration::from_millis(200));
+    assert!(
+        stale.is_empty(),
+        "unexpected events after id 22 completed: {stale:#?}"
+    );
+
+    let completed_21 = h
+        .log
+        .iter()
+        .position(|e| matches!(e, BridgeEvent::Completed { id, .. } if *id == 21))
+        .expect("Completed id 21 must be logged");
+    let tail = &h.log[completed_21 + 1..];
+    assert!(matches!(
+        tail.first(),
+        Some(BridgeEvent::Status(BridgeStatus::Error(_)))
+    ));
+    assert!(matches!(
+        tail.get(1),
+        Some(BridgeEvent::Status(BridgeStatus::Restarting))
+    ));
+    assert!(matches!(
+        tail.get(2),
+        Some(BridgeEvent::Status(BridgeStatus::Ready { .. }))
+    ));
+    assert!(matches!(tail.get(3), Some(BridgeEvent::Started { id }) if *id == 22));
+    assert!(matches!(
+        tail.get(4),
+        Some(BridgeEvent::Completed { id: 22, .. })
+    ));
+    assert_eq!(
+        tail.len(),
+        5,
+        "unexpected events after unexpected worker death: {tail:#?}"
+    );
+}
+
+#[test]
+fn cancel_queued_only_drops_that_request() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+
+    h.submit(eval_req(
+        10,
+        EvalKind::Raw,
+        "import time; time.sleep(30)",
+        None,
+    ));
+    expect_started(&mut h, 10);
+
+    h.submit(eval_req(11, EvalKind::Expression, "1+1", None));
+    h.cancel(11);
+    expect_cancelled(&mut h, 11);
+
+    let events = h.drain_for(Duration::from_millis(200));
+    assert!(
+        events.is_empty(),
+        "cancelling queued id 11 emitted unexpected events: {events:#?}"
+    );
+
+    h.cancel(10);
+    expect_cancelled(&mut h, 10);
+    expect_ready(&mut h);
+
+    let stale = h.drain_for(Duration::from_millis(300));
+    assert!(
+        stale.is_empty(),
+        "unexpected events after cancelling running id 10: {stale:#?}"
+    );
+
+    assert!(
+        !h.log
+            .iter()
+            .any(|e| matches!(e, BridgeEvent::Started { id } if *id == 11)),
+        "queued request id 11 must never start: {:#?}",
+        h.log
+    );
+    assert!(
+        !h.log
+            .iter()
+            .any(|e| matches!(e, BridgeEvent::Completed { id, .. } if *id == 10 || *id == 11)),
+        "cancelled requests must not complete: {:#?}",
+        h.log
+    );
+}
