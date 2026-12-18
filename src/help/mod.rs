@@ -167,6 +167,17 @@ fn scan_input(input: &str) -> ScanResult {
         }
 
         let normalized = normalize_word(&input[start..end]);
+        if normalized == "solve" {
+            if let Some(system_end) = system_solve_end(input, end) {
+                result.constructs.push(ConstructHit {
+                    start,
+                    end: system_end,
+                    key: "matrices",
+                });
+                i = end;
+                continue;
+            }
+        }
         if let Some(key) = construct_key(&normalized) {
             result.constructs.push(ConstructHit { start, end, key });
         } else if is_function_word(&normalized) {
@@ -188,27 +199,82 @@ fn scan_vector_literals(input: &str) -> Vec<ConstructHit> {
             '[' => stack.push(idx),
             ']' => {
                 if let Some(start) = stack.pop() {
+                    let key = if bracket_is_matrix(input, start, idx) {
+                        "matrices"
+                    } else {
+                        "vectors"
+                    };
                     hits.push(ConstructHit {
                         start,
                         end: idx + ch.len_utf8(),
-                        key: "vectors",
+                        key,
                     });
                 }
             }
             _ => {}
         }
     }
-    // While editing, an unmatched `[` still counts as a vector literal
+    // While editing, an unmatched `[` still counts as a vector/matrix literal
     // through the end of the input (inclusive of a cursor at EOF).
     let open_end = input.len().saturating_add(1);
     for start in stack {
+        let key = if input[start + 1..].trim_start().starts_with('[') {
+            "matrices"
+        } else {
+            "vectors"
+        };
         hits.push(ConstructHit {
             start,
             end: open_end,
-            key: "vectors",
+            key,
         });
     }
     hits
+}
+
+fn bracket_is_matrix(input: &str, start: usize, close: usize) -> bool {
+    input[start + 1..close].trim_start().starts_with('[')
+}
+
+fn system_solve_end(input: &str, word_end: usize) -> Option<usize> {
+    let mut chars = input[word_end..].char_indices().peekable();
+    while let Some(&(_, ch)) = chars.peek() {
+        if ch.is_whitespace() {
+            chars.next();
+        } else {
+            break;
+        }
+    }
+    let (paren_offset, ch) = chars.next()?;
+    if ch != '(' {
+        return None;
+    }
+    let open_paren = word_end + paren_offset;
+    let mut rest = input[open_paren + 1..].chars().peekable();
+    while let Some(&ch) = rest.peek() {
+        if ch.is_whitespace() {
+            rest.next();
+        } else {
+            break;
+        }
+    }
+    if rest.peek() != Some(&'[') {
+        return None;
+    }
+    let mut depth = 0usize;
+    for (offset, ch) in input[open_paren..].char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(open_paren + offset + ch.len_utf8());
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(input.len().saturating_add(1))
 }
 
 fn top_level_constant_declaration(input: &str) -> Option<(usize, usize)> {
@@ -311,6 +377,8 @@ fn construct_key(normalized: &str) -> Option<&'static str> {
         "approx" => Some("approx"),
         "plot" => Some("plot"),
         "dot" | "cross" | "norm" | "grad" | "div" | "curl" | "laplacian" => Some("vectors"),
+        "det" | "transpose" | "inverse" | "rank" | "trace" | "rref" | "eigenvalues"
+        | "eigenvectors" | "charpoly" => Some("matrices"),
         _ => None,
     }
 }
@@ -394,6 +462,7 @@ mod tests {
         "raw_sage",
         "functions",
         "vectors",
+        "matrices",
     ];
 
     #[test]
@@ -409,7 +478,13 @@ mod tests {
                 (1..=4).contains(&e.syntax.len()),
                 "{key} needs 1-4 syntax forms"
             );
-            let max_examples = if *key == "vectors" { 9 } else { 3 };
+            let max_examples = if *key == "vectors" {
+                9
+            } else if *key == "matrices" {
+                5
+            } else {
+                3
+            };
             assert!(
                 (1..=max_examples).contains(&e.examples.len()),
                 "{key} needs 1-{max_examples} examples"
@@ -774,6 +849,124 @@ mod tests {
     }
 
     #[test]
+    fn matrices_help_entry_context_and_completions() {
+        let entry = entry("matrices").expect("matrices help entry");
+        assert_eq!(entry.title, "Matrices & linear systems");
+        assert_eq!(entry.category, "Algebra");
+        assert_eq!(
+            entry.syntax,
+            &[
+                "[[a, b], [c, d]]",
+                "det(M), transpose(M), inverse(M), rank(M), trace(M), rref(M)",
+                "eigenvalues(M), eigenvectors(M), charpoly(M)",
+                "solve([eq1, eq2], [x, y])",
+            ]
+        );
+        let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+        assert_eq!(
+            examples,
+            vec![
+                "[[1, 2], [3, 4]]",
+                "det([[1, 2], [3, 4]])",
+                "inverse([[1, 2], [3, 4]])",
+                "eigenvalues([[2, -1], [-1, 2]])",
+                "solve([x + y = 3, x - y = 1], [x, y])",
+            ]
+        );
+        for example in entry.examples {
+            let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+                panic!("matrices example {:?} failed: {diags:?}", example.input)
+            });
+            assert!(
+                !compiled.sage_code.trim().is_empty(),
+                "matrices example {:?} compiled to empty Sage",
+                example.input
+            );
+        }
+        assert_eq!(
+            entry.sage_equivalent,
+            "matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)"
+        );
+        let note = entry.note.expect("matrices note");
+        assert!(note.contains("square"), "note: {note}");
+        assert!(note.contains("shape"), "note: {note}");
+        assert!(note.contains("`div(...)`"), "note: {note}");
+        assert!(note.contains("divergence"), "note: {note}");
+        assert!(note.contains("system"), "note: {note}");
+
+        for (input, cursor) in [
+            ("[[1,2],[3,4]]", 0),
+            ("[[1,2],[3,4]]", 2),
+            ("[[1,2],[3,4]]", 5),
+            ("[[1,2],[3,4]]", 8),
+            ("[[1,2],[3,4]]", 12),
+            ("[[x, y], [1, phi]]", 3),
+            ("[[1,2],[3,4]", 5),
+            ("[[1,2]", 2),
+            ("det([[1,2],[3,4]])", 0),
+            ("det([[1,2],[3,4]])", 5),
+            ("transpose([[1,2],[3,4]])", 0),
+            ("inverse([[1,2],[3,4]])", 0),
+            ("rank([[1,2],[3,4]])", 0),
+            ("trace([[1,2],[3,4]])", 0),
+            ("rref([[1,2],[3,4]])", 0),
+            ("eigenvalues([[2,-1],[-1,2]])", 0),
+            ("eigenvectors([[2,-1],[-1,2]])", 0),
+            ("charpoly([[2,-1],[-1,2]])", 0),
+            ("solve([x+y=3, x-y=1], [x,y])", 0),
+            ("solve([x+y=3, x-y=1], [x,y])", 8),
+            ("solve([x+y=3, x-y=1], [x,y])", 24),
+        ] {
+            assert_eq!(
+                context_key(input, cursor),
+                "matrices",
+                "{input} at {cursor}"
+            );
+        }
+        assert_eq!(context_key("M = [[1,2],[3,4]]", 0), "assignment");
+        assert_eq!(context_key("M = [[1,2],[3,4]]", 5), "matrices");
+        assert_eq!(context_key("[1,2,3]", 2), "vectors");
+        assert_eq!(context_key("solve(x = 1, x)", 0), "solve");
+        assert_eq!(context_key("solve(x = 1, x)", 8), "solve");
+        assert_eq!(context_key("x^2", 0), "quick_start");
+
+        for (prefix, expected) in [
+            ("de", &["det"][..]),
+            ("tr", &["transpose", "trace"][..]),
+            ("in", &["int", "inverse"][..]),
+            ("ra", &["rank"][..]),
+            ("rr", &["rref"][..]),
+            ("eig", &["eigenvalues", "eigenvectors"][..]),
+            ("ch", &["charpoly"][..]),
+        ] {
+            let c = completions(prefix, &[]);
+            for name in expected {
+                assert!(
+                    c.iter().any(|x| x.text == *name && !x.detail.is_empty()),
+                    "missing completion {name} for prefix {prefix}"
+                );
+            }
+        }
+        let all = completions("", &[]);
+        for name in [
+            "det",
+            "transpose",
+            "inverse",
+            "rank",
+            "trace",
+            "rref",
+            "eigenvalues",
+            "eigenvectors",
+            "charpoly",
+        ] {
+            assert!(
+                all.iter().any(|x| x.text == name && !x.detail.is_empty()),
+                "missing completion {name}"
+            );
+        }
+    }
+
+    #[test]
     fn completions_include_commands_functions_and_vars() {
         let c = completions("si", &[]);
         assert!(c
@@ -818,6 +1011,15 @@ mod tests {
             "div",
             "curl",
             "laplacian",
+            "det",
+            "transpose",
+            "inverse",
+            "rank",
+            "trace",
+            "rref",
+            "eigenvalues",
+            "eigenvectors",
+            "charpoly",
         ];
         for pair in commands.windows(2) {
             assert!(pos(pair[0]) < pos(pair[1]), "command order: {pair:?}");

@@ -144,6 +144,27 @@ pub fn expr_to_latex(expr: &Expr) -> String {
                 .join(" \\\\ ");
             format!("\\begin{{pmatrix}} {entries} \\end{{pmatrix}}")
         }
+        Expr::Matrix { rows, .. } => {
+            let entries = rows
+                .iter()
+                .map(|row| {
+                    row.iter()
+                        .map(expr_to_latex)
+                        .collect::<Vec<_>>()
+                        .join(" & ")
+                })
+                .collect::<Vec<_>>()
+                .join(" \\\\ ");
+            format!("\\begin{{pmatrix}} {entries} \\end{{pmatrix}}")
+        }
+        Expr::EquationList { equations, .. } => {
+            let entries = equations
+                .iter()
+                .map(expr_to_latex)
+                .collect::<Vec<_>>()
+                .join(",\\ ");
+            format!("\\left[{entries}\\right]")
+        }
     }
 }
 
@@ -220,7 +241,9 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::SumProduct { .. }
         | Expr::Plot { .. }
         | Expr::Taylor { .. }
-        | Expr::Vector { .. } => PREC_ATOM,
+        | Expr::Vector { .. }
+        | Expr::Matrix { .. }
+        | Expr::EquationList { .. } => PREC_ATOM,
     }
 }
 
@@ -525,6 +548,66 @@ mod tests {
         assert_eq!(
             tex("laplacian(x^2*y + z^3, [x,y,z])"),
             r"\operatorname{laplacian}\left(x^{2} \cdot y + z^{3},\ \begin{pmatrix} x \\ y \\ z \end{pmatrix}\right)"
+        );
+    }
+
+    #[test]
+    fn latex_renders_matrix_literals_and_commands() {
+        assert_eq!(
+            tex("[[1,2],[3,4]]"),
+            r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("[[x, y], [1, phi]]"),
+            r"\begin{pmatrix} x & y \\ 1 & \phi \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("[[θ, 1], [0, π]]"),
+            r"\begin{pmatrix} \theta & 1 \\ 0 & \pi \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("[[x+1, 2x], [sin(x), 1/2]]"),
+            r"\begin{pmatrix} x + 1 & 2 x \\ \sin\left(x\right) & \frac{1}{2} \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("[[1,2],[3,4]]*[x,y]"),
+            r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix} \cdot \begin{pmatrix} x \\ y \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("2*[[1,2],[3,4]]"),
+            r"2 \cdot \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("[[1,2],[3,4]] + [[1,0],[0,1]]"),
+            r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix} + \begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix}"
+        );
+        assert_eq!(
+            tex("det([[1,2],[3,4]])"),
+            r"\operatorname{det}\left(\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}\right)"
+        );
+        assert_eq!(
+            tex("det([[1,2],[3,4]]) + 1"),
+            r"\operatorname{det}\left(\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}\right) + 1"
+        );
+        assert_eq!(
+            tex("transpose([[1,2],[3,4]])"),
+            r"\operatorname{transpose}\left(\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}\right)"
+        );
+        assert_eq!(
+            tex("inverse([[1,2],[3,4]])"),
+            r"\operatorname{inverse}\left(\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}\right)"
+        );
+        assert_eq!(
+            tex("eigenvalues([[2,-1],[-1,2]])"),
+            r"\operatorname{eigenvalues}\left(\begin{pmatrix} 2 & -1 \\ -1 & 2 \end{pmatrix}\right)"
+        );
+        assert_eq!(
+            tex("solve([x+y=3, x-y=1], [x,y])"),
+            r"\operatorname{solve}\left(\left[x + y = 3,\ x - y = 1\right],\ \begin{pmatrix} x \\ y \end{pmatrix}\right)"
+        );
+        assert_eq!(
+            calculation_to_latex(&parse("M = [[1,2],[3,4]]").unwrap()).unwrap(),
+            r"M = \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}"
         );
     }
 }

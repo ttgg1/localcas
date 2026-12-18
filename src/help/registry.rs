@@ -188,11 +188,48 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ),
     },
     HelpEntry {
+        key: "matrices",
+        title: "Matrices & linear systems",
+        category: "Algebra",
+        summary: "Create matrices with double brackets, compute determinants and matrix commands, and solve linear systems.",
+        syntax: &[
+            "[[a, b], [c, d]]",
+            "det(M), transpose(M), inverse(M), rank(M), trace(M), rref(M)",
+            "eigenvalues(M), eigenvectors(M), charpoly(M)",
+            "solve([eq1, eq2], [x, y])",
+        ],
+        examples: &[
+            HelpExample {
+                input: "[[1, 2], [3, 4]]",
+            },
+            HelpExample {
+                input: "det([[1, 2], [3, 4]])",
+            },
+            HelpExample {
+                input: "inverse([[1, 2], [3, 4]])",
+            },
+            HelpExample {
+                input: "eigenvalues([[2, -1], [-1, 2]])",
+            },
+            HelpExample {
+                input: "solve([x + y = 3, x - y = 1], [x, y])",
+            },
+        ],
+        sage_equivalent: "matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)",
+        note: Some(
+            "Matrix literals use double brackets: `[[1, 2], [3, 4]]`. Every row must be non-empty, bracket-delimited, and the same length, and entries must be scalar expressions (nested vectors or matrices are rejected). Matrix `+`/`-` is elementwise, scalar scaling works on either side (`2*M`, `M*2`), and `*` is shape-aware via Sage: matrix × vector yields a vector, matrix × matrix is matrix multiplication, while vector × vector remains the dot product. `det`, `inverse`, `trace`, `eigenvalues`, `eigenvectors`, and `charpoly` require square matrices; `inverse` also requires a nonsingular matrix, while `transpose`, `rank`, and `rref` accept rectangular matrices. Mismatched shapes and wrong types give friendly errors. `det`, `transpose`, `inverse`, `rank`, `trace`, `rref`, `eigenvalues`, `eigenvectors`, and `charpoly` are function calls; `div(...)` is divergence and unrelated to determinants or division (`/` remains division). Solve linear systems with a list of equations and a list of variables, e.g. `solve([x + y = 3, x - y = 1], [x, y])`, returning assignments such as `x = 2, y = 1`; symbolic constants stay symbolic.",
+        ),
+    },
+    HelpEntry {
         key: "solve",
         title: "Solve",
         category: "Algebra",
-        summary: "Solve an equation for a variable; write the equation with `=` inside solve.",
-        syntax: &["solve(<equation>, <var>)", "solve(<equation>)"],
+        summary: "Solve an equation for a variable or a linear system from equation and variable lists; write equations with `=` inside solve.",
+        syntax: &[
+            "solve(<equation>, <var>)",
+            "solve(<equation>)",
+            "solve([eq1, eq2], [x, y])",
+        ],
         examples: &[
             HelpExample {
                 input: "solve(x^2 - 5x + 6 = 0, x)",
@@ -201,7 +238,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "solve(x**2-5*x+6==0, x)",
         note: Some(
-            "Equations with `=` are only valid inside `solve(...)`; a leading `name = value` is a session assignment. With one argument, `solve(equation)` infers the variable only when exactly one free symbol remains (assigned names count as values); otherwise pass the variable, e.g. `solve(x + y = 1, x)`.",
+            "Equations with `=` are only valid inside `solve(...)`; a leading `name = value` is a session assignment. With one argument, `solve(equation)` infers the variable only when exactly one free symbol remains (assigned names count as values); otherwise pass the variable, e.g. `solve(x + y = 1, x)`. For linear systems, pass a list of equations and a list of variables: `solve([x + y = 3, x - y = 1], [x, y])`; see Matrices & linear systems for details.",
         ),
     },
     HelpEntry {
@@ -422,6 +459,15 @@ pub(super) static COMMANDS: &[(&str, &str)] = &[
     ("div", "Function div(F, coords?)"),
     ("curl", "Function curl(F, coords?)"),
     ("laplacian", "Function laplacian(f, coords?)"),
+    ("det", "Function det(M)"),
+    ("transpose", "Function transpose(M)"),
+    ("inverse", "Function inverse(M)"),
+    ("rank", "Function rank(M)"),
+    ("trace", "Function trace(M)"),
+    ("rref", "Function rref(M)"),
+    ("eigenvalues", "Function eigenvalues(M)"),
+    ("eigenvectors", "Function eigenvectors(M)"),
+    ("charpoly", "Function charpoly(M)"),
     ("sage:", "Raw Sage input"),
 ];
 

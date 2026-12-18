@@ -240,6 +240,27 @@ mod tests {
             "__localcas_div__ = const",
             "__localcas_curl__ = const",
             "__localcas_laplacian__ = const",
+            "matrix = const",
+            "SR = const",
+            "det = const",
+            "transpose = const",
+            "inverse = const",
+            "rank = const",
+            "trace = const",
+            "rref = const",
+            "eigenvalues = const",
+            "eigenvectors = const",
+            "charpoly = const",
+            "__localcas_det__ = const",
+            "__localcas_transpose__ = const",
+            "__localcas_inverse__ = const",
+            "__localcas_rank__ = const",
+            "__localcas_trace__ = const",
+            "__localcas_rref__ = const",
+            "__localcas_eigenvalues__ = const",
+            "__localcas_eigenvectors__ = const",
+            "__localcas_charpoly__ = const",
+            "__localcas_solve_system__ = const",
         ] {
             let err = compile(input).unwrap_err();
             assert!(!err.is_empty(), "{input} should not compile");
@@ -347,5 +368,45 @@ mod tests {
                 r"\operatorname{grad}\left(x^{2} \cdot y + z^{3},\ \begin{pmatrix} x \\ y \\ z \end{pmatrix}\right)"
             )
         );
+    }
+
+    #[test]
+    fn compiles_matrices_and_linear_systems() {
+        let m = code("[[1,2],[3,4]]");
+        assert_eq!(
+            m.latex.as_deref(),
+            Some(r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}")
+        );
+        assert_eq!(m.sage_code, "matrix(SR, [[1, 2], [3, 4]])");
+        assert_eq!(m.sage_display, m.sage_code);
+        assert_eq!(m.kind, CalculationKind::Expression);
+
+        let d = code("det([[1,2],[3,4]])");
+        assert_eq!(
+            d.sage_code,
+            "__localcas_det__(matrix(SR, [[1, 2], [3, 4]]))"
+        );
+
+        let fit = code("M = [[x, y], [1, phi]]");
+        assert_eq!(
+            fit.latex.as_deref(),
+            Some(r"M = \begin{pmatrix} x & y \\ 1 & \phi \end{pmatrix}")
+        );
+        assert_eq!(fit.sage_code, "matrix(SR, [[x, y], [1, phi]])");
+        assert_eq!(fit.sage_display, "M = matrix(SR, [[x, y], [1, phi]])");
+        assert_eq!(fit.kind, CalculationKind::Assignment { name: "M".into() });
+
+        let sys = code("solve([x+y=3, x-y=1], [x,y])");
+        assert_eq!(
+            sys.latex.as_deref(),
+            Some(
+                r"\operatorname{solve}\left(\left[x + y = 3,\ x - y = 1\right],\ \begin{pmatrix} x \\ y \end{pmatrix}\right)"
+            )
+        );
+        assert_eq!(
+            sys.sage_code,
+            "__localcas_solve_system__([x+y==3, x-y==1], vector([x, y]))"
+        );
+        assert_eq!(sys.kind, CalculationKind::Expression);
     }
 }
