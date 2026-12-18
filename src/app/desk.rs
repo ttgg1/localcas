@@ -179,8 +179,9 @@ fn history_row(ui: &mut egui::Ui, entry: &HistoryEntry, active: bool) -> bool {
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
     result_card::status_dot(&mut child, &entry.outcome);
-    let label =
-        egui::Label::new(egui::RichText::new(row_text).monospace().color(text_color)).truncate();
+    let label = egui::Label::new(egui::RichText::new(row_text).monospace().color(text_color))
+        .truncate()
+        .selectable(false);
     child.add(label);
 
     response.on_hover_text(tooltip).clicked()
