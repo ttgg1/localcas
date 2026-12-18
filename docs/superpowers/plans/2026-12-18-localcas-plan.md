@@ -21,7 +21,8 @@
 - Layouts: Rail (`REPL + help rail`) and Desk (`Calculator desk`) are views over one shared `Session`; help is docked in Rail and a toggleable drawer in Desk; layout switch preserves input, history, selection, pending work.
 - Persist settings and history as JSON in XDG dirs; history capped at 200; namespace starts fresh per launch (replayed only within a session after worker restart).
 - Project must be a **private GitHub repository** under the user's account `ttgg1` (authenticated `gh`, repo scope, SSH).
-- All orchestrator/implementer/reviewer subagents run on `opencode-go/deepseek-v4.1-flash-fast` (DeepSeek V4.1 Flash 1214 Fast); commit after every task; push to the private GitHub repo as work progresses.
+- All orchestrator/implementer/reviewer subagents run on `opencode-go/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1214); commit after every task; push to the private GitHub repo as work progresses.
+- **Packaging (v1, Linux x86_64 only):** ship an installable self-contained release binary distributed via GitHub Releases. A nightly GitHub Actions workflow (`.github/workflows/nightly.yml`; schedule + `workflow_dispatch` + push to `main`) builds `cargo build --release --locked` and publishes/updates a rolling `nightly` pre-release with assets `localcas-x86_64-unknown-linux-gnu.tar.gz` (binary `localcas` at archive root) and `SHA256SUMS`; `scripts/install.sh` downloads, verifies SHA-256, and installs to `${PREFIX:-$HOME/.local/bin}/localcas` (override `LOCALCAS_RELEASE_BASE_URL` for offline tests).
 - `cargo test`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check` clean before completion.
 
 ## Review Focus
@@ -33,6 +34,7 @@ Inputs/failure modes implied by the spec that no single feature test naturally c
 3. **Cursor inside a multi-byte character (π, θ, ∞) or at odd byte offsets** — help context, completion word extraction, and template insertion must clamp/skip without panicking or splitting UTF-8. Tests in Tasks 10/13.
 4. **Corrupt/missing settings or history JSON and missing/corrupt plot PNG** — load with defaults/empty history and show a non-crashing error/placeholder, never panic. Tests in Tasks 9/11.
 5. **Rapid Enter presses while a slow calculation runs, plus cancelling one of the queued entries** — every queued entry gets its own result/cancel outcome in order, with no id mixups or lost pending rows. Tests in Task 8.
+6. **Release-install and nightly-publish hazards** — a checksum mismatch or failed download in `scripts/install.sh` must exit non-zero and leave no `localcas` installed, a non-Linux OS must be refused, and the nightly workflow must only publish a release after a successful `cargo build --release --locked`; overlapping runs must not race (concurrency group). Tests/verification in Task 16.
 
 ---
 
@@ -713,7 +715,7 @@ fn selected_entry_falls_back_to_latest() {
 - Create: `README.md`
 - Modify: any fixes found
 
-- [ ] **Step 1: README.** Document: what localcas is; prerequisites (Rust, local Sage with a Python that imports `sage.all`; auto-discovery; Settings override); `cargo run`; notation cheat-sheet (`int`, `d/dx`, `lim`, `sum`, `solve`, `simplify`/`factor`/`expand`, `approx`, `plot`, `a = 5`, `sage:`); layouts/help/shortcuts; `cargo test`; private GitHub repo URL.
+- [ ] **Step 1: README.** Document: what localcas is; prerequisites (Rust, local Sage with a Python that imports `sage.all`; auto-discovery; Settings override); `cargo run`; notation cheat-sheet (`int`, `d/dx`, `lim`, `sum`, `solve`, `simplify`/`factor`/`expand`, `approx`, `plot`, `a = 5`, `sage:`); layouts/help/shortcuts; `cargo test`; private GitHub repo URL; installable Linux binary / nightly release overview (details completed in Task 16).
 
 - [ ] **Step 2: Full automated verification**
 
@@ -721,4 +723,29 @@ Run each and require pass/clean: `cargo fmt --all -- --check`, `cargo clippy --a
 
 - [ ] **Step 3: Manual acceptance walk against local Sage** (from the spec's acceptance list): launch app, confirm Sage connected; `int x^2 sin(x) dx` previews and result typesets; `int 1/(1+x^2) dx, x=-inf..inf` → π; `int 0..pi sin(x) dx` → 2; `d/dx (x^3 e^x)`; `lim x->0 sin(x)/x`; `sum 1/n^2, n=1..inf`; `solve(x^2 - 5x + 6 = 0, x)`; `simplify/factor/expand`; `approx(pi, 10)` → `3.141592654`; `a = 5` then `a^2` → 25; cancel a slow integral and verify `a` still works; `plot(sin(x), x=-5..5)` shows image; `sage: factor(x^2 - 1)` works; switch layouts and relaunch persistence; invalid input friendly diagnostic; help context/examples/template insertion; corrupt JSON at runtime path loads defaults (optional).
 
-- [ ] **Step 4: Reviewer pass, fix, commit, push.** Run the code-review skill (Standards + Spec, parallel reviewers on `opencode-go/deepseek-v4.1-flash-fast`) over the branch; fix findings with tests; commit. Run `git push` and verify `gh repo view ttgg1/localcas --json visibility,url` → `PRIVATE` and local `main` is up to date with `origin/main`.
+- [ ] **Step 4: Reviewer pass, fix, commit, push.** Run the code-review skill (Standards + Spec, parallel reviewers on `opencode-go/deepseek-v4.1-flash`) over the branch; fix findings with tests; commit. Run `git push` and verify `gh repo view ttgg1/localcas --json visibility,url` → `PRIVATE` and local `main` is up to date with `origin/main`.
+
+---
+
+### Task 16: Linux installable binary, install script, and nightly GitHub Actions release
+
+**Files:**
+- Create: `.github/workflows/nightly.yml`, `scripts/install.sh`, `scripts/test-install.sh`, `tests/install_script.rs`, `tests/cli_version.rs`
+- Modify: `src/main.rs` (handle `--version`/`-V`), `README.md` (Install section)
+
+**Interfaces:**
+- `localcas --version` and `localcas -V` print `localcas <CARGO_PKG_VERSION>` on stdout and exit 0 before eframe/GUI init (no display needed); normal launch unchanged.
+- `scripts/install.sh` (POSIX `sh`): installs the Linux x86_64 binary to `${PREFIX:-$HOME/.local/bin}/localcas` (e.g. `PREFIX=/usr/local`), no root required by default. Default release base URL `https://github.com/ttgg1/localcas/releases/download/nightly` with asset `localcas-x86_64-unknown-linux-gnu.tar.gz` and `SHA256SUMS`; `LOCALCAS_RELEASE_BASE_URL` overrides the base URL for offline/local tests (`file://` supported via curl). Refuses non-Linux OS (`uname -s` ≠ `Linux`), verifies SHA-256 before extracting/installing, exits non-zero and installs nothing on missing download tool (`curl` or `wget`), download failure, missing asset, or checksum mismatch. Prints a PATH hint when the install dir is not on `PATH`.
+- `.github/workflows/nightly.yml`: name `nightly`; triggers `schedule` (`cron: "23 3 * * *"`), `workflow_dispatch`, and `push` on `branches: [main]`; top-level `permissions: contents: write`; `concurrency: { group: nightly, cancel-in-progress: true }`. Single job on `ubuntu-latest`: `actions/checkout@v4` → Rust toolchain (`dtolnay/rust-toolchain@stable`) → `cargo build --release --locked` → package `dist/localcas-x86_64-unknown-linux-gnu.tar.gz` containing `localcas` at archive root, plus `dist/SHA256SUMS` in `sha256sum` format → ensure pre-release `nightly` exists (`gh release view nightly` / `gh release create nightly --prerelease --title "Nightly build" ...`) and upload both assets with `gh release upload nightly ... --clobber`; update title/notes with commit SHA + date. `GH_TOKEN: ${{ github.token }}`. Release upload only runs after build+packaging succeed.
+
+- [ ] **Step 1: CLI version flag (TDD).** Write `tests/cli_version.rs` running `env!("CARGO_BIN_EXE_localcas")` with `--version` and `-V`, asserting stdout `format!("localcas {}\n", env!("CARGO_PKG_VERSION"))`, stderr empty, exit 0 (no display env needed). RED → handle the flags in `src/main.rs` before launching the GUI → GREEN; full `cargo test` passes.
+
+- [ ] **Step 2: Install script + tests (TDD).** Write `scripts/test-install.sh` (POSIX sh, `set -eu`) that builds a temp fake release dir containing a tar.gz with a dummy executable `localcas` and matching `SHA256SUMS`; runs `PREFIX=$tmp/prefix LOCALCAS_RELEASE_BASE_URL=file://$tmp/release sh scripts/install.sh` and asserts `$tmp/prefix/localcas` exists, is executable, and has the dummy content; then tests failure modes: corrupted SHA256SUMS → non-zero exit and no binary in a fresh prefix; missing asset → non-zero exit and no binary; unknown platform refusal can use a `LOCALCAS_OS=Darwin` test override or equivalent (builder's choice, documented in script) → non-zero exit. Add `tests/install_script.rs` invoking `sh scripts/test-install.sh` and asserting success. RED (script missing) → implement `scripts/install.sh` → GREEN.
+
+- [ ] **Step 3: Nightly workflow.** Add `.github/workflows/nightly.yml` per Interfaces. Validate YAML parses (`python3 -c "import yaml,sys; yaml.safe_load(open(sys.argv[1]))" .github/workflows/nightly.yml`; if PyYAML unavailable, use another local parser or `ruby -ryaml`); execute the packaging/release command lines locally in a temp dir (notably `tar -czf` contents + `sha256sum` format) to confirm the asset layout matches `scripts/install.sh`'s expectations (run the local install script test against a locally generated equivalent of the workflow's dist artifacts).
+
+- [ ] **Step 4: README Install section.** Document: prebuilt Linux x86_64 binary from the rolling `nightly` pre-release (updated nightly and on merge to `main`; Linux-only for now); `sh scripts/install.sh` (from a clone) and one-liner install via raw GitHub URL (`curl -fsSL https://raw.githubusercontent.com/ttgg1/localcas/main/scripts/install.sh | sh`), `PREFIX` override, PATH note; manual download via `gh release download nightly --repo ttgg1/localcas` + `tar` + `install -Dm755 localcas ~/.local/bin/localcas` with `sha256sum -c`; from source `cargo install --path . --locked` and `cargo build --release --locked`; nightly release notes/link; runtime prerequisites unchanged (local Sage + Sage-capable Python).
+
+- [ ] **Step 5: Verification and commit.** Run `cargo test`, `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `sh scripts/test-install.sh`, and `cargo build --release --locked`; confirm `target/release/localcas --version` prints the version; commit: `git commit -am "feat: add Linux installer and nightly release workflow"`.
+
+- [ ] **Step 6 (final finish, after merge to `main`).** Confirm the workflow run succeeds (`gh run list --workflow nightly.yml --repo ttgg1/localcas`), the `nightly` release exists as a pre-release with both assets (`gh release view nightly --repo ttgg1/localcas --json isPrerelease,assets,url`), and a downloaded asset matches `SHA256SUMS`.

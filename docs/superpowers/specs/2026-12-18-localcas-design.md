@@ -28,6 +28,7 @@ Sage remains the source of truth for all computation; the app is the friendly fr
 - Two layouts over one shared session: **REPL + help rail** and **Calculator desk**, switchable in Settings.
 - Responsive UI: Sage work and typesetting never block the frame loop; long computations can be cancelled.
 - Parser/AST designed so v2 units and v2 interactive plotting drop in without a rewrite.
+- **Installable Linux binary (v1, Linux x86_64 only):** a self-contained release executable distributed through GitHub Releases, with an automatic GitHub Actions nightly build/publish workflow (rolling `nightly` pre-release) and a one-command install script plus manual and from-source install paths.
 
 ## Non-goals (v1)
 
@@ -37,7 +38,7 @@ Sage remains the source of truth for all computation; the app is the friendly fr
 - Notebook documents, multiline cells, sharing/export, cloud sync, remote kernels.
 - Natural-language input or an embedded AI chat.
 - Live-pulling Sage docs from the internet; help content is curated in-app.
-- Bundling or installing Sage; cross-platform packaging beyond running on this Linux machine.
+- Bundling or installing Sage; cross-platform packaging (macOS/Windows) and distro packages (deb/rpm/flatpak/AppImage) beyond the Linux x86_64 binary.
 
 ## Anti-goals
 
@@ -54,6 +55,7 @@ Sage remains the source of truth for all computation; the app is the friendly fr
 - Runtime computations happen only in the local Sage process.
 - Repo starts empty and is not yet a git repository.
 - The project must be published to a **private GitHub repository on the user's account** (`ttgg1`; `gh` is authenticated with `repo` scope, SSH protocol). Keep the repo private.
+- Packaging v1 is **Linux x86_64 only**; release artifacts still require a local Sage installation + Sage-capable Python at runtime (Sage is not bundled).
 
 ## Approaches considered and chosen
 
@@ -209,6 +211,14 @@ Proposed modules (single crate with modules, or a small workspace if the builder
 - Bridge supervisor thread owns child process I/O; requests/responses/cancel/status via channels; completion triggers repaint.
 - Pending calculation shown as a history item; on response, matched by id; stale ids discarded. Cancellation/replay tracked in session (list of successful assignments in order).
 
+### Packaging and distribution (v1, Linux only)
+
+- **Artifact:** `cargo build --release --locked` yields `target/release/localcas` — a single self-contained executable (Python worker embedded via `include_str!`, KaTeX fonts embedded); Sage and Python remain runtime prerequisites resolved locally.
+- **CLI:** `localcas --version` / `-V` prints `localcas <version>` and exits 0 before GUI init (works headless).
+- **Nightly workflow:** `.github/workflows/nightly.yml` runs on a nightly cron schedule, on `workflow_dispatch`, and on push to `main` (concurrency group `nightly`, `contents: write`). On `ubuntu-latest` it builds the release binary, packages `localcas-x86_64-unknown-linux-gnu.tar.gz` (binary `localcas` at archive root) plus `SHA256SUMS`, and creates/updates a rolling pre-release tagged `nightly` with both assets (overwriting previous assets). Publishing happens only after a successful build/package.
+- **Install script:** `scripts/install.sh` (POSIX `sh`) downloads the `nightly` release assets (base URL overridable via `LOCALCAS_RELEASE_BASE_URL` for offline tests), verifies SHA-256, refuses non-Linux hosts, and installs the binary to `${PREFIX:-$HOME/.local/bin}/localcas` without requiring root; exits non-zero and installs nothing on any failure; prints a PATH hint when needed.
+- **Docs:** README documents the nightly release (Linux x86_64 only, rolling pre-release updated nightly and on merge to `main`), the one-command install, manual download + checksum via `gh release download`, and from-source `cargo install --path . --locked` / `cargo build --release --locked`.
+
 ### V2 hooks (do not implement now)
 
 - **Units**: AST/lowering separated from surface syntax; identifiers are generic names, spans preserved; add a semantic resolution/quantity layer and unit-aware Sage emission later; RaTeX supports `\pu` for typeset units; help registry is extensible. Avoid baking "all identifiers are plain Sage symbols" assumptions outside the lowering boundary.
@@ -238,6 +248,7 @@ Proposed modules (single crate with modules, or a small workspace if the builder
   - `plot(sin(x), x=-5..5)` shows an image; `sage: factor(x^2 - 1)` works.
   - Switch layouts in Settings; quit and relaunch → layout and history persisted.
   - Type invalid input → friendly inline diagnostic; F1/help panel context changes with input; clickable example loads input; template inserts at cursor.
+- Packaging: `localcas --version`/`-V` works headless; `scripts/install.sh` test (fake release via `file://`, install/executable/content assertions, checksum-mismatch/missing-asset/non-Linux failure leave nothing installed); nightly workflow YAML validates and its packaging commands reproduce locally; after merge to `main`, the workflow run succeeds and the `nightly` pre-release carries both assets with matching checksum.
 
 ## What's left to the builder
 
