@@ -14,6 +14,9 @@ pub fn calculation_to_latex(calc: &Calculation) -> Option<String> {
             ident_to_latex(name),
             expr_to_latex(value)
         )),
+        Calculation::ConstantDeclaration { name, .. } => {
+            Some(format!("{} = \\mathrm{{const}}", ident_to_latex(name)))
+        }
         Calculation::RawSage { .. } => None,
     }
 }
@@ -341,6 +344,14 @@ mod tests {
             tex("sum 1/n^2, n=1..10"),
             r"\sum_{n=1}^{10} \frac{1}{n^{2}}"
         );
+    }
+
+    #[test]
+    fn latex_compiles_constants() {
+        assert_eq!(tex("phi = const"), r"\phi = \mathrm{const}");
+        assert_eq!(tex("θ = const"), r"\theta = \mathrm{const}");
+        assert_eq!(tex("phi_1 = const"), r"\phi_{1} = \mathrm{const}");
+        assert!(calculation_to_latex(&parse("sage: factor(x^2 - 1)").unwrap()).is_none());
     }
 
     #[test]

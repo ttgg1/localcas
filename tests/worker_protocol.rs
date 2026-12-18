@@ -454,6 +454,110 @@ fn one_argument_solve_requires_a_single_free_variable() {
 }
 
 #[test]
+fn symbolic_constants_remain_symbolic_through_calculus() {
+    let mut worker = Worker::spawn();
+
+    let response = worker.send(&Request::Eval {
+        id: 90,
+        kind: EvalKind::Assignment,
+        code: "var('phi')".into(),
+        name: Some("phi".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: false,
+    });
+    let r = expect_result(response);
+    assert!(r.ok, "constant declaration failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some(r"\phi"));
+
+    let r = expect_result(worker.eval(91, EvalKind::Expression, "diff(phi*x**2, x)"));
+    assert!(r.ok, "derivative with phi failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some(r"2 \, \phi x"));
+    assert_eq!(r.text.as_deref(), Some("2*phi*x"));
+
+    let r = expect_result(worker.eval(92, EvalKind::Expression, "integrate(phi*x, x)"));
+    assert!(r.ok, "integral with phi failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some(r"\frac{1}{2} \, \phi x^{2}"));
+    assert_eq!(r.text.as_deref(), Some("1/2*phi*x^2"));
+
+    let r = expect_result(worker.eval(93, EvalKind::Expression, "limit(phi*sin(x)/x, x=0)"));
+    assert!(r.ok, "limit with phi failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some(r"\phi"));
+    assert_eq!(r.text.as_deref(), Some("phi"));
+
+    // Strict replay restores the constant from var('phi') without autovars.
+    let mut replay_worker = Worker::spawn();
+    let response = replay_worker.send(&Request::Eval {
+        id: 94,
+        kind: EvalKind::Assignment,
+        code: "var('phi')".into(),
+        name: Some("phi".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: true,
+    });
+    let r = expect_result(response);
+    assert!(
+        r.ok,
+        "strict replay of constant declaration failed: {:?}",
+        r.error
+    );
+    let r = expect_result(replay_worker.eval(95, EvalKind::Expression, "diff(phi*x**2, x)"));
+    assert!(r.ok, "replayed constant lookup failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some(r"2 \, \phi x"));
+}
+
+#[test]
+fn rejected_reserved_constant_declarations_cannot_reach_the_worker_session() {
+    let mut worker = Worker::spawn();
+
+    for input in [
+        "var = const",
+        "N = const",
+        "diff = const",
+        "integrate = const",
+        "limit = const",
+        "product = const",
+        "__builtins__ = const",
+        "__localcas_solve_auto__ = const",
+    ] {
+        let err = localcas::mathlang::compile(input).unwrap_err();
+        assert!(
+            err[0].message.contains("built-in or reserved"),
+            "{input}: {:?}",
+            err[0].message
+        );
+    }
+
+    // The rejected declarations never reach the worker, so its friendly
+    // built-ins and internal helpers remain intact.
+    let r = expect_result(worker.eval(100, EvalKind::Expression, "diff(x**3, x)"));
+    assert!(
+        r.ok,
+        "diff failed after rejected declarations: {:?}",
+        r.error
+    );
+    assert_eq!(r.text.as_deref(), Some("3*x^2"));
+    let r = expect_result(worker.eval(101, EvalKind::Expression, "N(pi, digits=5)"));
+    assert!(r.ok, "N failed after rejected declarations: {:?}", r.error);
+    assert_eq!(r.text.as_deref(), Some("3.1416"));
+
+    // A valid symbolic constant declaration still works normally.
+    let compiled = localcas::mathlang::compile("phi = const").unwrap();
+    let response = worker.send(&Request::Eval {
+        id: 102,
+        kind: EvalKind::Assignment,
+        code: compiled.sage_code,
+        name: Some("phi".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: false,
+    });
+    let r = expect_result(response);
+    assert!(r.ok, "valid constant declaration failed: {:?}", r.error);
+}
+
+#[test]
 fn replay_mode_is_strict_and_does_not_autocreate_symbolic_variables() {
     let mut worker = Worker::spawn();
 

@@ -32,6 +32,11 @@ Private repository: <https://github.com/ttgg1/localcas>
     `sage.all`. The override takes effect on the next launch. The header
     status pill shows the connection state (e.g. `● Sage 10.10`) or an error
     if no interpreter is found.
+- **Optional: `pandoc`** for the **Copy Typst** button (tested with pandoc
+  3.11). It calls `pandoc -f latex -t typst` locally to convert result LaTeX
+  to Typst math. By default it runs `pandoc` from `PATH`; open **Settings** and
+  set **Pandoc executable (Copy Typst)** to override the executable path
+  (leave blank to use `pandoc` on `PATH`).
 
 Sage itself is not bundled; the installed Sage must be present at runtime.
 
@@ -128,7 +133,7 @@ worker process, so the UI stays responsive while Sage computes.
 
 Friendly input is whitespace-insensitive, single-line math. The live preview
 above the input shows how your input is parsed, and every result can be copied
-as LaTeX or as its equivalent Sage command.
+as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 
 | Construct | Examples | Sage equivalent |
 |---|---|---|
@@ -141,6 +146,7 @@ as LaTeX or as its equivalent Sage command.
 | **Numeric approximation** | `approx(pi)`, `approx(pi, 10)` | `N(pi, digits=10)` |
 | **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)` | `plot(sin(x), (x, -5, 5))` |
 | **Assignment** | `a = 5` then `a^2` | `a = 5` |
+| **Symbolic constant** | `phi = const`, then `d/dx (phi x^2)`, `int phi x dx` | `phi = var('phi')` |
 | **Raw Sage escape hatch** | `sage: factor(x^2 - 1)` | sent to Sage as-is (with Sage preparsing) |
 
 Details worth knowing:
@@ -154,6 +160,13 @@ Details worth knowing:
   `θ`, `ω` are accepted; Greek letters map to their ASCII names for Sage.
   Variables do not need to be declared — unbound symbols become symbolic
   variables automatically. Previously assigned names keep their values.
+- **Symbolic constants**: `name = const` declares a symbolic constant such as
+  `phi = const`. Symbolic constants stay symbolic in results instead of
+  becoming values, including through `d/dx`, `int`, and `lim`; for
+  example `d/dx (phi x^2)` keeps `phi`. Built-in names (`pi`, `e`, `inf`,
+  function and command names) remain built-in and can't be declared as
+  constants. Redeclaring a constant is harmless, and a later
+  `name = <expression>` assignment replaces it with a value.
 - **Bounds and limit targets** (leading integral bounds and limit targets)
   must be a bound atom: a number, identifier/constant, signed atom, or a
   parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).
@@ -192,8 +205,9 @@ pending work, and help state.
 - **Calculator desk**: selectable history sidebar on the left, large live
   preview and input line in the center, template buttons
   (`∫`, `d/dx`, `lim`, `Σ`, `solve`, `simplify`, `factor`, `expand`, `approx`,
-  `plot`), a result card with **Copy LaTeX** / **Copy Sage** / **Copy text**
-  buttons, and a collapsible help drawer.
+  `plot`), a result card with **Copy LaTeX** / **Copy Typst** / **Copy Sage**
+  / **Copy text** buttons (Copy Typst appears when the result has LaTeX), and a
+  collapsible help drawer.
 
 The help panel shows the construct currently under the cursor (or Quick Start
 when the input is empty): meaning, syntax forms, the equivalent Sage command,
@@ -229,6 +243,27 @@ missing or unknown scheme id in settings falls back to Dark Laboratory without
 failing startup. New plots use the active scheme's palette; already-rendered
 history plots keep the background/style they were generated with.
 
+### Copy Typst
+
+When a result has LaTeX, a **Copy Typst** button appears immediately next to
+**Copy LaTeX** in both the REPL rail history cards and the Calculator desk
+result card. It converts the result LaTeX locally with
+`pandoc -f latex -t typst` (tested with pandoc 3.11) and copies the Typst
+**math body without the outer `$` delimiters** — wrap it in `$…$` in your Typst
+document. Conversion runs off the UI thread so the app stays responsive; while
+it runs the button is disabled and shows **Converting…**, and the Typst body is
+copied automatically when conversion finishes. Later clicks use the cached
+result.
+
+If `pandoc` is missing or the command fails, an inline
+`Copy Typst failed: …` message appears below the action row and the button
+stays available so you can retry after fixing the issue. A hung `pandoc`
+process is stopped after 10 seconds and reported as a failure. Changing the
+pandoc executable invalidates cached finished conversions. **Copy LaTeX**,
+**Copy Sage**, and **Copy text** continue to work independently. To use a
+different pandoc executable, set **Pandoc executable (Copy Typst)** in
+**Settings**; leave it blank to use `pandoc` on `PATH`.
+
 ### Settings and persisted data
 
 Settings and history are stored as JSON under the standard XDG directories
@@ -236,8 +271,9 @@ Settings and history are stored as JSON under the standard XDG directories
 fallbacks):
 
 - `$XDG_CONFIG_HOME/localcas/settings.json` — layout, color scheme id
-  (`color_scheme`, default `"dark_laboratory"`), and optional Sage Python
-  interpreter override.
+  (`color_scheme`, default `"dark_laboratory"`), optional Sage Python
+  interpreter override, and optional pandoc executable override for Copy Typst
+  (`pandoc`).
 - `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
   200 entries; pending calculations are not saved).
 - `$XDG_CACHE_HOME/localcas/` — cache/plot artifacts.

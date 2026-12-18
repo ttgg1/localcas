@@ -201,7 +201,8 @@ pub fn context_key_for(input: &str, cursor_byte: Option<usize>) -> &'static str 
     help::context_key(input, cursor_byte.unwrap_or(input.len()))
 }
 
-/// Collect unique assignment names from successful session history entries in order.
+/// Collect unique session variable and constant names from successful history
+/// entries in order.
 pub fn session_var_names(entries: &[HistoryEntry]) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     let mut names = Vec::new();
@@ -209,10 +210,12 @@ pub fn session_var_names(entries: &[HistoryEntry]) -> Vec<String> {
         if !matches!(&entry.outcome, Outcome::Value { .. } | Outcome::Plot { .. }) {
             continue;
         }
-        if let CalculationKind::Assignment { name } = &entry.kind {
-            if !name.is_empty() && seen.insert(name.clone()) {
-                names.push(name.clone());
-            }
+        let name = match &entry.kind {
+            CalculationKind::Assignment { name } | CalculationKind::Constant { name } => name,
+            _ => continue,
+        };
+        if !name.is_empty() && seen.insert(name.clone()) {
+            names.push(name.clone());
         }
     }
     names
@@ -510,9 +513,60 @@ mod tests {
                     background: [0, 0, 0],
                 },
             ),
+            entry_with_outcome(
+                11,
+                CalculationKind::Constant { name: "phi".into() },
+                succeeded(),
+            ),
+            entry_with_outcome(
+                12,
+                CalculationKind::Constant {
+                    name: "pending_const".into(),
+                },
+                Outcome::Pending,
+            ),
+            entry_with_outcome(
+                13,
+                CalculationKind::Constant {
+                    name: "cancelled_const".into(),
+                },
+                Outcome::Cancelled,
+            ),
+            entry_with_outcome(
+                14,
+                CalculationKind::Constant {
+                    name: "failed_const".into(),
+                },
+                Outcome::Error {
+                    message: "boom".into(),
+                },
+            ),
+            entry_with_outcome(
+                15,
+                CalculationKind::Constant {
+                    name: "plotted_const".into(),
+                },
+                Outcome::Plot {
+                    image_path: std::path::PathBuf::from("plots/15.png"),
+                    background: [0, 0, 0],
+                },
+            ),
         ];
-        assert_eq!(session_var_names(&entries), vec!["a", "b", "plotted_var"]);
+        assert_eq!(
+            session_var_names(&entries),
+            vec!["a", "b", "plotted_var", "phi", "plotted_const"]
+        );
         assert!(session_var_names(&[]).is_empty());
+
+        let names = session_var_names(&[entry_with_outcome(
+            20,
+            CalculationKind::Constant { name: "phi".into() },
+            succeeded(),
+        )]);
+        let completion = build_completion_state("ph", 0, &names).expect("phi completion");
+        assert_eq!(completion.candidates.len(), 1);
+        assert_eq!(completion.candidates[0].text, "phi");
+        assert_eq!(completion.candidates[0].detail, "Session variable");
     }
 
     #[test]

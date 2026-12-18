@@ -113,6 +113,7 @@ impl LocalCasApp {
             renderer,
             plot_textures,
             bridge,
+            typst,
             ..
         } = self;
         match selected_entry(session) {
@@ -122,6 +123,7 @@ impl LocalCasApp {
                 renderer,
                 plot_textures,
                 bridge,
+                typst,
                 &style,
                 &scheme,
             ),

@@ -1,6 +1,7 @@
 use crate::mathlang::ast::{BinaryOp, Calculation, Expr, SumKind, UnaryOp};
 use crate::mathlang::diagnostics::{Diagnostic, Span};
 use crate::mathlang::lexer::{lex, Token, TokenKind};
+use crate::mathlang::names::is_reserved_constant_name;
 
 pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
     let trimmed_start = input.trim_start();
@@ -28,6 +29,49 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
             span: Span::new(0, input.len()),
             message: "empty input".to_string(),
             hint: None,
+        }]);
+    }
+
+    let constant_declaration = match tokens.as_slice() {
+        [Token {
+            kind: TokenKind::Ident(name),
+            span: name_span,
+            ..
+        }, Token {
+            kind: TokenKind::Equals,
+            ..
+        }, Token {
+            kind: TokenKind::Ident(rhs),
+            span: rhs_span,
+            ..
+        }] if rhs == "const" => Some((name.clone(), Span::new(name_span.start, rhs_span.end))),
+        _ => None,
+    };
+    if let Some((name, span)) = constant_declaration {
+        if is_reserved_constant_name(&name) {
+            let hint = if name.starts_with("__") {
+                "names starting with `__` are reserved for internal use; choose another name, e.g. `phi = const`"
+            } else {
+                "choose another name, e.g. `phi = const`"
+            };
+            return Err(vec![Diagnostic {
+                span,
+                message: format!(
+                    "`{name}` is a built-in or reserved name and cannot be declared as a constant"
+                ),
+                hint: Some(hint.to_string()),
+            }]);
+        }
+        return Ok(Calculation::ConstantDeclaration { name, span });
+    }
+    if let Some(token) = tokens
+        .iter()
+        .find(|token| matches!(&token.kind, TokenKind::Ident(name) if name == "const"))
+    {
+        return Err(vec![Diagnostic {
+            span: token.span,
+            message: "`const` can only be used in `name = const`".to_string(),
+            hint: Some("declare a symbolic constant with e.g. `phi = const`".to_string()),
         }]);
     }
 
@@ -1198,6 +1242,139 @@ mod tests {
         assert!(parse("plot()").is_err());
         assert!(parse("plot(sin(x), x=-5)").is_err());
         assert!(parse("plot(sin(x)").is_err());
+    }
+
+    #[test]
+    fn parses_symbolic_constant_declarations() {
+        let Calculation::ConstantDeclaration { name, span } = parse("phi = const").unwrap() else {
+            panic!()
+        };
+        assert_eq!(name, "phi");
+        assert_eq!(span, Span::new(0, 11));
+        let Calculation::ConstantDeclaration { name, span } = parse("φ = const").unwrap() else {
+            panic!()
+        };
+        assert_eq!(name, "phi");
+        assert_eq!(span, Span::new(0, 10));
+        // ordinary assignment still wins when RHS is not const
+        assert!(matches!(
+            parse("phi = 2").unwrap(),
+            Calculation::Assignment { .. }
+        ));
+        for bad in [
+            "pi = const",
+            "e = const",
+            "inf = const",
+            "oo = const",
+            "sin = const",
+            "int = const",
+            "solve = const",
+            "const = 3",
+            "x = const + 1",
+            "const",
+        ] {
+            let err = parse(bad).unwrap_err();
+            assert!(!err.is_empty(), "{bad} should fail");
+        }
+        let err = parse("pi = const").unwrap_err();
+        assert!(err[0].message.contains("built-in"));
+        let err = parse("sin = const").unwrap_err();
+        assert!(err[0].message.contains("built-in"));
+        let err = parse("const = 3").unwrap_err();
+        assert!(err[0].message.contains("name = const"));
+        let err = parse("x = const + 1").unwrap_err();
+        assert!(err[0].message.contains("name = const"));
+        let err = parse("const").unwrap_err();
+        assert!(err[0].message.contains("name = const"));
+    }
+
+    #[test]
+    fn rejects_reserved_and_internal_constant_names_with_friendly_diagnostic() {
+        let reserved = [
+            // Friendly constants and worker/lowering constants.
+            "pi",
+            "e",
+            "inf",
+            "oo",
+            "const",
+            // Friendly functions and aliases.
+            "sin",
+            "cos",
+            "tan",
+            "cot",
+            "sec",
+            "csc",
+            "asin",
+            "arcsin",
+            "acos",
+            "arccos",
+            "atan",
+            "arctan",
+            "sinh",
+            "cosh",
+            "tanh",
+            "ln",
+            "log",
+            "exp",
+            "sqrt",
+            "abs",
+            // Friendly commands/constructs.
+            "int",
+            "lim",
+            "sum",
+            "prod",
+            "solve",
+            "simplify",
+            "factor",
+            "expand",
+            "approx",
+            "plot",
+            // Sage/worker targets emitted by friendly lowering or the worker.
+            "var",
+            "N",
+            "diff",
+            "integrate",
+            "limit",
+            "product",
+            // Internal worker names / any leading double-underscore name.
+            "__builtins__",
+            "__localcas_solve_auto__",
+            "__custom_internal",
+        ];
+        for name in reserved {
+            let input = format!("{name} = const");
+            let err = parse(&input).unwrap_err();
+            assert_eq!(err.len(), 1, "{name}");
+            assert!(
+                err[0].message.contains("built-in or reserved"),
+                "{input}: {:?}",
+                err[0].message
+            );
+            assert_eq!(err[0].span, Span::new(0, input.len()), "{name}");
+        }
+
+        let err = parse("__builtins__ = const").unwrap_err();
+        assert!(
+            err[0].hint.as_deref().unwrap_or("").contains("internal"),
+            "hint: {:?}",
+            err[0].hint
+        );
+
+        // Greek names normalize before reservation checks.
+        assert!(parse("π = const").unwrap_err()[0]
+            .message
+            .contains("built-in or reserved"));
+
+        // Ordinary names (including single leading underscore) stay allowed.
+        for good in ["phi = const", "my_var = const", "_phi = const"] {
+            assert!(
+                matches!(
+                    parse(good).unwrap(),
+                    Calculation::ConstantDeclaration { .. }
+                ),
+                "{good} should be allowed"
+            );
+        }
     }
 
     #[test]

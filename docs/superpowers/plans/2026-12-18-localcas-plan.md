@@ -794,3 +794,79 @@ Run each and require pass/clean: `cargo fmt --all -- --check`, `cargo clippy --a
 - [ ] **Step 3: Plot styling end-to-end (TDD with real Sage).** Extend protocol/supervisor/worker (or lowering, per chosen seam) to carry `PlotStyle`; implement transparent plot save with styled curves/axes/ticks/labels/grid and background compositing; store plot background/style with `Outcome::Plot` (serde default for legacy entries); tests in `tests/worker_protocol.rs`/`tests/sage_bridge.rs` assert styled plot succeeds against real Sage, background/curve colors differ by scheme, and legacy/default styling still works. Run `cargo test`.
 
 - [ ] **Step 4: Manual UI check and commit.** Launch app (isolated XDG dirs), open Settings, switch between at least Dark Laboratory, White Paper, High Contrast, and one editor theme: confirm UI, live preview and typeset result math colors, and Settings persistence after relaunch; evaluate `plot(sin(x), x=-5..5)` in two different schemes and confirm curve/axes/grid/background follow the scheme (screenshot); confirm a history plot remains legible after switching scheme; confirm input/history/selection/pending survive switching and both layouts stay usable. Run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`; commit `feat(app): add named color schemes and scheme-driven plot styling`.
+
+---
+
+### Task 18: Symbolic constants (`name = const`) preserved through calculus
+
+**Files:**
+- Modify: `src/mathlang/ast.rs`, `src/mathlang/parser.rs`, `src/mathlang/latex.rs`, `src/mathlang/mod.rs`, `src/sage/worker.py`, `src/help/registry.rs`, `src/help/mod.rs`, `src/app/help_panel.rs`, `src/app/input.rs` (plus compiler-flagged exhaustive matches in `src/app/*.rs`), `README.md`
+- Test: `src/mathlang/parser.rs`, `src/mathlang/latex.rs`, `src/mathlang/mod.rs`, `src/help/mod.rs`, `src/app/help_panel.rs`, `tests/worker_protocol.rs`
+
+**Interfaces:**
+- `Calculation::ConstantDeclaration { name: String, span: Span }` and `CalculationKind::Constant { name: String }` (serde). Top-level input `name = const` (single identifier, `=`, then the lone identifier `const`) parses to `ConstantDeclaration`; `const` is rejected as an identifier anywhere else, with a diagnostic explaining `name = const`; assigning `const = 3` is rejected the same way. Constant declarations of reserved names are rejected with friendly built-in/reserved diagnostics: `pi`, `e`, `inf`, `oo`, `const`, and friendly function/command vocabulary (`sin`, `int`, `solve`, etc.). Other identifiers keep ordinary assignment semantics (`phi = 2` is a normal value assignment).
+- LaTeX lowering: `phi = const` → `\phi = \mathrm{const}` (Greek/Unicode via existing `ident_to_latex`, subscript names too). `compile` returns `sage_code = "var('phi')"`, `sage_display = "phi = var('phi')"`, `latex = Some(...)`, `kind = Constant { name: "phi" }`; input trimming unchanged.
+- Worker: add `"var"` to the friendly names whitelist so `var('phi')` is evaluated in the friendly namespace. No protocol change: the app submits a constant declaration as `EvalKind::Assignment` with `name = Some("phi")`, `code = "var('phi')"`; the existing assignment path records it in the supervisor's replay log, and strict replay restores it. `phi` evaluates as a symbolic variable: `diff(phi*x**2, x)` keeps `\phi` (latex `2 \, \phi x`), `integrate(phi*x, x)` keeps `\phi` (`\frac{1}{2} \, \phi x^{2}`), `limit(phi*sin(x)/x, x=0)` → `\phi`. Built-ins unchanged.
+- Help: new registry entry key `constants`, title `Symbolic constants`, category `Algebra`, summary/syntax `["<name> = const"]`/compilable examples `phi = const`, `d/dx (phi x^2)`, `int phi x dx`, sage_equivalent `phi = var('phi')`, note explaining symbolic preservation, built-in constants remaining built-in, harmless redeclaration, and later value assignment replacing the constant. `REQUIRED_KEYS` gains `constants` (all_entries length test updated); Quick Start syntax includes `name = const`; `context_key("phi = const", 0) == "constants"` and `context_key("φ = const", 0) == "constants"`; declared constant names appear in completion session vars via `session_var_names` including `CalculationKind::Constant { name }` (successful `Outcome::Value`/`Plot` entries only). README notation cheat-sheet adds `phi = const`.
+- App: `CalculationKind::Constant { name } => (EvalKind::Assignment, Some(name))` in the submit mapping; any exhaustive matches updated. No new UI controls.
+
+- [ ] **Step 1: Write failing parser/AST/LaTeX/compile tests.**
+
+```rust
+#[test] fn parses_symbolic_constant_declarations() {
+    let Calculation::ConstantDeclaration { name, .. } = parse("phi = const").unwrap() else { panic!() };
+    assert_eq!(name, "phi");
+    let Calculation::ConstantDeclaration { name, .. } = parse("φ = const").unwrap() else { panic!() };
+    assert_eq!(name, "phi");
+    // ordinary assignment still wins when RHS is not const
+    assert!(matches!(parse("phi = 2").unwrap(), Calculation::Assignment { .. }));
+    for bad in ["pi = const", "e = const", "inf = const", "sin = const", "const = 3", "x = const + 1", "const"] {
+        let err = parse(bad).unwrap_err();
+        assert!(!err.is_empty(), "{bad} should fail");
+    }
+    let err = parse("pi = const").unwrap_err();
+    assert!(err[0].message.contains("built-in"));
+}
+#[test] fn latex_compiles_constants() {
+    assert_eq!(tex("phi = const"), r"\phi = \mathrm{const}");
+    assert_eq!(tex("θ = const"), r"\theta = \mathrm{const}");
+    assert!(calculation_to_latex(&parse("sage: factor(x^2 - 1)").unwrap()).is_none());
+}
+// mod.rs: compile("phi = const") -> sage_code "var('phi')", sage_display "phi = var('phi')", kind Constant { name: "phi" }, latex Some(..)
+```
+
+- [ ] **Step 2: Run tests to confirm failure; implement parser/AST/latex/mod changes → GREEN.** Run `cargo test mathlang`.
+
+- [ ] **Step 3: Failing worker/help/app tests.** Worker integration test (`tests/worker_protocol.rs`): assignment request `code = "var('phi')"`, `name = Some("phi")` succeeds; expression `diff(phi*x**2, x)` returns `ok` and latex containing `\phi` (and not a numeric-only result); `integrate(phi*x, x)` and `limit(phi*sin(x)/x, x=0)` keep `\phi`; a strict replay (`replay: true`) of the assignment works. Help tests: `entry("constants").is_some()`, examples compile, context tests for `phi = const`/`φ = const`, session var names include successful `Constant { name: "phi" }` and exclude failed/cancelled/pending constants. App input test (or compile-checked mapping test) pins `Constant` → `(EvalKind::Assignment, Some(name))`. Implement `worker.py` whitelist, help registry/context/quick-start, `session_var_names`, app submit mapping; run `cargo test` → GREEN.
+
+- [ ] **Step 4: README + verification + commit.** Add `phi = const` to the README notation cheat-sheet (and mention symbolic constants stay in results); run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`; optionally smoke-run against real Sage with `phi = const`, `d/dx (phi x^2)`, `int phi x dx`; commit `feat(mathlang): add symbolic constant declarations`.
+
+---
+
+### Task 19: Copy Typst button via local pandoc
+
+**Files:**
+- Create: `src/app/typst.rs`
+- Modify: `src/app/mod.rs`, `src/app/state.rs`, `src/app/result_card.rs`, `src/app/rail.rs`, `src/app/desk.rs`, `README.md`
+- Test: `src/app/typst.rs`, `src/app/state.rs`, `src/app/result_card.rs`/UI wiring tests where practical
+
+**Interfaces:**
+- `src/app/typst.rs`:
+  - `pub const PANDOC_DEFAULT: &str = "pandoc";`
+  - `pub fn typst_math_input(latex: &str) -> String` → `format!("${latex}$")`.
+  - `pub fn strip_typst_delimiters(output: &str) -> String` — trim; if at least 2 chars start with `$` and end with `$`, strip that outer pair and trim again; return body without `$` delimiters.
+  - `pub fn convert_latex_to_typst(pandoc: &str, latex: &str) -> Result<String, String>` — `std::process::Command::new(pandoc)` with args `["-f", "latex", "-t", "typst"]`, piped stdin/stdout/stderr; write `typst_math_input(latex)` to stdin; wait_with_output. Spawn error → friendly `Err` naming the executable and saying to install pandoc or set its path in Settings; non-zero exit → `Err` with stderr (or status); empty output after stripping → `Err("pandoc produced no Typst output")`. No panics.
+  - `pub enum TypstStatus { Pending, Ready(String), Failed(String) }` (`Debug, Clone, PartialEq, Eq`); `pub struct TypstEntry { latex: String, status: TypstStatus }`; `pub struct TypstCache { entries: HashMap<u64, TypstEntry> }` with `new()`, `status(&self, id: u64, latex: &str) -> Option<&TypstStatus>` (None if absent or latex differs), `begin(&mut self, id: u64, latex: &str) -> bool` (false if same latex already Pending or Ready; otherwise set Pending and return true — Failed retries), `apply(&mut self, id: u64, latex: &str, result: Result<String, String>) -> Option<String>` (update only matching Pending entry whose latex matches; Ready(text) returns `Some(text)` for auto-copy; Failed stores message; return None otherwise).
+  - `pub struct TypstResult { pub id: u64, pub latex: String, pub result: Result<String, String> }`; `pub struct TypstManager { pandoc: Option<String>, cache: TypstCache, tx: Sender<TypstResult>, rx: Receiver<TypstResult> }` with `new()`, `set_pandoc(Option<String>)`, `status(&self, id, latex) -> Option<&TypstStatus>`, `request(&mut self, ctx: &egui::Context, id: u64, latex: &str)` (if `cache.begin` is true, spawn named `localcas-typst` thread running `convert_latex_to_typst` with `pandoc` trimmed or `PANDOC_DEFAULT`; spawn failure records `Failed`; thread sends `TypstResult` then calls `ctx.request_repaint()`; request itself never blocks), `poll(&mut self, ctx: &egui::Context)` (drain channel, `cache.apply`; on `Some(text)` call `ctx.copy_text(text)` to auto-copy when conversion finishes).
+- Settings/state: `Settings` gains `pub pandoc: Option<String>` (`#[serde(default)]`/Option default `None`; missing field loads `None`; round-trips `Some("/usr/bin/pandoc")` and `None`; existing sanitize/validation unaffected).
+- App wiring: `LocalCasApp` gains `typst: TypstManager` and `settings_pandoc: String`; `new()` builds manager with `settings.pandoc.clone()`; each frame call `self.typst.poll(ui.ctx())` before drawing; `open_settings` copies `settings.pandoc` into draft; Settings dialog adds **Pandoc executable (Copy Typst)** label, description "Optional override for the pandoc used by Copy Typst. Leave blank to use pandoc on PATH.", singleline text edit hint `pandoc`; Save trims blank to `None`, stores `settings.pandoc`, calls `self.typst.set_pandoc(self.settings.pandoc.clone())`, persists settings; Cancel restores draft from saved settings.
+- Result card/rail/desk: `outcome_view`, `result_card`, rail `entry_card`/`history_view`, and desk `desk_result_ui` take `typst: &mut TypstManager` (call sites updated). In the `Outcome::Value` action row, when valid non-empty LaTeX exists, render **Copy Typst** immediately after **Copy LaTeX** (before Copy Sage). Status: `None` → enabled "Copy Typst", click calls `typst.request(ui.ctx(), entry.id, latex)`; `Pending` → disabled "Converting…"; `Ready(text)` → enabled "Copy Typst", click calls `ctx.copy_text(text.clone())`; `Failed(_)` → enabled "Copy Typst" (click retries via `typst.request`). Below the row when `Failed(message)`, show inline error text `Copy Typst failed: {message}` (Copy LaTeX stays functional). No Copy Typst button when LaTeX is absent/whitespace-only, or for raw/plot/error/cancelled/pending outcomes. Copy semantics: copy Typst math body without outer `$` delimiters; README documents wrapping in `$...$`.
+- README: Copy Typst feature next to Copy LaTeX, optional local pandoc dependency (`pandoc -f latex -t typst`; tested with pandoc 3.11), Settings override blank = PATH, copy semantics (math body, wrap in `$…$`), non-blocking/cmd failure behavior and that Copy LaTeX is unaffected.
+
+- [ ] **Step 1: Write failing `typst.rs` tests (pure helpers, real pandoc, errors, cache) and state settings tests.** Real-pandoc acceptance exact outputs after delimiter stripping: `\frac{1}{1 + x^{2}}` → `frac(1, 1 + x^2)`; `\frac{d}{dx}\left(x^{3} e^{x}\right)` → `frac(d, d x) (x^3 e^x)`; `\int_{0}^{\pi} x^{2} \sin\left(x\right)\,dx` → `integral_0^pi x^2 sin (x) thin d x`. `strip_typst_delimiters("  $frac(1, 1 + x^2)$  ") == "frac(1, 1 + x^2)"`. Missing executable (e.g. `/nonexistent/localcas-pandoc`) returns `Err` mentioning Settings/install without panic; `/bin/false` returns `Err`; `/bin/true` empty stdout returns `Err` containing "no Typst output". Cache tests cover begin/apply/status, Pending reuse, Ready reuse, Failed retry, changed latex replacement, stale apply ignored. Manager test with `egui::Context::default()` requests real pandoc and polls with deadline to `Ready("frac(1, 1 + x^2)")`. State tests: `pandoc` default None, round-trip Some, legacy JSON missing field → None.
+
+- [ ] **Step 2: Run tests to confirm failure; implement `typst.rs` and state changes → GREEN.**
+
+- [ ] **Step 3: Wire UI/settings and README.** Update app settings dialog/draft/save/cancel and manager construction, thread `typst` through result card actions and desk/rail call sites, add button/status/error rendering, update README. Run `cargo test` → GREEN; check all old tests still pass.
+
+- [ ] **Step 4: Manual UI check + verification + commit.** With isolated XDG dirs launch the app against local Sage: evaluate an integral/number in Rail, click Copy Typst next to Copy LaTeX and verify clipboard gets Typst body; click again uses cache; repeat in Desk result card; set Pandoc executable override to a nonexistent path in Settings, Save, click Copy Typst and confirm inline error appears while Copy LaTeX still works; blank override and confirm it works again; verify persistence of override in settings.json. Run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`; commit `feat(app): add Copy Typst button via local pandoc`.

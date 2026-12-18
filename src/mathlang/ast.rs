@@ -115,6 +115,10 @@ pub enum Calculation {
         value: Expr,
         span: Span,
     },
+    ConstantDeclaration {
+        name: String,
+        span: Span,
+    },
     RawSage {
         code: String,
         span: Span,
@@ -125,6 +129,7 @@ pub enum Calculation {
 pub enum CalculationKind {
     Expression,
     Assignment { name: String },
+    Constant { name: String },
     Plot,
     RawSage,
 }

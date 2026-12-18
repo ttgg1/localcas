@@ -6,7 +6,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         title: "Quick Start",
         category: "Getting started",
         summary: "Type a calculation in friendly notation and press Enter; Tab completes names and F1 opens this help.",
-        syntax: &["<expression>", "name = <expression>", "sage: <Sage code>"],
+        syntax: &[
+            "<expression>",
+            "name = <expression>",
+            "name = const",
+            "sage: <Sage code>",
+        ],
         examples: &[
             HelpExample { input: "2x + 3" },
             HelpExample { input: "int x^2 dx" },
@@ -126,6 +131,24 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         sage_equivalent: "solve(x**2-5*x+6==0, x)",
         note: Some(
             "Equations with `=` are only valid inside `solve(...)`; a leading `name = value` is a session assignment. With one argument, `solve(equation)` infers the variable only when exactly one free symbol remains (assigned names count as values); otherwise pass the variable, e.g. `solve(x + y = 1, x)`.",
+        ),
+    },
+    HelpEntry {
+        key: "constants",
+        title: "Symbolic constants",
+        category: "Algebra",
+        summary: "Declare a symbolic constant that stays symbolic through differentiation, integration, and limits.",
+        syntax: &["<name> = const"],
+        examples: &[
+            HelpExample { input: "phi = const" },
+            HelpExample {
+                input: "d/dx (phi x^2)",
+            },
+            HelpExample { input: "int phi x dx" },
+        ],
+        sage_equivalent: "phi = var('phi')",
+        note: Some(
+            "Symbolic constants stay symbolic in results instead of becoming numbers. Built-in names such as `pi`, `e`, `inf`, and function or command names remain built-in and cannot be declared. Redeclaring a constant is harmless; a later `name = <expression>` assignment replaces it with a value.",
         ),
     },
     HelpEntry {

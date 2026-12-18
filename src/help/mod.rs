@@ -42,6 +42,9 @@ pub fn context_key(input: &str, cursor_byte: usize) -> &'static str {
     if input.trim_start().starts_with("sage:") {
         return "raw_sage";
     }
+    if top_level_constant_declaration(input).is_some() {
+        return "constants";
+    }
 
     let cursor = clamp_cursor(input, cursor_byte);
     let scan = scan_input(input);
@@ -171,6 +174,35 @@ fn scan_input(input: &str) -> ScanResult {
     }
 
     result
+}
+
+fn top_level_constant_declaration(input: &str) -> Option<(usize, usize)> {
+    let trimmed = input.trim_start();
+    let leading = input.len() - trimmed.len();
+    let trimmed_end = input.trim_end().len();
+
+    let mut chars = trimmed.char_indices();
+    let (_, first) = chars.next()?;
+    if !is_ident_start(first) {
+        return None;
+    }
+
+    let mut name_end = first.len_utf8();
+    for (idx, ch) in chars {
+        if is_ident_continue(ch) {
+            name_end = idx + ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+
+    let after = trimmed[name_end..].trim_start();
+    let rest = after.strip_prefix('=')?;
+    if rest.trim() == "const" {
+        Some((leading, trimmed_end))
+    } else {
+        None
+    }
 }
 
 fn top_level_assignment(input: &str) -> Option<(usize, usize)> {
@@ -320,6 +352,7 @@ mod tests {
         "approx",
         "plot",
         "assignment",
+        "constants",
         "raw_sage",
         "functions",
     ];
@@ -334,8 +367,8 @@ mod tests {
             assert!(!e.summary.is_empty(), "{key} summary empty");
             assert!(!e.sage_equivalent.is_empty(), "{key} sage empty");
             assert!(
-                (1..=3).contains(&e.syntax.len()),
-                "{key} needs 1-3 syntax forms"
+                (1..=4).contains(&e.syntax.len()),
+                "{key} needs 1-4 syntax forms"
             );
             assert!(
                 (1..=3).contains(&e.examples.len()),
@@ -397,6 +430,34 @@ mod tests {
             let t = &actual[i];
             assert_eq!((t.label, t.before, t.after), (*label, *before, *after));
         }
+    }
+
+    #[test]
+    fn symbolic_constants_help_entry_context_and_completions() {
+        let entry = entry("constants").expect("constants help entry");
+        assert_eq!(entry.title, "Symbolic constants");
+        assert_eq!(entry.category, "Algebra");
+        assert_eq!(entry.syntax, &["<name> = const"]);
+        assert_eq!(entry.sage_equivalent, "phi = var('phi')");
+        assert_eq!(entry.examples.len(), 3);
+        for example in entry.examples {
+            let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+                panic!("constants example {:?} failed: {diags:?}", example.input)
+            });
+            assert!(!compiled.sage_code.trim().is_empty());
+        }
+        let note = entry.note.expect("constants note");
+        assert!(note.contains("symbolic") || note.contains("Symbolic"));
+        assert!(note.contains("built-in"));
+        assert!(note.contains("value"));
+
+        assert_eq!(context_key("phi = const", 0), "constants");
+        assert_eq!(context_key("phi = const", 5), "constants");
+        assert_eq!(context_key("phi = const", 11), "constants");
+        assert_eq!(context_key("φ = const", 0), "constants");
+        assert_eq!(context_key("φ = const", 2), "constants");
+        assert_eq!(context_key("a = 5", 0), "assignment");
+        assert_eq!(context_key("phi = 2", 0), "assignment");
     }
 
     #[test]
@@ -466,6 +527,54 @@ mod tests {
         assert_eq!(context_key("迷", 1), "quick_start");
         let _ = context_key("迷", 2);
         let _ = context_key("迷 + 1", usize::MAX);
+    }
+
+    #[test]
+    fn help_vocabulary_stays_within_shared_reserved_names() {
+        use crate::mathlang::names;
+
+        let help_names: HashSet<&str> = registry::FUNCTIONS
+            .iter()
+            .map(|(name, _)| *name)
+            .chain(registry::COMMANDS.iter().map(|(name, _)| *name))
+            .collect();
+        for (name, detail) in registry::FUNCTIONS {
+            assert!(
+                names::is_reserved_constant_name(name),
+                "help function `{name}` ({detail}) is missing from the reserved vocabulary"
+            );
+        }
+        for (name, detail) in registry::COMMANDS {
+            if *name == "d/dx" || name.starts_with("sage:") {
+                continue;
+            }
+            assert!(
+                names::is_reserved_constant_name(name),
+                "help command `{name}` ({detail}) is missing from the reserved vocabulary"
+            );
+        }
+        for name in names::FRIENDLY_FUNCTIONS {
+            assert!(
+                help_names.contains(name),
+                "shared friendly function `{name}` is missing from the help registry"
+            );
+        }
+        for name in names::FRIENDLY_COMMANDS {
+            assert!(
+                help_names.contains(name),
+                "shared friendly command `{name}` is missing from the help registry"
+            );
+            assert!(
+                construct_key(name).is_some(),
+                "help context scanner is missing command `{name}`"
+            );
+        }
+        for name in ["pi", "e", "inf"] {
+            assert!(
+                help_names.contains(name),
+                "help registry is missing constant `{name}`"
+            );
+        }
     }
 
     #[test]
