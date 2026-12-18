@@ -107,7 +107,7 @@ mod tests {
         assert_eq!(code("prod n, n=1..5").sage_code, "product(n, n, 1, 5)");
         assert_eq!(
             code("solve(x^2 - 5x + 6 = 0, x)").sage_code,
-            "solve(x**2-5*x+6==0, x)"
+            "__localcas_solve_one__(x**2-5*x+6==0, x)"
         );
         assert_eq!(code("approx(pi, 10)").sage_code, "N(pi, digits=10)");
         assert_eq!(code("ln(x)").sage_code, "log(x)");
@@ -240,6 +240,27 @@ mod tests {
             "__localcas_div__ = const",
             "__localcas_curl__ = const",
             "__localcas_laplacian__ = const",
+            "matrix = const",
+            "SR = const",
+            "det = const",
+            "transpose = const",
+            "inverse = const",
+            "rank = const",
+            "trace = const",
+            "rref = const",
+            "eigenvalues = const",
+            "eigenvectors = const",
+            "charpoly = const",
+            "__localcas_det__ = const",
+            "__localcas_transpose__ = const",
+            "__localcas_inverse__ = const",
+            "__localcas_rank__ = const",
+            "__localcas_trace__ = const",
+            "__localcas_rref__ = const",
+            "__localcas_eigenvalues__ = const",
+            "__localcas_eigenvectors__ = const",
+            "__localcas_charpoly__ = const",
+            "__localcas_solve_system__ = const",
         ] {
             let err = compile(input).unwrap_err();
             assert!(!err.is_empty(), "{input} should not compile");
@@ -295,7 +316,10 @@ mod tests {
         assert_eq!(a.kind, CalculationKind::Assignment { name: "a".into() });
 
         let s = code("solve(taylor(sin(x)) = 0, x)");
-        assert_eq!(s.sage_code, "solve(__localcas_taylor_auto__(sin(x))==0, x)");
+        assert_eq!(
+            s.sage_code,
+            "__localcas_solve_one__(__localcas_taylor_auto__(sin(x))==0, x)"
+        );
         assert_eq!(s.kind, CalculationKind::Expression);
 
         let p = code("plot(taylor(sin(x)))");
@@ -347,5 +371,45 @@ mod tests {
                 r"\operatorname{grad}\left(x^{2} \cdot y + z^{3},\ \begin{pmatrix} x \\ y \\ z \end{pmatrix}\right)"
             )
         );
+    }
+
+    #[test]
+    fn compiles_matrices_and_linear_systems() {
+        let m = code("[[1,2],[3,4]]");
+        assert_eq!(
+            m.latex.as_deref(),
+            Some(r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}")
+        );
+        assert_eq!(m.sage_code, "matrix(SR, [[1, 2], [3, 4]])");
+        assert_eq!(m.sage_display, m.sage_code);
+        assert_eq!(m.kind, CalculationKind::Expression);
+
+        let d = code("det([[1,2],[3,4]])");
+        assert_eq!(
+            d.sage_code,
+            "__localcas_det__(matrix(SR, [[1, 2], [3, 4]]))"
+        );
+
+        let fit = code("M = [[x, y], [1, phi]]");
+        assert_eq!(
+            fit.latex.as_deref(),
+            Some(r"M = \begin{pmatrix} x & y \\ 1 & \phi \end{pmatrix}")
+        );
+        assert_eq!(fit.sage_code, "matrix(SR, [[x, y], [1, phi]])");
+        assert_eq!(fit.sage_display, "M = matrix(SR, [[x, y], [1, phi]])");
+        assert_eq!(fit.kind, CalculationKind::Assignment { name: "M".into() });
+
+        let sys = code("solve([x+y=3, x-y=1], [x,y])");
+        assert_eq!(
+            sys.latex.as_deref(),
+            Some(
+                r"\operatorname{solve}\left(\left[x + y = 3,\ x - y = 1\right],\ \begin{pmatrix} x \\ y \end{pmatrix}\right)"
+            )
+        );
+        assert_eq!(
+            sys.sage_code,
+            "__localcas_solve_system__([x+y==3, x-y==1], vector([x, y]))"
+        );
+        assert_eq!(sys.kind, CalculationKind::Expression);
     }
 }

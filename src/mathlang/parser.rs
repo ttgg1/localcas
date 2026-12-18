@@ -105,6 +105,20 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
             TokenKind::Ident(name) => name,
             _ => unreachable!("assignment check guarantees identifier token"),
         };
+        if is_reserved_constant_name(&name) {
+            let hint = if name.starts_with("__") {
+                "names starting with `__` are reserved for internal use; choose another name, e.g. `M = [[1, 2], [3, 4]]`"
+            } else {
+                "choose another name, e.g. `M = [[1, 2], [3, 4]]`"
+            };
+            return Err(vec![Diagnostic {
+                span: name_token.span,
+                message: format!(
+                    "`{name}` is a built-in or reserved name and cannot be used as an assignment target"
+                ),
+                hint: Some(hint.to_string()),
+            }]);
+        }
         parser
             .advance()
             .expect("assignment check guarantees equals token");
@@ -218,7 +232,12 @@ impl Parser {
             let rhs = self.parse_mul()?;
             let lhs_is_vector = is_vector_valued(&lhs);
             let rhs_is_vector = is_vector_valued(&rhs);
-            if lhs_is_vector != rhs_is_vector {
+            let matrix_involved = is_matrix_shaped(&lhs) || is_matrix_shaped(&rhs);
+            // An opaque left operand (identifier or expression built from one)
+            // may be an assigned matrix/vector, so defer vector-on-right
+            // mixing to the worker instead of claiming it is a scalar.
+            let defer_to_worker = rhs_is_vector && !lhs_is_vector && is_opaque_operand(&lhs);
+            if lhs_is_vector != rhs_is_vector && !matrix_involved && !defer_to_worker {
                 return Err(vector_scalar_arithmetic(op, op_span, lhs_is_vector));
             }
             let span = Span::new(lhs.span().start, rhs.span().end);
@@ -411,12 +430,196 @@ impl Parser {
                 }
             }
             TokenKind::LParen => self.parse_group(token.span),
-            TokenKind::LBracket => self.parse_vector(token),
+            TokenKind::LBracket => self.parse_bracket_literal(token),
             _ => Err(Diagnostic {
                 span: token.span,
                 message: format!("expected expression, found `{}`", token.lexeme),
                 hint: None,
             }),
+        }
+    }
+
+    fn parse_bracket_literal(&mut self, open: Token) -> ParseResult<Expr> {
+        match self.peek() {
+            None => Err(self.unclosed_bracket(open.span)),
+            Some(token) if matches!(token.kind, TokenKind::RBracket) => Err(Diagnostic {
+                span: token.span,
+                message: "vector literal cannot be empty".to_string(),
+                hint: Some("write at least one component, e.g. `[1, 2, 3]`".to_string()),
+            }),
+            Some(_) if matches!(self.peek_kind(), Some(TokenKind::LBracket)) => {
+                self.parse_matrix_literal(open)
+            }
+            Some(_) => self.parse_vector(open),
+        }
+    }
+
+    fn parse_matrix_literal(&mut self, open: Token) -> ParseResult<Expr> {
+        let previous_guard = self.stop_adjacent_numbers;
+        self.stop_adjacent_numbers = true;
+        let result = self.parse_matrix_inner(open);
+        self.stop_adjacent_numbers = previous_guard;
+        result
+    }
+
+    fn parse_matrix_inner(&mut self, open: Token) -> ParseResult<Expr> {
+        let mut rows: Vec<Vec<Expr>> = Vec::new();
+        loop {
+            match self.peek() {
+                None => return Err(self.unclosed_bracket(open.span)),
+                Some(token) if matches!(token.kind, TokenKind::LBracket) => {
+                    let row_open = self.advance().expect("peeked `[` starts a matrix row");
+                    let (row, row_span) = self.parse_matrix_row(row_open)?;
+                    if let Some(first_row) = rows.first() {
+                        if row.len() != first_row.len() {
+                            let word = |n: usize| if n == 1 { "entry" } else { "entries" };
+                            return Err(Diagnostic {
+                                span: row_span,
+                                message: format!(
+                                    "matrix row {} has {} {}, but row 1 has {}; all rows must have the same length",
+                                    rows.len() + 1,
+                                    row.len(),
+                                    word(row.len()),
+                                    first_row.len()
+                                ),
+                                hint: Some(
+                                    "write rows with the same number of entries, e.g. `[[1, 2], [3, 4]]`"
+                                        .to_string(),
+                                ),
+                            });
+                        }
+                    }
+                    rows.push(row);
+
+                    match self.peek() {
+                        Some(token) if matches!(token.kind, TokenKind::Comma) => {
+                            self.advance();
+                            match self.peek() {
+                                None => return Err(self.unclosed_bracket(open.span)),
+                                Some(token) if matches!(token.kind, TokenKind::RBracket) => {
+                                    return Err(Diagnostic {
+                                        span: token.span,
+                                        message: "expected matrix row after `,`, found `]`"
+                                            .to_string(),
+                                        hint: Some(
+                                            "remove the trailing comma or add another row"
+                                                .to_string(),
+                                        ),
+                                    });
+                                }
+                                Some(_) => {}
+                            }
+                        }
+                        Some(token) if matches!(token.kind, TokenKind::RBracket) => {
+                            let end = token.span.end;
+                            self.advance();
+                            return Ok(Expr::Matrix {
+                                rows,
+                                span: Span::new(open.span.start, end),
+                            });
+                        }
+                        Some(token) => {
+                            return Err(Diagnostic {
+                                span: token.span,
+                                message: format!(
+                                    "expected `,` or `]` in matrix literal, found `{}`",
+                                    token.lexeme
+                                ),
+                                hint: Some(
+                                    "separate matrix rows with commas, e.g. `[[1, 2], [3, 4]]`"
+                                        .to_string(),
+                                ),
+                            });
+                        }
+                        None => return Err(self.unclosed_bracket(open.span)),
+                    }
+                }
+                Some(token) => {
+                    return Err(Diagnostic {
+                        span: token.span,
+                        message: "matrix rows must be bracket-delimited lists such as `[1, 2]`"
+                            .to_string(),
+                        hint: Some(
+                            "write each row in brackets separated by commas, e.g. `[[1, 2], [3, 4]]`"
+                                .to_string(),
+                        ),
+                    });
+                }
+            }
+        }
+    }
+
+    fn parse_matrix_row(&mut self, open: Token) -> ParseResult<(Vec<Expr>, Span)> {
+        let mut items = Vec::new();
+        loop {
+            match self.peek() {
+                None => return Err(self.unclosed_bracket(open.span)),
+                Some(token) if matches!(token.kind, TokenKind::RBracket) => {
+                    let span = token.span;
+                    if items.is_empty() {
+                        return Err(Diagnostic {
+                            span,
+                            message: "matrix row cannot be empty".to_string(),
+                            hint: Some(
+                                "write at least one entry per row, e.g. `[[1, 2], [3, 4]]`"
+                                    .to_string(),
+                            ),
+                        });
+                    }
+                    return Err(Diagnostic {
+                        span,
+                        message: "expected matrix entry after `,`, found `]`".to_string(),
+                        hint: Some("remove the trailing comma or add another entry".to_string()),
+                    });
+                }
+                Some(token) if matches!(token.kind, TokenKind::Comma) => {
+                    return Err(Diagnostic {
+                        span: token.span,
+                        message: "expected matrix entry, found `,`".to_string(),
+                        hint: Some(
+                            "write matrix entries separated by commas, e.g. `[1, 2]`".to_string(),
+                        ),
+                    });
+                }
+                Some(_) => {}
+            }
+
+            let item = self.parse_expr()?;
+            if is_vector_valued(&item) || is_matrix_shaped(&item) {
+                return Err(Diagnostic {
+                    span: item.span(),
+                    message: "matrix entries must be scalar expressions; nested vectors and matrices are not supported"
+                        .to_string(),
+                    hint: Some(
+                        "use scalar entries such as `[[1, 2], [3, 4]]`".to_string(),
+                    ),
+                });
+            }
+            items.push(item);
+
+            match self.peek() {
+                Some(token) if matches!(token.kind, TokenKind::Comma) => {
+                    self.advance();
+                }
+                Some(token) if matches!(token.kind, TokenKind::RBracket) => {
+                    let close_span = token.span;
+                    self.advance();
+                    return Ok((items, Span::new(open.span.start, close_span.end)));
+                }
+                Some(token) => {
+                    return Err(Diagnostic {
+                        span: token.span,
+                        message: format!(
+                            "expected `,` or `]` in matrix row, found `{}`",
+                            token.lexeme
+                        ),
+                        hint: Some(
+                            "separate matrix entries with commas, e.g. `[1, 2]`".to_string(),
+                        ),
+                    });
+                }
+                None => return Err(self.unclosed_bracket(open.span)),
+            }
         }
     }
 
@@ -474,11 +677,11 @@ impl Parser {
                     return Err(err);
                 }
             };
-            if is_vector_valued(&item) {
+            if is_vector_valued(&item) || is_matrix_shaped(&item) {
                 self.stop_adjacent_numbers = previous_guard;
                 return Err(Diagnostic {
                     span: item.span(),
-                    message: "vector components must be scalar expressions; nested vectors are not supported"
+                    message: "vector components must be scalar expressions; nested vectors and matrices are not supported"
                         .to_string(),
                     hint: Some("use scalar components, e.g. `[1, 2, 3]`".to_string()),
                 });
@@ -522,7 +725,7 @@ impl Parser {
         let open = self
             .advance()
             .expect("call parser entered only when `(` is next");
-        let arity = vector_command_arity(&name);
+        let arity = command_arity(&name);
         if let Some(arity) = arity {
             if matches!(self.peek_kind(), Some(TokenKind::RParen)) {
                 let close = self.peek().expect("peeked token");
@@ -533,9 +736,12 @@ impl Parser {
 
         let mut args = Vec::new();
         loop {
-            let allow_equation = name == "solve" && args.is_empty();
-            let arg = if allow_equation {
-                self.parse_maybe_equation()?
+            let arg = if name == "solve" && args.is_empty() {
+                if matches!(self.peek_kind(), Some(TokenKind::LBracket)) {
+                    self.parse_solve_equation_list()?
+                } else {
+                    self.parse_maybe_equation()?
+                }
             } else {
                 self.parse_expr()?
             };
@@ -586,6 +792,24 @@ impl Parser {
                 });
             }
         }
+        if name == "solve"
+            && args.len() == 2
+            && !matches!(args[0], Expr::EquationList { .. })
+            && matches!(args[1], Expr::Vector { .. } | Expr::Matrix { .. })
+        {
+            let span = args[1].span();
+            let hint = "write solve(x + y = 3, x) or solve([x + y = 3], [x, y])";
+            let message = if matches!(args[1], Expr::Vector { .. }) {
+                "solve(equation, variable) expects a single variable for one equation; use solve([equations], [variables]) for a system"
+            } else {
+                "solve(equation, variable) expects a single variable, not a matrix"
+            };
+            return Err(Diagnostic {
+                span,
+                message: message.to_string(),
+                hint: Some(hint.to_string()),
+            });
+        }
         Ok(Expr::Call {
             name,
             args,
@@ -607,6 +831,111 @@ impl Parser {
         } else {
             Ok(lhs)
         }
+    }
+
+    fn parse_solve_equation_list(&mut self) -> ParseResult<Expr> {
+        let open = self
+            .advance()
+            .expect("solve equation list parser entered only when `[` is next");
+        let hint =
+            "write each system equation with `=`, e.g. solve([x + y = 3, x - y = 1], [x, y])";
+        let previous_guard = self.stop_adjacent_numbers;
+        self.stop_adjacent_numbers = true;
+        let result = (|| {
+            match self.peek() {
+                None => return Err(self.unclosed_bracket(open.span)),
+                Some(token) if matches!(token.kind, TokenKind::RBracket) => {
+                    return Err(Diagnostic {
+                        span: token.span,
+                        message: "solve(...) equation list cannot be empty".to_string(),
+                        hint: Some(
+                            "list at least one equation, e.g. solve([x + y = 3, x - y = 1], [x, y])"
+                                .to_string(),
+                        ),
+                    });
+                }
+                Some(token) if matches!(token.kind, TokenKind::Comma) => {
+                    return Err(Diagnostic {
+                        span: token.span,
+                        message: "expected equation, found `,`".to_string(),
+                        hint: Some(hint.to_string()),
+                    });
+                }
+                Some(_) => {}
+            }
+
+            let mut equations = Vec::new();
+            loop {
+                match self.peek() {
+                    None => return Err(self.unclosed_bracket(open.span)),
+                    Some(token) if matches!(token.kind, TokenKind::RBracket) => {
+                        return Err(Diagnostic {
+                            span: token.span,
+                            message: "expected equation after `,`, found `]`".to_string(),
+                            hint: Some(
+                                "remove the trailing comma or add another equation".to_string(),
+                            ),
+                        });
+                    }
+                    Some(token) if matches!(token.kind, TokenKind::Comma) => {
+                        return Err(Diagnostic {
+                            span: token.span,
+                            message: "expected equation, found `,`".to_string(),
+                            hint: Some(hint.to_string()),
+                        });
+                    }
+                    Some(_) => {}
+                }
+
+                let item = self.parse_maybe_equation()?;
+                match &item {
+                    Expr::Equation { .. } => equations.push(item),
+                    Expr::Vector { .. } | Expr::Matrix { .. } => {
+                        return Err(Diagnostic {
+                            span: item.span(),
+                            message: "solve(...) equation list entries must be equations, not vectors or matrices"
+                                .to_string(),
+                            hint: Some(hint.to_string()),
+                        });
+                    }
+                    _ => {
+                        return Err(Diagnostic {
+                            span: item.span(),
+                            message: "solve(...) equation list entries must be equations with `=`"
+                                .to_string(),
+                            hint: Some(hint.to_string()),
+                        });
+                    }
+                }
+
+                match self.peek() {
+                    Some(token) if matches!(token.kind, TokenKind::Comma) => {
+                        self.advance();
+                    }
+                    Some(token) if matches!(token.kind, TokenKind::RBracket) => {
+                        let end = token.span.end;
+                        self.advance();
+                        return Ok(Expr::EquationList {
+                            equations,
+                            span: Span::new(open.span.start, end),
+                        });
+                    }
+                    Some(token) => {
+                        return Err(Diagnostic {
+                            span: token.span,
+                            message: format!(
+                                "expected `,` or `]` in solve(...) equation list, found `{}`",
+                                token.lexeme
+                            ),
+                            hint: Some(hint.to_string()),
+                        });
+                    }
+                    None => return Err(self.unclosed_bracket(open.span)),
+                }
+            }
+        })();
+        self.stop_adjacent_numbers = previous_guard;
+        result
     }
 
     fn parse_plot(&mut self, start: usize) -> ParseResult<Expr> {
@@ -1260,7 +1589,7 @@ struct CommandArity {
     signature: &'static str,
 }
 
-fn vector_command_arity(name: &str) -> Option<CommandArity> {
+fn command_arity(name: &str) -> Option<CommandArity> {
     match name {
         "dot" => Some(CommandArity {
             min: 2,
@@ -1304,6 +1633,60 @@ fn vector_command_arity(name: &str) -> Option<CommandArity> {
             expected: "1 or 2 arguments",
             signature: "laplacian(f, [x, y, z])",
         }),
+        "det" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "det(M)",
+        }),
+        "transpose" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "transpose(M)",
+        }),
+        "inverse" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "inverse(M)",
+        }),
+        "rank" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "rank(M)",
+        }),
+        "trace" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "trace(M)",
+        }),
+        "rref" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "rref(M)",
+        }),
+        "eigenvalues" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "eigenvalues(M)",
+        }),
+        "eigenvectors" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "eigenvectors(M)",
+        }),
+        "charpoly" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "charpoly(M)",
+        }),
         _ => None,
     }
 }
@@ -1341,6 +1724,39 @@ fn vector_scalar_arithmetic(op: BinaryOp, span: Span, lhs_is_vector: bool) -> Di
     }
 }
 
+fn is_matrix_shaped(expr: &Expr) -> bool {
+    match expr {
+        Expr::Matrix { .. } => true,
+        Expr::Unary { expr, .. } => is_matrix_shaped(expr),
+        Expr::Binary { op, lhs, rhs, .. } => match op {
+            BinaryOp::Add | BinaryOp::Sub => is_matrix_shaped(lhs) || is_matrix_shaped(rhs),
+            BinaryOp::Mul | BinaryOp::ImplicitMul => {
+                (is_matrix_shaped(lhs) && !is_vector_valued(rhs))
+                    || (is_matrix_shaped(rhs) && !is_vector_valued(lhs))
+            }
+            BinaryOp::Div => is_matrix_shaped(lhs) && !is_vector_valued(rhs),
+            BinaryOp::Pow => is_matrix_shaped(lhs),
+            BinaryOp::Cross => false,
+        },
+        Expr::Call { name, .. } => {
+            matches!(name.as_str(), "matrix" | "transpose" | "inverse" | "rref")
+        }
+        _ => false,
+    }
+}
+
+fn is_opaque_operand(expr: &Expr) -> bool {
+    match expr {
+        Expr::Ident { .. } => true,
+        Expr::Unary { expr, .. } => is_opaque_operand(expr),
+        Expr::Binary { op, lhs, rhs, .. } => match op {
+            BinaryOp::Cross => false,
+            _ => is_opaque_operand(lhs) || is_opaque_operand(rhs),
+        },
+        _ => false,
+    }
+}
+
 fn is_vector_valued(expr: &Expr) -> bool {
     match expr {
         Expr::Vector { .. } => true,
@@ -1371,7 +1787,9 @@ fn set_span(expr: &mut Expr, span: Span) {
         | Expr::SumProduct { span: s, .. }
         | Expr::Plot { span: s, .. }
         | Expr::Taylor { span: s, .. }
-        | Expr::Vector { span: s, .. } => *s = span,
+        | Expr::Vector { span: s, .. }
+        | Expr::Matrix { span: s, .. }
+        | Expr::EquationList { span: s, .. } => *s = span,
     }
 }
 
@@ -2287,7 +2705,6 @@ mod tests {
     #[test]
     fn rejects_nested_vector_literals_with_positioned_diagnostics() {
         for (input, span) in [
-            ("[[1,2],[3,4]]", Span::new(1, 6)),
             ("[1, [2,3]]", Span::new(4, 9)),
             ("[2*[1,2], 3]", Span::new(1, 8)),
         ] {
@@ -2699,5 +3116,516 @@ mod tests {
             "{:?}",
             err[0]
         );
+    }
+
+    #[test]
+    fn parses_matrix_literals_and_their_spans() {
+        for input in [
+            "[[1,2],[3,4]]",
+            "[[x, y], [1, phi]]",
+            "[[θ, 1], [0, π]]",
+            "[[x+1, 2x], [sin(x), 1/2]]",
+            "[[1,2]]",
+            "[[1],[2],[3]]",
+            "  [ [ 1 , 2 ] , [ 3 , 4 ] ]  ",
+            "[[-1, +2], [x^2, (y+1)]]",
+            "[[a, b], [c, d]]",
+        ] {
+            let parsed = parse(input).unwrap_or_else(|err| panic!("{input}: {err:?}"));
+            let Calculation::Expression(expr) = parsed else {
+                panic!("{input}: expected expression");
+            };
+            let debug = format!("{expr:?}");
+            assert!(debug.contains("Matrix"), "{input}: {debug}");
+            assert!(expr.span().start < expr.span().end, "{input}");
+        }
+        assert_eq!(expr("[[1,2],[3,4]]").span(), Span::new(0, 13));
+        assert_eq!(expr("  [[1,2],[3,4]]  ").span(), Span::new(2, 15));
+        assert_eq!(expr("[[θ, 1], [phi, 2]]").span(), Span::new(0, 19));
+        assert_eq!(expr("[[1,2],[3,4]]").span().start, 0);
+        assert_eq!(expr("[[1,2],[3,4]]").span().end, 13);
+    }
+
+    #[test]
+    fn matrix_and_equation_list_have_expected_ast_shape() {
+        let input = "[[1, x+1], [sin(x), 2]]";
+        let Expr::Matrix { rows, span } = expr(input) else {
+            panic!("expected matrix literal");
+        };
+        assert_eq!(span, Span::new(0, input.len()));
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].len(), 2);
+        assert_eq!(rows[1].len(), 2);
+        assert!(matches!(rows[0][0], Expr::Number { ref value, .. } if value == "1"));
+        assert!(matches!(
+            rows[0][1],
+            Expr::Binary {
+                op: BinaryOp::Add,
+                ..
+            }
+        ));
+        assert!(matches!(rows[1][0], Expr::Call { ref name, .. } if name == "sin"));
+        assert!(matches!(rows[1][1], Expr::Number { ref value, .. } if value == "2"));
+        assert!(!is_vector_valued(&expr(input)));
+
+        let Calculation::Expression(call) = parse("solve([x + y = 3, x - y = 1], [x, y])").unwrap()
+        else {
+            panic!("expected expression");
+        };
+        let Expr::Call { name, args, .. } = call else {
+            panic!("expected solve call");
+        };
+        assert_eq!(name, "solve");
+        assert_eq!(args.len(), 2);
+        let Expr::EquationList { equations, .. } = &args[0] else {
+            panic!("expected equation list");
+        };
+        assert_eq!(equations.len(), 2);
+        assert!(equations
+            .iter()
+            .all(|eq| matches!(eq, Expr::Equation { .. })));
+        assert!(matches!(args[1], Expr::Vector { ref items, .. } if items.len() == 2));
+        assert!(!is_vector_valued(&args[0]));
+    }
+
+    #[test]
+    fn matrix_literals_reject_malformed_forms_with_positioned_diagnostics() {
+        for (input, span, message, hint) in [
+            (
+                "[[]]",
+                Span::new(2, 3),
+                "matrix row cannot be empty",
+                "write at least one entry per row, e.g. `[[1, 2], [3, 4]]`",
+            ),
+            (
+                "[[1,2],[3]]",
+                Span::new(7, 10),
+                "matrix row 2 has 1 entry, but row 1 has 2; all rows must have the same length",
+                "write rows with the same number of entries, e.g. `[[1, 2], [3, 4]]`",
+            ),
+            (
+                "[[1,2],[3,4]",
+                Span::new(0, 1),
+                "unclosed `[`",
+                "add a matching `]`",
+            ),
+            (
+                "[[1,2]",
+                Span::new(0, 1),
+                "unclosed `[`",
+                "add a matching `]`",
+            ),
+            (
+                "[[1,2],[3,4",
+                Span::new(7, 8),
+                "unclosed `[`",
+                "add a matching `]`",
+            ),
+            (
+                "[[",
+                Span::new(1, 2),
+                "unclosed `[`",
+                "add a matching `]`",
+            ),
+            (
+                "[[1,2] [3,4]]",
+                Span::new(7, 8),
+                "expected `,` or `]` in matrix literal, found `[`",
+                "separate matrix rows with commas, e.g. `[[1, 2], [3, 4]]`",
+            ),
+            (
+                "[[1,2],]",
+                Span::new(7, 8),
+                "expected matrix row after `,`, found `]`",
+                "remove the trailing comma or add another row",
+            ),
+            (
+                "[[1,2], x]",
+                Span::new(8, 9),
+                "matrix rows must be bracket-delimited lists such as `[1, 2]`",
+                "write each row in brackets separated by commas, e.g. `[[1, 2], [3, 4]]`",
+            ),
+            (
+                "[[1,2],[,]]",
+                Span::new(8, 9),
+                "expected matrix entry, found `,`",
+                "write matrix entries separated by commas, e.g. `[1, 2]`",
+            ),
+            (
+                "[[1,2],[3,,4]]",
+                Span::new(10, 11),
+                "expected matrix entry, found `,`",
+                "write matrix entries separated by commas, e.g. `[1, 2]`",
+            ),
+            (
+                "[[1,2],[3,4,]]",
+                Span::new(12, 13),
+                "expected matrix entry after `,`, found `]`",
+                "remove the trailing comma or add another entry",
+            ),
+            (
+                "[[1 2]]",
+                Span::new(4, 5),
+                "expected `,` or `]` in matrix row, found `2`",
+                "separate matrix entries with commas, e.g. `[1, 2]`",
+            ),
+            (
+                "[[1,2],[3 4]]",
+                Span::new(10, 11),
+                "expected `,` or `]` in matrix row, found `4`",
+                "separate matrix entries with commas, e.g. `[1, 2]`",
+            ),
+            (
+                "[[[1]]]",
+                Span::new(2, 5),
+                "matrix entries must be scalar expressions; nested vectors and matrices are not supported",
+                "use scalar entries such as `[[1, 2], [3, 4]]`",
+            ),
+            (
+                "[[1,2],[3,[4]]]",
+                Span::new(10, 13),
+                "matrix entries must be scalar expressions; nested vectors and matrices are not supported",
+                "use scalar entries such as `[[1, 2], [3, 4]]`",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(err[0].message, message, "{input}");
+            assert_eq!(err[0].hint.as_deref(), Some(hint), "{input}");
+        }
+
+        let err = parse("[[1,2],[3,4]]]").unwrap_err();
+        assert_eq!(err[0].span, Span::new(13, 14));
+        assert!(err[0].message.contains("unexpected"), "{:?}", err[0]);
+    }
+
+    #[test]
+    fn parses_matrix_composition_and_preserves_vector_shortcuts() {
+        for input in [
+            "det([[1,2],[3,4]])",
+            "det([[1,2],[3,4]]) + 1",
+            "2*[[1,2],[3,4]]",
+            "[[1,2],[3,4]]*2",
+            "x*[[1,2],[3,4]]",
+            "[[1,2],[3,4]]*x",
+            "[[1,2],[3,4]]*[x,y]",
+            "[[1,2],[3,4]]*[[1,2],[3,4]]",
+            "[[1,2],[3,4]] + [[1,0],[0,1]]",
+            "[[1,2],[3,4]] - [[1,0],[0,1]]",
+            "[[1,2],[3,4]] + [1,2]",
+            "[1,2] + [[1,2],[3,4]]",
+            "[[1,2],[3,4]] - [1,2]",
+            "[1,2] - [[1,2],[3,4]]",
+            "transpose([[1,2],[3,4]])",
+            "inverse([[1,2],[3,4]])",
+            "rank([[1,2],[3,4]])",
+            "trace([[1,2],[3,4]])",
+            "rref([[1,2],[3,4]])",
+            "eigenvalues([[2,-1],[-1,2]])",
+            "eigenvectors([[2,-1],[-1,2]])",
+            "charpoly([[2,-1],[-1,2]])",
+            "solve([x+y=3, x-y=1], [x,y])",
+            "solve([x+y=3, x-y=1])",
+            "solve([x+y=phi, x-y=1], [x, y]) + 1",
+        ] {
+            assert!(parse(input).is_ok(), "{input}: {:?}", parse(input));
+        }
+
+        // Vector literals and the vector cross shortcut remain distinct from matrices.
+        assert!(parse("[[1,2],[3,4]] x [1,2]").is_err());
+        assert!(matches!(
+            expr("[1,2,3] x [4,5,6]"),
+            Expr::Binary {
+                op: BinaryOp::Cross,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn parses_solve_system_lists_and_preserves_existing_forms() {
+        let Calculation::Expression(call) = parse("solve([x+y=3, x-y=1], [x,y])").unwrap() else {
+            panic!("expected expression");
+        };
+        let Expr::Call { name, args, span } = call else {
+            panic!("expected solve call");
+        };
+        assert_eq!(name, "solve");
+        assert_eq!(span, Span::new(0, 28));
+        assert_eq!(args.len(), 2);
+        let debug = format!("{:?}", args[0]);
+        assert!(debug.contains("EquationList"), "{debug}");
+        assert_eq!(args[0].span(), Span::new(6, 20));
+        assert!(matches!(args[1], Expr::Vector { ref items, .. } if items.len() == 2));
+
+        let Calculation::Expression(call) = parse("solve([x+y=3, x-y=1])").unwrap() else {
+            panic!("expected expression");
+        };
+        let Expr::Call { name, args, .. } = call else {
+            panic!("expected solve call");
+        };
+        assert_eq!(name, "solve");
+        assert_eq!(args.len(), 1);
+        assert!(format!("{:?}", args[0]).contains("EquationList"));
+        assert_eq!(args[0].span(), Span::new(6, 20));
+
+        // Existing forms are unchanged.
+        let Calculation::Expression(call) = parse("solve(x^2 - 5x + 6 = 0, x)").unwrap() else {
+            panic!("expected expression");
+        };
+        assert!(matches!(
+            call,
+            Expr::Call { ref args, .. }
+                if args.len() == 2 && matches!(args[0], Expr::Equation { .. })
+        ));
+        let Calculation::Expression(call) = parse("solve(x^2 = 4)").unwrap() else {
+            panic!("expected expression");
+        };
+        assert!(matches!(
+            call,
+            Expr::Call { ref args, .. }
+                if args.len() == 1 && matches!(args[0], Expr::Equation { .. })
+        ));
+    }
+
+    #[test]
+    fn solve_system_rejects_malformed_equation_lists_with_positioned_diagnostics() {
+        for (input, span, message, hint) in [
+            (
+                "solve([], x)",
+                Span::new(7, 8),
+                "solve(...) equation list cannot be empty",
+                "list at least one equation, e.g. solve([x + y = 3, x - y = 1], [x, y])",
+            ),
+            (
+                "solve([x+y=3,], [x,y])",
+                Span::new(13, 14),
+                "expected equation after `,`, found `]`",
+                "remove the trailing comma or add another equation",
+            ),
+            (
+                "solve([x+y, x-y], [x,y])",
+                Span::new(7, 10),
+                "solve(...) equation list entries must be equations with `=`",
+                "write each system equation with `=`, e.g. solve([x + y = 3, x - y = 1], [x, y])",
+            ),
+            (
+                "solve([[1,2],[3,4]], [x,y])",
+                Span::new(7, 12),
+                "solve(...) equation list entries must be equations, not vectors or matrices",
+                "write each system equation with `=`, e.g. solve([x + y = 3, x - y = 1], [x, y])",
+            ),
+            (
+                "solve([,x], [x])",
+                Span::new(7, 8),
+                "expected equation, found `,`",
+                "write each system equation with `=`, e.g. solve([x + y = 3, x - y = 1], [x, y])",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(err[0].message, message, "{input}");
+            assert_eq!(err[0].hint.as_deref(), Some(hint), "{input}");
+        }
+
+        let err = parse("solve([x+y=3, x-y=1], [x,y]").unwrap_err();
+        assert!(err[0].message.contains("unclosed `(`"), "{:?}", err[0]);
+        assert!(parse("solve([x+y=3, x-y=1], [x,y])").is_ok());
+        assert!(parse("solve(x+y=3, x)").is_ok());
+    }
+
+    #[test]
+    fn solve_single_equation_rejects_variable_lists_with_positioned_diagnostics() {
+        let hint = "write solve(x + y = 3, x) or solve([x + y = 3], [x, y])";
+        for (input, span, message) in [
+            (
+                "solve(x+y=3, [x,y])",
+                Span::new(13, 18),
+                "solve(equation, variable) expects a single variable for one equation; use solve([equations], [variables]) for a system",
+            ),
+            (
+                "solve(x+y=3, [[x,y]])",
+                Span::new(13, 20),
+                "solve(equation, variable) expects a single variable, not a matrix",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(err[0].message, message, "{input}");
+            assert_eq!(err[0].hint.as_deref(), Some(hint), "{input}");
+        }
+        // Equation-list systems and single-variable equations remain valid.
+        assert!(parse("solve([x+y=3], [x,y])").is_ok());
+        assert!(parse("solve(x+y=3, x)").is_ok());
+    }
+
+    #[test]
+    fn matrix_commands_report_arity_diagnostics() {
+        for (name, signature) in [
+            ("det", "det(M)"),
+            ("transpose", "transpose(M)"),
+            ("inverse", "inverse(M)"),
+            ("rank", "rank(M)"),
+            ("trace", "trace(M)"),
+            ("rref", "rref(M)"),
+            ("eigenvalues", "eigenvalues(M)"),
+            ("eigenvectors", "eigenvectors(M)"),
+            ("charpoly", "charpoly(M)"),
+        ] {
+            let expected_hint = format!("write `{signature}`");
+
+            let empty = format!("{name}()");
+            let err = parse(&empty).unwrap_err();
+            assert_eq!(err.len(), 1, "{empty}");
+            assert_eq!(err[0].span, Span::new(name.len() + 1, name.len() + 2));
+            assert_eq!(
+                err[0].message,
+                format!("`{name}` expects 1 argument, found 0")
+            );
+            assert_eq!(err[0].hint.as_deref(), Some(expected_hint.as_str()));
+
+            let extra = format!("{name}(1, 2)");
+            let err = parse(&extra).unwrap_err();
+            assert_eq!(err.len(), 1, "{extra}");
+            assert_eq!(err[0].span, Span::new(name.len() + 4, name.len() + 5));
+            assert_eq!(
+                err[0].message,
+                format!("too many arguments to `{name}`: expects 1 argument, found 2")
+            );
+            assert_eq!(err[0].hint.as_deref(), Some(expected_hint.as_str()));
+        }
+    }
+
+    #[test]
+    fn assigned_matrix_arithmetic_with_vectors_parses_for_worker_validation() {
+        for input in [
+            "M + [1,2]",
+            "M - [1,2]",
+            "2*M + [1,2]",
+            "2*M - [1,2]",
+            "(M) - [1,2]",
+            "M + [x,y]",
+        ] {
+            assert!(parse(input).is_ok(), "{input}: {:?}", parse(input));
+        }
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("M + [1,2]")),
+            "M+vector([1, 2])"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("2*M + [1,2]")),
+            "2*M+vector([1, 2])"
+        );
+        assert_eq!(
+            crate::mathlang::sage::expr_to_sage(&expr("(M) - [1,2]")),
+            "M-vector([1, 2])"
+        );
+
+        // Clearly syntactic vector/scalar mismatches keep their parser errors.
+        for (input, span, message) in [
+            (
+                "[1,2,3]+1",
+                Span::new(7, 8),
+                "cannot add a vector and a scalar",
+            ),
+            (
+                "1+[1,2,3]",
+                Span::new(1, 2),
+                "cannot add a vector and a scalar",
+            ),
+            (
+                "[1,2,3]-1",
+                Span::new(7, 8),
+                "cannot subtract a scalar from a vector",
+            ),
+            (
+                "1-[1,2,3]",
+                Span::new(1, 2),
+                "cannot subtract a vector from a scalar",
+            ),
+            (
+                "[1,2,3]+x",
+                Span::new(7, 8),
+                "cannot add a vector and a scalar",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(err[0].message, message, "{input}");
+        }
+    }
+
+    #[test]
+    fn matrix_valued_calls_are_rejected_as_matrix_and_vector_entries() {
+        for (input, span, message, hint) in [
+            (
+                "[[transpose([[1,0],[0,1]]), 0]]",
+                Span::new(2, 26),
+                "matrix entries must be scalar expressions; nested vectors and matrices are not supported",
+                "use scalar entries such as `[[1, 2], [3, 4]]`",
+            ),
+            (
+                "[inverse([[1,0],[0,1]])]",
+                Span::new(1, 23),
+                "vector components must be scalar expressions; nested vectors and matrices are not supported",
+                "use scalar components, e.g. `[1, 2, 3]`",
+            ),
+            (
+                "[[rref([[1,2],[3,4]]), 0]]",
+                Span::new(2, 21),
+                "matrix entries must be scalar expressions; nested vectors and matrices are not supported",
+                "use scalar entries such as `[[1, 2], [3, 4]]`",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(err[0].message, message, "{input}");
+            assert_eq!(err[0].hint.as_deref(), Some(hint), "{input}");
+        }
+        // Scalar-valued commands remain valid entries.
+        assert!(parse("[[det([[1,2],[3,4]]), rank([[1,2],[3,4]])]]").is_ok());
+    }
+
+    #[test]
+    fn reserved_names_cannot_be_assignment_targets() {
+        for name in [
+            "matrix",
+            "det",
+            "transpose",
+            "SR",
+            "vector",
+            "solve",
+            "pi",
+            "N",
+            "__builtins__",
+            "__localcas_det__",
+        ] {
+            let input = format!("{name} = 5");
+            let err = parse(&input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, Span::new(0, name.len()), "{input}");
+            assert!(
+                err[0].message.contains("built-in or reserved")
+                    && err[0].message.contains("assignment"),
+                "{input}: {:?}",
+                err[0].message
+            );
+            assert!(err[0].hint.is_some(), "{input}");
+        }
+
+        for input in [
+            "M = [[1,2],[3,4]]",
+            "vars = [x,y]",
+            "v = [1,2,3]",
+            "a = 5",
+            "phi = const",
+        ] {
+            assert!(parse(input).is_ok(), "{input}: {:?}", parse(input));
+        }
     }
 }

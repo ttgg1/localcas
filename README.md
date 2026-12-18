@@ -149,6 +149,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Assignment** | `a = 5` then `a^2` | `a = 5` |
 | **Symbolic constant** | `phi = const`, then `d/dx (phi x^2)`, `int phi x dx` | `phi = var('phi')` |
 | **Vectors & vector calculus** | `[1, 2, 3]`, `[x, y, z]`, `[phi, 0, 1]`; dot `[1,2,3]*[x,y,z]` or `dot([1,2,3], [x,y,z])`; cross `[x,y,z] x [1,2,3]` (or `×`) or `cross(u, v)`; `norm([1,2,3])`; `grad(x^2*y + z^3, [x,y,z])`, `div([x^2*y, y*z, z^2], [x,y,z])`, `curl([x^2*y, y*z, z^2], [x,y,z])`, `laplacian(x^2*y + z^3, [x,y,z])` | `vector([...])`, `.dot_product(v)`, `.cross_product(v)`, `.norm()`, `.gradient(coords)`, `.div(coords)`, `.curl(coords)`, `sum(diff(f, v, 2) for v in coords)` |
+| **Matrices & linear systems** | `[[1, 2], [3, 4]]`, `[[x, y], [1, phi]]`; `det([[1,2],[3,4]])`, `transpose(M)`, `inverse(M)`, `rank(M)`, `trace(M)`, `rref(M)`, `eigenvalues(M)`, `eigenvectors(M)`, `charpoly(M)`; `solve([x + y = 3, x - y = 1], [x, y])` | `matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)` |
 | **Raw Sage escape hatch** | `sage: factor(x^2 - 1)` | sent to Sage as-is (with Sage preparsing) |
 
 Details worth knowing:
@@ -166,8 +167,9 @@ Details worth knowing:
   `phi = const`. Symbolic constants stay symbolic in results instead of
   becoming values, including through `d/dx`, `int`, and `lim`; for
   example `d/dx (phi x^2)` keeps `phi`. Built-in names (`pi`, `e`, `inf`,
-  function and command names) remain built-in and can't be declared as
-  constants. Redeclaring a constant is harmless, and a later
+  function and command names) and reserved `__` worker names can't be
+  declared as constants or used as ordinary assignment targets (e.g.
+  `matrix = 5` is rejected). Redeclaring a constant is harmless, and a later
   `name = <expression>` assignment replaces it with a value.
 - **Taylor series**: syntax is `taylor(expr)`, `taylor(expr, x=a)`, or
   `taylor(expr, x=a, n)`. Defaults are `a=0` (Maclaurin) and `n=3`; terms
@@ -213,6 +215,40 @@ Details worth knowing:
   explicit `[x, y, z]`). Otherwise pass coordinates explicitly such as
   `[x, y, z]`. Symbolic constants stay symbolic through vector calculus, e.g.
   `grad(phi*x^2, [x])`.
+- **Matrices and linear systems**: `[[1, 2], [3, 4]]` creates a Sage matrix
+  over the symbolic ring; rows are non-empty comma-separated bracket lists of
+  equal length, and entries may be any scalar friendly expressions (ragged,
+  empty, or nested row literals get positioned diagnostics; matrix-valued
+  commands are rejected as entries). Matrix `+`/`-` is elementwise only
+  between matrices with the same shape; matrix `+`/`-` scalar or vector
+  produces a friendly error instead of shifting the diagonal, and scalar
+  scaling works on either side (`2*M`, `M*2`, `x*M`, `M*x`). `*` is
+  shape-aware via Sage: matrix × vector yields a vector
+  (`[[1,2],[3,4]]*[x,y]` → `(x + 2y, 3x + 4y)`), matrix × matrix is matrix
+  multiplication, and vector × vector remains the dot product shortcut.
+  Integer division and rational entries stay exact in matrices,
+  determinants, inverses, and systems (e.g. `x + 1/2` stays `x + 1/2`, not
+  `x + 0.5`); decimal literals stay approximate and `approx(...)` works as
+  before.
+  `det(M)`, `transpose(M)`, `inverse(M)`, `rank(M)`, `trace(M)`, `rref(M)`,
+  `eigenvalues(M)`, `eigenvectors(M)`, and `charpoly(M)` are available;
+  `det`, `inverse`, `trace`, `eigenvalues`, `eigenvectors`, and `charpoly`
+  require square matrices, `inverse` also requires a nonsingular matrix, and
+  `transpose`, `rank`, and `rref` accept rectangular matrices. Mismatched
+  shapes and wrong operand types produce friendly errors from the worker.
+  `eigenvalues([[2,-1],[-1,2]])` displays as `{1, 3}`;
+  `det([[x, y], [1, phi]])` stays symbolic as `phi*x - y`; `inverse` and
+  `rref` return matrices typeset as matrices. Solve linear systems with a list
+  of equations and a list of variables: `solve([x + y = 3, x - y = 1], [x, y])`
+  → `x = 2, y = 1`; symbolic parameters/constants stay symbolic when the
+  variable list is passed explicitly (the omitted-variable-list form infers
+  all free symbols in the equations, including declared constants, so pass
+  `[x, y]` for parameterized systems). Single equations use
+  `solve(equation, variable)` with one variable and reject vector variable
+  lists (including assigned vectors/matrices). Inconsistent, underdetermined,
+  or malformed systems return friendly errors; consistent redundant
+  overdetermined equations are accepted. `div(...)` remains the divergence
+  function, unrelated to determinants or division (`/` is division).
 - **Raw Sage**: lines starting with `sage:` are sent to Sage with Sage's
   preparser applied and share the same session namespace. They have no
   friendly LaTeX preview; the result is typeset via Sage's `latex()` when
@@ -220,8 +256,8 @@ Details worth knowing:
   no value (such as `print(...)` or `rawvar = 2`) show only their stdout, not a
   `None` result.
 - **Not in friendly notation (use `sage:`)**: multiple statements, function
-  definitions, general lists/matrices (other than vector literals), inequalities,
-  systems, multivariate solve.
+  definitions, general lists/matrices (other than vector and matrix literals),
+  inequalities, nonlinear systems.
 - **Cancellation**: each running calculation has a **Cancel** button. A
   cancelled running calculation is killed and the worker restarts, replaying
   previously recorded assignments and successful raw Sage state (variables,

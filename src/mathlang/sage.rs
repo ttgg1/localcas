@@ -120,6 +120,15 @@ pub fn expr_to_sage(expr: &Expr) -> String {
             }
         },
         Expr::Vector { items, .. } => format!("vector([{}])", join_args(items)),
+        Expr::Matrix { rows, .. } => {
+            let rendered_rows = rows
+                .iter()
+                .map(|row| format!("[{}]", join_args(row)))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("matrix(SR, [{rendered_rows}])")
+        }
+        Expr::EquationList { equations, .. } => format!("[{}]", join_args(equations)),
     }
 }
 
@@ -203,7 +212,9 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::SumProduct { .. }
         | Expr::Plot { .. }
         | Expr::Taylor { .. }
-        | Expr::Vector { .. } => PREC_ATOM,
+        | Expr::Vector { .. }
+        | Expr::Matrix { .. }
+        | Expr::EquationList { .. } => PREC_ATOM,
     }
 }
 
@@ -214,11 +225,30 @@ fn call_to_sage(name: &str, args: &[Expr]) -> String {
             [expr, digits] => format!("N({}, digits={})", expr_to_sage(expr), expr_to_sage(digits)),
             _ => format!("N({})", join_args(args)),
         },
+        // System solves with an equation list lower to the validating worker
+        // helper so malformed shapes/types get friendly diagnostics.
+        "solve" if matches!(args.first(), Some(Expr::EquationList { .. })) => {
+            format!("__localcas_solve_system__({})", join_args(args))
+        }
         // One-argument friendly solve is session-aware (assigned names are
         // values, free symbols are inferred); validate it in the worker.
         "solve" if args.len() == 1 => {
             format!("__localcas_solve_auto__({})", expr_to_sage(&args[0]))
         }
+        // Two-argument single-equation solve validates that the second argument
+        // is a single variable (not an assigned vector/matrix/list).
+        "solve" if args.len() == 2 => {
+            format!("__localcas_solve_one__({})", join_args(args))
+        }
+        "det" => format!("__localcas_det__({})", join_args(args)),
+        "transpose" => format!("__localcas_transpose__({})", join_args(args)),
+        "inverse" => format!("__localcas_inverse__({})", join_args(args)),
+        "rank" => format!("__localcas_rank__({})", join_args(args)),
+        "trace" => format!("__localcas_trace__({})", join_args(args)),
+        "rref" => format!("__localcas_rref__({})", join_args(args)),
+        "eigenvalues" => format!("__localcas_eigenvalues__({})", join_args(args)),
+        "eigenvectors" => format!("__localcas_eigenvectors__({})", join_args(args)),
+        "charpoly" => format!("__localcas_charpoly__({})", join_args(args)),
         "dot" => format!("__localcas_dot__({})", join_args(args)),
         "cross" => format!("__localcas_cross__({})", join_args(args)),
         "norm" => format!("__localcas_norm__({})", join_args(args)),
@@ -295,7 +325,10 @@ mod tests {
         assert_eq!(sage("approx(pi)"), "N(pi)");
         assert_eq!(sage("approx(pi, 10)"), "N(pi, digits=10)");
         assert_eq!(sage("solve(x^2 = 4)"), "__localcas_solve_auto__(x**2==4)");
-        assert_eq!(sage("solve(x^2 = 4, x)"), "solve(x**2==4, x)");
+        assert_eq!(
+            sage("solve(x^2 = 4, x)"),
+            "__localcas_solve_one__(x**2==4, x)"
+        );
         assert_eq!(sage("simplify(x + x)"), "simplify(x+x)");
         assert_eq!(sage("factor(x^2 - 1)"), "factor(x**2-1)");
         assert_eq!(sage("expand((x+1)^2)"), "expand((x+1)**2)");
@@ -346,6 +379,32 @@ mod tests {
             "div",
             "curl",
             "laplacian",
+            "matrix",
+            "SR",
+            "Integer",
+            "RealNumber",
+            "det",
+            "transpose",
+            "inverse",
+            "rank",
+            "trace",
+            "rref",
+            "eigenvalues",
+            "eigenvectors",
+            "charpoly",
+            "__localcas_det__",
+            "__localcas_transpose__",
+            "__localcas_inverse__",
+            "__localcas_rank__",
+            "__localcas_trace__",
+            "__localcas_rref__",
+            "__localcas_eigenvalues__",
+            "__localcas_eigenvectors__",
+            "__localcas_charpoly__",
+            "__localcas_solve_system__",
+            "__localcas_solve_one__",
+            "__localcas_add__",
+            "__localcas_sub__",
             "__localcas_dot__",
             "__localcas_cross__",
             "__localcas_norm__",
@@ -501,6 +560,124 @@ mod tests {
         assert_eq!(
             sage("norm([1,2,3] x [4,5,6])"),
             "__localcas_norm__(__localcas_cross__(vector([1, 2, 3]), vector([4, 5, 6])))"
+        );
+    }
+
+    #[test]
+    fn sage_lowers_matrix_literals_arithmetic_and_commands() {
+        assert_eq!(sage("[[1,2],[3,4]]"), "matrix(SR, [[1, 2], [3, 4]])");
+        assert_eq!(sage("[[x, y], [1, phi]]"), "matrix(SR, [[x, y], [1, phi]])");
+        assert_eq!(
+            sage("[[θ, 1], [0, π]]"),
+            "matrix(SR, [[theta, 1], [0, pi]])"
+        );
+        assert_eq!(
+            sage("[[x+1, 2x], [sin(x), 1/2]]"),
+            "matrix(SR, [[x+1, 2*x], [sin(x), 1/2]])"
+        );
+        assert_eq!(
+            sage("[[1,2],[3,4]]*[x,y]"),
+            "matrix(SR, [[1, 2], [3, 4]])*vector([x, y])"
+        );
+        assert_eq!(
+            sage("[[1,2],[3,4]]*[[1,2],[3,4]]"),
+            "matrix(SR, [[1, 2], [3, 4]])*matrix(SR, [[1, 2], [3, 4]])"
+        );
+        assert_eq!(sage("2*[[1,2],[3,4]]"), "2*matrix(SR, [[1, 2], [3, 4]])");
+        assert_eq!(sage("[[1,2],[3,4]]*2"), "matrix(SR, [[1, 2], [3, 4]])*2");
+        assert_eq!(sage("x*[[1,2],[3,4]]"), "x*matrix(SR, [[1, 2], [3, 4]])");
+        assert_eq!(sage("[[1,2],[3,4]]*x"), "matrix(SR, [[1, 2], [3, 4]])*x");
+        assert_eq!(
+            sage("[[1,2],[3,4]] + [[1,0],[0,1]]"),
+            "matrix(SR, [[1, 2], [3, 4]])+matrix(SR, [[1, 0], [0, 1]])"
+        );
+        assert_eq!(
+            sage("[[1,2],[3,4]] - [[1,0],[0,1]]"),
+            "matrix(SR, [[1, 2], [3, 4]])-matrix(SR, [[1, 0], [0, 1]])"
+        );
+        assert_eq!(
+            sage("[[1,2],[3,4]] + [1,2]"),
+            "matrix(SR, [[1, 2], [3, 4]])+vector([1, 2])"
+        );
+        assert_eq!(
+            sage("[1,2] + [[1,2],[3,4]]"),
+            "vector([1, 2])+matrix(SR, [[1, 2], [3, 4]])"
+        );
+        assert_eq!(
+            sage("[[1,2],[3,4]] - [1,2]"),
+            "matrix(SR, [[1, 2], [3, 4]])-vector([1, 2])"
+        );
+        assert_eq!(
+            sage("[1,2] - [[1,2],[3,4]]"),
+            "vector([1, 2])-matrix(SR, [[1, 2], [3, 4]])"
+        );
+        assert_eq!(sage("M + [1,2]"), "M+vector([1, 2])");
+        assert_eq!(sage("2*M + [1,2]"), "2*M+vector([1, 2])");
+        assert_eq!(sage("(M) - [1,2]"), "M-vector([1, 2])");
+        assert_eq!(
+            sage("det([[1,2],[3,4]])"),
+            "__localcas_det__(matrix(SR, [[1, 2], [3, 4]]))"
+        );
+        assert_eq!(
+            sage("det([[1,2],[3,4]]) + 1"),
+            "__localcas_det__(matrix(SR, [[1, 2], [3, 4]]))+1"
+        );
+        assert_eq!(
+            sage("transpose([[1,2],[3,4]])"),
+            "__localcas_transpose__(matrix(SR, [[1, 2], [3, 4]]))"
+        );
+        assert_eq!(
+            sage("inverse([[1,2],[3,4]])"),
+            "__localcas_inverse__(matrix(SR, [[1, 2], [3, 4]]))"
+        );
+        assert_eq!(
+            sage("rank([[1,2],[3,4]])"),
+            "__localcas_rank__(matrix(SR, [[1, 2], [3, 4]]))"
+        );
+        assert_eq!(
+            sage("trace([[1,2],[3,4]])"),
+            "__localcas_trace__(matrix(SR, [[1, 2], [3, 4]]))"
+        );
+        assert_eq!(
+            sage("rref([[1,2],[3,4]])"),
+            "__localcas_rref__(matrix(SR, [[1, 2], [3, 4]]))"
+        );
+        assert_eq!(
+            sage("eigenvalues([[2,-1],[-1,2]])"),
+            "__localcas_eigenvalues__(matrix(SR, [[2, -1], [-1, 2]]))"
+        );
+        assert_eq!(
+            sage("eigenvectors([[2,-1],[-1,2]])"),
+            "__localcas_eigenvectors__(matrix(SR, [[2, -1], [-1, 2]]))"
+        );
+        assert_eq!(
+            sage("charpoly([[2,-1],[-1,2]])"),
+            "__localcas_charpoly__(matrix(SR, [[2, -1], [-1, 2]]))"
+        );
+    }
+
+    #[test]
+    fn sage_lowers_solve_system_lists_and_preserves_existing_solve_forms() {
+        assert_eq!(
+            sage("solve([x+y=3, x-y=1], [x,y])"),
+            "__localcas_solve_system__([x+y==3, x-y==1], vector([x, y]))"
+        );
+        assert_eq!(
+            sage("solve([x+y=3, x-y=1])"),
+            "__localcas_solve_system__([x+y==3, x-y==1])"
+        );
+        assert_eq!(
+            sage("solve([x+y=phi, x-y=1], [x, y])"),
+            "__localcas_solve_system__([x+y==phi, x-y==1], vector([x, y]))"
+        );
+        assert_eq!(sage("solve(x^2 = 4)"), "__localcas_solve_auto__(x**2==4)");
+        assert_eq!(
+            sage("solve(x^2 = 4, x)"),
+            "__localcas_solve_one__(x**2==4, x)"
+        );
+        assert_eq!(
+            sage("solve(x = 1, vars)"),
+            "__localcas_solve_one__(x==1, vars)"
         );
     }
 }

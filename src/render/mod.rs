@@ -427,6 +427,27 @@ mod tests {
         }
     }
 
+    #[test]
+    fn rasterizes_pmatrix_matrices_and_matrix_results() {
+        for latex in [
+            r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}",
+            r"\begin{pmatrix} -2 & 1 \\ \frac{3}{2} & -\frac{1}{2} \end{pmatrix}",
+            r"\begin{pmatrix} x & y \\ 1 & \phi \end{pmatrix}",
+            r"\left\{1, 3\right\}",
+            r"\left\{ \lambda = 1:\ \left[\begin{pmatrix} 1 \\ 1 \end{pmatrix}\right];\ \lambda = 3:\ \left[\begin{pmatrix} 1 \\ -1 \end{pmatrix}\right] \right\}",
+            r"\left\{ \lambda = 2:\ \left[\begin{pmatrix} 1 \\ 0 \end{pmatrix}\right]\ (\text{algebraic multiplicity } 2) \right\}",
+            r"x = 2,\ y = 1",
+        ] {
+            let img = rasterize_latex(latex, &MathStyle::default()).unwrap();
+            assert!(img.width > 0 && img.height > 0, "{latex}");
+            assert_eq!(img.rgba.len(), (img.width * img.height * 4) as usize);
+            assert!(
+                img.rgba.as_chunks::<4>().0.iter().any(|p| p[3] > 0),
+                "{latex}"
+            );
+        }
+    }
+
     use std::time::{Duration, Instant};
 
     fn wait_ready(

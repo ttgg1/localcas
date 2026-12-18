@@ -99,6 +99,14 @@ pub enum Expr {
         items: Vec<Expr>,
         span: Span,
     },
+    Matrix {
+        rows: Vec<Vec<Expr>>,
+        span: Span,
+    },
+    EquationList {
+        equations: Vec<Expr>,
+        span: Span,
+    },
 }
 
 impl Expr {
@@ -116,7 +124,9 @@ impl Expr {
             | Expr::SumProduct { span, .. }
             | Expr::Plot { span, .. }
             | Expr::Taylor { span, .. }
-            | Expr::Vector { span, .. } => *span,
+            | Expr::Vector { span, .. }
+            | Expr::Matrix { span, .. }
+            | Expr::EquationList { span, .. } => *span,
         }
     }
 }

@@ -5,8 +5,10 @@ saved original stdout. User output is captured separately so `print` calls in
 evaluated code cannot corrupt the protocol stream.
 """
 
+import ast
 import io
 import json
+import operator
 import re
 import sys
 
@@ -22,13 +24,16 @@ sys.stdout = _import_out
 sys.stderr = _import_err
 try:
     from sage.all import SR as _sage_SR
+    from sage.all import QQ as _sage_QQ
     from sage.all import diff as _sage_diff
     from sage.all import latex as _sage_latex
+    from sage.all import matrix as _sage_matrix
     from sage.all import solve as _sage_solve
     from sage.all import var as _sage_var
     from sage.all import vector as _sage_vector
     from sage.modules.free_module_element import FreeModuleElement as _SageVector
     from sage.repl.preparse import preparse as _preparse
+    from sage.structure.element import Matrix as _SageMatrix
     from sage.version import version as _sage_version
 finally:
     sys.stdout = _saved_out
@@ -71,6 +76,10 @@ _FRIENDLY_SAGE_NAMES = frozenset(
         "N",
         "var",
         "vector",
+        "matrix",
+        "SR",
+        "Integer",
+        "RealNumber",
         "pi",
         "e",
         "oo",
@@ -105,6 +114,52 @@ def _localcas_solve_auto(equation):
             "%s. Pass the variable explicitly, e.g. solve(equation, x)." % detail
         )
     return _sage_solve(equation, variables[0])
+
+
+def _localcas_solve_one(*args):
+    """Validate the friendly solve(equation, variable) form.
+
+    Rejects assigned vectors/matrices/lists and non-variable second arguments
+    with a friendly diagnostic instead of Sage's raw TypeError.
+    """
+    if len(args) != 2:
+        raise ValueError(
+            "solve(equation, variable) expects 2 arguments, got %d." % len(args)
+        )
+    equation, variable = args
+    try:
+        is_equation = equation.operator() == operator.eq
+    except Exception:
+        is_equation = False
+    if not is_equation:
+        raise ValueError(
+            "solve(equation, variable) expects an equation with `=`, e.g. "
+            "solve(x^2 = 4, x) or solve([equations], [variables]) for a system."
+        )
+    if isinstance(variable, _SageVector):
+        problem = "a vector"
+    elif isinstance(variable, _SageMatrix):
+        problem = "a matrix"
+    elif isinstance(variable, (list, tuple)):
+        problem = "a list"
+    elif not _localcas_is_coordinate(variable):
+        problem = "a %s value" % type(variable).__name__
+    else:
+        problem = None
+    if problem is not None:
+        raise ValueError(
+            "solve(equation, variable) expects a single variable, not %s. "
+            "Use solve(equation, variable) for one equation or "
+            "solve([equations], [variables]) for a system." % problem
+        )
+    try:
+        return _sage_solve(equation, variable)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "solve(equation, variable) could not solve this equation: %s. "
+            "Check the equation and variable." % detail
+        )
 
 
 def _localcas_taylor_auto(expr):
@@ -322,10 +377,443 @@ def _localcas_laplacian(f, coords=None):
     return sum(_sage_diff(f, variable, 2) for variable in coordinate_list)
 
 
+def _localcas_matrix_add_sub(lhs, rhs, op):
+    lhs_is_matrix = isinstance(lhs, _SageMatrix)
+    rhs_is_matrix = isinstance(rhs, _SageMatrix)
+    if not (lhs_is_matrix or rhs_is_matrix):
+        return lhs + rhs if op == "add" else lhs - rhs
+    verb = "add" if op == "add" else "subtract"
+    if not (lhs_is_matrix and rhs_is_matrix):
+        other = rhs if lhs_is_matrix else lhs
+        if isinstance(other, _SageVector):
+            kind = "a vector"
+        elif isinstance(other, (list, tuple)):
+            kind = "a list"
+        else:
+            kind = "a scalar or non-matrix expression"
+        raise ValueError(
+            "matrix addition and subtraction require two matrices with the same "
+            "shape; cannot %s a matrix and %s. Use matrix +/- matrix, or `*` "
+            "for scalar scaling." % (verb, kind)
+        )
+    if lhs.nrows() != rhs.nrows() or lhs.ncols() != rhs.ncols():
+        raise ValueError(
+            "matrix addition and subtraction require matrices with the same "
+            "shape, got %d x %d and %d x %d."
+            % (lhs.nrows(), lhs.ncols(), rhs.nrows(), rhs.ncols())
+        )
+    return lhs + rhs if op == "add" else lhs - rhs
+
+
+def _localcas_add(lhs, rhs):
+    return _localcas_matrix_add_sub(lhs, rhs, "add")
+
+
+def _localcas_sub(lhs, rhs):
+    return _localcas_matrix_add_sub(lhs, rhs, "sub")
+
+
+def _localcas_exact_matrix_entry(entry):
+    if type(entry) is float:
+        try:
+            return _sage_QQ(entry)
+        except Exception:
+            return entry
+    return entry
+
+
+def _localcas_matrix(*args):
+    if len(args) != 2:
+        raise ValueError(
+            "matrix(SR, rows) expects 2 arguments, got %d." % len(args)
+        )
+    ring, rows = args
+    try:
+        converted = [
+            [_localcas_exact_matrix_entry(entry) for entry in row]
+            for row in rows
+        ]
+    except TypeError:
+        converted = rows
+    return _sage_matrix(ring, converted)
+
+
+def _localcas_require_matrix(value, call):
+    if not isinstance(value, _SageMatrix):
+        if isinstance(value, _SageVector):
+            kind = "a vector"
+        else:
+            kind = type(value).__name__
+        raise ValueError(
+            "%s expects a matrix, got %s. Write a matrix literal such as "
+            "[[1, 2], [3, 4]]." % (call, kind)
+        )
+    return value
+
+
+def _localcas_require_square(value, call):
+    if value.nrows() != value.ncols():
+        raise ValueError(
+            "%s expects a square matrix, got %d x %d."
+            % (call, value.nrows(), value.ncols())
+        )
+    return value
+
+
+def _localcas_one_matrix(args, call, square=False):
+    if len(args) != 1:
+        raise ValueError(
+            "%s expects 1 argument, got %d." % (call, len(args))
+        )
+    matrix = _localcas_require_matrix(args[0], call)
+    if square:
+        _localcas_require_square(matrix, call)
+    return matrix
+
+
+def _localcas_det(*args):
+    matrix = _localcas_one_matrix(args, "det(M)", square=True)
+    return matrix.det()
+
+
+def _localcas_transpose(*args):
+    matrix = _localcas_one_matrix(args, "transpose(M)")
+    return matrix.transpose()
+
+
+def _localcas_inverse(*args):
+    matrix = _localcas_one_matrix(args, "inverse(M)", square=True)
+    try:
+        return matrix.inverse()
+    except ZeroDivisionError:
+        raise ValueError(
+            "inverse(M) requires a nonsingular matrix; this matrix is "
+            "singular (its determinant is 0)."
+        )
+    except ValueError as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "inverse(M) could not invert this matrix: %s. Check that it is "
+            "square and nonsingular." % detail
+        )
+
+
+def _localcas_rank(*args):
+    matrix = _localcas_one_matrix(args, "rank(M)")
+    return matrix.rank()
+
+
+def _localcas_trace(*args):
+    matrix = _localcas_one_matrix(args, "trace(M)", square=True)
+    return matrix.trace()
+
+
+def _localcas_rref(*args):
+    matrix = _localcas_one_matrix(args, "rref(M)")
+    return matrix.rref()
+
+
+def _localcas_charpoly(*args):
+    matrix = _localcas_one_matrix(args, "charpoly(M)", square=True)
+    return matrix.charpoly()
+
+
+def _localcas_sorted(items, key=lambda item: item):
+    try:
+        return sorted(items, key=key)
+    except Exception:
+        try:
+            return sorted(items, key=lambda item: str(key(item)))
+        except Exception:
+            return list(items)
+
+
+class _LocalcasEigenvalues:
+    def __init__(self, values):
+        self.values = list(values)
+
+    def __iter__(self):
+        return iter(self.values)
+
+    def __len__(self):
+        return len(self.values)
+
+    def __getitem__(self, index):
+        return self.values[index]
+
+    def __str__(self):
+        return "{" + ", ".join(str(value) for value in self.values) + "}"
+
+    def to_latex(self):
+        entries = ", ".join(
+            str(_sage_latex(value)) for value in self.values
+        )
+        return "\\left\\{" + entries + "\\right\\}"
+
+
+def _localcas_eigenvalues(*args):
+    matrix = _localcas_one_matrix(args, "eigenvalues(M)", square=True)
+    try:
+        values = matrix.eigenvalues()
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "eigenvalues(M) could not compute the eigenvalues: %s." % detail
+        )
+    return _LocalcasEigenvalues(_localcas_sorted(values))
+
+
+class _LocalcasEigenvectors:
+    def __init__(self, entries):
+        self.entries = list(entries)
+
+    def __iter__(self):
+        return iter(self.entries)
+
+    def __len__(self):
+        return len(self.entries)
+
+    def __getitem__(self, index):
+        return self.entries[index]
+
+    def __str__(self):
+        parts = []
+        for eigenvalue, vectors, multiplicity in self.entries:
+            rendered = "[" + ", ".join(str(vector) for vector in vectors) + "]"
+            part = "lambda = %s: %s" % (eigenvalue, rendered)
+            if multiplicity != 1:
+                part += " (algebraic multiplicity %s)" % multiplicity
+            parts.append(part)
+        return "; ".join(parts)
+
+    def to_latex(self):
+        parts = []
+        for eigenvalue, vectors, multiplicity in self.entries:
+            eigenvalue_tex = str(_sage_latex(eigenvalue))
+            rendered_vectors = []
+            for vector in vectors:
+                rendered = _vector_latex(vector)
+                if rendered is None:
+                    rendered = str(_sage_latex(vector))
+                rendered_vectors.append(rendered)
+            part = "\\lambda = %s:\\ \\left[%s\\right]" % (
+                eigenvalue_tex,
+                ",\\ ".join(rendered_vectors),
+            )
+            if multiplicity != 1:
+                part += "\\ (\\text{algebraic multiplicity } %s)" % multiplicity
+            parts.append(part)
+        return "\\left\\{ " + ";\\ ".join(parts) + " \\right\\}"
+
+
+def _localcas_eigenvectors(*args):
+    matrix = _localcas_one_matrix(args, "eigenvectors(M)", square=True)
+    try:
+        entries = matrix.eigenvectors_right()
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "eigenvectors(M) could not compute the eigenvectors: %s." % detail
+        )
+    return _LocalcasEigenvectors(
+        _localcas_sorted(entries, key=lambda entry: entry[0])
+    )
+
+
+class _LocalcasSolutions:
+    def __init__(self, solutions):
+        self.solutions = list(solutions)
+
+    def __iter__(self):
+        return iter(self.solutions)
+
+    def __len__(self):
+        return len(self.solutions)
+
+    def __getitem__(self, index):
+        return self.solutions[index]
+
+    def __str__(self):
+        rendered = [
+            ", ".join("%s = %s" % (variable, value) for variable, value in pairs)
+            for pairs in self.solutions
+        ]
+        if len(rendered) == 1:
+            return rendered[0]
+        return "{" + "; ".join(rendered) + "}"
+
+    def to_latex(self):
+        rendered = [
+            ",\\ ".join(
+                "%s = %s" % (_sage_latex(variable), _sage_latex(value))
+                for variable, value in pairs
+            )
+            for pairs in self.solutions
+        ]
+        if len(rendered) == 1:
+            return rendered[0]
+        return "\\left\\{" + ";\\ ".join(rendered) + "\\right\\}"
+
+
+def _localcas_equation_variables(equations):
+    variables = []
+    for equation in equations:
+        try:
+            equation_variables = list(equation.variables())
+        except Exception:
+            equation_variables = []
+        for variable in equation_variables:
+            if all(str(variable) != str(existing) for existing in variables):
+                variables.append(variable)
+    return variables
+
+
+def _localcas_validate_equations(equations):
+    if isinstance(equations, (_SageVector, _SageMatrix)):
+        raise ValueError(
+            "solve(...) expects a list of equations such as "
+            "[x + y = 3, x - y = 1], not a vector or matrix."
+        )
+    if not isinstance(equations, (list, tuple)) or not equations:
+        raise ValueError(
+            "solve(...) expects a non-empty list of equations such as "
+            "[x + y = 3, x - y = 1]."
+        )
+    for equation in equations:
+        try:
+            is_equation = equation.operator() == operator.eq
+        except Exception:
+            is_equation = False
+        if not is_equation:
+            raise ValueError(
+                "solve(...) expects a list of equations with `=`, such as "
+                "[x + y = 3, x - y = 1]."
+            )
+    return list(equations)
+
+
+def _localcas_system_variables(variables, equations):
+    if variables is None:
+        inferred = _localcas_equation_variables(equations)
+        if not inferred:
+            raise ValueError(
+                "solve(...) could not infer the system variables because "
+                "the equations have no free variables; pass them explicitly, "
+                "e.g. solve([x + y = 3, x - y = 1], [x, y])."
+            )
+        inferred.sort(key=lambda variable: str(variable))
+        return inferred
+    if isinstance(variables, _SageVector):
+        raw_variables = list(variables)
+    elif isinstance(variables, (list, tuple)):
+        raw_variables = list(variables)
+    elif _localcas_is_coordinate(variables):
+        raw_variables = [variables]
+    else:
+        raise ValueError(
+            "solve(...) expects the variables as a list such as [x, y], "
+            "got %s." % type(variables).__name__
+        )
+    if not raw_variables:
+        raise ValueError(
+            "solve(...) expects at least one variable, e.g. [x, y]."
+        )
+    seen = set()
+    for variable in raw_variables:
+        if not _localcas_is_coordinate(variable):
+            raise ValueError(
+                "solve(...) expects variable names in the list such as "
+                "[x, y], got %s." % type(variable).__name__
+            )
+        name = str(variable)
+        if name in seen:
+            raise ValueError(
+                "solve(...) variables must be distinct; %s is repeated." % name
+            )
+        seen.add(name)
+    mentioned = {
+        str(variable) for variable in _localcas_equation_variables(equations)
+    }
+    for variable in raw_variables:
+        name = str(variable)
+        if name not in mentioned:
+            raise ValueError(
+                "solve(...) variable %s does not appear in the equations; "
+                "use variables that occur in the system, e.g. [x, y]." % name
+            )
+    return raw_variables
+
+
+def _localcas_solve_system(*args):
+    if len(args) not in (1, 2):
+        raise ValueError(
+            "solve(...) expects a list of equations and optionally a "
+            "variable list, got %d arguments." % len(args)
+        )
+    equations = _localcas_validate_equations(args[0])
+    variables_arg = args[1] if len(args) == 2 else None
+    variable_list = _localcas_system_variables(variables_arg, equations)
+    try:
+        solutions = _sage_solve(
+            equations, variable_list, solution_dict=True
+        )
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "solve(...) could not solve this system: %s. Check the "
+            "equations and variable list." % detail
+        )
+    if not solutions:
+        raise ValueError(
+            "solve(...) found no solution for this system; check that the "
+            "equations are consistent and the variable list is correct."
+        )
+    original_names = {
+        str(variable) for variable in _localcas_equation_variables(equations)
+    }
+    requested_names = {str(variable) for variable in variable_list}
+    rendered_solutions = []
+    for solution in solutions:
+        if not isinstance(solution, dict):
+            raise ValueError(
+                "solve(...) could not format the system solution; try a "
+                "simpler linear system."
+            )
+        by_name = {str(key): value for key, value in solution.items()}
+        for variable in variable_list:
+            name = str(variable)
+            if name not in by_name:
+                raise ValueError(
+                    "solve(...) did not determine %s; the system may be "
+                    "underdetermined or the variable list may be wrong."
+                    % name
+                )
+        for value in by_name.values():
+            for free in _localcas_variables(value):
+                free_name = str(free)
+                if (
+                    free_name not in requested_names
+                    and free_name not in original_names
+                ):
+                    raise ValueError(
+                        "solve(...) expected a determined system with a "
+                        "unique solution; this system is underdetermined. "
+                        "Add equations or reduce the variables."
+                    )
+        pairs = []
+        for variable in variable_list:
+            pairs.append((variable, by_name[str(variable)]))
+        rendered_solutions.append(pairs)
+    return _LocalcasSolutions(rendered_solutions)
+
+
 def _friendly_namespace():
     ns = {
         "__builtins__": __builtins__,
         "__localcas_solve_auto__": _localcas_solve_auto,
+        "__localcas_solve_one__": _localcas_solve_one,
+        "__localcas_add__": _localcas_add,
+        "__localcas_sub__": _localcas_sub,
         "__localcas_taylor_auto__": _localcas_taylor_auto,
         "__localcas_dot__": _localcas_dot,
         "__localcas_cross__": _localcas_cross,
@@ -334,10 +822,22 @@ def _friendly_namespace():
         "__localcas_div__": _localcas_div,
         "__localcas_curl__": _localcas_curl,
         "__localcas_laplacian__": _localcas_laplacian,
+        "__localcas_solve_system__": _localcas_solve_system,
+        "__localcas_det__": _localcas_det,
+        "__localcas_transpose__": _localcas_transpose,
+        "__localcas_inverse__": _localcas_inverse,
+        "__localcas_rank__": _localcas_rank,
+        "__localcas_trace__": _localcas_trace,
+        "__localcas_rref__": _localcas_rref,
+        "__localcas_eigenvalues__": _localcas_eigenvalues,
+        "__localcas_eigenvectors__": _localcas_eigenvectors,
+        "__localcas_charpoly__": _localcas_charpoly,
     }
     for name in _FRIENDLY_SAGE_NAMES:
         if name in _NS:
             ns[name] = _NS[name]
+    ns["matrix"] = _localcas_matrix
+    ns["SR"] = _sage_SR
     for name in _USER_NAMES:
         if name in _NS:
             ns[name] = _NS[name]
@@ -378,21 +878,53 @@ def _missing_name(exc):
     return name
 
 
+_LOCALCAS_ARITHMETIC_HELPERS = {
+    ast.Add: "__localcas_add__",
+    ast.Sub: "__localcas_sub__",
+}
+
+
+class _LocalcasArithmeticTransformer(ast.NodeTransformer):
+    """Validate matrix +/- operands before Sage's scalar diagonal shift."""
+
+    def visit_BinOp(self, node):
+        self.generic_visit(node)
+        helper = _LOCALCAS_ARITHMETIC_HELPERS.get(type(node.op))
+        if helper is None:
+            return node
+        call = ast.Call(
+            func=ast.Name(id=helper, ctx=ast.Load()),
+            args=[node.left, node.right],
+            keywords=[],
+        )
+        return ast.copy_location(call, node)
+
+
+def _compile_friendly(code):
+    """Preparse friendly code for exact rationals and wrap matrix arithmetic."""
+    prepared = _preparse(code)
+    tree = ast.parse(prepared, "<sage>", "eval")
+    tree = _LocalcasArithmeticTransformer().visit(tree)
+    ast.fix_missing_locations(tree)
+    return compile(tree, "<sage>", "eval")
+
+
 def _eval_with_autovar(code, ns):
+    compiled = _compile_friendly(code)
     for _ in range(_MAX_AUTOVAR_RETRIES):
         try:
-            return eval(code, ns)
+            return eval(compiled, ns)
         except NameError as exc:
             name = _missing_name(exc)
             if name is None or name in ns:
                 raise
             ns[name] = _sage_var(name)
-    return eval(code, ns)
+    return eval(compiled, ns)
 
 
 def _eval_strict(code, ns):
     """Evaluate without creating symbolic variables on NameError."""
-    return eval(code, ns)
+    return eval(_compile_friendly(code), ns)
 
 
 def _compile_auto(code):
@@ -454,6 +986,39 @@ def _vector_latex(value):
     return "\\begin{pmatrix} " + " \\\\ ".join(entries) + " \\end{pmatrix}"
 
 
+def _matrix_latex(value):
+    try:
+        rows = value.rows()
+    except Exception:
+        return None
+    if not rows:
+        return None
+    rendered_rows = []
+    for row in rows:
+        entries = []
+        for entry in row:
+            try:
+                rendered = _sage_latex(entry)
+            except Exception:
+                return None
+            if rendered is None:
+                return None
+            entries.append(str(rendered))
+        rendered_rows.append(" & ".join(entries))
+    return "\\begin{pmatrix} " + " \\\\ ".join(rendered_rows) + " \\end{pmatrix}"
+
+
+def _matrix_text(value):
+    try:
+        rows = value.rows()
+    except Exception:
+        return str(value)
+    return "[" + ", ".join(
+        "[" + ", ".join(str(entry) for entry in row) + "]"
+        for row in rows
+    ) + "]"
+
+
 def _friendly_exception(exc):
     message = str(exc)
     if isinstance(exc, NotImplementedError) and not message.strip():
@@ -462,6 +1027,25 @@ def _friendly_exception(exc):
             "use norm(u), dot(u, u), or extract components."
         )
     if isinstance(exc, TypeError):
+        if "MatrixSpace" in message or "matrix" in message.lower():
+            if "unsupported operand" in message:
+                if " for *:" in message or " for **:" in message:
+                    return ValueError(
+                        "matrix multiplication requires compatible shapes: "
+                        "the number of columns in the left matrix must match "
+                        "the rows of the right matrix, or the length of a "
+                        "vector operand. Use matrix +/- matrix for elementwise "
+                        "addition, or * for scaling."
+                    )
+                if " for +:" in message or " for -:" in message:
+                    return ValueError(
+                        "matrix addition and subtraction require matrices "
+                        "with the same shape (same number of rows and columns)."
+                    )
+                return ValueError(
+                    "this matrix operation is not supported for these "
+                    "operands; check that the shapes and types are compatible."
+                )
         if "unsupported operand" in message and (
             "Ambient free module" in message or "vector" in message.lower()
         ):
@@ -477,8 +1061,26 @@ def _friendly_exception(exc):
 
 
 def _format_value(value):
+    if isinstance(value, _LocalcasEigenvalues):
+        return value.to_latex(), str(value)
+    if isinstance(value, _LocalcasEigenvectors):
+        return value.to_latex(), str(value)
+    if isinstance(value, _LocalcasSolutions):
+        return value.to_latex(), str(value)
+
     latex_value = None
-    if isinstance(value, _SageVector):
+    text_value = None
+    if isinstance(value, _SageMatrix):
+        latex_value = _matrix_latex(value)
+        if latex_value is None:
+            try:
+                rendered = _sage_latex(value)
+                if rendered is not None:
+                    latex_value = str(rendered)
+            except Exception:
+                latex_value = None
+        text_value = _matrix_text(value)
+    elif isinstance(value, _SageVector):
         latex_value = _vector_latex(value)
         if latex_value is None:
             try:
@@ -487,6 +1089,10 @@ def _format_value(value):
                     latex_value = str(rendered)
             except Exception:
                 latex_value = None
+        try:
+            text_value = str(value)
+        except Exception:
+            text_value = None
     else:
         try:
             rendered = _sage_latex(value)
@@ -494,12 +1100,10 @@ def _format_value(value):
                 latex_value = str(rendered)
         except Exception:
             latex_value = None
-
-    text_value = None
-    try:
-        text_value = str(value)
-    except Exception:
-        text_value = None
+        try:
+            text_value = str(value)
+        except Exception:
+            text_value = None
 
     return latex_value, text_value
 
