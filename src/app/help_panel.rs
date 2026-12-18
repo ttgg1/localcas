@@ -1,7 +1,7 @@
 use crate::help::{self, Completion, Template};
 use crate::mathlang::CalculationKind;
 
-use super::HistoryEntry;
+use super::{HistoryEntry, Outcome};
 
 /// Which help entry the contextual help panel should display.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,52 +78,57 @@ impl CompletionState {
 pub fn help_panel(ui: &mut egui::Ui, context: &HelpContext, actions: &mut HelpActions) {
     let entry = help::entry(context.key).unwrap_or_else(help::quick_start);
 
-    ui.heading(entry.title);
-    ui.weak(entry.category);
-    ui.add_space(2.0);
-    ui.add(egui::Label::new(entry.summary).wrap());
+    egui::ScrollArea::vertical()
+        .id_salt("localcas_help_panel")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.heading(entry.title);
+            ui.weak(entry.category);
+            ui.add_space(2.0);
+            ui.add(egui::Label::new(entry.summary).wrap());
 
-    ui.add_space(8.0);
-    ui.strong("Syntax");
-    for form in entry.syntax {
-        ui.add(egui::Label::new(egui::RichText::new(*form).monospace()).wrap());
-    }
-
-    ui.add_space(8.0);
-    ui.strong("Sage:");
-    ui.add(egui::Label::new(egui::RichText::new(entry.sage_equivalent).monospace()).wrap());
-
-    if !entry.examples.is_empty() {
-        ui.add_space(8.0);
-        ui.strong("Examples");
-        for example in entry.examples {
-            let button = egui::Button::new(egui::RichText::new(example.input).monospace());
-            if ui.add(button).clicked() {
-                actions.load_example = Some(example.input.to_string());
+            ui.add_space(8.0);
+            ui.strong("Syntax");
+            for form in entry.syntax {
+                ui.add(egui::Label::new(egui::RichText::new(*form).monospace()).wrap());
             }
-        }
-    }
 
-    if let Some(note) = entry.note {
-        ui.add_space(8.0);
-        ui.add(egui::Label::new(egui::RichText::new(note).weak()).wrap());
-    }
+            ui.add_space(8.0);
+            ui.strong("Sage:");
+            ui.add(egui::Label::new(egui::RichText::new(entry.sage_equivalent).monospace()).wrap());
 
-    ui.add_space(8.0);
-    ui.separator();
-    ui.strong("Templates");
-    ui.horizontal_wrapped(|ui| {
-        for template in help::templates() {
-            let button = egui::Button::new(template.label);
-            let response = ui.add(button).on_hover_text(format!(
-                "Insert `{}` … `{}`",
-                template.before, template.after
-            ));
-            if response.clicked() {
-                actions.insert_template = Some(template);
+            if !entry.examples.is_empty() {
+                ui.add_space(8.0);
+                ui.strong("Examples");
+                for example in entry.examples {
+                    let button = egui::Button::new(egui::RichText::new(example.input).monospace());
+                    if ui.add(button).clicked() {
+                        actions.load_example = Some(example.input.to_string());
+                    }
+                }
             }
-        }
-    });
+
+            if let Some(note) = entry.note {
+                ui.add_space(8.0);
+                ui.add(egui::Label::new(egui::RichText::new(note).weak()).wrap());
+            }
+
+            ui.add_space(8.0);
+            ui.separator();
+            ui.strong("Templates");
+            ui.horizontal_wrapped(|ui| {
+                for template in help::templates() {
+                    let button = egui::Button::new(template.label);
+                    let response = ui.add(button).on_hover_text(format!(
+                        "Insert `{}` … `{}`",
+                        template.before, template.after
+                    ));
+                    if response.clicked() {
+                        actions.insert_template = Some(template);
+                    }
+                }
+            });
+        });
 }
 
 /// Clamp a byte offset to the nearest char boundary at or before it.
@@ -196,11 +201,14 @@ pub fn context_key_for(input: &str, cursor_byte: Option<usize>) -> &'static str 
     help::context_key(input, cursor_byte.unwrap_or(input.len()))
 }
 
-/// Collect unique assignment names from the session history in order.
+/// Collect unique assignment names from successful session history entries in order.
 pub fn session_var_names(entries: &[HistoryEntry]) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     let mut names = Vec::new();
     for entry in entries {
+        if !matches!(&entry.outcome, Outcome::Value { .. } | Outcome::Plot { .. }) {
+            continue;
+        }
         if let CalculationKind::Assignment { name } = &entry.kind {
             if !name.is_empty() && seen.insert(name.clone()) {
                 names.push(name.clone());
@@ -272,15 +280,23 @@ mod tests {
     use crate::help::{all_entries, templates};
     use crate::mathlang::CalculationKind;
 
-    fn entry_with_kind(id: u64, kind: CalculationKind) -> HistoryEntry {
+    fn entry_with_outcome(id: u64, kind: CalculationKind, outcome: Outcome) -> HistoryEntry {
         HistoryEntry {
             id,
             input: String::new(),
             latex: None,
             sage_display: String::new(),
             kind,
-            outcome: Outcome::Cancelled,
+            outcome,
             created_at_secs: id,
+        }
+    }
+
+    fn succeeded() -> Outcome {
+        Outcome::Value {
+            latex: None,
+            text: "5".to_string(),
+            stdout: String::new(),
         }
     }
 
@@ -353,17 +369,71 @@ mod tests {
     }
 
     #[test]
-    fn session_var_names_extracts_unique_assignments_in_order() {
+    fn session_var_names_extracts_unique_successful_assignments_in_order() {
         let entries = vec![
-            entry_with_kind(0, CalculationKind::Expression),
-            entry_with_kind(1, CalculationKind::Assignment { name: "a".into() }),
-            entry_with_kind(2, CalculationKind::Plot),
-            entry_with_kind(3, CalculationKind::Assignment { name: "b".into() }),
-            entry_with_kind(4, CalculationKind::Assignment { name: "a".into() }),
-            entry_with_kind(5, CalculationKind::Assignment { name: "".into() }),
-            entry_with_kind(6, CalculationKind::RawSage),
+            entry_with_outcome(0, CalculationKind::Expression, succeeded()),
+            entry_with_outcome(
+                1,
+                CalculationKind::Assignment { name: "a".into() },
+                succeeded(),
+            ),
+            entry_with_outcome(
+                2,
+                CalculationKind::Plot,
+                Outcome::Plot {
+                    image_path: std::path::PathBuf::from("plot.png"),
+                },
+            ),
+            entry_with_outcome(
+                3,
+                CalculationKind::Assignment { name: "b".into() },
+                succeeded(),
+            ),
+            entry_with_outcome(
+                4,
+                CalculationKind::Assignment { name: "a".into() },
+                succeeded(),
+            ),
+            entry_with_outcome(
+                5,
+                CalculationKind::Assignment { name: "".into() },
+                succeeded(),
+            ),
+            entry_with_outcome(6, CalculationKind::RawSage, Outcome::Cancelled),
+            entry_with_outcome(
+                7,
+                CalculationKind::Assignment {
+                    name: "pending_var".into(),
+                },
+                Outcome::Pending,
+            ),
+            entry_with_outcome(
+                8,
+                CalculationKind::Assignment {
+                    name: "cancelled_var".into(),
+                },
+                Outcome::Cancelled,
+            ),
+            entry_with_outcome(
+                9,
+                CalculationKind::Assignment {
+                    name: "failed_var".into(),
+                },
+                Outcome::Error {
+                    message: "boom".into(),
+                },
+            ),
+            entry_with_outcome(
+                10,
+                CalculationKind::Assignment {
+                    name: "plotted_var".into(),
+                },
+                Outcome::Plot {
+                    image_path: std::path::PathBuf::from("plots/10.png"),
+                },
+            ),
         ];
-        assert_eq!(session_var_names(&entries), vec!["a", "b"]);
+        assert_eq!(session_var_names(&entries), vec!["a", "b", "plotted_var"]);
         assert!(session_var_names(&[]).is_empty());
     }
 
