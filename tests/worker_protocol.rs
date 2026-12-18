@@ -283,3 +283,33 @@ fn friendly_free_variables_shadow_sage_builtin_names() {
         Some(r"{\left(x + 1\right)} {\left(x - 1\right)}")
     );
 }
+
+#[test]
+fn raw_assignment_before_error_remains_visible_to_friendly_input() {
+    let mut worker = Worker::spawn();
+
+    // Raw code may mutate the shared namespace and then raise; the mutation
+    // still happened and must stay visible to friendly input.
+    let r = expect_result(worker.eval(30, EvalKind::Raw, "rawerr = 7; 1/0"));
+    assert!(
+        !r.ok,
+        "raw code after assignment should still report the error"
+    );
+    let err = r.error.expect("raw error must include details");
+    assert_eq!(err.kind, "ZeroDivisionError");
+
+    let r = expect_result(worker.eval(31, EvalKind::Expression, "rawerr**2"));
+    assert!(r.ok, "rawerr**2 failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("49"));
+
+    // Reassigning a name that collides with a sage.all attribute before an
+    // error must also stay user-owned in friendly evaluation.
+    let r = expect_result(worker.eval(32, EvalKind::Raw, "n = 5; 1/0"));
+    assert!(!r.ok, "raw code should report the error");
+    let err = r.error.expect("raw error must include details");
+    assert_eq!(err.kind, "ZeroDivisionError");
+
+    let r = expect_result(worker.eval(33, EvalKind::Expression, "n**2"));
+    assert!(r.ok, "n**2 failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("25"));
+}

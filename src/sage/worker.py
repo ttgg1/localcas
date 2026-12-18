@@ -225,8 +225,10 @@ def _handle_eval(request):
         elif kind == "raw":
             prepared = _preparse(code)
             before = dict(_NS)
-            value = _run_auto_with_autovar(prepared, _NS)
-            _mark_raw_changes(before)
+            try:
+                value = _run_auto_with_autovar(prepared, _NS)
+            finally:
+                _mark_raw_changes(before)
             latex_value, text_value = _format_value(value)
             response["latex"] = latex_value
             response["text"] = text_value
