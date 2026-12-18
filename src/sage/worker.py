@@ -65,6 +65,7 @@ _FRIENDLY_SAGE_NAMES = frozenset(
         "expand",
         "plot",
         "N",
+        "var",
         "pi",
         "e",
         "oo",

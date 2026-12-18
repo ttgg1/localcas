@@ -141,6 +141,7 @@ as LaTeX or as its equivalent Sage command.
 | **Numeric approximation** | `approx(pi)`, `approx(pi, 10)` | `N(pi, digits=10)` |
 | **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)` | `plot(sin(x), (x, -5, 5))` |
 | **Assignment** | `a = 5` then `a^2` | `a = 5` |
+| **Symbolic constant** | `phi = const`, then `d/dx (phi x^2)`, `int phi x dx` | `phi = var('phi')` |
 | **Raw Sage escape hatch** | `sage: factor(x^2 - 1)` | sent to Sage as-is (with Sage preparsing) |
 
 Details worth knowing:
@@ -154,6 +155,13 @@ Details worth knowing:
   `θ`, `ω` are accepted; Greek letters map to their ASCII names for Sage.
   Variables do not need to be declared — unbound symbols become symbolic
   variables automatically. Previously assigned names keep their values.
+- **Symbolic constants**: `name = const` declares a symbolic constant such as
+  `phi = const`. Symbolic constants stay symbolic in results instead of
+  becoming values, including through `d/dx`, `int`, and `lim`; for
+  example `d/dx (phi x^2)` keeps `phi`. Built-in names (`pi`, `e`, `inf`,
+  function and command names) remain built-in and can't be declared as
+  constants. Redeclaring a constant is harmless, and a later
+  `name = <expression>` assignment replaces it with a value.
 - **Bounds and limit targets** (leading integral bounds and limit targets)
   must be a bound atom: a number, identifier/constant, signed atom, or a
   parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).

@@ -31,6 +31,44 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
         }]);
     }
 
+    let constant_declaration = match tokens.as_slice() {
+        [Token {
+            kind: TokenKind::Ident(name),
+            span: name_span,
+            ..
+        }, Token {
+            kind: TokenKind::Equals,
+            ..
+        }, Token {
+            kind: TokenKind::Ident(rhs),
+            span: rhs_span,
+            ..
+        }] if rhs == "const" => Some((name.clone(), Span::new(name_span.start, rhs_span.end))),
+        _ => None,
+    };
+    if let Some((name, span)) = constant_declaration {
+        if is_reserved_constant_name(&name) {
+            return Err(vec![Diagnostic {
+                span,
+                message: format!(
+                    "`{name}` is a built-in or reserved name and cannot be declared as a constant"
+                ),
+                hint: Some("choose another name, e.g. `phi = const`".to_string()),
+            }]);
+        }
+        return Ok(Calculation::ConstantDeclaration { name, span });
+    }
+    if let Some(token) = tokens
+        .iter()
+        .find(|token| matches!(&token.kind, TokenKind::Ident(name) if name == "const"))
+    {
+        return Err(vec![Diagnostic {
+            span: token.span,
+            message: "`const` can only be used in `name = const`".to_string(),
+            hint: Some("declare a symbolic constant with e.g. `phi = const`".to_string()),
+        }]);
+    }
+
     let assignment = matches!(
         (tokens.first(), tokens.get(1)),
         (
@@ -78,6 +116,46 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
     }
 
     Ok(Calculation::Expression(expr))
+}
+
+fn is_reserved_constant_name(name: &str) -> bool {
+    matches!(
+        name,
+        "pi" | "e"
+            | "inf"
+            | "oo"
+            | "const"
+            | "sin"
+            | "cos"
+            | "tan"
+            | "cot"
+            | "sec"
+            | "csc"
+            | "asin"
+            | "arcsin"
+            | "acos"
+            | "arccos"
+            | "atan"
+            | "arctan"
+            | "sinh"
+            | "cosh"
+            | "tanh"
+            | "ln"
+            | "log"
+            | "exp"
+            | "sqrt"
+            | "abs"
+            | "int"
+            | "lim"
+            | "sum"
+            | "prod"
+            | "solve"
+            | "simplify"
+            | "factor"
+            | "expand"
+            | "approx"
+            | "plot"
+    )
 }
 
 fn leftover_diagnostic(token: &Token) -> Diagnostic {
@@ -1198,6 +1276,50 @@ mod tests {
         assert!(parse("plot()").is_err());
         assert!(parse("plot(sin(x), x=-5)").is_err());
         assert!(parse("plot(sin(x)").is_err());
+    }
+
+    #[test]
+    fn parses_symbolic_constant_declarations() {
+        let Calculation::ConstantDeclaration { name, span } = parse("phi = const").unwrap() else {
+            panic!()
+        };
+        assert_eq!(name, "phi");
+        assert_eq!(span, Span::new(0, 11));
+        let Calculation::ConstantDeclaration { name, span } = parse("φ = const").unwrap() else {
+            panic!()
+        };
+        assert_eq!(name, "phi");
+        assert_eq!(span, Span::new(0, 10));
+        // ordinary assignment still wins when RHS is not const
+        assert!(matches!(
+            parse("phi = 2").unwrap(),
+            Calculation::Assignment { .. }
+        ));
+        for bad in [
+            "pi = const",
+            "e = const",
+            "inf = const",
+            "oo = const",
+            "sin = const",
+            "int = const",
+            "solve = const",
+            "const = 3",
+            "x = const + 1",
+            "const",
+        ] {
+            let err = parse(bad).unwrap_err();
+            assert!(!err.is_empty(), "{bad} should fail");
+        }
+        let err = parse("pi = const").unwrap_err();
+        assert!(err[0].message.contains("built-in"));
+        let err = parse("sin = const").unwrap_err();
+        assert!(err[0].message.contains("built-in"));
+        let err = parse("const = 3").unwrap_err();
+        assert!(err[0].message.contains("name = const"));
+        let err = parse("x = const + 1").unwrap_err();
+        assert!(err[0].message.contains("name = const"));
+        let err = parse("const").unwrap_err();
+        assert!(err[0].message.contains("name = const"));
     }
 
     #[test]

@@ -54,6 +54,17 @@ pub fn compile(input: &str) -> Result<CompiledCalculation, Vec<Diagnostic>> {
                 kind: CalculationKind::Assignment { name },
             })
         }
+        Calculation::ConstantDeclaration { name, .. } => {
+            let sage_code = format!("var('{name}')");
+            let sage_display = format!("{name} = {sage_code}");
+            Ok(CompiledCalculation {
+                input: trimmed_input,
+                latex,
+                sage_display,
+                sage_code,
+                kind: CalculationKind::Constant { name },
+            })
+        }
         Calculation::RawSage { code, .. } => Ok(CompiledCalculation {
             input: trimmed_input,
             latex: None,
@@ -175,10 +186,33 @@ mod tests {
     }
 
     #[test]
+    fn compiles_symbolic_constants() {
+        let c = code("phi = const");
+        assert_eq!(c.input, "phi = const");
+        assert_eq!(c.sage_code, "var('phi')");
+        assert_eq!(c.sage_display, "phi = var('phi')");
+        assert_eq!(c.latex.as_deref(), Some(r"\phi = \mathrm{const}"));
+        assert_eq!(c.kind, CalculationKind::Constant { name: "phi".into() });
+
+        let trimmed = code("  θ = const  ");
+        assert_eq!(trimmed.input, "θ = const");
+        assert_eq!(trimmed.sage_code, "var('theta')");
+        assert_eq!(trimmed.sage_display, "theta = var('theta')");
+        assert_eq!(trimmed.latex.as_deref(), Some(r"\theta = \mathrm{const}"));
+        assert_eq!(
+            trimmed.kind,
+            CalculationKind::Constant {
+                name: "theta".into()
+            }
+        );
+    }
+
+    #[test]
     fn calculation_kind_serde_roundtrip() {
         let kinds = [
             CalculationKind::Expression,
             CalculationKind::Assignment { name: "a".into() },
+            CalculationKind::Constant { name: "phi".into() },
             CalculationKind::Plot,
             CalculationKind::RawSage,
         ];

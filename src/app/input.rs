@@ -434,14 +434,7 @@ impl LocalCasApp {
                 } else {
                     None
                 };
-                let (kind, name) = match &compiled.kind {
-                    CalculationKind::Expression => (EvalKind::Expression, None),
-                    CalculationKind::Assignment { name } => {
-                        (EvalKind::Assignment, Some(name.clone()))
-                    }
-                    CalculationKind::Plot => (EvalKind::Plot, None),
-                    CalculationKind::RawSage => (EvalKind::Raw, None),
-                };
+                let (kind, name) = eval_target(&compiled.kind);
 
                 let style = plot_style(&self.active_scheme());
                 let plot_style_field = if kind == EvalKind::Plot {
@@ -468,6 +461,17 @@ impl LocalCasApp {
                 self.compiled_input = Some((self.input.clone(), Err(diagnostics)));
             }
         }
+    }
+}
+
+fn eval_target(kind: &CalculationKind) -> (EvalKind, Option<String>) {
+    match kind {
+        CalculationKind::Expression => (EvalKind::Expression, None),
+        CalculationKind::Assignment { name } | CalculationKind::Constant { name } => {
+            (EvalKind::Assignment, Some(name.clone()))
+        }
+        CalculationKind::Plot => (EvalKind::Plot, None),
+        CalculationKind::RawSage => (EvalKind::Raw, None),
     }
 }
 
@@ -541,6 +545,30 @@ mod tests {
     fn diagnostic_tone_distinguishes_live_hint_from_submitted_error() {
         assert_eq!(diagnostic_tone(false), DiagnosticTone::Hint);
         assert_eq!(diagnostic_tone(true), DiagnosticTone::Error);
+    }
+
+    #[test]
+    fn constant_kind_submits_as_assignment_with_name() {
+        assert_eq!(
+            eval_target(&CalculationKind::Constant { name: "phi".into() }),
+            (crate::sage::EvalKind::Assignment, Some("phi".into()))
+        );
+        assert_eq!(
+            eval_target(&CalculationKind::Assignment { name: "a".into() }),
+            (crate::sage::EvalKind::Assignment, Some("a".into()))
+        );
+        assert_eq!(
+            eval_target(&CalculationKind::Expression),
+            (crate::sage::EvalKind::Expression, None)
+        );
+        assert_eq!(
+            eval_target(&CalculationKind::Plot),
+            (crate::sage::EvalKind::Plot, None)
+        );
+        assert_eq!(
+            eval_target(&CalculationKind::RawSage),
+            (crate::sage::EvalKind::Raw, None)
+        );
     }
 
     #[test]
