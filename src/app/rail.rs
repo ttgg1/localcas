@@ -6,6 +6,7 @@ use super::help_panel::{help_panel, HelpActions};
 use super::preview;
 use super::result_card;
 use super::scheme::math_style;
+use super::typst::TypstManager;
 use super::{HistoryEntry, LocalCasApp, PlotTextures};
 
 /// Fixed height (points) for each virtualized rail history row.
@@ -43,6 +44,7 @@ impl LocalCasApp {
         let renderer = &mut self.renderer;
         let plot_textures = &mut self.plot_textures;
         let bridge = &self.bridge;
+        let typst = &mut self.typst;
         let total = entries.len();
 
         if total == 0 {
@@ -67,6 +69,7 @@ impl LocalCasApp {
                         renderer,
                         plot_textures,
                         bridge,
+                        typst,
                         &style,
                     );
                 }
@@ -78,6 +81,7 @@ fn selected_card_stroke(visuals: &egui::Visuals) -> egui::Stroke {
     egui::Stroke::new(1.5, visuals.selection.bg_fill)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn entry_card(
     ui: &mut egui::Ui,
     entry: &HistoryEntry,
@@ -85,6 +89,7 @@ fn entry_card(
     renderer: &mut MathRenderer,
     plot_textures: &mut PlotTextures,
     bridge: &BridgeHandle,
+    typst: &mut TypstManager,
     math_style: &MathStyle,
 ) {
     ui.allocate_ui_with_layout(
@@ -135,6 +140,7 @@ fn entry_card(
                     renderer,
                     plot_textures,
                     bridge,
+                    typst,
                     math_style,
                     RAIL_PLOT_MAX_HEIGHT,
                 );

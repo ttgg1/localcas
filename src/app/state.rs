@@ -32,6 +32,8 @@ pub struct Settings {
     #[serde(default = "default_color_scheme_id")]
     pub color_scheme: String,
     pub sage_python: Option<String>,
+    #[serde(default)]
+    pub pandoc: Option<String>,
 }
 
 impl Default for Settings {
@@ -40,6 +42,7 @@ impl Default for Settings {
             layout: LayoutMode::Rail,
             color_scheme: default_color_scheme_id(),
             sage_python: None,
+            pandoc: None,
         }
     }
 }
@@ -431,6 +434,7 @@ mod tests {
                 layout: LayoutMode::Rail,
                 color_scheme: "dark_laboratory".to_string(),
                 sage_python: None,
+                pandoc: None,
             }
         );
         assert_eq!(load_settings(&missing), Settings::default());
@@ -440,6 +444,7 @@ mod tests {
             layout: LayoutMode::Desk,
             color_scheme: "nord".to_string(),
             sage_python: Some("/usr/bin/python".to_string()),
+            pandoc: None,
         };
         save_settings(&dir, &settings).unwrap();
         assert!(dir.join("settings.json").exists());
@@ -478,6 +483,7 @@ mod tests {
             layout: LayoutMode::Rail,
             color_scheme: "tokyo_night".to_string(),
             sage_python: None,
+            pandoc: None,
         };
         save_settings(&dir, &settings).unwrap();
         assert_eq!(load_settings(&dir), settings);
@@ -500,6 +506,56 @@ mod tests {
         assert_eq!(unknown.color_scheme, "dark_laboratory");
 
         let _ = plot_style(&default_scheme());
+    }
+
+    #[test]
+    fn settings_pandoc_defaults_roundtrips_and_legacy_missing() {
+        assert_eq!(Settings::default().pandoc, None);
+
+        let root = TestDir::new("pandoc-settings");
+        let dir = root.path().join("dir");
+        fs::create_dir_all(&dir).unwrap();
+
+        // Old settings JSON without the field loads None.
+        fs::write(
+            dir.join("settings.json"),
+            r#"{"layout":"Desk","color_scheme":"nord","sage_python":null}"#,
+        )
+        .unwrap();
+        let legacy = load_settings(&dir);
+        assert_eq!(legacy.layout, LayoutMode::Desk);
+        assert_eq!(legacy.color_scheme, "nord");
+        assert_eq!(legacy.pandoc, None);
+
+        // Some path round-trips through save/load.
+        let with_override = Settings {
+            layout: LayoutMode::Rail,
+            color_scheme: "dark_laboratory".to_string(),
+            sage_python: Some("/usr/bin/python".to_string()),
+            pandoc: Some("/usr/bin/pandoc".to_string()),
+        };
+        save_settings(&dir, &with_override).unwrap();
+        let saved_json = fs::read_to_string(dir.join("settings.json")).unwrap();
+        assert!(saved_json.contains("\"pandoc\": \"/usr/bin/pandoc\""));
+        assert_eq!(load_settings(&dir), with_override);
+
+        // None round-trips too, including clearing a previous override.
+        let no_override = Settings {
+            pandoc: None,
+            ..with_override
+        };
+        save_settings(&dir, &no_override).unwrap();
+        assert_eq!(load_settings(&dir).pandoc, None);
+
+        // Sanitization leaves the override intact.
+        let cleared = Settings {
+            pandoc: Some("/opt/pandoc".to_string()),
+            color_scheme: "unknown".to_string(),
+            ..Settings::default()
+        }
+        .sanitized();
+        assert_eq!(cleared.pandoc.as_deref(), Some("/opt/pandoc"));
+        assert_eq!(cleared.color_scheme, "dark_laboratory");
     }
 
     #[test]

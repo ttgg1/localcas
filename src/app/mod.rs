@@ -7,6 +7,7 @@ mod rail;
 mod result_card;
 pub mod scheme;
 mod state;
+mod typst;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -16,6 +17,7 @@ use crate::mathlang::diagnostics::Diagnostic;
 use crate::mathlang::CompiledCalculation;
 use crate::render::MathRenderer;
 use crate::sage::{BridgeEvent, BridgeHandle, BridgeStatus};
+use typst::TypstManager;
 
 pub use help_panel::{
     build_completion_state, context_key_for, current_word, insert_template, replace_completion,
@@ -79,6 +81,7 @@ pub struct LocalCasApp {
     pub settings_layout: LayoutMode,
     pub settings_scheme: String,
     pub settings_sage_python: String,
+    pub settings_pandoc: String,
     pub settings_error: Option<String>,
     pub session: Session,
     pub input: String,
@@ -91,6 +94,7 @@ pub struct LocalCasApp {
     pub render_generation: u64,
     pub last_scheme_id: String,
     pub bridge: BridgeHandle,
+    pub typst: TypstManager,
     pub status: BridgeStatus,
     pub plot_textures: PlotTextures,
     pub plot_dir: PathBuf,
@@ -108,6 +112,7 @@ impl LocalCasApp {
         let settings_layout = settings.layout;
         let settings_scheme = settings.color_scheme.clone();
         let settings_sage_python = settings.sage_python.clone().unwrap_or_default();
+        let settings_pandoc = settings.pandoc.clone().unwrap_or_default();
         let session = Session::new(load_history(&data_dir()));
         let plot_dir = cache_dir().join("plots");
         let _ = std::fs::create_dir_all(&plot_dir);
@@ -121,6 +126,8 @@ impl LocalCasApp {
         let repaint_ctx = cc.egui_ctx.clone();
         let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(move || repaint_ctx.request_repaint());
         let bridge = BridgeHandle::spawn(settings.sage_python.clone(), plot_dir.clone(), notify);
+        let mut typst = TypstManager::new();
+        typst.set_pandoc(settings.pandoc.clone());
 
         Self {
             settings,
@@ -128,6 +135,7 @@ impl LocalCasApp {
             settings_layout,
             settings_scheme,
             settings_sage_python,
+            settings_pandoc,
             settings_error: None,
             session,
             input: String::new(),
@@ -140,6 +148,7 @@ impl LocalCasApp {
             render_generation: 1,
             last_scheme_id: initial_scheme.id.to_string(),
             bridge,
+            typst,
             status: BridgeStatus::Starting,
             plot_textures: HashMap::new(),
             plot_dir,
@@ -216,12 +225,16 @@ impl LocalCasApp {
         self.settings_layout = self.settings.layout;
         self.settings_scheme = self.settings.color_scheme.clone();
         self.settings_sage_python = self.settings.sage_python.clone().unwrap_or_default();
+        self.settings_pandoc = self.settings.pandoc.clone().unwrap_or_default();
         self.settings_open = true;
     }
 
     fn close_settings(&mut self) {
         self.settings_open = false;
+        self.settings_layout = self.settings.layout;
         self.settings_scheme = self.settings.color_scheme.clone();
+        self.settings_sage_python = self.settings.sage_python.clone().unwrap_or_default();
+        self.settings_pandoc = self.settings.pandoc.clone().unwrap_or_default();
         self.focus_input = true;
     }
 
@@ -354,6 +367,23 @@ impl LocalCasApp {
                 );
             }
 
+            ui.add_space(10.0);
+            ui.strong("Pandoc executable (Copy Typst)");
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(
+                        "Optional override for the pandoc used by Copy Typst. Leave blank to use pandoc on PATH.",
+                    )
+                    .weak(),
+                )
+                .wrap(),
+            );
+            ui.add(
+                egui::TextEdit::singleline(&mut self.settings_pandoc)
+                    .hint_text("pandoc")
+                    .desired_width(f32::INFINITY),
+            );
+
             if let Some(error) = &self.settings_error {
                 ui.add_space(6.0);
                 ui.colored_label(ui.visuals().error_fg_color, error.as_str());
@@ -373,6 +403,7 @@ impl LocalCasApp {
         let should_close = modal.should_close();
         if save {
             let override_path = self.settings_sage_python.trim();
+            let pandoc_path = self.settings_pandoc.trim();
             self.settings.layout = self.settings_layout;
             self.settings.color_scheme = self.settings_scheme.clone();
             self.settings.sage_python = if override_path.is_empty() {
@@ -380,6 +411,12 @@ impl LocalCasApp {
             } else {
                 Some(override_path.to_string())
             };
+            self.settings.pandoc = if pandoc_path.is_empty() {
+                None
+            } else {
+                Some(pandoc_path.to_string())
+            };
+            self.typst.set_pandoc(self.settings.pandoc.clone());
             self.persist_settings();
             self.close_settings();
         } else if cancel || should_close {
@@ -397,6 +434,7 @@ impl LocalCasApp {
 impl eframe::App for LocalCasApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_bridge_events();
+        self.typst.poll(ui.ctx());
 
         let ctx = ui.ctx().clone();
         let active_scheme = self.active_scheme();
