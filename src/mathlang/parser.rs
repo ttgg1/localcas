@@ -1,8 +1,26 @@
-use crate::mathlang::ast::{BinaryOp, Calculation, Expr, UnaryOp};
+use crate::mathlang::ast::{BinaryOp, Calculation, Expr, SumKind, UnaryOp};
 use crate::mathlang::diagnostics::{Diagnostic, Span};
 use crate::mathlang::lexer::{lex, Token, TokenKind};
 
 pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
+    let trimmed_start = input.trim_start();
+    if let Some(rest) = trimmed_start.strip_prefix("sage:") {
+        let code = rest.trim();
+        let start = input.len() - trimmed_start.len();
+        let span = Span::new(start, input.len());
+        if code.is_empty() {
+            return Err(vec![Diagnostic {
+                span,
+                message: "Enter Sage code after 'sage:'".to_string(),
+                hint: None,
+            }]);
+        }
+        return Ok(Calculation::RawSage {
+            code: code.to_string(),
+            span,
+        });
+    }
+
     let tokens = lex(input)?;
 
     if tokens.is_empty() {
@@ -13,29 +31,96 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
         }]);
     }
 
+    let assignment = matches!(
+        (tokens.first(), tokens.get(1)),
+        (
+            Some(Token {
+                kind: TokenKind::Ident(_),
+                ..
+            }),
+            Some(Token {
+                kind: TokenKind::Equals,
+                ..
+            })
+        )
+    );
+
     let mut parser = Parser {
         tokens,
         pos: 0,
         input_len: input.len(),
+        stop_at_differential: false,
     };
+
+    if assignment {
+        let name_token = parser
+            .advance()
+            .expect("assignment check guarantees identifier token");
+        let name = match name_token.kind {
+            TokenKind::Ident(name) => name,
+            _ => unreachable!("assignment check guarantees identifier token"),
+        };
+        parser
+            .advance()
+            .expect("assignment check guarantees equals token");
+        let value = parser.parse_expr().map_err(|diagnostic| vec![diagnostic])?;
+        if let Some(token) = parser.peek() {
+            return Err(vec![leftover_diagnostic(token)]);
+        }
+        let span = Span::new(name_token.span.start, value.span().end);
+        return Ok(Calculation::Assignment { name, value, span });
+    }
 
     let expr = parser.parse_expr().map_err(|diagnostic| vec![diagnostic])?;
 
     if let Some(token) = parser.peek() {
-        return Err(vec![Diagnostic {
-            span: token.span,
-            message: format!("unexpected token `{}`", token.lexeme),
-            hint: None,
-        }]);
+        return Err(vec![leftover_diagnostic(token)]);
     }
 
     Ok(Calculation::Expression(expr))
+}
+
+fn leftover_diagnostic(token: &Token) -> Diagnostic {
+    if matches!(token.kind, TokenKind::Equals) {
+        Diagnostic {
+            span: token.span,
+            message: "unexpected `=`: equations are only allowed inside solve(...)".to_string(),
+            hint: Some("use solve(equation, variable) to solve an equation".to_string()),
+        }
+    } else {
+        Diagnostic {
+            span: token.span,
+            message: format!("unexpected token `{}`", token.lexeme),
+            hint: None,
+        }
+    }
+}
+
+fn differential_var(token: &Token) -> Option<String> {
+    let TokenKind::Ident(normalized) = &token.kind else {
+        return None;
+    };
+    let rest = token.lexeme.strip_prefix('d')?;
+    let mut chars = rest.chars();
+    let ch = chars.next()?;
+    if chars.next().is_some() {
+        return None;
+    }
+    if !(ch.is_ascii_alphabetic() || matches!(ch, 'α'..='ω')) {
+        return None;
+    }
+    normalized.strip_prefix('d').map(str::to_string)
+}
+
+fn is_differential(token: &Token) -> bool {
+    differential_var(token).is_some()
 }
 
 struct Parser {
     tokens: Vec<Token>,
     pos: usize,
     input_len: usize,
+    stop_at_differential: bool,
 }
 
 type ParseResult<T> = Result<T, Diagnostic>;
@@ -92,6 +177,9 @@ impl Parser {
         let mut lhs = self.parse_unary()?;
 
         loop {
+            if self.stop_at_differential && self.peek().is_some_and(is_differential) {
+                break;
+            }
             let op = match self.peek_kind() {
                 Some(TokenKind::Star) => {
                     self.advance();
@@ -170,7 +258,19 @@ impl Parser {
                 span: token.span,
             }),
             TokenKind::Ident(name) => {
-                if matches!(self.peek_kind(), Some(TokenKind::LParen)) {
+                if name == "int" {
+                    self.parse_integral(token.span.start)
+                } else if name == "lim" {
+                    self.parse_limit(token.span.start)
+                } else if name == "sum" {
+                    self.parse_sum_product(SumKind::Sum, token.span.start)
+                } else if name == "prod" {
+                    self.parse_sum_product(SumKind::Product, token.span.start)
+                } else if name == "d" && matches!(self.peek_kind(), Some(TokenKind::Slash)) {
+                    self.parse_derivative(token.span.start)
+                } else if name == "plot" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
+                    self.parse_plot(token.span.start)
+                } else if matches!(self.peek_kind(), Some(TokenKind::LParen)) {
                     self.parse_call(name, token.span.start)
                 } else {
                     Ok(Expr::Ident {
@@ -196,7 +296,12 @@ impl Parser {
 
         let mut args = Vec::new();
         loop {
-            let arg = self.parse_expr()?;
+            let allow_equation = name == "solve" && args.is_empty();
+            let arg = if allow_equation {
+                self.parse_maybe_equation()?
+            } else {
+                self.parse_expr()?
+            };
             args.push(arg);
 
             match self.peek_kind() {
@@ -206,13 +311,19 @@ impl Parser {
                 Some(TokenKind::RParen) => break,
                 Some(_) => {
                     let token = self.peek().expect("peeked token");
+                    let span = token.span;
+                    let lexeme = token.lexeme.clone();
+                    let hint = if matches!(token.kind, TokenKind::Equals) {
+                        Some("use solve(equation, variable) to solve an equation".to_string())
+                    } else {
+                        None
+                    };
                     return Err(Diagnostic {
-                        span: token.span,
+                        span,
                         message: format!(
-                            "expected `,` or `)` in call to `{name}`, found `{}`",
-                            token.lexeme
+                            "expected `,` or `)` in call to `{name}`, found `{lexeme}`"
                         ),
-                        hint: None,
+                        hint,
                     });
                 }
                 None => return Err(self.unclosed_paren(open.span)),
@@ -227,6 +338,341 @@ impl Parser {
             args,
             span: Span::new(start, close.span.end),
         })
+    }
+
+    fn parse_maybe_equation(&mut self) -> ParseResult<Expr> {
+        let lhs = self.parse_expr()?;
+        if matches!(self.peek_kind(), Some(TokenKind::Equals)) {
+            self.advance();
+            let rhs = self.parse_expr()?;
+            let span = Span::new(lhs.span().start, rhs.span().end);
+            Ok(Expr::Equation {
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+                span,
+            })
+        } else {
+            Ok(lhs)
+        }
+    }
+
+    fn parse_plot(&mut self, start: usize) -> ParseResult<Expr> {
+        let open = self
+            .advance()
+            .expect("plot parser entered only when `(` is next");
+        self.expect_after_open(&open)?;
+
+        let expr = self.parse_expr()?;
+        let (var, lower, upper) = match self.peek_kind() {
+            Some(TokenKind::RParen) => ("x".to_string(), None, None),
+            Some(TokenKind::Comma) => {
+                self.advance();
+                let var = self.expect_ident("plot range variable")?;
+                self.expect_token(TokenKind::Equals, "`=`")?;
+                let lower = self.parse_expr()?;
+                self.expect_token(TokenKind::DotDot, "`..`")?;
+                let upper = self.parse_expr()?;
+                (var, Some(Box::new(lower)), Some(Box::new(upper)))
+            }
+            Some(_) => {
+                let token = self.peek().expect("peeked token");
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "expected `,` or `)` in call to `plot`, found `{}`",
+                        token.lexeme
+                    ),
+                    hint: None,
+                });
+            }
+            None => return Err(self.unclosed_paren(open.span)),
+        };
+
+        let close_span = match self.advance() {
+            Some(Token {
+                kind: TokenKind::RParen,
+                span,
+                ..
+            }) => span,
+            Some(token) => {
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!("expected `)`, found `{}`", token.lexeme),
+                    hint: Some("add a matching `)`".to_string()),
+                });
+            }
+            None => return Err(self.unclosed_paren(open.span)),
+        };
+
+        Ok(Expr::Plot {
+            expr: Box::new(expr),
+            var,
+            lower,
+            upper,
+            span: Span::new(start, close_span.end),
+        })
+    }
+
+    fn parse_integral(&mut self, start: usize) -> ParseResult<Expr> {
+        let saved = self.pos;
+        let leading_bounds = match self.parse_bound_atom() {
+            Ok(lower) if matches!(self.peek_kind(), Some(TokenKind::DotDot)) => {
+                self.advance();
+                let upper = self.parse_bound_atom()?;
+                Some((lower, upper))
+            }
+            _ => {
+                self.pos = saved;
+                None
+            }
+        };
+
+        let previous = self.stop_at_differential;
+        self.stop_at_differential = true;
+        let integrand_result = match self.peek() {
+            None => Err(Diagnostic {
+                span: self.eof_span(),
+                message: "expected integrand after `int`".to_string(),
+                hint: None,
+            }),
+            Some(token) if is_differential(token) || matches!(token.kind, TokenKind::Comma) => {
+                Err(Diagnostic {
+                    span: token.span,
+                    message: "expected integrand before differential".to_string(),
+                    hint: None,
+                })
+            }
+            Some(_) => self.parse_expr(),
+        };
+        self.stop_at_differential = previous;
+        let integrand = integrand_result?;
+
+        let Some(diff_token) = self.peek().cloned() else {
+            return Err(Diagnostic {
+                span: self.eof_span(),
+                message: "missing differential: expected `d<variable>`".to_string(),
+                hint: Some("add a differential such as `dx`".to_string()),
+            });
+        };
+        let Some(var) = differential_var(&diff_token) else {
+            return Err(Diagnostic {
+                span: diff_token.span,
+                message: "missing differential: expected `d<variable>`".to_string(),
+                hint: Some("add a differential such as `dx`".to_string()),
+            });
+        };
+        self.advance();
+
+        let (mut lower, mut upper) = match leading_bounds {
+            Some((lower, upper)) => (Some(Box::new(lower)), Some(Box::new(upper))),
+            None => (None, None),
+        };
+        let mut end = diff_token.span.end;
+
+        if matches!(self.peek_kind(), Some(TokenKind::Comma)) {
+            self.advance();
+            let var_token = match self.advance() {
+                Some(token) if matches!(token.kind, TokenKind::Ident(_)) => token,
+                Some(token) => {
+                    return Err(Diagnostic {
+                        span: token.span,
+                        message: "expected integration variable after `,`".to_string(),
+                        hint: None,
+                    });
+                }
+                None => {
+                    return Err(Diagnostic {
+                        span: self.eof_span(),
+                        message: "expected integration variable after `,`".to_string(),
+                        hint: None,
+                    });
+                }
+            };
+            let bound_var = match &var_token.kind {
+                TokenKind::Ident(name) => name.clone(),
+                _ => unreachable!("checked identifier token above"),
+            };
+            if bound_var != var {
+                return Err(Diagnostic {
+                    span: var_token.span,
+                    message: "integration variable mismatch".to_string(),
+                    hint: Some(format!(
+                        "use `{var}=...` to match the differential `d{var}`"
+                    )),
+                });
+            }
+            self.expect_token(TokenKind::Equals, "`=`")?;
+            let bound_lower = self.parse_expr()?;
+            self.expect_token(TokenKind::DotDot, "`..`")?;
+            let bound_upper = self.parse_expr()?;
+            end = bound_upper.span().end;
+            lower = Some(Box::new(bound_lower));
+            upper = Some(Box::new(bound_upper));
+        }
+
+        Ok(Expr::Integral {
+            integrand: Box::new(integrand),
+            var,
+            lower,
+            upper,
+            span: Span::new(start, end),
+        })
+    }
+
+    fn parse_derivative(&mut self, start: usize) -> ParseResult<Expr> {
+        self.advance(); // `/`
+        let var = match self.peek().cloned() {
+            Some(token) => match differential_var(&token) {
+                Some(var) => {
+                    self.advance();
+                    var
+                }
+                None => {
+                    return Err(Diagnostic {
+                        span: token.span,
+                        message: "expected differential after `d/`".to_string(),
+                        hint: Some("write `d/dx <expr>`".to_string()),
+                    });
+                }
+            },
+            None => {
+                return Err(Diagnostic {
+                    span: self.eof_span(),
+                    message: "expected differential after `d/`".to_string(),
+                    hint: Some("write `d/dx <expr>`".to_string()),
+                });
+            }
+        };
+        let expr = self.parse_expr()?;
+        let end = expr.span().end;
+        Ok(Expr::Derivative {
+            var,
+            expr: Box::new(expr),
+            span: Span::new(start, end),
+        })
+    }
+
+    fn parse_limit(&mut self, start: usize) -> ParseResult<Expr> {
+        let var = self.expect_ident("limit variable")?;
+        self.expect_token(TokenKind::Arrow, "`->`")?;
+        let target = self.parse_bound_atom()?;
+        let expr = self.parse_expr()?;
+        let end = expr.span().end;
+        Ok(Expr::Limit {
+            var,
+            target: Box::new(target),
+            expr: Box::new(expr),
+            span: Span::new(start, end),
+        })
+    }
+
+    fn parse_sum_product(&mut self, kind: SumKind, start: usize) -> ParseResult<Expr> {
+        let expr = self.parse_expr()?;
+        self.expect_token(TokenKind::Comma, "`,`")?;
+        let var = self.expect_ident("summation variable")?;
+        self.expect_token(TokenKind::Equals, "`=`")?;
+        let lower = self.parse_expr()?;
+        self.expect_token(TokenKind::DotDot, "`..`")?;
+        let upper = self.parse_expr()?;
+        let end = upper.span().end;
+        Ok(Expr::SumProduct {
+            kind,
+            expr: Box::new(expr),
+            var,
+            lower: Box::new(lower),
+            upper: Box::new(upper),
+            span: Span::new(start, end),
+        })
+    }
+
+    fn parse_bound_atom(&mut self) -> ParseResult<Expr> {
+        let Some(token) = self.peek().cloned() else {
+            return Err(Diagnostic {
+                span: self.eof_span(),
+                message: "expected bound value, found end of input".to_string(),
+                hint: None,
+            });
+        };
+        match &token.kind {
+            TokenKind::Plus | TokenKind::Minus => {
+                self.advance();
+                let op = if matches!(&token.kind, TokenKind::Plus) {
+                    UnaryOp::Pos
+                } else {
+                    UnaryOp::Neg
+                };
+                let inner = self.parse_bound_atom()?;
+                let span = Span::new(token.span.start, inner.span().end);
+                Ok(Expr::Unary {
+                    op,
+                    expr: Box::new(inner),
+                    span,
+                })
+            }
+            TokenKind::Number(value) => {
+                let value = value.clone();
+                self.advance();
+                Ok(Expr::Number {
+                    value,
+                    span: token.span,
+                })
+            }
+            TokenKind::Ident(name) => {
+                let name = name.clone();
+                self.advance();
+                Ok(Expr::Ident {
+                    name,
+                    span: token.span,
+                })
+            }
+            TokenKind::LParen => {
+                self.advance();
+                self.parse_group(token.span)
+            }
+            _ => Err(Diagnostic {
+                span: token.span,
+                message: format!("expected bound value, found `{}`", token.lexeme),
+                hint: Some(
+                    "use a number, variable/constant, signed atom, or parenthesized expression"
+                        .to_string(),
+                ),
+            }),
+        }
+    }
+
+    fn expect_ident(&mut self, what: &str) -> ParseResult<String> {
+        match self.advance() {
+            Some(Token {
+                kind: TokenKind::Ident(name),
+                ..
+            }) => Ok(name),
+            Some(token) => Err(Diagnostic {
+                span: token.span,
+                message: format!("expected {what}, found `{}`", token.lexeme),
+                hint: None,
+            }),
+            None => Err(Diagnostic {
+                span: self.eof_span(),
+                message: format!("expected {what}, found end of input"),
+                hint: None,
+            }),
+        }
+    }
+
+    fn expect_token(&mut self, kind: TokenKind, what: &str) -> ParseResult<Token> {
+        match self.advance() {
+            Some(token) if token.kind == kind => Ok(token),
+            Some(token) => Err(Diagnostic {
+                span: token.span,
+                message: format!("expected {what}, found `{}`", token.lexeme),
+                hint: None,
+            }),
+            None => Err(Diagnostic {
+                span: self.eof_span(),
+                message: format!("expected {what}, found end of input"),
+                hint: None,
+            }),
+        }
     }
 
     fn expect_after_open(&self, open: &Token) -> ParseResult<()> {
@@ -298,7 +744,7 @@ fn set_span(expr: &mut Expr, span: Span) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mathlang::ast::{BinaryOp, UnaryOp};
+    use crate::mathlang::ast::{BinaryOp, SumKind, UnaryOp};
     use crate::mathlang::diagnostics::Span;
 
     fn expr(s: &str) -> Expr {
@@ -491,7 +937,7 @@ mod tests {
         let err = parse("(x+1))").unwrap_err();
         assert_eq!(err[0].span, Span::new(5, 6));
 
-        let err = parse("x = 2").unwrap_err();
+        let err = parse("2 = 3").unwrap_err();
         assert_eq!(err[0].span, Span::new(2, 3));
 
         let err = parse("").unwrap_err();
@@ -513,5 +959,260 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn parses_integrals_in_both_forms() {
+        assert!(matches!(
+            expr("int x^2 sin(x) dx"),
+            Expr::Integral {
+                var,
+                lower: None,
+                ..
+            } if var == "x"
+        ));
+        assert!(matches!(
+            expr("int x^2 sin(x) dx, x=0..pi"),
+            Expr::Integral {
+                lower: Some(_),
+                upper: Some(_),
+                ..
+            }
+        ));
+        assert!(matches!(
+            expr("int 0..pi x^2 sin(x) dx"),
+            Expr::Integral {
+                lower: Some(_),
+                upper: Some(_),
+                ..
+            }
+        ));
+        assert!(matches!(
+            expr("int 0..(2*pi) x dx"),
+            Expr::Integral { upper: Some(_), .. }
+        ));
+        assert!(parse("int 0..pi/2 x dx").is_err()); // leading bounds must be bound atoms/parenthesized
+        assert!(parse("int x^2 sin(x)").unwrap_err()[0]
+            .message
+            .contains("d"));
+    }
+
+    #[test]
+    fn parses_derivative_limit_sum_and_solve() {
+        assert!(matches!(
+            expr("d/dx (x^3 e^x)"),
+            Expr::Derivative { var, .. } if var == "x"
+        ));
+        assert!(matches!(
+            expr("lim x->0 sin(x)/x"),
+            Expr::Limit { var, target, .. }
+                if var == "x" && matches!(*target, Expr::Number { .. })
+        ));
+        assert!(matches!(
+            expr("sum 1/n^2, n=1..inf"),
+            Expr::SumProduct {
+                kind: SumKind::Sum,
+                var,
+                ..
+            } if var == "n"
+        ));
+        let Calculation::Expression(e) = parse("solve(x^2 - 5x + 6 = 0, x)").unwrap() else {
+            panic!()
+        };
+        assert!(
+            matches!(e, Expr::Call { ref args, .. } if matches!(args[0], Expr::Equation { .. }))
+        );
+    }
+
+    #[test]
+    fn parses_plot_assignment_and_rejects_equations_outside_solve() {
+        assert!(matches!(
+            expr("plot(sin(x), x=-5..5)"),
+            Expr::Plot {
+                var,
+                lower: Some(_),
+                upper: Some(_),
+                ..
+            } if var == "x"
+        ));
+        assert!(matches!(
+            expr("plot(sin(x))"),
+            Expr::Plot {
+                lower: None,
+                upper: None,
+                ..
+            }
+        ));
+        let Calculation::Assignment { name, .. } = parse("a = 5").unwrap() else {
+            panic!()
+        };
+        assert_eq!(name, "a");
+        let err = parse("x^2 = 4").unwrap_err();
+        assert!(err[0].hint.as_deref().unwrap_or("").contains("solve"));
+        assert_eq!(
+            parse("int x^2 dx, y=0..1").unwrap_err()[0].message,
+            "integration variable mismatch"
+        );
+    }
+
+    #[test]
+    fn raw_sage_detection_and_empty_input() {
+        assert!(
+            matches!(parse("  sage: factor(x^2 - 1)").unwrap(), Calculation::RawSage { code, .. } if code == "factor(x^2 - 1)")
+        );
+        assert!(parse("sage:   ").is_err());
+        assert!(parse("   ").is_err());
+    }
+
+    #[test]
+    fn integral_edge_cases_and_differential_validation() {
+        assert!(matches!(
+            expr("int 1/(1+x^2) dx, x=-inf..inf"),
+            Expr::Integral {
+                var,
+                lower: Some(_),
+                upper: Some(_),
+                ..
+            } if var == "x"
+        ));
+        assert!(matches!(
+            expr("int 0..(2*pi) x dx"),
+            Expr::Integral {
+                lower: Some(lower),
+                upper: Some(upper),
+                var,
+                ..
+            } if matches!(*lower, Expr::Number { ref value, .. } if value == "0")
+                && matches!(*upper, Expr::Binary { .. })
+                && var == "x"
+        ));
+        assert!(matches!(
+            expr("int θ dθ"),
+            Expr::Integral { var, .. } if var == "theta"
+        ));
+        for input in ["int x^2", "int x^2 dxy", "int x^2 dx,"] {
+            assert!(parse(input).is_err(), "expected error for {input}");
+        }
+    }
+
+    #[test]
+    fn calculus_edge_cases() {
+        assert!(matches!(
+            expr("d/dθ sin(θ)"),
+            Expr::Derivative { var, .. } if var == "theta"
+        ));
+        assert!(parse("d/x").is_err());
+        assert!(parse("d/dx").is_err());
+        assert!(parse("d/d").is_err());
+
+        assert!(matches!(
+            expr("lim x->(pi/2) sin(x)"),
+            Expr::Limit { target, .. } if matches!(*target, Expr::Binary { .. })
+        ));
+        assert!(matches!(
+            expr("lim x->-inf 1/x"),
+            Expr::Limit { target, .. } if matches!(*target, Expr::Unary { .. })
+        ));
+        assert!(parse("lim x->pi/2 sin(x)").is_err()); // limit target must be a bound atom
+        assert!(parse("lim x->0").is_err());
+        assert!(parse("lim ->0 x").is_err());
+
+        assert!(matches!(
+            expr("prod 1/n^2, n=1..inf"),
+            Expr::SumProduct {
+                kind: SumKind::Product,
+                var,
+                ..
+            } if var == "n"
+        ));
+        assert!(matches!(
+            expr("Σ 1/n^2, n=1..inf"),
+            Expr::SumProduct {
+                kind: SumKind::Sum,
+                ..
+            }
+        ));
+        assert!(matches!(
+            expr("∏ 1/n^2, n=1..inf"),
+            Expr::SumProduct {
+                kind: SumKind::Product,
+                ..
+            }
+        ));
+        assert!(matches!(
+            expr("sum 1/n^2, n=-inf..inf"),
+            Expr::SumProduct { lower, .. } if matches!(*lower, Expr::Unary { .. })
+        ));
+        assert!(parse("sum 1/n^2").is_err());
+
+        let Calculation::Expression(call) = parse("solve(x^2 = 4)").unwrap() else {
+            panic!()
+        };
+        assert!(matches!(
+            call,
+            Expr::Call { ref args, .. }
+                if args.len() == 1 && matches!(args[0], Expr::Equation { .. })
+        ));
+        assert!(parse("simplify(x = 2)").is_err());
+        assert!(parse("f(x = 2)").is_err());
+    }
+
+    #[test]
+    fn plot_and_assignment_edge_cases() {
+        let Expr::Plot {
+            expr: inner,
+            var,
+            lower,
+            upper,
+            ..
+        } = expr("plot(sin(x))")
+        else {
+            panic!("expected plot");
+        };
+        assert_eq!(var, "x");
+        assert!(lower.is_none() && upper.is_none());
+        assert!(matches!(*inner, Expr::Call { ref name, .. } if name == "sin"));
+
+        let Expr::Plot {
+            var, lower, upper, ..
+        } = expr("plot(x^2, y=-1..2)")
+        else {
+            panic!("expected plot");
+        };
+        assert_eq!(var, "y");
+        assert!(matches!(lower.as_deref(), Some(Expr::Unary { .. })));
+        assert!(matches!(
+            upper.as_deref(),
+            Some(Expr::Number { value, .. }) if value == "2"
+        ));
+
+        let Calculation::Assignment { name, value, span } = parse("a = 5").unwrap() else {
+            panic!()
+        };
+        assert_eq!(name, "a");
+        assert!(matches!(value, Expr::Number { ref value, .. } if value == "5"));
+        assert_eq!(span, Span::new(0, 5));
+
+        assert!(parse("a =").is_err());
+        assert!(parse("a = b = 2").is_err());
+        assert!(parse("plot()").is_err());
+        assert!(parse("plot(sin(x), x=-5)").is_err());
+        assert!(parse("plot(sin(x)").is_err());
+    }
+
+    #[test]
+    fn raw_sage_and_empty_input_edges() {
+        assert!(matches!(
+            parse("sage:factor(x - 1)").unwrap(),
+            Calculation::RawSage { code, .. } if code == "factor(x - 1)"
+        ));
+        assert!(matches!(
+            parse("  sage:   factor(x - 1)  ").unwrap(),
+            Calculation::RawSage { code, .. } if code == "factor(x - 1)"
+        ));
+        let err = parse("sage:   ").unwrap_err();
+        assert_eq!(err[0].message, "Enter Sage code after 'sage:'");
+        assert!(parse("sage:").is_err());
+        assert!(parse("   ").is_err());
     }
 }
