@@ -1,4 +1,5 @@
 use crate::mathlang::diagnostics::Span;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnaryOp {
@@ -118,4 +119,12 @@ pub enum Calculation {
         code: String,
         span: Span,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CalculationKind {
+    Expression,
+    Assignment { name: String },
+    Plot,
+    RawSage,
 }

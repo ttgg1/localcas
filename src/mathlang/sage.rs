@@ -1,0 +1,307 @@
+use crate::mathlang::ast::{BinaryOp, Expr, SumKind, UnaryOp};
+
+const PREC_ADD: u8 = 1;
+const PREC_MUL: u8 = 2;
+const PREC_UNARY: u8 = 3;
+const PREC_POW: u8 = 4;
+const PREC_ATOM: u8 = 5;
+
+pub fn expr_to_sage(expr: &Expr) -> String {
+    match expr {
+        Expr::Number { value, .. } => value.clone(),
+        Expr::Ident { name, .. } => ident_to_sage(name),
+        Expr::Unary { op, expr, .. } => {
+            let inner = maybe_paren(expr, PREC_UNARY);
+            match op {
+                UnaryOp::Neg => format!("-{inner}"),
+                UnaryOp::Pos => format!("+{inner}"),
+            }
+        }
+        Expr::Binary { op, lhs, rhs, .. } => binary_to_sage(*op, lhs, rhs),
+        Expr::Call { name, args, .. } => call_to_sage(name, args),
+        Expr::Equation { lhs, rhs, .. } => {
+            format!("{}=={}", expr_to_sage(lhs), expr_to_sage(rhs))
+        }
+        Expr::Integral {
+            integrand,
+            var,
+            lower,
+            upper,
+            ..
+        } => match (lower, upper) {
+            (Some(lower), Some(upper)) => format!(
+                "integrate({}, ({}, {}, {}))",
+                expr_to_sage(integrand),
+                ident_to_sage(var),
+                expr_to_sage(lower),
+                expr_to_sage(upper)
+            ),
+            _ => format!(
+                "integrate({}, {})",
+                expr_to_sage(integrand),
+                ident_to_sage(var)
+            ),
+        },
+        Expr::Derivative { var, expr, .. } => {
+            format!("diff({}, {})", expr_to_sage(expr), ident_to_sage(var))
+        }
+        Expr::Limit {
+            var, target, expr, ..
+        } => format!(
+            "limit({}, {}={})",
+            expr_to_sage(expr),
+            ident_to_sage(var),
+            expr_to_sage(target)
+        ),
+        Expr::SumProduct {
+            kind,
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => {
+            let name = match kind {
+                SumKind::Sum => "sum",
+                SumKind::Product => "product",
+            };
+            format!(
+                "{}({}, {}, {}, {})",
+                name,
+                expr_to_sage(expr),
+                ident_to_sage(var),
+                expr_to_sage(lower),
+                expr_to_sage(upper)
+            )
+        }
+        Expr::Plot {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => {
+            let lower = lower
+                .as_deref()
+                .map(expr_to_sage)
+                .unwrap_or_else(|| "-5".to_string());
+            let upper = upper
+                .as_deref()
+                .map(expr_to_sage)
+                .unwrap_or_else(|| "5".to_string());
+            format!(
+                "plot({}, ({}, {}, {}))",
+                expr_to_sage(expr),
+                ident_to_sage(var),
+                lower,
+                upper
+            )
+        }
+    }
+}
+
+fn binary_to_sage(op: BinaryOp, lhs: &Expr, rhs: &Expr) -> String {
+    match op {
+        BinaryOp::Add => format!(
+            "{}+{}",
+            maybe_paren(lhs, PREC_ADD),
+            maybe_paren(rhs, PREC_ADD)
+        ),
+        BinaryOp::Sub => {
+            let rhs_sage = if precedence(rhs) <= PREC_ADD {
+                wrap(expr_to_sage(rhs))
+            } else {
+                expr_to_sage(rhs)
+            };
+            format!("{}-{}", maybe_paren(lhs, PREC_ADD), rhs_sage)
+        }
+        BinaryOp::Mul | BinaryOp::ImplicitMul => format!(
+            "{}*{}",
+            maybe_paren(lhs, PREC_MUL),
+            maybe_paren(rhs, PREC_MUL)
+        ),
+        BinaryOp::Div => {
+            let rhs_sage = if precedence(rhs) <= PREC_MUL {
+                wrap(expr_to_sage(rhs))
+            } else {
+                expr_to_sage(rhs)
+            };
+            format!("{}/{}", maybe_paren(lhs, PREC_MUL), rhs_sage)
+        }
+        BinaryOp::Pow => {
+            let base = if precedence(lhs) < PREC_ATOM {
+                wrap(expr_to_sage(lhs))
+            } else {
+                expr_to_sage(lhs)
+            };
+            let exponent = if precedence(rhs) < PREC_UNARY {
+                wrap(expr_to_sage(rhs))
+            } else {
+                expr_to_sage(rhs)
+            };
+            format!("{base}**{exponent}")
+        }
+    }
+}
+
+fn maybe_paren(expr: &Expr, parent_prec: u8) -> String {
+    let rendered = expr_to_sage(expr);
+    if precedence(expr) < parent_prec {
+        wrap(rendered)
+    } else {
+        rendered
+    }
+}
+
+fn wrap(rendered: String) -> String {
+    format!("({rendered})")
+}
+
+fn precedence(expr: &Expr) -> u8 {
+    match expr {
+        Expr::Binary { op, .. } => match op {
+            BinaryOp::Add | BinaryOp::Sub => PREC_ADD,
+            BinaryOp::Mul | BinaryOp::ImplicitMul | BinaryOp::Div => PREC_MUL,
+            BinaryOp::Pow => PREC_POW,
+        },
+        Expr::Unary { .. } => PREC_UNARY,
+        Expr::Equation { .. } => 0,
+        Expr::Number { .. }
+        | Expr::Ident { .. }
+        | Expr::Call { .. }
+        | Expr::Integral { .. }
+        | Expr::Derivative { .. }
+        | Expr::Limit { .. }
+        | Expr::SumProduct { .. }
+        | Expr::Plot { .. } => PREC_ATOM,
+    }
+}
+
+fn call_to_sage(name: &str, args: &[Expr]) -> String {
+    match name {
+        "approx" => match args {
+            [expr] => format!("N({})", expr_to_sage(expr)),
+            [expr, digits] => format!("N({}, digits={})", expr_to_sage(expr), expr_to_sage(digits)),
+            _ => format!("N({})", join_args(args)),
+        },
+        _ => {
+            let mapped = match name {
+                "ln" => "log",
+                "asin" | "arcsin" => "arcsin",
+                "acos" | "arccos" => "arccos",
+                "atan" | "arctan" => "arctan",
+                _ => name,
+            };
+            format!("{mapped}({})", join_args(args))
+        }
+    }
+}
+
+fn join_args(args: &[Expr]) -> String {
+    args.iter().map(expr_to_sage).collect::<Vec<_>>().join(", ")
+}
+
+fn ident_to_sage(name: &str) -> String {
+    match name {
+        "inf" => "oo".to_string(),
+        _ => name.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mathlang::ast::{BinaryOp, Calculation, Expr};
+    use crate::mathlang::diagnostics::Span;
+    use crate::mathlang::parser::parse;
+
+    fn sage(s: &str) -> String {
+        match parse(s).unwrap() {
+            Calculation::Expression(expr) => expr_to_sage(&expr),
+            other => panic!("expected expression, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn sage_operators_precedence_and_constants() {
+        assert_eq!(sage("2 * x"), "2*x");
+        assert_eq!(sage("2x"), "2*x");
+        assert_eq!(sage("x/(x+1)"), "x/(x+1)");
+        assert_eq!(sage("(x+1)(x-1)"), "(x+1)*(x-1)");
+        assert_eq!(sage("x/(x*2)"), "x/(x*2)");
+        assert_eq!(sage("-(x + 1)"), "-(x+1)");
+        assert_eq!(sage("(x + 1)^2"), "(x+1)**2");
+        assert_eq!(sage("(1/x)^2"), "(1/x)**2");
+        assert_eq!(sage("(x^2)^3"), "(x**2)**3");
+        assert_eq!(sage("2^3^2"), "2**3**2");
+        assert_eq!(sage("-x^2"), "-x**2");
+        assert_eq!(sage("1 - (2 - 3)"), "1-(2-3)");
+        assert_eq!(sage("pi + e + inf"), "pi+e+oo");
+        assert_eq!(sage("lim x->-inf 1/x"), "limit(1/x, x=-oo)");
+    }
+
+    #[test]
+    fn sage_function_mappings() {
+        assert_eq!(sage("ln(x)"), "log(x)");
+        assert_eq!(sage("log(x)"), "log(x)");
+        assert_eq!(sage("asin(x)"), "arcsin(x)");
+        assert_eq!(sage("arcsin(x)"), "arcsin(x)");
+        assert_eq!(sage("acos(x)"), "arccos(x)");
+        assert_eq!(sage("arccos(x)"), "arccos(x)");
+        assert_eq!(sage("atan(x)"), "arctan(x)");
+        assert_eq!(sage("arctan(x)"), "arctan(x)");
+        assert_eq!(sage("approx(pi)"), "N(pi)");
+        assert_eq!(sage("approx(pi, 10)"), "N(pi, digits=10)");
+        assert_eq!(sage("solve(x^2 = 4)"), "solve(x**2==4)");
+        assert_eq!(sage("solve(x^2 = 4, x)"), "solve(x**2==4, x)");
+        assert_eq!(sage("simplify(x + x)"), "simplify(x+x)");
+        assert_eq!(sage("factor(x^2 - 1)"), "factor(x**2-1)");
+        assert_eq!(sage("expand((x+1)^2)"), "expand((x+1)**2)");
+        assert_eq!(sage("sqrt(x + 1)"), "sqrt(x+1)");
+        assert_eq!(sage("abs(x - 1)"), "abs(x-1)");
+        assert_eq!(sage("f(x, y)"), "f(x, y)");
+    }
+
+    #[test]
+    fn sage_calculus_and_constructs() {
+        assert_eq!(sage("int x dx"), "integrate(x, x)");
+        assert_eq!(sage("d/dθ sin(θ)"), "diff(sin(theta), theta)");
+        assert_eq!(sage("sum 1/n^2, n=-inf..inf"), "sum(1/n**2, n, -oo, oo)");
+        assert_eq!(sage("Σ 1/n^2, n=1..10"), "sum(1/n**2, n, 1, 10)");
+        assert_eq!(sage("∏ 1/n^2, n=1..10"), "product(1/n**2, n, 1, 10)");
+        assert_eq!(sage("plot(x^2, y=-1..2)"), "plot(x**2, (y, -1, 2))");
+    }
+
+    #[test]
+    fn sage_lowering_direct_ast_equation_and_plot_defaults() {
+        assert_eq!(
+            expr_to_sage(&Expr::Equation {
+                lhs: Box::new(Expr::Ident {
+                    name: "x".into(),
+                    span: Span::new(0, 1),
+                }),
+                rhs: Box::new(Expr::Number {
+                    value: "2".into(),
+                    span: Span::new(2, 3),
+                }),
+                span: Span::new(0, 3),
+            }),
+            "x==2"
+        );
+        assert_eq!(
+            expr_to_sage(&Expr::Binary {
+                op: BinaryOp::Mul,
+                lhs: Box::new(Expr::Number {
+                    value: "2".into(),
+                    span: Span::new(0, 1),
+                }),
+                rhs: Box::new(Expr::Ident {
+                    name: "inf".into(),
+                    span: Span::new(1, 4),
+                }),
+                span: Span::new(0, 4),
+            }),
+            "2*oo"
+        );
+    }
+}
