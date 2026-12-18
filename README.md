@@ -1,0 +1,147 @@
+# localcas
+
+`localcas` is a native desktop calculator front end for a local
+[SageMath](https://www.sagemath.org/) installation. You type friendly,
+calculator-style math (such as `int x^2 sin(x) dx` or
+`solve(x^2 - 5x + 6 = 0, x)`), see it typeset live in LaTeX as you type, and
+press Enter to evaluate it with Sage in a persistent session. Sage remains the
+source of truth for every calculation; `localcas` handles input, live preview,
+typeset results, and contextual help.
+
+Private repository: <https://github.com/ttgg1/localcas>
+
+## Prerequisites
+
+- **Rust** (stable toolchain with Cargo).
+- **A local SageMath installation** (tested with Sage 10.10) plus a Python
+  interpreter that can `import sage.all` and
+  `from sage.repl.preparse import preparse`.
+  - `localcas` discovers an interpreter automatically at startup by probing,
+    in order: the Settings override, `sage -python`, `python3`, `python`, and
+    `/usr/bin/python`, using the first one that can import `sage.all`.
+  - On a typical Linux install where Sage is exposed through system Python
+    (e.g. `/usr/bin/python` imports `sage.all`), discovery succeeds with no
+    configuration.
+  - If auto-discovery fails or you want a specific interpreter, open
+    **Settings** (gear button or `Ctrl+,`) and set **Sage Python
+    interpreter** to the path of a Python executable that can import
+    `sage.all`. The override takes effect on the next launch. The header
+    status pill shows the connection state (e.g. `● Sage 10.10`) or an error
+    if no interpreter is found.
+
+Sage itself is not bundled; the installed Sage must be present at runtime.
+
+## Run from source
+
+```sh
+cargo run
+```
+
+The app opens a native desktop window. Calculations run in a background Sage
+worker process, so the UI stays responsive while Sage computes.
+
+## Notation cheat-sheet
+
+Friendly input is whitespace-insensitive, single-line math. The live preview
+above the input shows how your input is parsed, and every result can be copied
+as LaTeX or as its equivalent Sage command.
+
+| Construct | Examples | Sage equivalent |
+|---|---|---|
+| **Integral** (indefinite or definite) | `int x^2 sin(x) dx`, `int x^2 dx, x=0..pi`, `int 0..pi sin(x) dx`, `int 1/(1+x^2) dx, x=-inf..inf` | `integrate(x**2*sin(x), x)`, `integrate(sin(x), (x, 0, pi))` |
+| **Derivative** | `d/dx (x^3 e^x)`, `d/dθ sin(θ)` | `diff(x**3*e**x, x)` |
+| **Limit** | `lim x->0 sin(x)/x`, `lim x->-inf 1/x`, `lim x->(pi/2) sin(x)` | `limit(sin(x)/x, x=0)` |
+| **Sum / product** | `sum 1/n^2, n=1..inf`, `prod n, n=1..5` | `sum(1/n**2, n, 1, oo)`, `product(n, n, 1, 5)` |
+| **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4, x)` | `solve(x**2-5*x+6==0, x)` |
+| **Algebra** | `simplify(x + x)`, `factor(x^2 - 1)`, `expand((x+1)^2)` | `simplify(x+x)`, `factor(x**2-1)`, `expand((x+1)**2)` |
+| **Numeric approximation** | `approx(pi)`, `approx(pi, 10)` | `N(pi, digits=10)` |
+| **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)` | `plot(sin(x), (x, -5, 5))` |
+| **Assignment** | `a = 5` then `a^2` | `a = 5` |
+| **Raw Sage escape hatch** | `sage: factor(x^2 - 1)` | sent to Sage as-is (with Sage preparsing) |
+
+Details worth knowing:
+
+- **Implicit multiplication** works by juxtaposition: `2x`, `x sin(x)`,
+  `(x+1)(x-1)`, `2(x+1)`. It has the same precedence as `*` and `/` and is
+  left-associative, so `1/2x` means `(1/2)*x`.
+- **Powers and unary minus**: `^` binds tighter than unary minus, so
+  `-x^2` means `-(x^2)`. `^` is right-associative.
+- **Constants and names**: `pi`/`π`, `inf`/`∞`, `e`, and Greek letters such as
+  `θ`, `ω` are accepted; Greek letters map to their ASCII names for Sage.
+  Variables do not need to be declared — unbound symbols become symbolic
+  variables automatically. Previously assigned names keep their values.
+- **Bounds and limit targets** (leading integral bounds and limit targets)
+  must be a bound atom: a number, identifier/constant, signed atom, or a
+  parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).
+  The comma form `int f dx, x=a..b` accepts any expressions as bounds.
+- **Equations** using `=` are only valid inside `solve(...)`; a leading
+  `name = expression` is a session assignment.
+- **Raw Sage**: lines starting with `sage:` are sent to Sage with Sage's
+  preparser applied and share the same session namespace. They have no
+  friendly LaTeX preview; the result is typeset via Sage's `latex()` when
+  possible, otherwise plain text/stdout is shown.
+- **Not in friendly notation (use `sage:`)**: multiple statements, function
+  definitions, lists/matrices, inequalities, systems, multivariate solve.
+- **Cancellation**: each running calculation has a **Cancel** button. A
+  cancelled running calculation is killed and the worker restarts, replaying
+  previously recorded assignments so session variables (e.g. `a = 5`) survive.
+  Queued calculations continue in order.
+
+## Layouts, help, and shortcuts
+
+Two layouts share the same session; switch them in **Settings** or with
+`Ctrl+Shift+L`. Switching keeps the input buffer, preview, history, selection,
+pending work, and help state.
+
+- **REPL + help rail** (default): scrollback of calculations with the input
+  card and live preview at the bottom, plus a contextual help rail on the
+  right.
+- **Calculator desk**: selectable history sidebar on the left, large live
+  preview and input line in the center, template buttons
+  (`∫`, `d/dx`, `lim`, `Σ`, `solve`, `simplify`, `factor`, `expand`, `approx`,
+  `plot`), a result card with **Copy LaTeX** / **Copy Sage** / **Copy text**
+  buttons, and a collapsible help drawer.
+
+The help panel shows the construct currently under the cursor (or Quick Start
+when the input is empty): meaning, syntax forms, the equivalent Sage command,
+clickable examples (they load into the input without running), and template
+chips that insert a snippet with the cursor in the first blank.
+
+### Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| `Enter` | Evaluate input (queued if another calculation is running) |
+| `Esc` | Clear input |
+| `Up` / `Down` | Recall previous/next history input |
+| `Tab` (or `Shift+Tab`) | Open/cycle completion popup; accept the selected completion |
+| `F1` or the `?` button | Toggle the help panel |
+| `Ctrl+,` or the gear button | Open Settings |
+| `Ctrl+Shift+L` | Switch layout (REPL + help rail / Calculator desk) |
+
+### Settings and persisted data
+
+Settings and history are stored as JSON under the standard XDG directories
+(respecting `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, with `~`
+fallbacks):
+
+- `$XDG_CONFIG_HOME/localcas/settings.json` — layout and optional Sage Python
+  interpreter override.
+- `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
+  200 entries; pending calculations are not saved).
+- `$XDG_CACHE_HOME/localcas/` — cache/plot artifacts.
+
+Missing or corrupt JSON files fall back to defaults without failing startup.
+The Sage variable namespace starts fresh on each launch; history persists.
+
+## Testing and development
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+`cargo test` includes unit tests for the parser/LaTeX/Sage lowering, renderer,
+help registry, and app state, plus integration tests against the real local
+Sage installation (skipped with a clear message if Sage is unavailable).
