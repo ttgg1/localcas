@@ -31,6 +31,85 @@ Private repository: <https://github.com/ttgg1/localcas>
 
 Sage itself is not bundled; the installed Sage must be present at runtime.
 
+## Install
+
+Prebuilt **Linux x86_64** binaries are published as a rolling `nightly`
+pre-release at <https://github.com/ttgg1/localcas/releases/tag/nightly>. It is
+rebuilt nightly and on every push to `main`, replacing the previous nightly
+assets. Other platforms are not packaged in v1. The runtime prerequisites above
+still apply: the binary includes its helper code and fonts, but you need a
+local SageMath installation and a Sage-capable Python interpreter.
+
+> **Private repository:** GitHub release assets and raw files are not
+> downloadable without authentication. Raw `curl ... | sh` one-liners will not
+> work; use the clone flow below or authenticate with `gh` / a token.
+
+### Install script (from a clone)
+
+```sh
+gh auth login            # or set GH_TOKEN / GITHUB_TOKEN below
+git clone https://github.com/ttgg1/localcas.git
+cd localcas
+sh scripts/install.sh    # installs to ~/.local/bin/localcas (no root needed)
+```
+
+`scripts/install.sh` downloads the `nightly` release assets
+(`localcas-x86_64-unknown-linux-gnu.tar.gz` and `SHA256SUMS`), verifies the
+SHA-256 checksum before extracting, refuses non-Linux hosts, and exits non-zero
+without installing anything on failure.
+
+- When `LOCALCAS_RELEASE_BASE_URL` is unset, the script uses an authenticated
+  `gh` CLI (`gh auth status`) if available. Otherwise it uses `GH_TOKEN` or
+  `GITHUB_TOKEN` with an `Authorization: Bearer` header via curl or wget; with
+  neither it fails with instructions on how to authenticate.
+- Set `PREFIX` to change the install directory, e.g.
+  `PREFIX=/usr/local sh scripts/install.sh`.
+- Set `LOCALCAS_RELEASE_BASE_URL` to download both assets unauthenticated from
+  another base URL (a mirror, or a local `file://` directory prepared with
+  `gh release download`).
+- If the install directory is not on your `PATH`, the script prints a hint;
+  add it with e.g. `export PATH="$HOME/.local/bin:$PATH"`.
+
+### Arch Linux / pacman (`PKGBUILD`)
+
+The repository-root `PKGBUILD` packages the prebuilt nightly tarball (runtime
+dependencies: `glibc`, `gcc-libs`, `sagemath`). Because the repository is
+private, download the tarball with `gh` and point `makepkg` at the local
+directory:
+
+```sh
+gh release download nightly --repo ttgg1/localcas \
+  -p localcas-x86_64-unknown-linux-gnu.tar.gz -D /tmp/localcas-release
+LOCALCAS_RELEASE_BASE_URL=file:///tmp/localcas-release makepkg -si
+```
+
+`LOCALCAS_RELEASE_BASE_URL` can instead be any other release base URL or
+mirror. Nightly builds skip the checksum (`sha256sums=('SKIP')`); stable
+releases will pin checksums.
+
+### Manual download
+
+```sh
+gh release download nightly --repo ttgg1/localcas \
+  -p localcas-x86_64-unknown-linux-gnu.tar.gz -p SHA256SUMS -D /tmp/localcas-release
+cd /tmp/localcas-release
+sha256sum -c SHA256SUMS
+tar -xzf localcas-x86_64-unknown-linux-gnu.tar.gz
+install -Dm755 localcas "$HOME/.local/bin/localcas"
+```
+
+### From source
+
+```sh
+cargo install --path . --locked
+# or build a release binary without installing it:
+cargo build --release --locked
+# then use target/release/localcas
+```
+
+Run `localcas --version` (or `-V`) to print the installed version without
+opening a window.
+
 ## Run from source
 
 ```sh
