@@ -494,12 +494,12 @@ class _LocalcasEigenvectors:
     def __str__(self):
         parts = []
         for eigenvalue, vectors, multiplicity in self.entries:
-            rendered = ", ".join(str(vector) for vector in vectors)
+            rendered = "[" + ", ".join(str(vector) for vector in vectors) + "]"
             part = "lambda = %s: %s" % (eigenvalue, rendered)
             if multiplicity != 1:
-                part += " (multiplicity %s)" % multiplicity
+                part += " (algebraic multiplicity %s)" % multiplicity
             parts.append(part)
-        return ", ".join(parts)
+        return "; ".join(parts)
 
     def to_latex(self):
         parts = []
@@ -511,14 +511,14 @@ class _LocalcasEigenvectors:
                 if rendered is None:
                     rendered = str(_sage_latex(vector))
                 rendered_vectors.append(rendered)
-            part = "\\lambda = %s:\\ %s" % (
+            part = "\\lambda = %s:\\ \\left[%s\\right]" % (
                 eigenvalue_tex,
                 ",\\ ".join(rendered_vectors),
             )
             if multiplicity != 1:
-                part += "\\ (\\text{multiplicity } %s)" % multiplicity
+                part += "\\ (\\text{algebraic multiplicity } %s)" % multiplicity
             parts.append(part)
-        return "\\left\\{ " + ",\\ ".join(parts) + " \\right\\}"
+        return "\\left\\{ " + ";\\ ".join(parts) + " \\right\\}"
 
 
 def _localcas_eigenvectors(*args):

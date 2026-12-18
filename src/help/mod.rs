@@ -893,6 +893,8 @@ mod tests {
         assert!(note.contains("`div(...)`"), "note: {note}");
         assert!(note.contains("divergence"), "note: {note}");
         assert!(note.contains("system"), "note: {note}");
+        assert!(note.contains("explicit"), "note: {note}");
+        assert!(note.contains("infer"), "note: {note}");
 
         for (input, cursor) in [
             ("[[1,2],[3,4]]", 0),

@@ -1135,9 +1135,19 @@ fn matrices_and_linear_systems_acceptance_examples() {
     );
     assert_eq!(r.text.as_deref(), Some("[[1, 3], [2, 4]]"));
 
+    // Rectangular matrices are accepted by transpose, rank, and rref.
+    let r = eval(&mut worker, "transpose([[1,2,3],[4,5,6]])");
+    assert!(r.ok, "rectangular transpose failed: {:?}", r.error);
+    assert_eq!(
+        r.latex.as_deref(),
+        Some(r"\begin{pmatrix} 1 & 4 \\ 2 & 5 \\ 3 & 6 \end{pmatrix}")
+    );
+    assert_eq!(r.text.as_deref(), Some("[[1, 4], [2, 5], [3, 6]]"));
+
     for (input, expected) in [
         ("rank([[1,2],[3,4]])", "2"),
         ("rank([[1,2],[2,4]])", "1"),
+        ("rank([[1,2,3],[4,5,6]])", "2"),
         ("trace([[1,2],[3,4]])", "5"),
     ] {
         let r = eval(&mut worker, input);
@@ -1154,6 +1164,14 @@ fn matrices_and_linear_systems_acceptance_examples() {
     );
     assert_eq!(r.text.as_deref(), Some("[[1, 0], [0, 1]]"));
 
+    let r = eval(&mut worker, "rref([[1,2,3],[4,5,6]])");
+    assert!(r.ok, "rectangular rref failed: {:?}", r.error);
+    assert_eq!(
+        r.latex.as_deref(),
+        Some(r"\begin{pmatrix} 1 & 0 & -1 \\ 0 & 1 & 2 \end{pmatrix}")
+    );
+    assert_eq!(r.text.as_deref(), Some("[[1, 0, -1], [0, 1, 2]]"));
+
     let r = eval(&mut worker, "eigenvalues([[2,-1],[-1,2]])");
     assert!(r.ok, "eigenvalues failed: {:?}", r.error);
     assert_eq!(r.latex.as_deref(), Some(r"\left\{1, 3\right\}"));
@@ -1164,12 +1182,31 @@ fn matrices_and_linear_systems_acceptance_examples() {
     assert_eq!(
         r.latex.as_deref(),
         Some(
-            r"\left\{ \lambda = 1:\ \begin{pmatrix} 1 \\ 1 \end{pmatrix},\ \lambda = 3:\ \begin{pmatrix} 1 \\ -1 \end{pmatrix} \right\}"
+            r"\left\{ \lambda = 1:\ \left[\begin{pmatrix} 1 \\ 1 \end{pmatrix}\right];\ \lambda = 3:\ \left[\begin{pmatrix} 1 \\ -1 \end{pmatrix}\right] \right\}"
         )
     );
     assert_eq!(
         r.text.as_deref(),
-        Some("lambda = 1: (1, 1), lambda = 3: (1, -1)")
+        Some("lambda = 1: [(1, 1)]; lambda = 3: [(1, -1)]")
+    );
+
+    // Repeated eigenvalue with a one-dimensional eigenspace: show the
+    // algebraic multiplicity unambiguously.
+    let r = eval(&mut worker, "eigenvectors([[2,1],[0,2]])");
+    assert!(
+        r.ok,
+        "repeated-eigenvalue eigenvectors failed: {:?}",
+        r.error
+    );
+    assert_eq!(
+        r.latex.as_deref(),
+        Some(
+            r"\left\{ \lambda = 2:\ \left[\begin{pmatrix} 1 \\ 0 \end{pmatrix}\right]\ (\text{algebraic multiplicity } 2) \right\}"
+        )
+    );
+    assert_eq!(
+        r.text.as_deref(),
+        Some("lambda = 2: [(1, 0)] (algebraic multiplicity 2)")
     );
 
     let r = eval(&mut worker, "charpoly([[2,-1],[-1,2]])");
@@ -1331,6 +1368,10 @@ fn matrices_symbolic_constants_and_friendly_errors() {
             &["matrix", "shape", "compatible"][..],
         ),
         ("[[1,2],[3,4]] + [[1,2,3]]", &["matrix", "same shape"][..]),
+        ("[[1,2],[3,4]] + [1,2]", &["matrix", "same shape"][..]),
+        ("[1,2] + [[1,2],[3,4]]", &["matrix", "same shape"][..]),
+        ("[[1,2],[3,4]] - [1,2]", &["matrix", "same shape"][..]),
+        ("[1,2] - [[1,2],[3,4]]", &["matrix", "same shape"][..]),
         ("solve([x+y=3, x-y=1], [1,2])", &["solve", "variable"][..]),
         (
             "solve([x+y=3, x-y=1], [[x,y]])",
@@ -1396,6 +1437,7 @@ fn matrices_symbolic_constants_and_friendly_errors() {
     // worker stays healthy after all friendly errors.
     assert!(localcas::mathlang::compile("[[1,2],[3]]").is_err());
     assert!(localcas::mathlang::compile("solve([x+y], [x,y])").is_err());
+    assert!(localcas::mathlang::compile("solve(x+y=3, [x,y])").is_err());
     let r = expect_result(worker.eval(450, EvalKind::Expression, "2+2"));
     assert!(r.ok, "worker should remain usable: {:?}", r.error);
     assert_eq!(r.latex.as_deref(), Some("4"));

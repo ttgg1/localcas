@@ -583,6 +583,22 @@ mod tests {
             "matrix(SR, [[1, 2], [3, 4]])-matrix(SR, [[1, 0], [0, 1]])"
         );
         assert_eq!(
+            sage("[[1,2],[3,4]] + [1,2]"),
+            "matrix(SR, [[1, 2], [3, 4]])+vector([1, 2])"
+        );
+        assert_eq!(
+            sage("[1,2] + [[1,2],[3,4]]"),
+            "vector([1, 2])+matrix(SR, [[1, 2], [3, 4]])"
+        );
+        assert_eq!(
+            sage("[[1,2],[3,4]] - [1,2]"),
+            "matrix(SR, [[1, 2], [3, 4]])-vector([1, 2])"
+        );
+        assert_eq!(
+            sage("[1,2] - [[1,2],[3,4]]"),
+            "vector([1, 2])-matrix(SR, [[1, 2], [3, 4]])"
+        );
+        assert_eq!(
             sage("det([[1,2],[3,4]])"),
             "__localcas_det__(matrix(SR, [[1, 2], [3, 4]]))"
         );

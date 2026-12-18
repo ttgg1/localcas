@@ -218,7 +218,8 @@ impl Parser {
             let rhs = self.parse_mul()?;
             let lhs_is_vector = is_vector_valued(&lhs);
             let rhs_is_vector = is_vector_valued(&rhs);
-            if lhs_is_vector != rhs_is_vector {
+            let matrix_involved = is_matrix_shaped(&lhs) || is_matrix_shaped(&rhs);
+            if lhs_is_vector != rhs_is_vector && !matrix_involved {
                 return Err(vector_scalar_arithmetic(op, op_span, lhs_is_vector));
             }
             let span = Span::new(lhs.span().start, rhs.span().end);
@@ -428,8 +429,7 @@ impl Parser {
                 message: "vector literal cannot be empty".to_string(),
                 hint: Some("write at least one component, e.g. `[1, 2, 3]`".to_string()),
             }),
-            Some(token) if matches!(token.kind, TokenKind::LBracket) => {
-                let _ = token;
+            Some(_) if matches!(self.peek_kind(), Some(TokenKind::LBracket)) => {
                 self.parse_matrix_literal(open)
             }
             Some(_) => self.parse_vector(open),
@@ -707,7 +707,7 @@ impl Parser {
         let open = self
             .advance()
             .expect("call parser entered only when `(` is next");
-        let arity = vector_command_arity(&name);
+        let arity = command_arity(&name);
         if let Some(arity) = arity {
             if matches!(self.peek_kind(), Some(TokenKind::RParen)) {
                 let close = self.peek().expect("peeked token");
@@ -773,6 +773,24 @@ impl Parser {
                     hint: Some(format!("write `{}`", arity.signature)),
                 });
             }
+        }
+        if name == "solve"
+            && args.len() == 2
+            && !matches!(args[0], Expr::EquationList { .. })
+            && matches!(args[1], Expr::Vector { .. } | Expr::Matrix { .. })
+        {
+            let span = args[1].span();
+            let hint = "write solve(x + y = 3, x) or solve([x + y = 3], [x, y])";
+            let message = if matches!(args[1], Expr::Vector { .. }) {
+                "solve(equation, variable) expects a single variable for one equation; use solve([equations], [variables]) for a system"
+            } else {
+                "solve(equation, variable) expects a single variable, not a matrix"
+            };
+            return Err(Diagnostic {
+                span,
+                message: message.to_string(),
+                hint: Some(hint.to_string()),
+            });
         }
         Ok(Expr::Call {
             name,
@@ -1553,7 +1571,7 @@ struct CommandArity {
     signature: &'static str,
 }
 
-fn vector_command_arity(name: &str) -> Option<CommandArity> {
+fn command_arity(name: &str) -> Option<CommandArity> {
     match name {
         "dot" => Some(CommandArity {
             min: 2,
@@ -1685,6 +1703,27 @@ fn vector_scalar_arithmetic(op: BinaryOp, span: Span, lhs_is_vector: bool) -> Di
             "write a vector on both sides, e.g. `[1, 2, 3] + [4, 5, 6]`, or use `*` for scalar multiplication"
                 .to_string(),
         ),
+    }
+}
+
+fn is_matrix_shaped(expr: &Expr) -> bool {
+    match expr {
+        Expr::Matrix { .. } => true,
+        Expr::Unary { expr, .. } => is_matrix_shaped(expr),
+        Expr::Binary { op, lhs, rhs, .. } => match op {
+            BinaryOp::Add | BinaryOp::Sub => is_matrix_shaped(lhs) || is_matrix_shaped(rhs),
+            BinaryOp::Mul | BinaryOp::ImplicitMul => {
+                (is_matrix_shaped(lhs) && !is_vector_valued(rhs))
+                    || (is_matrix_shaped(rhs) && !is_vector_valued(lhs))
+            }
+            BinaryOp::Div => is_matrix_shaped(lhs) && !is_vector_valued(rhs),
+            BinaryOp::Pow => is_matrix_shaped(lhs),
+            BinaryOp::Cross => false,
+        },
+        Expr::Call { name, .. } => {
+            matches!(name.as_str(), "matrix" | "transpose" | "inverse" | "rref")
+        }
+        _ => false,
     }
 }
 
@@ -3244,6 +3283,10 @@ mod tests {
             "[[1,2],[3,4]]*[[1,2],[3,4]]",
             "[[1,2],[3,4]] + [[1,0],[0,1]]",
             "[[1,2],[3,4]] - [[1,0],[0,1]]",
+            "[[1,2],[3,4]] + [1,2]",
+            "[1,2] + [[1,2],[3,4]]",
+            "[[1,2],[3,4]] - [1,2]",
+            "[1,2] - [[1,2],[3,4]]",
             "transpose([[1,2],[3,4]])",
             "inverse([[1,2],[3,4]])",
             "rank([[1,2],[3,4]])",
@@ -3361,5 +3404,68 @@ mod tests {
         assert!(err[0].message.contains("unclosed `(`"), "{:?}", err[0]);
         assert!(parse("solve([x+y=3, x-y=1], [x,y])").is_ok());
         assert!(parse("solve(x+y=3, x)").is_ok());
+    }
+
+    #[test]
+    fn solve_single_equation_rejects_variable_lists_with_positioned_diagnostics() {
+        let hint = "write solve(x + y = 3, x) or solve([x + y = 3], [x, y])";
+        for (input, span, message) in [
+            (
+                "solve(x+y=3, [x,y])",
+                Span::new(13, 18),
+                "solve(equation, variable) expects a single variable for one equation; use solve([equations], [variables]) for a system",
+            ),
+            (
+                "solve(x+y=3, [[x,y]])",
+                Span::new(13, 20),
+                "solve(equation, variable) expects a single variable, not a matrix",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(err[0].message, message, "{input}");
+            assert_eq!(err[0].hint.as_deref(), Some(hint), "{input}");
+        }
+        // Equation-list systems and single-variable equations remain valid.
+        assert!(parse("solve([x+y=3], [x,y])").is_ok());
+        assert!(parse("solve(x+y=3, x)").is_ok());
+    }
+
+    #[test]
+    fn matrix_commands_report_arity_diagnostics() {
+        for (name, signature) in [
+            ("det", "det(M)"),
+            ("transpose", "transpose(M)"),
+            ("inverse", "inverse(M)"),
+            ("rank", "rank(M)"),
+            ("trace", "trace(M)"),
+            ("rref", "rref(M)"),
+            ("eigenvalues", "eigenvalues(M)"),
+            ("eigenvectors", "eigenvectors(M)"),
+            ("charpoly", "charpoly(M)"),
+        ] {
+            let expected_hint = format!("write `{signature}`");
+
+            let empty = format!("{name}()");
+            let err = parse(&empty).unwrap_err();
+            assert_eq!(err.len(), 1, "{empty}");
+            assert_eq!(err[0].span, Span::new(name.len() + 1, name.len() + 2));
+            assert_eq!(
+                err[0].message,
+                format!("`{name}` expects 1 argument, found 0")
+            );
+            assert_eq!(err[0].hint.as_deref(), Some(expected_hint.as_str()));
+
+            let extra = format!("{name}(1, 2)");
+            let err = parse(&extra).unwrap_err();
+            assert_eq!(err.len(), 1, "{extra}");
+            assert_eq!(err[0].span, Span::new(name.len() + 4, name.len() + 5));
+            assert_eq!(
+                err[0].message,
+                format!("too many arguments to `{name}`: expects 1 argument, found 2")
+            );
+            assert_eq!(err[0].hint.as_deref(), Some(expected_hint.as_str()));
+        }
     }
 }

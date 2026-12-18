@@ -232,10 +232,14 @@ Details worth knowing:
   `det([[x, y], [1, phi]])` stays symbolic as `phi*x - y`; `inverse` and
   `rref` return matrices typeset as matrices. Solve linear systems with a list
   of equations and a list of variables: `solve([x + y = 3, x - y = 1], [x, y])`
-  → `x = 2, y = 1`; symbolic parameters/constants stay symbolic, and
-  inconsistent, underdetermined, or malformed systems return friendly errors.
-  `div(...)` remains the divergence function, unrelated to determinants or
-  division (`/` is division).
+  → `x = 2, y = 1`; symbolic parameters/constants stay symbolic when the
+  variable list is passed explicitly (the omitted-variable-list form infers
+  all free symbols in the equations, including declared constants, so pass
+  `[x, y]` for parameterized systems). Single equations use
+  `solve(equation, variable)` with one variable and reject vector variable
+  lists. Inconsistent, underdetermined, or malformed systems return friendly
+  errors. `div(...)` remains the divergence function, unrelated to
+  determinants or division (`/` is division).
 - **Raw Sage**: lines starting with `sage:` are sent to Sage with Sage's
   preparser applied and share the same session namespace. They have no
   friendly LaTeX preview; the result is typeset via Sage's `latex()` when

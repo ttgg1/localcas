@@ -434,7 +434,8 @@ mod tests {
             r"\begin{pmatrix} -2 & 1 \\ \frac{3}{2} & -\frac{1}{2} \end{pmatrix}",
             r"\begin{pmatrix} x & y \\ 1 & \phi \end{pmatrix}",
             r"\left\{1, 3\right\}",
-            r"\left\{ \lambda = 1:\ \begin{pmatrix} 1 \\ 1 \end{pmatrix},\ \lambda = 3:\ \begin{pmatrix} 1 \\ -1 \end{pmatrix} \right\}",
+            r"\left\{ \lambda = 1:\ \left[\begin{pmatrix} 1 \\ 1 \end{pmatrix}\right];\ \lambda = 3:\ \left[\begin{pmatrix} 1 \\ -1 \end{pmatrix}\right] \right\}",
+            r"\left\{ \lambda = 2:\ \left[\begin{pmatrix} 1 \\ 0 \end{pmatrix}\right]\ (\text{algebraic multiplicity } 2) \right\}",
             r"x = 2,\ y = 1",
         ] {
             let img = rasterize_latex(latex, &MathStyle::default()).unwrap();
