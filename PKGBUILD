@@ -22,6 +22,8 @@ depends=('glibc' 'gcc-libs' 'sagemath')
 #   LOCALCAS_RELEASE_BASE_URL=file:///path/to/dir makepkg -si
 #
 # LOCALCAS_RELEASE_BASE_URL can also point at any mirror/release base URL.
+# The tarball extracts flat into $srcdir and contains localcas,
+# localcas.desktop.in, and localcas.svg at its root.
 source=("${LOCALCAS_RELEASE_BASE_URL:-https://github.com/ttgg1/localcas/releases/download/nightly}/localcas-x86_64-unknown-linux-gnu.tar.gz")
 # TODO: For stable releases, pin the actual SHA-256 of the release tarball
 # instead of skipping verification. The nightly tarball is rebuilt daily, so
@@ -30,4 +32,10 @@ sha256sums=('SKIP')
 
 package() {
   install -Dm755 "$srcdir/localcas" "$pkgdir/usr/bin/localcas"
+  install -d "$pkgdir/usr/share/applications"
+  sed 's|@EXEC@|/usr/bin/localcas|g' "$srcdir/localcas.desktop.in" \
+    > "$pkgdir/usr/share/applications/localcas.desktop"
+  chmod 644 "$pkgdir/usr/share/applications/localcas.desktop"
+  install -Dm644 "$srcdir/localcas.svg" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/localcas.svg"
 }

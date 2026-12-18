@@ -32,8 +32,11 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           cp target/release/localcas dist/localcas
-          tar -czf dist/localcas-x86_64-unknown-linux-gnu.tar.gz -C dist localcas
-          rm dist/localcas
+          cp packaging/localcas.desktop.in dist/localcas.desktop.in
+          cp packaging/localcas.svg dist/localcas.svg
+          tar -czf dist/localcas-x86_64-unknown-linux-gnu.tar.gz -C dist \
+            localcas localcas.desktop.in localcas.svg
+          rm dist/localcas dist/localcas.desktop.in dist/localcas.svg
           (cd dist && sha256sum localcas-x86_64-unknown-linux-gnu.tar.gz > SHA256SUMS)
           cat dist/SHA256SUMS
 

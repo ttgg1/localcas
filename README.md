@@ -59,21 +59,44 @@ local SageMath installation and a Sage-capable Python interpreter.
 gh auth login            # or set GH_TOKEN / GITHUB_TOKEN below
 git clone https://github.com/ttgg1/localcas.git
 cd localcas
-sh scripts/install.sh    # installs to ~/.local/bin/localcas (no root needed)
+sh scripts/install.sh    # installs binary + desktop entry + icon (no root needed)
 ```
 
 `scripts/install.sh` downloads the `nightly` release assets
 (`localcas-x86_64-unknown-linux-gnu.tar.gz` and `SHA256SUMS`), verifies the
 SHA-256 checksum before extracting, refuses non-Linux hosts and non-x86_64
-architectures (e.g. ARM Linux), and exits non-zero without installing anything
-on failure.
+architectures (e.g. ARM Linux), requires the archive to contain the binary
+`localcas`, desktop template `localcas.desktop.in`, and icon `localcas.svg`,
+and exits non-zero without installing anything on failure (missing asset,
+checksum mismatch, download failure, or missing desktop/icon file).
+
+On success it installs, without root:
+
+- the binary to `${PREFIX:-$HOME/.local/bin}/localcas` (mode 755);
+- the desktop entry to
+  `${XDG_DATA_HOME:-$HOME/.local/share}/applications/localcas.desktop`, with
+  `Exec=` set to the absolute installed binary path (`${PREFIX:-$HOME/.local/bin}/localcas`,
+  quoted/escaped as needed when the path contains spaces or reserved
+  characters) so the launcher works even when `~/.local/bin` is not on `PATH`;
+- the icon to
+  `${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/localcas.svg`
+  (mode 644).
+
+With the default locations, **localcas** appears in your desktop application
+menu after installation; launch it from there, or run `localcas` /
+`~/.local/bin/localcas`. When available, the installer refreshes the desktop
+and icon caches with `update-desktop-database` and `gtk-update-icon-cache`
+(best-effort only).
 
 - When `LOCALCAS_RELEASE_BASE_URL` is unset, the script uses an authenticated
   `gh` CLI (`gh auth status`) if available. Otherwise it uses `GH_TOKEN` or
   `GITHUB_TOKEN` with an `Authorization: Bearer` header via curl or wget; with
   neither it fails with instructions on how to authenticate.
-- Set `PREFIX` to change the install directory, e.g.
-  `PREFIX=/usr/local sh scripts/install.sh`.
+- Set `PREFIX` to change the binary's install directory and `XDG_DATA_HOME` to
+  change the data directory that holds the desktop entry and icon, e.g.
+  `PREFIX="$HOME/bin" XDG_DATA_HOME="$HOME/.local/share" sh scripts/install.sh`.
+  When `XDG_DATA_HOME` is unset or empty, the script uses
+  `$HOME/.local/share`. Both paths may contain spaces.
 - Set `LOCALCAS_RELEASE_BASE_URL` to download both assets unauthenticated from
   another base URL (a mirror, or a local `file://` directory prepared with
   `gh release download`).
@@ -83,9 +106,13 @@ on failure.
 ### Arch Linux / pacman (`PKGBUILD`)
 
 The repository-root `PKGBUILD` packages the prebuilt nightly tarball (runtime
-dependencies: `glibc`, `gcc-libs`, `sagemath`). Because the repository is
-private, download the tarball with `gh` and point `makepkg` at the local
-directory:
+dependencies: `glibc`, `gcc-libs`, `sagemath`). The built package installs the
+binary as `/usr/bin/localcas`, the desktop entry as
+`/usr/share/applications/localcas.desktop` (with `Exec=/usr/bin/localcas`),
+and the icon as
+`/usr/share/icons/hicolor/scalable/apps/localcas.svg`, so the launcher appears
+in your application menu. Because the repository is private, download the
+tarball with `gh` and point `makepkg` at the local directory:
 
 ```sh
 gh release download nightly --repo ttgg1/localcas \
@@ -99,6 +126,10 @@ releases will pin checksums.
 
 ### Manual download
 
+The release tarball extracts `localcas`, `localcas.desktop.in`, and
+`localcas.svg` at its root. After verifying the checksum, install all three
+(or at least the binary):
+
 ```sh
 gh release download nightly --repo ttgg1/localcas \
   -p localcas-x86_64-unknown-linux-gnu.tar.gz -p SHA256SUMS -D /tmp/localcas-release
@@ -106,7 +137,17 @@ cd /tmp/localcas-release
 sha256sum -c SHA256SUMS
 tar -xzf localcas-x86_64-unknown-linux-gnu.tar.gz
 install -Dm755 localcas "$HOME/.local/bin/localcas"
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+install -d "$data_home/applications" "$data_home/icons/hicolor/scalable/apps"
+sed "s|@EXEC@|\"$HOME/.local/bin/localcas\"|g" localcas.desktop.in \
+  > "$data_home/applications/localcas.desktop"
+chmod 644 "$data_home/applications/localcas.desktop"
+install -Dm644 localcas.svg \
+  "$data_home/icons/hicolor/scalable/apps/localcas.svg"
 ```
+
+If you install the binary elsewhere, adjust the desktop entry's `Exec=` path
+accordingly (quote it if the path contains spaces).
 
 ### From source
 
@@ -117,8 +158,23 @@ cargo build --release --locked
 # then use target/release/localcas
 ```
 
+`cargo install` installs only the binary (by default to `~/.cargo/bin/localcas`);
+it does not install the desktop entry or icon. Use `scripts/install.sh` or the
+manual steps above if you want an application-menu launcher.
+
 Run `localcas --version` (or `-V`) to print the installed version without
-opening a window.
+opening a window (works headless).
+
+### Uninstall
+
+```sh
+rm -f "${PREFIX:-$HOME/.local/bin}/localcas"
+rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/localcas.desktop"
+rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/localcas.svg"
+```
+
+For the Arch package use `pacman -R localcas`. You can refresh desktop/icon
+caches with `update-desktop-database` / `gtk-update-icon-cache` if desired.
 
 ## Run from source
 

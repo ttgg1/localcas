@@ -6,6 +6,8 @@ set -eu
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
 pkgbuild="$repo_root/PKGBUILD"
+desktop_template="$repo_root/packaging/localcas.desktop.in"
+icon_src="$repo_root/packaging/localcas.svg"
 
 fail() {
   printf 'FAIL: %s\n' "$*" >&2
@@ -13,6 +15,9 @@ fail() {
 }
 
 [ -f "$pkgbuild" ] || fail "PKGBUILD not found at $pkgbuild"
+[ -f "$desktop_template" ] ||
+  fail "missing desktop entry template: $desktop_template"
+[ -f "$icon_src" ] || fail "missing icon asset: $icon_src"
 
 bash -n "$pkgbuild" || fail "bash -n PKGBUILD failed"
 
@@ -22,6 +27,33 @@ cleanup() {
 }
 trap cleanup 0
 
+assert_desktop_contents() {
+  file=$1
+  [ -f "$file" ] || fail "desktop entry missing at $file"
+  grep -qxF -- '[Desktop Entry]' "$file" ||
+    fail "desktop entry $file missing [Desktop Entry]"
+  for line in \
+    'Type=Application' \
+    'Name=localcas' \
+    'Comment=Native desktop calculator front end for local SageMath' \
+    'Icon=localcas' \
+    'Terminal=false' \
+    'Categories=Science;Math;' \
+    'Keywords=calculator;mathematics;SageMath;physics;' \
+    'StartupNotify=true'; do
+    grep -qxF -- "$line" "$file" ||
+      fail "desktop entry $file missing line: $line"
+  done
+  grep -qxE -- 'Exec=(localcas|/usr/bin/localcas)' "$file" ||
+    fail "desktop entry $file Exec is not localcas or /usr/bin/localcas"
+  if grep -qF -- '@EXEC@' "$file"; then
+    fail "desktop entry $file still contains @EXEC@"
+  fi
+  if command -v desktop-file-validate >/dev/null 2>&1; then
+    desktop-file-validate "$file" || fail "desktop-file-validate rejected $file"
+  fi
+}
+
 # 1. Exercise package() directly with a fake extracted source tree.
 srcdir="$work/srcdir"
 pkgdir="$work/pkgdir"
@@ -29,6 +61,8 @@ mkdir -p "$srcdir" "$pkgdir"
 printf '%s\n' '#!/bin/sh' 'echo fake-localcas-package-harness' \
   > "$srcdir/localcas"
 chmod 755 "$srcdir/localcas"
+cp "$desktop_template" "$srcdir/localcas.desktop.in"
+cp "$icon_src" "$srcdir/localcas.svg"
 
 bash -c '
   set -euo pipefail
@@ -49,6 +83,22 @@ installed="$pkgdir/usr/bin/localcas"
 cmp -s "$srcdir/localcas" "$installed" ||
   fail "package() output content differs from srcdir/localcas"
 
+installed_desktop="$pkgdir/usr/share/applications/localcas.desktop"
+assert_desktop_contents "$installed_desktop"
+mode=$(stat -c '%a' "$installed_desktop") ||
+  fail "could not stat $installed_desktop"
+[ "$mode" = "644" ] ||
+  fail "desktop entry mode is $mode, expected 644"
+
+installed_icon="$pkgdir/usr/share/icons/hicolor/scalable/apps/localcas.svg"
+[ -f "$installed_icon" ] || fail "package() did not create $installed_icon"
+cmp -s "$srcdir/localcas.svg" "$installed_icon" ||
+  fail "installed icon content differs from srcdir/localcas.svg"
+icon_mode=$(stat -c '%a' "$installed_icon") ||
+  fail "could not stat $installed_icon"
+[ "$icon_mode" = "644" ] ||
+  fail "icon mode is $icon_mode, expected 644"
+
 # 2. Run a real makepkg build in a temporary copy against a fake file://
 #    release tarball (non-root, skipping dependency checks as appropriate).
 asset="localcas-x86_64-unknown-linux-gnu.tar.gz"
@@ -58,7 +108,10 @@ mkdir -p "$release" "$archive_src"
 printf '%s\n' '#!/bin/sh' 'echo fake-localcas-makepkg' \
   > "$archive_src/localcas"
 chmod 755 "$archive_src/localcas"
-tar -czf "$release/$asset" -C "$archive_src" localcas
+cp "$desktop_template" "$archive_src/localcas.desktop.in"
+cp "$icon_src" "$archive_src/localcas.svg"
+tar -czf "$release/$asset" -C "$archive_src" \
+  localcas localcas.desktop.in localcas.svg
 
 builddir="$work/makepkg"
 mkdir -p "$builddir"
@@ -91,6 +144,25 @@ else
 fi
 printf '%s\n' "$listing" | grep -qx 'usr/bin/localcas' ||
   fail "built package does not contain usr/bin/localcas"
+printf '%s\n' "$listing" | grep -qx 'usr/share/applications/localcas.desktop' ||
+  fail "built package does not contain usr/share/applications/localcas.desktop"
+printf '%s\n' "$listing" |
+  grep -qx 'usr/share/icons/hicolor/scalable/apps/localcas.svg' ||
+  fail "built package does not contain usr/share/icons/hicolor/scalable/apps/localcas.svg"
+
+extract_dir="$work/extracted"
+mkdir -p "$extract_dir"
+if command -v bsdtar >/dev/null 2>&1; then
+  bsdtar -xf "$pkg" -C "$extract_dir" ||
+    fail "could not extract built package for inspection"
+else
+  tar --zstd -xf "$pkg" -C "$extract_dir" ||
+    fail "could not extract built package for inspection"
+fi
+assert_desktop_contents \
+  "$extract_dir/usr/share/applications/localcas.desktop"
+grep -qx 'pkgname = localcas' "$extract_dir/.PKGINFO" ||
+  fail "built package metadata does not declare pkgname = localcas"
 
 # 3. namcap is informational only and never fails the test script.
 if command -v namcap >/dev/null 2>&1; then
