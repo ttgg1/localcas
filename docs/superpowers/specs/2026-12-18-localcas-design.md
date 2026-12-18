@@ -1,0 +1,249 @@
+# localcas — Design
+
+**Date:** 2026-12-18
+**Status:** Approved 2026-12-18 (builder check complete; two follow-up calls settled)
+**Working name:** localcas (the repo directory name; easy to rename later)
+**Distribution:** private GitHub repository on the user's account (`ttgg1/localcas`)
+
+## Intent and why
+
+A native desktop app for fast, one-off symbolic calculations backed by the local SageMath installation. The user is a physics student whose main work is calculus and algebra. Sage's own REPL already does the math; this app exists to make the *input, preview, results, and help* pleasant and fast — without starting a notebook.
+
+The differentiator is **calculator-style math entry with live LaTeX typesetting**:
+
+- Type friendly math such as `int x^2 sin(x) dx`, `d/dx (x^3 e^x)`, `solve(x^2 - 5x + 6 = 0, x)`.
+- See the calculation typeset in LaTeX *as it is typed* (live preview).
+- Press Enter once, get a typeset answer, and keep going.
+- Help is always at hand: what the construct means, clickable examples, the methods, and the equivalent Sage command.
+- Two switchable layouts ("REPL + help rail" and "Calculator desk") suit the same session.
+
+Sage remains the source of truth for all computation; the app is the friendly front end.
+
+## Goals
+
+- Near-zero-friction small calculations: launch, type, see typeset preview, get typeset result.
+- Friendly input language covering v1 physics-calculus/algebra needs, with a raw-Sage escape hatch.
+- Native Rust + egui UI, no browser/webview, works offline at runtime against the local Sage.
+- High-quality help: contextual panel, examples, template inserters, positioned syntax errors, simple completion.
+- Two layouts over one shared session: **REPL + help rail** and **Calculator desk**, switchable in Settings.
+- Responsive UI: Sage work and typesetting never block the frame loop; long computations can be cancelled.
+- Parser/AST designed so v2 units and v2 interactive plotting drop in without a rewrite.
+
+## Non-goals (v1)
+
+- Units / dimensional analysis / unit conversion (deferred to v2; parser and AST must leave room).
+- Interactive plotting UI (v2). v1 provides a `plot(...)` shortcut to Sage's plot function, displayed as an image result.
+- Matrices / linear-algebra notation, dedicated statistical notation, 3D plots, function definitions in friendly syntax (raw Sage can do these one-liners).
+- Notebook documents, multiline cells, sharing/export, cloud sync, remote kernels.
+- Natural-language input or an embedded AI chat.
+- Live-pulling Sage docs from the internet; help content is curated in-app.
+- Bundling or installing Sage; cross-platform packaging beyond running on this Linux machine.
+
+## Anti-goals
+
+- Not a notebook, document editor, or Sage replacement.
+- Must not hide what runs: every entry can show the equivalent Sage code, and raw Sage is always available.
+- No Electron/WebView/embedded browser; no Jupyter kernel requirement.
+- Must not freeze or lose typed input while Sage computes.
+- Must not silently drop session variables when a calculation is cancelled.
+
+## Constraints
+
+- Environment verified: Sage 10.10 at `/usr/bin/sage`; Rust 1.100.1 / cargo available; Linux desktop; `latex`/`dvisvgm` present but the chosen renderer is pure Rust.
+- Linux `python` can `import sage.all` (verified). The bridge must discover a working Sage-capable Python/interpreter rather than assume `sage -python` exists (it does not on this install).
+- Runtime computations happen only in the local Sage process.
+- Repo starts empty and is not yet a git repository.
+- The project must be published to a **private GitHub repository on the user's account** (`ttgg1`; `gh` is authenticated with `repo` scope, SSH protocol). Keep the repo private.
+
+## Approaches considered and chosen
+
+1. **Sage connection**
+   - **Chosen: persistent bridge process.** A small Python worker launched with Sage's interpreter, speaking JSON lines over stdin/stdout. Sage starts once, the namespace persists, cancellation restarts the worker and replays recorded assignments.
+   - Rejected: Jupyter kernel protocol (heavy: ZeroMQ + kernel discovery + protocol), and spawning `sage -c` per calculation (~0.5 s+ startup each, no persistent state).
+
+2. **Input handling**
+   - **Chosen: own lexer + parser → typed AST.** AST lowers to LaTeX (instant live preview) and to Sage source, with spans for diagnostics; it also knows which construct is under the cursor for contextual help and is the extension point for units.
+   - Rejected: text rewriting to Sage and letting Sage parse (preview would need Sage per keystroke, fragile rewriting, Sage's errors).
+
+3. **LaTeX typesetting in egui**
+   - **Chosen: RaTeX** pure-Rust KaTeX-compatible engine (`ratex-parser`/`ratex-layout`/`ratex-render` or SVG, embedded KaTeX fonts via `ratex-katex-fonts`). Render to bitmap → egui texture, cached. Native, offline, fast; supports `\pu` for future units.
+   - Rejected: system `latex` + `dvisvgm` (subprocess per formula, external TeX dependency), embedded webview + KaTeX (heavy, non-native).
+
+4. **UI and state (my call, not challenged)**
+   - eframe/egui; background worker thread + channels; one `Session` state shared by both layout views; plain JSON persistence for settings/history.
+
+## Product design
+
+### Window chrome
+
+- Header bar: app name `localcas`, Sage status (`Starting…`, `● Sage 10.10`, `Restarting…`, `Sage not found — check Settings`), Help (`?` / F1), Settings (gear).
+- Main area: one of the two layouts below.
+- Settings dialog: **Layout** (`REPL + help rail` / `Calculator desk`), optional **Sage Python interpreter** override (default: auto-detect; must be a Python that can `import sage.all`), maybe history clear. Settings persist across launches.
+- Default window roughly 1100×760, resizable; sensible minimum width; help rail collapses automatically when too narrow (toggleable).
+
+### Layout B — REPL + help rail
+
+- Main column: scrollback of past calculations (most recent at bottom), each entry showing the friendly input (monospace), the typeset LaTeX of the input, and the typeset result (or error/plot image).
+- Bottom input card: live LaTeX preview above the monospace input line, cursor, hint strip (`Enter evaluate · Tab complete · F1 help · Esc clear`, `Up/Down history`).
+- Right rail: contextual help for the construct/keyword in the current input (or Quick Start when empty): title + one-line meaning, syntax forms, clickable examples, equivalent Sage command, and template chips. Templates/help remain usable while computing.
+- Auto-scrolls to newest entry unless the user scrolled up.
+
+### Layout C — Calculator desk
+
+- Left history sidebar: compact selectable list of session entries (friendly input text, newest last or first — builder's sensible call). Clicking an entry loads its input into the editor and shows its result in the result card; active entry highlighted.
+- Main desk: big centered live LaTeX preview of the current calculation, monospace input line, template button row (`∫`, `d/dx`, `lim`, `Σ`, `solve`, `simplify`, `factor`, `expand`, `approx`, `plot`), and an answer/result card with copy actions (**Copy LaTeX**, **Copy Sage**, plus plain text copy where useful).
+- Contextual help is the same component as the rail, shown in a collapsible right drawer toggled with `?` / F1 (and a visible "Help" button). It does not disappear — help features are available in both layouts.
+
+### Shared behavior (both layouts)
+
+- Switching layout keeps everything: input buffer, preview, history, selection, pending work, help state.
+- **Enter** evaluates; **Esc** clears input; **Up/Down** recall previous inputs (when the completion popup is closed); **Tab** accepts a completion; **F1** toggles/focuses help; **Ctrl+,** opens Settings; a shortcut or settings menu switches layout (builder picks, e.g. Ctrl+Shift+L).
+- Newest result is visibly pending (spinner + Cancel button) while Sage computes; the editor stays editable and responsive.
+
+### Input language (v1, friendly notation)
+
+Whitespace-insensitive; newlines not meaningful (single-line input).
+
+**Lexical**
+- Numbers: integers, decimals, scientific notation (`1.5e-3`).
+- Identifiers: ASCII letters/digits/underscore (underscore allowed for subscripts, e.g. `v_0`); common Greek letters as Unicode (`θ`, `ω`, …) map to their ASCII names for Sage and render as Greek in LaTeX (`theta` and `θ` are the same variable). `pi`/`π`, `inf`/`∞` accepted. Curated function/constant vocabulary covers common physics-calculus names (sin, cos, tan, cot, sec, csc, asin/arcsin, acos, atan, sinh, cosh, tanh, exp, ln/log, sqrt, abs, e, pi, …); the exact table is data in the help registry and maps `ln` → Sage `log`, `∞` → `oo`, etc.
+- Operators: `+ - * / ^`, unary `-`/`+`, parentheses. Implicit multiplication by juxtaposition (`2x`, `x sin(x)`, `(x+1)(x-1)`, `2(x+1)`).
+- Precedence: `^` highest and right-associative; unary minus binds looser than `^` so `-x^2 = -(x^2)`; implicit multiplication has the same precedence as `*` and `/` and is left-to-right (`1/2x = (1/2)·x`; help examples parenthesize when in doubt).
+- Punctuation for constructs: `,` (separator), `..` (range), `->` (limit arrow).
+
+**Constructs**
+- **Expression**: anything above, evaluated by Sage and typeset.
+- **Assignment**: `name = expr` at top level for a single identifier. Stores the value in the Sage namespace; available afterwards (e.g. `a = 5` then `a^2` → `25`). A top-level `=` inside a larger expression is not an equation; the parser emits a hint to use `solve(...)`.
+- **Integral**: `int <integrand> d<var>` (indefinite) and definite bounds, accepted in either documented form:
+  - `int <integrand> d<var>, <var>=a..b` (canonical, example: `int x^2 sin(x) dx, x=0..pi`)
+  - `int a..b <integrand> d<var>` (physics-style sugar, example: `int 0..pi x^2 sin(x) dx`)
+  - `int 1/(1+x^2) dx` → `integrate(1/(x^2+1), x)`; with bounds → `integrate(f, (x, a, b))`. In the canonical comma form, `a`/`b` can be any expression incl. `inf`/`-inf`. In the leading-bounds form, `a` and the start of the integrand would be ambiguous if bounds were greedily parsed, so each leading bound is a **bound atom**: a number, identifier/constant, unary `+`/`-` applied to an atom, or a parenthesized expression (e.g. `int 0..(2*pi) x dx`). The same atom rule applies to the limit target (below). Help documents this.
+  - The differential is `d` immediately followed by one variable letter (`dx`, `dt`, `dθ`); multi-letter integration variables are not supported in friendly syntax (use raw Sage).
+  - `int` is a prefix construct that consumes the rest of the expression up to its terminator; it can be parenthesized/grouped as an operand (e.g. `2 * (int x dx)`). The helper documents that `int`/`d/dx`/`lim`/`sum` take the following expression.
+- **Derivative**: `d/dx <expr>` for any variable name (`d/dθ sin(θ)`). Prefix construct consuming the following expression; parenthesize for clarity/grouping. Sage: `diff(expr, x)`. Higher orders in v2 or via `sage:`.
+- **Limit**: `lim <var>-><target> <expr>`, where the target is a bound atom (number, identifier/constant incl. `inf`/`-inf`, unary minus, or parenthesized expression — e.g. `lim x->0 sin(x)/x`, `lim x->(pi/2) sin(x)`); Sage: `limit(expr, x=a)`.
+- **Variables**: symbols do not need predeclaration. Unbound identifiers in a calculation become symbolic variables automatically (the bridge ensures this with Sage's `var`), while previously assigned names keep their values (`a = 5` then `a^2` → 25).
+- **Sum/Product**: `sum <expr>, <var>=a..b` and `prod <expr>, <var>=a..b`; also accepted aliases `Σ`/`∏`; bounds include `inf`/`-inf`; Sage: `sum(expr, n, a, b)` / `product(...)`.
+- **Solve**: `solve(<equation>, <var>)` or `solve(<equation>)` (variable inferred when only one free symbol; otherwise a friendly error). Equations use `=`. Sage: `solve([eq], var)` or `solve(eq, var)`; solutions shown typeset (list or readable `x = …` form).
+- **Algebra commands**: `simplify(expr)`, `factor(expr)`, `expand(expr)`; direct Sage mappings.
+- **Numeric**: `approx(expr)` or `approx(expr, digits)`, where `digits` is a count of decimal significant digits → Sage `N(expr, digits=digits)` (note: Sage's positional second argument is precision in *bits*, so lowering must use the `digits=` keyword). `approx(pi, 10)` shows `3.141592654`. (`N(...)` could be accepted as an alias if trivial.)
+- **Plot shortcut**: `plot(<expr>, <var>=a..b)`; range optional (default `x=-5..5`); calls Sage `plot(...)` and saves a PNG image that the result area displays inline. Image results are first-class.
+- **Raw Sage escape hatch**: lines starting with `sage:` (optional space) are sent to Sage with Sage's preparser applied (`sage.repl.preparse.preparse`, so `^`, Sage integer/preparsed syntax work) and share the same persistent namespace; the result is typeset via `latex()` when possible, else plain text/stdout is shown. No friendly preview for raw lines — show the code in a Sage-badged preview.
+- **Not in friendly syntax v1**: multiple statements, function definitions, lists/matrices, inequalities, multivariate `solve`, nested assignment. Use `sage:`.
+
+The grammar must be structured so the parser can later accept units (e.g. identifiers resolving to quantities, unit expressions, conversions) without reworking expressions; see V2 hooks.
+
+### Live preview
+
+- Parse on every input change (cheap, pure Rust). Valid input → AST → LaTeX → RaTeX → preview in the preview slot.
+- Invalid/incomplete input while typing → no harsh error styling; show a subtle, positioned diagnostic hint under the input (e.g. "unclosed (", "expecting expression after +") and keep the last valid preview dimmed or a neutral placeholder (builder's call; must not feel flashing/jumpy). On Enter, the error becomes prominent.
+- Raw `sage:` input shows a monospace code preview with a "Sage" badge; no LaTeX preview attempt.
+- Render results are cached by LaTeX + style; stale renders are discarded via a generation counter. Typical expressions must update within a frame or two per keystroke.
+- Empty input: neutral placeholder ("Type a calculation…") plus maybe one rotating quick-start example; help rail shows Quick Start.
+
+### Execution, results, errors
+
+- On Enter: if the input parses, produce a `CompiledCalculation` (Sage source, LaTeX of input, construct key for help, kind: expression/assignment/plot/raw) and send to the bridge; input clears immediately (or stays? — input clears and the entry becomes the pending history item so you can type the next one; keep pending visible at bottom of history/result card). If it does not parse, show the diagnostic and keep the input.
+- One request in flight at a time; pressing Enter while busy queues the next request in FIFO order (or the UI clearly indicates busy — queueing is preferred).
+- Result rendering: symbolic/number results come back with LaTeX (from Sage via `latex()`, guarded) and a plain-text fallback; display typeset LaTeX when available, else monospace plain text. Assignments show the assigned value. Errors show a concise Sage exception message (traceback stripped, internal bridge frames hidden) in an error card; where cheap, add a hint (e.g. unknown variable → check assignments).
+- **Plot results**: bridge saves the PNG into the app cache/temp directory and returns the path (or bytes); app loads it as an image texture and shows it in the result area (scaled to fit, no interactive controls in v1).
+- Copy actions (desk result card and history entries where sensible): Copy LaTeX, Copy Sage, Copy plain text result.
+- Session history entry stores: friendly input, preview LaTeX (or raw flag), compiled Sage source, outcome (value LaTeX/text/stdout/image path/error), timestamp. History persists across launches (state file, capped, e.g. last 200 entries); the Sage variable namespace starts fresh per launch (documented in UI? at least expected).
+- **Cancellation and recovery**: Each pending calculation has its own Cancel control. Cancelling a queued (not yet running) request simply removes it from the queue. Cancelling the running calculation kills the worker; the bridge supervisor respawns it and replays recorded successful top-level assignments to restore variables (reported if replay fails), then queued requests continue in order. Unexpected worker death is shown in the status pill; next evaluation/restart recovers the same way. Request IDs prevent stale responses from landing in the UI. No automatic timeout (integrals can legitimately take long); Cancel is the escape hatch.
+
+### Help and ease of use
+
+- **Help registry** (static, in-app data): one entry per construct/keyword/function: canonical name, aliases, category, one-line description, syntax form(s), 2–3 examples, Sage equivalent template, optional notes. Quick Start entry with common calculations and keyboard hints.
+- **Context selection**: derive from the construct/identifier covering the cursor or recognized in the input (e.g. typing `int ...` selects Integral help; clicking into `solve(...)` selects Solve; empty input → Quick Start). Unknown raw Sage → generic Raw Sage help.
+- **Help panel** (rail in layout B, drawer in layout C): renders the entry with **clickable examples** (load the example into the input and focus it; do not auto-run) and **template chips** that insert a snippet with the cursor placed at the first blank (e.g. `int | dx`).
+- **Syntax diagnostics**: span-based messages, friendly wording, hints for common mistakes (unclosed delimiter, missing `dx`, equation outside `solve`, unknown command near a known one).
+- **Completion**: Tab opens/accepts completion for curated command/function names and session variable names; popup shows candidates with one-line descriptions where available. Keep it simple; no Sage-namespace introspection in v1.
+- Keyboard hints visible in the input card; plan for accessibility of focus (input focused on launch; clicking example focuses input).
+
+### Persistence and settings
+
+- Settings: layout mode, Sage Python interpreter override (optional), window size/position if easy, maybe theme if trivial (default native dark/light following egui defaults — no custom theme required). Stored in a local JSON config file (XDG path on Linux).
+- History: persisted separately (XDG data path) with a cap; pruning oldest first.
+- Plot images: app cache/temp, cleaned/reused by content hash or deleted on exit (builder's call).
+
+## Technical design
+
+### Stack
+
+- Rust binary crate(s) built with cargo; eframe/egui for UI; serde + serde_json for settings, history, and bridge protocol; RaTeX crates for math rendering; embedded KaTeX fonts; PNG handling for plot images (e.g. `image` crate or egui's image loaders); clipboard via egui's copy APIs.
+- Python bridge script shipped with the binary (`include_str!` to a runtime temp/app-data path, or executed via `-c`/stdin — builder's choice, but no install step for the user).
+- No async runtime required: std threads + channels; UI polls result channel in `update` and workers call `ctx.request_repaint()` (or equivalent) on completion.
+
+### Module seams and responsibilities
+
+Proposed modules (single crate with modules, or a small workspace if the builder prefers; keep the seams testable without a GUI):
+
+- **`mathlang`** (pure, no I/O):
+  - lexer with spans; parser (hand-written lexer + Pratt/recursive-descent; no parser-generator dependency needed); AST; diagnostics; LaTeX lowering; Sage lowering; compile entry point returning `CompiledCalculation` or diagnostics.
+  - AST keeps spans and is unit-ready (see V2 hooks). Context key derivation for help lives here or in help lookup from tokens/AST.
+- **`sage`**:
+  - bridge protocol types (request/response JSON shared logically with Python worker); supervisor that locates the Sage-capable interpreter (`sage -python` if available, otherwise discovering Python that imports `sage.all` / `sage` CLI hints, plus optional settings override), spawns worker, frames JSON lines, tracks request ids, queues, kills/restarts, replays assignments; background worker thread(s) + channels; capture of user stdout inside the bridge so protocol frames are never corrupted.
+- **`render`**:
+  - RaTeX wrapper: LaTeX string + style → rasterized image (RGBA) → texture handle; LRU cache; handles bad LaTeX gracefully.
+- **`help`**:
+  - static help registry (entries, examples, templates), lookup by context key / command name / completion vocabulary.
+- **`app`**:
+  - `LocalCasApp` (eframe::App), `Session`, `HistoryEntry`, `UiState`/`Settings`; components: header, input editor (buffer, cursor/key handling, completion popup, diagnostics), preview widget, history list/scrollback, result card, help panel, template chips, settings dialog; `rail_view` and `desk_view` layout functions composing the same components and state.
+- **`main.rs`**: eframe launch, config/state load.
+
+### Sage bridge protocol (draft — builder may refine field names)
+
+- Transport: newline-delimited JSON. Requests from Rust over worker stdin; responses from Python over worker stdout. During evaluation the bridge redirects Python stdout/stderr (contextlib) into captured text so `print` from user code cannot corrupt protocol frames; protocol writes use the original stdout handle.
+- Request kinds: evaluate friendly-compiled Sage source (with kind tag expression/assignment/plot/raw), maybe ping/version query at startup, cancel handled out-of-band by killing the process.
+- Response fields: request `id`, status/ok, `stdout`, `stderr`, `latex` (nullable), `text` (repr fallback), `image_path` (for plots), `error` (type + message, traceback stripped or kept separately).
+- Bridge evaluates in a persistent namespace dict (`sage.all` imported). For expression results it captures the object and tries `latex(obj)` safely; adjacency: assignments record name/value. For plot kind it runs `plot(...).save(path)` to an app-provided path. Startup handshake returns Sage version string.
+- Worker startup: locate a Python/Sage interpreter. On this machine `/usr/bin/python` imports `sage.all`; `sage -python` is unsupported. Strategy: try configured executable → `sage -python` (if supported) → `python3`/`python` with `sage.all` import probe → derive from `sage` CLI if possible; clear error state if none.
+
+### Rendering
+
+- Use RaTeX parser/layout/render (or SVG→raster) with embedded KaTeX fonts (`ratex-katex-fonts`). Convert rendered bitmap to `egui::ColorImage`/texture; cache by `(latex, font_size, color, dpr)`. Dispose/reuse textures sensibly. If RaTeX errors on a string, fall back to showing the raw LaTeX/text rather than crashing or blanking.
+
+### Threading and state
+
+- UI thread owns `Session` and `Settings`; never blocks on Sage I/O.
+- Bridge supervisor thread owns child process I/O; requests/responses/cancel/status via channels; completion triggers repaint.
+- Pending calculation shown as a history item; on response, matched by id; stale ids discarded. Cancellation/replay tracked in session (list of successful assignments in order).
+
+### V2 hooks (do not implement now)
+
+- **Units**: AST/lowering separated from surface syntax; identifiers are generic names, spans preserved; add a semantic resolution/quantity layer and unit-aware Sage emission later; RaTeX supports `\pu` for typeset units; help registry is extensible. Avoid baking "all identifiers are plain Sage symbols" assumptions outside the lowering boundary.
+- **Interactive plotting**: `plot` already returns an image result variant; keep result kinds extensible (e.g. add plot-data variant later); expression AST reused for sampling.
+- **More constructs**: help registry + grammar constructs are data-driven enough to add (e.g. higher derivatives, definite integral leading bounds already sugar, systems of equations).
+
+## Development process (repo + AI pipeline)
+
+- Initialize git in the repo; copy this design to `docs/superpowers/specs/2026-12-18-localcas-design.md` and commit.
+- Create the private GitHub repository on the user's account (`gh repo create localcas --private --source=. --remote=origin --push` while authenticated as `ttgg1`; first verify `gh auth status` and that `ttgg1/localcas` does not already exist; keep it private). Push all work there as it progresses.
+- Install mattpocock skills for this repo (e.g. `npx skills@latest add mattpocock/skills -a opencode` or equivalent into the repo's skills location) alongside superpowers; run `setup-matt-pocock-skills` choosing a **local Markdown file issue tracker** and docs location; keep `.superpowers/` out of git.
+- Pipeline: **Orchestrator** = main session, following mattpocock spec → tickets → implementation flow (`to-spec`, `to-tickets`, `implement-spec`); **Implementer** subagents build tickets test-first (mattpocock `tdd` at pre-agreed seams); **Reviewer** subagents run the two-axis `code-review` (Standards + Spec, parallel) after integration. All pipeline agents run on `opencode-go/deepseek-v4.1-flash-fast` (DeepSeek V4.1 Flash 1214 Fast).
+- Superpowers skills remain available (brainstorming, writing-plans, verification-before-completion, etc.).
+
+## Testing and verification
+
+- `mathlang`: table-driven unit tests for lexing, parsing/precedence, implicit multiplication, each construct, error spans/messages, AST→LaTeX, AST→Sage; diagnostics cases (unclosed parens, missing dx, top-level equation).
+- `sage`: integration tests against the real local Sage (available here) for integral/derivative/limit/solve/simplify/plot/assignment, plus a fake-worker test for protocol framing/queue/cancel/replay; skipped with clear message if Sage is missing (but must run here).
+- `render`: valid LaTeX produces non-empty raster; invalid LaTeX degrades without panic; cache hits.
+- `app` logic: session state updates, layout switch preserves state, history persistence round-trip, completion/help context selection (pure helpers where possible); optional `egui_kittest` smoke test.
+- Manual verification (before claiming done): `cargo build`, `cargo test`, `cargo clippy`/`fmt` if configured; launch app against local Sage and walk the acceptance examples:
+  - `int x^2 sin(x) dx` → preview and result typeset; compare with Sage output.
+  - `int 1/(1+x^2) dx, x=-inf..inf` and `int 0..pi sin(x) dx` → `\pi`, `2`.
+  - `d/dx (x^3 e^x)`, `lim x->0 sin(x)/x`, `sum 1/n^2, n=1..inf`.
+  - `solve(x^2 - 5x + 6 = 0, x)`, `simplify/factor/expand`, `approx(pi, 10)`.
+  - `a = 5` then `a^2` → 25; cancel a slow integral and verify `a` still works (replay).
+  - `plot(sin(x), x=-5..5)` shows an image; `sage: factor(x^2 - 1)` works.
+  - Switch layouts in Settings; quit and relaunch → layout and history persisted.
+  - Type invalid input → friendly inline diagnostic; F1/help panel context changes with input; clickable example loads input; template inserts at cursor.
+
+## What's left to the builder
+
+- Exact crate versions/API usage for egui/eframe and RaTeX; how to feed RaTeX's rendered output into an egui texture efficiently.
+- Final grammar details not pinned above (operator edge cases, number formats, identifier/constant table) with tests; exact token span UX.
+- Bridge interpreter discovery details, process lifecycle/restart edge cases, replay semantics, and JSON field names; plot temp-file lifecycle.
+- Config/history file locations and migration/versioning.
+- Keyboard shortcut for layout switching; whether history sidebar is newest-first or oldest-first; dimmed preview behavior on incomplete input; visual polish.
+- Ticket breakdown and ordering for the implementation plan.
