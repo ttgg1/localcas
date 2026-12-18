@@ -4,7 +4,7 @@
 set -eu
 
 # Keep tests deterministic even if the caller exported these variables.
-unset GH_TOKEN GITHUB_TOKEN LOCALCAS_RELEASE_BASE_URL LOCALCAS_OS
+unset GH_TOKEN GITHUB_TOKEN LOCALCAS_RELEASE_BASE_URL LOCALCAS_OS LOCALCAS_ARCH
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
@@ -94,6 +94,21 @@ cmp -s "$archive_src/localcas" "$prefix/localcas" ||
 grep -q "PATH" "$success_log" ||
   fail "success: expected a PATH hint when install dir is not on PATH"
 
+# 1a. wget-only PATH fallback still installs from an explicit file:// base URL.
+wget_bin="$work/bin-wget"
+make_bin_dir "$wget_bin" curl
+wget_prefix="$work/prefix-wget"
+if ! (unset GH_TOKEN GITHUB_TOKEN; PREFIX="$wget_prefix" PATH="$wget_bin" \
+  LOCALCAS_RELEASE_BASE_URL="file://$release" \
+  "$SH_BIN" "$install_sh") >"$work/wget-install.log" 2>&1; then
+  cat "$work/wget-install.log" >&2
+  fail "wget: install.sh exited non-zero"
+fi
+[ -x "$wget_prefix/localcas" ] ||
+  fail "wget: installed binary missing or not executable"
+cmp -s "$archive_src/localcas" "$wget_prefix/localcas" ||
+  fail "wget: installed binary content differs"
+
 # 1b. gh path: no release override, no token, stub authenticated gh CLI.
 gh_bin="$work/bin-gh"
 make_bin_dir "$gh_bin" gh
@@ -170,6 +185,13 @@ run_should_fail non-linux "$work/prefix-non-linux" \
   "$SH_BIN" "$install_sh"
 grep -qi "Linux" "$work/fail-non-linux.log" ||
   fail "non-linux: error should mention Linux"
+
+# 4b. Non-x86_64 Linux host must be refused (LOCALCAS_ARCH test override).
+run_should_fail non-x86_64 "$work/prefix-non-x86_64" \
+  env LOCALCAS_ARCH=aarch64 LOCALCAS_RELEASE_BASE_URL="file://$release" \
+  "$SH_BIN" "$install_sh"
+grep -qi "x86_64" "$work/fail-non-x86_64.log" ||
+  fail "non-x86_64: error should mention x86_64"
 
 # 5. No release override, no gh on PATH, no token env: clear auth error.
 no_gh_bin="$work/bin-no-gh"

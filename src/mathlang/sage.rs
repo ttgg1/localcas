@@ -184,6 +184,11 @@ fn call_to_sage(name: &str, args: &[Expr]) -> String {
             [expr, digits] => format!("N({}, digits={})", expr_to_sage(expr), expr_to_sage(digits)),
             _ => format!("N({})", join_args(args)),
         },
+        // One-argument friendly solve is session-aware (assigned names are
+        // values, free symbols are inferred); validate it in the worker.
+        "solve" if args.len() == 1 => {
+            format!("__localcas_solve_auto__({})", expr_to_sage(&args[0]))
+        }
         _ => {
             let mapped = match name {
                 "ln" => "log",
@@ -252,7 +257,7 @@ mod tests {
         assert_eq!(sage("arctan(x)"), "arctan(x)");
         assert_eq!(sage("approx(pi)"), "N(pi)");
         assert_eq!(sage("approx(pi, 10)"), "N(pi, digits=10)");
-        assert_eq!(sage("solve(x^2 = 4)"), "solve(x**2==4)");
+        assert_eq!(sage("solve(x^2 = 4)"), "__localcas_solve_auto__(x**2==4)");
         assert_eq!(sage("solve(x^2 = 4, x)"), "solve(x**2==4, x)");
         assert_eq!(sage("simplify(x + x)"), "simplify(x+x)");
         assert_eq!(sage("factor(x^2 - 1)"), "factor(x**2-1)");

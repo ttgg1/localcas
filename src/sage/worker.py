@@ -22,6 +22,7 @@ sys.stdout = _import_out
 sys.stderr = _import_err
 try:
     from sage.all import latex as _sage_latex
+    from sage.all import solve as _sage_solve
     from sage.all import var as _sage_var
     from sage.repl.preparse import preparse as _preparse
     from sage.version import version as _sage_version
@@ -77,8 +78,34 @@ _NAME_ERROR = re.compile(r"name '([^']+)' is not defined")
 _MAX_AUTOVAR_RETRIES = 32
 
 
+def _localcas_solve_auto(equation):
+    """Session-aware single-argument friendly solve.
+
+    Requires exactly one free symbolic variable so multivariate equations
+    produce a friendly diagnostic instead of Sage's parametric `r1` output.
+    """
+    try:
+        variables = tuple(equation.variables())
+    except Exception:
+        variables = ()
+    if len(variables) != 1:
+        detail = (
+            "found %d free variables" % len(variables)
+            if variables
+            else "found no free variables"
+        )
+        raise ValueError(
+            "solve(...) with one argument needs exactly one free variable; "
+            "%s. Pass the variable explicitly, e.g. solve(equation, x)." % detail
+        )
+    return _sage_solve(equation, variables[0])
+
+
 def _friendly_namespace():
-    ns = {"__builtins__": __builtins__}
+    ns = {
+        "__builtins__": __builtins__,
+        "__localcas_solve_auto__": _localcas_solve_auto,
+    }
     for name in _FRIENDLY_SAGE_NAMES:
         if name in _NS:
             ns[name] = _NS[name]
@@ -134,6 +161,11 @@ def _eval_with_autovar(code, ns):
     return eval(code, ns)
 
 
+def _eval_strict(code, ns):
+    """Evaluate without creating symbolic variables on NameError."""
+    return eval(code, ns)
+
+
 def _compile_auto(code):
     try:
         return compile(code, "<sage>", "eval"), "eval"
@@ -155,6 +187,23 @@ def _run_auto_with_autovar(code, ns):
     compiled, mode = _compile_auto(code)
     result = eval(compiled, ns)
     return result if mode == "eval" else None
+
+
+def _run_auto_strict(code, ns):
+    """Run code in strict namespace mode during replay (no autovars)."""
+    compiled, mode = _compile_auto(code)
+    result = eval(compiled, ns)
+    return result if mode == "eval" else None
+
+
+def _set_formatted_result(response, value):
+    if value is None:
+        # Statements such as `print(...)` or raw assignments return None;
+        # suppress the meaningless `\mathrm{None}` result while keeping stdout.
+        return
+    latex_value, text_value = _format_value(value)
+    response["latex"] = latex_value
+    response["text"] = text_value
 
 
 def _format_value(value):
@@ -254,6 +303,7 @@ def _handle_eval(request):
     name = request.get("name")
     plot_path = request.get("plot_path")
     plot_style = request.get("plot_style")
+    replay = request.get("replay") is True
 
     out_buf = io.StringIO()
     err_buf = io.StringIO()
@@ -280,32 +330,29 @@ def _handle_eval(request):
 
         if kind == "expression":
             ns = _friendly_namespace()
-            value = _eval_with_autovar(code, ns)
+            value = _eval_strict(code, ns) if replay else _eval_with_autovar(code, ns)
             _sync_friendly_namespace(ns)
-            latex_value, text_value = _format_value(value)
-            response["latex"] = latex_value
-            response["text"] = text_value
+            _set_formatted_result(response, value)
         elif kind == "assignment":
             if not isinstance(name, str) or not name:
                 raise ValueError("assignment requires a non-empty 'name'")
             ns = _friendly_namespace()
-            value = _eval_with_autovar(code, ns)
+            value = _eval_strict(code, ns) if replay else _eval_with_autovar(code, ns)
             _sync_friendly_namespace(ns)
             _NS[name] = value
             _USER_NAMES.add(name)
-            latex_value, text_value = _format_value(value)
-            response["latex"] = latex_value
-            response["text"] = text_value
+            _set_formatted_result(response, value)
         elif kind == "raw":
             prepared = _preparse(code)
             before = dict(_NS)
             try:
-                value = _run_auto_with_autovar(prepared, _NS)
+                if replay:
+                    value = _run_auto_strict(prepared, _NS)
+                else:
+                    value = _run_auto_with_autovar(prepared, _NS)
             finally:
                 _mark_raw_changes(before)
-            latex_value, text_value = _format_value(value)
-            response["latex"] = latex_value
-            response["text"] = text_value
+            _set_formatted_result(response, value)
         elif kind == "plot":
             if not isinstance(plot_path, str) or not plot_path:
                 raise ValueError("plot requires a non-empty 'plot_path'")
@@ -336,9 +383,7 @@ def _handle_eval(request):
                 background = _apply_graphics_style(value, plot_style)
                 value.save(plot_path, transparent=True)
                 _composite_plot_background(plot_path, background)
-            latex_value, text_value = _format_value(value)
-            response["latex"] = latex_value
-            response["text"] = text_value
+            _set_formatted_result(response, value)
             response["image_path"] = plot_path
         else:
             raise ValueError("unknown eval kind: %r" % (kind,))

@@ -20,6 +20,9 @@
 #   LOCALCAS_OS               Test-only override for `uname -s` (used to
 #                             exercise the non-Linux refusal; defaults to
 #                             `uname -s`).
+#   LOCALCAS_ARCH             Test-only override for `uname -m` (used to
+#                             exercise the non-x86_64 refusal; defaults to
+#                             `uname -m`).
 #
 # Download flow when LOCALCAS_RELEASE_BASE_URL is unset:
 #   1. If `gh` is installed and authenticated, use
@@ -43,6 +46,11 @@ die() {
 os="${LOCALCAS_OS:-$(uname -s)}"
 if [ "$os" != "Linux" ]; then
   die "unsupported operating system '$os'; localcas release binaries are Linux only"
+fi
+
+arch="${LOCALCAS_ARCH:-$(uname -m)}"
+if [ "$arch" != "x86_64" ]; then
+  die "unsupported architecture '$arch'; localcas release binaries are Linux x86_64 only"
 fi
 
 install_dir="${PREFIX:-$HOME/.local/bin}"

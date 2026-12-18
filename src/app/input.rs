@@ -5,8 +5,8 @@ use crate::sage::{EvalKind, EvalRequest};
 use super::scheme::{math_style, plot_style};
 
 use super::help_panel::{
-    self, build_completion_state, byte_offset_from_char, char_index_from_byte, current_word,
-    insert_template, session_var_names, update_completion_state, CompletionState,
+    self, byte_offset_from_char, char_index_from_byte, insert_template, route_completion_keys,
+    session_var_names, CompletionKeyAction, CompletionKeys, CompletionState,
 };
 use super::preview;
 use super::{HistoryEntry, LocalCasApp};
@@ -132,7 +132,7 @@ impl LocalCasApp {
 
                 self.sync_compiled_input();
                 if show_preview {
-                    let style = math_style(&self.active_scheme());
+                    let style = math_style(&self.active_scheme(), ui.ctx().pixels_per_point());
                     let compiled = self.compiled_input.as_ref().map(|(_, result)| result);
                     preview::show_input_preview(ui, &mut self.renderer, compiled, &style);
                 }
@@ -213,65 +213,57 @@ impl LocalCasApp {
                 if response.changed() {
                     self.history_cursor = None;
                     self.refresh_diagnostics();
-                    if let Some(cursor_byte) = cursor_byte {
-                        self.refresh_completion(cursor_byte);
-                    } else {
-                        self.completion = None;
-                    }
-                } else if self.completion.is_some() {
-                    if let Some(cursor_byte) = cursor_byte {
-                        self.refresh_completion(cursor_byte);
-                    }
+                    // Plain typing closes any popup and never opens one.
+                    self.completion = None;
                 }
 
                 let mut completion = self.completion.take();
                 let mut accept: Option<(String, usize)> = None;
                 let mut refocus = false;
                 let focused = response.has_focus();
-                let entered = response.lost_focus() && enter_pressed;
+                let vars = session_var_names(&self.session.entries);
+                let route_keys = CompletionKeys {
+                    enter: enter_pressed && (focused || response.lost_focus()),
+                    escape: escape_pressed,
+                    tab: focused && tab_pressed,
+                    backtab: focused && backtab_pressed,
+                };
 
-                if focused && (tab_pressed || backtab_pressed) {
-                    ui.input_mut(|input| {
-                        input.consume_key(egui::Modifiers::NONE, egui::Key::Tab);
-                    });
-                    let backwards = backtab_pressed && !tab_pressed;
-                    if let Some(state) = completion.as_mut() {
-                        if state.candidates.len() <= 1 {
-                            accept = state.accept(&self.input, cursor);
-                        } else {
-                            state.cycle(backwards);
+                if route_keys.enter || route_keys.escape || route_keys.tab || route_keys.backtab {
+                    if route_keys.tab || route_keys.backtab {
+                        ui.input_mut(|input| {
+                            input.consume_key(egui::Modifiers::NONE, egui::Key::Tab);
+                            input.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab);
+                        });
+                    }
+                    match route_completion_keys(
+                        &self.input,
+                        cursor,
+                        &mut completion,
+                        route_keys,
+                        &vars,
+                    ) {
+                        CompletionKeyAction::Submit => {
+                            self.submit_input();
+                            completion = None;
+                            refocus = true;
                         }
-                    } else {
-                        let (word, word_start) = current_word(&self.input, cursor);
-                        let vars = session_var_names(&self.session.entries);
-                        if let Some(state) = build_completion_state(&word, word_start, &vars) {
-                            if state.candidates.len() == 1 {
-                                accept = state.accept(&self.input, cursor);
-                            } else {
-                                completion = Some(state);
-                            }
+                        CompletionKeyAction::Accept {
+                            input: new_input,
+                            cursor: new_cursor,
+                        } => {
+                            accept = Some((new_input, new_cursor));
+                            refocus = true;
+                        }
+                        CompletionKeyAction::ClearInput => {
+                            self.clear_input();
+                            completion = None;
+                            refocus = true;
+                        }
+                        CompletionKeyAction::None => {
+                            refocus = true;
                         }
                     }
-                    refocus = true;
-                } else if enter_pressed
-                    && completion.is_some()
-                    && (focused || response.lost_focus())
-                {
-                    if let Some(state) = completion.as_ref() {
-                        accept = state.accept(&self.input, cursor);
-                    }
-                    refocus = true;
-                } else if entered {
-                    self.submit_input();
-                    completion = None;
-                    refocus = true;
-                } else if escape_pressed {
-                    if completion.is_some() {
-                        completion = None;
-                    } else {
-                        self.clear_input();
-                    }
-                    refocus = true;
                 } else if focused && (up_pressed || down_pressed) {
                     if let Some(state) = completion.as_mut() {
                         state.cycle(up_pressed && !down_pressed);
@@ -311,9 +303,26 @@ impl LocalCasApp {
 
                 if let Some(diagnostic) = self.diagnostics.first() {
                     ui.add_space(2.0);
-                    ui.weak(diagnostic.message.as_str());
-                    if let Some(hint) = &diagnostic.hint {
-                        ui.weak(hint.as_str());
+                    match diagnostic_tone(self.diagnostic_submitted) {
+                        DiagnosticTone::Hint => {
+                            ui.weak(diagnostic.message.as_str());
+                            if let Some(hint) = &diagnostic.hint {
+                                ui.weak(hint.as_str());
+                            }
+                        }
+                        DiagnosticTone::Error => {
+                            ui.add(egui::Label::new(
+                                egui::RichText::new(format!(
+                                    "Error: {}",
+                                    diagnostic.message.as_str()
+                                ))
+                                .color(ui.visuals().error_fg_color)
+                                .strong(),
+                            ));
+                            if let Some(hint) = &diagnostic.hint {
+                                ui.colored_label(ui.visuals().error_fg_color, hint.as_str());
+                            }
+                        }
                     }
                 }
 
@@ -346,17 +355,6 @@ impl LocalCasApp {
         }
     }
 
-    fn refresh_completion(&mut self, cursor_byte: usize) {
-        let (word, word_start) = current_word(&self.input, cursor_byte);
-        if word.is_empty() {
-            self.completion = None;
-            return;
-        }
-        let vars = session_var_names(&self.session.entries);
-        let existing = self.completion.take();
-        self.completion = update_completion_state(existing, &word, word_start, &vars);
-    }
-
     pub(super) fn current_help_context(&self, ctx: &egui::Context) -> help_panel::HelpContext {
         let cursor = editor_cursor_byte(ctx, &self.input);
         help_panel::HelpContext::new(help_panel::context_key_for(&self.input, cursor))
@@ -365,6 +363,7 @@ impl LocalCasApp {
     pub(super) fn apply_example(&mut self, example: &str) {
         self.input = example.to_string();
         self.diagnostics.clear();
+        self.diagnostic_submitted = false;
         self.history_cursor = None;
         self.completion = None;
         self.refresh_diagnostics();
@@ -377,6 +376,7 @@ impl LocalCasApp {
         let (text, cursor) = insert_template(&self.input, cursor, template);
         self.input = text;
         self.diagnostics.clear();
+        self.diagnostic_submitted = false;
         self.history_cursor = None;
         self.completion = None;
         self.refresh_diagnostics();
@@ -385,6 +385,7 @@ impl LocalCasApp {
     }
 
     pub(super) fn refresh_diagnostics(&mut self) {
+        self.diagnostic_submitted = false;
         if self.input.trim().is_empty() {
             self.compiled_input = None;
             self.diagnostics.clear();
@@ -406,6 +407,7 @@ impl LocalCasApp {
     fn clear_input(&mut self) {
         self.input.clear();
         self.diagnostics.clear();
+        self.diagnostic_submitted = false;
         self.compiled_input = None;
         self.history_cursor = None;
         self.completion = None;
@@ -416,6 +418,7 @@ impl LocalCasApp {
         let trimmed = self.input.trim().to_string();
         if trimmed.is_empty() {
             self.diagnostics.clear();
+            self.diagnostic_submitted = false;
             return;
         }
         match compile(&trimmed) {
@@ -461,9 +464,26 @@ impl LocalCasApp {
             }
             Err(diagnostics) => {
                 self.diagnostics = diagnostics.clone();
+                self.diagnostic_submitted = true;
                 self.compiled_input = Some((self.input.clone(), Err(diagnostics)));
             }
         }
+    }
+}
+
+/// Visual treatment for inline diagnostics: live typing hints stay muted,
+/// while an error from pressing Enter becomes prominent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiagnosticTone {
+    Hint,
+    Error,
+}
+
+pub fn diagnostic_tone(submitted_error: bool) -> DiagnosticTone {
+    if submitted_error {
+        DiagnosticTone::Error
+    } else {
+        DiagnosticTone::Hint
     }
 }
 
@@ -515,5 +535,194 @@ mod tests {
         );
         assert_eq!(recall_history(&entries, Some(3), false), None);
         assert_eq!(recall_history(&[], None, true), None);
+    }
+
+    #[test]
+    fn diagnostic_tone_distinguishes_live_hint_from_submitted_error() {
+        assert_eq!(diagnostic_tone(false), DiagnosticTone::Hint);
+        assert_eq!(diagnostic_tone(true), DiagnosticTone::Error);
+    }
+
+    #[test]
+    fn completion_keys_enter_always_submits_without_opening_or_accepting() {
+        let vars = vec!["a".to_string()];
+        for input in ["pi", "e", "a", "s", "inf"] {
+            let mut completion = None;
+            let action = route_completion_keys(
+                input,
+                input.len(),
+                &mut completion,
+                CompletionKeys {
+                    enter: true,
+                    ..Default::default()
+                },
+                &vars,
+            );
+            assert_eq!(
+                action,
+                CompletionKeyAction::Submit,
+                "`{input}` + Enter must evaluate, not complete"
+            );
+            assert!(
+                completion.is_none(),
+                "`{input}` + Enter must not open a completion popup"
+            );
+        }
+    }
+
+    #[test]
+    fn completion_keys_tab_cycles_accepts_and_escape_dismisses() {
+        // Multiple candidates: Tab opens the popup and selects the first one.
+        let mut completion = None;
+        let action = route_completion_keys(
+            "s",
+            1,
+            &mut completion,
+            CompletionKeys {
+                tab: true,
+                ..Default::default()
+            },
+            &[],
+        );
+        assert_eq!(action, CompletionKeyAction::None);
+        let opened = completion.clone().expect("Tab opens popup for `s`");
+        assert!(opened.candidates.len() > 1);
+        assert_eq!(opened.selected, 0);
+
+        route_completion_keys(
+            "s",
+            1,
+            &mut completion,
+            CompletionKeys {
+                tab: true,
+                ..Default::default()
+            },
+            &[],
+        );
+        assert_eq!(completion.as_ref().unwrap().selected, 1);
+        route_completion_keys(
+            "s",
+            1,
+            &mut completion,
+            CompletionKeys {
+                backtab: true,
+                ..Default::default()
+            },
+            &[],
+        );
+        assert_eq!(completion.as_ref().unwrap().selected, 0);
+
+        // Escape dismisses before clearing; a second Escape clears.
+        let action = route_completion_keys(
+            "s",
+            1,
+            &mut completion,
+            CompletionKeys {
+                escape: true,
+                ..Default::default()
+            },
+            &[],
+        );
+        assert_eq!(action, CompletionKeyAction::None);
+        assert!(completion.is_none());
+        let action = route_completion_keys(
+            "s",
+            1,
+            &mut completion,
+            CompletionKeys {
+                escape: true,
+                ..Default::default()
+            },
+            &[],
+        );
+        assert_eq!(action, CompletionKeyAction::ClearInput);
+
+        // Single candidate: Tab accepts the identical candidate directly.
+        let mut completion = None;
+        let action = route_completion_keys(
+            "inf",
+            3,
+            &mut completion,
+            CompletionKeys {
+                tab: true,
+                ..Default::default()
+            },
+            &[],
+        );
+        assert_eq!(
+            action,
+            CompletionKeyAction::Accept {
+                input: "inf".to_string(),
+                cursor: 3
+            }
+        );
+        assert!(completion.is_none());
+
+        // `pi`: sole candidate, Tab accepts identical text.
+        let mut completion = None;
+        let action = route_completion_keys(
+            "pi",
+            2,
+            &mut completion,
+            CompletionKeys {
+                tab: true,
+                ..Default::default()
+            },
+            &[],
+        );
+        assert_eq!(
+            action,
+            CompletionKeyAction::Accept {
+                input: "pi".to_string(),
+                cursor: 2
+            }
+        );
+
+        // `e`: Tab opens the candidate list (including `e` itself).
+        let mut completion = None;
+        let action = route_completion_keys(
+            "e",
+            1,
+            &mut completion,
+            CompletionKeys {
+                tab: true,
+                ..Default::default()
+            },
+            &[],
+        );
+        assert_eq!(action, CompletionKeyAction::None);
+        let popup = completion.expect("Tab opens popup for `e`");
+        assert!(popup.candidates.iter().any(|c| c.text == "e"));
+
+        // Session variable `a`: typing still never opens a popup; Tab exposes it.
+        let vars = vec!["a".to_string()];
+        let mut completion = None;
+        let action = route_completion_keys(
+            "a",
+            1,
+            &mut completion,
+            CompletionKeys {
+                enter: true,
+                ..Default::default()
+            },
+            &vars,
+        );
+        assert_eq!(action, CompletionKeyAction::Submit);
+        assert!(completion.is_none());
+
+        let mut completion = None;
+        let action = route_completion_keys(
+            "a",
+            1,
+            &mut completion,
+            CompletionKeys {
+                tab: true,
+                ..Default::default()
+            },
+            &vars,
+        );
+        assert_eq!(action, CompletionKeyAction::None);
+        let popup = completion.expect("Tab opens popup for session variable `a`");
+        assert!(popup.candidates.iter().any(|c| c.text == "a"));
     }
 }

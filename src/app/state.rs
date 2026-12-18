@@ -99,10 +99,25 @@ impl Session {
             .map(|entry| entry.id.saturating_add(1))
             .max()
             .unwrap_or(0);
-        Self {
+        let mut session = Self {
             entries,
             selected: None,
             next_id,
+        };
+        session.prune_to_cap();
+        session
+    }
+
+    fn prune_to_cap(&mut self) {
+        if self.entries.len() <= HISTORY_CAP {
+            return;
+        }
+        let overflow = self.entries.len() - HISTORY_CAP;
+        self.entries.drain(..overflow);
+        if let Some(selected) = self.selected {
+            if !self.entries.iter().any(|entry| entry.id == selected) {
+                self.selected = self.entries.last().map(|entry| entry.id);
+            }
         }
     }
 
@@ -119,6 +134,7 @@ impl Session {
         self.entries.push(entry);
         self.next_id = self.next_id.max(id.saturating_add(1));
         self.selected = Some(id);
+        self.prune_to_cap();
     }
 
     pub fn complete(&mut self, id: u64, outcome: Outcome) {
@@ -509,6 +525,47 @@ mod tests {
         let parsed: Outcome = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed, styled);
         assert!(json.contains("\"background\":[1,2,3]"));
+    }
+
+    #[test]
+    fn session_prunes_in_memory_entries_to_cap_and_keeps_selection_sensible() {
+        let compiled = crate::mathlang::compile("sin(x)").unwrap();
+
+        let mut session = Session::new(Vec::new());
+        for id in 0..205u64 {
+            session.push_pending(id, format!("sin(x) # {id}"), &compiled);
+            session.complete(
+                id,
+                Outcome::Value {
+                    latex: None,
+                    text: id.to_string(),
+                    stdout: String::new(),
+                },
+            );
+        }
+        assert_eq!(session.entries.len(), HISTORY_CAP);
+        assert_eq!(session.entries.first().unwrap().id, 5);
+        assert_eq!(session.entries.last().unwrap().id, 204);
+        assert_eq!(session.selected, Some(204));
+
+        // Loading oversized history also prunes in memory (not only on save).
+        let oversized: Vec<_> = (0..205).map(|id| value_entry(id, "v")).collect();
+        let loaded = Session::new(oversized);
+        assert_eq!(loaded.entries.len(), HISTORY_CAP);
+        assert_eq!(loaded.entries.first().unwrap().id, 5);
+
+        // If the selected entry gets dropped by pruning, selection falls back
+        // to the newest remaining entry.
+        let entries: Vec<_> = (0..HISTORY_CAP as u64)
+            .map(|id| value_entry(id, "v"))
+            .collect();
+        let mut session = Session::new(entries);
+        session.entries.push(value_entry(999, "new"));
+        session.select(Some(0));
+        session.prune_to_cap();
+        assert_eq!(session.entries.len(), HISTORY_CAP);
+        assert_eq!(session.selected, Some(999));
+        assert_eq!(session.entries.last().unwrap().id, 999);
     }
 
     #[test]

@@ -125,7 +125,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "solve(x**2-5*x+6==0, x)",
         note: Some(
-            "Equations with `=` are only valid inside `solve(...)`; a leading `name = value` is a session assignment.",
+            "Equations with `=` are only valid inside `solve(...)`; a leading `name = value` is a session assignment. With one argument, `solve(equation)` infers the variable only when exactly one free symbol remains (assigned names count as values); otherwise pass the variable, e.g. `solve(x + y = 1, x)`.",
         ),
     },
     HelpEntry {

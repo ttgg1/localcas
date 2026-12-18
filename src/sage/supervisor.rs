@@ -60,6 +60,11 @@ pub enum BridgeEvent {
     Cancelled {
         id: u64,
     },
+    /// Session state (raw Sage or assignment) could not be restored during
+    /// replay and was dropped; the message describes what was lost.
+    ReplayWarning {
+        message: String,
+    },
 }
 
 pub struct BridgeHandle {
@@ -132,10 +137,22 @@ enum Message {
     WorkerClosed { generation: u64, reason: String },
 }
 
-#[derive(Debug, Clone)]
-struct Assignment {
-    name: String,
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ReplayEntry {
+    kind: EvalKind,
     code: String,
+    name: Option<String>,
+}
+
+impl ReplayEntry {
+    fn describe(&self) -> String {
+        match (&self.kind, &self.name) {
+            (EvalKind::Assignment, Some(name)) => format!("assignment `{name} = {}`", self.code),
+            (EvalKind::Raw, _) => format!("raw Sage `{}`", self.code),
+            (_, Some(name)) => format!("`{name}`"),
+            _ => format!("`{}`", self.code),
+        }
+    }
 }
 
 struct WorkerConn {
@@ -158,8 +175,8 @@ enum Phase {
         replay_after: bool,
     },
     Replaying {
-        pending: VecDeque<Assignment>,
-        in_flight: Option<Assignment>,
+        pending: VecDeque<ReplayEntry>,
+        in_flight: Option<ReplayEntry>,
     },
     Ready,
 }
@@ -177,7 +194,7 @@ struct Supervisor {
     phase: Phase,
     queue: VecDeque<EvalRequest>,
     running: Option<EvalRequest>,
-    assignments: Vec<Assignment>,
+    replay_log: Vec<ReplayEntry>,
     sage_version: Option<String>,
 }
 
@@ -203,7 +220,7 @@ impl Supervisor {
             phase: Phase::Idle,
             queue: VecDeque::new(),
             running: None,
-            assignments: Vec::new(),
+            replay_log: Vec::new(),
             sage_version: None,
         }
     }
@@ -265,9 +282,10 @@ impl Supervisor {
             match discover_interpreter(self.sage_python.as_deref()) {
                 Ok(interpreter) => self.interpreter = Some(interpreter),
                 Err(err) => {
-                    self.emit(BridgeEvent::Status(BridgeStatus::Error(format!(
-                        "failed to find a Sage-capable Python interpreter: {err}"
-                    ))));
+                    let message =
+                        format!("failed to find a Sage-capable Python interpreter: {err}");
+                    self.emit(BridgeEvent::Status(BridgeStatus::Error(message.clone())));
+                    self.fail_queued_requests(&message);
                     return;
                 }
             }
@@ -278,7 +296,8 @@ impl Supervisor {
         let mut child = match spawn_worker(&interpreter) {
             Ok(child) => child,
             Err(err) => {
-                self.emit(BridgeEvent::Status(BridgeStatus::Error(err)));
+                self.emit(BridgeEvent::Status(BridgeStatus::Error(err.clone())));
+                self.fail_queued_requests(&err);
                 return;
             }
         };
@@ -287,9 +306,9 @@ impl Supervisor {
         else {
             let _ = child.kill();
             let _ = child.wait();
-            self.emit(BridgeEvent::Status(BridgeStatus::Error(
-                "worker spawned without piped stdio".to_string(),
-            )));
+            let message = "worker spawned without piped stdio".to_string();
+            self.emit(BridgeEvent::Status(BridgeStatus::Error(message.clone())));
+            self.fail_queued_requests(&message);
             return;
         };
 
@@ -353,9 +372,9 @@ impl Supervisor {
         {
             let _ = child.kill();
             let _ = child.wait();
-            self.emit(BridgeEvent::Status(BridgeStatus::Error(format!(
-                "failed to spawn worker reader thread: {err}"
-            ))));
+            let message = format!("failed to spawn worker reader thread: {err}");
+            self.emit(BridgeEvent::Status(BridgeStatus::Error(message.clone())));
+            self.fail_queued_requests(&message);
             return;
         }
 
@@ -378,9 +397,9 @@ impl Supervisor {
             generation,
         };
         if let Err(err) = write_request(&mut worker.stdin, &Request::Ping { id: INTERNAL_ID }) {
-            self.emit(BridgeEvent::Status(BridgeStatus::Error(format!(
-                "failed to send worker handshake: {err}"
-            ))));
+            let message = format!("failed to send worker handshake: {err}");
+            self.emit(BridgeEvent::Status(BridgeStatus::Error(message.clone())));
+            self.fail_queued_requests(&message);
             return;
         }
         self.worker = Some(worker);
@@ -394,11 +413,26 @@ impl Supervisor {
         let _ = self.worker.take();
     }
 
+    fn fail_queued_requests(&mut self, message: &str) {
+        if let Some(request) = self.running.take() {
+            self.emit(BridgeEvent::Completed {
+                id: request.id,
+                outcome: Err(message.to_string()),
+            });
+        }
+        while let Some(request) = self.queue.pop_front() {
+            self.emit(BridgeEvent::Completed {
+                id: request.id,
+                outcome: Err(message.to_string()),
+            });
+        }
+    }
+
     fn on_submit(&mut self, request: EvalRequest) {
         self.queue.push_back(request);
         if matches!(&self.phase, Phase::Idle) {
             self.emit(BridgeEvent::Status(BridgeStatus::Starting));
-            self.begin_handshake(!self.assignments.is_empty());
+            self.begin_handshake(!self.replay_log.is_empty());
         } else if matches!(&self.phase, Phase::Ready) {
             self.pump_queue();
         }
@@ -438,6 +472,7 @@ impl Supervisor {
             name: request.name.clone(),
             plot_path: request.plot_path.clone(),
             plot_style: request.plot_style,
+            replay: false,
         };
         let sent = match self.worker.as_mut() {
             Some(worker) => write_request(&mut worker.stdin, &message),
@@ -485,9 +520,9 @@ impl Supervisor {
                             ..
                         }
                     );
-                    if replay_after && !self.assignments.is_empty() {
+                    if replay_after && !self.replay_log.is_empty() {
                         self.phase = Phase::Replaying {
-                            pending: self.assignments.iter().cloned().collect(),
+                            pending: self.replay_log.iter().cloned().collect(),
                             in_flight: None,
                         };
                         self.pump_replay();
@@ -500,11 +535,12 @@ impl Supervisor {
                     }
                 }
                 Response::Result { .. } => {
+                    let message =
+                        "protocol error: unexpected result during worker handshake".to_string();
                     self.phase = Phase::Idle;
                     self.kill_worker();
-                    self.emit(BridgeEvent::Status(BridgeStatus::Error(
-                        "protocol error: unexpected result during worker handshake".to_string(),
-                    )));
+                    self.emit(BridgeEvent::Status(BridgeStatus::Error(message.clone())));
+                    self.fail_queued_requests(&message);
                 }
             }
             return;
@@ -552,12 +588,27 @@ impl Supervisor {
                     image_path,
                     error,
                 };
-                if request.kind == EvalKind::Assignment && result.ok {
-                    if let Some(name) = &request.name {
-                        self.assignments.push(Assignment {
-                            name: name.clone(),
-                            code: request.code.clone(),
-                        });
+                if result.ok {
+                    match request.kind {
+                        EvalKind::Assignment => {
+                            if let Some(name) = &request.name {
+                                self.replay_log.push(ReplayEntry {
+                                    kind: EvalKind::Assignment,
+                                    code: request.code.clone(),
+                                    name: Some(name.clone()),
+                                });
+                            }
+                        }
+                        EvalKind::Raw => {
+                            if !request.code.trim().is_empty() {
+                                self.replay_log.push(ReplayEntry {
+                                    kind: EvalKind::Raw,
+                                    code: request.code.clone(),
+                                    name: None,
+                                });
+                            }
+                        }
+                        EvalKind::Expression | EvalKind::Plot => {}
                     }
                 }
                 self.running = None;
@@ -575,6 +626,12 @@ impl Supervisor {
         }
     }
 
+    fn drop_replay_entry(&mut self, entry: &ReplayEntry) {
+        if let Some(position) = self.replay_log.iter().position(|item| item == entry) {
+            self.replay_log.remove(position);
+        }
+    }
+
     fn pump_replay(&mut self) {
         let next = match &mut self.phase {
             Phase::Replaying { pending, in_flight } => {
@@ -582,26 +639,27 @@ impl Supervisor {
                     return;
                 }
                 match pending.pop_front() {
-                    Some(assignment) => {
-                        *in_flight = Some(assignment.clone());
-                        Some(assignment)
+                    Some(entry) => {
+                        *in_flight = Some(entry.clone());
+                        Some(entry)
                     }
                     None => None,
                 }
             }
             _ => return,
         };
-        let Some(assignment) = next else {
+        let Some(entry) = next else {
             self.finish_replay();
             return;
         };
         let message = Request::Eval {
             id: INTERNAL_ID,
-            kind: EvalKind::Assignment,
-            code: assignment.code.clone(),
-            name: Some(assignment.name.clone()),
+            kind: entry.kind,
+            code: entry.code.clone(),
+            name: entry.name.clone(),
             plot_path: None,
             plot_style: None,
+            replay: true,
         };
         let sent = match self.worker.as_mut() {
             Some(worker) => write_request(&mut worker.stdin, &message),
@@ -609,9 +667,24 @@ impl Supervisor {
         };
         if let Err(err) = sent {
             self.fail_replay(format!(
-                "failed to send assignment replay `{}`: {err}",
-                assignment.name
+                "failed to send replay of {}: {err}",
+                entry.describe()
             ));
+        }
+    }
+
+    fn advance_replay(&mut self) {
+        let finished = match &mut self.phase {
+            Phase::Replaying { pending, in_flight } => {
+                *in_flight = None;
+                pending.is_empty()
+            }
+            _ => return,
+        };
+        if finished {
+            self.finish_replay();
+        } else {
+            self.pump_replay();
         }
     }
 
@@ -620,26 +693,13 @@ impl Supervisor {
             Phase::Replaying { in_flight, .. } => in_flight.clone(),
             _ => return,
         };
-        let Some(assignment) = in_flight else {
-            self.fail_replay(
-                "protocol error: unexpected response during assignment replay".to_string(),
-            );
+        let Some(entry) = in_flight else {
+            self.fail_replay("protocol error: unexpected response during replay".to_string());
             return;
         };
         match response {
             Response::Result { ok: true, .. } => {
-                let finished = match &mut self.phase {
-                    Phase::Replaying { pending, in_flight } => {
-                        *in_flight = None;
-                        pending.is_empty()
-                    }
-                    _ => return,
-                };
-                if finished {
-                    self.finish_replay();
-                } else {
-                    self.pump_replay();
-                }
+                self.advance_replay();
             }
             Response::Result {
                 ok: false, error, ..
@@ -648,15 +708,19 @@ impl Supervisor {
                     Some(error) => format!("{}: {}", error.kind, error.message),
                     None => "evaluation failed".to_string(),
                 };
-                self.fail_replay(format!(
-                    "failed to replay assignment `{}`: {detail}",
-                    assignment.name
-                ));
+                self.drop_replay_entry(&entry);
+                self.emit(BridgeEvent::ReplayWarning {
+                    message: format!(
+                        "Could not restore session state for {}: {detail}; that state was dropped.",
+                        entry.describe()
+                    ),
+                });
+                self.advance_replay();
             }
             Response::Pong { .. } => {
                 self.fail_replay(format!(
-                    "protocol error: unexpected pong while replaying `{}`",
-                    assignment.name
+                    "protocol error: unexpected pong while replaying {}",
+                    entry.describe()
                 ));
             }
         }
@@ -670,8 +734,20 @@ impl Supervisor {
     }
 
     fn fail_replay(&mut self, reason: String) {
+        let in_flight = match &self.phase {
+            Phase::Replaying { in_flight, .. } => in_flight.clone(),
+            _ => None,
+        };
+        if let Some(entry) = in_flight {
+            self.drop_replay_entry(&entry);
+        }
         self.phase = Phase::Idle;
         self.kill_worker();
+        let message = format!(
+            "Could not restore session state: {reason}; affected queued requests were failed."
+        );
+        self.fail_queued_requests(&message);
+        self.emit(BridgeEvent::ReplayWarning { message });
         self.emit(BridgeEvent::Status(BridgeStatus::Error(reason)));
     }
 
@@ -680,13 +756,13 @@ impl Supervisor {
             return;
         }
         if matches!(&self.phase, Phase::Handshaking { .. }) {
+            let message = format!("worker exited during handshake: {reason}");
             self.phase = Phase::Idle;
             self.kill_worker();
-            self.emit(BridgeEvent::Status(BridgeStatus::Error(format!(
-                "worker exited during handshake: {reason}"
-            ))));
+            self.emit(BridgeEvent::Status(BridgeStatus::Error(message.clone())));
+            self.fail_queued_requests(&message);
         } else if matches!(&self.phase, Phase::Replaying { .. }) {
-            self.fail_replay(format!("worker exited during assignment replay: {reason}"));
+            self.fail_replay(format!("worker exited during replay: {reason}"));
         } else if matches!(&self.phase, Phase::Ready) {
             self.handle_ready_worker_failure(reason);
         } else {
@@ -696,11 +772,11 @@ impl Supervisor {
 
     fn on_handshake_timeout(&mut self) {
         if matches!(&self.phase, Phase::Handshaking { .. }) {
+            let message = "worker handshake timed out".to_string();
             self.phase = Phase::Idle;
             self.kill_worker();
-            self.emit(BridgeEvent::Status(BridgeStatus::Error(
-                "worker handshake timed out".to_string(),
-            )));
+            self.emit(BridgeEvent::Status(BridgeStatus::Error(message.clone())));
+            self.fail_queued_requests(&message);
         }
     }
 }

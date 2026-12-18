@@ -427,6 +427,8 @@ Ensure raw `import time; time.sleep(30)` works: worker raw exec allows import; m
 
 - [ ] **Step 3: Implement supervisor** using std threads + mpsc channels, `recv_timeout` to interleave commands and worker responses, kill/wait on cancel/death. Replayed assignments use the same assignment protocol (`EvalKind::Assignment`, code, name) and must not emit user-visible events except status transitions.
 
+> **Final review update (supersedes parts of Task 8):** replay log records successful raw `sage:` runs as well as assignments; replay requests carry `replay: true` for strict namespace evaluation (no `_eval_with_autovar`). Replay failures emit `BridgeEvent::ReplayWarning`, drop the failed entry from the log, complete/fail queued/running requests with a terminal outcome, and return to a usable Idle/Error state so future submits work. Raw statements returning `None` return no latex/text result. One-argument friendly `solve(eq)` lowers to a worker helper that requires exactly one free symbol (session-aware) and returns a friendly error otherwise.
+
 - [ ] **Step 4: Run tests and commit** — `cargo test --test sage_bridge` PASS; `git commit -am "feat(sage): add supervising bridge with queue, cancel, and replay"`.
 
 ---
@@ -455,6 +457,8 @@ pub struct DecodedImage { pub width: u32, pub height: u32, pub rgba: Vec<u8> }
 pub fn decode_png(path: &std::path::Path) -> Result<DecodedImage, String>;
 ```
 `texture` returns `None` on invalid LaTeX (caller falls back to text), caches by `(latex, style)`; embedded KaTeX fonts via `ratex-katex-fonts` (no runtime font paths); `decode_png` returns `Err` for missing/invalid files without panicking.
+
+> **Final review update (supersedes the synchronous Task 9 API):** RaTeX rasterization runs on a background worker thread. `MathRenderer::new(ctx)` / `with_capacity(ctx, cap)` expose `request(latex, style) -> MathTextureState::{Ready, Pending, Failed}` and `poll(ctx)` (uploads textures on the UI thread), plus `set_generation(u64)`/`clear()` for discarding stale scheme generations. The cache is a bounded LRU keyed by `(latex, style)` with negative caching for failures; `display_size` accounts for `scale_percent`/DPR. `math_style(scheme, pixels_per_point)` derives `scale_percent` from `ctx.pixels_per_point()`. Rail history uses `ScrollArea::show_rows` row virtualization and Desk's history sidebar is likewise virtualized.
 
 - [ ] **Step 1: Write failing tests**
 
@@ -653,7 +657,7 @@ pub fn outcome_from_result(kind: &CalculationKind, result: Result<BridgeResult, 
 - Produces pure helpers:
   - `pub fn current_word(input: &str, cursor_byte: usize) -> (String, usize)` — identifier prefix immediately before cursor (ASCII/Greek alnum/underscore; clamps byte offset to char boundary; returns word and byte start).
   - `pub fn insert_template(input: &str, cursor_byte: usize, template: &Template) -> (String, usize)` — inserts `before` at cursor, `after` right after it, returns new text and cursor byte position after `before` (clamped/snap to char boundary).
-  - `pub struct CompletionState { pub candidates: Vec<Completion>, pub selected: usize, pub word_start: usize }`; UI trigger: while typing, if `completions(&word, &session_var_names)` nonempty show popup under input; Tab cycles forward (Shift+Tab back) or accepts when single; Enter accepts selected candidate (replacing `word_start..cursor` with candidate text) instead of evaluating; Esc closes popup before clearing input; clicking candidate accepts. Session var names derived from assignment history entries (`CalculationKind::Assignment { name }`).
+  - `pub struct CompletionState { pub candidates: Vec<Completion>, pub selected: usize, pub word_start: usize }`; **final review update:** plain typing never opens the popup; explicit Tab/Shift+Tab opens it (or cycles forward/back, accepting a sole candidate), Escape closes the popup before clearing input, and Enter always evaluates/submits rather than accepting a completion. Clicking candidate accepts. Routing is covered by pure key-state tests (`route_completion_keys`) over prefixes such as `pi`, `e`, `a`, `s`, `inf`. Session var names derived from assignment history entries (`CalculationKind::Assignment { name }`).
   - Shared `pub fn help_panel(ui: &mut egui::Ui, context: &HelpContext, actions: &mut HelpActions)` rendering `help::entry(context.key)` (or `quick_start`): title, summary, syntax forms, `Sage:` equivalent, clickable examples (`actions.load_example: Option<String>`), template chips (`actions.insert_template: Option<&'static Template>`). Rail uses it in right side panel; Desk drawer (Task 14) reuses it.
   - Context computed each frame: if `sage:` input → `raw_sage`, else cursor byte from `TextEditState` char cursor converted to byte offset, clamped, `help::context_key(&self.input, cursor_byte)`.
   - Clicking example: `input = example.input.to_string()`, clear diagnostics, refocus input (do not auto-run). Template chip: `insert_template` updates input + sets cursor/request focus.

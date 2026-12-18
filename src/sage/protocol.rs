@@ -2,6 +2,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::app::scheme::PlotStyle;
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ErrorInfo {
     pub kind: String,
@@ -33,6 +37,11 @@ pub enum Request {
         plot_path: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         plot_style: Option<PlotStyle>,
+        /// Internal restart/replay flag: replay requests run in strict
+        /// namespace mode (no auto-created symbolic variables) and must not
+        /// alter user-visible state.
+        #[serde(default, skip_serializing_if = "is_false")]
+        replay: bool,
     },
 }
 

@@ -18,23 +18,27 @@ impl LocalCasApp {
         ui.separator();
 
         let mut clicked_id = None;
-        egui::ScrollArea::vertical()
-            .id_salt("desk_history_scroll")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                if self.session.entries.is_empty() {
-                    ui.add_space(16.0);
-                    ui.weak("No calculations yet.");
-                    return;
-                }
-                let active_id = selected_entry(&self.session).map(|entry| entry.id);
-                for entry in self.session.entries.iter().rev() {
-                    if history_row(ui, entry, active_id == Some(entry.id)) {
-                        clicked_id = Some(entry.id);
+        let scheme = self.active_scheme();
+        let entries = &self.session.entries;
+        if entries.is_empty() {
+            ui.add_space(16.0);
+            ui.weak("No calculations yet.");
+        } else {
+            let active_id = selected_entry(&self.session).map(|entry| entry.id);
+            let total = entries.len();
+            egui::ScrollArea::vertical()
+                .id_salt("desk_history_scroll")
+                .auto_shrink([false, false])
+                .show_rows(ui, 28.0, total, |ui, row_range| {
+                    for row in row_range {
+                        let index = total - 1 - row;
+                        let entry = &entries[index];
+                        if history_row(ui, entry, active_id == Some(entry.id), &scheme) {
+                            clicked_id = Some(entry.id);
+                        }
                     }
-                    ui.add_space(2.0);
-                }
-            });
+                });
+        }
 
         if let Some(id) = clicked_id {
             self.select_history_entry(id);
@@ -53,7 +57,7 @@ impl LocalCasApp {
                     ui.heading("Calculator desk");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button("?").on_hover_text("Toggle help (F1)").clicked() {
-                            self.help_open = !self.help_open;
+                            self.toggle_help(ui.ctx().content_rect().width());
                         }
                     });
                 });
@@ -61,7 +65,7 @@ impl LocalCasApp {
 
                 self.sync_compiled_input();
                 {
-                    let style = math_style(&self.active_scheme());
+                    let style = math_style(&self.active_scheme(), ui.ctx().pixels_per_point());
                     let compiled = self.compiled_input.as_ref().map(|(_, result)| result);
                     ui.vertical_centered(|ui| {
                         ui.add_space(6.0);
@@ -102,7 +106,8 @@ impl LocalCasApp {
     fn desk_result_ui(&mut self, ui: &mut egui::Ui) {
         ui.strong("Result");
         ui.add_space(4.0);
-        let style = math_style(&self.active_scheme());
+        let scheme = self.active_scheme();
+        let style = math_style(&scheme, ui.ctx().pixels_per_point());
         let LocalCasApp {
             session,
             renderer,
@@ -111,9 +116,15 @@ impl LocalCasApp {
             ..
         } = self;
         match selected_entry(session) {
-            Some(entry) => {
-                result_card::result_card(ui, entry, renderer, plot_textures, bridge, &style)
-            }
+            Some(entry) => result_card::result_card(
+                ui,
+                entry,
+                renderer,
+                plot_textures,
+                bridge,
+                &style,
+                &scheme,
+            ),
             None => {
                 egui::Frame::group(ui.style())
                     .inner_margin(egui::Margin::symmetric(14, 12))
@@ -138,6 +149,7 @@ impl LocalCasApp {
         self.session.select(Some(id));
         self.input = input;
         self.diagnostics.clear();
+        self.diagnostic_submitted = false;
         self.compiled_input = None;
         self.completion = None;
         self.history_cursor = None;
@@ -146,7 +158,12 @@ impl LocalCasApp {
     }
 }
 
-fn history_row(ui: &mut egui::Ui, entry: &HistoryEntry, active: bool) -> bool {
+fn history_row(
+    ui: &mut egui::Ui,
+    entry: &HistoryEntry,
+    active: bool,
+    scheme: &super::scheme::ColorScheme,
+) -> bool {
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 28.0), egui::Sense::click());
 
@@ -183,7 +200,7 @@ fn history_row(ui: &mut egui::Ui, entry: &HistoryEntry, active: bool) -> bool {
             .max_rect(rect.shrink2(egui::vec2(8.0, 4.0)))
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    result_card::status_dot(&mut child, &entry.outcome);
+    result_card::status_dot(&mut child, &entry.outcome, scheme);
     let label = egui::Label::new(egui::RichText::new(row_text).monospace().color(text_color))
         .truncate()
         .selectable(false);

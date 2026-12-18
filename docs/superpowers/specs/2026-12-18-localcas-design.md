@@ -142,9 +142,10 @@ The grammar must be structured so the parser can later accept units (e.g. identi
 ### Live preview
 
 - Parse on every input change (cheap, pure Rust). Valid input → AST → LaTeX → RaTeX → preview in the preview slot.
+- RaTeX parsing/layout/rasterization runs off the UI thread: the UI requests `(key, latex, style)`, a worker returns RGBA, and the UI polls results each frame and uploads textures on the UI thread, showing a subtle placeholder while typesetting. Ready/failed textures are cached by LaTeX + style in a bounded LRU, and stale results are discarded via a generation counter on scheme change. Rail history (and the Desk history sidebar) are row-virtualized so only visible entries render/request formulas.
 - Invalid/incomplete input while typing → no harsh error styling; show a subtle, positioned diagnostic hint under the input (e.g. "unclosed (", "expecting expression after +") and keep the last valid preview dimmed or a neutral placeholder (builder's call; must not feel flashing/jumpy). On Enter, the error becomes prominent.
 - Raw `sage:` input shows a monospace code preview with a "Sage" badge; no LaTeX preview attempt.
-- Render results are cached by LaTeX + style; stale renders are discarded via a generation counter. Typical expressions must update within a frame or two per keystroke.
+- Typical expressions must update within a frame or two per keystroke.
 - Empty input: neutral placeholder ("Type a calculation…") plus maybe one rotating quick-start example; help rail shows Quick Start.
 
 ### Execution, results, errors
@@ -155,7 +156,7 @@ The grammar must be structured so the parser can later accept units (e.g. identi
 - **Plot results**: bridge saves the PNG into the app cache/temp directory and returns the path (or bytes); app loads it as an image texture and shows it in the result area (scaled to fit, no interactive controls in v1).
 - Copy actions (desk result card and history entries where sensible): Copy LaTeX, Copy Sage, Copy plain text result.
 - Session history entry stores: friendly input, preview LaTeX (or raw flag), compiled Sage source, outcome (value LaTeX/text/stdout/image path/error), timestamp. History persists across launches (state file, capped, e.g. last 200 entries); the Sage variable namespace starts fresh per launch (documented in UI? at least expected).
-- **Cancellation and recovery**: Each pending calculation has its own Cancel control. Cancelling a queued (not yet running) request simply removes it from the queue. Cancelling the running calculation kills the worker; the bridge supervisor respawns it and replays recorded successful top-level assignments to restore variables (reported if replay fails), then queued requests continue in order. Unexpected worker death is shown in the status pill; next evaluation/restart recovers the same way. Request IDs prevent stale responses from landing in the UI. No automatic timeout (integrals can legitimately take long); Cancel is the escape hatch.
+- **Cancellation and recovery**: Each pending calculation has its own Cancel control. Cancelling a queued (not yet running) request simply removes it from the queue. Cancelling the running calculation kills the worker; the bridge supervisor respawns it and silently replays recorded successful top-level assignments and successful raw Sage runs (variables, functions, etc.) in order in a strict namespace with no auto-created symbolic variables, so missing dependencies fail loudly instead of becoming placeholders. A failed replay entry is reported and dropped from the log, affected queued/running requests receive terminal error outcomes, status returns to a usable state, and future submissions work without retrying poison entries. Unexpected worker death is shown in the status pill; next evaluation/restart recovers the same way. Request IDs prevent stale responses from landing in the UI. No automatic timeout (integrals can legitimately take long); Cancel is the escape hatch.
 
 ### Help and ease of use
 
@@ -163,7 +164,7 @@ The grammar must be structured so the parser can later accept units (e.g. identi
 - **Context selection**: derive from the construct/identifier covering the cursor or recognized in the input (e.g. typing `int ...` selects Integral help; clicking into `solve(...)` selects Solve; empty input → Quick Start). Unknown raw Sage → generic Raw Sage help.
 - **Help panel** (rail in layout B, drawer in layout C): renders the entry with **clickable examples** (load the example into the input and focus it; do not auto-run) and **template chips** that insert a snippet with the cursor placed at the first blank (e.g. `int | dx`).
 - **Syntax diagnostics**: span-based messages, friendly wording, hints for common mistakes (unclosed delimiter, missing `dx`, equation outside `solve`, unknown command near a known one).
-- **Completion**: Tab opens/accepts completion for curated command/function names and session variable names; popup shows candidates with one-line descriptions where available. Keep it simple; no Sage-namespace introspection in v1.
+- **Completion**: Tab opens/accepts completion for curated command/function names and session variable names; popup shows candidates with one-line descriptions where available. Plain typing never opens or accepts the popup, and Enter always evaluates; Shift+Tab cycles backward and Escape dismisses the popup before clearing input. Keep it simple; no Sage-namespace introspection in v1.
 - Keyboard hints visible in the input card; plan for accessibility of focus (input focused on launch; clicking example focuses input).
 
 ### Persistence and settings
@@ -213,13 +214,13 @@ Proposed modules (single crate with modules, or a small workspace if the builder
 
 ### Rendering
 
-- Use RaTeX parser/layout/render (or SVG→raster) with embedded KaTeX fonts (`ratex-katex-fonts`). Convert rendered bitmap to `egui::ColorImage`/texture; cache by `(latex, font_size, color, dpr)`. Dispose/reuse textures sensibly. If RaTeX errors on a string, fall back to showing the raw LaTeX/text rather than crashing or blanking.
+- Use RaTeX parser/layout/render (or SVG→raster) with embedded KaTeX fonts (`ratex-katex-fonts`). Rasterize on a background worker thread and convert returned RGBA bitmaps to `egui::ColorImage`/textures on the UI thread; cache by `(latex, font_size, color, dpr)` in a bounded LRU, discard stale generations on scheme change, and scale by `pixels_per_point` for HiDPI. If RaTeX errors on a string, fall back to showing the raw LaTeX/text rather than crashing or blanking.
 
 ### Threading and state
 
 - UI thread owns `Session` and `Settings`; never blocks on Sage I/O.
 - Bridge supervisor thread owns child process I/O; requests/responses/cancel/status via channels; completion triggers repaint.
-- Pending calculation shown as a history item; on response, matched by id; stale ids discarded. Cancellation/replay tracked in session (list of successful assignments in order).
+- Pending calculation shown as a history item; on response, matched by id; stale ids discarded. Cancellation/replay tracked in session (ordered log of successful assignments and raw Sage runs).
 
 ### Packaging and distribution (v1, Linux only)
 

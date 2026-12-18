@@ -32,6 +32,32 @@ pub use state::{
 
 pub type PlotTextures = HashMap<(PathBuf, [u8; 3]), Result<egui::TextureHandle, String>>;
 
+/// Below this content width the help rail/drawer auto-collapses unless the
+/// user explicitly toggles it open (it remains toggleable at any width).
+pub const HELP_AUTO_COLLAPSE_WIDTH: f32 = 900.0;
+
+pub fn help_panel_visible(
+    help_open: bool,
+    available_width: f32,
+    explicit_narrow_open: bool,
+) -> bool {
+    help_open && (explicit_narrow_open || available_width >= HELP_AUTO_COLLAPSE_WIDTH)
+}
+
+pub fn toggle_help_state(
+    help_open: bool,
+    explicit_narrow_open: bool,
+    available_width: f32,
+) -> (bool, bool) {
+    let visible = help_panel_visible(help_open, available_width, explicit_narrow_open);
+    let narrow = available_width < HELP_AUTO_COLLAPSE_WIDTH;
+    if visible {
+        (false, false)
+    } else {
+        (true, narrow)
+    }
+}
+
 pub fn run() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -57,10 +83,13 @@ pub struct LocalCasApp {
     pub session: Session,
     pub input: String,
     pub diagnostics: Vec<Diagnostic>,
+    pub diagnostic_submitted: bool,
     pub compiled_input: Option<(String, Result<CompiledCalculation, Vec<Diagnostic>>)>,
     pub completion: Option<CompletionState>,
     pub pending_cursor: Option<usize>,
     pub renderer: MathRenderer,
+    pub render_generation: u64,
+    pub last_scheme_id: String,
     pub bridge: BridgeHandle,
     pub status: BridgeStatus,
     pub plot_textures: PlotTextures,
@@ -68,7 +97,9 @@ pub struct LocalCasApp {
     pub pending_plot_backgrounds: HashMap<u64, [u8; 3]>,
     pub history_cursor: Option<usize>,
     pub help_open: bool,
+    pub help_explicit_narrow: bool,
     pub focus_input: bool,
+    pub replay_warning: Option<String>,
 }
 
 impl LocalCasApp {
@@ -82,7 +113,10 @@ impl LocalCasApp {
         let _ = std::fs::create_dir_all(&plot_dir);
 
         // Apply the persisted scheme before the first frame.
-        apply_visuals(&cc.egui_ctx, &scheme_by_id(&settings.color_scheme));
+        let initial_scheme = scheme_by_id(&settings.color_scheme);
+        apply_visuals(&cc.egui_ctx, &initial_scheme);
+        let mut renderer = MathRenderer::new(&cc.egui_ctx);
+        renderer.set_generation(1);
 
         let repaint_ctx = cc.egui_ctx.clone();
         let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(move || repaint_ctx.request_repaint());
@@ -98,10 +132,13 @@ impl LocalCasApp {
             session,
             input: String::new(),
             diagnostics: Vec::new(),
+            diagnostic_submitted: false,
             compiled_input: None,
             completion: None,
             pending_cursor: None,
-            renderer: MathRenderer::new(),
+            renderer,
+            render_generation: 1,
+            last_scheme_id: initial_scheme.id.to_string(),
             bridge,
             status: BridgeStatus::Starting,
             plot_textures: HashMap::new(),
@@ -109,8 +146,17 @@ impl LocalCasApp {
             pending_plot_backgrounds: HashMap::new(),
             history_cursor: None,
             help_open: true,
+            help_explicit_narrow: false,
             focus_input: true,
+            replay_warning: None,
         }
+    }
+
+    fn toggle_help(&mut self, available_width: f32) {
+        let (open, explicit) =
+            toggle_help_state(self.help_open, self.help_explicit_narrow, available_width);
+        self.help_open = open;
+        self.help_explicit_narrow = explicit;
     }
 
     /// Scheme currently applied to the UI: the settings draft while the
@@ -155,6 +201,9 @@ impl LocalCasApp {
                     self.session.cancel(id);
                     terminal_outcome = true;
                 }
+                BridgeEvent::ReplayWarning { message } => {
+                    self.replay_warning = Some(message);
+                }
             }
         }
         if terminal_outcome {
@@ -194,12 +243,20 @@ impl LocalCasApp {
     }
 
     fn header_ui(&mut self, ui: &mut egui::Ui) {
+        let available_width = ui.ctx().content_rect().width();
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("localcas").strong().size(18.0));
             ui.add_space(8.0);
             status_pill(ui, &self.status);
             if let Some(error) = &self.settings_error {
                 ui.colored_label(ui.visuals().error_fg_color, error.as_str());
+            }
+            if let Some(warning) = self.replay_warning.clone() {
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    "Session state partially restored",
+                )
+                .on_hover_text(warning);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
@@ -214,10 +271,10 @@ impl LocalCasApp {
                     .on_hover_text("Toggle help (F1)")
                     .clicked()
                 {
-                    self.help_open = !self.help_open;
+                    self.toggle_help(available_width);
                 }
                 if ui.button("?").on_hover_text("Toggle help (F1)").clicked() {
-                    self.help_open = !self.help_open;
+                    self.toggle_help(available_width);
                 }
             });
         });
@@ -286,6 +343,16 @@ impl LocalCasApp {
                     .hint_text("Auto-detect")
                     .desired_width(f32::INFINITY),
             );
+            if let BridgeStatus::Error(details) = &self.status {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(details.as_str())
+                            .small()
+                            .color(ui.visuals().error_fg_color),
+                    )
+                    .wrap(),
+                );
+            }
 
             if let Some(error) = &self.settings_error {
                 ui.add_space(6.0);
@@ -332,10 +399,21 @@ impl eframe::App for LocalCasApp {
         self.poll_bridge_events();
 
         let ctx = ui.ctx().clone();
-        apply_visuals(&ctx, &self.active_scheme());
+        let active_scheme = self.active_scheme();
+        if active_scheme.id != self.last_scheme_id {
+            self.last_scheme_id = active_scheme.id.to_string();
+            self.render_generation = self.render_generation.wrapping_add(1);
+            self.renderer.set_generation(self.render_generation);
+        }
+        self.renderer.poll(&ctx);
+        apply_visuals(&ctx, &active_scheme);
 
+        let available_width = ui.ctx().content_rect().width();
+        if available_width >= HELP_AUTO_COLLAPSE_WIDTH {
+            self.help_explicit_narrow = false;
+        }
         if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F1)) {
-            self.help_open = !self.help_open;
+            self.toggle_help(available_width);
         }
         if !self.settings_open
             && ui.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma))
@@ -355,9 +433,11 @@ impl eframe::App for LocalCasApp {
 
         egui::Panel::top("header").show(ui, |ui| self.header_ui(ui));
 
+        let show_help =
+            help_panel_visible(self.help_open, available_width, self.help_explicit_narrow);
         match self.settings.layout {
             LayoutMode::Rail => {
-                if self.help_open {
+                if show_help {
                     egui::Panel::right("help_rail")
                         .default_size(300.0)
                         .min_size(220.0)
@@ -372,7 +452,7 @@ impl eframe::App for LocalCasApp {
                     .min_size(180.0)
                     .resizable(true)
                     .show(ui, |ui| self.desk_history_ui(ui));
-                if self.help_open {
+                if show_help {
                     egui::Panel::right("desk_help")
                         .default_size(320.0)
                         .min_size(220.0)
@@ -399,7 +479,26 @@ pub fn status_text(status: &BridgeStatus) -> String {
             }
         }
         BridgeStatus::Restarting => "Restarting…".to_string(),
-        BridgeStatus::Error(message) => format!("Error: {message}"),
+        BridgeStatus::Error(message) => {
+            let lower = message.to_ascii_lowercase();
+            if lower.contains("failed to find")
+                || lower.contains("interpreter")
+                || lower.contains("no python")
+                || lower.contains("failed to spawn worker")
+            {
+                "Sage not found — check Settings".to_string()
+            } else {
+                "Sage error — check Settings".to_string()
+            }
+        }
+    }
+}
+
+/// Full diagnostic details (shown as a tooltip and in Settings).
+pub fn status_detail(status: &BridgeStatus) -> Option<&str> {
+    match status {
+        BridgeStatus::Error(message) => Some(message.as_str()),
+        _ => None,
     }
 }
 
@@ -410,13 +509,17 @@ fn status_pill(ui: &mut egui::Ui, status: &BridgeStatus) {
         BridgeStatus::Error(_) => ui.visuals().error_fg_color,
         BridgeStatus::Starting | BridgeStatus::Restarting => ui.visuals().weak_text_color(),
     };
-    egui::Frame::new()
+    let response = egui::Frame::new()
         .fill(ui.visuals().faint_bg_color)
         .corner_radius(10)
         .inner_margin(egui::Margin::symmetric(8, 3))
         .show(ui, |ui| {
             ui.label(egui::RichText::new(text).small().color(text_color));
-        });
+        })
+        .response;
+    if let Some(details) = status_detail(status) {
+        response.on_hover_text(details);
+    }
 }
 
 #[cfg(test)]
@@ -440,8 +543,37 @@ mod tests {
         );
         assert_eq!(status_text(&BridgeStatus::Restarting), "Restarting…");
         assert_eq!(
-            status_text(&BridgeStatus::Error("boom".to_string())),
-            "Error: boom"
+            status_text(&BridgeStatus::Error(
+                "no Python interpreter able to import sage.all was found; tried: ...".to_string()
+            )),
+            "Sage not found — check Settings"
         );
+        let error = BridgeStatus::Error("full probe details".to_string());
+        assert_eq!(
+            status_text(&error),
+            "Sage error — check Settings",
+            "non-discovery errors also stay concise"
+        );
+        assert_eq!(status_detail(&error), Some("full probe details"));
+        assert_eq!(status_detail(&BridgeStatus::Starting), None);
+    }
+
+    #[test]
+    fn help_panel_auto_collapses_when_narrow_but_stays_toggleable() {
+        assert!(help_panel_visible(true, 1100.0, false));
+        assert!(!help_panel_visible(true, 700.0, false));
+        assert!(help_panel_visible(true, 700.0, true));
+
+        // Narrow + auto-collapsed: first explicit toggle opens it.
+        let (open, explicit) = toggle_help_state(true, false, 700.0);
+        assert_eq!((open, explicit), (true, true));
+        assert!(help_panel_visible(open, 700.0, explicit));
+        // Second explicit toggle closes it.
+        let (open, explicit) = toggle_help_state(open, explicit, 700.0);
+        assert_eq!((open, explicit), (false, false));
+        // Wide + open: toggle closes.
+        assert_eq!(toggle_help_state(true, false, 1100.0), (false, false));
+        // Wide + closed: toggle opens.
+        assert_eq!(toggle_help_state(false, false, 1100.0), (true, false));
     }
 }

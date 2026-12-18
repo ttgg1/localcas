@@ -1,33 +1,46 @@
 use crate::mathlang::diagnostics::Diagnostic;
 use crate::mathlang::{CalculationKind, CompiledCalculation};
-use crate::render::{MathRenderer, MathStyle};
+use crate::render::{display_size, MathRenderer, MathStyle, MathTextureState};
 
 /// Show a small `Sage` badge next to raw Sage input.
 pub fn sage_badge(ui: &mut egui::Ui) {
     ui.label(egui::RichText::new("Sage").small().strong());
 }
 
-fn math_or_fallback_with_style(
+fn show_math_limited(
     ui: &mut egui::Ui,
     renderer: &mut MathRenderer,
     latex: &str,
     fallback: &str,
     style: &MathStyle,
+    max_height: f32,
 ) {
-    if let Some(texture) = renderer.texture(ui.ctx(), latex, style) {
-        let max_width = ui.available_width().max(1.0);
-        let image = egui::Image::from_texture(&texture)
-            .max_size(egui::vec2(max_width, f32::INFINITY))
-            .maintain_aspect_ratio(true);
-        ui.add(image);
-    } else if fallback.trim().is_empty() {
-        ui.monospace(latex);
-    } else {
-        ui.monospace(fallback);
+    match renderer.request(latex, style) {
+        MathTextureState::Ready(texture) => {
+            let max_width = ui.available_width().max(1.0);
+            let desired = display_size(
+                texture.resolution_vec2(),
+                style.scale_percent,
+                max_width,
+                max_height,
+            );
+            ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(desired));
+        }
+        MathTextureState::Pending => {
+            ui.weak("Typesetting…");
+        }
+        MathTextureState::Failed => {
+            if fallback.trim().is_empty() {
+                ui.monospace(latex);
+            } else {
+                ui.monospace(fallback);
+            }
+        }
     }
 }
 
-/// Render `latex` as a cached texture, falling back to monospace `fallback`
+/// Render `latex` as an asynchronously cached texture, showing a subtle
+/// placeholder while typesetting and falling back to monospace `fallback`
 /// when rasterization fails.
 pub fn math_or_fallback(
     ui: &mut egui::Ui,
@@ -36,7 +49,20 @@ pub fn math_or_fallback(
     fallback: &str,
     style: &MathStyle,
 ) {
-    math_or_fallback_with_style(ui, renderer, latex, fallback, style);
+    show_math_limited(ui, renderer, latex, fallback, style, f32::INFINITY);
+}
+
+/// Variant of [`math_or_fallback`] constrained to `max_height` points (used by
+/// fixed-height virtualized history rows).
+pub fn math_or_fallback_limited(
+    ui: &mut egui::Ui,
+    renderer: &mut MathRenderer,
+    latex: &str,
+    fallback: &str,
+    style: &MathStyle,
+    max_height: f32,
+) {
+    show_math_limited(ui, renderer, latex, fallback, style, max_height);
 }
 
 fn show_compiled_input_preview(
@@ -63,7 +89,7 @@ fn show_compiled_input_preview(
             }
             _ => {
                 if let Some(latex) = compiled.latex.as_deref() {
-                    math_or_fallback_with_style(ui, renderer, latex, latex, style);
+                    math_or_fallback(ui, renderer, latex, latex, style);
                 } else {
                     ui.label(
                         egui::RichText::new(compiled.sage_display.as_str())

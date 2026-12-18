@@ -65,6 +65,7 @@ impl Worker {
             name: None,
             plot_path: None,
             plot_style: None,
+            replay: false,
         })
     }
 }
@@ -129,6 +130,7 @@ fn protocol_json_shapes_roundtrip() {
         name: None,
         plot_path: None,
         plot_style: None,
+        replay: false,
     };
     assert_eq!(
         serde_json::to_string(&eval).unwrap(),
@@ -144,6 +146,7 @@ fn protocol_json_shapes_roundtrip() {
         name: None,
         plot_path: Some("/tmp/plot.png".into()),
         plot_style: Some(style),
+        replay: false,
     };
     let styled_json = serde_json::to_string(&styled).unwrap();
     assert!(styled_json.contains("\"plot_style\""));
@@ -163,6 +166,7 @@ fn protocol_json_shapes_roundtrip() {
             name: None,
             plot_path: None,
             plot_style: None,
+            replay: false,
         }
     );
 
@@ -213,6 +217,7 @@ fn handshake_latex_plot_raw_error_and_stdout() {
         name: Some("a".into()),
         plot_path: None,
         plot_style: None,
+        replay: false,
     });
     let r = expect_result(response);
     assert_eq!(r.id, 3);
@@ -244,6 +249,7 @@ fn handshake_latex_plot_raw_error_and_stdout() {
         name: None,
         plot_path: Some(plot_path.to_string_lossy().into_owned()),
         plot_style: None,
+        replay: false,
     });
     let r = expect_result(response);
     assert_eq!(r.id, 6);
@@ -268,6 +274,25 @@ fn handshake_latex_plot_raw_error_and_stdout() {
         "captured stdout was {:?}",
         r.stdout
     );
+    assert!(
+        r.latex.is_none() && r.text.is_none(),
+        "raw statements returning None must not render a result: latex={:?} text={:?}",
+        r.latex,
+        r.text
+    );
+
+    // Raw assignments are statements too: no `None` result, only the namespace change.
+    let r = expect_result(worker.eval(70, EvalKind::Raw, "raw_none_probe = 7"));
+    assert!(r.ok, "raw assignment failed: {:?}", r.error);
+    assert!(
+        r.latex.is_none() && r.text.is_none(),
+        "raw assignment must not show None as a result: latex={:?} text={:?}",
+        r.latex,
+        r.text
+    );
+    let r = expect_result(worker.eval(71, EvalKind::Expression, "raw_none_probe**2"));
+    assert!(r.ok, "rawvar lookup failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("49"));
 
     // eval expression code "1/0" -> ok == false, error.kind == "ZeroDivisionError"
     let r = expect_result(worker.eval(8, EvalKind::Expression, "1/0"));
@@ -316,6 +341,7 @@ fn friendly_free_variables_shadow_sage_builtin_names() {
         name: Some("a".into()),
         plot_path: None,
         plot_style: None,
+        replay: false,
     });
     let r = expect_result(response);
     assert!(r.ok, "assignment failed: {:?}", r.error);
@@ -367,6 +393,145 @@ fn raw_assignment_before_error_remains_visible_to_friendly_input() {
     assert_eq!(r.latex.as_deref(), Some("25"));
 }
 
+#[test]
+fn one_argument_solve_requires_a_single_free_variable() {
+    let mut worker = Worker::spawn();
+    let code = |input: &str| {
+        localcas::mathlang::compile(input)
+            .unwrap_or_else(|diags| panic!("compile {input:?} failed: {diags:?}"))
+            .sage_code
+    };
+
+    // Inferred single free variable works.
+    let r = expect_result(worker.eval(60, EvalKind::Expression, &code("solve(x^2 = 4)")));
+    assert!(r.ok, "solve(x^2 = 4) failed: {:?}", r.error);
+    assert!(r.latex.is_some());
+
+    // Explicit variable form works.
+    let r = expect_result(worker.eval(61, EvalKind::Expression, &code("solve(x^2 = 4, x)")));
+    assert!(r.ok, "solve(x^2 = 4, x) failed: {:?}", r.error);
+    assert!(r.latex.is_some());
+
+    // Multiple free symbols without an explicit solve variable is a friendly
+    // error instead of Sage's parametric `r1` output.
+    let r = expect_result(worker.eval(62, EvalKind::Expression, &code("solve(x + y = 1)")));
+    assert!(
+        !r.ok,
+        "multivariate solve(eq) must fail with a friendly diagnostic, got {:?}",
+        r.latex
+    );
+    let err = r
+        .error
+        .expect("multivariate solve must include error details");
+    assert!(
+        err.message.contains("free variable") && err.message.contains("explicitly"),
+        "unexpected solve diagnostic: {}",
+        err.message
+    );
+    let r = expect_result(worker.eval(63, EvalKind::Expression, &code("solve(x + y = 1, x)")));
+    assert!(
+        r.ok,
+        "explicit multivariate solve(eq, x) remains available: {:?}",
+        r.error
+    );
+
+    // Assigned coefficients are values, not free symbols: after `a = 5`,
+    // solve(a*x^2 = 4) has exactly one free symbol (x).
+    let response = worker.send(&Request::Eval {
+        id: 64,
+        kind: EvalKind::Assignment,
+        code: "5".into(),
+        name: Some("a".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: false,
+    });
+    let r = expect_result(response);
+    assert!(r.ok, "assignment a=5 failed: {:?}", r.error);
+    let r = expect_result(worker.eval(65, EvalKind::Expression, &code("solve(a*x^2 = 4)")));
+    assert!(r.ok, "solve(a*x^2 = 4) with a=5 failed: {:?}", r.error);
+    assert!(r.latex.is_some());
+}
+
+#[test]
+fn replay_mode_is_strict_and_does_not_autocreate_symbolic_variables() {
+    let mut worker = Worker::spawn();
+
+    let r = expect_result(worker.send(&Request::Eval {
+        id: 80,
+        kind: EvalKind::Assignment,
+        code: "5".into(),
+        name: Some("replayed".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: true,
+    }));
+    assert!(
+        r.ok,
+        "strict replay of literal assignment failed: {:?}",
+        r.error
+    );
+    let r = expect_result(worker.eval(81, EvalKind::Expression, "replayed**2"));
+    assert!(r.ok, "replayed assignment missing: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("25"));
+
+    // Strict assignment replay must fail loudly on a missing dependency
+    // instead of silently auto-creating a symbolic variable.
+    let r = expect_result(worker.send(&Request::Eval {
+        id: 82,
+        kind: EvalKind::Assignment,
+        code: "ghostvar + 1".into(),
+        name: Some("bad_assignment".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: true,
+    }));
+    assert!(
+        !r.ok,
+        "strict assignment replay must not auto-create ghostvar"
+    );
+    let err = r.error.expect("replay failure must include error");
+    assert_eq!(err.kind, "NameError");
+    assert!(err.message.contains("ghostvar"));
+
+    // Strict raw replay has the same no-autovar guarantee.
+    let r = expect_result(worker.send(&Request::Eval {
+        id: 83,
+        kind: EvalKind::Raw,
+        code: "ghost_rawvar + 1".into(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+        replay: true,
+    }));
+    assert!(!r.ok, "strict raw replay must not auto-create ghost_rawvar");
+    let err = r.error.expect("raw replay failure must include error");
+    assert_eq!(err.kind, "NameError");
+    assert!(err.message.contains("ghost_rawvar"));
+
+    // Strict raw replay still restores definitions in the shared namespace.
+    let r = expect_result(worker.send(&Request::Eval {
+        id: 84,
+        kind: EvalKind::Raw,
+        code: "replayed_raw = 4".into(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+        replay: true,
+    }));
+    assert!(r.ok, "strict raw replay failed: {:?}", r.error);
+    let r = expect_result(worker.eval(85, EvalKind::Expression, "replayed_raw**2"));
+    assert!(r.ok, "replayed raw variable missing: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("16"));
+
+    let r = expect_result(worker.eval(86, EvalKind::Expression, "2+2"));
+    assert!(
+        r.ok,
+        "worker should remain usable after replay failures: {:?}",
+        r.error
+    );
+}
+
 fn send_styled_plot(
     worker: &mut Worker,
     id: u64,
@@ -381,6 +546,7 @@ fn send_styled_plot(
         name: None,
         plot_path: Some(path.to_string_lossy().into_owned()),
         plot_style: Some(style),
+        replay: false,
     });
     expect_result(response)
 }
@@ -463,6 +629,7 @@ fn styled_plots_follow_requested_plot_style_and_legacy_default_works() {
         name: None,
         plot_path: Some(legacy_path.to_string_lossy().into_owned()),
         plot_style: None,
+        replay: false,
     });
     let r = expect_result(response);
     assert!(r.ok, "legacy unstyled plot failed: {:?}", r.error);

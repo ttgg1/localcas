@@ -418,6 +418,169 @@ fn styled_plot_roundtrip_follows_requested_style_and_legacy_default_works() {
 }
 
 #[test]
+fn cancel_running_replays_raw_variables_and_functions() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+
+    // Raw successful runs define state that friendly assignments depend on.
+    h.submit(eval_req(40, EvalKind::Raw, "rawvar = 2", None));
+    expect_started(&mut h, 40);
+    assert!(
+        expect_completed(&mut h, 40)
+            .expect("raw assignment should complete Ok")
+            .ok
+    );
+
+    h.submit(eval_req(41, EvalKind::Assignment, "rawvar+1", Some("a")));
+    expect_started(&mut h, 41);
+    let result = expect_completed(&mut h, 41).expect("friendly assignment should complete Ok");
+    assert!(result.ok, "a = rawvar + 1 failed: {:?}", result.error);
+    assert_eq!(result.latex.as_deref(), Some("3"));
+
+    h.submit(eval_req(
+        42,
+        EvalKind::Raw,
+        "def rawf(t): return t**2",
+        None,
+    ));
+    expect_started(&mut h, 42);
+    let result = expect_completed(&mut h, 42).expect("raw function definition should complete Ok");
+    assert!(result.ok, "raw def failed: {:?}", result.error);
+
+    h.submit(eval_req(43, EvalKind::Assignment, "rawf(3)", Some("b")));
+    expect_started(&mut h, 43);
+    let result = expect_completed(&mut h, 43).expect("friendly assignment should complete Ok");
+    assert!(result.ok, "b = rawf(3) failed: {:?}", result.error);
+    assert_eq!(result.latex.as_deref(), Some("9"));
+
+    // Cancel a slow raw request, forcing restart + replay of raw and friendly state.
+    h.submit(eval_req(
+        44,
+        EvalKind::Raw,
+        "import time; time.sleep(30)",
+        None,
+    ));
+    expect_started(&mut h, 44);
+    h.submit(eval_req(45, EvalKind::Expression, "a+rawvar", None));
+    h.cancel(44);
+    expect_cancelled(&mut h, 44);
+    expect_started(&mut h, 45);
+    let result =
+        expect_completed(&mut h, 45).expect("queued compatible expression should complete Ok");
+    assert!(
+        result.ok,
+        "a+rawvar after replay failed: {:?}",
+        result.error
+    );
+    assert_eq!(result.latex.as_deref(), Some("5"));
+
+    h.submit(eval_req(46, EvalKind::Expression, "b", None));
+    expect_started(&mut h, 46);
+    let result = expect_completed(&mut h, 46).expect("replayed function should be usable");
+    assert!(result.ok, "b after replay failed: {:?}", result.error);
+    assert_eq!(result.latex.as_deref(), Some("9"));
+
+    h.submit(eval_req(47, EvalKind::Expression, "rawvar", None));
+    expect_started(&mut h, 47);
+    let result = expect_completed(&mut h, 47).expect("replayed raw variable should be usable");
+    assert!(result.ok, "rawvar after replay failed: {:?}", result.error);
+    assert_eq!(result.latex.as_deref(), Some("2"));
+}
+
+#[test]
+fn replay_failure_fails_queued_work_drops_poison_entry_and_recovers() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+
+    // This raw run succeeds once and is recorded for replay; replaying it will
+    // fail with FileExistsError, simulating a non-replayable/lost state entry.
+    let marker = h.plot_dir.join("replay-marker-dir");
+    let code = format!("import os; os.mkdir('{}')", marker.display());
+    h.submit(eval_req(60, EvalKind::Raw, &code, None));
+    expect_started(&mut h, 60);
+    let result = expect_completed(&mut h, 60).expect("raw mkdir should complete Ok");
+    assert!(result.ok, "raw mkdir failed: {:?}", result.error);
+
+    h.submit(eval_req(
+        61,
+        EvalKind::Raw,
+        "import time; time.sleep(30)",
+        None,
+    ));
+    expect_started(&mut h, 61);
+    h.submit(eval_req(62, EvalKind::Expression, "1+1", None));
+
+    h.cancel(61);
+    expect_cancelled(&mut h, 61);
+
+    // The failed replay entry is reported/dropped without wedging the queued
+    // request, which must still reach a terminal outcome.
+    let warning = h.wait_for("ReplayWarning", |e| {
+        matches!(e, BridgeEvent::ReplayWarning { .. })
+    });
+    match warning {
+        BridgeEvent::ReplayWarning { message } => {
+            assert!(
+                message.contains("Could not restore session state"),
+                "unexpected replay warning: {message}"
+            );
+        }
+        _ => unreachable!(),
+    }
+    expect_started(&mut h, 62);
+    let result = expect_completed(&mut h, 62).expect("queued request should complete after replay");
+    assert!(
+        result.ok,
+        "queued request after replay failure failed: {:?}",
+        result.error
+    );
+    assert_eq!(result.latex.as_deref(), Some("2"));
+
+    // Future submits work promptly (no poisoned replay loop).
+    h.submit(eval_req(63, EvalKind::Expression, "2+3", None));
+    expect_started(&mut h, 63);
+    let result = expect_completed(&mut h, 63).expect("future submit should complete");
+    assert!(result.ok, "future submit failed: {:?}", result.error);
+    assert_eq!(result.latex.as_deref(), Some("5"));
+
+    // The poison entry was dropped from the replay log: a later cancel works
+    // without replaying/failing the mkdir entry again.
+    h.submit(eval_req(
+        64,
+        EvalKind::Raw,
+        "import time; time.sleep(30)",
+        None,
+    ));
+    expect_started(&mut h, 64);
+    h.submit(eval_req(65, EvalKind::Expression, "3+3", None));
+    h.cancel(64);
+    expect_cancelled(&mut h, 64);
+    let cancel_pos = h
+        .log
+        .iter()
+        .position(|e| matches!(e, BridgeEvent::Cancelled { id } if *id == 64))
+        .expect("Cancelled id 64 logged");
+    expect_started(&mut h, 65);
+    let result = expect_completed(&mut h, 65).expect("request after clean replay should complete");
+    assert!(
+        result.ok,
+        "3+3 after clean replay failed: {:?}",
+        result.error
+    );
+    assert_eq!(result.latex.as_deref(), Some("6"));
+    let warnings_after_cancel = h.log[cancel_pos + 1..]
+        .iter()
+        .filter(|e| matches!(e, BridgeEvent::ReplayWarning { .. }))
+        .count();
+    assert_eq!(
+        warnings_after_cancel,
+        0,
+        "dropped poison entry must not be replayed again: {:?}",
+        &h.log[cancel_pos + 1..]
+    );
+}
+
+#[test]
 fn cancel_queued_only_drops_that_request() {
     let mut h = Harness::spawn();
     expect_ready(&mut h);

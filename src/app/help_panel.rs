@@ -256,6 +256,82 @@ pub fn update_completion_state(
     Some(next)
 }
 
+/// Key presses relevant to completion popup routing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CompletionKeys {
+    pub enter: bool,
+    pub escape: bool,
+    pub tab: bool,
+    pub backtab: bool,
+}
+
+/// Outcome of routing completion-related keys for one editor frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompletionKeyAction {
+    None,
+    Submit,
+    Accept { input: String, cursor: usize },
+    ClearInput,
+}
+
+/// Route completion popup keys without UI state.
+///
+/// Plain typing never opens or accepts completions: the popup is only created
+/// by an explicit Tab/Shift+Tab, and Enter always submits the calculation.
+/// Tab opens the popup or cycles candidates (accepting a sole candidate);
+/// Shift+Tab moves backward; Escape dismisses the popup before clearing input.
+pub fn route_completion_keys(
+    input: &str,
+    cursor_byte: usize,
+    completion: &mut Option<CompletionState>,
+    keys: CompletionKeys,
+    session_vars: &[String],
+) -> CompletionKeyAction {
+    if keys.enter {
+        *completion = None;
+        return CompletionKeyAction::Submit;
+    }
+    if keys.tab || keys.backtab {
+        let backwards = keys.backtab && !keys.tab;
+        if let Some(state) = completion.as_mut() {
+            if state.candidates.len() <= 1 {
+                let accepted = state.accept(input, cursor_byte);
+                *completion = None;
+                return match accepted {
+                    Some((input, cursor)) => CompletionKeyAction::Accept { input, cursor },
+                    None => CompletionKeyAction::None,
+                };
+            }
+            state.cycle(backwards);
+            return CompletionKeyAction::None;
+        }
+        let (word, word_start) = current_word(input, cursor_byte);
+        let Some(mut state) = build_completion_state(&word, word_start, session_vars) else {
+            return CompletionKeyAction::None;
+        };
+        if state.candidates.len() <= 1 {
+            let accepted = state.accept(input, cursor_byte);
+            return match accepted {
+                Some((input, cursor)) => CompletionKeyAction::Accept { input, cursor },
+                None => CompletionKeyAction::None,
+            };
+        }
+        if backwards {
+            state.selected = state.candidates.len() - 1;
+        }
+        *completion = Some(state);
+        return CompletionKeyAction::None;
+    }
+    if keys.escape {
+        if completion.is_some() {
+            *completion = None;
+            return CompletionKeyAction::None;
+        }
+        return CompletionKeyAction::ClearInput;
+    }
+    CompletionKeyAction::None
+}
+
 /// Replace `word_start..cursor` with `replacement`, returning the new text and
 /// cursor byte position after the replacement.
 pub fn replace_completion(

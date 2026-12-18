@@ -2,22 +2,26 @@ use crate::render::{decode_png_on_background, MathRenderer, MathStyle};
 use crate::sage::BridgeHandle;
 
 use super::preview;
-use super::scheme::color32;
+use super::scheme::{color32, status_colors, ColorScheme};
 use super::state::{copy_latex_text, copy_plain_text, outcome_status_label};
 use super::{HistoryEntry, Outcome, PlotTextures};
 
-/// Small colored status dot for a history outcome (with a tooltip label).
-pub(super) fn status_dot(ui: &mut egui::Ui, outcome: &Outcome) {
+/// Small scheme-driven status dot for a history outcome (with a tooltip label).
+pub(super) fn status_dot(
+    ui: &mut egui::Ui,
+    outcome: &Outcome,
+    scheme: &ColorScheme,
+) -> egui::Response {
+    let colors = status_colors(scheme);
     let (glyph, color) = match outcome {
-        Outcome::Pending => ("●", ui.visuals().warn_fg_color),
-        Outcome::Value { .. } => ("●", egui::Color32::from_rgb(96, 190, 120)),
-        Outcome::Plot { .. } => ("●", egui::Color32::from_rgb(100, 160, 230)),
-        Outcome::Error { .. } => ("●", ui.visuals().error_fg_color),
-        Outcome::Cancelled => ("○", ui.visuals().weak_text_color()),
+        Outcome::Pending => ("●", colors.pending),
+        Outcome::Value { .. } => ("●", colors.success),
+        Outcome::Plot { .. } => ("●", colors.plot),
+        Outcome::Error { .. } => ("●", colors.error),
+        Outcome::Cancelled => ("○", colors.cancelled),
     };
-    let _ = ui
-        .label(egui::RichText::new(glyph).color(color))
-        .on_hover_text(outcome_status_label(outcome));
+    ui.label(egui::RichText::new(glyph).color(color))
+        .on_hover_text(outcome_status_label(outcome))
 }
 
 /// Result card for the selected (or latest) history entry in the desk view.
@@ -28,13 +32,14 @@ pub(super) fn result_card(
     plot_textures: &mut PlotTextures,
     bridge: &BridgeHandle,
     math_style: &MathStyle,
+    scheme: &ColorScheme,
 ) {
     egui::Frame::group(ui.style())
         .inner_margin(egui::Margin::symmetric(14, 12))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                status_dot(ui, &entry.outcome);
+                status_dot(ui, &entry.outcome, scheme);
                 ui.label(
                     egui::RichText::new(entry.input.as_str())
                         .monospace()
@@ -42,7 +47,15 @@ pub(super) fn result_card(
                 );
             });
             ui.separator();
-            outcome_view(ui, entry, renderer, plot_textures, bridge, math_style);
+            outcome_view(
+                ui,
+                entry,
+                renderer,
+                plot_textures,
+                bridge,
+                math_style,
+                320.0,
+            );
         });
 }
 
@@ -56,6 +69,7 @@ pub(super) fn outcome_view(
     plot_textures: &mut PlotTextures,
     bridge: &BridgeHandle,
     math_style: &MathStyle,
+    max_plot_height: f32,
 ) {
     match &entry.outcome {
         Outcome::Pending => {
@@ -78,7 +92,14 @@ pub(super) fn outcome_view(
                 } else {
                     text.as_str()
                 };
-                preview::math_or_fallback(ui, renderer, latex, fallback, math_style);
+                preview::math_or_fallback_limited(
+                    ui,
+                    renderer,
+                    latex,
+                    fallback,
+                    math_style,
+                    max_plot_height.max(40.0),
+                );
             } else if !text.trim().is_empty() {
                 ui.label(egui::RichText::new(text.as_str()).monospace());
             }
@@ -137,8 +158,9 @@ pub(super) fn outcome_view(
                         .inner_margin(egui::Margin::same(0))
                         .show(ui, |ui| {
                             let max_width = ui.available_width().max(1.0);
+                            let max_height = max_plot_height.clamp(40.0, 320.0);
                             let image = egui::Image::from_texture(&*handle)
-                                .max_size(egui::vec2(max_width, 320.0))
+                                .max_size(egui::vec2(max_width, max_height))
                                 .maintain_aspect_ratio(true);
                             ui.add(image);
                         });

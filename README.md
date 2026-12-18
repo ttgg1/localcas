@@ -13,6 +13,10 @@ Private repository: <https://github.com/ttgg1/localcas>
 ## Prerequisites
 
 - **Rust** (stable toolchain with Cargo).
+- **Linux x86_64** for the prebuilt release binaries: only Linux x86_64
+  binaries are packaged in v1, and `scripts/install.sh` refuses other
+  operating systems and architectures (e.g. ARM Linux). From-source builds
+  need a Linux desktop with the toolchain and Sage below.
 - **A local SageMath installation** (tested with Sage 10.10) plus a Python
   interpreter that can `import sage.all` and
   `from sage.repl.preparse import preparse`.
@@ -55,8 +59,9 @@ sh scripts/install.sh    # installs to ~/.local/bin/localcas (no root needed)
 
 `scripts/install.sh` downloads the `nightly` release assets
 (`localcas-x86_64-unknown-linux-gnu.tar.gz` and `SHA256SUMS`), verifies the
-SHA-256 checksum before extracting, refuses non-Linux hosts, and exits non-zero
-without installing anything on failure.
+SHA-256 checksum before extracting, refuses non-Linux hosts and non-x86_64
+architectures (e.g. ARM Linux), and exits non-zero without installing anything
+on failure.
 
 - When `LOCALCAS_RELEASE_BASE_URL` is unset, the script uses an authenticated
   `gh` CLI (`gh auth status`) if available. Otherwise it uses `GH_TOKEN` or
@@ -131,7 +136,7 @@ as LaTeX or as its equivalent Sage command.
 | **Derivative** | `d/dx (x^3 e^x)`, `d/dθ sin(θ)` | `diff(x**3*e**x, x)` |
 | **Limit** | `lim x->0 sin(x)/x`, `lim x->-inf 1/x`, `lim x->(pi/2) sin(x)` | `limit(sin(x)/x, x=0)` |
 | **Sum / product** | `sum 1/n^2, n=1..inf`, `prod n, n=1..5` | `sum(1/n**2, n, 1, oo)`, `product(n, n, 1, 5)` |
-| **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4, x)` | `solve(x**2-5*x+6==0, x)` |
+| **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4)`, `solve(x^2 = 4, x)` | `solve(x**2-5*x+6==0, x)` |
 | **Algebra** | `simplify(x + x)`, `factor(x^2 - 1)`, `expand((x+1)^2)` | `simplify(x+x)`, `factor(x**2-1)`, `expand((x+1)**2)` |
 | **Numeric approximation** | `approx(pi)`, `approx(pi, 10)` | `N(pi, digits=10)` |
 | **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)` | `plot(sin(x), (x, -5, 5))` |
@@ -154,17 +159,26 @@ Details worth knowing:
   parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).
   The comma form `int f dx, x=a..b` accepts any expressions as bounds.
 - **Equations** using `=` are only valid inside `solve(...)`; a leading
-  `name = expression` is a session assignment.
+  `name = expression` is a session assignment. `solve(equation)` infers the
+  variable only when exactly one free symbol remains (assigned names count as
+  values, so after `a = 5` the equation `a*x^2 = 4` has one free symbol `x`);
+  with several free symbols it returns a friendly error asking you to pass the
+  variable, e.g. `solve(x + y = 1, x)`.
 - **Raw Sage**: lines starting with `sage:` are sent to Sage with Sage's
   preparser applied and share the same session namespace. They have no
   friendly LaTeX preview; the result is typeset via Sage's `latex()` when
-  possible, otherwise plain text/stdout is shown.
+  possible, otherwise plain text/stdout is shown. Raw statements that produce
+  no value (such as `print(...)` or `rawvar = 2`) show only their stdout, not a
+  `None` result.
 - **Not in friendly notation (use `sage:`)**: multiple statements, function
   definitions, lists/matrices, inequalities, systems, multivariate solve.
 - **Cancellation**: each running calculation has a **Cancel** button. A
   cancelled running calculation is killed and the worker restarts, replaying
-  previously recorded assignments so session variables (e.g. `a = 5`) survive.
-  Queued calculations continue in order.
+  previously recorded assignments and successful raw Sage state (variables,
+  functions, etc.) in order in a strict namespace so dependencies fail loudly
+  instead of becoming symbolic placeholders. If a replay entry still fails, it
+  is reported and dropped, affected queued work gets an error outcome, and
+  later calculations continue normally. Queued calculations run in order.
 
 ## Layouts, help, and shortcuts
 
@@ -193,10 +207,27 @@ chips that insert a snippet with the cursor in the first blank.
 | `Enter` | Evaluate input (queued if another calculation is running) |
 | `Esc` | Dismiss the completion popup if open; otherwise clear input |
 | `Up` / `Down` | Recall previous/next history input |
-| `Tab` (or `Shift+Tab`) | Open/cycle completion popup; accept the selected completion |
-| `F1` or the `?` button | Toggle the help panel |
+| `Tab` (or `Shift+Tab`) | Open/cycle the completion popup; accept the selected completion (a sole candidate is accepted immediately) |
+| `F1` or the `?` button | Toggle the help panel (collapses automatically on narrow windows; still toggleable) |
 | `Ctrl+,` or the **Settings** button | Open Settings |
 | `Ctrl+Shift+L` | Switch layout (REPL + help rail / Calculator desk) |
+
+Typing plain identifiers never opens or accepts the completion popup: the
+popup is only opened explicitly with `Tab`, and `Enter` always evaluates the
+calculation.
+
+### Color schemes
+
+Open **Settings** (gear button or `Ctrl+,`) to choose a named color scheme.
+The picker includes the default **Dark Laboratory**, **White Paper**, **High
+Contrast**, and curated editor themes (Tokyo Night, Catppuccin Mocha/Latte,
+Nord, Gruvbox Dark, Solarized Light, Dracula, One Dark, Monokai). Selecting a
+scheme applies it immediately to the whole app while the dialog is open — UI
+chrome, typeset math preview/result foreground, and plot styling — and
+**Save** persists the scheme id; **Cancel** reverts to the saved scheme. A
+missing or unknown scheme id in settings falls back to Dark Laboratory without
+failing startup. New plots use the active scheme's palette; already-rendered
+history plots keep the background/style they were generated with.
 
 ### Settings and persisted data
 
@@ -204,7 +235,8 @@ Settings and history are stored as JSON under the standard XDG directories
 (respecting `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, with `~`
 fallbacks):
 
-- `$XDG_CONFIG_HOME/localcas/settings.json` — layout and optional Sage Python
+- `$XDG_CONFIG_HOME/localcas/settings.json` — layout, color scheme id
+  (`color_scheme`, default `"dark_laboratory"`), and optional Sage Python
   interpreter override.
 - `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
   200 entries; pending calculations are not saved).
@@ -226,3 +258,11 @@ help registry, and app state, plus integration tests against the real local
 Sage installation. Those integration tests require Sage: if no Sage-capable
 Python interpreter is found they fail with a clear message rather than being
 skipped.
+
+Installer and packaging scripts have their own shell tests (the packaging test
+needs `makepkg` on an Arch-family system):
+
+```sh
+sh scripts/test-install.sh
+sh scripts/test-pkgbuild.sh
+```

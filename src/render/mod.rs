@@ -1,5 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
+use std::thread::JoinHandle;
 
 use ratex_layout::{layout, to_display_list, validate_layout, LayoutOptions};
 use ratex_parser::parser::parse;
@@ -9,6 +13,9 @@ use ratex_types::math_style::MathStyle as TexMathStyle;
 
 /// Padding around the rendered formula, in CSS pixels before scaling.
 const FORMULA_PADDING: f32 = 4.0;
+
+/// Default maximum number of cached math textures (ready or failed).
+pub const MAX_MATH_TEXTURES: usize = 128;
 
 /// Visual style for a rasterized math formula.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -81,49 +88,254 @@ pub fn rasterize_latex(latex: &str, style: &MathStyle) -> Result<MathImage, Stri
     })
 }
 
-/// Cache of math textures keyed by `(latex, style)`.
-#[derive(Default)]
+type MathKey = (String, MathStyle);
+
+struct CacheSlot {
+    value: CacheValue,
+    last_used: u64,
+}
+
+enum CacheValue {
+    Ready(egui::TextureHandle),
+    Failed,
+}
+
+struct RasterJob {
+    generation: u64,
+    key: MathKey,
+    latex: String,
+    style: MathStyle,
+}
+
+struct RasterResult {
+    generation: u64,
+    key: MathKey,
+    result: Result<MathImage, String>,
+}
+
+/// State of a formula texture in the asynchronous renderer.
+#[derive(Clone)]
+pub enum MathTextureState {
+    Ready(egui::TextureHandle),
+    Pending,
+    Failed,
+}
+
+/// Async typesetting pipeline: the UI requests `(latex, style)` keys, a
+/// worker thread parses/lays out/rasterizes RaTeX off the UI thread, and poll
+/// results are uploaded as egui textures on the UI thread. Ready/failed
+/// entries are cached in a bounded LRU keyed by `(latex, style)`.
 pub struct MathRenderer {
-    cache: HashMap<(String, MathStyle), egui::TextureHandle>,
+    cache: HashMap<MathKey, CacheSlot>,
+    tick: u64,
+    capacity: usize,
+    in_flight: HashSet<MathKey>,
+    generation: u64,
+    active_generation: Arc<AtomicU64>,
+    jobs: Option<Sender<RasterJob>>,
+    results: Receiver<RasterResult>,
+    worker: Option<JoinHandle<()>>,
 }
 
 impl MathRenderer {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(ctx: &egui::Context) -> Self {
+        Self::with_capacity(ctx, MAX_MATH_TEXTURES)
     }
 
-    /// Return a texture for `latex`, rendering and caching it on first use.
-    ///
-    /// Returns `None` when the LaTeX cannot be rasterized so callers can fall
-    /// back to plain text.
-    pub fn texture(
-        &mut self,
-        ctx: &egui::Context,
-        latex: &str,
-        style: &MathStyle,
-    ) -> Option<egui::TextureHandle> {
-        let key = (latex.to_string(), style.clone());
-        if let Some(handle) = self.cache.get(&key) {
-            return Some(handle.clone());
+    /// Construct a renderer with an explicit LRU capacity (used by tests and
+    /// for bounding memory in small environments).
+    pub fn with_capacity(ctx: &egui::Context, capacity: usize) -> Self {
+        let (job_tx, job_rx) = mpsc::channel::<RasterJob>();
+        let (result_tx, result_rx) = mpsc::channel::<RasterResult>();
+        let active_generation = Arc::new(AtomicU64::new(0));
+        let worker_generation = Arc::clone(&active_generation);
+        let repaint_ctx = ctx.clone();
+        let worker = std::thread::Builder::new()
+            .name("localcas-math-raster".to_string())
+            .spawn(move || {
+                while let Ok(job) = job_rx.recv() {
+                    if job.generation != worker_generation.load(Ordering::Relaxed) {
+                        continue;
+                    }
+                    let result = rasterize_latex(&job.latex, &job.style);
+                    if result_tx
+                        .send(RasterResult {
+                            generation: job.generation,
+                            key: job.key,
+                            result,
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
+                    repaint_ctx.request_repaint();
+                }
+            })
+            .expect("failed to spawn math raster worker thread");
+        Self {
+            cache: HashMap::new(),
+            tick: 0,
+            capacity: capacity.max(1),
+            in_flight: HashSet::new(),
+            generation: 0,
+            active_generation,
+            jobs: Some(job_tx),
+            results: result_rx,
+            worker: Some(worker),
         }
-
-        let image = rasterize_latex(latex, style).ok()?;
-        let color_image = egui::ColorImage::from_rgba_unmultiplied(
-            [image.width as usize, image.height as usize],
-            &image.rgba,
-        );
-        let handle = ctx.load_texture(
-            format!("ratex-math-{}x{}", image.width, image.height),
-            color_image,
-            egui::TextureOptions::LINEAR,
-        );
-        self.cache.insert(key, handle.clone());
-        Some(handle)
     }
 
+    /// Invalidate all cached textures and in-flight work when the scheme
+    /// changes; results from older generations are discarded.
+    pub fn set_generation(&mut self, generation: u64) {
+        if generation != self.generation {
+            self.generation = generation;
+            self.active_generation.store(generation, Ordering::Relaxed);
+            self.cache.clear();
+            self.in_flight.clear();
+        }
+    }
+
+    /// Replace the current generation with a fresh one, invalidating caches.
     pub fn clear(&mut self) {
-        self.cache.clear();
+        let next = self.generation.wrapping_add(1);
+        self.set_generation(next);
     }
+
+    /// Poll completed worker results, uploading accepted textures onto the UI
+    /// thread. Returns `true` when a texture or failure was applied.
+    pub fn poll(&mut self, ctx: &egui::Context) -> bool {
+        let mut changed = false;
+        while let Ok(result) = self.results.try_recv() {
+            if result.generation == self.generation {
+                self.in_flight.remove(&result.key);
+            }
+            if self.process_result(ctx, result) {
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    fn process_result(&mut self, ctx: &egui::Context, result: RasterResult) -> bool {
+        if result.generation != self.generation {
+            return false;
+        }
+        match result.result {
+            Ok(image) => {
+                let color_image = egui::ColorImage::from_rgba_unmultiplied(
+                    [image.width as usize, image.height as usize],
+                    &image.rgba,
+                );
+                let handle = ctx.load_texture(
+                    format!("ratex-math-{}x{}", image.width, image.height),
+                    color_image,
+                    egui::TextureOptions::LINEAR,
+                );
+                self.insert(result.key, CacheValue::Ready(handle));
+                true
+            }
+            Err(_) => {
+                self.insert(result.key, CacheValue::Failed);
+                true
+            }
+        }
+    }
+
+    fn insert(&mut self, key: MathKey, value: CacheValue) {
+        self.tick = self.tick.wrapping_add(1);
+        let tick = self.tick;
+        self.cache.insert(
+            key,
+            CacheSlot {
+                value,
+                last_used: tick,
+            },
+        );
+        while self.cache.len() > self.capacity {
+            let Some(oldest) = self
+                .cache
+                .iter()
+                .min_by_key(|(_, slot)| slot.last_used)
+                .map(|(key, _)| key.clone())
+            else {
+                break;
+            };
+            self.cache.remove(&oldest);
+        }
+    }
+
+    /// Look up a cached texture or enqueue background rasterization.
+    ///
+    /// Returns [`MathTextureState::Pending`] while the worker is typesetting;
+    /// callers should show a subtle placeholder and poll next frame.
+    pub fn request(&mut self, latex: &str, style: &MathStyle) -> MathTextureState {
+        let key = (latex.to_string(), style.clone());
+        self.tick = self.tick.wrapping_add(1);
+        let tick = self.tick;
+        if let Some(slot) = self.cache.get_mut(&key) {
+            slot.last_used = tick;
+            return match &slot.value {
+                CacheValue::Ready(handle) => MathTextureState::Ready(handle.clone()),
+                CacheValue::Failed => MathTextureState::Failed,
+            };
+        }
+        if self.in_flight.contains(&key) {
+            return MathTextureState::Pending;
+        }
+        let job = RasterJob {
+            generation: self.generation,
+            key: key.clone(),
+            latex: latex.to_string(),
+            style: style.clone(),
+        };
+        let sent = self
+            .jobs
+            .as_ref()
+            .is_some_and(|jobs| jobs.send(job).is_ok());
+        if sent {
+            self.in_flight.insert(key);
+            MathTextureState::Pending
+        } else {
+            MathTextureState::Failed
+        }
+    }
+}
+
+impl Drop for MathRenderer {
+    fn drop(&mut self) {
+        self.jobs.take();
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+/// Logical display size for a rasterized formula texture.
+///
+/// RaTeX textures are rendered at `scale_percent` percent of logical pixels
+/// (the device pixel ratio), so divide the pixel size by that scale before
+/// fitting to `max_width`/`max_height` points.
+pub fn display_size(
+    pixel_size: egui::Vec2,
+    scale_percent: u32,
+    max_width: f32,
+    max_height: f32,
+) -> egui::Vec2 {
+    let scale = scale_percent.clamp(1, 1600) as f32 / 100.0;
+    let natural = egui::vec2(pixel_size.x / scale, pixel_size.y / scale);
+    if natural.x <= 0.0 || natural.y <= 0.0 {
+        return natural;
+    }
+    let max_width = max_width.max(1.0);
+    let mut factor = 1.0_f32;
+    if natural.x > max_width {
+        factor = factor.min(max_width / natural.x);
+    }
+    if max_height.is_finite() && max_height > 0.0 && natural.y > max_height {
+        factor = factor.min(max_height / natural.y);
+    }
+    natural * factor
 }
 
 /// Straight-alpha RGBA pixels decoded from a PNG file.
@@ -198,40 +410,222 @@ mod tests {
         assert!(decode_png(std::path::Path::new("/nonexistent/plot.png")).is_err());
     }
 
+    use std::time::{Duration, Instant};
+
+    fn wait_ready(
+        renderer: &mut MathRenderer,
+        ctx: &egui::Context,
+        latex: &str,
+        style: &MathStyle,
+    ) -> egui::TextureHandle {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            renderer.poll(ctx);
+            match renderer.request(latex, style) {
+                MathTextureState::Ready(texture) => return texture,
+                MathTextureState::Pending => {
+                    assert!(
+                        Instant::now() < deadline,
+                        "timed out waiting for texture {latex:?}"
+                    );
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                MathTextureState::Failed => {
+                    panic!("unexpected failure rasterizing {latex:?}")
+                }
+            }
+        }
+    }
+
+    fn wait_failed(
+        renderer: &mut MathRenderer,
+        ctx: &egui::Context,
+        latex: &str,
+        style: &MathStyle,
+    ) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            renderer.poll(ctx);
+            match renderer.request(latex, style) {
+                MathTextureState::Failed => return,
+                MathTextureState::Pending => {
+                    assert!(
+                        Instant::now() < deadline,
+                        "timed out waiting for failure {latex:?}"
+                    );
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                MathTextureState::Ready(_) => panic!("expected {latex:?} to fail"),
+            }
+        }
+    }
+
     #[test]
-    fn texture_caches_by_latex_and_style() {
+    fn async_renderer_caches_by_latex_and_style_and_handles_invalid() {
         let ctx = egui::Context::default();
-        let mut renderer = MathRenderer::new();
+        let mut renderer = MathRenderer::new(&ctx);
+        renderer.set_generation(1);
         let style = MathStyle::default();
 
-        let first = renderer
-            .texture(&ctx, r"\int x^{2}\,dx", &style)
-            .expect("valid LaTeX should produce a texture");
-        let cached = renderer
-            .texture(&ctx, r"\int x^{2}\,dx", &style)
-            .expect("cached LaTeX should produce a texture");
-        assert_eq!(first.id(), cached.id());
-        assert!(renderer.texture(&ctx, r"\frac{", &style).is_none());
+        assert!(
+            matches!(
+                renderer.request(r"\int x^{2}\,dx", &style),
+                MathTextureState::Pending
+            ),
+            "first request must be async (pending), not a blocking UI render"
+        );
+        let first = wait_ready(&mut renderer, &ctx, r"\int x^{2}\,dx", &style);
+        match renderer.request(r"\int x^{2}\,dx", &style) {
+            MathTextureState::Ready(cached) => assert_eq!(first.id(), cached.id()),
+            _ => panic!("expected cached texture"),
+        }
 
-        let other_latex = renderer
-            .texture(&ctx, r"\frac{1}{2}", &style)
-            .expect("valid LaTeX should produce a texture");
+        assert!(matches!(
+            renderer.request(r"\frac{", &style),
+            MathTextureState::Pending
+        ));
+        wait_failed(&mut renderer, &ctx, r"\frac{", &style);
+        assert!(
+            matches!(
+                renderer.request(r"\frac{", &style),
+                MathTextureState::Failed
+            ),
+            "failed LaTeX is negatively cached"
+        );
+
+        let other_latex = wait_ready(&mut renderer, &ctx, r"\frac{1}{2}", &style);
         assert_ne!(first.id(), other_latex.id());
 
         let scaled_style = MathStyle {
             scale_percent: 200,
             ..style.clone()
         };
-        let other_style = renderer
-            .texture(&ctx, r"\int x^{2}\,dx", &scaled_style)
-            .expect("valid LaTeX should produce a texture");
+        assert!(matches!(
+            renderer.request(r"\int x^{2}\,dx", &scaled_style),
+            MathTextureState::Pending
+        ));
+        let other_style = wait_ready(&mut renderer, &ctx, r"\int x^{2}\,dx", &scaled_style);
         assert_ne!(first.id(), other_style.id());
 
         renderer.clear();
-        let after_clear = renderer
-            .texture(&ctx, r"\int x^{2}\,dx", &style)
-            .expect("valid LaTeX should produce a texture after clear");
+        assert!(
+            matches!(
+                renderer.request(r"\int x^{2}\,dx", &style),
+                MathTextureState::Pending
+            ),
+            "clear must invalidate cached textures"
+        );
+        let after_clear = wait_ready(&mut renderer, &ctx, r"\int x^{2}\,dx", &style);
         assert_ne!(first.id(), after_clear.id());
+    }
+
+    #[test]
+    fn renderer_cache_is_bounded_lru() {
+        let ctx = egui::Context::default();
+        let mut renderer = MathRenderer::with_capacity(&ctx, 2);
+        renderer.set_generation(1);
+        let style = MathStyle::default();
+
+        let a = wait_ready(&mut renderer, &ctx, "a", &style);
+        let b = wait_ready(&mut renderer, &ctx, "b", &style);
+        let a_again = wait_ready(&mut renderer, &ctx, "a", &style);
+        assert_eq!(a.id(), a_again.id());
+        let c = wait_ready(&mut renderer, &ctx, "c", &style);
+        assert_eq!(renderer.cache.len(), 2, "cache must stay bounded");
+
+        assert!(
+            matches!(renderer.request("a", &style), MathTextureState::Ready(_)),
+            "recently used entry stays cached"
+        );
+        assert!(
+            matches!(renderer.request("b", &style), MathTextureState::Pending),
+            "least recently used entry is evicted"
+        );
+        assert!(matches!(
+            renderer.request("c", &style),
+            MathTextureState::Ready(_)
+        ));
+
+        let b_new = wait_ready(&mut renderer, &ctx, "b", &style);
+        assert_ne!(b.id(), b_new.id());
+        assert_eq!(renderer.cache.len(), 2);
+        assert_ne!(c.id(), b_new.id());
+    }
+
+    #[test]
+    fn stale_generation_results_are_discarded_on_scheme_change() {
+        let ctx = egui::Context::default();
+        let mut renderer = MathRenderer::with_capacity(&ctx, 4);
+        renderer.set_generation(1);
+        let style = MathStyle::default();
+        let key = ("x".to_string(), style.clone());
+
+        // A result produced for generation 1 arriving after generation 2 is stale.
+        renderer.set_generation(2);
+        renderer.process_result(
+            &ctx,
+            RasterResult {
+                generation: 1,
+                key: key.clone(),
+                result: Ok(MathImage {
+                    width: 1,
+                    height: 1,
+                    rgba: vec![0, 0, 0, 0],
+                }),
+            },
+        );
+        assert!(
+            renderer.cache.is_empty(),
+            "stale generation result must be discarded"
+        );
+
+        renderer.process_result(
+            &ctx,
+            RasterResult {
+                generation: 2,
+                key: key.clone(),
+                result: Ok(MathImage {
+                    width: 1,
+                    height: 1,
+                    rgba: vec![255, 0, 0, 255],
+                }),
+            },
+        );
+        assert_eq!(renderer.cache.len(), 1);
+        assert!(matches!(
+            renderer.request("x", &style),
+            MathTextureState::Ready(_)
+        ));
+
+        // Switching generation while a request is in flight clears the old
+        // generation and never populates the new cache with the stale result.
+        assert!(matches!(
+            renderer.request("late", &style),
+            MathTextureState::Pending
+        ));
+        renderer.set_generation(3);
+        std::thread::sleep(Duration::from_millis(100));
+        renderer.poll(&ctx);
+        assert!(renderer.cache.is_empty());
+    }
+
+    #[test]
+    fn display_size_accounts_for_device_pixel_ratio_and_bounds() {
+        let dpr2 = display_size(egui::vec2(200.0, 100.0), 200, 1000.0, f32::INFINITY);
+        assert!((dpr2.x - 100.0).abs() < 1e-3);
+        assert!((dpr2.y - 50.0).abs() < 1e-3);
+
+        let fractional = display_size(egui::vec2(250.0, 125.0), 125, 1000.0, f32::INFINITY);
+        assert!((fractional.x - 200.0).abs() < 1e-3);
+        assert!((fractional.y - 100.0).abs() < 1e-3);
+
+        let width_limited = display_size(egui::vec2(200.0, 100.0), 200, 80.0, f32::INFINITY);
+        assert!((width_limited.x - 80.0).abs() < 1e-3);
+        assert!((width_limited.y - 40.0).abs() < 1e-3);
+
+        let height_limited = display_size(egui::vec2(200.0, 100.0), 100, 1000.0, 50.0);
+        assert!((height_limited.x - 100.0).abs() < 1e-3);
+        assert!((height_limited.y - 50.0).abs() < 1e-3);
     }
 
     #[test]

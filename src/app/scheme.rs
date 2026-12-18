@@ -557,6 +557,71 @@ pub fn color32(color: [u8; 3]) -> egui::Color32 {
     egui::Color32::from_rgb(color[0], color[1], color[2])
 }
 
+fn blend_rgb(a: [u8; 3], b: [u8; 3], amount: f32) -> [u8; 3] {
+    let mix = |x: u8, y: u8| {
+        (x as f32 * (1.0 - amount) + y as f32 * amount)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    [mix(a[0], b[0]), mix(a[1], b[1]), mix(a[2], b[2])]
+}
+
+fn contrast_ratio(a: [u8; 3], b: [u8; 3]) -> f32 {
+    let (la, lb) = (relative_luminance(a), relative_luminance(b));
+    let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+/// Return `color`, adjusted toward white or black if needed, until it clears
+/// `min_contrast` against `background`.
+fn readable_on_color(color: [u8; 3], background: [u8; 3], min_contrast: f32) -> [u8; 3] {
+    if contrast_ratio(color, background) >= min_contrast {
+        return color;
+    }
+    let target = if relative_luminance(background) < 0.5 {
+        [255, 255, 255]
+    } else {
+        [0, 0, 0]
+    };
+    for step in 1..=20 {
+        let candidate = blend_rgb(color, target, step as f32 / 20.0);
+        if contrast_ratio(candidate, background) >= min_contrast {
+            return candidate;
+        }
+    }
+    target
+}
+
+/// Semantic status-dot colors for a scheme.
+///
+/// Green/plot/pending/error are derived from the scheme palette (or a
+/// scheme-tinted semantic color) and contrast-corrected against the scheme's
+/// panel background so dots remain legible in every theme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StatusColors {
+    pub pending: egui::Color32,
+    pub success: egui::Color32,
+    pub plot: egui::Color32,
+    pub error: egui::Color32,
+    pub cancelled: egui::Color32,
+}
+
+pub fn status_colors(scheme: &ColorScheme) -> StatusColors {
+    let background = scheme.ui.background;
+    let success_base = blend_rgb([0x5c, 0xb8, 0x6d], scheme.ui.accent, 0.2);
+    StatusColors {
+        pending: color32(readable_on_color(scheme.ui.warning, background, 4.5)),
+        success: color32(readable_on_color(success_base, background, 4.5)),
+        plot: color32(readable_on_color(
+            scheme.plot.curve_ramp[0],
+            background,
+            4.5,
+        )),
+        error: color32(readable_on_color(scheme.ui.error, background, 4.5)),
+        cancelled: color32(readable_on_color(scheme.ui.weak_text, background, 3.0)),
+    }
+}
+
 /// Blend a resting widget fill toward the accent by `strength` (0..=1).
 fn feedback_tint(base: egui::Color32, accent: egui::Color32, strength: f32) -> egui::Color32 {
     let mix = |a: u8, b: u8| {
@@ -673,12 +738,24 @@ pub fn apply_visuals(ctx: &egui::Context, scheme: &ColorScheme) {
     });
 }
 
-/// Math render style for a scheme: default size and scheme foreground color.
-pub fn math_style(scheme: &ColorScheme) -> MathStyle {
+/// Convert a device pixel ratio (`ctx.pixels_per_point()`) into RaTeX's
+/// `scale_percent` (clamped to the 1..=1600 percent range RaTeX accepts).
+pub fn scale_percent_for_dpr(pixels_per_point: f32) -> u32 {
+    let dpr = if pixels_per_point.is_finite() && pixels_per_point > 0.0 {
+        pixels_per_point
+    } else {
+        1.0
+    };
+    (dpr * 100.0).round().clamp(1.0, 1600.0) as u32
+}
+
+/// Math render style for a scheme: default size, scheme foreground color, and
+/// rasterization scale matching the display's device pixel ratio.
+pub fn math_style(scheme: &ColorScheme, pixels_per_point: f32) -> MathStyle {
     MathStyle {
         font_size: 24,
         color: scheme.math_color,
-        scale_percent: 100,
+        scale_percent: scale_percent_for_dpr(pixels_per_point),
     }
 }
 
@@ -889,18 +966,56 @@ mod tests {
             let parsed: PlotStyle = serde_json::from_str(&json).unwrap();
             assert_eq!(parsed, style);
 
-            let math = math_style(scheme);
+            let math = math_style(scheme, 1.0);
             assert_eq!(math.font_size, 24);
             assert_eq!(math.color, scheme.math_color);
             assert_eq!(math.scale_percent, 100);
         }
 
+        // HiDPI/fractional device pixel ratios scale the rasterization.
+        assert_eq!(scale_percent_for_dpr(1.0), 100);
+        assert_eq!(scale_percent_for_dpr(2.0), 200);
+        assert_eq!(scale_percent_for_dpr(1.25), 125);
+        assert_eq!(scale_percent_for_dpr(1.5), 150);
+        assert_eq!(scale_percent_for_dpr(0.0), 100);
+        assert_eq!(scale_percent_for_dpr(f32::NAN), 100);
+        assert_eq!(math_style(&default_scheme(), 2.0).scale_percent, 200);
+
         // Light and dark schemes really produce different math foregrounds.
-        let dark_math = math_style(&scheme_by_id("dark_laboratory"));
-        let light_math = math_style(&scheme_by_id("white_paper"));
+        let dark_math = math_style(&scheme_by_id("dark_laboratory"), 1.0);
+        let light_math = math_style(&scheme_by_id("white_paper"), 1.0);
         assert_ne!(dark_math.color, light_math.color);
         assert!(dark_math.color[0] > 200 && dark_math.color[1] > 200);
         assert!(light_math.color[0] < 80 && light_math.color[1] < 80);
+    }
+
+    #[test]
+    fn status_colors_follow_scheme_and_keep_contrast() {
+        let dark = status_colors(&scheme_by_id("dark_laboratory"));
+        let light = status_colors(&scheme_by_id("white_paper"));
+        assert_ne!(dark.success, light.success);
+        assert_ne!(dark.plot, light.plot);
+
+        for scheme in all_schemes() {
+            let colors = status_colors(scheme);
+            let background = scheme.ui.background;
+            let checks = [
+                ("pending", colors.pending, 4.5),
+                ("success", colors.success, 4.5),
+                ("plot", colors.plot, 4.5),
+                ("error", colors.error, 4.5),
+                ("cancelled", colors.cancelled, 3.0),
+            ];
+            for (name, color, minimum) in checks {
+                let ratio = contrast_color(color, background);
+                assert!(
+                    ratio >= minimum - 0.01,
+                    "scheme {} status dot {name} contrast {ratio:.2} < {minimum}",
+                    scheme.id
+                );
+            }
+            assert_ne!(colors.success, colors.plot);
+        }
     }
 
     #[test]
