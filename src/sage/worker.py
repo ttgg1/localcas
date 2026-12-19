@@ -1503,10 +1503,10 @@ def _localcas_pde(*args):
         raise ValueError(
             "pde(...) expects a dependent field name string such as 'u'."
         )
-    if keyword.iskeyword(dependent) or "_" in dependent:
+    if "_" in dependent:
         raise ValueError(
-            "pde(...) expects an ordinary dependent field name without `_` or a "
-            "Python keyword, such as 'u'."
+            "pde(...) expects an ordinary dependent field name without `_`, "
+            "such as 'u'."
         )
     if not isinstance(independent, (list, tuple)):
         raise ValueError(

@@ -1132,6 +1132,10 @@ mod tests {
                 "u_t == x",
                 "__localcas_pde__(__localcas_pde_u_t__, x, 'u', ['x', 't'], 1)",
             ),
+            (
+                "λ_t == 0",
+                "__localcas_pde__(__localcas_pde_lambda_t__, 0, 'lambda', ['x', 't'], 1)",
+            ),
         ] {
             assert_eq!(sage(input), expected, "{input}");
         }

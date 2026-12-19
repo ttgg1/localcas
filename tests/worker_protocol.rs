@@ -2880,6 +2880,16 @@ fn pde_solving_first_order_examples_and_symbolic_parameters() {
         "latex: {latex:?}"
     );
 
+    // Greek lambda normalizes to the Python keyword `lambda`; the dependent
+    // field must still parse, lower, and solve as a string-typed function name.
+    let r = eval(&mut worker, "λ_t == 0");
+    assert!(r.ok, "Greek lambda PDE failed: {:?}", r.error);
+    assert_eq!(r.text.as_deref(), Some("lambda(x, t) = F(x)"));
+    assert_eq!(
+        r.latex.as_deref(),
+        Some(r"\lambda{\left(x,t \right)} = F{\left(x \right)}")
+    );
+
     // Declared symbolic constants stay symbolic parameters.
     let r = assign_friendly(&mut worker, 1840, "c = const", "c");
     assert!(r.ok, "declaring c failed: {:?}", r.error);

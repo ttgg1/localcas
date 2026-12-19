@@ -8887,6 +8887,23 @@ mod tests {
         };
         assert_eq!(dependent, "omega");
 
+        // Greek lambda normalizes to the Python keyword `lambda`; PDE parsing
+        // still accepts it as a dependent field name.
+        let Expr::Pde {
+            dependent,
+            independent,
+            order,
+            span,
+            ..
+        } = expr("λ_t == 0")
+        else {
+            panic!("expected PDE with Greek lambda");
+        };
+        assert_eq!(dependent, "lambda");
+        assert_eq!(independent, vec!["x".to_string(), "t".to_string()]);
+        assert_eq!(order, 1);
+        assert_eq!(span, Span::new(0, "λ_t == 0".len()));
+
         // Ordinary underscore identifiers in the same PDE stay parameters.
         let Expr::Pde {
             dependent,
