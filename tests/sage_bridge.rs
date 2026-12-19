@@ -488,6 +488,56 @@ fn cancel_running_replays_raw_variables_and_functions() {
 }
 
 #[test]
+fn cancel_running_replays_ode_assignment() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+
+    let compiled = localcas::mathlang::compile("a = ode(y' = k*y, y, x)")
+        .expect("ODE assignment should compile");
+    h.submit(eval_req(
+        70,
+        EvalKind::Assignment,
+        &compiled.sage_code,
+        Some("a"),
+    ));
+    expect_started(&mut h, 70);
+    let result = expect_completed(&mut h, 70).expect("ODE assignment should complete Ok");
+    assert!(result.ok, "ODE assignment failed: {:?}", result.error);
+    assert_eq!(result.text.as_deref(), Some("y(x) = C1*e^(k*x)"));
+
+    h.submit(eval_req(
+        71,
+        EvalKind::Raw,
+        "import time; time.sleep(30)",
+        None,
+    ));
+    expect_started(&mut h, 71);
+    h.submit(eval_req(72, EvalKind::Expression, "a", None));
+
+    // Cancelling running raw work restarts the worker and replays the ODE
+    // assignment silently before running the queued expression.
+    h.cancel(71);
+    expect_cancelled(&mut h, 71);
+    expect_started(&mut h, 72);
+    let result = expect_completed(&mut h, 72).expect("queued expression should complete Ok");
+    assert!(
+        result.ok,
+        "ODE assignment after replay failed: {:?}",
+        result.error
+    );
+    assert_eq!(result.text.as_deref(), Some("y(x) = C1*e^(k*x)"));
+    assert!(
+        !h.log
+            .iter()
+            .any(|e| matches!(e, BridgeEvent::ReplayWarning { .. })),
+        "ODE replay unexpectedly warned: {:#?}",
+        h.log
+    );
+    let stale = h.drain_for(Duration::from_millis(200));
+    assert!(stale.is_empty(), "unexpected stale events: {stale:#?}");
+}
+
+#[test]
 fn replay_failure_fails_queued_work_drops_poison_entry_and_recovers() {
     let mut h = Harness::spawn();
     expect_ready(&mut h);

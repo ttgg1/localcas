@@ -172,7 +172,43 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "numerical_integral(expr, a, b)[0]; find_root(expr-or-equation, a, b); sympy.nsolve(lhs-rhs, Symbol(var), guess)",
         note: Some(
-            "All three commands require an explicit range or guess: `nint` and `find_root` take `x=a..b` (bounds are expressions and may use `inf`/`-inf`), while `nsolve` takes `x=guess` with a single scalar starting guess (not a `..` range). `nint` computes a numerical definite integral through Sage's `numerical_integral` and returns only the numeric value (error estimate discarded): `nint(sin(x), x=0..pi)` → `2.0` and `nint(exp(-x^2), x=-inf..inf)` → `1.7724538509055139`. The prefix shorthand `nint <integrand> <a>..<b>` (for example `nint x^2 0..4` or `nint sin(x) 0..pi`) infers the integration variable when the integrand has exactly one free variable; otherwise it reports a friendly diagnostic pointing to the explicit call form `nint(expr, x=a..b)`. `find_root` accepts either an expression or an equation and needs a sign change over the bracket, e.g. `find_root(x^2 = 4, x=0..3)` and `find_root(x^2 - 4, x=0..3)` → `2.0`; no sign change or an invalid bracket gives a friendly error. `nsolve` requires an equation with `=` and a numeric guess and uses SymPy's `nsolve` (Sage 10.10 has no global `nsolve`), e.g. `nsolve(cos(x) = x, x=0.7)` → `0.739085133215161`; non-convergence gives a friendly error suggesting another starting guess. Results are floating-point approximations shown at full precision; optional precision/digits is not supported in this first cut (use `approx` on a symbolic result for decimal control). Variable bindings are validated names and reserved names, including `i`/`I`, are rejected. The declared variable must match the expression's free variable(s); a mismatch gives a friendly error naming the declared variable and found free variables. `nint` accepts constant integrands with no free variables such as `nint(1, x=0..1)`, while `find_root` and `nsolve` require the declared variable to appear. Declared symbolic constants such as `phi = const` count as constants during this validation rather than mismatches, but numeric methods still need them to resolve to numbers (an unresolved symbolic constant gives a friendly error). Equations with `=` are only allowed in `solve(...)`, `find_root(...)`, and `nsolve(...)`.",
+            "All three commands require an explicit range or guess: `nint` and `find_root` take `x=a..b` (bounds are expressions and may use `inf`/`-inf`), while `nsolve` takes `x=guess` with a single scalar starting guess (not a `..` range). `nint` computes a numerical definite integral through Sage's `numerical_integral` and returns only the numeric value (error estimate discarded): `nint(sin(x), x=0..pi)` → `2.0` and `nint(exp(-x^2), x=-inf..inf)` → `1.7724538509055139`. The prefix shorthand `nint <integrand> <a>..<b>` (for example `nint x^2 0..4` or `nint sin(x) 0..pi`) infers the integration variable when the integrand has exactly one free variable; otherwise it reports a friendly diagnostic pointing to the explicit call form `nint(expr, x=a..b)`. `find_root` accepts either an expression or an equation and needs a sign change over the bracket, e.g. `find_root(x^2 = 4, x=0..3)` and `find_root(x^2 - 4, x=0..3)` → `2.0`; no sign change or an invalid bracket gives a friendly error. `nsolve` requires an equation with `=` and a numeric guess and uses SymPy's `nsolve` (Sage 10.10 has no global `nsolve`), e.g. `nsolve(cos(x) = x, x=0.7)` → `0.739085133215161`; non-convergence gives a friendly error suggesting another starting guess. Results are floating-point approximations shown at full precision; optional precision/digits is not supported in this first cut (use `approx` on a symbolic result for decimal control). Variable bindings are validated names and reserved names, including `i`/`I`, are rejected. The declared variable must match the expression's free variable(s); a mismatch gives a friendly error naming the declared variable and found free variables. `nint` accepts constant integrands with no free variables such as `nint(1, x=0..1)`, while `find_root` and `nsolve` require the declared variable to appear. Declared symbolic constants such as `phi = const` count as constants during this validation rather than mismatches, but numeric methods still need them to resolve to numbers (an unresolved symbolic constant gives a friendly error). Equations with `=` are only allowed in `solve(...)`, `ode(...)`, `find_root(...)`, and `nsolve(...)`.",
+        ),
+    },
+    HelpEntry {
+        key: "ode",
+        title: "Differential equations",
+        category: "Calculus",
+        summary: "Solve first-order linear ODEs and linear constant-coefficient second-order ODEs with prime shorthand or the explicit ode(...) form.",
+        syntax: &[
+            "y' == k*y  (prime shorthand; y'' for second order)",
+            "y' == k*y, y(0) == 1",
+            "y'(t) == -lambda*y(t)  (explicit independent variable)",
+            "ode(equation, y, x, ics...)  (equation uses = or ==)",
+        ],
+        examples: &[
+            HelpExample {
+                input: "y' == k*y",
+            },
+            HelpExample {
+                input: "y'' + omega^2 y == 0",
+            },
+            HelpExample {
+                input: "y' == k*y, y(0) == 1",
+            },
+            HelpExample {
+                input: "y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0",
+            },
+            HelpExample {
+                input: "y'(t) == -lambda*y(t)",
+            },
+            HelpExample {
+                input: "ode(y' = k*y, y, x)",
+            },
+        ],
+        sage_equivalent: "sympy.dsolve(Eq(Function('y')(x).diff(x), k*Function('y')(x)), Function('y')(x)); Sage desolve reference: desolve(diff(y(x), x) == k*y(x), y(x))",
+        note: Some(
+            "Prime notation is a postfix derivative on the dependent name: `y'` is the first derivative with respect to the default independent variable `x`, `y''` is second order, and `y'(t)`/`y''(t)` name an explicit independent variable `t`. The prime is distinct from factorial `!` (factorials are not implemented). At the top level, a differential equation with `==` auto-solves: `y' == k*y`, `y'(t) == -lambda*y(t)`, `y'' + omega^2 y == 0`; optional comma-separated initial conditions also use `==`, e.g. `y' == k*y, y(0) == 1` or `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0`. Initial conditions are `y(point) == value` or `y'(point) == value`; when supplied, their count and derivative orders must match the ODE order (one for first order, `y` and `y'` for second order). The explicit form `ode(equation, y, x)` accepts the equation with `=` or `==` (do not mix the two) and optional initial conditions such as `ode(y' = k*y, y, x, y(0) = 1)`; use it for disambiguation and embedded use. Supported scope is first-order linear ODEs and linear constant-coefficient second-order ODEs, homogeneous or with simple forcing; higher-order equations, systems, nonlinear equations, malformed primes, conflicting independent variables, and reserved or imaginary bindings (`i`/`I`) are rejected with friendly diagnostics. Algebraic equations with `==` but no derivative receive a diagnostic that algebra `==` auto-solve is not available yet (use solve(...)). Non-dependent symbols such as `k`, `omega`, and `lambda`, and declared symbolic constants such as `phi = const`, remain symbolic parameters. Localcas solves ODEs with SymPy's `dsolve` because Sage 10.10's `desolve` is brittle for unconstrained second-order parameters; for reference, the equivalent Sage command is `desolve(diff(y(x), x) == k*y(x), y(x))`. General solutions keep arbitrary constants (`C1`, `C2`) and harmonic families may display in exponential or trigonometric form; with initial conditions results simplify, e.g. `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0` gives `y(x) = cos(omega*x)`.",
         ),
     },
     HelpEntry {
@@ -310,7 +346,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "solve(x**2-5*x+6==0, x)",
         note: Some(
-            "Equations with `=` are valid inside `solve(...)`, `find_root(...)`, and `nsolve(...)`; a leading `name = value` is a session assignment. With one argument, `solve(equation)` infers the variable only when exactly one free symbol remains (assigned names count as values); otherwise pass the variable, e.g. `solve(x + y = 1, x)`. For linear systems, pass a list of equations and a list of variables: `solve([x + y = 3, x - y = 1], [x, y])`; pass the variable list explicitly when the system contains symbolic parameters or constants (omitting it infers all free symbols in the equations). Single equations take one variable and reject vector variable lists. See Matrices & linear systems for details.",
+            "Equations with `=` are valid inside `solve(...)`, `ode(...)`, `find_root(...)`, and `nsolve(...)`; a leading `name = value` is a session assignment. With one argument, `solve(equation)` infers the variable only when exactly one free symbol remains (assigned names count as values); otherwise pass the variable, e.g. `solve(x + y = 1, x)`. For linear systems, pass a list of equations and a list of variables: `solve([x + y = 3, x - y = 1], [x, y])`; pass the variable list explicitly when the system contains symbolic parameters or constants (omitting it infers all free symbols in the equations). Single equations take one variable and reject vector variable lists. See Matrices & linear systems for details.",
         ),
     },
     HelpEntry {
@@ -529,6 +565,10 @@ pub(super) static COMMANDS: &[(&str, &str)] = &[
     ),
     ("find_root", "Function find_root(expr-or-equation, x=a..b)"),
     ("nsolve", "Function nsolve(equation, x=guess)"),
+    (
+        "ode",
+        "Function ode(equation, y, x, ics...) or differential shorthand y' == ...",
+    ),
     ("plot", "Plot"),
     ("dot", "Function dot(u, v)"),
     ("cross", "Function cross(u, v)"),

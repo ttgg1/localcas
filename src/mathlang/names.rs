@@ -64,6 +64,7 @@ pub const FRIENDLY_COMMANDS: &[&str] = &[
     "nint",
     "find_root",
     "nsolve",
+    "ode",
     "dot",
     "cross",
     "norm",
@@ -162,6 +163,11 @@ mod tests {
         assert!(is_reserved_constant_name("__localcas_nint__"));
         assert!(is_reserved_constant_name("__localcas_find_root__"));
         assert!(is_reserved_constant_name("__localcas_nsolve__"));
+        assert!(is_reserved_constant_name("ode"));
+        assert!(is_reserved_constant_name("__localcas_ode__"));
+        assert!(is_reserved_constant_name("__localcas_ode_y0__"));
+        assert!(is_reserved_constant_name("__localcas_ode_y1__"));
+        assert!(is_reserved_constant_name("__localcas_ode_y2__"));
         assert!(is_imaginary_unit_name("i"));
         assert!(is_imaginary_unit_name("I"));
         assert!(is_reserved_constant_name("i"));
@@ -272,5 +278,8 @@ mod tests {
         assert!(is_reserved_constant_name("__localcas_sub__"));
         assert!(is_reserved_constant_name("__localcas_polar__"));
         assert!(is_reserved_constant_name("__localcas_rect__"));
+        assert!(is_reserved_constant_name("__localcas_ode__"));
+        assert!(is_reserved_constant_name("__localcas_ode_y0__"));
+        assert!(is_reserved_constant_name("ode"));
     }
 }

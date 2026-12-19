@@ -1,4 +1,4 @@
-use crate::mathlang::ast::{BinaryOp, Calculation, Expr, SumKind, UnaryOp};
+use crate::mathlang::ast::{BinaryOp, Calculation, Expr, OdeInitialCondition, SumKind, UnaryOp};
 use crate::mathlang::diagnostics::{Diagnostic, Span};
 use crate::mathlang::lexer::{lex, Token, TokenKind};
 use crate::mathlang::names::{is_imaginary_unit_name, is_reserved_constant_name};
@@ -98,9 +98,11 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
         input_len: input.len(),
         stop_at_differential: false,
         stop_adjacent_numbers: false,
+        allow_prime: false,
     };
 
     if assignment {
+        // existing assignment path (must stay before top-level ODE detection)
         let name_token = parser
             .advance()
             .expect("assignment check guarantees identifier token");
@@ -139,6 +141,13 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
         return Ok(Calculation::Assignment { name, value, span });
     }
 
+    if !assignment && has_top_level_ode_syntax(&parser.tokens) {
+        let expr = parser
+            .parse_ode_shorthand()
+            .map_err(|diagnostic| vec![diagnostic])?;
+        return Ok(Calculation::Expression(expr));
+    }
+
     let expr = parser.parse_expr().map_err(|diagnostic| vec![diagnostic])?;
 
     if let Some(token) = parser.peek() {
@@ -148,12 +157,37 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
     Ok(Calculation::Expression(expr))
 }
 
+fn has_top_level_ode_syntax(tokens: &[Token]) -> bool {
+    let mut depth = 0usize;
+    for token in tokens {
+        match token.kind {
+            TokenKind::LParen | TokenKind::LBracket => depth += 1,
+            TokenKind::RParen | TokenKind::RBracket => depth = depth.saturating_sub(1),
+            TokenKind::Prime | TokenKind::DoubleEquals if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
 fn leftover_diagnostic(token: &Token) -> Diagnostic {
     if matches!(token.kind, TokenKind::Equals) {
         Diagnostic {
             span: token.span,
-            message: "unexpected `=`: equations are only allowed inside solve(...), nsolve(...), and find_root(...)".to_string(),
-            hint: Some("use solve(equation, variable), nsolve(equation, x=guess), or find_root(equation, x=a..b) to work with an equation".to_string()),
+            message: "unexpected `=`: equations are only allowed inside solve(...), nsolve(...), find_root(...), and ode(...)".to_string(),
+            hint: Some("use solve(equation, variable), nsolve(equation, x=guess), find_root(equation, x=a..b), or ode(equation, y, x) to work with an equation".to_string()),
+        }
+    } else if matches!(token.kind, TokenKind::Prime) {
+        malformed_prime_diagnostic(token.span)
+    } else if matches!(token.kind, TokenKind::DoubleEquals) {
+        Diagnostic {
+            span: token.span,
+            message:
+                "unexpected `==`; ODE shorthand must be a top-level equation such as `y' == k*y`"
+                    .to_string(),
+            hint: Some(
+                "write the ODE equation at the top level, or use ode(equation, y, x)".to_string(),
+            ),
         }
     } else {
         Diagnostic {
@@ -190,6 +224,7 @@ struct Parser {
     input_len: usize,
     stop_at_differential: bool,
     stop_adjacent_numbers: bool,
+    allow_prime: bool,
 }
 
 type ParseResult<T> = Result<T, Diagnostic>;
@@ -415,6 +450,9 @@ impl Parser {
                 span: token.span,
             }),
             TokenKind::Ident(name) => {
+                if matches!(self.peek_kind(), Some(TokenKind::Prime)) {
+                    return self.parse_prime_suffix(name, token.span);
+                }
                 if name == "int" {
                     self.parse_integral(token.span.start)
                 } else if name == "lim" {
@@ -442,6 +480,8 @@ impl Parser {
                     self.parse_find_root(token.span.start)
                 } else if name == "nsolve" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
                     self.parse_nsolve(token.span.start)
+                } else if name == "ode" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
+                    self.parse_ode(token.span.start)
                 } else if matches!(self.peek_kind(), Some(TokenKind::LParen))
                     && !is_imaginary_unit_name(&name)
                 {
@@ -453,12 +493,483 @@ impl Parser {
                     })
                 }
             }
+            TokenKind::Prime => Err(malformed_prime_diagnostic(token.span)),
             TokenKind::LParen => self.parse_group(token.span),
             TokenKind::LBracket => self.parse_bracket_literal(token),
             _ => Err(Diagnostic {
                 span: token.span,
                 message: format!("expected expression, found `{}`", token.lexeme),
                 hint: None,
+            }),
+        }
+    }
+
+    fn parse_prime_suffix(&mut self, name: String, name_span: Span) -> ParseResult<Expr> {
+        let mut order = 0u32;
+        let mut last_prime_end = name_span.end;
+        while matches!(self.peek_kind(), Some(TokenKind::Prime)) {
+            let token = self.advance().expect("peeked prime");
+            order += 1;
+            last_prime_end = token.span.end;
+        }
+        let prime_span = Span::new(name_span.start, last_prime_end);
+        if order > 2 {
+            return Err(Diagnostic {
+                span: prime_span,
+                message: format!(
+                    "ODE order {order} is not supported; only first- and second-order ODEs are supported"
+                ),
+                hint: Some(
+                    "write a first-order equation such as `y' == k*y` or a second-order equation such as `y'' + omega^2 y == 0`"
+                        .to_string(),
+                ),
+            });
+        }
+        if !self.allow_prime {
+            return Err(Diagnostic {
+                span: prime_span,
+                message: "prime notation is only valid in an ODE equation, e.g. `y' == k*y`"
+                    .to_string(),
+                hint: Some(
+                    "write a full ODE equation such as `y' == k*y`, or use d/dx for an ordinary derivative"
+                        .to_string(),
+                ),
+            });
+        }
+        if matches!(self.peek_kind(), Some(TokenKind::LParen)) {
+            let open = self.advance().expect("peeked `(`");
+            if matches!(self.peek_kind(), Some(TokenKind::RParen)) {
+                let token = self.peek().expect("peeked `)`");
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: "expected expression, found `)`".to_string(),
+                    hint: Some(
+                        "write a variable or point inside the parentheses, e.g. `y'(t)` or `y'(0)`"
+                            .to_string(),
+                    ),
+                });
+            }
+            if self.peek().is_none() {
+                return Err(self.unclosed_paren(open.span));
+            }
+            let arg = self.parse_expr()?;
+            match self.peek().cloned() {
+                Some(token) if matches!(token.kind, TokenKind::RParen) => {
+                    self.advance();
+                    Ok(Expr::Prime {
+                        name,
+                        order,
+                        arg: Some(Box::new(arg)),
+                        span: Span::new(name_span.start, token.span.end),
+                    })
+                }
+                Some(token) => Err(Diagnostic {
+                    span: token.span,
+                    message: format!("expected `)`, found `{}`", token.lexeme),
+                    hint: Some(
+                        "write a single variable or point, e.g. `y'(t)` or `y'(0)`".to_string(),
+                    ),
+                }),
+                None => Err(self.unclosed_paren(open.span)),
+            }
+        } else {
+            Ok(Expr::Prime {
+                name,
+                order,
+                arg: None,
+                span: prime_span,
+            })
+        }
+    }
+
+    fn parse_ode_shorthand(&mut self) -> ParseResult<Expr> {
+        let previous = self.allow_prime;
+        self.allow_prime = true;
+        let result = (|| {
+            let lhs = self.parse_expr()?;
+            if matches!(self.peek_kind(), Some(TokenKind::Prime)) {
+                let token = self.peek().expect("peeked prime");
+                return Err(malformed_prime_diagnostic(token.span));
+            }
+            match self.peek_kind() {
+                Some(TokenKind::DoubleEquals) => {
+                    self.advance();
+                }
+                Some(TokenKind::Equals) => {
+                    let token = self.peek().expect("peeked `=`").clone();
+                    return Err(Diagnostic {
+                        span: token.span,
+                        message: "ODE shorthand requires `==`, e.g. `y' == k*y`".to_string(),
+                        hint: Some(
+                            "write `==` for the ODE shorthand, or use explicit `ode(y' = k*y, y, x)`"
+                                .to_string(),
+                        ),
+                    });
+                }
+                _ => {
+                    return Err(Diagnostic {
+                        span: lhs.span(),
+                        message:
+                            "prime notation is only valid in an ODE equation with `==`, e.g. `y' == k*y`"
+                                .to_string(),
+                        hint: Some(
+                            "add `== <right-hand side>` or use explicit `ode(y' = k*y, y, x)`"
+                                .to_string(),
+                        ),
+                    });
+                }
+            }
+            let rhs = self.parse_expr()?;
+            let equation_span = Span::new(lhs.span().start, rhs.span().end);
+            let equation = Expr::Equation {
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+                span: equation_span,
+            };
+            let mut ics = Vec::new();
+            loop {
+                match self.peek_kind() {
+                    None => break,
+                    Some(TokenKind::Comma) => {
+                        let comma = self.advance().expect("peeked comma");
+                        match self.peek() {
+                            None => {
+                                return Err(Diagnostic {
+                                    span: comma.span,
+                                    message:
+                                        "expected initial condition after `,`, found end of input"
+                                            .to_string(),
+                                    hint: Some(
+                                        "add a condition such as `y(0) == 1`, or remove the trailing comma"
+                                            .to_string(),
+                                    ),
+                                });
+                            }
+                            Some(token) if matches!(token.kind, TokenKind::Comma) => {
+                                return Err(Diagnostic {
+                                    span: token.span,
+                                    message: "expected initial condition, found `,`".to_string(),
+                                    hint: Some(
+                                        "separate initial conditions with a single comma"
+                                            .to_string(),
+                                    ),
+                                });
+                            }
+                            Some(_) => {}
+                        }
+                        let ic_lhs = self.parse_expr()?;
+                        if matches!(self.peek_kind(), Some(TokenKind::Prime)) {
+                            let token = self.peek().expect("peeked prime");
+                            return Err(malformed_prime_diagnostic(token.span));
+                        }
+                        match self.peek_kind() {
+                            Some(TokenKind::DoubleEquals) => {
+                                self.advance();
+                            }
+                            Some(TokenKind::Equals) => {
+                                let token = self.peek().expect("peeked `=`").clone();
+                                return Err(Diagnostic {
+                                    span: token.span,
+                                    message:
+                                        "do not mix `=` and `==`: use `==` for initial conditions in the shorthand"
+                                            .to_string(),
+                                    hint: Some(
+                                        "write `y(0) == 1`, or use explicit `ode(y' = k*y, y, x, y(0) = 1)`"
+                                            .to_string(),
+                                    ),
+                                });
+                            }
+                            Some(_) => {
+                                let token = self.peek().expect("peeked token");
+                                return Err(Diagnostic {
+                                    span: token.span,
+                                    message: format!(
+                                        "expected `==` in initial condition, found `{}`",
+                                        token.lexeme
+                                    ),
+                                    hint: Some(
+                                        "write an initial condition such as `y(0) == 1`"
+                                            .to_string(),
+                                    ),
+                                });
+                            }
+                            None => {
+                                return Err(Diagnostic {
+                                    span: self.eof_span(),
+                                    message:
+                                        "expected `==` in initial condition, found end of input"
+                                            .to_string(),
+                                    hint: Some(
+                                        "write an initial condition such as `y(0) == 1`"
+                                            .to_string(),
+                                    ),
+                                });
+                            }
+                        }
+                        let ic_rhs = self.parse_expr()?;
+                        let span = Span::new(ic_lhs.span().start, ic_rhs.span().end);
+                        ics.push(Expr::Equation {
+                            lhs: Box::new(ic_lhs),
+                            rhs: Box::new(ic_rhs),
+                            span,
+                        });
+                    }
+                    Some(TokenKind::DoubleEquals) => {
+                        let token = self.peek().expect("peeked `==`").clone();
+                        return Err(Diagnostic {
+                            span: token.span,
+                            message: "unexpected `==` in ODE equation".to_string(),
+                            hint: Some(
+                                "write one equation with optional comma-separated initial conditions"
+                                    .to_string(),
+                            ),
+                        });
+                    }
+                    Some(_) => {
+                        let token = self.peek().expect("peeked token");
+                        return Err(leftover_diagnostic(token));
+                    }
+                }
+            }
+            let mut span = equation.span();
+            if let Some(last) = ics.last() {
+                span = Span::new(span.start, last.span().end);
+            }
+            build_ode(equation, None, None, ics, span)
+        })();
+        self.allow_prime = previous;
+        result
+    }
+
+    fn parse_ode(&mut self, start: usize) -> ParseResult<Expr> {
+        let open = self
+            .advance()
+            .expect("ode parser entered only when `(` is next");
+        let previous = self.allow_prime;
+        self.allow_prime = true;
+        let result = (|| {
+            match self.peek() {
+                None => return Err(self.unclosed_paren(open.span)),
+                Some(token) if matches!(token.kind, TokenKind::RParen) => {
+                    return Err(Diagnostic {
+                        span: token.span,
+                        message: "expected expression, found `)`".to_string(),
+                        hint: Some("write `ode(equation, y, x)` or add a matching `)`".to_string()),
+                    });
+                }
+                Some(_) => {}
+            }
+            let equation_lhs = self.parse_expr()?;
+            if matches!(self.peek_kind(), Some(TokenKind::Prime)) {
+                let token = self.peek().expect("peeked prime");
+                return Err(malformed_prime_diagnostic(token.span));
+            }
+            let main_op = match self.peek_kind() {
+                Some(TokenKind::DoubleEquals) => {
+                    self.advance();
+                    true
+                }
+                Some(TokenKind::Equals) => {
+                    self.advance();
+                    false
+                }
+                _ => {
+                    return Err(Diagnostic {
+                        span: equation_lhs.span(),
+                        message: "`ode(...)` expects an equation as the first argument, e.g. `ode(y' = k*y, y, x)`"
+                            .to_string(),
+                        hint: Some("write the equation using `=` or `==`".to_string()),
+                    });
+                }
+            };
+            let equation_rhs = self.parse_expr()?;
+            let equation_span = Span::new(equation_lhs.span().start, equation_rhs.span().end);
+            let equation = Expr::Equation {
+                lhs: Box::new(equation_lhs),
+                rhs: Box::new(equation_rhs),
+                span: equation_span,
+            };
+            if !matches!(self.peek_kind(), Some(TokenKind::Comma)) {
+                return Err(match self.peek() {
+                    None => self.unclosed_paren(open.span),
+                    Some(token) if matches!(token.kind, TokenKind::RParen) => Diagnostic {
+                        span: token.span,
+                        message: "`ode(...)` requires a dependent and independent variable, e.g. `ode(y' = k*y, y, x)`"
+                            .to_string(),
+                        hint: Some(
+                            "add `, <dependent>, <independent>` after the equation".to_string(),
+                        ),
+                    },
+                    Some(token) => Diagnostic {
+                        span: token.span,
+                        message: format!(
+                            "expected `,` after equation in ode(...), found `{}`",
+                            token.lexeme
+                        ),
+                        hint: Some("write `ode(equation, y, x)`".to_string()),
+                    },
+                });
+            }
+            self.advance();
+            let (dependent, dependent_span) =
+                self.parse_ode_binding_ident("dependent variable", "y")?;
+            if !matches!(self.peek_kind(), Some(TokenKind::Comma)) {
+                return Err(match self.peek() {
+                    None => self.unclosed_paren(open.span),
+                    Some(token) if matches!(token.kind, TokenKind::RParen) => Diagnostic {
+                        span: token.span,
+                        message: "`ode(...)` requires an independent variable after the dependent variable"
+                            .to_string(),
+                        hint: Some(
+                            "add `, <independent>`, e.g. `ode(y' = k*y, y, x)`".to_string(),
+                        ),
+                    },
+                    Some(token) => Diagnostic {
+                        span: token.span,
+                        message: format!(
+                            "expected `,` after dependent variable in ode(...), found `{}`",
+                            token.lexeme
+                        ),
+                        hint: Some("write `ode(equation, y, x)`".to_string()),
+                    },
+                });
+            }
+            self.advance();
+            let (independent, independent_span) =
+                self.parse_ode_binding_ident("independent variable", "x")?;
+            let mut ics = Vec::new();
+            while matches!(self.peek_kind(), Some(TokenKind::Comma)) {
+                let comma = self.advance().expect("peeked comma");
+                match self.peek() {
+                    None => {
+                        return Err(Diagnostic {
+                            span: comma.span,
+                            message: "expected initial condition after `,`, found end of input"
+                                .to_string(),
+                            hint: Some(
+                                "add a condition such as `y(0) = 1`, or remove the trailing comma"
+                                    .to_string(),
+                            ),
+                        });
+                    }
+                    Some(token) if matches!(token.kind, TokenKind::RParen) => {
+                        return Err(Diagnostic {
+                            span: comma.span,
+                            message: "expected initial condition after `,`, found `)`"
+                                .to_string(),
+                            hint: Some(
+                                "remove the trailing comma or add an initial condition such as `y(0) = 1`"
+                                    .to_string(),
+                            ),
+                        });
+                    }
+                    Some(token) if matches!(token.kind, TokenKind::Comma) => {
+                        return Err(Diagnostic {
+                            span: token.span,
+                            message: "expected initial condition, found `,`".to_string(),
+                            hint: Some(
+                                "separate initial conditions with a single comma".to_string(),
+                            ),
+                        });
+                    }
+                    Some(_) => {}
+                }
+                let ic_lhs = self.parse_expr()?;
+                if matches!(self.peek_kind(), Some(TokenKind::Prime)) {
+                    let token = self.peek().expect("peeked prime");
+                    return Err(malformed_prime_diagnostic(token.span));
+                }
+                let (ic_op, op_span) = match self.peek_kind() {
+                    Some(TokenKind::DoubleEquals) => {
+                        (true, self.advance().expect("peeked `==`").span)
+                    }
+                    Some(TokenKind::Equals) => (false, self.advance().expect("peeked `=`").span),
+                    Some(_) => {
+                        let token = self.peek().expect("peeked token");
+                        return Err(Diagnostic {
+                            span: token.span,
+                            message: format!(
+                                "expected `=` or `==` in initial condition, found `{}`",
+                                token.lexeme
+                            ),
+                            hint: Some("write an initial condition such as `y(0) = 1`".to_string()),
+                        });
+                    }
+                    None => return Err(self.unclosed_paren(open.span)),
+                };
+                if ic_op != main_op {
+                    return Err(Diagnostic {
+                        span: op_span,
+                        message: "do not mix `=` and `==` in ode(...); use the same equality operator for the equation and initial conditions"
+                            .to_string(),
+                        hint: Some(
+                            "write every equation and initial condition with the same operator, e.g. `ode(y' = k*y, y, x, y(0) = 1)`"
+                                .to_string(),
+                        ),
+                    });
+                }
+                let ic_rhs = self.parse_expr()?;
+                let span = Span::new(ic_lhs.span().start, ic_rhs.span().end);
+                ics.push(Expr::Equation {
+                    lhs: Box::new(ic_lhs),
+                    rhs: Box::new(ic_rhs),
+                    span,
+                });
+            }
+            let close = match self.peek() {
+                Some(token) if matches!(token.kind, TokenKind::RParen) => {
+                    self.advance().expect("peeked `)`")
+                }
+                Some(token) => {
+                    return Err(Diagnostic {
+                        span: token.span,
+                        message: format!(
+                            "expected `,` or `)` in ode(...), found `{}`",
+                            token.lexeme
+                        ),
+                        hint: Some("write `ode(equation, y, x, ...)`".to_string()),
+                    });
+                }
+                None => return Err(self.unclosed_paren(open.span)),
+            };
+            build_ode(
+                equation,
+                Some((dependent, dependent_span)),
+                Some((independent, independent_span)),
+                ics,
+                Span::new(start, close.span.end),
+            )
+        })();
+        self.allow_prime = previous;
+        result
+    }
+
+    fn parse_ode_binding_ident(
+        &mut self,
+        what: &str,
+        example: &str,
+    ) -> ParseResult<(String, Span)> {
+        match self.advance() {
+            Some(Token {
+                kind: TokenKind::Ident(name),
+                span,
+                ..
+            }) => {
+                validate_ode_binding(&name, span, &format!("an ODE {what}"), example)?;
+                Ok((name, span))
+            }
+            Some(token) => Err(Diagnostic {
+                span: token.span,
+                message: format!(
+                    "expected {what} identifier in `ode(...)`, found `{}`",
+                    token.lexeme
+                ),
+                hint: Some(format!("write a single variable name such as `{example}`")),
+            }),
+            None => Err(Diagnostic {
+                span: self.eof_span(),
+                message: format!("expected {what} identifier in `ode(...)`, found end of input"),
+                hint: Some(format!("write a single variable name such as `{example}`")),
             }),
         }
     }
@@ -781,7 +1292,7 @@ impl Parser {
                     let span = token.span;
                     let lexeme = token.lexeme.clone();
                     let hint = if matches!(token.kind, TokenKind::Equals) {
-                        Some("use solve(equation, variable), nsolve(equation, x=guess), or find_root(equation, x=a..b) to work with an equation".to_string())
+                        Some("use solve(equation, variable), nsolve(equation, x=guess), find_root(equation, x=a..b), or ode(equation, y, x) to work with an equation".to_string())
                     } else {
                         None
                     };
@@ -1418,6 +1929,7 @@ impl Parser {
             input_len: integrand_eof,
             stop_at_differential: self.stop_at_differential,
             stop_adjacent_numbers: self.stop_adjacent_numbers,
+            allow_prime: false,
         };
         let integrand = match integrand_parser.parse_expr() {
             Ok(expr) => {
@@ -2894,6 +3406,41 @@ fn collect_free_variables(expr: &Expr, variables: &mut Vec<(String, Span)>) {
                 collect_free_variables(equation, variables);
             }
         }
+        Expr::Prime {
+            name, arg, span, ..
+        } => {
+            if is_imaginary_unit_name(name) || !is_reserved_constant_name(name) {
+                add_free_variable(variables, name, *span);
+            }
+            if let Some(arg) = arg {
+                collect_free_variables(arg, variables);
+            }
+        }
+        Expr::Ode {
+            equation,
+            dependent,
+            independent,
+            initial_conditions,
+            ..
+        } => {
+            let mut inner = Vec::new();
+            collect_free_variables(equation, &mut inner);
+            for (name, span) in inner {
+                if name != *dependent && name != *independent {
+                    add_free_variable(variables, &name, span);
+                }
+            }
+            for ic in initial_conditions {
+                let mut ic_vars = Vec::new();
+                collect_free_variables(&ic.point, &mut ic_vars);
+                collect_free_variables(&ic.value, &mut ic_vars);
+                for (name, span) in ic_vars {
+                    if name != *dependent && name != *independent {
+                        add_free_variable(variables, &name, span);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -3012,8 +3559,689 @@ fn set_span(expr: &mut Expr, span: Span) {
         | Expr::NSolve { span: s, .. }
         | Expr::Vector { span: s, .. }
         | Expr::Matrix { span: s, .. }
-        | Expr::EquationList { span: s, .. } => *s = span,
+        | Expr::EquationList { span: s, .. }
+        | Expr::Prime { span: s, .. }
+        | Expr::Ode { span: s, .. } => *s = span,
     }
+}
+
+fn malformed_prime_diagnostic(span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: "malformed prime: `'` must follow a variable name, e.g. `y'`".to_string(),
+        hint: Some("write a derivative such as `y'` or `y''`".to_string()),
+    }
+}
+
+fn validate_ode_binding(name: &str, span: Span, role: &str, example: &str) -> ParseResult<()> {
+    if is_imaginary_unit_name(name) {
+        Err(imaginary_unit_binding_diagnostic(name, span, role))
+    } else if is_reserved_constant_name(name) {
+        let hint = if name.starts_with("__") {
+            format!(
+                "names starting with `__` are reserved for internal use; choose another variable name, e.g. `{example}`"
+            )
+        } else {
+            format!("choose another variable name, e.g. `{example}`")
+        };
+        Err(Diagnostic {
+            span,
+            message: format!(
+                "`{name}` is a built-in or reserved name and cannot be used as {role}"
+            ),
+            hint: Some(hint),
+        })
+    } else {
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+struct PrimeOccurrence {
+    name: String,
+    order: u32,
+    arg: Option<Expr>,
+    span: Span,
+}
+
+#[derive(Clone)]
+struct DepCallOccurrence {
+    args: Vec<Expr>,
+    span: Span,
+}
+
+fn collect_ode_refs(
+    expr: &Expr,
+    dep: Option<&str>,
+    primes: &mut Vec<PrimeOccurrence>,
+    calls: &mut Vec<DepCallOccurrence>,
+) {
+    match expr {
+        Expr::Prime {
+            name,
+            order,
+            arg,
+            span,
+        } => {
+            primes.push(PrimeOccurrence {
+                name: name.clone(),
+                order: *order,
+                arg: arg.as_deref().cloned(),
+                span: *span,
+            });
+            if let Some(arg) = arg {
+                collect_ode_refs(arg, dep, primes, calls);
+            }
+        }
+        Expr::Call { name, args, span } => {
+            if dep.is_some_and(|dep| dep == name) {
+                calls.push(DepCallOccurrence {
+                    args: args.clone(),
+                    span: *span,
+                });
+            }
+            for arg in args {
+                collect_ode_refs(arg, dep, primes, calls);
+            }
+        }
+        Expr::Unary { expr, .. } => collect_ode_refs(expr, dep, primes, calls),
+        Expr::Binary { lhs, rhs, .. } | Expr::Equation { lhs, rhs, .. } => {
+            collect_ode_refs(lhs, dep, primes, calls);
+            collect_ode_refs(rhs, dep, primes, calls);
+        }
+        Expr::Integral {
+            integrand,
+            lower,
+            upper,
+            ..
+        } => {
+            collect_ode_refs(integrand, dep, primes, calls);
+            if let Some(lower) = lower {
+                collect_ode_refs(lower, dep, primes, calls);
+            }
+            if let Some(upper) = upper {
+                collect_ode_refs(upper, dep, primes, calls);
+            }
+        }
+        Expr::Derivative { expr, .. } => collect_ode_refs(expr, dep, primes, calls),
+        Expr::Limit { target, expr, .. } => {
+            collect_ode_refs(target, dep, primes, calls);
+            collect_ode_refs(expr, dep, primes, calls);
+        }
+        Expr::SumProduct {
+            expr, lower, upper, ..
+        } => {
+            collect_ode_refs(expr, dep, primes, calls);
+            collect_ode_refs(lower, dep, primes, calls);
+            collect_ode_refs(upper, dep, primes, calls);
+        }
+        Expr::Plot {
+            expr, lower, upper, ..
+        } => {
+            collect_ode_refs(expr, dep, primes, calls);
+            if let Some(lower) = lower {
+                collect_ode_refs(lower, dep, primes, calls);
+            }
+            if let Some(upper) = upper {
+                collect_ode_refs(upper, dep, primes, calls);
+            }
+        }
+        Expr::Taylor { expr, point, .. } => {
+            collect_ode_refs(expr, dep, primes, calls);
+            if let Some(point) = point {
+                collect_ode_refs(point, dep, primes, calls);
+            }
+        }
+        Expr::NInt {
+            expr, lower, upper, ..
+        }
+        | Expr::FindRoot {
+            expr, lower, upper, ..
+        } => {
+            collect_ode_refs(expr, dep, primes, calls);
+            collect_ode_refs(lower, dep, primes, calls);
+            collect_ode_refs(upper, dep, primes, calls);
+        }
+        Expr::NSolve {
+            equation, guess, ..
+        } => {
+            collect_ode_refs(equation, dep, primes, calls);
+            collect_ode_refs(guess, dep, primes, calls);
+        }
+        Expr::Vector { items, .. } => {
+            for item in items {
+                collect_ode_refs(item, dep, primes, calls);
+            }
+        }
+        Expr::Matrix { rows, .. } => {
+            for row in rows {
+                for entry in row {
+                    collect_ode_refs(entry, dep, primes, calls);
+                }
+            }
+        }
+        Expr::EquationList { equations, .. } => {
+            for equation in equations {
+                collect_ode_refs(equation, dep, primes, calls);
+            }
+        }
+        Expr::Number { .. } | Expr::Ident { .. } | Expr::Ode { .. } => {}
+    }
+}
+
+fn find_dependent_usage(expr: &Expr, dep: &str) -> Option<Span> {
+    match expr {
+        Expr::Ident { name, span } if name == dep => Some(*span),
+        Expr::Prime { span, .. } => Some(*span),
+        Expr::Call { name, args, span } => {
+            if name == dep {
+                Some(*span)
+            } else {
+                args.iter().find_map(|arg| find_dependent_usage(arg, dep))
+            }
+        }
+        Expr::Unary { expr, .. } => find_dependent_usage(expr, dep),
+        Expr::Binary { lhs, rhs, .. } | Expr::Equation { lhs, rhs, .. } => {
+            find_dependent_usage(lhs, dep).or_else(|| find_dependent_usage(rhs, dep))
+        }
+        Expr::Integral {
+            integrand,
+            lower,
+            upper,
+            ..
+        } => find_dependent_usage(integrand, dep)
+            .or_else(|| lower.as_ref().and_then(|e| find_dependent_usage(e, dep)))
+            .or_else(|| upper.as_ref().and_then(|e| find_dependent_usage(e, dep))),
+        Expr::Derivative { expr, .. } => find_dependent_usage(expr, dep),
+        Expr::Limit { target, expr, .. } => {
+            find_dependent_usage(target, dep).or_else(|| find_dependent_usage(expr, dep))
+        }
+        Expr::SumProduct {
+            expr, lower, upper, ..
+        } => find_dependent_usage(expr, dep)
+            .or_else(|| find_dependent_usage(lower, dep))
+            .or_else(|| find_dependent_usage(upper, dep)),
+        Expr::Plot {
+            expr, lower, upper, ..
+        } => find_dependent_usage(expr, dep)
+            .or_else(|| lower.as_ref().and_then(|e| find_dependent_usage(e, dep)))
+            .or_else(|| upper.as_ref().and_then(|e| find_dependent_usage(e, dep))),
+        Expr::Taylor { expr, point, .. } => find_dependent_usage(expr, dep)
+            .or_else(|| point.as_ref().and_then(|e| find_dependent_usage(e, dep))),
+        Expr::NInt {
+            expr, lower, upper, ..
+        }
+        | Expr::FindRoot {
+            expr, lower, upper, ..
+        } => find_dependent_usage(expr, dep)
+            .or_else(|| find_dependent_usage(lower, dep))
+            .or_else(|| find_dependent_usage(upper, dep)),
+        Expr::NSolve {
+            equation, guess, ..
+        } => find_dependent_usage(equation, dep).or_else(|| find_dependent_usage(guess, dep)),
+        Expr::Vector { items, .. } => items
+            .iter()
+            .find_map(|item| find_dependent_usage(item, dep)),
+        Expr::Matrix { rows, .. } => rows
+            .iter()
+            .flatten()
+            .find_map(|entry| find_dependent_usage(entry, dep)),
+        Expr::EquationList { equations, .. } => equations
+            .iter()
+            .find_map(|equation| find_dependent_usage(equation, dep)),
+        Expr::Number { .. } | Expr::Ident { .. } | Expr::Ode { .. } => None,
+    }
+}
+
+fn find_internal_ode_identifier(expr: &Expr) -> Option<(String, Span)> {
+    fn internal(name: &str, span: Span) -> Option<(String, Span)> {
+        name.starts_with("__").then(|| (name.to_string(), span))
+    }
+
+    match expr {
+        Expr::Number { .. } => None,
+        Expr::Ident { name, span } => internal(name, *span),
+        Expr::Unary { expr, .. } => find_internal_ode_identifier(expr),
+        Expr::Binary { lhs, rhs, .. } | Expr::Equation { lhs, rhs, .. } => {
+            find_internal_ode_identifier(lhs).or_else(|| find_internal_ode_identifier(rhs))
+        }
+        Expr::Call { name, args, span } => {
+            internal(name, *span).or_else(|| args.iter().find_map(find_internal_ode_identifier))
+        }
+        Expr::Integral {
+            integrand,
+            lower,
+            upper,
+            ..
+        } => find_internal_ode_identifier(integrand)
+            .or_else(|| lower.as_deref().and_then(find_internal_ode_identifier))
+            .or_else(|| upper.as_deref().and_then(find_internal_ode_identifier)),
+        Expr::Derivative { expr, .. } => find_internal_ode_identifier(expr),
+        Expr::Limit { target, expr, .. } => {
+            find_internal_ode_identifier(target).or_else(|| find_internal_ode_identifier(expr))
+        }
+        Expr::SumProduct {
+            expr, lower, upper, ..
+        } => find_internal_ode_identifier(expr)
+            .or_else(|| find_internal_ode_identifier(lower))
+            .or_else(|| find_internal_ode_identifier(upper)),
+        Expr::Plot {
+            expr, lower, upper, ..
+        } => find_internal_ode_identifier(expr)
+            .or_else(|| lower.as_deref().and_then(find_internal_ode_identifier))
+            .or_else(|| upper.as_deref().and_then(find_internal_ode_identifier)),
+        Expr::Taylor { expr, point, .. } => find_internal_ode_identifier(expr)
+            .or_else(|| point.as_deref().and_then(find_internal_ode_identifier)),
+        Expr::NInt {
+            expr, lower, upper, ..
+        }
+        | Expr::FindRoot {
+            expr, lower, upper, ..
+        } => find_internal_ode_identifier(expr)
+            .or_else(|| find_internal_ode_identifier(lower))
+            .or_else(|| find_internal_ode_identifier(upper)),
+        Expr::NSolve {
+            equation, guess, ..
+        } => find_internal_ode_identifier(equation).or_else(|| find_internal_ode_identifier(guess)),
+        Expr::Vector { items, .. } => items.iter().find_map(find_internal_ode_identifier),
+        Expr::Matrix { rows, .. } => rows.iter().flatten().find_map(find_internal_ode_identifier),
+        Expr::EquationList { equations, .. } => {
+            equations.iter().find_map(find_internal_ode_identifier)
+        }
+        Expr::Prime {
+            name, arg, span, ..
+        } => {
+            internal(name, *span).or_else(|| arg.as_deref().and_then(find_internal_ode_identifier))
+        }
+        Expr::Ode {
+            equation,
+            initial_conditions,
+            ..
+        } => find_internal_ode_identifier(equation).or_else(|| {
+            initial_conditions.iter().find_map(|ic| {
+                find_internal_ode_identifier(&ic.point)
+                    .or_else(|| find_internal_ode_identifier(&ic.value))
+            })
+        }),
+    }
+}
+
+fn reject_internal_ode_identifiers(expr: &Expr) -> ParseResult<()> {
+    if let Some((name, span)) = find_internal_ode_identifier(expr) {
+        return Err(Diagnostic {
+            span,
+            message: format!(
+                "`{name}` is a built-in or reserved name and cannot be used in an ODE equation or initial condition"
+            ),
+            hint: Some(
+                "names starting with `__` are reserved for internal use; choose another name, e.g. `k`"
+                    .to_string(),
+            ),
+        });
+    }
+    Ok(())
+}
+
+fn initial_condition_form_message(dep: &str) -> String {
+    format!(
+        "initial condition must have the form `{dep}(point) = value` or `{dep}'(point) = value`"
+    )
+}
+
+fn build_ode(
+    equation: Expr,
+    explicit_dep: Option<(String, Span)>,
+    explicit_indep: Option<(String, Span)>,
+    ics: Vec<Expr>,
+    span: Span,
+) -> ParseResult<Expr> {
+    let equation_full_span = equation.span();
+    let mut primes = Vec::new();
+    let mut no_calls = Vec::new();
+    collect_ode_refs(&equation, None, &mut primes, &mut no_calls);
+
+    let dependent = if let Some((dep, _)) = explicit_dep.clone() {
+        for prime in &primes {
+            if prime.name != dep {
+                return Err(Diagnostic {
+                    span: prime.span,
+                    message: format!(
+                        "derivative of `{}` does not match the declared dependent variable `{dep}`",
+                        prime.name
+                    ),
+                    hint: Some(format!(
+                        "write the equation using the declared dependent `{dep}`, e.g. `{dep}'`"
+                    )),
+                });
+            }
+        }
+        if primes.is_empty() {
+            return Err(Diagnostic {
+                span: equation_full_span,
+                message: format!(
+                    "`ode(...)` needs a derivative of the dependent function `{dep}`, e.g. `{dep}' = ...`"
+                ),
+                hint: Some(format!(
+                    "write a differential equation such as `ode({dep}' = k*{dep}, {dep}, x)`"
+                )),
+            });
+        }
+        dep
+    } else {
+        let Some(first) = primes.first() else {
+            return Err(Diagnostic {
+                span: equation_full_span,
+                message: "ODE solving needs a derivative of a dependent function, e.g. `y'`; algebraic equations with `==` are not supported yet (use solve(...))"
+                    .to_string(),
+                hint: Some(
+                    "write a differential equation such as `y' == k*y`, or use solve(equation, variable) for algebraic equations"
+                        .to_string(),
+                ),
+            });
+        };
+        for prime in primes.iter().skip(1) {
+            if prime.name != first.name {
+                return Err(Diagnostic {
+                    span: prime.span,
+                    message: "systems of ODEs are not supported; use a single dependent function such as `y`"
+                        .to_string(),
+                    hint: Some(
+                        "enter one ODE at a time with one dependent function".to_string(),
+                    ),
+                });
+            }
+        }
+        validate_ode_binding(&first.name, first.span, "an ODE dependent variable", "y")?;
+        first.name.clone()
+    };
+
+    let order = primes.iter().map(|prime| prime.order).max().unwrap_or(0);
+
+    let mut dep_calls = Vec::new();
+    let mut all_primes = Vec::new();
+    collect_ode_refs(&equation, Some(&dependent), &mut all_primes, &mut dep_calls);
+
+    let mut chosen_indep: Option<(String, Span)> = explicit_indep.clone();
+    let mut note_independent = |span: Span, name: &str| -> ParseResult<()> {
+        validate_ode_binding(name, span, "an ODE independent variable", "x")?;
+        match &chosen_indep {
+            Some((existing, _)) if existing != name => {
+                if explicit_indep.is_some() {
+                    Err(Diagnostic {
+                            span,
+                            message: format!(
+                                "independent variable mismatch: `ode(...)` declares `{existing}` but the equation uses `{name}`"
+                            ),
+                            hint: Some(format!(
+                                "use `{existing}` in the equation or declare `{name}` as the independent variable, e.g. `ode(..., {dependent}, {name})`"
+                            )),
+                        })
+                } else {
+                    Err(Diagnostic {
+                            span,
+                            message: format!(
+                                "conflicting independent variables `{existing}` and `{name}`; use one independent variable throughout the ODE"
+                            ),
+                            hint: Some(format!(
+                                "write `{dependent}'({existing})` and `{dependent}({existing})` with the same variable"
+                            )),
+                        })
+                }
+            }
+            None => {
+                chosen_indep = Some((name.to_string(), span));
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    };
+
+    for prime in &primes {
+        if let Some(arg) = &prime.arg {
+            match arg {
+                Expr::Ident { name, span } => note_independent(*span, name)?,
+                other => {
+                    return Err(Diagnostic {
+                        span: other.span(),
+                        message: format!(
+                            "derivative `{dependent}'(...)` in an ODE equation must name the independent variable, e.g. `{dependent}'(x)`"
+                        ),
+                        hint: Some(format!(
+                            "write a variable name in parentheses, or use the default `{dependent}'`"
+                        )),
+                    });
+                }
+            }
+        }
+    }
+    for call in &dep_calls {
+        if call.args.len() != 1 {
+            return Err(Diagnostic {
+                span: call.span,
+                message: format!(
+                    "dependent function `{dependent}` must be applied to the independent variable, e.g. `{dependent}(x)`"
+                ),
+                hint: Some(format!(
+                    "write `{dependent}` or `{dependent}(x)` for the dependent function value"
+                )),
+            });
+        }
+        match &call.args[0] {
+            Expr::Ident { name, span } => note_independent(*span, name)?,
+            _ => {
+                let indep_hint = chosen_indep
+                    .as_ref()
+                    .map(|(name, _)| name.as_str())
+                    .unwrap_or("x");
+                return Err(Diagnostic {
+                    span: call.span,
+                    message: format!(
+                        "dependent function `{dependent}(...)` in an ODE equation must be applied to the independent variable, e.g. `{dependent}({indep_hint})`"
+                    ),
+                    hint: Some(
+                        "write the independent variable inside the parentheses, e.g. `y(t)`, or omit the parentheses"
+                            .to_string(),
+                    ),
+                });
+            }
+        }
+    }
+    let independent = chosen_indep
+        .map(|(name, _)| name)
+        .unwrap_or_else(|| "x".to_string());
+    reject_internal_ode_identifiers(&equation)?;
+
+    let mut conditions = Vec::new();
+    for ic in &ics {
+        let Expr::Equation { lhs, rhs, span } = ic else {
+            unreachable!("initial conditions are parsed as equations");
+        };
+        let (derivative_order, point) = match &**lhs {
+            Expr::Call { name, args, .. } if name == &dependent => {
+                if args.len() != 1 {
+                    return Err(Diagnostic {
+                        span: lhs.span(),
+                        message: initial_condition_form_message(&dependent),
+                        hint: Some(format!(
+                            "write an initial condition such as `{dependent}(0) == 1`"
+                        )),
+                    });
+                }
+                (0u32, args[0].clone())
+            }
+            Expr::Prime {
+                name,
+                order: ic_order,
+                arg,
+                ..
+            } if name == &dependent => {
+                let Some(arg) = arg else {
+                    return Err(Diagnostic {
+                        span: lhs.span(),
+                        message: format!(
+                            "initial condition `{dependent}'` must specify a point, e.g. `{dependent}'(0) = value`"
+                        ),
+                        hint: Some(format!(
+                            "write an initial condition such as `{dependent}'(0) == ...`"
+                        )),
+                    });
+                };
+                if order == 1 && *ic_order == 1 {
+                    return Err(Diagnostic {
+                        span: *span,
+                        message: format!(
+                            "a first-order ODE initial condition must have the form {dependent}(point) = value, not a derivative"
+                        ),
+                        hint: Some(format!(
+                            "write `{dependent}(0) == ...` for a first-order ODE"
+                        )),
+                    });
+                }
+                if *ic_order >= order {
+                    return Err(Diagnostic {
+                        span: *span,
+                        message: format!(
+                            "initial condition derivative order {ic_order} must be lower than the ODE order {order}"
+                        ),
+                        hint: Some(if order == 1 {
+                            format!(
+                                "use `{dependent}(0)` for a first-order ODE initial condition"
+                            )
+                        } else {
+                            format!(
+                                "use `{dependent}(0)` or `{dependent}'(0)` for a second-order ODE initial condition"
+                            )
+                        }),
+                    });
+                }
+                (*ic_order, (**arg).clone())
+            }
+            _ => {
+                return Err(Diagnostic {
+                    span: lhs.span(),
+                    message: initial_condition_form_message(&dependent),
+                    hint: Some(format!(
+                        "write an initial condition such as `{dependent}(0) == 1`"
+                    )),
+                });
+            }
+        };
+        if let Some(kind) = non_scalar_argument_kind(&point) {
+            return Err(Diagnostic {
+                span: point.span(),
+                message: format!("initial-condition point must be a scalar expression, not {kind}"),
+                hint: Some("write a point such as `0`, `pi/2`, or a single variable".to_string()),
+            });
+        }
+        if let Some(usage_span) = find_dependent_usage(&point, &dependent) {
+            return Err(Diagnostic {
+                span: usage_span,
+                message: format!(
+                    "initial-condition point must not contain the dependent function `{dependent}` or its derivatives"
+                ),
+                hint: Some(
+                    "write the point using numbers and symbolic parameters".to_string(),
+                ),
+            });
+        }
+        reject_internal_ode_identifiers(&point)?;
+        if let Some(kind) = non_scalar_argument_kind(rhs) {
+            return Err(Diagnostic {
+                span: rhs.span(),
+                message: format!("initial-condition value must be a scalar expression, not {kind}"),
+                hint: Some(format!(
+                    "write an initial condition value such as `{dependent}(0) == 1`"
+                )),
+            });
+        }
+        if let Some(usage_span) = find_dependent_usage(rhs, &dependent) {
+            return Err(Diagnostic {
+                span: usage_span,
+                message: format!(
+                    "initial condition value must not contain the dependent function `{dependent}` or its derivatives"
+                ),
+                hint: Some(format!(
+                    "write the initial condition value using numbers and symbolic parameters, e.g. `{dependent}(0) == 1`"
+                )),
+            });
+        }
+        reject_internal_ode_identifiers(rhs)?;
+        conditions.push(OdeInitialCondition {
+            derivative_order,
+            point,
+            value: (**rhs).clone(),
+            span: *span,
+        });
+    }
+
+    let count = conditions.len();
+    if count > 0 {
+        if count > order as usize {
+            let extra_span = conditions[order as usize].span;
+            let message = if order == 1 {
+                format!(
+                    "too many initial conditions: a first-order ODE expects at most 1 initial condition, found {count}"
+                )
+            } else {
+                format!(
+                    "too many initial conditions: a second-order ODE expects 2 initial conditions, found {count}"
+                )
+            };
+            return Err(Diagnostic {
+                span: extra_span,
+                message,
+                hint: Some("remove the extra initial condition".to_string()),
+            });
+        }
+        if count < order as usize {
+            let last_span = conditions.last().map(|ic| ic.span).unwrap_or(span);
+            let ordinal = if order == 1 { "first" } else { "second" };
+            let message = format!(
+                "missing initial condition: a {ordinal}-order ODE needs {order} initial conditions, found {count}"
+            );
+            let hint = if order == 2 {
+                format!(
+                    "add the missing initial condition, e.g. `{dependent}'(0) == 0` for a second-order ODE"
+                )
+            } else {
+                format!("add the missing initial condition, e.g. `{dependent}(0) == 1`")
+            };
+            return Err(Diagnostic {
+                span: last_span,
+                message,
+                hint: Some(hint),
+            });
+        }
+        if order == 2
+            && count == 2
+            && conditions[0].derivative_order == conditions[1].derivative_order
+        {
+            let derivative_order = conditions[1].derivative_order;
+            let label = if derivative_order == 0 {
+                dependent.clone()
+            } else {
+                format!("{dependent}'")
+            };
+            return Err(Diagnostic {
+                span: conditions[1].span,
+                message: format!(
+                    "initial condition for `{label}` is repeated; a second-order ODE needs both `{dependent}(point)` and `{dependent}'(point)`"
+                ),
+                hint: Some(format!(
+                    "write e.g. `{dependent}(0) == 1, {dependent}'(0) == 0`"
+                )),
+            });
+        }
+    }
+
+    Ok(Expr::Ode {
+        equation: Box::new(equation),
+        dependent,
+        independent,
+        initial_conditions: conditions,
+        order,
+        span,
+    })
 }
 
 #[cfg(test)]
@@ -6438,5 +7666,633 @@ mod tests {
             }
         }
         assert!(!parse("nsolve(x^2 = 4, x=0.7,").unwrap_err().is_empty());
+    }
+
+    fn parse_error(input: &str) -> (Span, String, Option<String>) {
+        let errs = parse(input).unwrap_err();
+        assert_eq!(errs.len(), 1, "{input}: {errs:?}");
+        (errs[0].span, errs[0].message.clone(), errs[0].hint.clone())
+    }
+
+    fn assert_error(input: &str, span: Span, message: &str, hint_contains: Option<&str>) {
+        let (actual_span, actual_message, hint) = parse_error(input);
+        assert_eq!(actual_span, span, "{input}");
+        assert_eq!(actual_message, message, "{input}");
+        if let Some(needle) = hint_contains {
+            let hint = hint.unwrap_or_else(|| panic!("{input}: expected a hint"));
+            assert!(hint.contains(needle), "{input}: hint {hint:?}");
+        }
+    }
+
+    #[test]
+    fn parses_ode_prime_shorthand_families_and_initial_conditions() {
+        let input = "y' == k*y";
+        let Expr::Ode {
+            equation,
+            dependent,
+            independent,
+            initial_conditions,
+            order,
+            span,
+        } = expr(input)
+        else {
+            panic!("expected ODE expression");
+        };
+        assert_eq!(dependent, "y");
+        assert_eq!(independent, "x");
+        assert_eq!(order, 1);
+        assert!(initial_conditions.is_empty());
+        assert_eq!(span, Span::new(0, input.len()));
+        let Expr::Equation { lhs, rhs, .. } = *equation else {
+            panic!("expected equation");
+        };
+        assert!(matches!(
+            *lhs,
+            Expr::Prime {
+                ref name,
+                order: 1,
+                arg: None,
+                ..
+            } if name == "y"
+        ));
+        assert!(matches!(
+            *rhs,
+            Expr::Binary {
+                op: BinaryOp::Mul,
+                ..
+            }
+        ));
+
+        let input = "y'(t) == -lambda*y(t)";
+        let Expr::Ode {
+            equation,
+            dependent,
+            independent,
+            order,
+            span,
+            ..
+        } = expr(input)
+        else {
+            panic!("expected ODE expression");
+        };
+        assert_eq!(
+            (dependent.as_str(), independent.as_str(), order),
+            ("y", "t", 1)
+        );
+        assert_eq!(span, Span::new(0, input.len()));
+        let Expr::Equation { lhs, rhs, .. } = *equation else {
+            panic!("expected equation");
+        };
+        assert!(matches!(
+            *lhs,
+            Expr::Prime {
+                ref name,
+                order: 1,
+                arg: Some(ref arg),
+                ..
+            } if name == "y"
+                && matches!(&**arg, Expr::Ident { ref name, .. } if name == "t")
+        ));
+        // -lambda*y(t) parses as (* (- lambda) (y t)).
+        let Expr::Binary {
+            op: BinaryOp::Mul,
+            lhs: rhs_lhs,
+            rhs: rhs_rhs,
+            ..
+        } = *rhs
+        else {
+            panic!("expected multiplication on RHS");
+        };
+        assert!(matches!(
+            *rhs_lhs,
+            Expr::Unary {
+                op: UnaryOp::Neg,
+                ref expr,
+                ..
+            } if matches!(&**expr, Expr::Ident { ref name, .. } if name == "lambda")
+        ));
+        assert!(matches!(
+            *rhs_rhs,
+            Expr::Call { ref name, ref args, .. }
+                if name == "y"
+                    && args.len() == 1
+                    && matches!(args[0], Expr::Ident { ref name, .. } if name == "t")
+        ));
+
+        let input = "y'' + omega^2 y == 0";
+        let Expr::Ode {
+            equation,
+            dependent,
+            independent,
+            order,
+            initial_conditions,
+            ..
+        } = expr(input)
+        else {
+            panic!("expected ODE expression");
+        };
+        assert_eq!(
+            (dependent.as_str(), independent.as_str(), order),
+            ("y", "x", 2)
+        );
+        assert!(initial_conditions.is_empty());
+        let Expr::Equation { lhs, .. } = *equation else {
+            panic!("expected equation");
+        };
+        let Expr::Binary {
+            op: BinaryOp::Add,
+            lhs: lhs_lhs,
+            rhs: lhs_rhs,
+            ..
+        } = *lhs
+        else {
+            panic!("expected sum");
+        };
+        assert!(matches!(
+            *lhs_lhs,
+            Expr::Prime {
+                ref name,
+                order: 2,
+                arg: None,
+                ..
+            } if name == "y"
+        ));
+        assert!(matches!(
+            *lhs_rhs,
+            Expr::Binary {
+                op: BinaryOp::ImplicitMul,
+                ..
+            }
+        ));
+
+        let input = "y' == k*y, y(0) == 1";
+        let Expr::Ode {
+            initial_conditions,
+            span,
+            ..
+        } = expr(input)
+        else {
+            panic!("expected ODE expression");
+        };
+        assert_eq!(span, Span::new(0, input.len()));
+        assert_eq!(initial_conditions.len(), 1);
+        assert_eq!(initial_conditions[0].derivative_order, 0);
+        assert!(matches!(
+            initial_conditions[0].point,
+            Expr::Number { ref value, .. } if value == "0"
+        ));
+        assert!(matches!(
+            initial_conditions[0].value,
+            Expr::Number { ref value, .. } if value == "1"
+        ));
+        assert_eq!(initial_conditions[0].span, Span::new(11, 20));
+
+        let input = "y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0";
+        let Expr::Ode {
+            initial_conditions,
+            order,
+            ..
+        } = expr(input)
+        else {
+            panic!("expected ODE expression");
+        };
+        assert_eq!(order, 2);
+        assert_eq!(initial_conditions.len(), 2);
+        assert_eq!(
+            (
+                initial_conditions[0].derivative_order,
+                initial_conditions[1].derivative_order
+            ),
+            (0, 1)
+        );
+        assert!(matches!(
+            initial_conditions[1].point,
+            Expr::Number { ref value, .. } if value == "0"
+        ));
+        assert!(matches!(
+            initial_conditions[1].value,
+            Expr::Number { ref value, .. } if value == "0"
+        ));
+
+        // Reversed derivative order is accepted.
+        let input = "y'' + omega^2 y == 0, y'(0) == 1, y(0) == 0";
+        let Expr::Ode {
+            initial_conditions, ..
+        } = expr(input)
+        else {
+            panic!("expected ODE expression");
+        };
+        assert_eq!(
+            (
+                initial_conditions[0].derivative_order,
+                initial_conditions[1].derivative_order
+            ),
+            (1, 0)
+        );
+    }
+
+    #[test]
+    fn parses_explicit_ode_forms_greek_and_whitespace() {
+        for (input, expected_code_parts) in [
+            ("ode(y' = k*y, y, x)", ("y", "x", 1, 0usize)),
+            ("ode(y' == k*y, y, x)", ("y", "x", 1, 0)),
+            ("ode(y' = k*y, y, t)", ("y", "t", 1, 0)),
+            ("ode(y' = k*y, y, x, y(0) = 1)", ("y", "x", 1, 1)),
+            ("ode(y' == k*y, y, x, y(0) == 1)", ("y", "x", 1, 1)),
+        ] {
+            let Expr::Ode {
+                dependent,
+                independent,
+                order,
+                initial_conditions,
+                span,
+                ..
+            } = expr(input)
+            else {
+                panic!("expected Ode for {input}");
+            };
+            assert_eq!(
+                (
+                    dependent.as_str(),
+                    independent.as_str(),
+                    order,
+                    initial_conditions.len()
+                ),
+                expected_code_parts,
+                "{input}"
+            );
+            assert_eq!(span, Span::new(0, input.len()), "{input}");
+        }
+
+        let input = "  y'' + ω^2 y == 0  ";
+        let Expr::Ode {
+            dependent,
+            independent,
+            order,
+            span,
+            ..
+        } = expr(input)
+        else {
+            panic!("expected Ode");
+        };
+        assert_eq!(
+            (dependent.as_str(), independent.as_str(), order),
+            ("y", "x", 2)
+        );
+        assert_eq!(span, Span::new(2, input.trim_end().len()));
+
+        let input = "y'(τ) == -λ y(τ)";
+        let Expr::Ode {
+            dependent,
+            independent,
+            order,
+            ..
+        } = expr(input)
+        else {
+            panic!("expected Ode");
+        };
+        assert_eq!(
+            (dependent.as_str(), independent.as_str(), order),
+            ("y", "tau", 1)
+        );
+
+        let input = "y'' + ω^2 y == 0, y(0) == 1, y'(0) == φ";
+        let Expr::Ode {
+            initial_conditions, ..
+        } = expr(input)
+        else {
+            panic!("expected Ode");
+        };
+        assert_eq!(initial_conditions.len(), 2);
+        assert!(matches!(
+            initial_conditions[1].value,
+            Expr::Ident { ref name, .. } if name == "phi"
+        ));
+
+        let input = "a = ode(y' = k*y, y, x)";
+        assert!(matches!(
+            parse(input).unwrap(),
+            Calculation::Assignment { name, value: Expr::Ode { .. }, .. } if name == "a"
+        ));
+
+        // Whitespace around the prime is tolerated.
+        let input = "y ' == k * y";
+        assert!(matches!(expr(input), Expr::Ode { order: 1, .. }));
+    }
+
+    #[test]
+    fn rejects_malformed_prime_and_ode_syntax_with_positioned_diagnostics() {
+        assert_error(
+            "y''' == 0",
+            Span::new(0, 4),
+            "ODE order 3 is not supported; only first- and second-order ODEs are supported",
+            Some("first-order"),
+        );
+        assert_error(
+            "' == y",
+            Span::new(0, 1),
+            "malformed prime: `'` must follow a variable name, e.g. `y'`",
+            Some("derivative"),
+        );
+        assert_error(
+            "y + '",
+            Span::new(4, 5),
+            "malformed prime: `'` must follow a variable name, e.g. `y'`",
+            Some("derivative"),
+        );
+        assert_error(
+            "2' == 0",
+            Span::new(1, 2),
+            "malformed prime: `'` must follow a variable name, e.g. `y'`",
+            Some("derivative"),
+        );
+        assert_error(
+            "(y)' == 0",
+            Span::new(3, 4),
+            "malformed prime: `'` must follow a variable name, e.g. `y'`",
+            Some("derivative"),
+        );
+        assert_error(
+            "y' == k*y,",
+            Span::new(9, 10),
+            "expected initial condition after `,`, found end of input",
+            Some("y(0) == 1"),
+        );
+        assert_error(
+            "y' == k*y, , y(0) == 1",
+            Span::new(11, 12),
+            "expected initial condition, found `,`",
+            Some("single comma"),
+        );
+        assert_error(
+            "ode()",
+            Span::new(4, 5),
+            "expected expression, found `)`",
+            Some("matching `)`"),
+        );
+        assert_error(
+            "ode(y' = k*y, y, x",
+            Span::new(3, 4),
+            "unclosed `(`",
+            Some("matching `)`"),
+        );
+        assert_error(
+            "y'(t",
+            Span::new(2, 3),
+            "unclosed `(`",
+            Some("matching `)`"),
+        );
+        assert_error(
+            "ode(y' = k*y, y, x,)",
+            Span::new(18, 19),
+            "expected initial condition after `,`, found `)`",
+            Some("trailing comma"),
+        );
+        assert_error(
+            "ode(y' = k*y, y, x, y(0) = 1,)",
+            Span::new(28, 29),
+            "expected initial condition after `,`, found `)`",
+            Some("trailing comma"),
+        );
+        assert_error(
+            "y' == k*y, y(0) = 1",
+            Span::new(16, 17),
+            "do not mix `=` and `==`: use `==` for initial conditions in the shorthand",
+            Some("ode("),
+        );
+        assert_error(
+            "y' = k*y",
+            Span::new(3, 4),
+            "ODE shorthand requires `==`, e.g. `y' == k*y`",
+            Some("ode("),
+        );
+        assert_error(
+            "ode(y' = k*y, y, x, y(0) == 1)",
+            Span::new(25, 27),
+            "do not mix `=` and `==` in ode(...); use the same equality operator for the equation and initial conditions",
+            Some("same operator"),
+        );
+        assert_error(
+            "ode(y' == k*y, y, x, y(0) = 1)",
+            Span::new(26, 27),
+            "do not mix `=` and `==` in ode(...); use the same equality operator for the equation and initial conditions",
+            Some("same operator"),
+        );
+        assert_error(
+            "y' + 1",
+            Span::new(0, 6),
+            "prime notation is only valid in an ODE equation with `==`, e.g. `y' == k*y`",
+            Some("ode("),
+        );
+        assert_error(
+            "y' == k*y = 1",
+            Span::new(10, 11),
+            "unexpected `=`: equations are only allowed inside solve(...), nsolve(...), find_root(...), and ode(...)",
+            Some("ode(equation, y, x)"),
+        );
+        assert_error(
+            "a = y'",
+            Span::new(4, 6),
+            "prime notation is only valid in an ODE equation, e.g. `y' == k*y`",
+            Some("d/dx"),
+        );
+        assert_error(
+            "y' == k*y, y(0) == 1!",
+            Span::new(20, 21),
+            "unexpected character `!`",
+            None,
+        );
+    }
+
+    #[test]
+    fn rejects_ode_variable_order_and_initial_condition_errors() {
+        assert_error(
+            "y'(t) + y(x) == 0",
+            Span::new(10, 11),
+            "conflicting independent variables `t` and `x`; use one independent variable throughout the ODE",
+            Some("same variable"),
+        );
+        assert_error(
+            "ode(y' = k*y, 2, x)",
+            Span::new(14, 15),
+            "expected dependent variable identifier in `ode(...)`, found `2`",
+            Some("variable name"),
+        );
+        assert_error(
+            "ode(y' = k*y, y, 2)",
+            Span::new(17, 18),
+            "expected independent variable identifier in `ode(...)`, found `2`",
+            Some("variable name"),
+        );
+        assert_error(
+            "i' == k*i",
+            Span::new(0, 2),
+            "`i` is the imaginary unit and cannot be used as an ODE dependent variable",
+            Some("another variable"),
+        );
+        assert_error(
+            "y'(i) == 0",
+            Span::new(3, 4),
+            "`i` is the imaginary unit and cannot be used as an ODE independent variable",
+            Some("another variable"),
+        );
+        assert_error(
+            "ode(y' = k*y, i, x)",
+            Span::new(14, 15),
+            "`i` is the imaginary unit and cannot be used as an ODE dependent variable",
+            Some("another variable"),
+        );
+        assert_error(
+            "ode(y' = k*y, y, I)",
+            Span::new(17, 18),
+            "`I` is the imaginary unit and cannot be used as an ODE independent variable",
+            Some("another variable"),
+        );
+        assert_error(
+            "ode(y' = k*y, sin, x)",
+            Span::new(14, 17),
+            "`sin` is a built-in or reserved name and cannot be used as an ODE dependent variable",
+            Some("variable name"),
+        );
+        assert_error(
+            "y' == k*y, y'(0) == 1",
+            Span::new(11, 21),
+            "a first-order ODE initial condition must have the form y(point) = value, not a derivative",
+            Some("y(0)"),
+        );
+        assert_error(
+            "y' == k*y, y''(0) == 1",
+            Span::new(11, 22),
+            "initial condition derivative order 2 must be lower than the ODE order 1",
+            Some("y(0)"),
+        );
+        assert_error(
+            "y'' + omega^2 y == 0, y(0) == 1",
+            Span::new(22, 31),
+            "missing initial condition: a second-order ODE needs 2 initial conditions, found 1",
+            Some("add the missing initial condition"),
+        );
+        assert_error(
+            "y' == k*y, y(0) == 1, y(0) == 2",
+            Span::new(22, 31),
+            "too many initial conditions: a first-order ODE expects at most 1 initial condition, found 2",
+            Some("extra initial condition"),
+        );
+        assert_error(
+            "y'' + omega^2 y == 0, y(0) == 1, y(0) == 2",
+            Span::new(33, 42),
+            "initial condition for `y` is repeated; a second-order ODE needs both `y(point)` and `y'(point)`",
+            Some("y'(0)"),
+        );
+    }
+
+    #[test]
+    fn rejects_ode_equation_shape_and_dependent_usage_errors() {
+        assert_error(
+            "ode(y', y, x)",
+            Span::new(4, 6),
+            "`ode(...)` expects an equation as the first argument, e.g. `ode(y' = k*y, y, x)`",
+            Some("`=` or `==`"),
+        );
+        assert_error(
+            "ode(5, y, x)",
+            Span::new(4, 5),
+            "`ode(...)` expects an equation as the first argument, e.g. `ode(y' = k*y, y, x)`",
+            Some("`=` or `==`"),
+        );
+        assert_error(
+            "ode(y = k*y, y, x)",
+            Span::new(4, 11),
+            "`ode(...)` needs a derivative of the dependent function `y`, e.g. `y' = ...`",
+            Some("ode(y' ="),
+        );
+        assert_error(
+            "x + 1 == 2",
+            Span::new(0, 10),
+            "ODE solving needs a derivative of a dependent function, e.g. `y'`; algebraic equations with `==` are not supported yet (use solve(...))",
+            Some("solve("),
+        );
+        assert_error(
+            "y' + z' == 0",
+            Span::new(5, 7),
+            "systems of ODEs are not supported; use a single dependent function such as `y`",
+            Some("one ODE"),
+        );
+        assert_error(
+            "ode(y' = k*y, z, x)",
+            Span::new(4, 6),
+            "derivative of `y` does not match the declared dependent variable `z`",
+            Some("z'"),
+        );
+        assert_error(
+            "ode(y'(t) = -lambda*y(t), y, x)",
+            Span::new(7, 8),
+            "independent variable mismatch: `ode(...)` declares `x` but the equation uses `t`",
+            Some("declare `t`"),
+        );
+        assert_error(
+            "y' == y(0)",
+            Span::new(6, 10),
+            "dependent function `y(...)` in an ODE equation must be applied to the independent variable, e.g. `y(x)`",
+            Some("independent variable"),
+        );
+        assert_error(
+            "y' == k*y, z(0) == 1",
+            Span::new(11, 15),
+            "initial condition must have the form `y(point) = value` or `y'(point) = value`",
+            Some("initial condition"),
+        );
+        assert_error(
+            "y' == k*y, y(0) + 1 == 2",
+            Span::new(11, 19),
+            "initial condition must have the form `y(point) = value` or `y'(point) = value`",
+            Some("initial condition"),
+        );
+        assert_error(
+            "y' == k*y, y == 1",
+            Span::new(11, 12),
+            "initial condition must have the form `y(point) = value` or `y'(point) = value`",
+            Some("initial condition"),
+        );
+        assert_error(
+            "y' == k*y, y(0) == y",
+            Span::new(19, 20),
+            "initial condition value must not contain the dependent function `y` or its derivatives",
+            Some("initial condition value"),
+        );
+    }
+
+    #[test]
+    fn rejects_internal_identifiers_in_ode_expressions_and_conditions() {
+        assert_error(
+            "y' == __localcas_ode_y0__",
+            Span::new(6, 25),
+            "`__localcas_ode_y0__` is a built-in or reserved name and cannot be used in an ODE equation or initial condition",
+            Some("`__` are reserved"),
+        );
+        assert_error(
+            "y' == __localcas_ode__*y",
+            Span::new(6, 22),
+            "`__localcas_ode__` is a built-in or reserved name and cannot be used in an ODE equation or initial condition",
+            Some("`__` are reserved"),
+        );
+        assert_error(
+            "ode(y' = __localcas_ode_y0__*y, y, x)",
+            Span::new(9, 28),
+            "`__localcas_ode_y0__` is a built-in or reserved name and cannot be used in an ODE equation or initial condition",
+            Some("`__` are reserved"),
+        );
+        assert_error(
+            "y' == k*y, y(0) == __localcas_ode_y0__",
+            Span::new(19, 38),
+            "`__localcas_ode_y0__` is a built-in or reserved name and cannot be used in an ODE equation or initial condition",
+            Some("`__` are reserved"),
+        );
+        assert_error(
+            "y' == k*y, y(__point) == 1",
+            Span::new(13, 20),
+            "`__point` is a built-in or reserved name and cannot be used in an ODE equation or initial condition",
+            Some("`__` are reserved"),
+        );
     }
 }
