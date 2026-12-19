@@ -1,12 +1,18 @@
 #!/bin/sh
 # localcas installer for Linux x86_64.
 #
-# Installs the prebuilt release binary to ${PREFIX:-$HOME/.local/bin}/localcas
-# without requiring root, verifies SHA-256 before extracting, and exits
-# non-zero without installing anything on failure.
+# Installs the prebuilt release binary to ${PREFIX:-$HOME/.local/bin}/localcas,
+# the desktop entry to
+# ${XDG_DATA_HOME:-$HOME/.local/share}/applications/localcas.desktop, and the
+# icon to
+# ${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/localcas.svg
+# without requiring root. The SHA-256 checksum is verified before extracting,
+# and any failure exits non-zero without installing anything.
 #
 # Environment variables:
 #   PREFIX                    Install prefix (default: $HOME/.local/bin).
+#   XDG_DATA_HOME             Data directory for the desktop entry and icon
+#                             (default: $HOME/.local/share).
 #   LOCALCAS_RELEASE_BASE_URL Release asset base URL. When set, both
 #                             localcas-x86_64-unknown-linux-gnu.tar.gz and
 #                             SHA256SUMS are downloaded unauthenticated from
@@ -14,9 +20,8 @@
 #                             local/offline installs and mirrors.
 #   GH_TOKEN / GITHUB_TOKEN   Used as "Authorization: Bearer $TOKEN" when the
 #                             repository override is unset and an
-#                             authenticated `gh` CLI is unavailable. The
-#                             GitHub repo ttgg1/localcas is private, so
-#                             unauthenticated GitHub downloads fail.
+#                             authenticated `gh` CLI is unavailable. Optional:
+#                             public release downloads work without a token.
 #   LOCALCAS_OS               Test-only override for `uname -s` (used to
 #                             exercise the non-Linux refusal; defaults to
 #                             `uname -s`).
@@ -29,7 +34,8 @@
 #      `gh release download nightly --repo ttgg1/localcas`.
 #   2. Else if GH_TOKEN or GITHUB_TOKEN is set, download with curl/wget and an
 #      Authorization: Bearer header.
-#   3. Else fail with an authentication explanation.
+#   3. Else download directly from the public GitHub release URL with curl or
+#      wget (no authentication required).
 set -eu
 
 ASSET="localcas-x86_64-unknown-linux-gnu.tar.gz"
@@ -57,15 +63,42 @@ install_dir="${PREFIX:-$HOME/.local/bin}"
 while [ "$install_dir" != "/" ] && [ "${install_dir%/}" != "$install_dir" ]; do
   install_dir=${install_dir%/}
 done
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+while [ "$data_home" != "/" ] && [ "${data_home%/}" != "$data_home" ]; do
+  data_home=${data_home%/}
+done
 
 tmpdir=""
-tmp_target=""
+tmp_bin=""
+tmp_desktop=""
+tmp_icon=""
+installed_bin=""
+installed_desktop=""
+installed_icon=""
+success=0
 cleanup() {
   if [ -n "${tmpdir:-}" ]; then
     rm -rf "$tmpdir"
   fi
-  if [ -n "${tmp_target:-}" ] && [ -e "$tmp_target" ]; then
-    rm -f "$tmp_target"
+  if [ -n "${tmp_bin:-}" ] && [ -e "$tmp_bin" ]; then
+    rm -f "$tmp_bin"
+  fi
+  if [ -n "${tmp_desktop:-}" ] && [ -e "$tmp_desktop" ]; then
+    rm -f "$tmp_desktop"
+  fi
+  if [ -n "${tmp_icon:-}" ] && [ -e "$tmp_icon" ]; then
+    rm -f "$tmp_icon"
+  fi
+  if [ "$success" != 1 ]; then
+    if [ -n "${installed_bin:-}" ] && [ -e "$installed_bin" ]; then
+      rm -f "$installed_bin"
+    fi
+    if [ -n "${installed_desktop:-}" ] && [ -e "$installed_desktop" ]; then
+      rm -f "$installed_desktop"
+    fi
+    if [ -n "${installed_icon:-}" ] && [ -e "$installed_icon" ]; then
+      rm -f "$installed_icon"
+    fi
   fi
 }
 trap cleanup 0
@@ -98,14 +131,11 @@ else
   token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
   if [ -n "$token" ]; then
     mode="token"
-    base_url=${DEFAULT_RELEASE_BASE_URL%/}
-    select_downloader
   else
-    die "cannot download from the private repository $REPO without authentication.
-Authenticate the GitHub CLI (gh auth login), set GH_TOKEN or GITHUB_TOKEN,
-or set LOCALCAS_RELEASE_BASE_URL to a release asset base URL (for example a
-local directory served with file:// after gh release download)."
+    mode="url"
   fi
+  base_url=${DEFAULT_RELEASE_BASE_URL%/}
+  select_downloader
 fi
 
 # Fetch an unauthenticated asset from the selected base URL.
@@ -201,21 +231,130 @@ mkdir -p "$tmpdir/extract"
 tar -xzf "$tmpdir/$ASSET" -C "$tmpdir/extract" ||
   die "failed to extract $ASSET"
 src="$tmpdir/extract/localcas"
+desktop_src="$tmpdir/extract/localcas.desktop.in"
+icon_src="$tmpdir/extract/localcas.svg"
 [ -f "$src" ] ||
   die "archive $ASSET does not contain localcas at its root"
+[ -f "$desktop_src" ] ||
+  die "archive $ASSET does not contain desktop entry template localcas.desktop.in at its root"
+[ -f "$icon_src" ] ||
+  die "archive $ASSET does not contain icon localcas.svg at its root"
 
-mkdir -p "$install_dir" ||
-  die "could not create install directory $install_dir"
-tmp_target="$install_dir/.localcas.tmp.$$"
-cp "$src" "$tmp_target" ||
+# Format an absolute path as a Desktop Entry Exec argument. Quoting/escaping
+# follows the freedesktop Desktop Entry spec: quote when the path contains
+# reserved characters or whitespace, escape \, ", `, and $ inside quotes, and
+# escape % as %% field code. A literal backslash is escaped twice in the file:
+# once for the Desktop Entry string value (\\ -> \) and once for Exec quoting
+# (\\ -> \), so the file contains \\\\ and desktop-file-validate accepts it.
+desktop_exec_arg() {
+  raw=$1
+  need_quotes=0
+  out=""
+  rest_path=$raw
+  bs='\\\\'
+  dq='\"'
+  bt='\`'
+  dl='\$'
+  while [ -n "$rest_path" ]; do
+    ch=${rest_path%"${rest_path#?}"}
+    rest_path=${rest_path#?}
+    case "$ch" in
+      [A-Za-z0-9_./:+,=@-]) ;;
+      *) need_quotes=1 ;;
+    esac
+    case "$ch" in
+      '%') out="${out}%%" ;;
+      '\') out="${out}${bs}" ;;
+      '"') out="${out}${dq}" ;;
+      '`') out="${out}${bt}" ;;
+      '$') out="${out}${dl}" ;;
+      *) out="${out}${ch}" ;;
+    esac
+  done
+  if [ "$need_quotes" = 1 ]; then
+    printf '"%s"' "$out"
+  else
+    printf '%s' "$out"
+  fi
+}
+
+render_desktop() {
+  template=$1
+  exec_arg=$2
+  out_file=$3
+  replaced=0
+  : > "$out_file" || die "could not stage desktop entry"
+  while IFS= read -r line || [ -n "$line" ]; do
+    out_line=""
+    rest_line=$line
+    while case "$rest_line" in *@EXEC@*) true ;; *) false ;; esac; do
+      replaced=1
+      out_line="${out_line}${rest_line%%@EXEC@*}${exec_arg}"
+      rest_line=${rest_line#*@EXEC@}
+    done
+    printf '%s\n' "${out_line}${rest_line}" >> "$out_file" ||
+      die "could not stage desktop entry"
+  done < "$template"
+  [ "$replaced" = 1 ] ||
+    die "desktop template $template does not contain @EXEC@"
+}
+
+bin_dest="$install_dir/localcas"
+desktop_dir="$data_home/applications"
+icon_dir="$data_home/icons/hicolor/scalable/apps"
+desktop_dest="$desktop_dir/localcas.desktop"
+icon_dest="$icon_dir/localcas.svg"
+
+exec_arg=$(desktop_exec_arg "$bin_dest") ||
+  die "could not format desktop Exec path"
+render_desktop "$desktop_src" "$exec_arg" "$tmpdir/localcas.desktop"
+
+# Stage every file before moving any into place so a failed copy/chmod leaves
+# the destination directories untouched.
+mkdir -p "$install_dir" "$desktop_dir" "$icon_dir" ||
+  die "could not create installation directories"
+tmp_bin="$install_dir/.localcas.tmp.$$"
+tmp_desktop="$desktop_dir/.localcas.desktop.tmp.$$"
+tmp_icon="$icon_dir/.localcas.svg.tmp.$$"
+cp "$src" "$tmp_bin" ||
   die "could not copy localcas into $install_dir"
-chmod 755 "$tmp_target" ||
-  die "could not make $tmp_target executable"
-mv -f "$tmp_target" "$install_dir/localcas" ||
-  die "could not install $install_dir/localcas"
-tmp_target=""
+cp "$tmpdir/localcas.desktop" "$tmp_desktop" ||
+  die "could not stage desktop entry in $desktop_dir"
+cp "$icon_src" "$tmp_icon" ||
+  die "could not stage icon in $icon_dir"
+chmod 755 "$tmp_bin" ||
+  die "could not make $tmp_bin executable"
+chmod 644 "$tmp_desktop" ||
+  die "could not set permissions on $tmp_desktop"
+chmod 644 "$tmp_icon" ||
+  die "could not set permissions on $tmp_icon"
 
-printf 'localcas installed to %s/localcas\n' "$install_dir"
+mv -f "$tmp_bin" "$bin_dest" ||
+  die "could not install $bin_dest"
+installed_bin=$bin_dest
+tmp_bin=""
+mv -f "$tmp_desktop" "$desktop_dest" ||
+  die "could not install $desktop_dest"
+installed_desktop=$desktop_dest
+tmp_desktop=""
+mv -f "$tmp_icon" "$icon_dest" ||
+  die "could not install $icon_dest"
+installed_icon=$icon_dest
+tmp_icon=""
+success=1
+
+# Refresh desktop/icon caches when the tools are present; best-effort only.
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database "$desktop_dir" >/dev/null 2>&1 || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -q -t "$data_home/icons/hicolor" >/dev/null 2>&1 ||
+    true
+fi
+
+printf 'localcas installed to %s\n' "$bin_dest"
+printf 'desktop entry installed to %s\n' "$desktop_dest"
+printf 'icon installed to %s\n' "$icon_dest"
 case ":${PATH:-}:" in
   *":$install_dir:"*) ;;
   *)

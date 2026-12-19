@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=localcas
+Comment=Native desktop calculator front end for local SageMath
+Exec=@EXEC@
+Icon=localcas
+Terminal=false
+Categories=Science;Math;
+Keywords=calculator;mathematics;SageMath;physics;
+StartupNotify=true

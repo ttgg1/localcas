@@ -1,3 +1,4 @@
+mod branding;
 mod desk;
 pub mod help_panel;
 pub mod input;
@@ -61,11 +62,15 @@ pub fn toggle_help_state(
 }
 
 pub fn run() -> eframe::Result<()> {
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("localcas")
+        .with_inner_size([1100.0, 760.0])
+        .with_min_inner_size([720.0, 520.0]);
+    if let Some(icon) = branding::window_icon() {
+        viewport = viewport.with_icon(icon);
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("localcas")
-            .with_inner_size([1100.0, 760.0])
-            .with_min_inner_size([720.0, 520.0]),
+        viewport,
         ..Default::default()
     };
     eframe::run_native(
@@ -90,6 +95,7 @@ pub struct LocalCasApp {
     pub compiled_input: Option<(String, Result<CompiledCalculation, Vec<Diagnostic>>)>,
     pub completion: Option<CompletionState>,
     pub pending_cursor: Option<usize>,
+    pub logo_texture: Option<egui::TextureHandle>,
     pub renderer: MathRenderer,
     pub render_generation: u64,
     pub last_scheme_id: String,
@@ -128,6 +134,7 @@ impl LocalCasApp {
         let bridge = BridgeHandle::spawn(settings.sage_python.clone(), plot_dir.clone(), notify);
         let mut typst = TypstManager::new();
         typst.set_pandoc(settings.pandoc.clone());
+        let logo_texture = branding::load_logo_texture(&cc.egui_ctx).ok();
 
         Self {
             settings,
@@ -144,6 +151,7 @@ impl LocalCasApp {
             compiled_input: None,
             completion: None,
             pending_cursor: None,
+            logo_texture,
             renderer,
             render_generation: 1,
             last_scheme_id: initial_scheme.id.to_string(),
@@ -258,6 +266,10 @@ impl LocalCasApp {
     fn header_ui(&mut self, ui: &mut egui::Ui) {
         let available_width = ui.ctx().content_rect().width();
         ui.horizontal(|ui| {
+            if let Some(logo) = &self.logo_texture {
+                ui.add(egui::Image::from_texture(logo).fit_to_exact_size(egui::vec2(24.0, 24.0)));
+                ui.add_space(2.0);
+            }
             ui.label(egui::RichText::new("localcas").strong().size(18.0));
             ui.add_space(8.0);
             status_pill(ui, &self.status);
