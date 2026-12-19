@@ -1,10 +1,34 @@
 use crate::mathlang::ast::{BinaryOp, Calculation, Expr, SumKind, UnaryOp};
+use crate::mathlang::names::{split_pde_suffix_identifier, PDE_VARIABLES};
 
 const PREC_ADD: u8 = 1;
 const PREC_MUL: u8 = 2;
 const PREC_UNARY: u8 = 3;
 const PREC_POW: u8 = 4;
 const PREC_ATOM: u8 = 5;
+
+#[derive(Clone, Copy)]
+enum LatexCtx<'a> {
+    Plain,
+    Ode(&'a str),
+    Pde(&'a str),
+}
+
+impl<'a> LatexCtx<'a> {
+    fn ode_dep(self) -> Option<&'a str> {
+        match self {
+            LatexCtx::Ode(dep) => Some(dep),
+            _ => None,
+        }
+    }
+
+    fn pde_dep(self) -> Option<&'a str> {
+        match self {
+            LatexCtx::Pde(dep) => Some(dep),
+            _ => None,
+        }
+    }
+}
 
 pub fn calculation_to_latex(calc: &Calculation) -> Option<String> {
     match calc {
@@ -22,27 +46,30 @@ pub fn calculation_to_latex(calc: &Calculation) -> Option<String> {
 }
 
 pub fn expr_to_latex(expr: &Expr) -> String {
-    expr_to_latex_ctx(expr, None)
+    expr_to_latex_ctx(expr, LatexCtx::Plain)
 }
 
-fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
+fn expr_to_latex_ctx(expr: &Expr, ctx: LatexCtx<'_>) -> String {
     match expr {
         Expr::Number { value, .. } => value.clone(),
-        Expr::Ident { name, .. } => ident_to_latex(name),
+        Expr::Ident { name, .. } => match ctx.pde_dep() {
+            Some(dependent) => pde_ident_to_latex(name, dependent),
+            None => ident_to_latex(name),
+        },
         Expr::Unary { op, expr, .. } => {
-            let inner = maybe_paren(expr, PREC_UNARY, dep);
+            let inner = maybe_paren(expr, PREC_UNARY, ctx);
             match op {
                 UnaryOp::Neg => format!("-{inner}"),
                 UnaryOp::Pos => format!("+{inner}"),
             }
         }
-        Expr::Binary { op, lhs, rhs, .. } => binary_to_latex(*op, lhs, rhs, dep),
-        Expr::Call { name, args, .. } => call_to_latex(name, args, dep),
+        Expr::Binary { op, lhs, rhs, .. } => binary_to_latex(*op, lhs, rhs, ctx),
+        Expr::Call { name, args, .. } => call_to_latex(name, args, ctx),
         Expr::Equation { lhs, rhs, .. } => {
             format!(
                 "{} = {}",
-                expr_to_latex_ctx(lhs, dep),
-                expr_to_latex_ctx(rhs, dep)
+                expr_to_latex_ctx(lhs, ctx),
+                expr_to_latex_ctx(rhs, ctx)
             )
         }
         Expr::Integral {
@@ -56,32 +83,32 @@ fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
                 (Some(lower), Some(upper)) => {
                     format!(
                         "_{{{}}}^{{{}}}",
-                        expr_to_latex_ctx(lower, dep),
-                        expr_to_latex_ctx(upper, dep)
+                        expr_to_latex_ctx(lower, ctx),
+                        expr_to_latex_ctx(upper, ctx)
                     )
                 }
-                (Some(lower), None) => format!("_{{{}}}", expr_to_latex_ctx(lower, dep)),
-                (None, Some(upper)) => format!("^{{{}}}", expr_to_latex_ctx(upper, dep)),
+                (Some(lower), None) => format!("_{{{}}}", expr_to_latex_ctx(lower, ctx)),
+                (None, Some(upper)) => format!("^{{{}}}", expr_to_latex_ctx(upper, ctx)),
                 (None, None) => String::new(),
             };
             format!(
                 "\\int{bounds} {}\\,d{}",
-                expr_to_latex_ctx(integrand, dep),
+                expr_to_latex_ctx(integrand, ctx),
                 ident_to_latex(var)
             )
         }
         Expr::Derivative { var, expr, .. } => format!(
             "\\frac{{d}}{{d{}}}\\left({}\\right)",
             ident_to_latex(var),
-            expr_to_latex_ctx(expr, dep)
+            expr_to_latex_ctx(expr, ctx)
         ),
         Expr::Limit {
             var, target, expr, ..
         } => format!(
             "\\lim_{{{} \\to {}}} {}",
             ident_to_latex(var),
-            expr_to_latex_ctx(target, dep),
-            expr_to_latex_ctx(expr, dep)
+            expr_to_latex_ctx(target, ctx),
+            expr_to_latex_ctx(expr, ctx)
         ),
         Expr::SumProduct {
             kind,
@@ -98,9 +125,9 @@ fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
             format!(
                 "{cmd}_{{{}={}}}^{{{}}} {}",
                 ident_to_latex(var),
-                expr_to_latex_ctx(lower, dep),
-                expr_to_latex_ctx(upper, dep),
-                expr_to_latex_ctx(expr, dep)
+                expr_to_latex_ctx(lower, ctx),
+                expr_to_latex_ctx(upper, ctx),
+                expr_to_latex_ctx(expr, ctx)
             )
         }
         Expr::Plot {
@@ -114,14 +141,14 @@ fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
                 (Some(lower), Some(upper)) => format!(
                     ",\\ {} = {} \\ldots {}",
                     ident_to_latex(var),
-                    expr_to_latex_ctx(lower, dep),
-                    expr_to_latex_ctx(upper, dep)
+                    expr_to_latex_ctx(lower, ctx),
+                    expr_to_latex_ctx(upper, ctx)
                 ),
                 _ => String::new(),
             };
             format!(
                 "\\operatorname{{plot}}\\left({}{}\\right)",
-                expr_to_latex_ctx(expr, dep),
+                expr_to_latex_ctx(expr, ctx),
                 range
             )
         }
@@ -132,11 +159,11 @@ fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
             order,
             ..
         } => {
-            let mut args = vec![expr_to_latex_ctx(expr, dep)];
+            let mut args = vec![expr_to_latex_ctx(expr, ctx)];
             if let Some(var) = var {
                 let point_tex = point
                     .as_deref()
-                    .map(|point| expr_to_latex_ctx(point, dep))
+                    .map(|point| expr_to_latex_ctx(point, ctx))
                     .unwrap_or_else(|| "0".to_string());
                 args.push(format!("{} = {}", ident_to_latex(var), point_tex));
                 if let Some(order) = order {
@@ -156,10 +183,10 @@ fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
             ..
         } => format!(
             "\\operatorname{{nint}}\\left({},\\ {} = {} \\ldots {}\\right)",
-            expr_to_latex_ctx(expr, dep),
+            expr_to_latex_ctx(expr, ctx),
             ident_to_latex(var),
-            expr_to_latex_ctx(lower, dep),
-            expr_to_latex_ctx(upper, dep)
+            expr_to_latex_ctx(lower, ctx),
+            expr_to_latex_ctx(upper, ctx)
         ),
         Expr::FindRoot {
             expr,
@@ -169,10 +196,10 @@ fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
             ..
         } => format!(
             "\\operatorname{{find\\_root}}\\left({},\\ {} = {} \\ldots {}\\right)",
-            expr_to_latex_ctx(expr, dep),
+            expr_to_latex_ctx(expr, ctx),
             ident_to_latex(var),
-            expr_to_latex_ctx(lower, dep),
-            expr_to_latex_ctx(upper, dep)
+            expr_to_latex_ctx(lower, ctx),
+            expr_to_latex_ctx(upper, ctx)
         ),
         Expr::NSolve {
             equation,
@@ -181,14 +208,14 @@ fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
             ..
         } => format!(
             "\\operatorname{{nsolve}}\\left({},\\ {} = {}\\right)",
-            expr_to_latex_ctx(equation, dep),
+            expr_to_latex_ctx(equation, ctx),
             ident_to_latex(var),
-            expr_to_latex_ctx(guess, dep)
+            expr_to_latex_ctx(guess, ctx)
         ),
         Expr::Vector { items, .. } => {
             let entries = items
                 .iter()
-                .map(|item| expr_to_latex_ctx(item, dep))
+                .map(|item| expr_to_latex_ctx(item, ctx))
                 .collect::<Vec<_>>()
                 .join(" \\\\ ");
             format!("\\begin{{pmatrix}} {entries} \\end{{pmatrix}}")
@@ -198,7 +225,7 @@ fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
                 .iter()
                 .map(|row| {
                     row.iter()
-                        .map(|entry| expr_to_latex_ctx(entry, dep))
+                        .map(|entry| expr_to_latex_ctx(entry, ctx))
                         .collect::<Vec<_>>()
                         .join(" & ")
                 })
@@ -209,7 +236,7 @@ fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
         Expr::EquationList { equations, .. } => {
             let entries = equations
                 .iter()
-                .map(|equation| expr_to_latex_ctx(equation, dep))
+                .map(|equation| expr_to_latex_ctx(equation, ctx))
                 .collect::<Vec<_>>()
                 .join(",\\ ");
             format!("\\left[{entries}\\right]")
@@ -222,7 +249,7 @@ fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
             match arg {
                 Some(arg) => format!(
                     "{name}{primes}\\left({}\\right)",
-                    expr_to_latex_ctx(arg, dep)
+                    expr_to_latex_ctx(arg, ctx)
                 ),
                 None => format!("{name}{primes}"),
             }
@@ -236,7 +263,7 @@ fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
             let Expr::Equation { lhs, rhs, .. } = &**equation else {
                 unreachable!("ODE equation is always an equation");
             };
-            let dep_ctx = Some(dependent.as_str());
+            let dep_ctx = LatexCtx::Ode(dependent.as_str());
             let mut parts = vec![format!(
                 "{} = {}",
                 expr_to_latex_ctx(lhs, dep_ctx),
@@ -254,28 +281,76 @@ fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
             }
             parts.join(",\\ ")
         }
+        Expr::Pde {
+            equation,
+            dependent,
+            ..
+        } => {
+            let Expr::Equation { lhs, rhs, .. } = &**equation else {
+                unreachable!("PDE equation is always an equation");
+            };
+            let pde_ctx = LatexCtx::Pde(dependent.as_str());
+            format!(
+                "{} = {}",
+                expr_to_latex_ctx(lhs, pde_ctx),
+                expr_to_latex_ctx(rhs, pde_ctx)
+            )
+        }
     }
 }
 
-fn binary_to_latex(op: BinaryOp, lhs: &Expr, rhs: &Expr, dep: Option<&str>) -> String {
+fn pde_ident_to_latex(name: &str, dependent: &str) -> String {
+    if let Some((base, suffix)) = split_pde_suffix_identifier(name) {
+        if base == dependent {
+            return pde_partial_to_latex(base, suffix);
+        }
+    }
+    ident_to_latex(name)
+}
+
+fn pde_partial_to_latex(base: &str, suffix: &str) -> String {
+    let order = suffix.chars().count();
+    let base_tex = ident_to_latex(base);
+    let numerator = if order == 1 {
+        format!("\\partial {base_tex}")
+    } else {
+        format!("\\partial^{{{order}}} {base_tex}")
+    };
+    let mut denominators = Vec::new();
+    for variable in PDE_VARIABLES {
+        let letter = variable.chars().next().expect("PDE variable is one char");
+        let count = suffix.chars().filter(|ch| *ch == letter).count();
+        if count == 0 {
+            continue;
+        }
+        if count == 1 {
+            denominators.push(format!("\\partial {variable}"));
+        } else {
+            denominators.push(format!("\\partial {variable}^{{{count}}}"));
+        }
+    }
+    format!("\\frac{{{numerator}}}{{{}}}", denominators.join(" "))
+}
+
+fn binary_to_latex(op: BinaryOp, lhs: &Expr, rhs: &Expr, ctx: LatexCtx<'_>) -> String {
     match op {
         BinaryOp::Add => format!(
             "{} + {}",
-            maybe_paren(lhs, PREC_ADD, dep),
-            maybe_paren(rhs, PREC_ADD, dep)
+            maybe_paren(lhs, PREC_ADD, ctx),
+            maybe_paren(rhs, PREC_ADD, ctx)
         ),
         BinaryOp::Sub => {
             let rhs_tex = if precedence(rhs) <= PREC_ADD {
-                wrap(expr_to_latex_ctx(rhs, dep))
+                wrap(expr_to_latex_ctx(rhs, ctx))
             } else {
-                expr_to_latex_ctx(rhs, dep)
+                expr_to_latex_ctx(rhs, ctx)
             };
-            format!("{} - {}", maybe_paren(lhs, PREC_ADD, dep), rhs_tex)
+            format!("{} - {}", maybe_paren(lhs, PREC_ADD, ctx), rhs_tex)
         }
         BinaryOp::Mul => format!(
             "{} \\cdot {}",
-            maybe_paren(lhs, PREC_MUL, dep),
-            maybe_paren(rhs, PREC_MUL, dep)
+            maybe_paren(lhs, PREC_MUL, ctx),
+            maybe_paren(rhs, PREC_MUL, ctx)
         ),
         BinaryOp::ImplicitMul => {
             let separator = if is_imaginary_unit_ident(lhs) || is_imaginary_unit_ident(rhs) {
@@ -285,34 +360,34 @@ fn binary_to_latex(op: BinaryOp, lhs: &Expr, rhs: &Expr, dep: Option<&str>) -> S
             };
             format!(
                 "{}{}{}",
-                maybe_paren(lhs, PREC_MUL, dep),
+                maybe_paren(lhs, PREC_MUL, ctx),
                 separator,
-                maybe_paren(rhs, PREC_MUL, dep)
+                maybe_paren(rhs, PREC_MUL, ctx)
             )
         }
         BinaryOp::Cross => format!(
             "{} \\times {}",
-            maybe_paren(lhs, PREC_MUL, dep),
-            maybe_paren(rhs, PREC_MUL, dep)
+            maybe_paren(lhs, PREC_MUL, ctx),
+            maybe_paren(rhs, PREC_MUL, ctx)
         ),
         BinaryOp::Div => format!(
             "\\frac{{{}}}{{{}}}",
-            expr_to_latex_ctx(lhs, dep),
-            expr_to_latex_ctx(rhs, dep)
+            expr_to_latex_ctx(lhs, ctx),
+            expr_to_latex_ctx(rhs, ctx)
         ),
         BinaryOp::Pow => {
             let base = if precedence(lhs) < PREC_ATOM {
-                wrap(expr_to_latex_ctx(lhs, dep))
+                wrap(expr_to_latex_ctx(lhs, ctx))
             } else {
-                expr_to_latex_ctx(lhs, dep)
+                expr_to_latex_ctx(lhs, ctx)
             };
-            format!("{}^{{{}}}", base, expr_to_latex_ctx(rhs, dep))
+            format!("{}^{{{}}}", base, expr_to_latex_ctx(rhs, ctx))
         }
     }
 }
 
-fn maybe_paren(expr: &Expr, parent_prec: u8, dep: Option<&str>) -> String {
-    let rendered = expr_to_latex_ctx(expr, dep);
+fn maybe_paren(expr: &Expr, parent_prec: u8, ctx: LatexCtx<'_>) -> String {
+    let rendered = expr_to_latex_ctx(expr, ctx);
     if precedence(expr) < parent_prec {
         wrap(rendered)
     } else {
@@ -353,31 +428,32 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::Matrix { .. }
         | Expr::EquationList { .. }
         | Expr::Prime { .. }
-        | Expr::Ode { .. } => PREC_ATOM,
+        | Expr::Ode { .. }
+        | Expr::Pde { .. } => PREC_ATOM,
     }
 }
 
-fn call_to_latex(name: &str, args: &[Expr], dep: Option<&str>) -> String {
-    if dep == Some(name) {
+fn call_to_latex(name: &str, args: &[Expr], ctx: LatexCtx<'_>) -> String {
+    if ctx.ode_dep() == Some(name) {
         let rendered_args = args
             .iter()
-            .map(|arg| expr_to_latex_ctx(arg, dep))
+            .map(|arg| expr_to_latex_ctx(arg, ctx))
             .collect::<Vec<_>>()
             .join(",\\ ");
         return format!("{}\\left({rendered_args}\\right)", ident_to_latex(name));
     }
     let joined_args = || {
         args.iter()
-            .map(|arg| expr_to_latex_ctx(arg, dep))
+            .map(|arg| expr_to_latex_ctx(arg, ctx))
             .collect::<Vec<_>>()
             .join(",\\ ")
     };
     match name {
         "sqrt" if args.len() == 1 => {
-            format!("\\sqrt{{{}}}", expr_to_latex_ctx(&args[0], dep))
+            format!("\\sqrt{{{}}}", expr_to_latex_ctx(&args[0], ctx))
         }
         "abs" if args.len() == 1 => {
-            format!("\\left|{}\\right|", expr_to_latex_ctx(&args[0], dep))
+            format!("\\left|{}\\right|", expr_to_latex_ctx(&args[0], ctx))
         }
         _ => match function_command(name) {
             Some(command) => format!("{command}\\left({}\\right)", joined_args()),
@@ -888,6 +964,57 @@ mod tests {
         assert_eq!(
             tex("y' == k*y, y(a) == 1"),
             r"y' = k \cdot y,\ y\left(a\right) = 1"
+        );
+    }
+
+    #[test]
+    fn latex_renders_pde_suffix_partials_and_equations() {
+        assert_eq!(
+            tex("u_t + c*u_x == 0"),
+            r"\frac{\partial u}{\partial t} + c \cdot \frac{\partial u}{\partial x} = 0"
+        );
+        assert_eq!(
+            tex("u_t == a*u_x"),
+            r"\frac{\partial u}{\partial t} = a \cdot \frac{\partial u}{\partial x}"
+        );
+        assert_eq!(
+            tex("u_x + u_y == 0"),
+            r"\frac{\partial u}{\partial x} + \frac{\partial u}{\partial y} = 0"
+        );
+        assert_eq!(tex("u_t == 0"), r"\frac{\partial u}{\partial t} = 0");
+        assert_eq!(tex("  u_t  ==  0  "), r"\frac{\partial u}{\partial t} = 0");
+        assert_eq!(
+            tex("u_t == alpha*u_xx"),
+            r"\frac{\partial u}{\partial t} = \alpha \cdot \frac{\partial^{2} u}{\partial x^{2}}"
+        );
+        assert_eq!(
+            tex("u_xy == 0"),
+            r"\frac{\partial^{2} u}{\partial x \partial y} = 0"
+        );
+        assert_eq!(
+            tex("u_tx == 0"),
+            r"\frac{\partial^{2} u}{\partial x \partial t} = 0"
+        );
+        assert_eq!(
+            tex("u_xyx == 0"),
+            r"\frac{\partial^{3} u}{\partial x^{2} \partial y} = 0"
+        );
+        assert_eq!(
+            tex("u_t + u == 0"),
+            r"\frac{\partial u}{\partial t} + u = 0"
+        );
+        assert_eq!(
+            tex("φ_t + α*φ_x == 0"),
+            r"\frac{\partial \phi}{\partial t} + \alpha \cdot \frac{\partial \phi}{\partial x} = 0"
+        );
+
+        // Outside PDE context underscore identifiers keep subscript rendering.
+        assert_eq!(tex("v_0 + u_t"), r"v_{0} + u_{t}");
+        assert_eq!(tex("u_t + c*u_x"), r"u_{t} + c \cdot u_{x}");
+        assert_eq!(tex("u_t = 5"), r"u_{t} = 5");
+        assert_eq!(
+            tex("solve(u_t = 0, x)"),
+            r"\operatorname{solve}\left(u_{t} = 0,\ x\right)"
         );
     }
 }

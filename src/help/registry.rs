@@ -212,6 +212,39 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ),
     },
     HelpEntry {
+        key: "pde",
+        title: "Partial differential equations",
+        category: "Calculus",
+        summary: "Solve first-order PDEs with textbook suffix shorthand in a top-level == equation; higher-order and unsupported PDEs explain the first-order-only limit.",
+        syntax: &[
+            "u_t + c*u_x == 0  (suffix shorthand in a top-level == equation)",
+            "u_tt, u_xx, u_xy  (repeated/mixed suffixes for higher/mixed partials)",
+            "u_t == alpha*u_xx  (parses and previews; higher-order solve fails)",
+            "u(x, t)  (dependent function; variables inferred from suffixes)",
+        ],
+        examples: &[
+            HelpExample {
+                input: "u_t + c*u_x == 0",
+            },
+            HelpExample {
+                input: "u_t == a*u_x",
+            },
+            HelpExample {
+                input: "u_x + u_y == 0",
+            },
+            HelpExample {
+                input: "u_t == 0",
+            },
+            HelpExample {
+                input: "u_t == alpha*u_xx",
+            },
+        ],
+        sage_equivalent: "sympy.pdsolve(Eq(Derivative(Function('u')(x, t), t) + c*Derivative(Function('u')(x, t), x), 0), Function('u')(x, t))",
+        note: Some(
+            "Physics-textbook suffix notation is contextual shorthand inside top-level `==` PDE equations: `u_t` is ∂u/∂t, `u_x` is ∂u/∂x, repeated or mixed suffix letters mean higher or mixed partial derivatives (`u_tt`, `u_xx`, `u_xy`), and bare `u` in the same equation refers to the dependent function. The base name is the dependent field (`u`) and independent variables are inferred from the suffix letters present in canonical order `x, y, z, t` filtered to those present (e.g. `u_t + c*u_x == 0` uses `u(x, t)` and `u_x + u_y == 0` uses `u(x, y)`; a lone time derivative `u_t == 0` also uses `u(x, t)` so the general solution is `F(x)`). Suffix interpretation applies only to top-level `==` equations containing at least one `base_<suffix>` identifier whose suffix uses only the letters x, y, z, t; ordinary identifiers such as `v_0`, `T_1`, and `x_max`, uses outside such PDE equations, assignments (`u_t = 5`), `solve(...)`, ODE prime shorthand (`y' == ...`), and raw `sage:` keep their existing meaning. Reserved names and `i`/`I` bases are rejected with positioned parser diagnostics; malformed or inconsistent suffixes, multiple dependent fields, and implicit initial/boundary conditions (not supported in this first cut) get positioned diagnostics. Symbolic parameters such as `c`, `a`, and `alpha` and declared symbolic constants such as `phi = const` remain symbolic. Localcas solves PDEs with SymPy 1.14's `pdsolve`, which only supports first-order PDEs in two independent variables: `u_t + c*u_x == 0` returns `u(x, t) = F(x - c*t)` and `u_t == 0` returns `u(x, t) = F(x)` with general arbitrary function `F`. Higher-order PDEs such as heat `u_t == alpha*u_xx`, wave `u_tt == c^2*u_xx`, and Laplace `u_xx + u_yy == 0`, plus nonlinear or otherwise unsupported/failed `pdsolve` cases, parse and preview normally but fail at solve time with a friendly error stating that only first-order PDEs are currently supported (see https://docs.sympy.org/latest/modules/solvers/pde.html); raw `sage:` remains the escape hatch. Initial and boundary value problems are out of scope.",
+        ),
+    },
+    HelpEntry {
         key: "vectors",
         title: "Vectors & vector calculus",
         category: "Calculus",
@@ -568,6 +601,10 @@ pub(super) static COMMANDS: &[(&str, &str)] = &[
     (
         "ode",
         "Function ode(equation, y, x, ics...) or differential shorthand y' == ...",
+    ),
+    (
+        "pde",
+        "Partial differential equations with suffix shorthand, e.g. u_t + c*u_x == 0",
     ),
     ("plot", "Plot"),
     ("dot", "Function dot(u, v)"),

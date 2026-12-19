@@ -272,6 +272,8 @@ mod tests {
             "__localcas_ode_y0__ = const",
             "__localcas_ode_y1__ = const",
             "__localcas_ode_y2__ = const",
+            "pde = const",
+            "__localcas_pde__ = const",
         ] {
             let err = compile(input).unwrap_err();
             assert!(!err.is_empty(), "{input} should not compile");
@@ -619,5 +621,76 @@ mod tests {
             assigned.kind,
             CalculationKind::Assignment { name: "a".into() }
         );
+    }
+
+    #[test]
+    fn compiles_pde_suffix_shorthand_and_keeps_context() {
+        let transport = code("u_t + c*u_x == 0");
+        assert_eq!(transport.input, "u_t + c*u_x == 0");
+        assert_eq!(
+            transport.latex.as_deref(),
+            Some(r"\frac{\partial u}{\partial t} + c \cdot \frac{\partial u}{\partial x} = 0")
+        );
+        assert_eq!(
+            transport.sage_code,
+            "__localcas_pde__(__localcas_pde_u_t__+c*__localcas_pde_u_x__, 0, 'u', ['x', 't'], 1)"
+        );
+        assert_eq!(transport.sage_display, transport.sage_code);
+        assert_eq!(transport.kind, CalculationKind::Expression);
+
+        for (input, latex, sage_code) in [
+            (
+                "u_t == a*u_x",
+                r"\frac{\partial u}{\partial t} = a \cdot \frac{\partial u}{\partial x}",
+                "__localcas_pde__(__localcas_pde_u_t__, a*__localcas_pde_u_x__, 'u', ['x', 't'], 1)",
+            ),
+            (
+                "u_x + u_y == 0",
+                r"\frac{\partial u}{\partial x} + \frac{\partial u}{\partial y} = 0",
+                "__localcas_pde__(__localcas_pde_u_x__+__localcas_pde_u_y__, 0, 'u', ['x', 'y'], 1)",
+            ),
+            (
+                "u_t == 0",
+                r"\frac{\partial u}{\partial t} = 0",
+                "__localcas_pde__(__localcas_pde_u_t__, 0, 'u', ['x', 't'], 1)",
+            ),
+            (
+                "u_t == alpha*u_xx",
+                r"\frac{\partial u}{\partial t} = \alpha \cdot \frac{\partial^{2} u}{\partial x^{2}}",
+                "__localcas_pde__(__localcas_pde_u_t__, alpha*__localcas_pde_u_xx__, 'u', ['x', 't'], 2)",
+            ),
+        ] {
+            let compiled = code(input);
+            assert_eq!(compiled.input, input);
+            assert_eq!(compiled.latex.as_deref(), Some(latex), "{input}");
+            assert_eq!(compiled.sage_code, sage_code, "{input}");
+            assert_eq!(compiled.sage_display, sage_code, "{input}");
+            assert_eq!(compiled.kind, CalculationKind::Expression, "{input}");
+        }
+
+        let assigned = code("u_t = 5");
+        assert_eq!(assigned.sage_code, "5");
+        assert_eq!(assigned.sage_display, "u_t = 5");
+        assert_eq!(assigned.latex.as_deref(), Some(r"u_{t} = 5"));
+        assert_eq!(
+            assigned.kind,
+            CalculationKind::Assignment { name: "u_t".into() }
+        );
+
+        let ordinary = code("a = u_t + u_x");
+        assert_eq!(ordinary.sage_code, "u_t+u_x");
+        assert_eq!(ordinary.sage_display, "a = u_t+u_x");
+        assert_eq!(ordinary.latex.as_deref(), Some(r"a = u_{t} + u_{x}"));
+        assert_eq!(
+            ordinary.kind,
+            CalculationKind::Assignment { name: "a".into() }
+        );
+
+        let solve = code("solve(u_t = 0, x)");
+        assert_eq!(solve.sage_code, "__localcas_solve_one__(u_t==0, x)");
+        let raw = code("sage: u_t == 0");
+        assert_eq!(raw.sage_code, "u_t == 0");
+        assert_eq!(raw.latex, None);
+        assert_eq!(raw.kind, CalculationKind::RawSage);
     }
 }

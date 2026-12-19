@@ -132,8 +132,12 @@ fn clamp_cursor(input: &str, cursor_byte: usize) -> usize {
 }
 
 fn scan_input(input: &str) -> ScanResult {
+    let mut constructs = scan_vector_literals(input);
+    if let Some(hit) = pde_equation_hit(input) {
+        constructs.push(hit);
+    }
     let mut result = ScanResult {
-        constructs: scan_vector_literals(input),
+        constructs,
         functions: Vec::new(),
     };
     let mut i = 0;
@@ -202,6 +206,74 @@ fn scan_input(input: &str) -> ScanResult {
 
     result.constructs.sort_by_key(|hit| (hit.start, hit.end));
     result
+}
+
+fn pde_equation_hit(input: &str) -> Option<ConstructHit> {
+    let leading = input.len() - input.trim_start().len();
+    let mut depth = 0usize;
+    let mut i = 0;
+    let mut has_double_equals = false;
+    let mut has_prime = false;
+    while i < input.len() {
+        let ch = input[i..].chars().next().expect("index is within input");
+        match ch {
+            '(' | '[' => {
+                depth += 1;
+                i += ch.len_utf8();
+            }
+            ')' | ']' => {
+                depth = depth.saturating_sub(1);
+                i += ch.len_utf8();
+            }
+            '\'' if depth == 0 => {
+                has_prime = true;
+                i += 1;
+            }
+            '=' if depth == 0 && input[i..].starts_with("==") => {
+                has_double_equals = true;
+                i += 2;
+            }
+            _ => i += ch.len_utf8(),
+        }
+    }
+    if !has_double_equals || has_prime {
+        return None;
+    }
+    let mut i = 0;
+    while i < input.len() {
+        let ch = input[i..].chars().next().expect("index is within input");
+        if !is_ident_start(ch) {
+            i += ch.len_utf8();
+            continue;
+        }
+        let start = i;
+        i += ch.len_utf8();
+        while i < input.len() {
+            let next = input[i..].chars().next().expect("index is within input");
+            if is_ident_continue(next) {
+                i += next.len_utf8();
+            } else {
+                break;
+            }
+        }
+        let normalized = normalize_word(&input[start..i]);
+        if let Some((base, suffix)) = normalized.split_once('_') {
+            if !base.is_empty()
+                && !base.contains('_')
+                && !suffix.is_empty()
+                && suffix
+                    .chars()
+                    .all(|letter| matches!(letter, 'x' | 'y' | 'z' | 't'))
+            {
+                return Some(ConstructHit {
+                    start: leading,
+                    end: input.len().saturating_add(1),
+                    key: "pde",
+                });
+            }
+        }
+    }
+    None
 }
 
 fn scan_vector_literals(input: &str) -> Vec<ConstructHit> {
@@ -391,6 +463,7 @@ fn construct_key(normalized: &str) -> Option<&'static str> {
         "plot" => Some("plot"),
         "nint" | "find_root" | "nsolve" => Some("numerics"),
         "ode" => Some("ode"),
+        "pde" => Some("pde"),
         "dot" | "cross" | "norm" | "grad" | "div" | "curl" | "laplacian" => Some("vectors"),
         "det" | "transpose" | "inverse" | "rank" | "trace" | "rref" | "eigenvalues"
         | "eigenvectors" | "charpoly" => Some("matrices"),
@@ -483,6 +556,7 @@ mod tests {
         "complex",
         "numerics",
         "ode",
+        "pde",
     ];
 
     #[test]
@@ -508,6 +582,8 @@ mod tests {
                 5
             } else if *key == "ode" {
                 6
+            } else if *key == "pde" {
+                5
             } else {
                 3
             };
@@ -1035,6 +1111,7 @@ mod tests {
             "find_root",
             "nsolve",
             "ode",
+            "pde",
             "plot",
             "dot",
             "cross",
@@ -1410,5 +1487,135 @@ mod tests {
         }
         let all = completions("", &[]);
         assert!(all.iter().any(|x| x.text == "ode" && !x.detail.is_empty()));
+    }
+
+    #[test]
+    fn pde_help_entry_context_and_completions() {
+        let entry = entry("pde").expect("pde help entry");
+        assert_eq!(entry.title, "Partial differential equations");
+        assert_eq!(entry.category, "Calculus");
+        assert_eq!(
+            entry.syntax,
+            &[
+                "u_t + c*u_x == 0  (suffix shorthand in a top-level == equation)",
+                "u_tt, u_xx, u_xy  (repeated/mixed suffixes for higher/mixed partials)",
+                "u_t == alpha*u_xx  (parses and previews; higher-order solve fails)",
+                "u(x, t)  (dependent function; variables inferred from suffixes)",
+            ]
+        );
+        let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+        assert_eq!(
+            examples,
+            vec![
+                "u_t + c*u_x == 0",
+                "u_t == a*u_x",
+                "u_x + u_y == 0",
+                "u_t == 0",
+                "u_t == alpha*u_xx",
+            ]
+        );
+        for (example, sage_code) in entry.examples.iter().zip([
+            "__localcas_pde__(__localcas_pde_u_t__+c*__localcas_pde_u_x__, 0, 'u', ['x', 't'], 1)",
+            "__localcas_pde__(__localcas_pde_u_t__, a*__localcas_pde_u_x__, 'u', ['x', 't'], 1)",
+            "__localcas_pde__(__localcas_pde_u_x__+__localcas_pde_u_y__, 0, 'u', ['x', 'y'], 1)",
+            "__localcas_pde__(__localcas_pde_u_t__, 0, 'u', ['x', 't'], 1)",
+            "__localcas_pde__(__localcas_pde_u_t__, alpha*__localcas_pde_u_xx__, 'u', ['x', 't'], 2)",
+        ]) {
+            let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+                panic!("pde example {:?} failed: {diags:?}", example.input)
+            });
+            assert_eq!(compiled.sage_code, sage_code, "{:?}", example.input);
+            assert!(compiled.latex.is_some(), "{:?}", example.input);
+        }
+        assert!(
+            entry.sage_equivalent.contains("pdsolve")
+                && entry.sage_equivalent.contains("Function")
+                && entry.sage_equivalent.contains("Derivative"),
+            "sage equivalent: {}",
+            entry.sage_equivalent
+        );
+        let note = entry.note.expect("pde note");
+        for needle in [
+            "suffix",
+            "u_t",
+            "u_xx",
+            "canonical",
+            "x, y, z, t",
+            "top-level",
+            "==",
+            "v_0",
+            "T_1",
+            "x_max",
+            "symbolic",
+            "phi = const",
+            "first-order",
+            "only first-order PDEs are currently supported",
+            "https://docs.sympy.org/latest/modules/solvers/pde.html",
+            "initial",
+            "boundary",
+            "not supported",
+            "sage:",
+            "pdsolve",
+            "alpha*u_xx",
+        ] {
+            assert!(note.contains(needle), "note missing {needle:?}: {note}");
+        }
+
+        for (input, cursor) in [
+            ("u_t + c*u_x == 0", 0),
+            ("u_t + c*u_x == 0", 5),
+            ("u_t + c*u_x == 0", 15),
+            ("u_t == a*u_x", 0),
+            ("u_t == a*u_x", 4),
+            ("u_x + u_y == 0", 3),
+            ("u_t == 0", 2),
+            ("u_t == alpha*u_xx", 9),
+            ("  u_t + c*u_x == 0  ", 2),
+            ("φ_t + c*φ_x == 0", 0),
+        ] {
+            assert_eq!(context_key(input, cursor), "pde", "{input} at {cursor}");
+        }
+        assert_eq!(context_key("u_t + c*u_x", 0), "quick_start");
+        assert_eq!(context_key("u_t = 5", 0), "assignment");
+        assert_eq!(context_key("v_0 + 1", 0), "quick_start");
+        assert_eq!(context_key("y' == k*y", 0), "ode");
+        assert_eq!(context_key("ode(y' = k*y, y, x)", 0), "ode");
+        assert_eq!(context_key("solve(x = 2, x)", 0), "solve");
+        assert_eq!(context_key("sage: u_t == 0", 0), "raw_sage");
+        assert_eq!(context_key("x^2", 0), "quick_start");
+
+        for prefix in ["pd", "pde"] {
+            let c = completions(prefix, &[]);
+            assert!(
+                c.iter().any(|x| x.text == "pde" && !x.detail.is_empty()),
+                "missing completion pde for prefix {prefix}"
+            );
+        }
+        let all = completions("", &[]);
+        assert!(all.iter().any(|x| x.text == "pde" && !x.detail.is_empty()));
+    }
+
+    #[test]
+    fn readme_documents_pde_shortcut_and_first_order_limit() {
+        let readme = include_str!("../../README.md");
+        for needle in [
+            "Partial differential equations",
+            "u_t + c*u_x == 0",
+            "u_t == alpha*u_xx",
+            "u_xx + u_yy == 0",
+            "canonical",
+            "x, y, z, t",
+            "top-level",
+            "v_0",
+            "symbolic",
+            "first-order",
+            "only first-order PDEs are currently supported",
+            "https://docs.sympy.org/latest/modules/solvers/pde.html",
+        ] {
+            assert!(
+                readme.contains(needle),
+                "README missing PDE documentation needle {needle:?}"
+            );
+        }
     }
 }
