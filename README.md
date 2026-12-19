@@ -694,14 +694,47 @@ when the input is empty): meaning, syntax forms, the equivalent Sage command,
 clickable examples (they load into the input without running), **Browse
 examples** and **Formula collection** buttons that open the Examples &
 Formulas browser, and template chips that insert a snippet with the cursor in
-the first blank.
+the first blank. It also has a **Guided tour** button to replay the tour.
+
+### Guided tour (first-run onboarding)
+
+On a fresh install (or any launch where `tour_completed` is not `true` in
+settings), localcas automatically starts a short guided tour after the window
+opens. The tour has 8 steps in both layouts (REPL + help rail and Calculator
+desk), walking through the header/status/logo, the input card and live typeset
+preview, Enter/Tab completion (the completion popup is Tab-only), results and
+**Copy LaTeX** / **Copy Typst** / **Copy Sage**, contextual help and clickable
+examples and templates, session variables and symbolic constants (`a = 5`,
+`phi = const`), Settings (layout switch, color schemes, Sage/Pandoc overrides)
+and the Examples/formulas browser, and plots/raw Sage. The callout shows
+progress (for example `2 / 8`) and **Back** / **Next** / **Skip** / **Finish**
+controls; **Finish** appears on the last step, and **Esc** dismisses the tour
+first (before clearing input or a completion popup).
+
+The **Try it** button on the input step loads `int 1/(1+x^2) dx` into the
+editor and focuses it without auto-running the calculation. The dimmed backdrop
+and highlighted target are painted as non-interactable shapes, so underlying
+controls — including a running calculation's **Cancel** button — remain
+usable, and the callout never traps keyboard focus. Enter, Tab, and typing
+continue to work in the editor while the tour is open. On narrow windows or
+when the highlighted target is hidden (for example the help panel when it is
+auto-collapsed), the callout falls back to a centered card with no highlight.
+
+Finishing, skipping, or pressing Esc on the tour sets `tour_completed: true`
+and persists settings best-effort; save errors surface through the existing
+settings error message. The tour never clears session history, the input
+buffer, history selection, pending calculations, the open browser window, or
+help state. You can replay it at any time from **Guided tour** in the help
+panel or in **Settings**; replay starts at step 1 without resetting session
+state. Changing layout mid-tour switches to that layout's steps and targets
+and clamps the step index safely; changing color scheme re-themes the callout.
 
 ### Keyboard shortcuts
 
 | Key | Action |
 |---|---|
 | `Enter` | Evaluate input (queued if another calculation is running) |
-| `Esc` | Dismiss the completion popup if open; otherwise clear input |
+| `Esc` | Dismiss the guided tour if active (persists completion); otherwise dismiss the completion popup if open, otherwise clear input |
 | `Up` / `Down` | Recall previous/next history input |
 | `Tab` (or `Shift+Tab`) | Open/cycle the completion popup; accept the selected completion (a sole candidate is accepted immediately) |
 | `F1` or the `?` button | Toggle the help panel (collapses automatically on narrow windows; still toggleable) |
@@ -754,8 +787,9 @@ fallbacks):
 
 - `$XDG_CONFIG_HOME/localcas/settings.json` — layout, color scheme id
   (`color_scheme`, default `"dark_laboratory"`), optional Sage Python
-  interpreter override, and optional pandoc executable override for Copy Typst
-  (`pandoc`).
+  interpreter override, optional pandoc executable override for Copy Typst
+  (`pandoc`), and guided-tour onboarding state (`tour_completed`, default
+  `false`; missing in legacy files means `false`, so the tour auto-starts).
 - `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
   200 entries; pending calculations are not saved).
 - `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formula

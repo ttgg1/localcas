@@ -37,7 +37,7 @@ pub(super) fn result_card(
     typst: &mut TypstManager,
     math_style: &MathStyle,
     scheme: &ColorScheme,
-) {
+) -> egui::Rect {
     egui::Frame::group(ui.style())
         .inner_margin(egui::Margin::symmetric(14, 12))
         .show(ui, |ui| {
@@ -62,7 +62,9 @@ pub(super) fn result_card(
                 320.0,
                 false,
             );
-        });
+        })
+        .response
+        .rect
 }
 
 /// Copy/action row for a value outcome, including the guided Copy Typst flow.

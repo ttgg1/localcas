@@ -31,6 +31,7 @@ pub struct HelpActions {
     pub insert_template: Option<&'static Template>,
     pub open_examples: bool,
     pub open_formulas: bool,
+    pub start_tour: bool,
 }
 
 /// Completion popup state for the current input word.
@@ -77,10 +78,14 @@ impl CompletionState {
 /// Used by the right help rail and reusable by the Calculator desk drawer.
 /// Interactions are collected into `actions`; the caller applies them after
 /// drawing.
-pub fn help_panel(ui: &mut egui::Ui, context: &HelpContext, actions: &mut HelpActions) {
+pub fn help_panel(
+    ui: &mut egui::Ui,
+    context: &HelpContext,
+    actions: &mut HelpActions,
+) -> egui::Rect {
     let entry = help::entry(context.key).unwrap_or_else(help::quick_start);
 
-    egui::ScrollArea::vertical()
+    let output = egui::ScrollArea::vertical()
         .id_salt("localcas_help_panel")
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -88,6 +93,15 @@ pub fn help_panel(ui: &mut egui::Ui, context: &HelpContext, actions: &mut HelpAc
             ui.weak(entry.category);
             ui.add_space(2.0);
             ui.add(egui::Label::new(entry.summary).wrap());
+
+            ui.add_space(6.0);
+            if ui
+                .button("Guided tour")
+                .on_hover_text("Replay the guided tour from the beginning")
+                .clicked()
+            {
+                actions.start_tour = true;
+            }
 
             ui.add_space(8.0);
             ui.strong("Syntax");
@@ -150,6 +164,7 @@ pub fn help_panel(ui: &mut egui::Ui, context: &HelpContext, actions: &mut HelpAc
                 }
             });
         });
+    output.inner_rect
 }
 
 /// Clamp a byte offset to the nearest char boundary at or before it.
@@ -681,6 +696,7 @@ mod tests {
                 assert!(actions.insert_template.is_none());
                 assert!(!actions.open_examples);
                 assert!(!actions.open_formulas);
+                assert!(!actions.start_tour);
             });
         }
         egui::__run_test_ui(|ui| {
@@ -690,6 +706,90 @@ mod tests {
             assert!(actions.insert_template.is_none());
             assert!(!actions.open_examples);
             assert!(!actions.open_formulas);
+            assert!(!actions.start_tour);
         });
+    }
+
+    fn collect_text_shapes(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+        match shape {
+            egui::Shape::Text(text) => {
+                out.push((text.galley.text().to_string(), text.visual_bounding_rect()));
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_text_shapes(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn help_panel_texts(
+        ctx: &egui::Context,
+        context: &HelpContext,
+        actions: &mut HelpActions,
+        events: Vec<egui::Event>,
+    ) -> Vec<(String, egui::Rect)> {
+        let output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(320.0, 700.0),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("test_help_scroll")
+                    .show(ui, |ui| help_panel(ui, context, actions));
+            },
+        );
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect_text_shapes(&clipped.shape, &mut texts);
+        }
+        output.drop_without_applying_deltas();
+        texts
+    }
+
+    #[test]
+    fn help_panel_offers_guided_tour_action_in_shared_panel() {
+        let ctx = egui::Context::default();
+        let context = HelpContext::new("quick_start");
+        let mut actions = HelpActions::default();
+        let texts = help_panel_texts(&ctx, &context, &mut actions, vec![]);
+        assert!(!actions.start_tour);
+        let (_, tour_rect) = texts
+            .iter()
+            .find(|(text, _)| text == "Guided tour")
+            .expect("Guided tour button must be rendered in the shared help panel");
+
+        // Clicking the Guided tour button sets the replay action.
+        let pos = tour_rect.center();
+        for events in [
+            vec![egui::Event::PointerMoved(pos)],
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            vec![],
+        ] {
+            let mut frame_actions = HelpActions::default();
+            let _ = help_panel_texts(&ctx, &context, &mut frame_actions, events);
+            actions.start_tour |= frame_actions.start_tour;
+        }
+        assert!(
+            actions.start_tour,
+            "clicking Guided tour must report the start_tour action"
+        );
     }
 }
