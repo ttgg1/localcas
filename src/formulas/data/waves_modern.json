@@ -1,0 +1,3842 @@
+[
+ {
+  "id": "wav-wave-equation",
+  "title": "Classical wave equation",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Wave Equation",
+  "tags": [
+   "classical",
+   "wave",
+   "equation",
+   "wave equation"
+  ],
+  "level": "Intermediate",
+  "latex": "\\frac{\\partial^{2} u}{\\partial t^{2}} = v^{2} \\nabla^{2} u",
+  "description": "Three-dimensional linear wave equation for a scalar field u.",
+  "variables": [
+   {
+    "symbol": "u",
+    "meaning": "wave disturbance",
+    "units": "depends on field"
+   },
+   {
+    "symbol": "v",
+    "meaning": "wave speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   },
+   {
+    "symbol": "nabla^2",
+    "meaning": "Laplacian operator",
+    "units": "1/m^2"
+   }
+  ],
+  "assumptions": [
+   "Linear wave propagation in a homogeneous medium with constant wave speed."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-dalembert",
+  "title": "d'Alembert general solution",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Wave Equation",
+  "tags": [
+   "d'alembert",
+   "general",
+   "solution",
+   "wave equation"
+  ],
+  "level": "Intermediate",
+  "latex": "u(x,t) = f(x - v t) + g(x + v t)",
+  "description": "General solution of the one-dimensional wave equation as superposed travelling waves.",
+  "variables": [
+   {
+    "symbol": "u",
+    "meaning": "wave disturbance",
+    "units": "depends on field"
+   },
+   {
+    "symbol": "f",
+    "meaning": "right-moving profile",
+    "units": "depends on field"
+   },
+   {
+    "symbol": "g",
+    "meaning": "left-moving profile",
+    "units": "depends on field"
+   },
+   {
+    "symbol": "x",
+    "meaning": "position",
+    "units": "m"
+   },
+   {
+    "symbol": "v",
+    "meaning": "wave speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Linear wave propagation in a homogeneous medium with constant wave speed."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-dispersion-relation",
+  "title": "Dispersion relation for a non-dispersive wave",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Wave Equation",
+  "tags": [
+   "dispersion",
+   "relation",
+   "non",
+   "dispersive",
+   "wave",
+   "wave equation"
+  ],
+  "level": "Introductory",
+  "latex": "\\omega = v k",
+  "description": "Linearity between angular frequency and wavenumber for constant wave speed.",
+  "variables": [
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "v",
+    "meaning": "wave speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "k",
+    "meaning": "wavenumber",
+    "units": "rad/m"
+   }
+  ],
+  "assumptions": [
+   "Linear wave propagation in a homogeneous medium with constant wave speed."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-sound-fluid-speed",
+  "title": "Speed of sound in a fluid",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Sound & Doppler",
+  "tags": [
+   "speed",
+   "sound",
+   "fluid",
+   "sound & doppler"
+  ],
+  "level": "Introductory",
+  "latex": "v = \\sqrt{\\frac{B}{\\rho}}",
+  "description": "Longitudinal sound speed from bulk modulus and density.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "sound speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "B",
+    "meaning": "bulk modulus",
+    "units": "Pa"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "equilibrium density",
+    "units": "kg/m^3"
+   }
+  ],
+  "assumptions": [
+   "Sound waves in a fluid or gas; observer and source velocities along their line of sight."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-sound-gas-speed",
+  "title": "Speed of sound in an ideal gas",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Sound & Doppler",
+  "tags": [
+   "speed",
+   "sound",
+   "ideal",
+   "gas",
+   "sound & doppler"
+  ],
+  "level": "Introductory",
+  "latex": "v = \\sqrt{\\frac{\\gamma k_{B} T}{m}} = \\sqrt{\\frac{\\gamma R T}{M}}",
+  "description": "Sound speed for an ideal gas with adiabatic index gamma.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "sound speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "adiabatic index",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "m",
+    "meaning": "molecular mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "R",
+    "meaning": "universal gas constant",
+    "units": "J/(mol K)"
+   },
+   {
+    "symbol": "M",
+    "meaning": "molar mass",
+    "units": "kg/mol"
+   }
+  ],
+  "assumptions": [
+   "Sound waves in a fluid or gas; observer and source velocities along their line of sight."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "sqrt(1.4*8.314*300/0.0289)",
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-doppler",
+  "title": "Doppler effect for sound",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Sound & Doppler",
+  "tags": [
+   "doppler",
+   "effect",
+   "sound",
+   "sound & doppler"
+  ],
+  "level": "Introductory",
+  "latex": "f' = f \\frac{v \\pm v_{o}}{v \\mp v_{s}}",
+  "description": "Observed frequency with moving observer and source; signs follow the stated approach/recede convention.",
+  "variables": [
+   {
+    "symbol": "f'",
+    "meaning": "observed frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "f",
+    "meaning": "source frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "v",
+    "meaning": "speed of sound",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_o",
+    "meaning": "observer speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_s",
+    "meaning": "source speed",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Observer and source move along the line joining them; medium is at rest."
+  ],
+  "notes": [
+   "Use +v_o for an observer moving toward the source and -v_s for a source moving toward the observer; reverse for receding."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-sound-level",
+  "title": "Sound intensity level",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Sound & Doppler",
+  "tags": [
+   "sound",
+   "intensity",
+   "level",
+   "sound & doppler"
+  ],
+  "level": "Introductory",
+  "latex": "\\beta = 10 \\log_{10}\\frac{I}{I_{0}}",
+  "description": "Sound level in decibels relative to the reference intensity.",
+  "variables": [
+   {
+    "symbol": "beta",
+    "meaning": "sound level",
+    "units": "dB"
+   },
+   {
+    "symbol": "I",
+    "meaning": "sound intensity",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "I_0",
+    "meaning": "reference intensity",
+    "units": "W/m^2"
+   }
+  ],
+  "assumptions": [
+   "Sound waves in a fluid or gas; observer and source velocities along their line of sight."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "I_0 = 1.0e-12 W/m^2"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-spherical-intensity",
+  "title": "Inverse-square sound intensity",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Sound & Doppler",
+  "tags": [
+   "inverse",
+   "square",
+   "sound",
+   "intensity",
+   "sound & doppler"
+  ],
+  "level": "Introductory",
+  "latex": "I = \\frac{P}{4\\pi r^{2}}",
+  "description": "Intensity of spherical acoustic waves from a point source in free space.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "intensity",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "P",
+    "meaning": "acoustic power",
+    "units": "W"
+   },
+   {
+    "symbol": "r",
+    "meaning": "distance from source",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Sound waves in a fluid or gas; observer and source velocities along their line of sight."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-mach-angle",
+  "title": "Mach cone half-angle",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Sound & Doppler",
+  "tags": [
+   "mach",
+   "cone",
+   "half",
+   "angle",
+   "sound & doppler"
+  ],
+  "level": "Intermediate",
+  "latex": "\\sin\\theta_{M} = \\frac{1}{M} = \\frac{v}{v_{s}}",
+  "description": "Half-angle of the shock cone from a supersonic source.",
+  "variables": [
+   {
+    "symbol": "theta_M",
+    "meaning": "Mach cone half-angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "M",
+    "meaning": "Mach number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "v",
+    "meaning": "sound speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_s",
+    "meaning": "source speed",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Supersonic source moving through a uniform medium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-superposition-two",
+  "title": "Superposition of two equal-amplitude waves",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Superposition & Standing Waves",
+  "tags": [
+   "superposition",
+   "two",
+   "equal",
+   "amplitude",
+   "waves",
+   "superposition & standing waves"
+  ],
+  "level": "Intermediate",
+  "latex": "y = 2 A \\cos\\left(\\frac{\\Delta\\phi}{2}\\right) \\sin\\left(\\bar{\\phi}\\right)",
+  "description": "Combined amplitude of two coherent equal-amplitude waves with phase difference Delta phi.",
+  "variables": [
+   {
+    "symbol": "y",
+    "meaning": "combined displacement",
+    "units": "m"
+   },
+   {
+    "symbol": "A",
+    "meaning": "amplitude of each wave",
+    "units": "m"
+   },
+   {
+    "symbol": "Delta phi",
+    "meaning": "phase difference",
+    "units": "rad"
+   },
+   {
+    "symbol": "phi_bar",
+    "meaning": "mean phase",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Linear superposition of harmonic waves; ideal strings and pipes."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-standing",
+  "title": "Standing wave on a string",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Superposition & Standing Waves",
+  "tags": [
+   "standing",
+   "wave",
+   "string",
+   "superposition & standing waves"
+  ],
+  "level": "Introductory",
+  "latex": "y(x,t) = 2 A \\sin\\left(k x\\right)\\cos\\left(\\omega t\\right)",
+  "description": "Standing wave formed by counter-propagating waves with nodes at fixed boundaries.",
+  "variables": [
+   {
+    "symbol": "y",
+    "meaning": "displacement",
+    "units": "m"
+   },
+   {
+    "symbol": "A",
+    "meaning": "travelling-wave amplitude",
+    "units": "m"
+   },
+   {
+    "symbol": "k",
+    "meaning": "wavenumber",
+    "units": "rad/m"
+   },
+   {
+    "symbol": "x",
+    "meaning": "position",
+    "units": "m"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Linear superposition of harmonic waves; ideal strings and pipes."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-beats",
+  "title": "Beat frequency",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Superposition & Standing Waves",
+  "tags": [
+   "beat",
+   "frequency",
+   "superposition & standing waves"
+  ],
+  "level": "Introductory",
+  "latex": "f_{\\mathrm{beat}} = \\left|f_{1} - f_{2}\\right|",
+  "description": "Frequency of amplitude beats from two nearby frequencies.",
+  "variables": [
+   {
+    "symbol": "f_beat",
+    "meaning": "beat frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "f_1",
+    "meaning": "first frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "f_2",
+    "meaning": "second frequency",
+    "units": "Hz"
+   }
+  ],
+  "assumptions": [
+   "Linear superposition of harmonic waves; ideal strings and pipes."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-string-harmonics",
+  "title": "Harmonics of a string fixed at both ends",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Superposition & Standing Waves",
+  "tags": [
+   "harmonics",
+   "string",
+   "fixed",
+   "both",
+   "ends",
+   "superposition & standing waves"
+  ],
+  "level": "Introductory",
+  "latex": "f_{n} = \\frac{n v}{2 L}, \\qquad n = 1, 2, 3, \\ldots",
+  "description": "Allowed standing-wave frequencies on a string with both ends fixed.",
+  "variables": [
+   {
+    "symbol": "f_n",
+    "meaning": "harmonic frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "n",
+    "meaning": "harmonic number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "v",
+    "meaning": "wave speed on string",
+    "units": "m/s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "string length",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Linear superposition of harmonic waves; ideal strings and pipes."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-open-pipe-harmonics",
+  "title": "Harmonics of an open pipe",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Superposition & Standing Waves",
+  "tags": [
+   "harmonics",
+   "open",
+   "pipe",
+   "superposition & standing waves"
+  ],
+  "level": "Introductory",
+  "latex": "f_{n} = \\frac{n v}{2 L}, \\qquad n = 1, 2, 3, \\ldots",
+  "description": "Resonant frequencies of a pipe open at both ends.",
+  "variables": [
+   {
+    "symbol": "f_n",
+    "meaning": "harmonic frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "n",
+    "meaning": "harmonic number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "v",
+    "meaning": "sound speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "pipe length",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Linear superposition of harmonic waves; ideal strings and pipes."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-closed-pipe-harmonics",
+  "title": "Harmonics of a pipe closed at one end",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Superposition & Standing Waves",
+  "tags": [
+   "harmonics",
+   "pipe",
+   "closed",
+   "one",
+   "end",
+   "superposition & standing waves"
+  ],
+  "level": "Introductory",
+  "latex": "f_{n} = \\frac{n v}{4 L}, \\qquad n = 1, 3, 5, \\ldots",
+  "description": "Odd harmonics of a pipe closed at one end and open at the other.",
+  "variables": [
+   {
+    "symbol": "f_n",
+    "meaning": "harmonic frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "n",
+    "meaning": "odd harmonic number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "v",
+    "meaning": "sound speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "pipe length",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Linear superposition of harmonic waves; ideal strings and pipes."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-law-reflection",
+  "title": "Law of reflection",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Reflection & Refraction",
+  "tags": [
+   "law",
+   "reflection",
+   "reflection & refraction"
+  ],
+  "level": "Introductory",
+  "latex": "\\theta_{i} = \\theta_{r}",
+  "description": "Angle of incidence equals angle of reflection measured from the normal.",
+  "variables": [
+   {
+    "symbol": "theta_i",
+    "meaning": "angle of incidence",
+    "units": "rad"
+   },
+   {
+    "symbol": "theta_r",
+    "meaning": "angle of reflection",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Specular reflection and refraction at a flat interface between isotropic media."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-snell",
+  "title": "Snell's law",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Reflection & Refraction",
+  "tags": [
+   "snell's",
+   "law",
+   "reflection & refraction"
+  ],
+  "level": "Introductory",
+  "latex": "n_{1}\\sin\\theta_{1} = n_{2}\\sin\\theta_{2}",
+  "description": "Refraction condition at an interface between two optical media.",
+  "variables": [
+   {
+    "symbol": "n_1",
+    "meaning": "refractive index of medium 1",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "theta_1",
+    "meaning": "angle in medium 1",
+    "units": "rad"
+   },
+   {
+    "symbol": "n_2",
+    "meaning": "refractive index of medium 2",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "theta_2",
+    "meaning": "angle in medium 2",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Specular reflection and refraction at a flat interface between isotropic media."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-refractive-index",
+  "title": "Refractive index",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Reflection & Refraction",
+  "tags": [
+   "refractive",
+   "index",
+   "reflection & refraction"
+  ],
+  "level": "Introductory",
+  "latex": "n = \\frac{c}{v}",
+  "description": "Ratio of vacuum light speed to speed in a medium.",
+  "variables": [
+   {
+    "symbol": "n",
+    "meaning": "refractive index",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light in vacuum",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v",
+    "meaning": "speed of light in medium",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Specular reflection and refraction at a flat interface between isotropic media."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-critical-angle",
+  "title": "Critical angle for total internal reflection",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Reflection & Refraction",
+  "tags": [
+   "critical",
+   "angle",
+   "total",
+   "internal",
+   "reflection",
+   "reflection & refraction"
+  ],
+  "level": "Introductory",
+  "latex": "\\sin\\theta_{c} = \\frac{n_{2}}{n_{1}}",
+  "description": "Incidence angle beyond which light is totally internally reflected when n1 > n2.",
+  "variables": [
+   {
+    "symbol": "theta_c",
+    "meaning": "critical angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "n_1",
+    "meaning": "refractive index of incident medium",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "n_2",
+    "meaning": "refractive index of transmitted medium",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "n1 > n2; light incident from the optically denser medium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-brewster",
+  "title": "Brewster's angle",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Reflection & Refraction",
+  "tags": [
+   "brewster's",
+   "angle",
+   "reflection & refraction"
+  ],
+  "level": "Intermediate",
+  "latex": "\\tan\\theta_{B} = \\frac{n_{2}}{n_{1}}",
+  "description": "Incidence angle at which reflected light is completely polarized.",
+  "variables": [
+   {
+    "symbol": "theta_B",
+    "meaning": "Brewster angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "n_1",
+    "meaning": "refractive index of incident medium",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "n_2",
+    "meaning": "refractive index of transmitted medium",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Specular reflection and refraction at a flat interface between isotropic media."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-mirror-equation",
+  "title": "Spherical mirror equation",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Mirrors & Lenses",
+  "tags": [
+   "spherical",
+   "mirror",
+   "equation",
+   "mirrors & lenses"
+  ],
+  "level": "Introductory",
+  "latex": "\\frac{1}{f} = \\frac{1}{d_{o}} + \\frac{1}{d_{i}}",
+  "description": "Thin spherical mirror imaging relation.",
+  "variables": [
+   {
+    "symbol": "f",
+    "meaning": "focal length",
+    "units": "m"
+   },
+   {
+    "symbol": "d_o",
+    "meaning": "object distance",
+    "units": "m"
+   },
+   {
+    "symbol": "d_i",
+    "meaning": "image distance",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Paraxial rays; sign convention: real object/image distances positive on the reflecting side."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-mirror-magnification",
+  "title": "Mirror magnification",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Mirrors & Lenses",
+  "tags": [
+   "mirror",
+   "magnification",
+   "mirrors & lenses"
+  ],
+  "level": "Introductory",
+  "latex": "m = -\\frac{d_{i}}{d_{o}} = \\frac{h_{i}}{h_{o}}",
+  "description": "Lateral magnification of a spherical mirror.",
+  "variables": [
+   {
+    "symbol": "m",
+    "meaning": "magnification",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "d_i",
+    "meaning": "image distance",
+    "units": "m"
+   },
+   {
+    "symbol": "d_o",
+    "meaning": "object distance",
+    "units": "m"
+   },
+   {
+    "symbol": "h_i",
+    "meaning": "image height",
+    "units": "m"
+   },
+   {
+    "symbol": "h_o",
+    "meaning": "object height",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Paraxial optics with thin spherical mirrors or lenses; small angles."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-mirror-focal",
+  "title": "Focal length of a spherical mirror",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Mirrors & Lenses",
+  "tags": [
+   "focal",
+   "length",
+   "spherical",
+   "mirror",
+   "mirrors & lenses"
+  ],
+  "level": "Introductory",
+  "latex": "f = \\frac{R}{2}",
+  "description": "Focal length is half the radius of curvature for a spherical mirror.",
+  "variables": [
+   {
+    "symbol": "f",
+    "meaning": "focal length",
+    "units": "m"
+   },
+   {
+    "symbol": "R",
+    "meaning": "radius of curvature",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Paraxial optics with thin spherical mirrors or lenses; small angles."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-thin-lens",
+  "title": "Thin lens equation",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Mirrors & Lenses",
+  "tags": [
+   "thin",
+   "lens",
+   "equation",
+   "mirrors & lenses"
+  ],
+  "level": "Introductory",
+  "latex": "\\frac{1}{f} = \\frac{1}{d_{o}} + \\frac{1}{d_{i}}",
+  "description": "Gaussian imaging relation for a thin lens.",
+  "variables": [
+   {
+    "symbol": "f",
+    "meaning": "focal length",
+    "units": "m"
+   },
+   {
+    "symbol": "d_o",
+    "meaning": "object distance",
+    "units": "m"
+   },
+   {
+    "symbol": "d_i",
+    "meaning": "image distance",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Paraxial optics; thin lens; real object distances positive on the incident side."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-lensmaker",
+  "title": "Lensmaker's equation",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Mirrors & Lenses",
+  "tags": [
+   "lensmaker's",
+   "equation",
+   "mirrors & lenses"
+  ],
+  "level": "Intermediate",
+  "latex": "\\frac{1}{f} = \\left(n - 1\\right)\\left(\\frac{1}{R_{1}} - \\frac{1}{R_{2}}\\right)",
+  "description": "Focal length of a thin lens in air from surface curvatures.",
+  "variables": [
+   {
+    "symbol": "f",
+    "meaning": "focal length",
+    "units": "m"
+   },
+   {
+    "symbol": "n",
+    "meaning": "lens refractive index",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "R_1",
+    "meaning": "radius of first surface",
+    "units": "m"
+   },
+   {
+    "symbol": "R_2",
+    "meaning": "radius of second surface",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Thin lens in air; sign convention for surface radii centered from vertex."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-lens-magnification",
+  "title": "Lens magnification",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Mirrors & Lenses",
+  "tags": [
+   "lens",
+   "magnification",
+   "mirrors & lenses"
+  ],
+  "level": "Introductory",
+  "latex": "m = -\\frac{d_{i}}{d_{o}} = \\frac{h_{i}}{h_{o}}",
+  "description": "Lateral magnification of a thin lens.",
+  "variables": [
+   {
+    "symbol": "m",
+    "meaning": "magnification",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "d_i",
+    "meaning": "image distance",
+    "units": "m"
+   },
+   {
+    "symbol": "d_o",
+    "meaning": "object distance",
+    "units": "m"
+   },
+   {
+    "symbol": "h_i",
+    "meaning": "image height",
+    "units": "m"
+   },
+   {
+    "symbol": "h_o",
+    "meaning": "object height",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Paraxial optics with thin spherical mirrors or lenses; small angles."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-lens-power",
+  "title": "Lens power",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Mirrors & Lenses",
+  "tags": [
+   "lens",
+   "power",
+   "mirrors & lenses"
+  ],
+  "level": "Introductory",
+  "latex": "P = \\frac{1}{f}",
+  "description": "Optical power of a lens in dioptres when focal length is in metres.",
+  "variables": [
+   {
+    "symbol": "P",
+    "meaning": "lens power",
+    "units": "1/m"
+   },
+   {
+    "symbol": "f",
+    "meaning": "focal length",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Paraxial optics with thin spherical mirrors or lenses; small angles."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-double-slit-max",
+  "title": "Double-slit constructive interference",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Interference & Diffraction",
+  "tags": [
+   "double",
+   "slit",
+   "constructive",
+   "interference",
+   "interference & diffraction"
+  ],
+  "level": "Introductory",
+  "latex": "d \\sin\\theta = m \\lambda, \\qquad m = 0, \\pm 1, \\pm 2, \\ldots",
+  "description": "Angles of bright fringes from two coherent slits separated by d.",
+  "variables": [
+   {
+    "symbol": "d",
+    "meaning": "slit separation",
+    "units": "m"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "diffraction angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "m",
+    "meaning": "order integer",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "wavelength",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Small-angle far-field approximation; monochromatic coherent light."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-double-slit-min",
+  "title": "Double-slit destructive interference",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Interference & Diffraction",
+  "tags": [
+   "double",
+   "slit",
+   "destructive",
+   "interference",
+   "interference & diffraction"
+  ],
+  "level": "Introductory",
+  "latex": "d \\sin\\theta = \\left(m + \\frac{1}{2}\\right)\\lambda",
+  "description": "Angles of dark fringes from two coherent slits.",
+  "variables": [
+   {
+    "symbol": "d",
+    "meaning": "slit separation",
+    "units": "m"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "diffraction angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "m",
+    "meaning": "integer",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "wavelength",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Coherent monochromatic light; far-field Fraunhofer approximation."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-double-slit-intensity",
+  "title": "Double-slit intensity distribution",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Interference & Diffraction",
+  "tags": [
+   "double",
+   "slit",
+   "intensity",
+   "distribution",
+   "interference & diffraction"
+  ],
+  "level": "Intermediate",
+  "latex": "I(\\theta) = 4 I_{0} \\cos^{2}\\left(\\frac{\\pi d \\sin\\theta}{\\lambda}\\right)",
+  "description": "Interference intensity pattern for two identical slits of intensity I_0 each.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "intensity",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "I_0",
+    "meaning": "single-slit intensity",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "d",
+    "meaning": "slit separation",
+    "units": "m"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "angle from centre",
+    "units": "rad"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "wavelength",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Coherent monochromatic light; far-field Fraunhofer approximation."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-single-slit-min",
+  "title": "Single-slit diffraction minima",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Interference & Diffraction",
+  "tags": [
+   "single",
+   "slit",
+   "diffraction",
+   "minima",
+   "interference & diffraction"
+  ],
+  "level": "Introductory",
+  "latex": "a \\sin\\theta = m \\lambda, \\qquad m = \\pm 1, \\pm 2, \\ldots",
+  "description": "Angles of dark fringes for a slit of width a.",
+  "variables": [
+   {
+    "symbol": "a",
+    "meaning": "slit width",
+    "units": "m"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "diffraction angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "m",
+    "meaning": "nonzero order integer",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "wavelength",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Coherent monochromatic light; far-field Fraunhofer approximation."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-diffraction-intensity",
+  "title": "Single-slit diffraction intensity",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Interference & Diffraction",
+  "tags": [
+   "single",
+   "slit",
+   "diffraction",
+   "intensity",
+   "interference & diffraction"
+  ],
+  "level": "Intermediate",
+  "latex": "I(\\theta) = I_{0} \\left(\\frac{\\sin\\alpha}{\\alpha}\\right)^{2}, \\qquad \\alpha = \\frac{\\pi a \\sin\\theta}{\\lambda}",
+  "description": "Fraunhofer diffraction intensity pattern of a rectangular slit.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "intensity",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "I_0",
+    "meaning": "central intensity",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "alpha",
+    "meaning": "phase parameter",
+    "units": "rad"
+   },
+   {
+    "symbol": "a",
+    "meaning": "slit width",
+    "units": "m"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "angle from centre",
+    "units": "rad"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "wavelength",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Coherent monochromatic light; far-field Fraunhofer approximation."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-thin-film",
+  "title": "Thin-film interference condition",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Interference & Diffraction",
+  "tags": [
+   "thin",
+   "film",
+   "interference",
+   "condition",
+   "interference & diffraction"
+  ],
+  "level": "Intermediate",
+  "latex": "2 n t = m\\lambda",
+  "description": "Constructive interference condition for a thin film with one reflection phase flip; adjust m for other phase cases.",
+  "variables": [
+   {
+    "symbol": "n",
+    "meaning": "film refractive index",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "t",
+    "meaning": "film thickness",
+    "units": "m"
+   },
+   {
+    "symbol": "m",
+    "meaning": "integer order",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "vacuum wavelength",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Normal incidence; coherent monochromatic light."
+  ],
+  "notes": [
+   "For a film in air with two phase flips use (m + 1/2) lambda for constructive reflection."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-grating-max",
+  "title": "Diffraction grating maxima",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Gratings & Rayleigh",
+  "tags": [
+   "diffraction",
+   "grating",
+   "maxima",
+   "gratings & rayleigh"
+  ],
+  "level": "Introductory",
+  "latex": "d \\sin\\theta = m \\lambda",
+  "description": "Principal maxima of a transmission grating with slit spacing d.",
+  "variables": [
+   {
+    "symbol": "d",
+    "meaning": "grating period",
+    "units": "m"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "diffraction angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "m",
+    "meaning": "order integer",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "wavelength",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Uniform diffraction grating or circular aperture in the far field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-grating-resolving",
+  "title": "Grating resolving power",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Gratings & Rayleigh",
+  "tags": [
+   "grating",
+   "resolving",
+   "power",
+   "gratings & rayleigh"
+  ],
+  "level": "Intermediate",
+  "latex": "R = \\frac{\\lambda}{\\Delta\\lambda} = m N",
+  "description": "Rayleigh resolving power of a grating with N illuminated lines.",
+  "variables": [
+   {
+    "symbol": "R",
+    "meaning": "resolving power",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "central wavelength",
+    "units": "m"
+   },
+   {
+    "symbol": "Delta lambda",
+    "meaning": "smallest resolvable wavelength difference",
+    "units": "m"
+   },
+   {
+    "symbol": "m",
+    "meaning": "order",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "N",
+    "meaning": "number of illuminated lines",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Uniform diffraction grating or circular aperture in the far field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-rayleigh-criterion",
+  "title": "Rayleigh criterion for a circular aperture",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Gratings & Rayleigh",
+  "tags": [
+   "rayleigh",
+   "criterion",
+   "circular",
+   "aperture",
+   "gratings & rayleigh"
+  ],
+  "level": "Intermediate",
+  "latex": "\\theta_{\\min} = 1.22 \\frac{\\lambda}{D}",
+  "description": "Minimum resolvable angular separation for a circular aperture of diameter D.",
+  "variables": [
+   {
+    "symbol": "theta_min",
+    "meaning": "minimum resolvable angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "wavelength",
+    "units": "m"
+   },
+   {
+    "symbol": "D",
+    "meaning": "aperture diameter",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Uniform diffraction grating or circular aperture in the far field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-grating-dispersion",
+  "title": "Grating angular dispersion",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Gratings & Rayleigh",
+  "tags": [
+   "grating",
+   "angular",
+   "dispersion",
+   "gratings & rayleigh"
+  ],
+  "level": "Intermediate",
+  "latex": "\\frac{d\\theta}{d\\lambda} = \\frac{m}{d\\cos\\theta}",
+  "description": "Angular separation per unit wavelength near a grating maximum.",
+  "variables": [
+   {
+    "symbol": "d theta",
+    "meaning": "small angular change",
+    "units": "rad"
+   },
+   {
+    "symbol": "d lambda",
+    "meaning": "small wavelength change",
+    "units": "m"
+   },
+   {
+    "symbol": "m",
+    "meaning": "order",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "d",
+    "meaning": "grating period",
+    "units": "m"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "diffraction angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Uniform diffraction grating or circular aperture in the far field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-malus-law",
+  "title": "Malus's law",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Polarization",
+  "tags": [
+   "malus's",
+   "law",
+   "polarization"
+  ],
+  "level": "Introductory",
+  "latex": "I = I_{0}\\cos^{2}\\theta",
+  "description": "Transmitted intensity through a polarizer at angle theta to linearly polarized light.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "transmitted intensity",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "I_0",
+    "meaning": "incident polarized intensity",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "angle between polarizations",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Transverse electromagnetic waves; ideal linear polarizers."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-unpolarized-half",
+  "title": "Unpolarized light through a polarizer",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Polarization",
+  "tags": [
+   "unpolarized",
+   "light",
+   "through",
+   "polarizer",
+   "polarization"
+  ],
+  "level": "Introductory",
+  "latex": "I = \\frac{1}{2} I_{0}",
+  "description": "Half the intensity of unpolarized light is transmitted by an ideal linear polarizer.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "transmitted intensity",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "I_0",
+    "meaning": "incident unpolarized intensity",
+    "units": "W/m^2"
+   }
+  ],
+  "assumptions": [
+   "Transverse electromagnetic waves; ideal linear polarizers."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-brewster-polarization",
+  "title": "Polarization by reflection at Brewster's angle",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Polarization",
+  "tags": [
+   "polarization",
+   "reflection",
+   "brewster's",
+   "angle"
+  ],
+  "level": "Intermediate",
+  "latex": "\\tan\\theta_{B} = \\frac{n_{2}}{n_{1}}, \\qquad \\theta_{B} + \\theta_{t} = \\frac{\\pi}{2}",
+  "description": "At Brewster's angle the reflected and refracted rays are perpendicular.",
+  "variables": [
+   {
+    "symbol": "theta_B",
+    "meaning": "Brewster angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "theta_t",
+    "meaning": "refraction angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "n_1",
+    "meaning": "incident refractive index",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "n_2",
+    "meaning": "transmitted refractive index",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Transverse electromagnetic waves; ideal linear polarizers."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-polarization-angle",
+  "title": "Polarization angle and field components",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Polarization",
+  "tags": [
+   "polarization",
+   "angle",
+   "field",
+   "components"
+  ],
+  "level": "Introductory",
+  "latex": "\\tan\\alpha = \\frac{E_{y}}{E_{x}}",
+  "description": "Orientation angle of the electric field for linearly polarized light.",
+  "variables": [
+   {
+    "symbol": "alpha",
+    "meaning": "polarization angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "E_y",
+    "meaning": "y electric field component",
+    "units": "V/m"
+   },
+   {
+    "symbol": "E_x",
+    "meaning": "x electric field component",
+    "units": "V/m"
+   }
+  ],
+  "assumptions": [
+   "Transverse electromagnetic waves; ideal linear polarizers."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-photon-energy",
+  "title": "Photon energy",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Photoelectric Effect",
+  "tags": [
+   "photon",
+   "energy",
+   "photoelectric effect"
+  ],
+  "level": "Introductory",
+  "latex": "E = h f = \\frac{h c}{\\lambda}",
+  "description": "Energy of a photon from frequency or wavelength.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "photon energy",
+    "units": "J"
+   },
+   {
+    "symbol": "h",
+    "meaning": "Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "f",
+    "meaning": "frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "wavelength",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Photon picture of light; single-photon photoemission from a metal."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "h = 6.62607015e-34 J s"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-photoelectric-energy",
+  "title": "Photoelectric maximum kinetic energy",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Photoelectric Effect",
+  "tags": [
+   "photoelectric",
+   "maximum",
+   "kinetic",
+   "energy",
+   "photoelectric effect"
+  ],
+  "level": "Introductory",
+  "latex": "K_{\\max} = h f - \\phi",
+  "description": "Maximum kinetic energy of a photoelectron from a metal with work function phi.",
+  "variables": [
+   {
+    "symbol": "K_max",
+    "meaning": "maximum photoelectron kinetic energy",
+    "units": "J"
+   },
+   {
+    "symbol": "h",
+    "meaning": "Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "f",
+    "meaning": "incident light frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "phi",
+    "meaning": "work function",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "Single-photon absorption by a free electron in the metal; no inelastic losses."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-photoelectric-stopping",
+  "title": "Stopping potential",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Photoelectric Effect",
+  "tags": [
+   "stopping",
+   "potential",
+   "photoelectric effect"
+  ],
+  "level": "Introductory",
+  "latex": "e V_{s} = h f - \\phi",
+  "description": "Retarding potential that stops the most energetic photoelectrons.",
+  "variables": [
+   {
+    "symbol": "e",
+    "meaning": "elementary charge",
+    "units": "C"
+   },
+   {
+    "symbol": "V_s",
+    "meaning": "stopping potential",
+    "units": "V"
+   },
+   {
+    "symbol": "h",
+    "meaning": "Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "f",
+    "meaning": "light frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "phi",
+    "meaning": "work function",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "Photon picture of light; single-photon photoemission from a metal."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-photoelectric-threshold",
+  "title": "Photoelectric threshold frequency",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Photoelectric Effect",
+  "tags": [
+   "photoelectric",
+   "threshold",
+   "frequency",
+   "photoelectric effect"
+  ],
+  "level": "Introductory",
+  "latex": "f_{c} = \\frac{\\phi}{h}",
+  "description": "Minimum frequency able to eject electrons from a metal.",
+  "variables": [
+   {
+    "symbol": "f_c",
+    "meaning": "threshold frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "phi",
+    "meaning": "work function",
+    "units": "J"
+   },
+   {
+    "symbol": "h",
+    "meaning": "Planck constant",
+    "units": "J s"
+   }
+  ],
+  "assumptions": [
+   "Photon picture of light; single-photon photoemission from a metal."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-compton-shift",
+  "title": "Compton wavelength shift",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Compton Scattering",
+  "tags": [
+   "compton",
+   "wavelength",
+   "shift",
+   "compton scattering"
+  ],
+  "level": "Intermediate",
+  "latex": "\\lambda' - \\lambda = \\frac{h}{m_{e} c}\\left(1 - \\cos\\theta\\right)",
+  "description": "Increase in photon wavelength after Compton scattering from an electron at rest.",
+  "variables": [
+   {
+    "symbol": "lambda'",
+    "meaning": "scattered photon wavelength",
+    "units": "m"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "incident photon wavelength",
+    "units": "m"
+   },
+   {
+    "symbol": "h",
+    "meaning": "Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "photon scattering angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Free electron initially at rest; relativistic kinematics of photon-electron scattering."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-compton-wavelength",
+  "title": "Electron Compton wavelength",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Compton Scattering",
+  "tags": [
+   "electron",
+   "compton",
+   "wavelength",
+   "compton scattering"
+  ],
+  "level": "Introductory",
+  "latex": "\\lambda_{C} = \\frac{h}{m_{e} c}",
+  "description": "Characteristic Compton wavelength of the electron.",
+  "variables": [
+   {
+    "symbol": "lambda_C",
+    "meaning": "electron Compton wavelength",
+    "units": "m"
+   },
+   {
+    "symbol": "h",
+    "meaning": "Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Free electron initially at rest; relativistic kinematics of photon-electron scattering."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "lambda_C = 2.42631023867e-12 m"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-photon-momentum",
+  "title": "Photon momentum",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Compton Scattering",
+  "tags": [
+   "photon",
+   "momentum",
+   "compton scattering"
+  ],
+  "level": "Introductory",
+  "latex": "p = \\frac{h}{\\lambda} = \\frac{E}{c}",
+  "description": "Relativistic momentum carried by a photon.",
+  "variables": [
+   {
+    "symbol": "p",
+    "meaning": "photon momentum",
+    "units": "kg m/s"
+   },
+   {
+    "symbol": "h",
+    "meaning": "Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "wavelength",
+    "units": "m"
+   },
+   {
+    "symbol": "E",
+    "meaning": "photon energy",
+    "units": "J"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Free electron initially at rest; relativistic kinematics of photon-electron scattering."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-compton-recoil-energy",
+  "title": "Compton scattered photon energy",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Compton Scattering",
+  "tags": [
+   "compton",
+   "scattered",
+   "photon",
+   "energy",
+   "compton scattering"
+  ],
+  "level": "Advanced",
+  "latex": "E' = \\frac{E}{1 + \\frac{E}{m_{e} c^{2}}\\left(1 - \\cos\\theta\\right)}",
+  "description": "Energy of a photon after Compton scattering.",
+  "variables": [
+   {
+    "symbol": "E'",
+    "meaning": "scattered photon energy",
+    "units": "J"
+   },
+   {
+    "symbol": "E",
+    "meaning": "incident photon energy",
+    "units": "J"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "scattering angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Free electron initially at rest; relativistic kinematics of photon-electron scattering."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-de-broglie",
+  "title": "de Broglie wavelength",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "de Broglie & Matter Waves",
+  "tags": [
+   "broglie",
+   "wavelength",
+   "de broglie & matter waves"
+  ],
+  "level": "Introductory",
+  "latex": "\\lambda = \\frac{h}{p}",
+  "description": "Matter wavelength associated with momentum p.",
+  "variables": [
+   {
+    "symbol": "lambda",
+    "meaning": "de Broglie wavelength",
+    "units": "m"
+   },
+   {
+    "symbol": "h",
+    "meaning": "Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "p",
+    "meaning": "momentum",
+    "units": "kg m/s"
+   }
+  ],
+  "assumptions": [
+   "Free nonrelativistic particle unless stated otherwise."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "6.62607015e-34/(9.1093837e-31*1e6)",
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-matter-wave-frequency",
+  "title": "Matter-wave frequency",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "de Broglie & Matter Waves",
+  "tags": [
+   "matter",
+   "wave",
+   "frequency",
+   "de broglie & matter waves"
+  ],
+  "level": "Introductory",
+  "latex": "f = \\frac{E}{h}, \\qquad \\omega = \\frac{E}{\\hbar}",
+  "description": "Frequency associated with total energy in quantum mechanics.",
+  "variables": [
+   {
+    "symbol": "f",
+    "meaning": "frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "E",
+    "meaning": "energy",
+    "units": "J"
+   },
+   {
+    "symbol": "h",
+    "meaning": "Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   }
+  ],
+  "assumptions": [
+   "Free nonrelativistic particle unless stated otherwise."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-de-broglie-momentum",
+  "title": "Momentum from wavenumber",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "de Broglie & Matter Waves",
+  "tags": [
+   "momentum",
+   "wavenumber",
+   "de broglie & matter waves"
+  ],
+  "level": "Introductory",
+  "latex": "p = \\hbar k = \\frac{h}{\\lambda}",
+  "description": "Quantum relation between momentum and angular wavenumber.",
+  "variables": [
+   {
+    "symbol": "p",
+    "meaning": "momentum",
+    "units": "kg m/s"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "k",
+    "meaning": "angular wavenumber",
+    "units": "rad/m"
+   },
+   {
+    "symbol": "h",
+    "meaning": "Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "wavelength",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Free nonrelativistic particle unless stated otherwise."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-de-broglie-nonrel",
+  "title": "de Broglie wavelength from kinetic energy",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "de Broglie & Matter Waves",
+  "tags": [
+   "broglie",
+   "wavelength",
+   "kinetic",
+   "energy",
+   "de broglie & matter waves"
+  ],
+  "level": "Introductory",
+  "latex": "\\lambda = \\frac{h}{\\sqrt{2 m K}}",
+  "description": "Nonrelativistic de Broglie wavelength of a particle with kinetic energy K.",
+  "variables": [
+   {
+    "symbol": "lambda",
+    "meaning": "wavelength",
+    "units": "m"
+   },
+   {
+    "symbol": "h",
+    "meaning": "Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "K",
+    "meaning": "kinetic energy",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "Nonrelativistic particle: K much less than rest energy."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-bohr-radius",
+  "title": "Bohr radius of hydrogenic orbit",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Bohr Model & Hydrogen",
+  "tags": [
+   "bohr",
+   "radius",
+   "hydrogenic",
+   "orbit",
+   "bohr model & hydrogen"
+  ],
+  "level": "Introductory",
+  "latex": "r_{n} = n^{2} a_{0}, \\qquad a_{0} = \\frac{4\\pi\\varepsilon_{0}\\hbar^{2}}{m_{e} e^{2}}",
+  "description": "Radius of the nth Bohr orbit for hydrogen.",
+  "variables": [
+   {
+    "symbol": "r_n",
+    "meaning": "orbital radius",
+    "units": "m"
+   },
+   {
+    "symbol": "n",
+    "meaning": "principal quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "a_0",
+    "meaning": "Bohr radius",
+    "units": "m"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "e",
+    "meaning": "elementary charge",
+    "units": "C"
+   }
+  ],
+  "assumptions": [
+   "One-electron hydrogenic atom in the Bohr-Sommerfeld model; nonrelativistic."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "a_0 = 5.29177210903e-11 m"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-bohr-energy",
+  "title": "Hydrogen energy levels",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Bohr Model & Hydrogen",
+  "tags": [
+   "hydrogen",
+   "energy",
+   "levels",
+   "bohr model & hydrogen"
+  ],
+  "level": "Intermediate",
+  "latex": "E_{n} = -\\frac{13.6\\,\\mathrm{eV}}{n^{2}} = -\\frac{m_{e} e^{4}}{8\\varepsilon_{0}^{2} h^{2} n^{2}}",
+  "description": "Energy of the nth Bohr level of hydrogen.",
+  "variables": [
+   {
+    "symbol": "E_n",
+    "meaning": "energy of level n",
+    "units": "eV"
+   },
+   {
+    "symbol": "n",
+    "meaning": "principal quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "e",
+    "meaning": "elementary charge",
+    "units": "C"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   },
+   {
+    "symbol": "h",
+    "meaning": "Planck constant",
+    "units": "J s"
+   }
+  ],
+  "assumptions": [
+   "One-electron hydrogenic atom in the Bohr-Sommerfeld model; nonrelativistic."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-rydberg",
+  "title": "Rydberg formula for hydrogen",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Bohr Model & Hydrogen",
+  "tags": [
+   "rydberg",
+   "formula",
+   "hydrogen",
+   "bohr model & hydrogen"
+  ],
+  "level": "Introductory",
+  "latex": "\\frac{1}{\\lambda} = R_{H}\\left(\\frac{1}{n_{f}^{2}} - \\frac{1}{n_{i}^{2}}\\right)",
+  "description": "Wavelengths of hydrogen spectral lines for transitions between levels.",
+  "variables": [
+   {
+    "symbol": "lambda",
+    "meaning": "photon wavelength",
+    "units": "m"
+   },
+   {
+    "symbol": "R_H",
+    "meaning": "Rydberg constant for hydrogen",
+    "units": "1/m"
+   },
+   {
+    "symbol": "n_f",
+    "meaning": "final principal quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "n_i",
+    "meaning": "initial principal quantum number",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Electric-dipole transitions in hydrogen with n_i > n_f."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "R_H = 1.09677583e7 1/m"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-bohr-photon",
+  "title": "Hydrogen transition photon energy",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Bohr Model & Hydrogen",
+  "tags": [
+   "hydrogen",
+   "transition",
+   "photon",
+   "energy",
+   "bohr model & hydrogen"
+  ],
+  "level": "Introductory",
+  "latex": "h f = E_{n_{i}} - E_{n_{f}}",
+  "description": "Photon energy emitted or absorbed in a hydrogen transition.",
+  "variables": [
+   {
+    "symbol": "h",
+    "meaning": "Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "f",
+    "meaning": "photon frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "E_ni",
+    "meaning": "initial level energy",
+    "units": "J"
+   },
+   {
+    "symbol": "E_nf",
+    "meaning": "final level energy",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "One-electron hydrogenic atom in the Bohr-Sommerfeld model; nonrelativistic."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-bohr-angular-momentum",
+  "title": "Bohr quantization condition",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Bohr Model & Hydrogen",
+  "tags": [
+   "bohr",
+   "quantization",
+   "condition",
+   "bohr model & hydrogen"
+  ],
+  "level": "Introductory",
+  "latex": "L = n \\hbar, \\qquad n = 1, 2, 3, \\ldots",
+  "description": "Quantized angular momentum of a Bohr orbit.",
+  "variables": [
+   {
+    "symbol": "L",
+    "meaning": "orbital angular momentum",
+    "units": "J s"
+   },
+   {
+    "symbol": "n",
+    "meaning": "principal quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   }
+  ],
+  "assumptions": [
+   "One-electron hydrogenic atom in the Bohr-Sommerfeld model; nonrelativistic."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-particle-box-energy",
+  "title": "Particle in a one-dimensional box energy levels",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Quantum Bound States",
+  "tags": [
+   "particle",
+   "one",
+   "dimensional",
+   "box",
+   "energy",
+   "levels"
+  ],
+  "level": "Intermediate",
+  "latex": "E_{n} = \\frac{n^{2}\\pi^{2}\\hbar^{2}}{2 m L^{2}}, \\qquad n = 1, 2, 3, \\ldots",
+  "description": "Energy eigenvalues for a particle confined to an infinite square well of width L.",
+  "variables": [
+   {
+    "symbol": "E_n",
+    "meaning": "energy eigenvalue",
+    "units": "J"
+   },
+   {
+    "symbol": "n",
+    "meaning": "quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "m",
+    "meaning": "particle mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "L",
+    "meaning": "well width",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Idealised one-dimensional stationary quantum mechanics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-particle-box-wavefunction",
+  "title": "Particle in a box eigenfunction",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Quantum Bound States",
+  "tags": [
+   "particle",
+   "box",
+   "eigenfunction",
+   "quantum bound states"
+  ],
+  "level": "Intermediate",
+  "latex": "\\psi_{n}(x) = \\sqrt{\\frac{2}{L}}\\sin\\left(\\frac{n\\pi x}{L}\\right), \\qquad 0 \\le x \\le L",
+  "description": "Normalised stationary wavefunction in an infinite square well.",
+  "variables": [
+   {
+    "symbol": "psi_n",
+    "meaning": "wavefunction",
+    "units": "1/sqrt(m)"
+   },
+   {
+    "symbol": "n",
+    "meaning": "quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "x",
+    "meaning": "position in well",
+    "units": "m"
+   },
+   {
+    "symbol": "L",
+    "meaning": "well width",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Idealised one-dimensional stationary quantum mechanics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-harmonic-oscillator-energy",
+  "title": "Quantum harmonic oscillator energies",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Quantum Bound States",
+  "tags": [
+   "quantum",
+   "harmonic",
+   "oscillator",
+   "energies",
+   "quantum bound states"
+  ],
+  "level": "Intermediate",
+  "latex": "E_{n} = \\left(n + \\frac{1}{2}\\right)\\hbar\\omega, \\qquad n = 0, 1, 2, \\ldots",
+  "description": "Energy spectrum of a one-dimensional quantum harmonic oscillator.",
+  "variables": [
+   {
+    "symbol": "E_n",
+    "meaning": "energy eigenvalue",
+    "units": "J"
+   },
+   {
+    "symbol": "n",
+    "meaning": "quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "oscillator angular frequency",
+    "units": "rad/s"
+   }
+  ],
+  "assumptions": [
+   "Idealised one-dimensional stationary quantum mechanics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-harmonic-oscillator-ground",
+  "title": "Ground-state wavefunction of a harmonic oscillator",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Quantum Bound States",
+  "tags": [
+   "ground",
+   "state",
+   "wavefunction",
+   "harmonic",
+   "oscillator",
+   "quantum bound states"
+  ],
+  "level": "Advanced",
+  "latex": "\\psi_{0}(x) = \\left(\\frac{m\\omega}{\\pi\\hbar}\\right)^{1/4} e^{-\\frac{m\\omega x^{2}}{2\\hbar}}",
+  "description": "Normalised ground-state wavefunction of a quantum harmonic oscillator.",
+  "variables": [
+   {
+    "symbol": "psi_0",
+    "meaning": "ground-state wavefunction",
+    "units": "1/sqrt(m)"
+   },
+   {
+    "symbol": "m",
+    "meaning": "particle mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "x",
+    "meaning": "position",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Idealised one-dimensional stationary quantum mechanics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-tunneling-transmission",
+  "title": "Quantum tunnelling transmission probability",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Quantum Bound States",
+  "tags": [
+   "quantum",
+   "tunnelling",
+   "transmission",
+   "probability",
+   "quantum bound states"
+  ],
+  "level": "Advanced",
+  "latex": "T \\approx e^{-2\\kappa L}, \\qquad \\kappa = \\frac{\\sqrt{2 m\\left(V_{0}-E\\right)}}{\\hbar}",
+  "description": "WKB tunnelling probability through a rectangular barrier of height V_0 and width L.",
+  "variables": [
+   {
+    "symbol": "T",
+    "meaning": "transmission probability",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "kappa",
+    "meaning": "decay constant inside barrier",
+    "units": "1/m"
+   },
+   {
+    "symbol": "L",
+    "meaning": "barrier width",
+    "units": "m"
+   },
+   {
+    "symbol": "m",
+    "meaning": "particle mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "V_0",
+    "meaning": "barrier height",
+    "units": "J"
+   },
+   {
+    "symbol": "E",
+    "meaning": "particle energy",
+    "units": "J"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   }
+  ],
+  "assumptions": [
+   "E < V0 and a wide or high barrier so the prefactor is close to one."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-uncertainty-xp",
+  "title": "Heisenberg position-momentum uncertainty",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Uncertainty & Quantum Numbers",
+  "tags": [
+   "heisenberg",
+   "position",
+   "momentum",
+   "uncertainty",
+   "uncertainty & quantum numbers"
+  ],
+  "level": "Introductory",
+  "latex": "\\Delta x\\,\\Delta p \\ge \\frac{\\hbar}{2}",
+  "description": "Minimum uncertainty product for position and momentum.",
+  "variables": [
+   {
+    "symbol": "Delta x",
+    "meaning": "position uncertainty",
+    "units": "m"
+   },
+   {
+    "symbol": "Delta p",
+    "meaning": "momentum uncertainty",
+    "units": "kg m/s"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   }
+  ],
+  "assumptions": [
+   "Quantum mechanics; standard operator interpretation."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-uncertainty-et",
+  "title": "Heisenberg energy-time uncertainty",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Uncertainty & Quantum Numbers",
+  "tags": [
+   "heisenberg",
+   "energy",
+   "time",
+   "uncertainty",
+   "uncertainty & quantum numbers"
+  ],
+  "level": "Introductory",
+  "latex": "\\Delta E\\,\\Delta t \\ge \\frac{\\hbar}{2}",
+  "description": "Energy-time uncertainty relation for short-lived states or measurements.",
+  "variables": [
+   {
+    "symbol": "Delta E",
+    "meaning": "energy uncertainty",
+    "units": "J"
+   },
+   {
+    "symbol": "Delta t",
+    "meaning": "time interval",
+    "units": "s"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   }
+  ],
+  "assumptions": [
+   "Quantum mechanics; standard operator interpretation."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-hydrogen-quantum-numbers",
+  "title": "Hydrogen quantum number ranges",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Uncertainty & Quantum Numbers",
+  "tags": [
+   "hydrogen",
+   "quantum",
+   "number",
+   "ranges",
+   "uncertainty & quantum numbers"
+  ],
+  "level": "Intermediate",
+  "latex": "n \\ge 1, \\qquad 0 \\le l \\le n-1, \\qquad -l \\le m_{l} \\le l, \\qquad m_{s} = \\pm\\frac{1}{2}",
+  "description": "Allowed ranges of hydrogenic quantum numbers.",
+  "variables": [
+   {
+    "symbol": "n",
+    "meaning": "principal quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "l",
+    "meaning": "orbital angular momentum quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_l",
+    "meaning": "magnetic orbital quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_s",
+    "meaning": "spin magnetic quantum number",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Quantum mechanics; standard operator interpretation."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-pauli-exclusion",
+  "title": "Pauli exclusion principle",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Uncertainty & Quantum Numbers",
+  "tags": [
+   "pauli",
+   "exclusion",
+   "principle",
+   "uncertainty & quantum numbers"
+  ],
+  "level": "Intermediate",
+  "latex": "n_{n,l,m_{l},m_{s}} \\in \\left\\{0, 1\\right\\}",
+  "description": "Each fermionic single-particle quantum state is occupied by at most one electron.",
+  "variables": [
+   {
+    "symbol": "n_qm",
+    "meaning": "occupation number of a single-fermion state",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "n",
+    "meaning": "principal quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "l",
+    "meaning": "orbital quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_l",
+    "meaning": "magnetic orbital quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_s",
+    "meaning": "spin projection quantum number",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Quantum mechanics; standard operator interpretation."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-spin-magnitude",
+  "title": "Spin angular momentum magnitude",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Spin & Zeeman",
+  "tags": [
+   "spin",
+   "angular",
+   "momentum",
+   "magnitude",
+   "spin & zeeman"
+  ],
+  "level": "Introductory",
+  "latex": "S = \\hbar\\sqrt{s\\left(s+1\\right)}",
+  "description": "Magnitude of intrinsic spin angular momentum for spin quantum number s.",
+  "variables": [
+   {
+    "symbol": "S",
+    "meaning": "spin angular momentum magnitude",
+    "units": "J s"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "s",
+    "meaning": "spin quantum number",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Nonrelativistic quantum mechanics with weak external magnetic field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-bohr-magneton",
+  "title": "Bohr magneton",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Spin & Zeeman",
+  "tags": [
+   "bohr",
+   "magneton",
+   "spin & zeeman"
+  ],
+  "level": "Introductory",
+  "latex": "\\mu_{B} = \\frac{e\\hbar}{2 m_{e}}",
+  "description": "Natural unit of the electron magnetic dipole moment.",
+  "variables": [
+   {
+    "symbol": "mu_B",
+    "meaning": "Bohr magneton",
+    "units": "J/T"
+   },
+   {
+    "symbol": "e",
+    "meaning": "elementary charge",
+    "units": "C"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "kg"
+   }
+  ],
+  "assumptions": [
+   "Nonrelativistic quantum mechanics with weak external magnetic field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "mu_B = 9.2740100783e-24 J/T"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-zeeman-normal",
+  "title": "Normal Zeeman energy shift",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Spin & Zeeman",
+  "tags": [
+   "normal",
+   "zeeman",
+   "energy",
+   "shift",
+   "spin & zeeman"
+  ],
+  "level": "Intermediate",
+  "latex": "\\Delta E = \\mu_{B} B m_{l}",
+  "description": "Energy splitting of atomic levels with magnetic quantum number m_l in a weak magnetic field.",
+  "variables": [
+   {
+    "symbol": "Delta E",
+    "meaning": "energy shift",
+    "units": "J"
+   },
+   {
+    "symbol": "mu_B",
+    "meaning": "Bohr magneton",
+    "units": "J/T"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   },
+   {
+    "symbol": "m_l",
+    "meaning": "magnetic orbital quantum number",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Weak-field Zeeman regime; spin neglected for the normal effect."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-zeeman-general",
+  "title": "General Zeeman energy shift with Lande g-factor",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Spin & Zeeman",
+  "tags": [
+   "general",
+   "zeeman",
+   "energy",
+   "shift",
+   "lande",
+   "factor"
+  ],
+  "level": "Advanced",
+  "latex": "\\Delta E = g_{J} \\mu_{B} B m_{J}",
+  "description": "First-order Zeeman shift of a coupled atomic level.",
+  "variables": [
+   {
+    "symbol": "Delta E",
+    "meaning": "energy shift",
+    "units": "J"
+   },
+   {
+    "symbol": "g_J",
+    "meaning": "Lande g-factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "mu_B",
+    "meaning": "Bohr magneton",
+    "units": "J/T"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   },
+   {
+    "symbol": "m_J",
+    "meaning": "total angular momentum projection quantum number",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Weak external field compared with fine-structure splitting."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-radioactive-decay",
+  "title": "Radioactive decay law",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Radioactivity & Decay",
+  "tags": [
+   "radioactive",
+   "decay",
+   "law",
+   "radioactivity & decay"
+  ],
+  "level": "Introductory",
+  "latex": "N(t) = N_{0} e^{-\\lambda t}",
+  "description": "Surviving number of nuclei in a single decay mode.",
+  "variables": [
+   {
+    "symbol": "N",
+    "meaning": "surviving nuclei at time t",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "N_0",
+    "meaning": "initial nuclei",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "decay constant",
+    "units": "1/s"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Statistical decay of a large sample of unstable nuclei; no branching unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-half-life",
+  "title": "Half-life from decay constant",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Radioactivity & Decay",
+  "tags": [
+   "half",
+   "life",
+   "decay",
+   "constant",
+   "radioactivity & decay"
+  ],
+  "level": "Introductory",
+  "latex": "T_{1/2} = \\frac{\\ln 2}{\\lambda}",
+  "description": "Time for half of a radioactive sample to decay.",
+  "variables": [
+   {
+    "symbol": "T_half",
+    "meaning": "half-life",
+    "units": "s"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "decay constant",
+    "units": "1/s"
+   }
+  ],
+  "assumptions": [
+   "Statistical decay of a large sample of unstable nuclei; no branching unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-activity",
+  "title": "Radioactive activity",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Radioactivity & Decay",
+  "tags": [
+   "radioactive",
+   "activity",
+   "radioactivity & decay"
+  ],
+  "level": "Introductory",
+  "latex": "A = \\lambda N = -\\frac{dN}{dt}",
+  "description": "Decay rate of a radioactive sample.",
+  "variables": [
+   {
+    "symbol": "A",
+    "meaning": "activity",
+    "units": "Bq"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "decay constant",
+    "units": "1/s"
+   },
+   {
+    "symbol": "N",
+    "meaning": "number of unstable nuclei",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Statistical decay of a large sample of unstable nuclei; no branching unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "0.693/(10)*100",
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-mean-life",
+  "title": "Mean lifetime",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Radioactivity & Decay",
+  "tags": [
+   "mean",
+   "lifetime",
+   "radioactivity & decay"
+  ],
+  "level": "Introductory",
+  "latex": "\\tau = \\frac{1}{\\lambda} = \\frac{T_{1/2}}{\\ln 2}",
+  "description": "Mean lifetime of an unstable state before decay.",
+  "variables": [
+   {
+    "symbol": "tau",
+    "meaning": "mean lifetime",
+    "units": "s"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "decay constant",
+    "units": "1/s"
+   },
+   {
+    "symbol": "T_half",
+    "meaning": "half-life",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Statistical decay of a large sample of unstable nuclei; no branching unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-mass-energy",
+  "title": "Mass-energy equivalence",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Nuclear Binding & Mass-Energy",
+  "tags": [
+   "mass",
+   "energy",
+   "equivalence",
+   "nuclear binding & mass-energy"
+  ],
+  "level": "Introductory",
+  "latex": "E = m c^{2}",
+  "description": "Rest energy associated with mass m.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "rest energy",
+    "units": "J"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Special relativity and nuclear rest masses in the atomic mass unit convention."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "1e-3*299792458^2",
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-mass-defect",
+  "title": "Nuclear mass defect",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Nuclear Binding & Mass-Energy",
+  "tags": [
+   "nuclear",
+   "mass",
+   "defect",
+   "nuclear binding & mass-energy"
+  ],
+  "level": "Intermediate",
+  "latex": "\\Delta m = Z m_{p} + \\left(A - Z\\right)m_{n} - m_{\\mathrm{nuc}}",
+  "description": "Mass difference between constituent nucleons and the bound nucleus.",
+  "variables": [
+   {
+    "symbol": "Delta m",
+    "meaning": "mass defect",
+    "units": "u"
+   },
+   {
+    "symbol": "Z",
+    "meaning": "proton number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "A",
+    "meaning": "mass number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_p",
+    "meaning": "proton mass",
+    "units": "u"
+   },
+   {
+    "symbol": "m_n",
+    "meaning": "neutron mass",
+    "units": "u"
+   },
+   {
+    "symbol": "m_nuc",
+    "meaning": "nuclear mass",
+    "units": "u"
+   }
+  ],
+  "assumptions": [
+   "Special relativity and nuclear rest masses in the atomic mass unit convention."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-binding-energy",
+  "title": "Nuclear binding energy",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Nuclear Binding & Mass-Energy",
+  "tags": [
+   "nuclear",
+   "binding",
+   "energy",
+   "nuclear binding & mass-energy"
+  ],
+  "level": "Intermediate",
+  "latex": "B = \\left[Z m_{p} + \\left(A-Z\\right)m_{n} - m_{\\mathrm{nuc}}\\right] c^{2}",
+  "description": "Total binding energy of a nucleus.",
+  "variables": [
+   {
+    "symbol": "B",
+    "meaning": "binding energy",
+    "units": "J"
+   },
+   {
+    "symbol": "Z",
+    "meaning": "proton number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "A",
+    "meaning": "mass number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_p",
+    "meaning": "proton mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "m_n",
+    "meaning": "neutron mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "m_nuc",
+    "meaning": "nuclear mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Special relativity and nuclear rest masses in the atomic mass unit convention."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-binding-per-nucleon",
+  "title": "Binding energy per nucleon",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Nuclear Binding & Mass-Energy",
+  "tags": [
+   "binding",
+   "energy",
+   "nucleon",
+   "nuclear binding & mass-energy"
+  ],
+  "level": "Intermediate",
+  "latex": "\\frac{B}{A} = \\frac{\\Delta m c^{2}}{A}",
+  "description": "Average binding energy per nucleon.",
+  "variables": [
+   {
+    "symbol": "B",
+    "meaning": "nuclear binding energy",
+    "units": "J"
+   },
+   {
+    "symbol": "A",
+    "meaning": "mass number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Delta m",
+    "meaning": "mass defect",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Special relativity and nuclear rest masses in the atomic mass unit convention."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "wav-nuclear-q-value",
+  "title": "Nuclear reaction Q value",
+  "subject": "Waves, Optics & Modern Physics",
+  "topic": "Nuclear Binding & Mass-Energy",
+  "tags": [
+   "nuclear",
+   "reaction",
+   "value",
+   "nuclear binding & mass-energy"
+  ],
+  "level": "Intermediate",
+  "latex": "Q = \\left(m_{\\mathrm{reactants}} - m_{\\mathrm{products}}\\right)c^{2}",
+  "description": "Energy released in a nuclear reaction from the mass difference.",
+  "variables": [
+   {
+    "symbol": "Q",
+    "meaning": "reaction Q value",
+    "units": "J"
+   },
+   {
+    "symbol": "m_reactants",
+    "meaning": "total reactant rest mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "m_products",
+    "meaning": "total product rest mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Special relativity and nuclear rest masses in the atomic mass unit convention."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ }
+]

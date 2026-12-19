@@ -30,6 +30,12 @@ impl LocalCasApp {
         if let Some(template) = actions.insert_template {
             self.apply_template(ui.ctx(), template);
         }
+        if actions.open_examples {
+            self.browser.open_examples();
+        }
+        if actions.open_formulas {
+            self.browser.open_formulas();
+        }
     }
 
     pub(super) fn rail_view(&mut self, ui: &mut egui::Ui) {

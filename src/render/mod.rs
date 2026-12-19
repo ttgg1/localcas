@@ -43,6 +43,21 @@ pub struct MathImage {
     pub rgba: Vec<u8>,
 }
 
+/// Validate that `latex` can be parsed and laid out by RaTeX without
+/// rasterizing it. Used for live formula validation and friendly errors.
+pub fn validate_latex(latex: &str) -> Result<(), String> {
+    let latex = latex.trim();
+    if latex.is_empty() {
+        return Err("empty LaTeX formula".to_string());
+    }
+    let ast = parse(latex).map_err(|err| format!("LaTeX parse error: {err}"))?;
+    let layout_options = LayoutOptions::default()
+        .with_style(TexMathStyle::Display)
+        .with_color(Color::new(1.0, 1.0, 1.0, 1.0));
+    let layout_box = layout(&ast, &layout_options);
+    validate_layout(&layout_box).map_err(|err| format!("LaTeX layout error: {err}"))
+}
+
 /// Rasterize `latex` with the embedded KaTeX fonts.
 ///
 /// Mapping from [`MathStyle`] to RaTeX options:

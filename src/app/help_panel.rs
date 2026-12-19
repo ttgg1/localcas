@@ -29,6 +29,8 @@ impl Default for HelpContext {
 pub struct HelpActions {
     pub load_example: Option<String>,
     pub insert_template: Option<&'static Template>,
+    pub open_examples: bool,
+    pub open_formulas: bool,
 }
 
 /// Completion popup state for the current input word.
@@ -115,6 +117,25 @@ pub fn help_panel(ui: &mut egui::Ui, context: &HelpContext, actions: &mut HelpAc
 
             ui.add_space(8.0);
             ui.separator();
+            ui.strong("Collections");
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .button("Browse examples")
+                    .on_hover_text("Open the curated examples catalog")
+                    .clicked()
+                {
+                    actions.open_examples = true;
+                }
+                if ui
+                    .button("Formula collection")
+                    .on_hover_text("Browse the physics & math formula collection")
+                    .clicked()
+                {
+                    actions.open_formulas = true;
+                }
+            });
+
+            ui.add_space(8.0);
             ui.strong("Templates");
             ui.horizontal_wrapped(|ui| {
                 for template in help::templates() {
@@ -658,6 +679,8 @@ mod tests {
                 help_panel(ui, &HelpContext::new(entry.key), &mut actions);
                 assert!(actions.load_example.is_none());
                 assert!(actions.insert_template.is_none());
+                assert!(!actions.open_examples);
+                assert!(!actions.open_formulas);
             });
         }
         egui::__run_test_ui(|ui| {
@@ -665,6 +688,8 @@ mod tests {
             help_panel(ui, &HelpContext::new("missing_key"), &mut actions);
             assert!(actions.load_example.is_none());
             assert!(actions.insert_template.is_none());
+            assert!(!actions.open_examples);
+            assert!(!actions.open_formulas);
         });
     }
 }

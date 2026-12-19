@@ -1,4 +1,5 @@
 mod branding;
+mod browser;
 mod desk;
 pub mod help_panel;
 pub mod input;
@@ -20,13 +21,14 @@ use crate::render::MathRenderer;
 use crate::sage::{BridgeEvent, BridgeHandle, BridgeStatus};
 use typst::TypstManager;
 
+pub use browser::{BrowserAction, BrowserState, BrowserTab, FormulaEditor};
 pub use help_panel::{
     build_completion_state, context_key_for, current_word, insert_template, replace_completion,
     session_var_names, CompletionState, HelpActions, HelpContext,
 };
 pub use input::recall_history;
 pub use paths::{cache_dir, config_dir, data_dir};
-use scheme::{all_schemes, apply_visuals, plot_style, scheme_by_id, ColorScheme};
+use scheme::{all_schemes, apply_visuals, math_style, plot_style, scheme_by_id, ColorScheme};
 pub use state::{
     load_history, load_settings, outcome_from_result, outcome_from_result_with_background,
     save_history, save_settings, selected_entry, HistoryEntry, LayoutMode, Outcome, Session,
@@ -110,11 +112,13 @@ pub struct LocalCasApp {
     pub help_explicit_narrow: bool,
     pub focus_input: bool,
     pub replay_warning: Option<String>,
+    pub browser: BrowserState,
 }
 
 impl LocalCasApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let settings = load_settings(&config_dir());
+        let config_dir = config_dir();
+        let settings = load_settings(&config_dir);
         let settings_layout = settings.layout;
         let settings_scheme = settings.color_scheme.clone();
         let settings_sage_python = settings.sage_python.clone().unwrap_or_default();
@@ -134,6 +138,8 @@ impl LocalCasApp {
         let bridge = BridgeHandle::spawn(settings.sage_python.clone(), plot_dir.clone(), notify);
         let mut typst = TypstManager::new();
         typst.set_pandoc(settings.pandoc.clone());
+        let mut browser = BrowserState::new(config_dir);
+        browser.set_pandoc(settings.pandoc.clone());
         let logo_texture = branding::load_logo_texture(&cc.egui_ctx).ok();
 
         Self {
@@ -166,6 +172,7 @@ impl LocalCasApp {
             help_explicit_narrow: false,
             focus_input: true,
             replay_warning: None,
+            browser,
         }
     }
 
@@ -290,6 +297,13 @@ impl LocalCasApp {
                     .clicked()
                 {
                     self.open_settings(ui.ctx());
+                }
+                if ui
+                    .button("Examples")
+                    .on_hover_text("Open the Examples & Formulas browser")
+                    .clicked()
+                {
+                    self.browser.open_examples();
                 }
                 if ui
                     .button("Help")
@@ -429,6 +443,7 @@ impl LocalCasApp {
                 Some(pandoc_path.to_string())
             };
             self.typst.set_pandoc(self.settings.pandoc.clone());
+            self.browser.set_pandoc(self.settings.pandoc.clone());
             self.persist_settings();
             self.close_settings();
         } else if cancel || should_close {
@@ -511,6 +526,21 @@ impl eframe::App for LocalCasApp {
                 }
                 egui::CentralPanel::default().show(ui, |ui| self.desk_view(ui));
             }
+        }
+
+        let browser_style = math_style(&active_scheme, ctx.pixels_per_point());
+        let browser_action = browser::browser_window_ui(
+            &ctx,
+            &mut self.browser,
+            &mut self.renderer,
+            &active_scheme,
+            &browser_style,
+        );
+        if let Some(input) = browser_action.load_input {
+            self.apply_example(&input);
+            self.browser.open = false;
+        } else if browser_action.close {
+            self.browser.open = false;
         }
 
         self.settings_dialog_ui(&ctx);
