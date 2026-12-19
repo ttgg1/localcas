@@ -120,18 +120,28 @@ pub fn expr_to_sage(expr: &Expr) -> String {
             }
         },
         Expr::NInt {
-            expr, lower, upper, ..
+            expr,
+            var,
+            lower,
+            upper,
+            ..
         } => format!(
-            "__localcas_nint__({}, {}, {})",
+            "__localcas_nint__({}, '{}', {}, {})",
             expr_to_sage(expr),
+            var,
             expr_to_sage(lower),
             expr_to_sage(upper)
         ),
         Expr::FindRoot {
-            expr, lower, upper, ..
+            expr,
+            var,
+            lower,
+            upper,
+            ..
         } => format!(
-            "__localcas_find_root__({}, {}, {})",
+            "__localcas_find_root__({}, '{}', {}, {})",
             expr_to_sage(expr),
+            var,
             expr_to_sage(lower),
             expr_to_sage(upper)
         ),
@@ -781,44 +791,62 @@ mod tests {
     fn sage_lowers_numerical_methods() {
         assert_eq!(
             sage("nint(sin(x), x=0..pi)"),
-            "__localcas_nint__(sin(x), 0, pi)"
+            "__localcas_nint__(sin(x), 'x', 0, pi)"
         );
         assert_eq!(
             sage("nint(exp(-x^2), x=-inf..inf)"),
-            "__localcas_nint__(exp(-x**2), -oo, oo)"
+            "__localcas_nint__(exp(-x**2), 'x', -oo, oo)"
         );
         assert_eq!(
             sage("nint(sin(θ), θ=0..π)"),
-            "__localcas_nint__(sin(theta), 0, pi)"
+            "__localcas_nint__(sin(theta), 'theta', 0, pi)"
+        );
+        assert_eq!(sage("nint x^2 0..4"), "__localcas_nint__(x**2, 'x', 0, 4)");
+        assert_eq!(
+            sage("nint sin(x) 0..pi"),
+            "__localcas_nint__(sin(x), 'x', 0, pi)"
+        );
+        assert_eq!(
+            sage("nint sin(θ) 0..π"),
+            "__localcas_nint__(sin(theta), 'theta', 0, pi)"
+        );
+        assert_eq!(
+            sage("nint exp(-x^2) -inf..inf"),
+            "__localcas_nint__(exp(-x**2), 'x', -oo, oo)"
         );
         assert_eq!(
             sage("nint(sin(φ), φ=0..pi)"),
-            "__localcas_nint__(sin(phi), 0, pi)"
+            "__localcas_nint__(sin(phi), 'phi', 0, pi)"
         );
-        assert_eq!(sage("nint(x, x=0..1)"), "__localcas_nint__(x, 0, 1)");
+        assert_eq!(sage("nint(x, x=0..1)"), "__localcas_nint__(x, 'x', 0, 1)");
+        assert_eq!(sage("nint(x, t=0..2)"), "__localcas_nint__(x, 't', 0, 2)");
+        assert_eq!(
+            sage("find_root(x^2 - 4, t=0..3)"),
+            "__localcas_find_root__(x**2-4, 't', 0, 3)"
+        );
         assert_eq!(
             sage("nint(sin(x), x=0..pi/2)"),
-            "__localcas_nint__(sin(x), 0, pi/2)"
+            "__localcas_nint__(sin(x), 'x', 0, pi/2)"
         );
         assert_eq!(
             sage("nint(sin(x), x=-pi/2..pi/2)"),
-            "__localcas_nint__(sin(x), -pi/2, pi/2)"
+            "__localcas_nint__(sin(x), 'x', -pi/2, pi/2)"
         );
         assert_eq!(
             sage("find_root(cos(x) = x, x=0..1)"),
-            "__localcas_find_root__(cos(x)==x, 0, 1)"
+            "__localcas_find_root__(cos(x)==x, 'x', 0, 1)"
         );
         assert_eq!(
             sage("find_root(x^2 - 4, x=0..3)"),
-            "__localcas_find_root__(x**2-4, 0, 3)"
+            "__localcas_find_root__(x**2-4, 'x', 0, 3)"
         );
         assert_eq!(
             sage("find_root(x^2 = 4, x=0..3)"),
-            "__localcas_find_root__(x**2==4, 0, 3)"
+            "__localcas_find_root__(x**2==4, 'x', 0, 3)"
         );
         assert_eq!(
             sage("find_root(cos(θ) = θ, θ=0..1)"),
-            "__localcas_find_root__(cos(theta)==theta, 0, 1)"
+            "__localcas_find_root__(cos(theta)==theta, 'theta', 0, 1)"
         );
         assert_eq!(
             sage("nsolve(cos(x) = x, x=0.7)"),
@@ -838,15 +866,15 @@ mod tests {
         );
         assert_eq!(
             sage("1 + nint(sin(x), x=0..pi)"),
-            "1+__localcas_nint__(sin(x), 0, pi)"
+            "1+__localcas_nint__(sin(x), 'x', 0, pi)"
         );
         assert_eq!(
             sage("2 * nint(sin(x), x=0..pi)"),
-            "2*__localcas_nint__(sin(x), 0, pi)"
+            "2*__localcas_nint__(sin(x), 'x', 0, pi)"
         );
         assert_eq!(
             sage("nint(sin(x), x=0..pi)^2"),
-            "__localcas_nint__(sin(x), 0, pi)**2"
+            "__localcas_nint__(sin(x), 'x', 0, pi)**2"
         );
         assert_eq!(
             sage("nsolve(cos(x) = x, x=0.7) + 0"),
@@ -854,11 +882,11 @@ mod tests {
         );
         assert_eq!(
             sage("nint((int sin(x) dx), x=0..pi)"),
-            "__localcas_nint__(integrate(sin(x), x), 0, pi)"
+            "__localcas_nint__(integrate(sin(x), x), 'x', 0, pi)"
         );
         assert_eq!(
             sage("find_root(taylor(x^2 - 4), x=0..3)"),
-            "__localcas_find_root__(__localcas_taylor_auto__(x**2-4), 0, 3)"
+            "__localcas_find_root__(__localcas_taylor_auto__(x**2-4), 'x', 0, 3)"
         );
     }
 }

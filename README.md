@@ -207,7 +207,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Derivative** | `d/dx (x^3 e^x)`, `d/dθ sin(θ)` | `diff(x**3*e**x, x)` |
 | **Limit** | `lim x->0 sin(x)/x`, `lim x->-inf 1/x`, `lim x->(pi/2) sin(x)` | `limit(sin(x)/x, x=0)` |
 | **Taylor series** | `taylor(sin(x))` → `x - x^3/6`, `taylor(ln(x), x=1)`, `taylor(exp(x), x=0, 5)` | `f.taylor(x, a, n)` |
-| **Numerical methods** | `nint(sin(x), x=0..pi)` → `2.0`, `nint(exp(-x^2), x=-inf..inf)`, `find_root(x^2 = 4, x=0..3)`, `find_root(x^2 - 4, x=0..3)`, `nsolve(cos(x) = x, x=0.7)` | `numerical_integral(sin(x), 0, pi)[0]`, `find_root(x**2-4, 0, 3)`, `sympy.nsolve(cos(x)-x, Symbol('x'), 0.7)` |
+| **Numerical methods** | `nint(sin(x), x=0..pi)` → `2.0`, `nint x^2 0..4`, `nint(exp(-x^2), x=-inf..inf)`, `find_root(x^2 = 4, x=0..3)`, `find_root(x^2 - 4, x=0..3)`, `nsolve(cos(x) = x, x=0.7)` | `numerical_integral(sin(x), 0, pi)[0]`, `find_root(x**2-4, 0, 3)`, `sympy.nsolve(cos(x)-x, Symbol('x'), 0.7)` |
 | **Sum / product** | `sum 1/n^2, n=1..inf`, `prod n, n=1..5` | `sum(1/n**2, n, 1, oo)`, `product(n, n, 1, 5)` |
 | **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4)`, `solve(x^2 = 4, x)` | `solve(x**2-5*x+6==0, x)` |
 | **Algebra** | `simplify(x + x)`, `factor(x^2 - 1)`, `expand((x+1)^2)` | `simplify(x+x)`, `factor(x**2-1)`, `expand((x+1)**2)` |
@@ -251,9 +251,17 @@ Details worth knowing:
 - **Numerical methods**: `nint(expr, x=a..b)` computes a numerical definite
   integral through Sage's `numerical_integral` and returns only the numeric
   value (the error estimate is discarded): `nint(sin(x), x=0..pi)` → `2.0`,
-  `nint(exp(-x^2), x=-inf..inf)` → `1.7724538509055139`. The range is
-  required (there are no default bounds), bounds are ordinary expressions and
-  may use `inf`/`-inf`, and the variable is a validated binding name.
+  `nint(exp(-x^2), x=-inf..inf)` → `1.7724538509055139`. The prefix shorthand
+  `nint <integrand> <a>..<b>` works too, e.g. `nint x^2 0..4` or
+  `nint sin(x) 0..pi`: bounds are bound atoms (numbers, constants/variables,
+  signed atoms such as `-inf`, or parenthesized expressions), and the
+  integration variable is inferred when the integrand has exactly one free
+  variable. With no or several free variables (including a symbolic constant
+  in a multi-symbol integrand) it reports a positioned diagnostic directing to
+  the explicit call form `nint(expr, x=a..b)`. The range is required (there
+  are no default bounds), and in the explicit form bounds are ordinary
+  expressions that may use `inf`/`-inf` while the variable is a validated
+  binding name.
   `find_root(expr-or-equation, x=a..b)` finds a bracketed root through Sage's
   `find_root`; both `find_root(x^2 - 4, x=0..3)` and
   `find_root(x^2 = 4, x=0..3)` return `2.0`. The bracket needs a sign change;
@@ -265,8 +273,18 @@ Details worth knowing:
   floating-point approximations shown at full precision; optional
   precision/digits is not supported in this first cut (use `approx` on a
   symbolic integral for decimal control). Reserved names, including `i`/`I`,
-  are rejected as range/guess variable bindings, and declared symbolic
-  constants remain symbols, so an extra free variable yields a friendly error.
+  are rejected as range/guess variable bindings. The declared variable must
+  match the expression's free variable(s): a mismatch (for example
+  `nint(x, t=0..2)` or `find_root(x^2 - 4, t=0..3)`) gives a friendly error
+  naming the declared variable and found free variables. `nint` accepts
+  constant integrands with no free variable such as `nint(1, x=0..1)`, while
+  `find_root` and `nsolve` require the declared variable to appear
+  (`nsolve(x^2 = 4, y=2)` is rejected before SymPy runs). Declared symbolic
+  constants such as `phi = const` are treated as constants during variable
+  validation (so `phi` is not reported as a mismatch), but numeric methods
+  still need them to resolve to numbers; an unresolved symbolic constant
+  gives a friendly error, and reassigning it to a number (`phi = 2`) makes it
+  usable.
 - **Bounds and limit targets** (leading integral bounds and limit targets)
   must be a bound atom: a number, identifier/constant, signed atom, or a
   parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).

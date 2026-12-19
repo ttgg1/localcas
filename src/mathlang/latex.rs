@@ -747,6 +747,18 @@ mod tests {
             r"\operatorname{nsolve}\left(x^{2} = 4,\ x = 2\right)"
         );
         assert_eq!(
+            tex("nint x^2 0..4"),
+            r"\operatorname{nint}\left(x^{2},\ x = 0 \ldots 4\right)"
+        );
+        assert_eq!(
+            tex("nint sin(x) 0..pi"),
+            r"\operatorname{nint}\left(\sin\left(x\right),\ x = 0 \ldots \pi\right)"
+        );
+        assert_eq!(
+            tex("nint exp(-x^2) -inf..inf"),
+            r"\operatorname{nint}\left(\exp\left(-x^{2}\right),\ x = -\infty \ldots \infty\right)"
+        );
+        assert_eq!(
             tex("nint(sin(θ), θ=0..π)"),
             r"\operatorname{nint}\left(\sin\left(\theta\right),\ \theta = 0 \ldots \pi\right)"
         );

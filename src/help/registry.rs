@@ -149,12 +149,16 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         summary: "Numerically integrate a definite integral, find a bracketed root, or solve an equation from a starting guess.",
         syntax: &[
             "nint(expr, x=a..b)",
+            "nint <integrand> <a>..<b>",
             "find_root(expr-or-equation, x=a..b)",
             "nsolve(equation, x=guess)",
         ],
         examples: &[
             HelpExample {
                 input: "nint(sin(x), x=0..pi)",
+            },
+            HelpExample {
+                input: "nint x^2 0..4",
             },
             HelpExample {
                 input: "nint(exp(-x^2), x=-inf..inf)",
@@ -168,7 +172,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "numerical_integral(expr, a, b)[0]; find_root(expr-or-equation, a, b); sympy.nsolve(lhs-rhs, Symbol(var), guess)",
         note: Some(
-            "All three commands require an explicit range or guess: `nint` and `find_root` take `x=a..b` (bounds are expressions and may use `inf`/`-inf`), while `nsolve` takes `x=guess` with a single scalar starting guess (not a `..` range). `nint` computes a numerical definite integral through Sage's `numerical_integral` and returns only the numeric value (error estimate discarded): `nint(sin(x), x=0..pi)` → `2.0` and `nint(exp(-x^2), x=-inf..inf)` → `1.7724538509055139`. `find_root` accepts either an expression or an equation and needs a sign change over the bracket, e.g. `find_root(x^2 = 4, x=0..3)` and `find_root(x^2 - 4, x=0..3)` → `2.0`; no sign change or an invalid bracket gives a friendly error. `nsolve` requires an equation with `=` and a numeric guess and uses SymPy's `nsolve` (Sage 10.10 has no global `nsolve`), e.g. `nsolve(cos(x) = x, x=0.7)` → `0.739085133215161`; non-convergence gives a friendly error suggesting another starting guess. Results are floating-point approximations shown at full precision; optional precision/digits is not supported in this first cut (use `approx` on a symbolic result for decimal control). Variable bindings are validated names and reserved names, including `i`/`I`, are rejected; declared symbolic constants remain symbols, so an extra free variable gives a friendly error. Equations with `=` are only allowed in `solve(...)`, `find_root(...)`, and `nsolve(...)`.",
+            "All three commands require an explicit range or guess: `nint` and `find_root` take `x=a..b` (bounds are expressions and may use `inf`/`-inf`), while `nsolve` takes `x=guess` with a single scalar starting guess (not a `..` range). `nint` computes a numerical definite integral through Sage's `numerical_integral` and returns only the numeric value (error estimate discarded): `nint(sin(x), x=0..pi)` → `2.0` and `nint(exp(-x^2), x=-inf..inf)` → `1.7724538509055139`. The prefix shorthand `nint <integrand> <a>..<b>` (for example `nint x^2 0..4` or `nint sin(x) 0..pi`) infers the integration variable when the integrand has exactly one free variable; otherwise it reports a friendly diagnostic pointing to the explicit call form `nint(expr, x=a..b)`. `find_root` accepts either an expression or an equation and needs a sign change over the bracket, e.g. `find_root(x^2 = 4, x=0..3)` and `find_root(x^2 - 4, x=0..3)` → `2.0`; no sign change or an invalid bracket gives a friendly error. `nsolve` requires an equation with `=` and a numeric guess and uses SymPy's `nsolve` (Sage 10.10 has no global `nsolve`), e.g. `nsolve(cos(x) = x, x=0.7)` → `0.739085133215161`; non-convergence gives a friendly error suggesting another starting guess. Results are floating-point approximations shown at full precision; optional precision/digits is not supported in this first cut (use `approx` on a symbolic result for decimal control). Variable bindings are validated names and reserved names, including `i`/`I`, are rejected. The declared variable must match the expression's free variable(s); a mismatch gives a friendly error naming the declared variable and found free variables. `nint` accepts constant integrands with no free variables such as `nint(1, x=0..1)`, while `find_root` and `nsolve` require the declared variable to appear. Declared symbolic constants such as `phi = const` count as constants during this validation rather than mismatches, but numeric methods still need them to resolve to numbers (an unresolved symbolic constant gives a friendly error). Equations with `=` are only allowed in `solve(...)`, `find_root(...)`, and `nsolve(...)`.",
         ),
     },
     HelpEntry {
@@ -519,7 +523,10 @@ pub(super) static COMMANDS: &[(&str, &str)] = &[
     ("factor", "Factor"),
     ("expand", "Expand"),
     ("approx", "Approximate"),
-    ("nint", "Function nint(expr, x=a..b)"),
+    (
+        "nint",
+        "Function nint(expr, x=a..b) or prefix nint <integrand> <a>..<b>",
+    ),
     ("find_root", "Function find_root(expr-or-equation, x=a..b)"),
     ("nsolve", "Function nsolve(equation, x=guess)"),
     ("plot", "Plot"),

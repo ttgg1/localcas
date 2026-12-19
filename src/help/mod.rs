@@ -490,7 +490,7 @@ mod tests {
             } else if *key == "complex" {
                 7
             } else if *key == "numerics" {
-                4
+                5
             } else {
                 3
             };
@@ -1200,6 +1200,7 @@ mod tests {
             entry.syntax,
             &[
                 "nint(expr, x=a..b)",
+                "nint <integrand> <a>..<b>",
                 "find_root(expr-or-equation, x=a..b)",
                 "nsolve(equation, x=guess)",
             ]
@@ -1209,15 +1210,17 @@ mod tests {
             examples,
             vec![
                 "nint(sin(x), x=0..pi)",
+                "nint x^2 0..4",
                 "nint(exp(-x^2), x=-inf..inf)",
                 "find_root(x^2 = 4, x=0..3)",
                 "nsolve(cos(x) = x, x=0.7)",
             ]
         );
         for (example, sage_code) in entry.examples.iter().zip([
-            "__localcas_nint__(sin(x), 0, pi)",
-            "__localcas_nint__(exp(-x**2), -oo, oo)",
-            "__localcas_find_root__(x**2==4, 0, 3)",
+            "__localcas_nint__(sin(x), 'x', 0, pi)",
+            "__localcas_nint__(x**2, 'x', 0, 4)",
+            "__localcas_nint__(exp(-x**2), 'x', -oo, oo)",
+            "__localcas_find_root__(x**2==4, 'x', 0, 3)",
             "__localcas_nsolve__(cos(x)==x, 'x', 0.7)",
         ]) {
             let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
@@ -1241,6 +1244,11 @@ mod tests {
             "precision",
             "not",
             "reserved",
+            "match",
+            "free variable",
+            "constant integrand",
+            "symbolic constant",
+            "shorthand",
         ] {
             assert!(note.contains(needle), "note missing {needle:?}: {note}");
         }
@@ -1248,6 +1256,8 @@ mod tests {
         for (input, cursor) in [
             ("nint(sin(x), x=0..pi)", 0),
             ("nint(sin(x), x=0..pi)", 2),
+            ("nint x^2 0..4", 0),
+            ("nint x^2 0..4", 7),
             ("find_root(cos(x) = x, x=0..1)", 0),
             ("find_root(cos(x) = x, x=0..1)", 5),
             ("nsolve(cos(x) = x, x=0.7)", 0),

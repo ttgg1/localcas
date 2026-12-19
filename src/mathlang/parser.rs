@@ -429,8 +429,14 @@ impl Parser {
                     self.parse_plot(token.span.start)
                 } else if name == "taylor" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
                     self.parse_taylor(token.span.start)
-                } else if name == "nint" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
-                    self.parse_nint(token.span.start)
+                } else if name == "nint" {
+                    if matches!(self.peek_kind(), Some(TokenKind::LParen))
+                        && !self.looks_like_parenthesized_nint_prefix()
+                    {
+                        self.parse_nint(token.span.start)
+                    } else {
+                        self.parse_nint_prefix(token.span.start)
+                    }
                 } else if name == "find_root" && matches!(self.peek_kind(), Some(TokenKind::LParen))
                 {
                     self.parse_find_root(token.span.start)
@@ -1264,6 +1270,297 @@ impl Parser {
             order,
             span: Span::new(start, close.span.end),
         })
+    }
+
+    fn looks_like_parenthesized_nint_prefix(&self) -> bool {
+        if !matches!(self.peek_kind(), Some(TokenKind::LParen)) {
+            return false;
+        }
+        let mut depth = 0usize;
+        let mut has_top_level_comma = false;
+        let mut close_index = None;
+        for (offset, token) in self.tokens[self.pos..].iter().enumerate() {
+            match token.kind {
+                TokenKind::LParen => depth += 1,
+                TokenKind::RParen => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        close_index = Some(self.pos + offset);
+                        break;
+                    }
+                }
+                TokenKind::Comma if depth == 1 => has_top_level_comma = true,
+                _ => {}
+            }
+        }
+        if has_top_level_comma {
+            return false;
+        }
+        let Some(close_index) = close_index else {
+            return false;
+        };
+        let mut depth = 0usize;
+        for token in &self.tokens[close_index + 1..] {
+            match token.kind {
+                TokenKind::LParen | TokenKind::LBracket => depth += 1,
+                TokenKind::RParen | TokenKind::RBracket => {
+                    depth = depth.saturating_sub(1);
+                }
+                TokenKind::DotDot if depth == 0 => return true,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    fn prefix_bound_atom_start(&self, min: usize, dotdot_index: usize) -> Option<usize> {
+        if dotdot_index <= min || dotdot_index > self.tokens.len() {
+            return None;
+        }
+        let mut index = dotdot_index - 1;
+        let atom_start = match &self.tokens[index].kind {
+            TokenKind::Number(_) | TokenKind::Ident(_) => index,
+            TokenKind::RParen => {
+                let mut depth = 0usize;
+                let mut found = None;
+                loop {
+                    match self.tokens[index].kind {
+                        TokenKind::RParen => depth += 1,
+                        TokenKind::LParen => {
+                            depth = depth.saturating_sub(1);
+                            if depth == 0 {
+                                found = Some(index);
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    if index == min {
+                        break;
+                    }
+                    index -= 1;
+                }
+                found?
+            }
+            _ => return None,
+        };
+        let mut start = atom_start;
+        while start > min
+            && matches!(
+                self.tokens[start - 1].kind,
+                TokenKind::Plus | TokenKind::Minus
+            )
+        {
+            start -= 1;
+        }
+        Some(start)
+    }
+
+    fn parse_nint_prefix(&mut self, start: usize) -> ParseResult<Expr> {
+        let mut depth = 0usize;
+        let mut dotdot_index = None;
+        for (offset, token) in self.tokens[self.pos..].iter().enumerate() {
+            match token.kind {
+                TokenKind::LParen | TokenKind::LBracket => depth += 1,
+                TokenKind::RParen | TokenKind::RBracket => {
+                    depth = depth.saturating_sub(1);
+                }
+                TokenKind::DotDot if depth == 0 => {
+                    dotdot_index = Some(self.pos + offset);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let Some(dotdot_index) = dotdot_index else {
+            let hint =
+                "write `nint x^2 0..4` or the explicit call form `nint(x^2, x=0..4)`".to_string();
+            let message = if self.pos >= self.tokens.len() {
+                "expected an integrand and range after `nint`, e.g. `nint x^2 0..4`".to_string()
+            } else {
+                "missing range `a..b` in `nint ... a..b` shorthand; expected `..` between the bounds, e.g. `nint x^2 0..4`"
+                    .to_string()
+            };
+            return Err(Diagnostic {
+                span: self.eof_span(),
+                message,
+                hint: Some(hint),
+            });
+        };
+        let dotdot_token = self.tokens[dotdot_index].clone();
+        let lower_bound_hint =
+            "write a bound atom such as `0`, `pi`, `-inf`, or `(pi/2)` before `..`, e.g. `nint x^2 0..4`"
+                .to_string();
+        let Some(lower_start) = self.prefix_bound_atom_start(self.pos, dotdot_index) else {
+            return Err(Diagnostic {
+                span: dotdot_token.span,
+                message: "malformed range in `nint ... a..b`: expected a lower bound before `..`"
+                    .to_string(),
+                hint: Some(lower_bound_hint),
+            });
+        };
+        if lower_start == self.pos {
+            return Err(Diagnostic {
+                span: self.tokens[lower_start].span,
+                message: "expected an integrand before the range in `nint ... a..b`".to_string(),
+                hint: Some(
+                    "write `nint x^2 0..4` or the explicit call form `nint(x^2, x=0..4)`"
+                        .to_string(),
+                ),
+            });
+        }
+
+        let integrand_tokens = self.tokens[self.pos..lower_start].to_vec();
+        let integrand_eof = self.tokens[lower_start].span.start;
+        let mut integrand_parser = Parser {
+            tokens: integrand_tokens,
+            pos: 0,
+            input_len: integrand_eof,
+            stop_at_differential: self.stop_at_differential,
+            stop_adjacent_numbers: self.stop_adjacent_numbers,
+        };
+        let integrand = match integrand_parser.parse_expr() {
+            Ok(expr) => {
+                if let Some(extra) = integrand_parser.peek() {
+                    return Err(Diagnostic {
+                        span: extra.span,
+                        message: format!(
+                            "unexpected `{}` in `nint` integrand before the range",
+                            extra.lexeme
+                        ),
+                        hint: Some(
+                            "write `nint x^2 0..4` or the explicit call form `nint(x^2, x=0..4)`"
+                                .to_string(),
+                        ),
+                    });
+                }
+                expr
+            }
+            Err(error) => {
+                let incomplete = matches!(
+                    self.tokens
+                        .get(lower_start.saturating_sub(1))
+                        .map(|token| &token.kind),
+                    Some(
+                        TokenKind::Plus
+                            | TokenKind::Minus
+                            | TokenKind::Star
+                            | TokenKind::Slash
+                            | TokenKind::Caret
+                            | TokenKind::Equals
+                            | TokenKind::LParen
+                            | TokenKind::Comma
+                    )
+                );
+                if incomplete {
+                    return Err(Diagnostic {
+                        span: dotdot_token.span,
+                        message:
+                            "malformed range in `nint ... a..b`: expected a lower bound before `..`"
+                                .to_string(),
+                        hint: Some(lower_bound_hint),
+                    });
+                }
+                return Err(error);
+            }
+        };
+        if let Some(kind) = non_scalar_argument_kind(&integrand) {
+            return Err(Diagnostic {
+                span: integrand.span(),
+                message: format!("`nint(...)` expects a scalar integrand, not {kind}"),
+                hint: Some("write `nint x^2 0..4` or `nint(x^2, x=0..4)`".to_string()),
+            });
+        }
+
+        self.pos = lower_start;
+        let lower = self.parse_bound_atom()?;
+        if self.pos != dotdot_index {
+            let span = self
+                .tokens
+                .get(self.pos)
+                .map(|token| token.span)
+                .unwrap_or(dotdot_token.span);
+            return Err(Diagnostic {
+                span,
+                message: "malformed range in `nint ... a..b`: expected `..` after the lower bound"
+                    .to_string(),
+                hint: Some(lower_bound_hint),
+            });
+        }
+        self.advance(); // consume `..`
+        let upper = match self.peek() {
+            None => {
+                return Err(Diagnostic {
+                    span: self.eof_span(),
+                    message:
+                        "expected upper bound expression after `..` in `nint ... a..b`, found end of input"
+                            .to_string(),
+                    hint: Some("add an upper bound such as `nint x^2 0..4`".to_string()),
+                });
+            }
+            Some(token)
+                if matches!(
+                    token.kind,
+                    TokenKind::DotDot | TokenKind::Comma | TokenKind::RParen | TokenKind::Equals
+                ) =>
+            {
+                let span = token.span;
+                let lexeme = token.lexeme.clone();
+                return Err(Diagnostic {
+                    span,
+                    message: format!(
+                        "expected upper bound expression after `..` in `nint ... a..b`, found `{lexeme}`"
+                    ),
+                    hint: Some("add an upper bound such as `nint x^2 0..4`".to_string()),
+                });
+            }
+            Some(_) => self.parse_bound_atom()?,
+        };
+        let end = upper.span().end;
+
+        let free_variables = expression_free_variables(&integrand);
+        match free_variables.as_slice() {
+            [(name, span)] => {
+                if is_imaginary_unit_name(name) {
+                    return Err(imaginary_unit_binding_diagnostic(
+                        name,
+                        *span,
+                        "a numerical integration variable",
+                    ));
+                }
+                Ok(Expr::NInt {
+                    expr: Box::new(integrand),
+                    var: name.clone(),
+                    lower: Box::new(lower),
+                    upper: Box::new(upper),
+                    span: Span::new(start, end),
+                })
+            }
+            _ => {
+                let names: Vec<&str> = free_variables
+                    .iter()
+                    .map(|(name, _)| name.as_str())
+                    .collect();
+                let message = if names.is_empty() {
+                    "`nint ... a..b` shorthand needs an integrand with exactly one free variable to infer the integration variable; found no free variables. Use the explicit form `nint(expr, x=a..b)`."
+                        .to_string()
+                } else {
+                    format!(
+                        "`nint ... a..b` shorthand needs an integrand with exactly one free variable to infer the integration variable; found {} free variables ({}). Use the explicit form `nint(expr, x=a..b)`.",
+                        names.len(),
+                        names.join(", ")
+                    )
+                };
+                Err(Diagnostic {
+                    span: integrand.span(),
+                    message,
+                    hint: Some(
+                        "use the explicit call form `nint(expr, x=a..b)`, e.g. `nint(x^2, x=0..4)` or `nint(1, x=0..1)`"
+                            .to_string(),
+                    ),
+                })
+            }
+        }
     }
 
     fn parse_nint(&mut self, start: usize) -> ParseResult<Expr> {
@@ -2443,6 +2740,160 @@ fn imaginary_unit_constant_diagnostic(name: &str, span: Span) -> Diagnostic {
         hint: Some(format!(
             "choose another constant name such as `phi`, or use raw `sage: var('{name}')` to create a literal symbolic variable named `{name}`"
         )),
+    }
+}
+
+fn expression_free_variables(expr: &Expr) -> Vec<(String, Span)> {
+    let mut variables = Vec::new();
+    collect_free_variables(expr, &mut variables);
+    variables.sort_by(|(left, _), (right, _)| left.cmp(right));
+    variables
+}
+
+fn add_free_variable(variables: &mut Vec<(String, Span)>, name: &str, span: Span) {
+    if variables.iter().all(|(existing, _)| existing != name) {
+        variables.push((name.to_string(), span));
+    }
+}
+
+fn collect_scoped_free_variables(expr: &Expr, bound: &str, variables: &mut Vec<(String, Span)>) {
+    let mut inner = Vec::new();
+    collect_free_variables(expr, &mut inner);
+    for (name, span) in inner {
+        if name != bound {
+            add_free_variable(variables, &name, span);
+        }
+    }
+}
+
+fn collect_free_variables(expr: &Expr, variables: &mut Vec<(String, Span)>) {
+    match expr {
+        Expr::Number { .. } => {}
+        Expr::Ident { name, span } => {
+            if is_imaginary_unit_name(name) || !is_reserved_constant_name(name) {
+                add_free_variable(variables, name, *span);
+            }
+        }
+        Expr::Unary { expr, .. } => collect_free_variables(expr, variables),
+        Expr::Binary { lhs, rhs, .. } => {
+            collect_free_variables(lhs, variables);
+            collect_free_variables(rhs, variables);
+        }
+        Expr::Call { args, .. } => {
+            for arg in args {
+                collect_free_variables(arg, variables);
+            }
+        }
+        Expr::Equation { lhs, rhs, .. } => {
+            collect_free_variables(lhs, variables);
+            collect_free_variables(rhs, variables);
+        }
+        Expr::Integral {
+            integrand,
+            var,
+            lower,
+            upper,
+            ..
+        } => {
+            collect_scoped_free_variables(integrand, var, variables);
+            if let Some(lower) = lower {
+                collect_free_variables(lower, variables);
+            }
+            if let Some(upper) = upper {
+                collect_free_variables(upper, variables);
+            }
+        }
+        Expr::Derivative { var, expr, .. } => {
+            collect_scoped_free_variables(expr, var, variables);
+        }
+        Expr::Limit {
+            var, target, expr, ..
+        } => {
+            collect_free_variables(target, variables);
+            collect_scoped_free_variables(expr, var, variables);
+        }
+        Expr::SumProduct {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => {
+            collect_free_variables(lower, variables);
+            collect_free_variables(upper, variables);
+            collect_scoped_free_variables(expr, var, variables);
+        }
+        Expr::Plot {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => {
+            collect_scoped_free_variables(expr, var, variables);
+            if let Some(lower) = lower {
+                collect_free_variables(lower, variables);
+            }
+            if let Some(upper) = upper {
+                collect_free_variables(upper, variables);
+            }
+        }
+        Expr::Taylor {
+            expr, var, point, ..
+        } => {
+            if let Some(var) = var {
+                collect_scoped_free_variables(expr, var, variables);
+            } else {
+                collect_free_variables(expr, variables);
+            }
+            if let Some(point) = point {
+                collect_free_variables(point, variables);
+            }
+        }
+        Expr::NInt {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        }
+        | Expr::FindRoot {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => {
+            collect_scoped_free_variables(expr, var, variables);
+            collect_free_variables(lower, variables);
+            collect_free_variables(upper, variables);
+        }
+        Expr::NSolve {
+            equation,
+            var,
+            guess,
+            ..
+        } => {
+            collect_scoped_free_variables(equation, var, variables);
+            collect_free_variables(guess, variables);
+        }
+        Expr::Vector { items, .. } => {
+            for item in items {
+                collect_free_variables(item, variables);
+            }
+        }
+        Expr::Matrix { rows, .. } => {
+            for row in rows {
+                for entry in row {
+                    collect_free_variables(entry, variables);
+                }
+            }
+        }
+        Expr::EquationList { equations, .. } => {
+            for equation in equations {
+                collect_free_variables(equation, variables);
+            }
+        }
     }
 }
 
@@ -5313,6 +5764,282 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn parses_prefix_nint_shorthand_and_infers_variable() {
+        let input = "nint x^2 0..4";
+        let Expr::NInt {
+            expr: integrand,
+            var,
+            lower,
+            upper,
+            span,
+        } = expr(input)
+        else {
+            panic!("expected prefix nint");
+        };
+        assert_eq!(var, "x");
+        assert!(matches!(
+            *integrand,
+            Expr::Binary {
+                op: BinaryOp::Pow,
+                ..
+            }
+        ));
+        assert!(matches!(*lower, Expr::Number { ref value, .. } if value == "0"));
+        assert!(matches!(*upper, Expr::Number { ref value, .. } if value == "4"));
+        assert_eq!(span, Span::new(0, input.len()));
+
+        let input = "nint sin(x) 0..pi";
+        let Expr::NInt {
+            expr: integrand,
+            var,
+            lower,
+            upper,
+            span,
+        } = expr(input)
+        else {
+            panic!("expected prefix nint");
+        };
+        assert_eq!(var, "x");
+        assert!(matches!(
+            *integrand,
+            Expr::Call { ref name, .. } if name == "sin"
+        ));
+        assert!(matches!(*lower, Expr::Number { ref value, .. } if value == "0"));
+        assert!(matches!(*upper, Expr::Ident { ref name, .. } if name == "pi"));
+        assert_eq!(span, Span::new(0, input.len()));
+
+        // Parentheses and whitespace are accepted around the integrand and bounds.
+        let input = "  nint ( x^2 + 1 ) 0 .. 2  ";
+        let Expr::NInt {
+            expr: integrand,
+            var,
+            lower,
+            upper,
+            span,
+        } = expr(input)
+        else {
+            panic!("expected prefix nint");
+        };
+        assert_eq!(var, "x");
+        assert!(matches!(
+            *integrand,
+            Expr::Binary {
+                op: BinaryOp::Add,
+                ..
+            }
+        ));
+        assert!(matches!(*lower, Expr::Number { ref value, .. } if value == "0"));
+        assert!(matches!(*upper, Expr::Number { ref value, .. } if value == "2"));
+        assert_eq!(span, Span::new(2, input.trim_end().len()));
+
+        // Nested calls and parenthesized arithmetic bounds.
+        let Expr::NInt {
+            expr: integrand,
+            var,
+            upper,
+            ..
+        } = expr("nint sin(x^2) 0..(pi/2)")
+        else {
+            panic!("expected prefix nint");
+        };
+        assert_eq!(var, "x");
+        assert!(matches!(
+            *integrand,
+            Expr::Call { ref name, .. } if name == "sin"
+        ));
+        assert!(matches!(
+            *upper,
+            Expr::Binary {
+                op: BinaryOp::Div,
+                ..
+            }
+        ));
+
+        // Greek names normalize before inference.
+        let Expr::NInt {
+            expr: integrand,
+            var,
+            lower,
+            upper,
+            ..
+        } = expr("nint sin(θ) 0..π")
+        else {
+            panic!("expected prefix nint");
+        };
+        assert_eq!(var, "theta");
+        assert!(matches!(
+            *integrand,
+            Expr::Call { ref args, .. }
+                if matches!(args[0], Expr::Ident { ref name, .. } if name == "theta")
+        ));
+        assert!(matches!(*lower, Expr::Number { ref value, .. } if value == "0"));
+        assert!(matches!(*upper, Expr::Ident { ref name, .. } if name == "pi"));
+
+        // Symbolic and infinite bounds.
+        let Expr::NInt {
+            var, lower, upper, ..
+        } = expr("nint x^2 a..b")
+        else {
+            panic!("expected prefix nint");
+        };
+        assert_eq!(var, "x");
+        assert!(matches!(*lower, Expr::Ident { ref name, .. } if name == "a"));
+        assert!(matches!(*upper, Expr::Ident { ref name, .. } if name == "b"));
+
+        let Expr::NInt {
+            var, lower, upper, ..
+        } = expr("nint exp(-x^2) -inf..inf")
+        else {
+            panic!("expected prefix nint");
+        };
+        assert_eq!(var, "x");
+        assert!(matches!(
+            *lower,
+            Expr::Unary {
+                op: UnaryOp::Neg,
+                ref expr,
+                ..
+            } if matches!(&**expr, Expr::Ident { ref name, .. } if name == "inf")
+        ));
+        assert!(matches!(*upper, Expr::Ident { ref name, .. } if name == "inf"));
+
+        // Explicit calls and symbolic int forms still parse as before.
+        assert!(matches!(expr("nint(sin(x), x=0..pi)"), Expr::NInt { .. }));
+        assert!(matches!(expr("int x^2 dx"), Expr::Integral { .. }));
+        assert!(matches!(expr("int 0..2 x^2 dx"), Expr::Integral { .. }));
+    }
+
+    #[test]
+    fn prefix_nint_rejects_malformed_ranges_and_ambiguous_integrands() {
+        for (input, span, needles) in [
+            (
+                "nint",
+                Span::new(4, 4),
+                &["nint", "integrand", "range", "nint(x^2, x=0..4)"][..],
+            ),
+            (
+                "nint x^2",
+                Span::new(8, 8),
+                &["nint", "missing range", "nint(x^2, x=0..4)"][..],
+            ),
+            (
+                "nint x^2 0",
+                Span::new(10, 10),
+                &["nint", "missing range", "nint(x^2, x=0..4)"][..],
+            ),
+            (
+                "nint x^2 ..4",
+                Span::new(9, 11),
+                &["nint", "range", "lower bound"][..],
+            ),
+            (
+                "nint x^2 0..",
+                Span::new(12, 12),
+                &["nint", "upper bound", "0..4"][..],
+            ),
+            (
+                "nint 0..4",
+                Span::new(5, 6),
+                &["nint", "integrand", "range"][..],
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}: {err:?}");
+            assert_eq!(err[0].span, span, "{input}: {err:?}");
+            let message = err[0].message.to_lowercase();
+            for needle in needles {
+                assert!(
+                    message.contains(&needle.to_lowercase())
+                        || err[0]
+                            .hint
+                            .as_deref()
+                            .unwrap_or("")
+                            .to_lowercase()
+                            .contains(&needle.to_lowercase()),
+                    "{input}: missing {needle:?} in {:?} / {:?}",
+                    err[0].message,
+                    err[0].hint
+                );
+            }
+        }
+
+        let err = parse("nint x^2 0..1..2").unwrap_err();
+        assert_eq!(err.len(), 1);
+        let second_dots = "nint x^2 0..1..2".rfind("..").unwrap();
+        assert_eq!(
+            err[0].span,
+            Span::new(second_dots, second_dots + 2),
+            "{:?}",
+            err[0]
+        );
+        assert!(err[0].message.contains("unexpected"));
+
+        for (input, span, needles) in [
+            (
+                "nint x*y 0..1",
+                Span::new(5, 8),
+                &["exactly one free variable", "x, y", "nint(expr, x=a..b)"][..],
+            ),
+            (
+                "nint 1 0..1",
+                Span::new(5, 6),
+                &["no free variables", "nint(expr, x=a..b)"][..],
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}: {err:?}");
+            assert_eq!(err[0].span, span, "{input}: {err:?}");
+            let message = err[0].message.to_lowercase();
+            for needle in needles {
+                assert!(
+                    message.contains(&needle.to_lowercase())
+                        || err[0]
+                            .hint
+                            .as_deref()
+                            .unwrap_or("")
+                            .to_lowercase()
+                            .contains(&needle.to_lowercase()),
+                    "{input}: missing {needle:?} in {:?} / {:?}",
+                    err[0].message,
+                    err[0].hint
+                );
+            }
+            assert!(
+                err[0]
+                    .hint
+                    .as_deref()
+                    .unwrap_or("")
+                    .contains("nint(expr, x=a..b)"),
+                "{input}: hint {:?}",
+                err[0].hint
+            );
+        }
+
+        for (input, span, name) in [
+            ("nint i 0..1", Span::new(5, 6), "i"),
+            ("nint I 0..1", Span::new(5, 6), "I"),
+            ("nint sin(i) 0..1", Span::new(9, 10), "i"),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}: {err:?}");
+            assert_eq!(err[0].span, span, "{input}: {err:?}");
+            assert!(
+                err[0].message.contains("imaginary unit")
+                    && err[0].message.contains("numerical integration variable")
+                    && err[0].message.contains(name),
+                "{input}: {:?}",
+                err[0].message
+            );
+            let hint = err[0].hint.as_deref().unwrap_or("");
+            assert!(hint.contains("`j`"), "{input}: hint {hint:?}");
+            assert!(
+                hint.contains(&format!("sage: var('{name}')")),
+                "{input}: hint {hint:?}"
+            );
+        }
     }
 
     #[test]
