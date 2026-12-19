@@ -221,6 +221,45 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ),
     },
     HelpEntry {
+        key: "complex",
+        title: "Complex numbers & phasors",
+        category: "Algebra",
+        summary: "Work with complex numbers using i or I, conjugate/real/imaginary parts, argument, and polar/rectangular phasor helpers.",
+        syntax: &[
+            "i, I (imaginary unit); a + b i",
+            "abs(z), arg(z), conjugate(z), conj(z), real_part(z), re(z), imag_part(z), im(z)",
+            "polar(r, theta) → r e^{i theta}",
+            "rect(r, theta) → r cos(theta) + i r sin(theta)",
+        ],
+        examples: &[
+            HelpExample {
+                input: "(1 + 2i) * (3 - i)",
+            },
+            HelpExample {
+                input: "abs(3 + 4i)",
+            },
+            HelpExample {
+                input: "exp(i*pi)",
+            },
+            HelpExample {
+                input: "arg(i)",
+            },
+            HelpExample {
+                input: "conjugate(3 + 4i)",
+            },
+            HelpExample {
+                input: "polar(2, pi/3)",
+            },
+            HelpExample {
+                input: "rect(2, pi/3)",
+            },
+        ],
+        sage_equivalent: "conjugate(z), real_part(z), imag_part(z), arg(z), r*exp(I*theta), r*cos(theta) + I*r*sin(theta)",
+        note: Some(
+            "`i` and `I` denote the imaginary unit and are reserved: they cannot be assignment targets, symbolic constants, or variable names in integrals, derivatives, limits, sums/products, taylor, plot, or solve (use another variable such as `j`, or raw `sage: var('i')` to create a literal symbolic variable named `i`). `j` stays an ordinary variable. Complex helpers lower to Sage builtins: `conjugate`/`conj`, `real_part`/`re`, `imag_part`/`im`, and `arg`; these unary helpers reject non-scalar operands with a friendly error from the worker. Phasor helpers `polar(r, theta)` and `rect(r, theta)` evaluate to `r*exp(I*theta)` and `r*cos(theta) + I*r*sin(theta)` after checking that both operands are scalar: vector/matrix literals are rejected at parse time and non-scalar runtime values (vectors, matrices, lists, or equations) give a friendly error from the worker. `exp(i*pi)` simplifies to `-1` while `exp(i*theta)` stays symbolic; declared symbolic constants such as `phi = const` stay symbolic in complex expressions. `abs` remains Sage's built-in absolute value, so non-scalar `abs` arguments report Sage's usual error. Wrong arity gives a friendly parser error.",
+        ),
+    },
+    HelpEntry {
         key: "solve",
         title: "Solve",
         category: "Algebra",
@@ -492,9 +531,20 @@ pub(super) static FUNCTIONS: &[(&str, &str)] = &[
     ("exp", "Function exp(x)"),
     ("sqrt", "Function sqrt(x)"),
     ("abs", "Function abs(x)"),
+    ("conjugate", "Function conjugate(z)"),
+    ("conj", "Function conj(z) (alias of conjugate)"),
+    ("real_part", "Function real_part(z)"),
+    ("re", "Function re(z) (alias of real_part)"),
+    ("imag_part", "Function imag_part(z)"),
+    ("im", "Function im(z) (alias of imag_part)"),
+    ("arg", "Function arg(z)"),
+    ("polar", "Function polar(r, theta)"),
+    ("rect", "Function rect(r, theta)"),
     ("pi", "Constant pi"),
     ("e", "Constant e"),
     ("inf", "Constant infinity (Sage oo)"),
+    ("i", "Constant i (imaginary unit)"),
+    ("I", "Constant I (imaginary unit)"),
 ];
 
 pub fn all_entries() -> &'static [HelpEntry] {

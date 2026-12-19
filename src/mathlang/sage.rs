@@ -256,6 +256,12 @@ fn call_to_sage(name: &str, args: &[Expr]) -> String {
         "div" => format!("__localcas_div__({})", join_args(args)),
         "curl" => format!("__localcas_curl__({})", join_args(args)),
         "laplacian" => format!("__localcas_laplacian__({})", join_args(args)),
+        "conjugate" | "conj" => format!("conjugate({})", join_args(args)),
+        "real_part" | "re" => format!("real_part({})", join_args(args)),
+        "imag_part" | "im" => format!("imag_part({})", join_args(args)),
+        "arg" => format!("arg({})", join_args(args)),
+        "polar" => format!("__localcas_polar__({})", join_args(args)),
+        "rect" => format!("__localcas_rect__({})", join_args(args)),
         _ => {
             let mapped = match name {
                 "ln" => "log",
@@ -276,6 +282,7 @@ fn join_args(args: &[Expr]) -> String {
 fn ident_to_sage(name: &str) -> String {
     match name {
         "inf" => "oo".to_string(),
+        "i" | "I" => "I".to_string(),
         _ => name.to_string(),
     }
 }
@@ -412,6 +419,8 @@ mod tests {
             "__localcas_div__",
             "__localcas_curl__",
             "__localcas_laplacian__",
+            "__localcas_polar__",
+            "__localcas_rect__",
         ] {
             assert!(
                 is_reserved_constant_name(target),
@@ -679,5 +688,56 @@ mod tests {
             sage("solve(x = 1, vars)"),
             "__localcas_solve_one__(x==1, vars)"
         );
+    }
+
+    #[test]
+    fn sage_lowers_imaginary_unit_and_complex_helpers() {
+        assert_eq!(sage("i"), "I");
+        assert_eq!(sage("I"), "I");
+        assert_eq!(sage("2i"), "2*I");
+        assert_eq!(sage("i theta"), "I*theta");
+        assert_eq!(sage("i^2"), "I**2");
+        assert_eq!(sage("(1 + 2i) * (3 - i)"), "(1+2*I)*(3-I)");
+        assert_eq!(sage("abs(3 + 4i)"), "abs(3+4*I)");
+        assert_eq!(sage("exp(i*pi)"), "exp(I*pi)");
+        assert_eq!(sage("exp(i*theta)"), "exp(I*theta)");
+        assert_eq!(sage("exp(i*φ)"), "exp(I*phi)");
+        assert_eq!(sage("arg(i)"), "arg(I)");
+        assert_eq!(sage("arg(x + I)"), "arg(x+I)");
+        assert_eq!(sage("conjugate(3 + 4i)"), "conjugate(3+4*I)");
+        assert_eq!(sage("conj(3 + 4i)"), "conjugate(3+4*I)");
+        assert_eq!(sage("re(z + 1)"), "real_part(z+1)");
+        assert_eq!(sage("real_part(3 + 4i)"), "real_part(3+4*I)");
+        assert_eq!(sage("im(3 + 4i)"), "imag_part(3+4*I)");
+        assert_eq!(sage("imag_part(x)"), "imag_part(x)");
+        assert_eq!(sage("j^2"), "j**2");
+        assert_eq!(sage("i(theta)"), "I*theta");
+        assert_eq!(sage("I(2)"), "I*2");
+        assert_eq!(sage("i(x+1)"), "I*(x+1)");
+        assert_eq!(sage("exp(i(theta))"), "exp(I*theta)");
+        assert_eq!(sage("exp(i(omega*t))"), "exp(I*omega*t)");
+    }
+
+    #[test]
+    fn sage_lowers_phasor_helpers_for_precedence() {
+        assert_eq!(sage("polar(2, pi/3)"), "__localcas_polar__(2, pi/3)");
+        assert_eq!(sage("polar(r, theta)"), "__localcas_polar__(r, theta)");
+        assert_eq!(sage("rect(2, pi/3)"), "__localcas_rect__(2, pi/3)");
+        assert_eq!(sage("rect(r, theta)"), "__localcas_rect__(r, theta)");
+        assert_eq!(sage("polar(2, pi/3)^2"), "__localcas_polar__(2, pi/3)**2");
+        assert_eq!(sage("rect(2, pi/3)^2"), "__localcas_rect__(2, pi/3)**2");
+        assert_eq!(sage("1 / polar(2, pi/3)"), "1/__localcas_polar__(2, pi/3)");
+        assert_eq!(sage("x / polar(2, pi/3)"), "x/__localcas_polar__(2, pi/3)");
+        assert_eq!(sage("2 * rect(2, pi/3)"), "2*__localcas_rect__(2, pi/3)");
+        assert_eq!(sage("-polar(2, pi/3)"), "-__localcas_polar__(2, pi/3)");
+        assert_eq!(
+            sage("polar(x + 1, theta)"),
+            "__localcas_polar__(x+1, theta)"
+        );
+        assert_eq!(sage("polar(2, x + 1)"), "__localcas_polar__(2, x+1)");
+        assert_eq!(sage("rect(x + 1, theta)"), "__localcas_rect__(x+1, theta)");
+        assert_eq!(sage("polar(2, pi/3) + 1"), "__localcas_polar__(2, pi/3)+1");
+        assert_eq!(sage("polar(2, pi/3) * x"), "__localcas_polar__(2, pi/3)*x");
+        assert_eq!(sage("2 * polar(2, pi/3)"), "2*__localcas_polar__(2, pi/3)");
     }
 }
