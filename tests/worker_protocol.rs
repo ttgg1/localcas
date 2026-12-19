@@ -2005,3 +2005,237 @@ fn raw_var_i_escape_creates_symbolic_i_while_friendly_i_stays_imaginary() {
     assert!(r.ok, "friendly exp(i(omega*t)) failed: {:?}", r.error);
     assert_eq!(r.text.as_deref(), Some("e^(I*omega*t)"));
 }
+
+fn numeric_text(text: Option<&str>) -> Option<f64> {
+    text.and_then(|value| value.trim().parse::<f64>().ok())
+}
+
+#[test]
+fn numerical_methods_acceptance_and_symbolic_constants() {
+    let mut worker = Worker::spawn();
+    let mut next_id = 1200u64;
+    let mut eval = |worker: &mut Worker, input: &str| {
+        let id = next_id;
+        next_id += 1;
+        expect_result(worker.eval(id, EvalKind::Expression, &friendly_code(input)))
+    };
+
+    let r = eval(&mut worker, "nint(sin(x), x=0..pi)");
+    assert!(r.ok, "nint(sin(x), x=0..pi) failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("2.0"));
+    assert_eq!(r.text.as_deref(), Some("2.0"));
+
+    let r = eval(&mut worker, "nint(exp(-x^2), x=-inf..inf)");
+    assert!(r.ok, "nint(exp(-x^2), x=-inf..inf) failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("1.7724538509055139"));
+    assert!(
+        numeric_text(r.text.as_deref()).is_some_and(|v| (v - 1.7724538509055139).abs() < 1e-9),
+        "text: {:?}",
+        r.text
+    );
+
+    let r = eval(&mut worker, "nint(sin(θ), θ=0..π)");
+    assert!(r.ok, "nint(sin(θ), θ=0..π) failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("2.0"));
+
+    let r = eval(&mut worker, "find_root(x^2 = 4, x=0..3)");
+    assert!(r.ok, "find_root(x^2 = 4, x=0..3) failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("2.0"));
+    assert_eq!(r.text.as_deref(), Some("2.0"));
+
+    let r = eval(&mut worker, "find_root(x^2 - 4, x=0..3)");
+    assert!(r.ok, "find_root(x^2 - 4, x=0..3) failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("2.0"));
+    assert_eq!(r.text.as_deref(), Some("2.0"));
+
+    let r = eval(&mut worker, "find_root(cos(x) = x, x=0..1)");
+    assert!(r.ok, "find_root(cos(x) = x, x=0..1) failed: {:?}", r.error);
+    assert!(
+        numeric_text(r.latex.as_deref()).is_some_and(|v| (v - 0.7390851332151559).abs() < 1e-9),
+        "latex: {:?}",
+        r.latex
+    );
+
+    let r = eval(&mut worker, "nsolve(cos(x) = x, x=0.7)");
+    assert!(r.ok, "nsolve(cos(x) = x, x=0.7) failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("0.739085133215161"));
+    assert_eq!(r.text.as_deref(), Some("0.739085133215161"));
+
+    let r = eval(&mut worker, "nsolve(cos(θ) = θ, θ=0.7)");
+    assert!(r.ok, "nsolve(cos(θ) = θ, θ=0.7) failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("0.739085133215161"));
+
+    let r = eval(&mut worker, "nsolve(exp(x) = 2, x=0)");
+    assert!(r.ok, "nsolve(exp(x) = 2, x=0) failed: {:?}", r.error);
+    assert!(
+        numeric_text(r.latex.as_deref())
+            .is_some_and(|v| (v - std::f64::consts::LN_2).abs() < 1e-12),
+        "latex: {:?}",
+        r.latex
+    );
+
+    // Declared symbolic constants stay symbolic, so extra free symbols give
+    // friendly errors from all three helpers and the worker stays alive.
+    let r = assign_friendly(&mut worker, 1250, "phi = const", "phi");
+    assert!(r.ok, "phi = const failed: {:?}", r.error);
+
+    for (input, call) in [
+        ("nint(phi*x, x=0..1)", "nint"),
+        ("find_root(phi*x - 1, x=0..3)", "find_root"),
+        ("nsolve(phi*x = 1, x=1)", "nsolve"),
+    ] {
+        let r = eval(&mut worker, input);
+        assert!(!r.ok, "{input} should fail with phi symbolic");
+        let err = r.error.expect("missing error");
+        assert_eq!(err.kind, "ValueError", "{input}: {err:?}");
+        assert!(
+            err.message.to_lowercase().contains(call),
+            "{input}: {:?}",
+            err.message
+        );
+    }
+
+    let r = eval(&mut worker, "2 + 2");
+    assert!(r.ok, "worker should survive errors: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("4"));
+}
+
+#[test]
+fn numerical_methods_error_paths_types_arity_and_replay() {
+    let mut worker = Worker::spawn();
+    let mut next_id = 1300u64;
+    let mut eval = |worker: &mut Worker, input: &str| {
+        let id = next_id;
+        next_id += 1;
+        expect_result(worker.eval(id, EvalKind::Expression, &friendly_code(input)))
+    };
+
+    // No sign change, bad bounds, and non-convergence give friendly ValueErrors.
+    for (input, call, needles) in [
+        (
+            "find_root(x^2 + 1, x=0..1)",
+            "find_root",
+            &["find_root", "could not find a root", "sign"][..],
+        ),
+        (
+            "nint(sin(x), x=0..b)",
+            "nint",
+            &["nint", "could not numerically integrate"][..],
+        ),
+        (
+            "nsolve(x^2 + 1 = 0, x=1)",
+            "nsolve",
+            &["nsolve", "could not find a root", "starting"][..],
+        ),
+        (
+            "nsolve(exp(x) = 0, x=0)",
+            "nsolve",
+            &["nsolve", "could not find a root"][..],
+        ),
+    ] {
+        let r = eval(&mut worker, input);
+        assert!(!r.ok, "{input} should fail");
+        let err = r.error.expect("missing error");
+        assert_eq!(err.kind, "ValueError", "{input}: {err:?}");
+        let message = err.message.to_lowercase();
+        assert!(message.contains(call), "{input}: {:?}", err.message);
+        for needle in needles {
+            assert!(message.contains(needle), "{input}: {:?}", err.message);
+        }
+    }
+
+    // Wrong runtime types from session assignments are friendly ValueErrors.
+    let r = assign_friendly(&mut worker, 1350, "v = [1, 2]", "v");
+    assert!(r.ok, "assign v failed: {:?}", r.error);
+    let r = assign_friendly(&mut worker, 1351, "M = [[1, 2], [3, 4]]", "M");
+    assert!(r.ok, "assign M failed: {:?}", r.error);
+    for (input, needles) in [
+        ("nint(v, x=0..1)", &["nint", "scalar", "vector"][..]),
+        (
+            "nint(sin(x), x=v..1)",
+            &["nint", "scalar", "lower", "vector"][..],
+        ),
+        (
+            "find_root(v, x=0..1)",
+            &["find_root", "scalar", "vector"][..],
+        ),
+        (
+            "find_root(x^2 - 4, x=M..3)",
+            &["find_root", "scalar", "lower", "matrix"][..],
+        ),
+        (
+            "nsolve(cos(x) = x, x=v)",
+            &["nsolve", "starting guess", "vector"][..],
+        ),
+        (
+            "nsolve(cos(x) = x, x=M)",
+            &["nsolve", "starting guess", "matrix"][..],
+        ),
+    ] {
+        let r = eval(&mut worker, input);
+        assert!(!r.ok, "{input} should fail");
+        let err = r.error.expect("missing error");
+        assert_eq!(err.kind, "ValueError", "{input}: {err:?}");
+        let message = err.message.to_lowercase();
+        for needle in needles {
+            assert!(message.contains(needle), "{input}: {:?}", err.message);
+        }
+    }
+
+    // Direct helper calls enforce arity and equation requirements.
+    for (code, needles) in [
+        ("__localcas_nint__(sin(x), 0)", &["nint", "3"][..]),
+        ("__localcas_find_root__(x, 0)", &["find_root", "3"][..]),
+        (
+            "__localcas_nsolve__(cos(x) == x, 'x')",
+            &["nsolve", "3"][..],
+        ),
+        (
+            "__localcas_nsolve__(cos(x), 'x', 0.7)",
+            &["nsolve", "equation"][..],
+        ),
+        (
+            "__localcas_nsolve__(cos(x) == x, 'x', [1, 2])",
+            &["nsolve", "guess"][..],
+        ),
+    ] {
+        let r = expect_result(worker.eval(next_id, EvalKind::Expression, code));
+        next_id += 1;
+        assert!(!r.ok, "{code} should fail");
+        let err = r.error.expect("missing error");
+        assert_eq!(err.kind, "ValueError", "{code}: {err:?}");
+        let message = err.message.to_lowercase();
+        for needle in needles {
+            assert!(message.contains(needle), "{code}: {:?}", err.message);
+        }
+    }
+
+    let r = expect_result(worker.eval(next_id, EvalKind::Expression, "2+2"));
+    assert!(r.ok, "worker should remain usable: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("4"));
+
+    // Replayed assignments are visible to numerical methods.
+    let mut replay_worker = Worker::spawn();
+    let compiled = localcas::mathlang::compile("a = 5").expect("compile assignment");
+    let r = expect_result(replay_worker.send(&Request::Eval {
+        id: 1400,
+        kind: EvalKind::Assignment,
+        code: compiled.sage_code,
+        name: Some("a".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: true,
+    }));
+    assert!(r.ok, "replay assignment failed: {:?}", r.error);
+    let r = expect_result(replay_worker.eval(
+        1401,
+        EvalKind::Expression,
+        &friendly_code("nint(a*x, x=0..1)"),
+    ));
+    assert!(r.ok, "nint with replayed assignment failed: {:?}", r.error);
+    assert!(
+        numeric_text(r.text.as_deref()).is_some_and(|v| (v - 2.5).abs() < 1e-9),
+        "text: {:?}",
+        r.text
+    );
+}

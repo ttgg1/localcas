@@ -61,6 +61,9 @@ pub const FRIENDLY_COMMANDS: &[&str] = &[
     "approx",
     "plot",
     "taylor",
+    "nint",
+    "find_root",
+    "nsolve",
     "dot",
     "cross",
     "norm",
@@ -153,6 +156,12 @@ mod tests {
         assert!(is_reserved_constant_name("__localcas_solve_one__"));
         assert!(is_reserved_constant_name("__localcas_polar__"));
         assert!(is_reserved_constant_name("__localcas_rect__"));
+        assert!(is_reserved_constant_name("nint"));
+        assert!(is_reserved_constant_name("find_root"));
+        assert!(is_reserved_constant_name("nsolve"));
+        assert!(is_reserved_constant_name("__localcas_nint__"));
+        assert!(is_reserved_constant_name("__localcas_find_root__"));
+        assert!(is_reserved_constant_name("__localcas_nsolve__"));
         assert!(is_imaginary_unit_name("i"));
         assert!(is_imaginary_unit_name("I"));
         assert!(is_reserved_constant_name("i"));

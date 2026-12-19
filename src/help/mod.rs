@@ -376,6 +376,7 @@ fn construct_key(normalized: &str) -> Option<&'static str> {
         "expand" => Some("expand"),
         "approx" => Some("approx"),
         "plot" => Some("plot"),
+        "nint" | "find_root" | "nsolve" => Some("numerics"),
         "dot" | "cross" | "norm" | "grad" | "div" | "curl" | "laplacian" => Some("vectors"),
         "det" | "transpose" | "inverse" | "rank" | "trace" | "rref" | "eigenvalues"
         | "eigenvectors" | "charpoly" => Some("matrices"),
@@ -466,6 +467,7 @@ mod tests {
         "vectors",
         "matrices",
         "complex",
+        "numerics",
     ];
 
     #[test]
@@ -487,6 +489,8 @@ mod tests {
                 5
             } else if *key == "complex" {
                 7
+            } else if *key == "numerics" {
+                4
             } else {
                 3
             };
@@ -1010,6 +1014,9 @@ mod tests {
             "factor",
             "expand",
             "approx",
+            "nint",
+            "find_root",
+            "nsolve",
             "plot",
             "dot",
             "cross",
@@ -1163,18 +1170,120 @@ mod tests {
                 );
             }
         }
-        let all = completions("", &[]);
-        for name in [
-            "conjugate",
-            "conj",
-            "real_part",
-            "re",
-            "imag_part",
-            "im",
-            "arg",
-            "polar",
-            "rect",
+        {
+            let all = completions("", &[]);
+            for name in [
+                "conjugate",
+                "conj",
+                "real_part",
+                "re",
+                "imag_part",
+                "im",
+                "arg",
+                "polar",
+                "rect",
+            ] {
+                assert!(
+                    all.iter().any(|x| x.text == name && !x.detail.is_empty()),
+                    "missing completion {name}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn numerics_help_entry_context_and_completions() {
+        let entry = entry("numerics").expect("numerics help entry");
+        assert_eq!(entry.title, "Numerical methods");
+        assert_eq!(entry.category, "Calculus");
+        assert_eq!(
+            entry.syntax,
+            &[
+                "nint(expr, x=a..b)",
+                "find_root(expr-or-equation, x=a..b)",
+                "nsolve(equation, x=guess)",
+            ]
+        );
+        let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+        assert_eq!(
+            examples,
+            vec![
+                "nint(sin(x), x=0..pi)",
+                "nint(exp(-x^2), x=-inf..inf)",
+                "find_root(x^2 = 4, x=0..3)",
+                "nsolve(cos(x) = x, x=0.7)",
+            ]
+        );
+        for (example, sage_code) in entry.examples.iter().zip([
+            "__localcas_nint__(sin(x), 0, pi)",
+            "__localcas_nint__(exp(-x**2), -oo, oo)",
+            "__localcas_find_root__(x**2==4, 0, 3)",
+            "__localcas_nsolve__(cos(x)==x, 'x', 0.7)",
+        ]) {
+            let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+                panic!("numerics example {:?} failed: {diags:?}", example.input)
+            });
+            assert_eq!(compiled.sage_code, sage_code, "{:?}", example.input);
+            assert!(compiled.latex.is_some(), "{:?}", example.input);
+        }
+        assert_eq!(
+            entry.sage_equivalent,
+            "numerical_integral(expr, a, b)[0]; find_root(expr-or-equation, a, b); sympy.nsolve(lhs-rhs, Symbol(var), guess)"
+        );
+        let note = entry.note.expect("numerics note");
+        for needle in [
+            "nint",
+            "find_root",
+            "nsolve",
+            "inf",
+            "SymPy",
+            "sign change",
+            "precision",
+            "not",
+            "reserved",
         ] {
+            assert!(note.contains(needle), "note missing {needle:?}: {note}");
+        }
+
+        for (input, cursor) in [
+            ("nint(sin(x), x=0..pi)", 0),
+            ("nint(sin(x), x=0..pi)", 2),
+            ("find_root(cos(x) = x, x=0..1)", 0),
+            ("find_root(cos(x) = x, x=0..1)", 5),
+            ("nsolve(cos(x) = x, x=0.7)", 0),
+            ("nsolve(cos(x) = x, x=0.7)", 2),
+            ("2 * nint(sin(x), x=0..pi)", 0),
+            ("x + nsolve(cos(x) = x, x=0.7)", 4),
+            ("solve(find_root(x^2 = 4, x=0..3) = 0, x)", 8),
+        ] {
+            assert_eq!(
+                context_key(input, cursor),
+                "numerics",
+                "{input} at {cursor}"
+            );
+        }
+        assert_eq!(context_key("nint(sin(x), x=0..pi)", 6), "functions");
+        assert_eq!(
+            context_key("find_root(cos(x) = x, x=0..1)", 11),
+            "functions"
+        );
+        assert_eq!(context_key("nsolve(cos(x) = x, x=0.7)", 8), "functions");
+        assert_eq!(context_key("x^2", 0), "quick_start");
+
+        for prefix in ["ni", "nint", "find", "find_", "ns", "nsolve"] {
+            let c = completions(prefix, &[]);
+            let expected = match prefix {
+                "ni" | "nint" => "nint",
+                "find" | "find_" => "find_root",
+                _ => "nsolve",
+            };
+            assert!(
+                c.iter().any(|x| x.text == expected && !x.detail.is_empty()),
+                "missing completion {expected} for prefix {prefix}"
+            );
+        }
+        let all = completions("", &[]);
+        for name in ["nint", "find_root", "nsolve"] {
             assert!(
                 all.iter().any(|x| x.text == name && !x.detail.is_empty()),
                 "missing completion {name}"

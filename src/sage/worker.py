@@ -26,8 +26,10 @@ try:
     from sage.all import SR as _sage_SR
     from sage.all import QQ as _sage_QQ
     from sage.all import diff as _sage_diff
+    from sage.all import find_root as _sage_find_root
     from sage.all import latex as _sage_latex
     from sage.all import matrix as _sage_matrix
+    from sage.all import numerical_integral as _sage_numerical_integral
     from sage.all import solve as _sage_solve
     from sage.all import var as _sage_var
     from sage.all import vector as _sage_vector
@@ -188,6 +190,163 @@ def _localcas_taylor_auto(expr):
             "%s. Pass it explicitly, e.g. taylor(expr, x=0)." % detail
         )
     return expr.taylor(variables[0], 0, 3)
+
+
+def _localcas_numeric_kind(value):
+    """Describe non-scalar numeric helper arguments for friendly errors."""
+    if isinstance(value, _SageVector):
+        return "a vector"
+    if isinstance(value, _SageMatrix):
+        return "a matrix"
+    if isinstance(value, (list, tuple)):
+        return "a list"
+    try:
+        if value.operator() == operator.eq:
+            return "an equation"
+    except Exception:
+        pass
+    return None
+
+
+def _localcas_numerics_operand(value, call, position, allow_equation=False):
+    kind = _localcas_numeric_kind(value)
+    if kind is None:
+        return value
+    if allow_equation and kind == "an equation":
+        return value
+    raise ValueError(
+        "%s expects a scalar expression for %s, got %s."
+        % (call, position, kind)
+    )
+
+
+def _localcas_nint(*args):
+    """Numerical definite integral; returns the value only (error discarded)."""
+    if len(args) != 3:
+        raise ValueError(
+            "nint(expr, x=a..b) expects 3 lowered arguments, got %d."
+            % len(args)
+        )
+    integrand, lower, upper = args
+    _localcas_numerics_operand(integrand, "nint", "the integrand")
+    _localcas_numerics_operand(lower, "nint", "the lower bound")
+    _localcas_numerics_operand(upper, "nint", "the upper bound")
+    try:
+        result = _sage_numerical_integral(integrand, lower, upper)
+        return result[0]
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "nint(...) could not numerically integrate this expression over "
+            "the given bounds: %s. Check that the integrand has exactly one "
+            "free variable and that the bounds are numeric (inf/-inf allowed)."
+            % detail
+        ) from exc
+
+
+def _localcas_find_root(*args):
+    """Bracketed numerical root of an expression or equation."""
+    if len(args) != 3:
+        raise ValueError(
+            "find_root(expr, x=a..b) expects 3 lowered arguments, got %d."
+            % len(args)
+        )
+    expression, lower, upper = args
+    _localcas_numerics_operand(
+        expression, "find_root", "the expression or equation", allow_equation=True
+    )
+    _localcas_numerics_operand(lower, "find_root", "the lower bound")
+    _localcas_numerics_operand(upper, "find_root", "the upper bound")
+    try:
+        return _sage_find_root(expression, lower, upper)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "find_root(...) could not find a root in the given bracket: %s. "
+            "Check that the expression changes sign between the bounds and "
+            "uses a single free variable." % detail
+        ) from exc
+
+
+def _localcas_nsolve(*args):
+    """Numerical equation solve from a starting guess using SymPy's nsolve."""
+    if len(args) != 3:
+        raise ValueError(
+            "nsolve(equation, x=guess) expects 3 lowered arguments, got %d."
+            % len(args)
+        )
+    equation, variable_name, guess = args
+    if not isinstance(variable_name, str) or not variable_name.isidentifier():
+        raise ValueError(
+            "nsolve(equation, x=guess) expects a variable name for its "
+            "second lowered argument, e.g. 'x'."
+        )
+    try:
+        is_equation = equation.operator() == operator.eq
+    except Exception:
+        is_equation = False
+    if not is_equation:
+        raise ValueError(
+            "nsolve(equation, x=guess) expects an equation with `=`, e.g. "
+            "nsolve(cos(x) = x, x=0.7)."
+        )
+    guess_kind = _localcas_numeric_kind(guess)
+    if guess_kind is not None:
+        raise ValueError(
+            "nsolve(equation, x=guess) expects a numeric starting guess, got %s."
+            % guess_kind
+        )
+    try:
+        numeric_guess = float(guess)
+    except Exception as exc:
+        raise ValueError(
+            "nsolve(equation, x=guess) expects a numeric starting guess, e.g. "
+            "x=0.7."
+        ) from exc
+    try:
+        import sympy
+    except Exception as exc:
+        raise ValueError(
+            "nsolve(...) requires SymPy, which is not available in this Sage "
+            "Python environment: %s" % (str(exc) or type(exc).__name__)
+        ) from exc
+    try:
+        difference = equation.lhs() - equation.rhs()
+    except Exception as exc:
+        raise ValueError(
+            "nsolve(...) could not extract the equation sides: %s"
+            % (str(exc) or type(exc).__name__)
+        ) from exc
+    symbol = sympy.Symbol(variable_name)
+    try:
+        try:
+            sympy_expression = difference._sympy_()
+        except Exception:
+            sympy_expression = sympy.sympify(
+                str(difference), locals={variable_name: symbol}
+            )
+    except Exception as exc:
+        raise ValueError(
+            "nsolve(...) could not convert this equation to SymPy: %s. Check "
+            "that the equation uses supported functions of %s."
+            % (str(exc) or type(exc).__name__, variable_name)
+        ) from exc
+    try:
+        solution = sympy.nsolve(sympy_expression, symbol, numeric_guess)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "nsolve(...) could not find a root starting from %s for %s: %s. "
+            "Try a different starting guess or check the equation."
+            % (numeric_guess, variable_name, detail)
+        ) from exc
+    try:
+        return _sage_SR(str(solution))
+    except Exception as exc:
+        raise ValueError(
+            "nsolve(...) produced a result that could not be converted to a "
+            "Sage numeric value: %s" % (str(exc) or type(exc).__name__)
+        ) from exc
 
 
 def _localcas_variables(value):
@@ -908,6 +1067,9 @@ def _friendly_namespace():
         "__localcas_add__": _localcas_add,
         "__localcas_sub__": _localcas_sub,
         "__localcas_taylor_auto__": _localcas_taylor_auto,
+        "__localcas_nint__": _localcas_nint,
+        "__localcas_find_root__": _localcas_find_root,
+        "__localcas_nsolve__": _localcas_nsolve,
         "__localcas_dot__": _localcas_dot,
         "__localcas_cross__": _localcas_cross,
         "__localcas_norm__": _localcas_norm,

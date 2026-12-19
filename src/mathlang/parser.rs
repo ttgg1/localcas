@@ -152,8 +152,8 @@ fn leftover_diagnostic(token: &Token) -> Diagnostic {
     if matches!(token.kind, TokenKind::Equals) {
         Diagnostic {
             span: token.span,
-            message: "unexpected `=`: equations are only allowed inside solve(...)".to_string(),
-            hint: Some("use solve(equation, variable) to solve an equation".to_string()),
+            message: "unexpected `=`: equations are only allowed inside solve(...), nsolve(...), and find_root(...)".to_string(),
+            hint: Some("use solve(equation, variable), nsolve(equation, x=guess), or find_root(equation, x=a..b) to work with an equation".to_string()),
         }
     } else {
         Diagnostic {
@@ -429,6 +429,13 @@ impl Parser {
                     self.parse_plot(token.span.start)
                 } else if name == "taylor" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
                     self.parse_taylor(token.span.start)
+                } else if name == "nint" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
+                    self.parse_nint(token.span.start)
+                } else if name == "find_root" && matches!(self.peek_kind(), Some(TokenKind::LParen))
+                {
+                    self.parse_find_root(token.span.start)
+                } else if name == "nsolve" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
+                    self.parse_nsolve(token.span.start)
                 } else if matches!(self.peek_kind(), Some(TokenKind::LParen))
                     && !is_imaginary_unit_name(&name)
                 {
@@ -768,7 +775,7 @@ impl Parser {
                     let span = token.span;
                     let lexeme = token.lexeme.clone();
                     let hint = if matches!(token.kind, TokenKind::Equals) {
-                        Some("use solve(equation, variable) to solve an equation".to_string())
+                        Some("use solve(equation, variable), nsolve(equation, x=guess), or find_root(equation, x=a..b) to work with an equation".to_string())
                     } else {
                         None
                     };
@@ -1257,6 +1264,572 @@ impl Parser {
             order,
             span: Span::new(start, close.span.end),
         })
+    }
+
+    fn parse_nint(&mut self, start: usize) -> ParseResult<Expr> {
+        self.parse_numeric_range(start, "nint", false)
+    }
+
+    fn parse_find_root(&mut self, start: usize) -> ParseResult<Expr> {
+        self.parse_numeric_range(start, "find_root", true)
+    }
+
+    fn parse_numeric_range(
+        &mut self,
+        start: usize,
+        call: &str,
+        allow_equation: bool,
+    ) -> ParseResult<Expr> {
+        let open = self
+            .advance()
+            .expect("numeric range parser entered only when `(` is next");
+        self.expect_after_open(&open)?;
+
+        let first = if allow_equation {
+            self.parse_maybe_equation()?
+        } else {
+            self.parse_expr()?
+        };
+        if call == "nint" {
+            if let Some(kind) = non_scalar_argument_kind(&first) {
+                return Err(Diagnostic {
+                    span: first.span(),
+                    message: format!("`nint(...)` expects a scalar integrand, not {kind}"),
+                    hint: Some("write `nint(sin(x), x=0..pi)`".to_string()),
+                });
+            }
+        } else if let Some(kind) = non_scalar_argument_kind(&first) {
+            if kind != "an equation" {
+                return Err(Diagnostic {
+                    span: first.span(),
+                    message: format!(
+                        "`find_root(...)` expects an expression or equation, not {kind}"
+                    ),
+                    hint: Some(
+                        "write `find_root(x^2 = 4, x=0..3)` or `find_root(x^2 - 4, x=0..3)`"
+                            .to_string(),
+                    ),
+                });
+            }
+        }
+
+        let usage = format!("{call}(expr, x=a..b)");
+        match self.peek_kind() {
+            Some(TokenKind::Comma) => {
+                self.advance();
+            }
+            Some(TokenKind::RParen) => {
+                let span = self.peek().expect("peeked token").span;
+                return Err(Diagnostic {
+                    span,
+                    message: format!("`{call}(...)` requires a range, e.g. `{usage}`"),
+                    hint: Some("add a range such as `x=0..pi`".to_string()),
+                });
+            }
+            Some(TokenKind::Equals) if !allow_equation => {
+                let token = self.peek().expect("peeked token");
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "`{call}(...)` expects an expression, not an equation; write `=` only in the range bounds"
+                    ),
+                    hint: Some(
+                        "write `nint(sin(x), x=0..pi)`; use `find_root(x^2 = 4, x=0..3)` for equations"
+                            .to_string(),
+                    ),
+                });
+            }
+            Some(TokenKind::Equals) => {
+                let token = self.peek().expect("peeked token");
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!("unexpected `=` in `{call}(...)`: expected `,` or `)`"),
+                    hint: Some(format!("write `{usage}`")),
+                });
+            }
+            Some(TokenKind::DotDot) => {
+                let token = self.peek().expect("peeked token");
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!("unexpected `..` in `{call}(...)`: expected `,` or `)`"),
+                    hint: Some(format!("write `{usage}`")),
+                });
+            }
+            Some(_) => {
+                let token = self.peek().expect("peeked token").clone();
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "expected `,` or `)` in call to `{call}`, found `{}`",
+                        token.lexeme
+                    ),
+                    hint: Some(format!("write `{usage}`")),
+                });
+            }
+            None => return Err(self.unclosed_paren(open.span)),
+        }
+
+        let (role, binding_hint) = if call == "nint" {
+            (
+                "a numerical integration variable",
+                "write `x=a..b` with a range such as `x=0..pi`",
+            )
+        } else {
+            (
+                "a root-finding variable",
+                "write `x=a..b` with a range such as `x=0..3`",
+            )
+        };
+        let var = self.expect_numeric_binding_ident(call, "range variable", role, binding_hint)?;
+        let range_hint =
+            format!("write `{var}=a..b` with `=` before the lower bound and `..` between bounds");
+        match self.peek_kind() {
+            Some(TokenKind::Equals) => {
+                self.advance();
+            }
+            Some(TokenKind::DotDot) => {
+                let span = self.peek().expect("peeked token").span;
+                return Err(Diagnostic {
+                    span,
+                    message: format!("expected `=` after range variable `{var}`, found `..`"),
+                    hint: Some(range_hint),
+                });
+            }
+            Some(_) => {
+                let token = self.peek().expect("peeked token").clone();
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "expected `=` after range variable `{var}`, found `{}`",
+                        token.lexeme
+                    ),
+                    hint: Some(range_hint),
+                });
+            }
+            None => {
+                return Err(Diagnostic {
+                    span: self.eof_span(),
+                    message: format!(
+                        "expected `=` after range variable `{var}`, found end of input"
+                    ),
+                    hint: Some(range_hint),
+                });
+            }
+        }
+
+        let lower = self.parse_numeric_bound(call, &var, "lower")?;
+        match self.peek_kind() {
+            Some(TokenKind::DotDot) => {
+                self.advance();
+            }
+            Some(TokenKind::Equals) => {
+                let span = self.peek().expect("peeked token").span;
+                return Err(Diagnostic {
+                    span,
+                    message: format!("expected `..` between bounds in `{call}(...)`, found `=`"),
+                    hint: Some(range_hint),
+                });
+            }
+            Some(_) => {
+                let token = self.peek().expect("peeked token").clone();
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "expected `..` between bounds in `{call}(...)`, found `{}`",
+                        token.lexeme
+                    ),
+                    hint: Some(range_hint),
+                });
+            }
+            None => {
+                return Err(Diagnostic {
+                    span: self.eof_span(),
+                    message: format!(
+                        "expected `..` between bounds in `{call}(...)`, found end of input"
+                    ),
+                    hint: Some(range_hint),
+                });
+            }
+        }
+
+        let upper = self.parse_numeric_bound(call, &var, "upper")?;
+        let close_span = match self.peek_kind() {
+            Some(TokenKind::RParen) => self.advance().expect("peeked closing paren").span,
+            Some(TokenKind::Comma) => {
+                let token = self.peek().expect("peeked token");
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!("too many arguments to `{call}(...)`; expected `{usage}`"),
+                    hint: Some("remove the extra argument".to_string()),
+                });
+            }
+            Some(TokenKind::Equals) => {
+                let token = self.peek().expect("peeked token");
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!("unexpected `=` in `{call}(...)`: expected `,` or `)`"),
+                    hint: Some(format!("write `{usage}`")),
+                });
+            }
+            Some(TokenKind::DotDot) => {
+                let token = self.peek().expect("peeked token");
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!("unexpected `..` in `{call}(...)`: expected `,` or `)`"),
+                    hint: Some(format!(
+                        "write `{call}(expr, x=a..b)` with a single `..` between the bounds"
+                    )),
+                });
+            }
+            Some(_) => {
+                let token = self.peek().expect("peeked token").clone();
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "expected `,` or `)` in call to `{call}`, found `{}`",
+                        token.lexeme
+                    ),
+                    hint: Some(format!("write `{usage}`")),
+                });
+            }
+            None => return Err(self.unclosed_paren(open.span)),
+        };
+
+        let span = Span::new(start, close_span.end);
+        if call == "nint" {
+            Ok(Expr::NInt {
+                expr: Box::new(first),
+                var,
+                lower: Box::new(lower),
+                upper: Box::new(upper),
+                span,
+            })
+        } else {
+            Ok(Expr::FindRoot {
+                expr: Box::new(first),
+                var,
+                lower: Box::new(lower),
+                upper: Box::new(upper),
+                span,
+            })
+        }
+    }
+
+    fn parse_numeric_bound(&mut self, call: &str, var: &str, position: &str) -> ParseResult<Expr> {
+        let hint = format!("write `{var}=a..b` with lower and upper bounds such as `{var}=0..pi`");
+        let operator = if position == "lower" { "=" } else { ".." };
+        match self.peek() {
+            Some(token)
+                if matches!(
+                    token.kind,
+                    TokenKind::DotDot | TokenKind::Comma | TokenKind::RParen | TokenKind::Equals
+                ) =>
+            {
+                let span = token.span;
+                let lexeme = token.lexeme.clone();
+                return Err(Diagnostic {
+                    span,
+                    message: format!(
+                        "expected {position} bound expression after `{operator}` in `{call}(...)`, found `{lexeme}`"
+                    ),
+                    hint: Some(hint),
+                });
+            }
+            None => {
+                return Err(Diagnostic {
+                    span: self.eof_span(),
+                    message: format!(
+                        "expected {position} bound expression after `{operator}` in `{call}(...)`, found end of input"
+                    ),
+                    hint: Some(hint),
+                });
+            }
+            Some(_) => {}
+        }
+        let bound = self.parse_expr()?;
+        if let Some(kind) = non_scalar_argument_kind(&bound) {
+            return Err(Diagnostic {
+                span: bound.span(),
+                message: format!("`{call}(...)` expects a scalar {position} bound, not {kind}"),
+                hint: Some(hint),
+            });
+        }
+        Ok(bound)
+    }
+
+    fn expect_numeric_binding_ident(
+        &mut self,
+        call: &str,
+        what: &str,
+        role: &str,
+        hint: &str,
+    ) -> ParseResult<String> {
+        match self.advance() {
+            Some(Token {
+                kind: TokenKind::Ident(name),
+                span,
+                ..
+            }) => {
+                if is_imaginary_unit_name(&name) {
+                    Err(imaginary_unit_binding_diagnostic(&name, span, role))
+                } else if is_reserved_constant_name(&name) {
+                    let hint = if name.starts_with("__") {
+                        "names starting with `__` are reserved for internal use; choose another variable name, e.g. `x`"
+                    } else {
+                        "choose another variable name, e.g. `x`"
+                    };
+                    Err(Diagnostic {
+                        span,
+                        message: format!(
+                            "`{name}` is a built-in or reserved name and cannot be used as {role}"
+                        ),
+                        hint: Some(hint.to_string()),
+                    })
+                } else {
+                    Ok(name)
+                }
+            }
+            Some(Token {
+                kind: TokenKind::Equals,
+                span,
+                ..
+            }) => Err(Diagnostic {
+                span,
+                message: format!("expected {what} before `=`, found `=`"),
+                hint: Some(hint.to_string()),
+            }),
+            Some(token) => Err(Diagnostic {
+                span: token.span,
+                message: format!("expected {what} in `{call}(...)`, found `{}`", token.lexeme),
+                hint: Some(hint.to_string()),
+            }),
+            None => Err(Diagnostic {
+                span: self.eof_span(),
+                message: format!("expected {what} in `{call}(...)`, found end of input"),
+                hint: Some(hint.to_string()),
+            }),
+        }
+    }
+
+    fn parse_nsolve(&mut self, start: usize) -> ParseResult<Expr> {
+        let open = self
+            .advance()
+            .expect("nsolve parser entered only when `(` is next");
+        self.expect_after_open(&open)?;
+
+        let equation = self.parse_maybe_equation()?;
+        if !matches!(equation, Expr::Equation { .. }) {
+            let message = match non_scalar_argument_kind(&equation) {
+                Some("a vector") => {
+                    "`nsolve(...)` expects an equation with `=` as the first argument, not a vector"
+                        .to_string()
+                }
+                Some("a matrix") => {
+                    "`nsolve(...)` expects an equation with `=` as the first argument, not a matrix"
+                        .to_string()
+                }
+                _ => "`nsolve(...)` expects an equation with `=` as the first argument".to_string(),
+            };
+            return Err(Diagnostic {
+                span: equation.span(),
+                message,
+                hint: Some("write `nsolve(cos(x) = x, x=0.7)`".to_string()),
+            });
+        }
+
+        let usage = "nsolve(equation, x=guess)";
+        match self.peek_kind() {
+            Some(TokenKind::Comma) => {
+                self.advance();
+            }
+            Some(TokenKind::RParen) => {
+                let span = self.peek().expect("peeked token").span;
+                return Err(Diagnostic {
+                    span,
+                    message:
+                        "`nsolve(...)` requires a starting guess, e.g. `nsolve(cos(x) = x, x=0.7)`"
+                            .to_string(),
+                    hint: Some("add `, x=guess`, e.g. `x=0.7`".to_string()),
+                });
+            }
+            Some(TokenKind::Equals) => {
+                let span = self.peek().expect("peeked token").span;
+                return Err(Diagnostic {
+                    span,
+                    message: "unexpected `=` in `nsolve(...)`: expected `,` or `)`".to_string(),
+                    hint: Some(format!("write `{usage}`")),
+                });
+            }
+            Some(TokenKind::DotDot) => {
+                let span = self.peek().expect("peeked token").span;
+                return Err(Diagnostic {
+                    span,
+                    message: "unexpected `..` in `nsolve(...)`: expected `,` or `)`".to_string(),
+                    hint: Some(format!("write `{usage}`")),
+                });
+            }
+            Some(_) => {
+                let token = self.peek().expect("peeked token").clone();
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "expected `,` or `)` in call to `nsolve`, found `{}`",
+                        token.lexeme
+                    ),
+                    hint: Some(format!("write `{usage}`")),
+                });
+            }
+            None => return Err(self.unclosed_paren(open.span)),
+        }
+
+        let var = self.expect_numeric_binding_ident(
+            "nsolve",
+            "nsolve variable",
+            "an nsolve variable",
+            "write `x=guess` with the variable and a starting guess such as `x=0.7`",
+        )?;
+        match self.peek_kind() {
+            Some(TokenKind::Equals) => {
+                self.advance();
+            }
+            Some(TokenKind::DotDot) => {
+                let span = self.peek().expect("peeked token").span;
+                return Err(Diagnostic {
+                    span,
+                    message: format!(
+                        "expected `=` after nsolve variable `{var}`, found `..`"
+                    ),
+                    hint: Some(format!(
+                        "write `{var}=guess` with `=`; nsolve uses a starting guess, not a `..` range"
+                    )),
+                });
+            }
+            Some(_) => {
+                let token = self.peek().expect("peeked token").clone();
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "expected `=` after nsolve variable `{var}`, found `{}`",
+                        token.lexeme
+                    ),
+                    hint: Some(format!(
+                        "write `{var}=guess` with a starting guess such as `{var}=0.7`"
+                    )),
+                });
+            }
+            None => {
+                return Err(Diagnostic {
+                    span: self.eof_span(),
+                    message: format!(
+                        "expected `=` after nsolve variable `{var}`, found end of input"
+                    ),
+                    hint: Some(format!(
+                        "write `{var}=guess` with a starting guess such as `{var}=0.7`"
+                    )),
+                });
+            }
+        }
+
+        let guess = self.parse_nsolve_guess(&var)?;
+        match self.peek_kind() {
+            Some(TokenKind::RParen) => {
+                let close = self.advance().expect("peeked closing paren for nsolve");
+                Ok(Expr::NSolve {
+                    equation: Box::new(equation),
+                    var,
+                    guess: Box::new(guess),
+                    span: Span::new(start, close.span.end),
+                })
+            }
+            Some(TokenKind::Comma) => {
+                let span = self.peek().expect("peeked token").span;
+                Err(Diagnostic {
+                    span,
+                    message: format!("too many arguments to `nsolve(...)`; expected `{usage}`"),
+                    hint: Some("remove the extra argument".to_string()),
+                })
+            }
+            Some(TokenKind::DotDot) => {
+                let span = self.peek().expect("peeked token").span;
+                Err(Diagnostic {
+                    span,
+                    message: "`nsolve(...)` expects a starting guess after `=`, not a range with `..`"
+                        .to_string(),
+                    hint: Some(
+                        "use `x=0.7` for a starting guess; use find_root(equation, x=a..b) for a bracketed root"
+                            .to_string(),
+                    ),
+                })
+            }
+            Some(TokenKind::Equals) => {
+                let span = self.peek().expect("peeked token").span;
+                Err(Diagnostic {
+                    span,
+                    message: "unexpected `=` in `nsolve(...)`: expected `,` or `)`".to_string(),
+                    hint: Some(format!("write `{usage}`")),
+                })
+            }
+            Some(_) => {
+                let token = self.peek().expect("peeked token").clone();
+                Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "expected `,` or `)` in call to `nsolve`, found `{}`",
+                        token.lexeme
+                    ),
+                    hint: Some(format!("write `{usage}`")),
+                })
+            }
+            None => Err(self.unclosed_paren(open.span)),
+        }
+    }
+
+    fn parse_nsolve_guess(&mut self, var: &str) -> ParseResult<Expr> {
+        let hint = format!("write `{var}=guess` with a starting guess such as `{var}=0.7`");
+        match self.peek_kind() {
+            Some(TokenKind::DotDot) => {
+                let span = self.peek().expect("peeked token").span;
+                return Err(Diagnostic {
+                    span,
+                    message: "`nsolve(...)` expects a starting guess after `=`, not a range with `..`"
+                        .to_string(),
+                    hint: Some(
+                        "use `x=0.7` for a starting guess; use find_root(equation, x=a..b) for a bracketed root"
+                            .to_string(),
+                    ),
+                });
+            }
+            Some(TokenKind::Comma | TokenKind::RParen | TokenKind::Equals) => {
+                let token = self.peek().expect("peeked token").clone();
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "expected guess expression after `=` in `nsolve(...)`, found `{}`",
+                        token.lexeme
+                    ),
+                    hint: Some(hint),
+                });
+            }
+            None => {
+                return Err(Diagnostic {
+                    span: self.eof_span(),
+                    message:
+                        "expected guess expression after `=` in `nsolve(...)`, found end of input"
+                            .to_string(),
+                    hint: Some(hint),
+                });
+            }
+            Some(_) => {}
+        }
+        let guess = self.parse_expr()?;
+        if let Some(kind) = non_scalar_argument_kind(&guess) {
+            return Err(Diagnostic {
+                span: guess.span(),
+                message: format!("`nsolve(...)` expects a scalar starting guess, not {kind}"),
+                hint: Some("write `nsolve(cos(x) = x, x=0.7)`".to_string()),
+            });
+        }
+        Ok(guess)
     }
 
     fn parse_taylor_order(&mut self) -> ParseResult<u32> {
@@ -1983,6 +2556,9 @@ fn set_span(expr: &mut Expr, span: Span) {
         | Expr::SumProduct { span: s, .. }
         | Expr::Plot { span: s, .. }
         | Expr::Taylor { span: s, .. }
+        | Expr::NInt { span: s, .. }
+        | Expr::FindRoot { span: s, .. }
+        | Expr::NSolve { span: s, .. }
         | Expr::Vector { span: s, .. }
         | Expr::Matrix { span: s, .. }
         | Expr::EquationList { span: s, .. } => *s = span,
@@ -4440,5 +5016,700 @@ mod tests {
             "{:?}",
             err[0]
         );
+    }
+
+    #[test]
+    fn parses_numerical_integration_root_finding_and_nsolve_forms() {
+        let input = "nint(sin(x), x=0..pi)";
+        let Expr::NInt {
+            expr: integrand,
+            var,
+            lower,
+            upper,
+            span,
+        } = expr(input)
+        else {
+            panic!("expected nint");
+        };
+        assert!(matches!(
+            *integrand,
+            Expr::Call { ref name, ref args, .. }
+                if name == "sin"
+                    && args.len() == 1
+                    && matches!(args[0], Expr::Ident { ref name, .. } if name == "x")
+        ));
+        assert_eq!(var, "x");
+        assert!(matches!(*lower, Expr::Number { ref value, .. } if value == "0"));
+        assert!(matches!(*upper, Expr::Ident { ref name, .. } if name == "pi"));
+        assert_eq!(span, Span::new(0, input.len()));
+
+        let input = "nint(exp(-x^2), x=-inf..inf)";
+        let Expr::NInt {
+            expr: integrand,
+            var,
+            lower,
+            upper,
+            span,
+        } = expr(input)
+        else {
+            panic!("expected nint");
+        };
+        assert!(matches!(
+            *integrand,
+            Expr::Call { ref name, ref args, .. }
+                if name == "exp"
+                    && matches!(
+                        args[0],
+                        Expr::Unary {
+                            op: UnaryOp::Neg,
+                            ..
+                        }
+                    )
+        ));
+        assert_eq!(var, "x");
+        assert!(matches!(
+            *lower,
+            Expr::Unary {
+                op: UnaryOp::Neg,
+                ref expr,
+                ..
+            } if matches!(&**expr, Expr::Ident { ref name, .. } if name == "inf")
+        ));
+        assert!(matches!(*upper, Expr::Ident { ref name, .. } if name == "inf"));
+        assert_eq!(span, Span::new(0, input.len()));
+
+        let input = "find_root(cos(x) = x, x=0..1)";
+        let Expr::FindRoot {
+            expr: inner,
+            var,
+            lower,
+            upper,
+            span,
+        } = expr(input)
+        else {
+            panic!("expected find_root");
+        };
+        assert!(matches!(
+            *inner,
+            Expr::Equation { ref lhs, ref rhs, .. }
+                if matches!(&**lhs, Expr::Call { ref name, .. } if name == "cos")
+                    && matches!(&**rhs, Expr::Ident { ref name, .. } if name == "x")
+        ));
+        assert_eq!(var, "x");
+        assert!(matches!(*lower, Expr::Number { ref value, .. } if value == "0"));
+        assert!(matches!(*upper, Expr::Number { ref value, .. } if value == "1"));
+        assert_eq!(span, Span::new(0, input.len()));
+
+        let input = "find_root(x^2 - 4, x=0..3)";
+        let Expr::FindRoot {
+            expr: inner,
+            var,
+            lower,
+            upper,
+            span,
+        } = expr(input)
+        else {
+            panic!("expected find_root");
+        };
+        assert!(matches!(
+            *inner,
+            Expr::Binary {
+                op: BinaryOp::Sub,
+                ..
+            }
+        ));
+        assert_eq!(var, "x");
+        assert!(matches!(*lower, Expr::Number { ref value, .. } if value == "0"));
+        assert!(matches!(*upper, Expr::Number { ref value, .. } if value == "3"));
+        assert_eq!(span, Span::new(0, input.len()));
+
+        let input = "nsolve(cos(x) = x, x=0.7)";
+        let Expr::NSolve {
+            equation,
+            var,
+            guess,
+            span,
+        } = expr(input)
+        else {
+            panic!("expected nsolve");
+        };
+        assert!(matches!(
+            *equation,
+            Expr::Equation { ref lhs, ref rhs, .. }
+                if matches!(&**lhs, Expr::Call { ref name, .. } if name == "cos")
+                    && matches!(&**rhs, Expr::Ident { ref name, .. } if name == "x")
+        ));
+        assert_eq!(var, "x");
+        assert!(matches!(*guess, Expr::Number { ref value, .. } if value == "0.7"));
+        assert_eq!(span, Span::new(0, input.len()));
+
+        let Expr::NSolve {
+            equation,
+            var,
+            guess,
+            ..
+        } = expr("nsolve(x^2 = 4, x=2)")
+        else {
+            panic!("expected nsolve");
+        };
+        assert!(matches!(
+            *equation,
+            Expr::Equation { ref lhs, .. }
+                if matches!(&**lhs, Expr::Binary { op: BinaryOp::Pow, .. })
+        ));
+        assert_eq!(var, "x");
+        assert!(matches!(*guess, Expr::Number { ref value, .. } if value == "2"));
+    }
+
+    #[test]
+    fn numerical_methods_are_whitespace_insensitive_and_compose() {
+        let input = "  nint ( sin ( x ) , x = 0 .. pi ) ";
+        let Expr::NInt {
+            var,
+            lower,
+            upper,
+            span,
+            ..
+        } = expr(input)
+        else {
+            panic!("expected nint");
+        };
+        assert_eq!(var, "x");
+        assert!(matches!(*lower, Expr::Number { ref value, .. } if value == "0"));
+        assert!(matches!(*upper, Expr::Ident { ref name, .. } if name == "pi"));
+        assert_eq!(span, Span::new(2, input.trim_end().len()));
+
+        let Expr::Binary {
+            op: BinaryOp::Add,
+            lhs,
+            rhs,
+            ..
+        } = expr("1 + nint(sin(x), x=0..pi)")
+        else {
+            panic!("expected addition");
+        };
+        assert!(matches!(*lhs, Expr::Number { ref value, .. } if value == "1"));
+        assert!(matches!(*rhs, Expr::NInt { .. }));
+
+        let Expr::Binary {
+            op: BinaryOp::Mul,
+            lhs,
+            rhs,
+            ..
+        } = expr("2 * nint(sin(x), x=0..pi)")
+        else {
+            panic!("expected multiplication");
+        };
+        assert!(matches!(*lhs, Expr::Number { ref value, .. } if value == "2"));
+        assert!(matches!(*rhs, Expr::NInt { .. }));
+
+        let Expr::Binary {
+            op: BinaryOp::Pow,
+            lhs,
+            ..
+        } = expr("nint(sin(x), x=0..pi)^2")
+        else {
+            panic!("expected power");
+        };
+        assert!(matches!(*lhs, Expr::NInt { .. }));
+
+        let Expr::Binary {
+            op: BinaryOp::Add,
+            lhs,
+            rhs,
+            ..
+        } = expr("nsolve(cos(x) = x, x=0.7) + 0")
+        else {
+            panic!("expected addition");
+        };
+        assert!(matches!(*lhs, Expr::NSolve { .. }));
+        assert!(matches!(*rhs, Expr::Number { ref value, .. } if value == "0"));
+
+        let Expr::Binary {
+            op: BinaryOp::Add,
+            lhs,
+            rhs,
+            ..
+        } = expr("find_root(x^2 - 4, x=0..3) + nsolve(cos(x) = x, x=0.7)")
+        else {
+            panic!("expected addition");
+        };
+        assert!(matches!(*lhs, Expr::FindRoot { .. }));
+        assert!(matches!(*rhs, Expr::NSolve { .. }));
+
+        // Greek names normalize in bindings and bounds.
+        let Expr::NInt {
+            expr: integrand,
+            var,
+            upper,
+            ..
+        } = expr("nint(sin(θ), θ=0..π)")
+        else {
+            panic!("expected nint");
+        };
+        assert_eq!(var, "theta");
+        assert!(matches!(
+            *integrand,
+            Expr::Call { ref args, .. }
+                if matches!(args[0], Expr::Ident { ref name, .. } if name == "theta")
+        ));
+        assert!(matches!(*upper, Expr::Ident { ref name, .. } if name == "pi"));
+
+        let Expr::NInt { var, .. } = expr("nint(sin(φ), φ=0..pi)") else {
+            panic!("expected nint");
+        };
+        assert_eq!(var, "phi");
+
+        let Expr::FindRoot { var, .. } = expr("find_root(cos(θ) = θ, θ=0..1)") else {
+            panic!("expected find_root");
+        };
+        assert_eq!(var, "theta");
+
+        let Expr::NSolve { equation, var, .. } = expr("nsolve(cos(θ) = θ, θ=0.7)") else {
+            panic!("expected nsolve");
+        };
+        assert_eq!(var, "theta");
+        assert!(matches!(*equation, Expr::Equation { .. }));
+
+        // Nested constructs keep their precedence and inner structure.
+        let Expr::NInt {
+            expr: integrand, ..
+        } = expr("nint((int sin(x) dx), x=0..pi)")
+        else {
+            panic!("expected nint");
+        };
+        assert!(matches!(*integrand, Expr::Integral { .. }));
+
+        let Expr::NInt {
+            expr: integrand, ..
+        } = expr("nint(taylor(sin(x), x=0, 3), x=0..1)")
+        else {
+            panic!("expected nint");
+        };
+        assert!(matches!(*integrand, Expr::Taylor { .. }));
+
+        let Expr::FindRoot { expr: inner, .. } = expr("find_root(taylor(x^2 - 4), x=0..3)") else {
+            panic!("expected find_root");
+        };
+        assert!(matches!(*inner, Expr::Taylor { .. }));
+
+        let Expr::Taylor { expr: expanded, .. } = expr("taylor(nsolve(cos(x) = x, x=0.7))") else {
+            panic!("expected taylor");
+        };
+        assert!(matches!(*expanded, Expr::NSolve { .. }));
+
+        let Expr::Integral { integrand, .. } = expr("int nint(sin(x), x=0..pi) dx") else {
+            panic!("expected integral");
+        };
+        assert!(matches!(*integrand, Expr::NInt { .. }));
+
+        let Expr::NInt { upper, .. } = expr("nint(sin(x), x=0..pi/2)") else {
+            panic!("expected nint");
+        };
+        assert!(matches!(
+            *upper,
+            Expr::Binary {
+                op: BinaryOp::Div,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn numerical_methods_require_ranges_and_validate_bindings() {
+        for (input, expected) in [
+            (
+                "nint(sin(x))",
+                "`nint(...)` requires a range, e.g. `nint(expr, x=a..b)`",
+            ),
+            (
+                "find_root(x^2 - 4)",
+                "`find_root(...)` requires a range, e.g. `find_root(expr, x=a..b)`",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            let close = input.rfind(')').expect("closing paren");
+            assert_eq!(err[0].span, Span::new(close, close + 1), "{input}");
+            assert_eq!(err[0].message, expected, "{input}");
+            let hint = err[0].hint.as_deref().unwrap_or("");
+            assert!(
+                hint.contains("range") && hint.contains("x=0..pi"),
+                "{input}: {hint:?}"
+            );
+        }
+
+        for (input, span, message) in [
+            (
+                "nint(sin(x), x=0)",
+                Span::new(16, 17),
+                "expected `..` between bounds in `nint(...)`, found `)`",
+            ),
+            (
+                "nint(sin(x), x=0..)",
+                Span::new(18, 19),
+                "expected upper bound expression after `..` in `nint(...)`, found `)`",
+            ),
+            (
+                "nint(sin(x), x=..1)",
+                Span::new(15, 17),
+                "expected lower bound expression after `=` in `nint(...)`, found `..`",
+            ),
+            (
+                "nint(sin(x), x=)",
+                Span::new(15, 16),
+                "expected lower bound expression after `=` in `nint(...)`, found `)`",
+            ),
+            (
+                "nint(sin(x), x 0..1)",
+                Span::new(15, 16),
+                "expected `=` after range variable `x`, found `0`",
+            ),
+            (
+                "nint(sin(x), x..1)",
+                Span::new(14, 16),
+                "expected `=` after range variable `x`, found `..`",
+            ),
+            (
+                "nint(sin(x), x=0=1)",
+                Span::new(16, 17),
+                "expected `..` between bounds in `nint(...)`, found `=`",
+            ),
+            (
+                "nint(sin(x), 0..1)",
+                Span::new(13, 14),
+                "expected range variable in `nint(...)`, found `0`",
+            ),
+            (
+                "nint(sin(x), =0..1)",
+                Span::new(13, 14),
+                "expected range variable before `=`, found `=`",
+            ),
+            (
+                "find_root(x^2 - 4, y=0)",
+                Span::new(22, 23),
+                "expected `..` between bounds in `find_root(...)`, found `)`",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(err[0].message, message, "{input}");
+            let hint = err[0].hint.as_deref().unwrap_or("");
+            assert!(
+                hint.contains("a..b") || hint.contains("range"),
+                "{input}: {hint:?}"
+            );
+        }
+
+        for (input, expected_span, message) in [
+            (
+                "nint(sin(x), x=0..1, 2)",
+                Span::new(19, 20),
+                "too many arguments to `nint(...)`; expected `nint(expr, x=a..b)`",
+            ),
+            (
+                "find_root(x^2 - 4, x=0..3, y)",
+                Span::new(25, 26),
+                "too many arguments to `find_root(...)`; expected `find_root(expr, x=a..b)`",
+            ),
+            (
+                "nint(sin(x), x=0..1 = 2)",
+                Span::new(20, 21),
+                "unexpected `=` in `nint(...)`: expected `,` or `)`",
+            ),
+            (
+                "nint(sin(x), x=0..1 -> 2)",
+                Span::new(20, 22),
+                "expected `,` or `)` in call to `nint`, found `->`",
+            ),
+            (
+                "nint(sin(x), x=0..1..2)",
+                Span::new(19, 21),
+                "unexpected `..` in `nint(...)`: expected `,` or `)`",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, expected_span, "{input}");
+            assert_eq!(err[0].message, message, "{input}");
+            assert!(err[0].hint.is_some(), "{input}");
+        }
+
+        let err = parse("nint(x = 2, x=0..1)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(7, 8));
+        assert_eq!(
+            err[0].message,
+            "`nint(...)` expects an expression, not an equation; write `=` only in the range bounds"
+        );
+        assert!(err[0].hint.as_deref().unwrap_or("").contains("find_root"));
+
+        let err = parse("find_root(x = 2 = 3, x=0..1)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(16, 17));
+        assert_eq!(
+            err[0].message,
+            "unexpected `=` in `find_root(...)`: expected `,` or `)`"
+        );
+        assert!(err[0]
+            .hint
+            .as_deref()
+            .unwrap_or("")
+            .contains("find_root(expr, x=a..b)"));
+
+        for (input, span) in [("nint(", Span::new(4, 5)), ("find_root(", Span::new(9, 10))] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(err[0].message, "unclosed `(`", "{input}");
+        }
+        for (input, span) in [
+            ("nint(sin(x), x=0..1", Span::new(4, 5)),
+            ("find_root(x^2 - 4, x=0..3", Span::new(9, 10)),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(err[0].message, "unclosed `(`", "{input}");
+        }
+        for input in [
+            "nint()",
+            "find_root()",
+            "nint(sin(x), x=0..1, y=2)",
+            "find_root(x^2 - 4, x=0..3, y=0..1)",
+            "nint(sin(x), x=0..1,",
+            "find_root(x^2 - 4, x=0..3,",
+        ] {
+            assert!(!parse(input).unwrap_err().is_empty(), "{input}");
+        }
+    }
+
+    #[test]
+    fn numerical_methods_reject_non_scalar_literals_and_reserved_bindings() {
+        for (input, span, needles) in [
+            (
+                "nint([1,2], x=0..1)",
+                Span::new(5, 10),
+                &["nint", "scalar", "vector"][..],
+            ),
+            (
+                "nint(sin(x), x=[0]..1)",
+                Span::new(15, 18),
+                &["nint", "scalar", "lower", "vector"][..],
+            ),
+            (
+                "find_root([1,2], x=0..1)",
+                Span::new(10, 15),
+                &["find_root", "vector"][..],
+            ),
+            (
+                "find_root(x^2 - 4, x=0..[1])",
+                Span::new(24, 27),
+                &["find_root", "scalar", "upper", "vector"][..],
+            ),
+            (
+                "nsolve(cos(x) = x, x=[1,2])",
+                Span::new(21, 26),
+                &["nsolve", "scalar", "guess", "vector"][..],
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            let message = err[0].message.to_lowercase();
+            for needle in needles {
+                assert!(message.contains(needle), "{input}: {:?}", err[0].message);
+            }
+            assert!(err[0].hint.is_some(), "{input}");
+        }
+
+        for (input, role) in [
+            ("nint(sin(x), pi=0..1)", "numerical integration variable"),
+            ("nint(sin(x), e=0..1)", "numerical integration variable"),
+            ("nint(sin(x), inf=0..1)", "numerical integration variable"),
+            ("nint(sin(x), sin=0..1)", "numerical integration variable"),
+            ("nint(sin(x), int=0..1)", "numerical integration variable"),
+            ("nint(sin(x), nint=0..1)", "numerical integration variable"),
+            (
+                "nint(sin(x), find_root=0..1)",
+                "numerical integration variable",
+            ),
+            (
+                "nint(sin(x), nsolve=0..1)",
+                "numerical integration variable",
+            ),
+            ("nint(sin(x), __x=0..1)", "numerical integration variable"),
+            ("find_root(x^2 - 4, pi=0..3)", "root-finding variable"),
+            ("find_root(x^2 - 4, sin=0..3)", "root-finding variable"),
+            ("find_root(x^2 - 4, __x=0..3)", "root-finding variable"),
+            ("nsolve(x^2 = 4, pi=2)", "nsolve variable"),
+            ("nsolve(x^2 = 4, int=2)", "nsolve variable"),
+            ("nsolve(x^2 = 4, __x=2)", "nsolve variable"),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            let message = err[0].message.to_lowercase();
+            assert!(
+                message.contains("reserved") || message.contains("built-in"),
+                "{input}: {:?}",
+                err[0].message
+            );
+            assert!(message.contains(role), "{input}: {:?}", err[0].message);
+            assert!(err[0].hint.is_some(), "{input}");
+        }
+        let err = parse("nint(sin(x), const=0..1)").unwrap_err();
+        assert!(err[0].message.contains("`const`"), "{:?}", err[0].message);
+        assert!(err[0].hint.is_some());
+        for (input, span, role, name) in [
+            (
+                "nint(sin(x), i=0..1)",
+                Span::new(13, 14),
+                "numerical integration variable",
+                "i",
+            ),
+            (
+                "nint(sin(x), I=0..1)",
+                Span::new(13, 14),
+                "numerical integration variable",
+                "I",
+            ),
+            (
+                "find_root(x^2 - 4, i=0..3)",
+                Span::new(19, 20),
+                "root-finding variable",
+                "i",
+            ),
+            (
+                "nsolve(cos(x) = x, i=0.7)",
+                Span::new(19, 20),
+                "nsolve variable",
+                "i",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert!(
+                err[0].message.contains("imaginary unit"),
+                "{input}: {:?}",
+                err[0].message
+            );
+            assert!(
+                err[0].message.contains(role) && err[0].message.contains(name),
+                "{input}: {:?}",
+                err[0].message
+            );
+            let hint = err[0].hint.as_deref().unwrap_or("");
+            assert!(hint.contains("`j`"), "{input}: hint {hint:?}");
+            assert!(
+                hint.contains(&format!("sage: var('{name}')")),
+                "{input}: hint {hint:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn nsolve_requires_equation_and_guess_with_positioned_diagnostics() {
+        let err = parse("nsolve(cos(x), x=0.7)").unwrap_err();
+        assert_eq!(err.len(), 1);
+        assert_eq!(err[0].span, Span::new(7, 13));
+        assert_eq!(
+            err[0].message,
+            "`nsolve(...)` expects an equation with `=` as the first argument"
+        );
+        assert_eq!(
+            err[0].hint.as_deref(),
+            Some("write `nsolve(cos(x) = x, x=0.7)`")
+        );
+
+        let err = parse("nsolve([1,2], x=0.7)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(7, 12));
+        assert_eq!(
+            err[0].message,
+            "`nsolve(...)` expects an equation with `=` as the first argument, not a vector"
+        );
+        assert!(err[0].hint.is_some());
+
+        let err = parse("nsolve(x^2 = 4)").unwrap_err();
+        assert_eq!(err[0].span, Span::new(14, 15));
+        assert_eq!(
+            err[0].message,
+            "`nsolve(...)` requires a starting guess, e.g. `nsolve(cos(x) = x, x=0.7)`"
+        );
+        assert_eq!(
+            err[0].hint.as_deref(),
+            Some("add `, x=guess`, e.g. `x=0.7`")
+        );
+
+        for (input, span, message) in [
+            (
+                "nsolve(x^2 = 4, 2)",
+                Span::new(16, 17),
+                "expected nsolve variable in `nsolve(...)`, found `2`",
+            ),
+            (
+                "nsolve(x^2 = 4, =2)",
+                Span::new(16, 17),
+                "expected nsolve variable before `=`, found `=`",
+            ),
+            (
+                "nsolve(x^2 = 4, x 2)",
+                Span::new(18, 19),
+                "expected `=` after nsolve variable `x`, found `2`",
+            ),
+            (
+                "nsolve(x^2 = 4, x..2)",
+                Span::new(17, 19),
+                "expected `=` after nsolve variable `x`, found `..`",
+            ),
+            (
+                "nsolve(x^2 = 4, x=)",
+                Span::new(18, 19),
+                "expected guess expression after `=` in `nsolve(...)`, found `)`",
+            ),
+            (
+                "nsolve(x^2 = 4, x=0..1)",
+                Span::new(19, 21),
+                "`nsolve(...)` expects a starting guess after `=`, not a range with `..`",
+            ),
+            (
+                "nsolve(x^2 = 4, x=0.7, 1)",
+                Span::new(21, 22),
+                "too many arguments to `nsolve(...)`; expected `nsolve(equation, x=guess)`",
+            ),
+            (
+                "nsolve(x^2 = 4, x=0.7 = 1)",
+                Span::new(22, 23),
+                "unexpected `=` in `nsolve(...)`: expected `,` or `)`",
+            ),
+            (
+                "nsolve(x^2 = 4 = 0, x=0.7)",
+                Span::new(15, 16),
+                "unexpected `=` in `nsolve(...)`: expected `,` or `)`",
+            ),
+            (
+                "nsolve(x^2 = 4, x=0.7 -> 1)",
+                Span::new(22, 24),
+                "expected `,` or `)` in call to `nsolve`, found `->`",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(err[0].message, message, "{input}");
+            assert!(err[0].hint.is_some(), "{input}");
+        }
+
+        for (input, span) in [
+            ("nsolve()", Span::new(7, 8)),
+            ("nsolve(", Span::new(6, 7)),
+            ("nsolve(x^2 = 4, x=0.7", Span::new(6, 7)),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err[0].span, span, "{input}");
+            if input == "nsolve()" {
+                assert_eq!(err[0].message, "expected expression, found `)`");
+            } else {
+                assert_eq!(err[0].message, "unclosed `(`", "{input}");
+            }
+        }
+        assert!(!parse("nsolve(x^2 = 4, x=0.7,").unwrap_err().is_empty());
     }
 }
