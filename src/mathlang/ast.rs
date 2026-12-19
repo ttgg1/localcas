@@ -95,6 +95,26 @@ pub enum Expr {
         order: Option<u32>,
         span: Span,
     },
+    NInt {
+        expr: Box<Expr>,
+        var: String,
+        lower: Box<Expr>,
+        upper: Box<Expr>,
+        span: Span,
+    },
+    FindRoot {
+        expr: Box<Expr>,
+        var: String,
+        lower: Box<Expr>,
+        upper: Box<Expr>,
+        span: Span,
+    },
+    NSolve {
+        equation: Box<Expr>,
+        var: String,
+        guess: Box<Expr>,
+        span: Span,
+    },
     Vector {
         items: Vec<Expr>,
         span: Span,
@@ -124,6 +144,9 @@ impl Expr {
             | Expr::SumProduct { span, .. }
             | Expr::Plot { span, .. }
             | Expr::Taylor { span, .. }
+            | Expr::NInt { span, .. }
+            | Expr::FindRoot { span, .. }
+            | Expr::NSolve { span, .. }
             | Expr::Vector { span, .. }
             | Expr::Matrix { span, .. }
             | Expr::EquationList { span, .. } => *span,

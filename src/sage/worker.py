@@ -26,8 +26,10 @@ try:
     from sage.all import SR as _sage_SR
     from sage.all import QQ as _sage_QQ
     from sage.all import diff as _sage_diff
+    from sage.all import find_root as _sage_find_root
     from sage.all import latex as _sage_latex
     from sage.all import matrix as _sage_matrix
+    from sage.all import numerical_integral as _sage_numerical_integral
     from sage.all import solve as _sage_solve
     from sage.all import var as _sage_var
     from sage.all import vector as _sage_vector
@@ -94,7 +96,15 @@ _FRIENDLY_SAGE_NAMES = frozenset(
 # symbolic variables; these shadow the friendly Sage defaults above.
 _USER_NAMES = set()
 
+# Symbolic constants declared through `name = const` (lowered to
+# `var('name')`) or raw `var('name')`. They stay symbols but are known
+# parameters, so bound-variable validation does not mistake them for
+# mismatched integration/root variables.
+_SYMBOLIC_CONSTANTS = set()
+
 _NAME_ERROR = re.compile(r"name '([^']+)' is not defined")
+_VAR_DECLARATION = re.compile(r"\bvar\s*\(([^)]*)\)")
+_QUOTED_VARIABLE_NAME = re.compile(r"['\"]([A-Za-z_][A-Za-z0-9_]*)['\"]")
 _MAX_AUTOVAR_RETRIES = 32
 
 
@@ -188,6 +198,262 @@ def _localcas_taylor_auto(expr):
             "%s. Pass it explicitly, e.g. taylor(expr, x=0)." % detail
         )
     return expr.taylor(variables[0], 0, 3)
+
+
+def _localcas_numeric_kind(value):
+    """Describe non-scalar numeric helper arguments for friendly errors."""
+    if isinstance(value, _SageVector):
+        return "a vector"
+    if isinstance(value, _SageMatrix):
+        return "a matrix"
+    if isinstance(value, (list, tuple)):
+        return "a list"
+    try:
+        if value.operator() == operator.eq:
+            return "an equation"
+    except Exception:
+        pass
+    return None
+
+
+def _localcas_numerics_operand(value, call, position, allow_equation=False):
+    kind = _localcas_numeric_kind(value)
+    if kind is None:
+        return value
+    if allow_equation and kind == "an equation":
+        return value
+    raise ValueError(
+        "%s expects a scalar expression for %s, got %s."
+        % (call, position, kind)
+    )
+
+
+def _localcas_var_declaration_names(code):
+    """Extract symbolic names declared by `var('name')` calls in code."""
+    if not isinstance(code, str):
+        return set()
+    names = set()
+    for call in _VAR_DECLARATION.finditer(code):
+        for name in _QUOTED_VARIABLE_NAME.findall(call.group(1)):
+            names.add(name)
+    return names
+
+
+def _localcas_symbolic_variable_matches(value, name):
+    try:
+        return bool(value.is_symbol()) and str(value) == name
+    except (AttributeError, TypeError):
+        return False
+
+
+def _localcas_record_var_declarations(code):
+    for name in _localcas_var_declaration_names(code):
+        value = _NS.get(name)
+        if _localcas_symbolic_variable_matches(value, name):
+            _SYMBOLIC_CONSTANTS.add(name)
+
+
+def _localcas_prune_symbolic_constants():
+    for name in list(_SYMBOLIC_CONSTANTS):
+        value = _NS.get(name)
+        if not _localcas_symbolic_variable_matches(value, name):
+            _SYMBOLIC_CONSTANTS.discard(name)
+
+
+def _localcas_numeric_free_variables(value):
+    """Free symbolic variables of an expression or both equation sides."""
+    variables = []
+    try:
+        is_equation = value.operator() == operator.eq
+    except Exception:
+        is_equation = False
+    sources = [value.lhs(), value.rhs()] if is_equation else [value]
+    for source in sources:
+        try:
+            source_variables = source.variables()
+        except (AttributeError, TypeError):
+            source_variables = ()
+        for variable in source_variables:
+            if all(str(variable) != str(existing) for existing in variables):
+                variables.append(variable)
+    return variables
+
+
+def _localcas_effective_free_variables(value, variable_name):
+    """Free variables excluding declared constants (except the binding itself)."""
+    variables = []
+    for variable in _localcas_numeric_free_variables(value):
+        name = str(variable)
+        if name == variable_name or name not in _SYMBOLIC_CONSTANTS:
+            variables.append(variable)
+    return variables
+
+
+def _localcas_require_bound_variable(value, variable_name, call, subject, allow_constant):
+    variables = _localcas_effective_free_variables(value, variable_name)
+    names = sorted(str(variable) for variable in variables)
+    if names == [variable_name]:
+        return
+    if not names and allow_constant:
+        return
+    if not names:
+        raise ValueError(
+            "%s(...) declared variable '%s' must appear in the %s, but found "
+            "no free variables. Write an expression involving %s, e.g. "
+            "%s(..., %s=0.7)."
+            % (call, variable_name, subject, variable_name, call, variable_name)
+        )
+    found = ", ".join(names)
+    raise ValueError(
+        "%s(...) declared variable '%s' does not match the free variables "
+        "found in the %s: found %s. Use the variable that appears in the %s, "
+        "e.g. %s(..., x=...)."
+        % (call, variable_name, subject, found, subject, call)
+    )
+
+
+def _localcas_require_variable_name(variable_name, call):
+    if not isinstance(variable_name, str) or not variable_name.isidentifier():
+        raise ValueError(
+            "%s(...) expects a variable name string for its declared variable, "
+            "e.g. 'x'." % call
+        )
+
+
+def _localcas_nint(*args):
+    """Numerical definite integral; returns the value only (error discarded)."""
+    if len(args) != 4:
+        raise ValueError(
+            "nint(expr, x=a..b) expects 4 lowered arguments, got %d."
+            % len(args)
+        )
+    integrand, variable_name, lower, upper = args
+    _localcas_require_variable_name(variable_name, "nint")
+    _localcas_numerics_operand(integrand, "nint", "the integrand")
+    _localcas_numerics_operand(lower, "nint", "the lower bound")
+    _localcas_numerics_operand(upper, "nint", "the upper bound")
+    _localcas_require_bound_variable(
+        integrand, variable_name, "nint", "integrand", allow_constant=True
+    )
+    try:
+        result = _sage_numerical_integral(integrand, lower, upper)
+        return result[0]
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "nint(...) could not numerically integrate this expression over "
+            "the given bounds: %s. Check that the integrand has exactly one "
+            "free variable and that the bounds are numeric (inf/-inf allowed)."
+            % detail
+        ) from exc
+
+
+def _localcas_find_root(*args):
+    """Bracketed numerical root of an expression or equation."""
+    if len(args) != 4:
+        raise ValueError(
+            "find_root(expr, x=a..b) expects 4 lowered arguments, got %d."
+            % len(args)
+        )
+    expression, variable_name, lower, upper = args
+    _localcas_require_variable_name(variable_name, "find_root")
+    _localcas_numerics_operand(
+        expression, "find_root", "the expression or equation", allow_equation=True
+    )
+    _localcas_numerics_operand(lower, "find_root", "the lower bound")
+    _localcas_numerics_operand(upper, "find_root", "the upper bound")
+    _localcas_require_bound_variable(
+        expression, variable_name, "find_root", "expression", allow_constant=False
+    )
+    try:
+        return _sage_find_root(expression, lower, upper)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "find_root(...) could not find a root in the given bracket: %s. "
+            "Check that the expression changes sign between the bounds and "
+            "uses a single free variable." % detail
+        ) from exc
+
+
+def _localcas_nsolve(*args):
+    """Numerical equation solve from a starting guess using SymPy's nsolve."""
+    if len(args) != 3:
+        raise ValueError(
+            "nsolve(equation, x=guess) expects 3 lowered arguments, got %d."
+            % len(args)
+        )
+    equation, variable_name, guess = args
+    _localcas_require_variable_name(variable_name, "nsolve")
+    try:
+        is_equation = equation.operator() == operator.eq
+    except Exception:
+        is_equation = False
+    if not is_equation:
+        raise ValueError(
+            "nsolve(equation, x=guess) expects an equation with `=`, e.g. "
+            "nsolve(cos(x) = x, x=0.7)."
+        )
+    _localcas_require_bound_variable(
+        equation, variable_name, "nsolve", "equation", allow_constant=False
+    )
+    guess_kind = _localcas_numeric_kind(guess)
+    if guess_kind is not None:
+        raise ValueError(
+            "nsolve(equation, x=guess) expects a numeric starting guess, got %s."
+            % guess_kind
+        )
+    try:
+        numeric_guess = float(guess)
+    except Exception as exc:
+        raise ValueError(
+            "nsolve(equation, x=guess) expects a numeric starting guess, e.g. "
+            "x=0.7."
+        ) from exc
+    try:
+        import sympy
+    except Exception as exc:
+        raise ValueError(
+            "nsolve(...) requires SymPy, which is not available in this Sage "
+            "Python environment: %s" % (str(exc) or type(exc).__name__)
+        ) from exc
+    try:
+        difference = equation.lhs() - equation.rhs()
+    except Exception as exc:
+        raise ValueError(
+            "nsolve(...) could not extract the equation sides: %s"
+            % (str(exc) or type(exc).__name__)
+        ) from exc
+    symbol = sympy.Symbol(variable_name)
+    try:
+        try:
+            sympy_expression = difference._sympy_()
+        except Exception:
+            sympy_expression = sympy.sympify(
+                str(difference), locals={variable_name: symbol}
+            )
+    except Exception as exc:
+        raise ValueError(
+            "nsolve(...) could not convert this equation to SymPy: %s. Check "
+            "that the equation uses supported functions of %s."
+            % (str(exc) or type(exc).__name__, variable_name)
+        ) from exc
+    try:
+        solution = sympy.nsolve(sympy_expression, symbol, numeric_guess)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "nsolve(...) could not find a root starting from %s for %s: %s. "
+            "Try a different starting guess or check the equation."
+            % (numeric_guess, variable_name, detail)
+        ) from exc
+    try:
+        return _sage_SR(str(solution))
+    except Exception as exc:
+        raise ValueError(
+            "nsolve(...) produced a result that could not be converted to a "
+            "Sage numeric value: %s" % (str(exc) or type(exc).__name__)
+        ) from exc
 
 
 def _localcas_variables(value):
@@ -908,6 +1174,9 @@ def _friendly_namespace():
         "__localcas_add__": _localcas_add,
         "__localcas_sub__": _localcas_sub,
         "__localcas_taylor_auto__": _localcas_taylor_auto,
+        "__localcas_nint__": _localcas_nint,
+        "__localcas_find_root__": _localcas_find_root,
+        "__localcas_nsolve__": _localcas_nsolve,
         "__localcas_dot__": _localcas_dot,
         "__localcas_cross__": _localcas_cross,
         "__localcas_norm__": _localcas_norm,
@@ -1324,6 +1593,11 @@ def _handle_eval(request):
             _sync_friendly_namespace(ns)
             _NS[name] = value
             _USER_NAMES.add(name)
+            declared = _localcas_var_declaration_names(code)
+            if name in declared and _localcas_symbolic_variable_matches(value, name):
+                _SYMBOLIC_CONSTANTS.add(name)
+            else:
+                _SYMBOLIC_CONSTANTS.discard(name)
             _set_formatted_result(response, value)
         elif kind == "raw":
             prepared = _preparse(code)
@@ -1335,6 +1609,8 @@ def _handle_eval(request):
                     value = _run_auto_with_autovar(prepared, _NS)
             finally:
                 _mark_raw_changes(before)
+            _localcas_record_var_declarations(code)
+            _localcas_prune_symbolic_constants()
             _set_formatted_result(response, value)
         elif kind == "plot":
             if not isinstance(plot_path, str) or not plot_path:

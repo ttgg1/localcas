@@ -136,6 +136,43 @@ pub fn expr_to_latex(expr: &Expr) -> String {
                 args.join(",\\ ")
             )
         }
+        Expr::NInt {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => format!(
+            "\\operatorname{{nint}}\\left({},\\ {} = {} \\ldots {}\\right)",
+            expr_to_latex(expr),
+            ident_to_latex(var),
+            expr_to_latex(lower),
+            expr_to_latex(upper)
+        ),
+        Expr::FindRoot {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => format!(
+            "\\operatorname{{find\\_root}}\\left({},\\ {} = {} \\ldots {}\\right)",
+            expr_to_latex(expr),
+            ident_to_latex(var),
+            expr_to_latex(lower),
+            expr_to_latex(upper)
+        ),
+        Expr::NSolve {
+            equation,
+            var,
+            guess,
+            ..
+        } => format!(
+            "\\operatorname{{nsolve}}\\left({},\\ {} = {}\\right)",
+            expr_to_latex(equation),
+            ident_to_latex(var),
+            expr_to_latex(guess)
+        ),
         Expr::Vector { items, .. } => {
             let entries = items
                 .iter()
@@ -253,6 +290,9 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::SumProduct { .. }
         | Expr::Plot { .. }
         | Expr::Taylor { .. }
+        | Expr::NInt { .. }
+        | Expr::FindRoot { .. }
+        | Expr::NSolve { .. }
         | Expr::Vector { .. }
         | Expr::Matrix { .. }
         | Expr::EquationList { .. } => PREC_ATOM,
@@ -678,5 +718,73 @@ mod tests {
         );
         assert_eq!(tex("z = 3 + 4i"), r"z = 3 + 4\mathrm{i}");
         assert_eq!(tex("j^2"), r"j^{2}");
+    }
+
+    #[test]
+    fn latex_renders_numerical_method_previews() {
+        assert_eq!(
+            tex("nint(sin(x), x=0..pi)"),
+            r"\operatorname{nint}\left(\sin\left(x\right),\ x = 0 \ldots \pi\right)"
+        );
+        assert_eq!(
+            tex("nint(exp(-x^2), x=-inf..inf)"),
+            r"\operatorname{nint}\left(\exp\left(-x^{2}\right),\ x = -\infty \ldots \infty\right)"
+        );
+        assert_eq!(
+            tex("find_root(cos(x) = x, x=0..1)"),
+            r"\operatorname{find\_root}\left(\cos\left(x\right) = x,\ x = 0 \ldots 1\right)"
+        );
+        assert_eq!(
+            tex("find_root(x^2 - 4, x=0..3)"),
+            r"\operatorname{find\_root}\left(x^{2} - 4,\ x = 0 \ldots 3\right)"
+        );
+        assert_eq!(
+            tex("nsolve(cos(x) = x, x=0.7)"),
+            r"\operatorname{nsolve}\left(\cos\left(x\right) = x,\ x = 0.7\right)"
+        );
+        assert_eq!(
+            tex("nsolve(x^2 = 4, x=2)"),
+            r"\operatorname{nsolve}\left(x^{2} = 4,\ x = 2\right)"
+        );
+        assert_eq!(
+            tex("nint x^2 0..4"),
+            r"\operatorname{nint}\left(x^{2},\ x = 0 \ldots 4\right)"
+        );
+        assert_eq!(
+            tex("nint sin(x) 0..pi"),
+            r"\operatorname{nint}\left(\sin\left(x\right),\ x = 0 \ldots \pi\right)"
+        );
+        assert_eq!(
+            tex("nint exp(-x^2) -inf..inf"),
+            r"\operatorname{nint}\left(\exp\left(-x^{2}\right),\ x = -\infty \ldots \infty\right)"
+        );
+        assert_eq!(
+            tex("nint(sin(θ), θ=0..π)"),
+            r"\operatorname{nint}\left(\sin\left(\theta\right),\ \theta = 0 \ldots \pi\right)"
+        );
+        assert_eq!(
+            tex("find_root(cos(φ) = φ, φ=0..1)"),
+            r"\operatorname{find\_root}\left(\cos\left(\phi\right) = \phi,\ \phi = 0 \ldots 1\right)"
+        );
+        assert_eq!(
+            tex("nsolve(cos(θ) = θ, θ=0.7)"),
+            r"\operatorname{nsolve}\left(\cos\left(\theta\right) = \theta,\ \theta = 0.7\right)"
+        );
+        assert_eq!(
+            tex("1 + nint(sin(x), x=0..pi)"),
+            r"1 + \operatorname{nint}\left(\sin\left(x\right),\ x = 0 \ldots \pi\right)"
+        );
+        assert_eq!(
+            tex("2*nint(sin(x), x=0..pi)"),
+            r"2 \cdot \operatorname{nint}\left(\sin\left(x\right),\ x = 0 \ldots \pi\right)"
+        );
+        assert_eq!(
+            tex("nint(sin(x), x=0..pi)^2"),
+            r"\operatorname{nint}\left(\sin\left(x\right),\ x = 0 \ldots \pi\right)^{2}"
+        );
+        assert_eq!(
+            tex("nsolve(cos(x) = x, x=0.7) + 0"),
+            r"\operatorname{nsolve}\left(\cos\left(x\right) = x,\ x = 0.7\right) + 0"
+        );
     }
 }

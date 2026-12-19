@@ -119,6 +119,43 @@ pub fn expr_to_sage(expr: &Expr) -> String {
                 )
             }
         },
+        Expr::NInt {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => format!(
+            "__localcas_nint__({}, '{}', {}, {})",
+            expr_to_sage(expr),
+            var,
+            expr_to_sage(lower),
+            expr_to_sage(upper)
+        ),
+        Expr::FindRoot {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => format!(
+            "__localcas_find_root__({}, '{}', {}, {})",
+            expr_to_sage(expr),
+            var,
+            expr_to_sage(lower),
+            expr_to_sage(upper)
+        ),
+        Expr::NSolve {
+            equation,
+            var,
+            guess,
+            ..
+        } => format!(
+            "__localcas_nsolve__({}, '{}', {})",
+            expr_to_sage(equation),
+            var,
+            expr_to_sage(guess)
+        ),
         Expr::Vector { items, .. } => format!("vector([{}])", join_args(items)),
         Expr::Matrix { rows, .. } => {
             let rendered_rows = rows
@@ -212,6 +249,9 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::SumProduct { .. }
         | Expr::Plot { .. }
         | Expr::Taylor { .. }
+        | Expr::NInt { .. }
+        | Expr::FindRoot { .. }
+        | Expr::NSolve { .. }
         | Expr::Vector { .. }
         | Expr::Matrix { .. }
         | Expr::EquationList { .. } => PREC_ATOM,
@@ -421,6 +461,12 @@ mod tests {
             "__localcas_laplacian__",
             "__localcas_polar__",
             "__localcas_rect__",
+            "__localcas_nint__",
+            "__localcas_find_root__",
+            "__localcas_nsolve__",
+            "nint",
+            "find_root",
+            "nsolve",
         ] {
             assert!(
                 is_reserved_constant_name(target),
@@ -739,5 +785,108 @@ mod tests {
         assert_eq!(sage("polar(2, pi/3) + 1"), "__localcas_polar__(2, pi/3)+1");
         assert_eq!(sage("polar(2, pi/3) * x"), "__localcas_polar__(2, pi/3)*x");
         assert_eq!(sage("2 * polar(2, pi/3)"), "2*__localcas_polar__(2, pi/3)");
+    }
+
+    #[test]
+    fn sage_lowers_numerical_methods() {
+        assert_eq!(
+            sage("nint(sin(x), x=0..pi)"),
+            "__localcas_nint__(sin(x), 'x', 0, pi)"
+        );
+        assert_eq!(
+            sage("nint(exp(-x^2), x=-inf..inf)"),
+            "__localcas_nint__(exp(-x**2), 'x', -oo, oo)"
+        );
+        assert_eq!(
+            sage("nint(sin(θ), θ=0..π)"),
+            "__localcas_nint__(sin(theta), 'theta', 0, pi)"
+        );
+        assert_eq!(sage("nint x^2 0..4"), "__localcas_nint__(x**2, 'x', 0, 4)");
+        assert_eq!(
+            sage("nint sin(x) 0..pi"),
+            "__localcas_nint__(sin(x), 'x', 0, pi)"
+        );
+        assert_eq!(
+            sage("nint sin(θ) 0..π"),
+            "__localcas_nint__(sin(theta), 'theta', 0, pi)"
+        );
+        assert_eq!(
+            sage("nint exp(-x^2) -inf..inf"),
+            "__localcas_nint__(exp(-x**2), 'x', -oo, oo)"
+        );
+        assert_eq!(
+            sage("nint(sin(φ), φ=0..pi)"),
+            "__localcas_nint__(sin(phi), 'phi', 0, pi)"
+        );
+        assert_eq!(sage("nint(x, x=0..1)"), "__localcas_nint__(x, 'x', 0, 1)");
+        assert_eq!(sage("nint(x, t=0..2)"), "__localcas_nint__(x, 't', 0, 2)");
+        assert_eq!(
+            sage("find_root(x^2 - 4, t=0..3)"),
+            "__localcas_find_root__(x**2-4, 't', 0, 3)"
+        );
+        assert_eq!(
+            sage("nint(sin(x), x=0..pi/2)"),
+            "__localcas_nint__(sin(x), 'x', 0, pi/2)"
+        );
+        assert_eq!(
+            sage("nint(sin(x), x=-pi/2..pi/2)"),
+            "__localcas_nint__(sin(x), 'x', -pi/2, pi/2)"
+        );
+        assert_eq!(
+            sage("find_root(cos(x) = x, x=0..1)"),
+            "__localcas_find_root__(cos(x)==x, 'x', 0, 1)"
+        );
+        assert_eq!(
+            sage("find_root(x^2 - 4, x=0..3)"),
+            "__localcas_find_root__(x**2-4, 'x', 0, 3)"
+        );
+        assert_eq!(
+            sage("find_root(x^2 = 4, x=0..3)"),
+            "__localcas_find_root__(x**2==4, 'x', 0, 3)"
+        );
+        assert_eq!(
+            sage("find_root(cos(θ) = θ, θ=0..1)"),
+            "__localcas_find_root__(cos(theta)==theta, 'theta', 0, 1)"
+        );
+        assert_eq!(
+            sage("nsolve(cos(x) = x, x=0.7)"),
+            "__localcas_nsolve__(cos(x)==x, 'x', 0.7)"
+        );
+        assert_eq!(
+            sage("nsolve(x^2 = 4, x=2)"),
+            "__localcas_nsolve__(x**2==4, 'x', 2)"
+        );
+        assert_eq!(
+            sage("nsolve(cos(θ) = θ, θ=0.7)"),
+            "__localcas_nsolve__(cos(theta)==theta, 'theta', 0.7)"
+        );
+        assert_eq!(
+            sage("nsolve(cos(φ) = φ, φ=0.7)"),
+            "__localcas_nsolve__(cos(phi)==phi, 'phi', 0.7)"
+        );
+        assert_eq!(
+            sage("1 + nint(sin(x), x=0..pi)"),
+            "1+__localcas_nint__(sin(x), 'x', 0, pi)"
+        );
+        assert_eq!(
+            sage("2 * nint(sin(x), x=0..pi)"),
+            "2*__localcas_nint__(sin(x), 'x', 0, pi)"
+        );
+        assert_eq!(
+            sage("nint(sin(x), x=0..pi)^2"),
+            "__localcas_nint__(sin(x), 'x', 0, pi)**2"
+        );
+        assert_eq!(
+            sage("nsolve(cos(x) = x, x=0.7) + 0"),
+            "__localcas_nsolve__(cos(x)==x, 'x', 0.7)+0"
+        );
+        assert_eq!(
+            sage("nint((int sin(x) dx), x=0..pi)"),
+            "__localcas_nint__(integrate(sin(x), x), 'x', 0, pi)"
+        );
+        assert_eq!(
+            sage("find_root(taylor(x^2 - 4), x=0..3)"),
+            "__localcas_find_root__(__localcas_taylor_auto__(x**2-4), 'x', 0, 3)"
+        );
     }
 }

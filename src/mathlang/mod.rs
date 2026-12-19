@@ -261,6 +261,12 @@ mod tests {
             "__localcas_eigenvectors__ = const",
             "__localcas_charpoly__ = const",
             "__localcas_solve_system__ = const",
+            "nint = const",
+            "find_root = const",
+            "nsolve = const",
+            "__localcas_nint__ = const",
+            "__localcas_find_root__ = const",
+            "__localcas_nsolve__ = const",
         ] {
             let err = compile(input).unwrap_err();
             assert!(!err.is_empty(), "{input} should not compile");
@@ -494,6 +500,79 @@ mod tests {
         assert_eq!(
             code("d/dx (exp(i*phi*x))").sage_code,
             "diff(exp(I*phi*x), x)"
+        );
+    }
+
+    #[test]
+    fn compiles_numerical_methods() {
+        let nint = code("nint(sin(x), x=0..pi)");
+        assert_eq!(nint.input, "nint(sin(x), x=0..pi)");
+        assert_eq!(
+            nint.latex.as_deref(),
+            Some(r"\operatorname{nint}\left(\sin\left(x\right),\ x = 0 \ldots \pi\right)")
+        );
+        assert_eq!(nint.sage_code, "__localcas_nint__(sin(x), 'x', 0, pi)");
+        assert_eq!(nint.sage_display, nint.sage_code);
+        assert_eq!(nint.kind, CalculationKind::Expression);
+
+        let gauss = code("nint(exp(-x^2), x=-inf..inf)");
+        assert_eq!(
+            gauss.sage_code,
+            "__localcas_nint__(exp(-x**2), 'x', -oo, oo)"
+        );
+        assert_eq!(gauss.kind, CalculationKind::Expression);
+
+        let equation_root = code("find_root(x^2 = 4, x=0..3)");
+        assert_eq!(
+            equation_root.latex.as_deref(),
+            Some(r"\operatorname{find\_root}\left(x^{2} = 4,\ x = 0 \ldots 3\right)")
+        );
+        assert_eq!(
+            equation_root.sage_code,
+            "__localcas_find_root__(x**2==4, 'x', 0, 3)"
+        );
+        assert_eq!(equation_root.kind, CalculationKind::Expression);
+
+        let expression_root = code("find_root(x^2 - 4, x=0..3)");
+        assert_eq!(
+            expression_root.sage_code,
+            "__localcas_find_root__(x**2-4, 'x', 0, 3)"
+        );
+
+        let nsolve = code("nsolve(cos(x) = x, x=0.7)");
+        assert_eq!(nsolve.input, "nsolve(cos(x) = x, x=0.7)");
+        assert_eq!(
+            nsolve.latex.as_deref(),
+            Some(r"\operatorname{nsolve}\left(\cos\left(x\right) = x,\ x = 0.7\right)")
+        );
+        assert_eq!(nsolve.sage_code, "__localcas_nsolve__(cos(x)==x, 'x', 0.7)");
+        assert_eq!(nsolve.kind, CalculationKind::Expression);
+
+        let prefix = code("nint x^2 0..4");
+        assert_eq!(prefix.input, "nint x^2 0..4");
+        assert_eq!(
+            prefix.latex.as_deref(),
+            Some(r"\operatorname{nint}\left(x^{2},\ x = 0 \ldots 4\right)")
+        );
+        assert_eq!(prefix.sage_code, "__localcas_nint__(x**2, 'x', 0, 4)");
+        assert_eq!(prefix.sage_display, prefix.sage_code);
+        assert_eq!(prefix.kind, CalculationKind::Expression);
+
+        let prefix_sin = code("nint sin(x) 0..pi");
+        assert_eq!(
+            prefix_sin.sage_code,
+            "__localcas_nint__(sin(x), 'x', 0, pi)"
+        );
+
+        let assigned = code("r = nint(sin(x), x=0..pi)");
+        assert_eq!(assigned.sage_code, "__localcas_nint__(sin(x), 'x', 0, pi)");
+        assert_eq!(
+            assigned.sage_display,
+            "r = __localcas_nint__(sin(x), 'x', 0, pi)"
+        );
+        assert_eq!(
+            assigned.kind,
+            CalculationKind::Assignment { name: "r".into() }
         );
     }
 }
