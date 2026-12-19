@@ -379,6 +379,8 @@ fn construct_key(normalized: &str) -> Option<&'static str> {
         "dot" | "cross" | "norm" | "grad" | "div" | "curl" | "laplacian" => Some("vectors"),
         "det" | "transpose" | "inverse" | "rank" | "trace" | "rref" | "eigenvalues"
         | "eigenvectors" | "charpoly" => Some("matrices"),
+        "conjugate" | "conj" | "real_part" | "re" | "imag_part" | "im" | "arg" | "polar"
+        | "rect" | "i" | "I" => Some("complex"),
         _ => None,
     }
 }
@@ -463,6 +465,7 @@ mod tests {
         "functions",
         "vectors",
         "matrices",
+        "complex",
     ];
 
     #[test]
@@ -482,6 +485,8 @@ mod tests {
                 9
             } else if *key == "matrices" {
                 5
+            } else if *key == "complex" {
+                7
             } else {
                 3
             };
@@ -1058,5 +1063,120 @@ mod tests {
         let vars = completions("", &["w".into()]);
         assert_eq!(vars.last().expect("vars last").text, "w");
         assert_eq!(vars.last().expect("vars last").detail, "Session variable");
+    }
+
+    #[test]
+    fn complex_help_entry_context_and_completions() {
+        let entry = entry("complex").expect("complex help entry");
+        assert_eq!(entry.title, "Complex numbers & phasors");
+        assert_eq!(entry.category, "Algebra");
+        assert_eq!(
+            entry.syntax,
+            &[
+                "i, I (imaginary unit); a + b i",
+                "abs(z), arg(z), conjugate(z), conj(z), real_part(z), re(z), imag_part(z), im(z)",
+                "polar(r, theta) → r e^{i theta}",
+                "rect(r, theta) → r cos(theta) + i r sin(theta)",
+            ]
+        );
+        let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+        assert_eq!(
+            examples,
+            vec![
+                "(1 + 2i) * (3 - i)",
+                "abs(3 + 4i)",
+                "exp(i*pi)",
+                "arg(i)",
+                "conjugate(3 + 4i)",
+                "polar(2, pi/3)",
+                "rect(2, pi/3)",
+            ]
+        );
+        for (example, sage_code) in entry.examples.iter().zip([
+            "(1+2*I)*(3-I)",
+            "abs(3+4*I)",
+            "exp(I*pi)",
+            "arg(I)",
+            "conjugate(3+4*I)",
+            "2*exp(I*pi/3)",
+            "2*cos(pi/3)+I*2*sin(pi/3)",
+        ]) {
+            let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+                panic!("complex example {:?} failed: {diags:?}", example.input)
+            });
+            assert_eq!(compiled.sage_code, sage_code, "{:?}", example.input);
+            assert!(compiled.latex.is_some(), "{:?}", example.input);
+        }
+        assert_eq!(
+            entry.sage_equivalent,
+            "conjugate(z), real_part(z), imag_part(z), arg(z), r*exp(I*theta), r*cos(theta) + I*r*sin(theta)"
+        );
+        let note = entry.note.expect("complex note");
+        assert!(note.contains("imaginary unit"), "note: {note}");
+        assert!(note.contains("reserved"), "note: {note}");
+        assert!(note.contains("`j`"), "note: {note}");
+        assert!(note.contains("sage:"), "note: {note}");
+        assert!(note.contains("polar"), "note: {note}");
+        assert!(note.contains("rect"), "note: {note}");
+        assert!(note.contains("phi = const"), "note: {note}");
+        assert!(note.contains("friendly error"), "note: {note}");
+
+        for (input, cursor) in [
+            ("(1 + 2i) * (3 - i)", 0),
+            ("2i + 1", 0),
+            ("conjugate(3 + 4i)", 0),
+            ("conj(3 + 4i)", 0),
+            ("real_part(3 + 4i)", 0),
+            ("re(3 + 4i)", 0),
+            ("imag_part(3 + 4i)", 0),
+            ("im(3 + 4i)", 0),
+            ("arg(i)", 0),
+            ("polar(2, pi/3)", 0),
+            ("rect(2, pi/3)", 0),
+            ("exp(i*pi)", 4),
+            ("abs(3 + 4i)", 9),
+        ] {
+            assert_eq!(context_key(input, cursor), "complex", "{input} at {cursor}");
+        }
+        assert_eq!(context_key("exp(i*pi)", 0), "functions");
+        assert_eq!(context_key("abs(3 + 4i)", 0), "functions");
+        assert_eq!(context_key("j + 1", 0), "quick_start");
+        assert_eq!(context_key("sin(x)", 0), "functions");
+
+        for (prefix, expected) in [
+            ("con", &["conjugate", "conj"][..]),
+            ("real", &["real_part"][..]),
+            ("re", &["real_part", "re", "rect"][..]),
+            ("imag", &["imag_part"][..]),
+            ("im", &["imag_part", "im"][..]),
+            ("arg", &["arg"][..]),
+            ("pol", &["polar"][..]),
+            ("rec", &["rect"][..]),
+        ] {
+            let c = completions(prefix, &[]);
+            for name in expected {
+                assert!(
+                    c.iter().any(|x| x.text == *name && !x.detail.is_empty()),
+                    "missing completion {name} for prefix {prefix}"
+                );
+            }
+        }
+        let all = completions("", &[]);
+        for name in [
+            "conjugate",
+            "conj",
+            "real_part",
+            "re",
+            "imag_part",
+            "im",
+            "arg",
+            "polar",
+            "rect",
+        ] {
+            assert!(
+                all.iter().any(|x| x.text == name && !x.detail.is_empty()),
+                "missing completion {name}"
+            );
+        }
     }
 }

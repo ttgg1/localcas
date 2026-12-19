@@ -202,6 +202,8 @@ fn precedence(expr: &Expr) -> u8 {
             BinaryOp::Pow => PREC_POW,
         },
         Expr::Unary { .. } => PREC_UNARY,
+        Expr::Call { name, .. } if name == "polar" => PREC_MUL,
+        Expr::Call { name, .. } if name == "rect" => PREC_ADD,
         Expr::Equation { .. } => 0,
         Expr::Number { .. }
         | Expr::Ident { .. }
@@ -256,6 +258,26 @@ fn call_to_sage(name: &str, args: &[Expr]) -> String {
         "div" => format!("__localcas_div__({})", join_args(args)),
         "curl" => format!("__localcas_curl__({})", join_args(args)),
         "laplacian" => format!("__localcas_laplacian__({})", join_args(args)),
+        "conjugate" | "conj" => format!("conjugate({})", join_args(args)),
+        "real_part" | "re" => format!("real_part({})", join_args(args)),
+        "imag_part" | "im" => format!("imag_part({})", join_args(args)),
+        "arg" => format!("arg({})", join_args(args)),
+        "polar" => match args {
+            [r, theta] => format!(
+                "{}*exp(I*{})",
+                maybe_paren(r, PREC_MUL),
+                maybe_paren(theta, PREC_MUL)
+            ),
+            _ => format!("polar({})", join_args(args)),
+        },
+        "rect" => match args {
+            [r, theta] => {
+                let r = maybe_paren(r, PREC_MUL);
+                let theta = expr_to_sage(theta);
+                format!("{r}*cos({theta})+I*{r}*sin({theta})")
+            }
+            _ => format!("rect({})", join_args(args)),
+        },
         _ => {
             let mapped = match name {
                 "ln" => "log",
@@ -276,6 +298,7 @@ fn join_args(args: &[Expr]) -> String {
 fn ident_to_sage(name: &str) -> String {
     match name {
         "inf" => "oo".to_string(),
+        "i" | "I" => "I".to_string(),
         _ => name.to_string(),
     }
 }
@@ -679,5 +702,51 @@ mod tests {
             sage("solve(x = 1, vars)"),
             "__localcas_solve_one__(x==1, vars)"
         );
+    }
+
+    #[test]
+    fn sage_lowers_imaginary_unit_and_complex_helpers() {
+        assert_eq!(sage("i"), "I");
+        assert_eq!(sage("I"), "I");
+        assert_eq!(sage("2i"), "2*I");
+        assert_eq!(sage("i theta"), "I*theta");
+        assert_eq!(sage("i^2"), "I**2");
+        assert_eq!(sage("(1 + 2i) * (3 - i)"), "(1+2*I)*(3-I)");
+        assert_eq!(sage("abs(3 + 4i)"), "abs(3+4*I)");
+        assert_eq!(sage("exp(i*pi)"), "exp(I*pi)");
+        assert_eq!(sage("exp(i*theta)"), "exp(I*theta)");
+        assert_eq!(sage("exp(i*φ)"), "exp(I*phi)");
+        assert_eq!(sage("arg(i)"), "arg(I)");
+        assert_eq!(sage("arg(x + I)"), "arg(x+I)");
+        assert_eq!(sage("conjugate(3 + 4i)"), "conjugate(3+4*I)");
+        assert_eq!(sage("conj(3 + 4i)"), "conjugate(3+4*I)");
+        assert_eq!(sage("re(z + 1)"), "real_part(z+1)");
+        assert_eq!(sage("real_part(3 + 4i)"), "real_part(3+4*I)");
+        assert_eq!(sage("im(3 + 4i)"), "imag_part(3+4*I)");
+        assert_eq!(sage("imag_part(x)"), "imag_part(x)");
+        assert_eq!(sage("j^2"), "j**2");
+    }
+
+    #[test]
+    fn sage_lowers_phasor_expansions_with_correct_precedence() {
+        assert_eq!(sage("polar(2, pi/3)"), "2*exp(I*pi/3)");
+        assert_eq!(sage("polar(r, theta)"), "r*exp(I*theta)");
+        assert_eq!(sage("rect(2, pi/3)"), "2*cos(pi/3)+I*2*sin(pi/3)");
+        assert_eq!(sage("rect(r, theta)"), "r*cos(theta)+I*r*sin(theta)");
+        assert_eq!(sage("polar(2, pi/3)^2"), "(2*exp(I*pi/3))**2");
+        assert_eq!(sage("rect(2, pi/3)^2"), "(2*cos(pi/3)+I*2*sin(pi/3))**2");
+        assert_eq!(sage("1 / polar(2, pi/3)"), "1/(2*exp(I*pi/3))");
+        assert_eq!(sage("x / polar(2, pi/3)"), "x/(2*exp(I*pi/3))");
+        assert_eq!(sage("2 * rect(2, pi/3)"), "2*(2*cos(pi/3)+I*2*sin(pi/3))");
+        assert_eq!(sage("-polar(2, pi/3)"), "-(2*exp(I*pi/3))");
+        assert_eq!(sage("polar(x + 1, theta)"), "(x+1)*exp(I*theta)");
+        assert_eq!(sage("polar(2, x + 1)"), "2*exp(I*(x+1))");
+        assert_eq!(
+            sage("rect(x + 1, theta)"),
+            "(x+1)*cos(theta)+I*(x+1)*sin(theta)"
+        );
+        assert_eq!(sage("polar(2, pi/3) + 1"), "2*exp(I*pi/3)+1");
+        assert_eq!(sage("polar(2, pi/3) * x"), "2*exp(I*pi/3)*x");
+        assert_eq!(sage("2 * polar(2, pi/3)"), "2*2*exp(I*pi/3)");
     }
 }

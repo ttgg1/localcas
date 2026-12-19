@@ -83,6 +83,11 @@ _FRIENDLY_SAGE_NAMES = frozenset(
         "pi",
         "e",
         "oo",
+        "I",
+        "conjugate",
+        "real_part",
+        "imag_part",
+        "arg",
     }
 )
 # Names introduced by user assignments (friendly or raw) or auto-created
@@ -807,6 +812,40 @@ def _localcas_solve_system(*args):
     return _LocalcasSolutions(rendered_solutions)
 
 
+def _localcas_complex_unary(name, func, args):
+    if len(args) != 1:
+        raise ValueError(
+            "%s(...) expects exactly 1 argument, found %d." % (name, len(args))
+        )
+    value = args[0]
+    if isinstance(value, (_SageVector, _SageMatrix)):
+        raise ValueError(
+            "%s(...) expects a scalar expression, not a vector or matrix." % name
+        )
+    try:
+        return func(value)
+    except TypeError as exc:
+        raise ValueError(
+            "%s(...) expects a scalar expression; check the argument type." % name
+        ) from exc
+
+
+def _localcas_conjugate(*args):
+    return _localcas_complex_unary("conjugate", _NS["conjugate"], args)
+
+
+def _localcas_real_part(*args):
+    return _localcas_complex_unary("real_part", _NS["real_part"], args)
+
+
+def _localcas_imag_part(*args):
+    return _localcas_complex_unary("imag_part", _NS["imag_part"], args)
+
+
+def _localcas_arg(*args):
+    return _localcas_complex_unary("arg", _NS["arg"], args)
+
+
 def _friendly_namespace():
     ns = {
         "__builtins__": __builtins__,
@@ -838,6 +877,10 @@ def _friendly_namespace():
             ns[name] = _NS[name]
     ns["matrix"] = _localcas_matrix
     ns["SR"] = _sage_SR
+    ns["conjugate"] = _localcas_conjugate
+    ns["real_part"] = _localcas_real_part
+    ns["imag_part"] = _localcas_imag_part
+    ns["arg"] = _localcas_arg
     for name in _USER_NAMES:
         if name in _NS:
             ns[name] = _NS[name]

@@ -8,12 +8,45 @@
 
 /// Friendly function names (canonical names and accepted aliases).
 pub const FRIENDLY_FUNCTIONS: &[&str] = &[
-    "sin", "cos", "tan", "cot", "sec", "csc", "asin", "arcsin", "acos", "arccos", "atan", "arctan",
-    "sinh", "cosh", "tanh", "ln", "log", "exp", "sqrt", "abs",
+    "sin",
+    "cos",
+    "tan",
+    "cot",
+    "sec",
+    "csc",
+    "asin",
+    "arcsin",
+    "acos",
+    "arccos",
+    "atan",
+    "arctan",
+    "sinh",
+    "cosh",
+    "tanh",
+    "ln",
+    "log",
+    "exp",
+    "sqrt",
+    "abs",
+    "conjugate",
+    "conj",
+    "real_part",
+    "re",
+    "imag_part",
+    "im",
+    "arg",
+    "polar",
+    "rect",
 ];
 
-/// Friendly constant names, plus the Sage/worker name `oo` for infinity.
-pub const FRIENDLY_CONSTANTS: &[&str] = &["pi", "e", "inf", "oo"];
+/// Friendly constant names, plus the Sage/worker name `oo` for infinity and the
+/// imaginary unit names `i`/`I`.
+pub const FRIENDLY_CONSTANTS: &[&str] = &["pi", "e", "inf", "oo", "i", "I"];
+
+/// Whether `name` is the reserved friendly imaginary-unit name (`i` or `I`).
+pub fn is_imaginary_unit_name(name: &str) -> bool {
+    matches!(name, "i" | "I")
+}
 
 /// Friendly construct/command names.
 pub const FRIENDLY_COMMANDS: &[&str] = &[
@@ -59,6 +92,11 @@ pub const WORKER_TARGETS: &[&str] = &[
     "SR",
     "Integer",
     "RealNumber",
+    "I",
+    "conjugate",
+    "real_part",
+    "imag_part",
+    "arg",
 ];
 
 /// Whether `name` is a built-in, reserved friendly construct/function, worker
@@ -113,6 +151,21 @@ mod tests {
         assert!(is_reserved_constant_name("__localcas_charpoly__"));
         assert!(is_reserved_constant_name("__localcas_solve_system__"));
         assert!(is_reserved_constant_name("__localcas_solve_one__"));
+        assert!(is_imaginary_unit_name("i"));
+        assert!(is_imaginary_unit_name("I"));
+        assert!(is_reserved_constant_name("i"));
+        assert!(is_reserved_constant_name("I"));
+        assert!(is_reserved_constant_name("conjugate"));
+        assert!(is_reserved_constant_name("conj"));
+        assert!(is_reserved_constant_name("real_part"));
+        assert!(is_reserved_constant_name("re"));
+        assert!(is_reserved_constant_name("imag_part"));
+        assert!(is_reserved_constant_name("im"));
+        assert!(is_reserved_constant_name("arg"));
+        assert!(is_reserved_constant_name("polar"));
+        assert!(is_reserved_constant_name("rect"));
+        assert!(!is_imaginary_unit_name("j"));
+        assert!(!is_reserved_constant_name("j"));
         assert!(is_reserved_constant_name("__localcas_add__"));
         assert!(is_reserved_constant_name("__localcas_sub__"));
         assert!(is_reserved_constant_name("Integer"));
@@ -190,6 +243,11 @@ mod tests {
             "SR",
             "Integer",
             "RealNumber",
+            "I",
+            "conjugate",
+            "real_part",
+            "imag_part",
+            "arg",
         ] {
             assert!(
                 names.contains(&expected),

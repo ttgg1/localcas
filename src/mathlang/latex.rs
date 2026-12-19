@@ -188,11 +188,19 @@ fn binary_to_latex(op: BinaryOp, lhs: &Expr, rhs: &Expr) -> String {
             maybe_paren(lhs, PREC_MUL),
             maybe_paren(rhs, PREC_MUL)
         ),
-        BinaryOp::ImplicitMul => format!(
-            "{} {}",
-            maybe_paren(lhs, PREC_MUL),
-            maybe_paren(rhs, PREC_MUL)
-        ),
+        BinaryOp::ImplicitMul => {
+            let separator = if is_imaginary_unit_ident(lhs) || is_imaginary_unit_ident(rhs) {
+                ""
+            } else {
+                " "
+            };
+            format!(
+                "{}{}{}",
+                maybe_paren(lhs, PREC_MUL),
+                separator,
+                maybe_paren(rhs, PREC_MUL)
+            )
+        }
         BinaryOp::Cross => format!(
             "{} \\times {}",
             maybe_paren(lhs, PREC_MUL),
@@ -217,6 +225,10 @@ fn maybe_paren(expr: &Expr, parent_prec: u8) -> String {
     } else {
         rendered
     }
+}
+
+fn is_imaginary_unit_ident(expr: &Expr) -> bool {
+    matches!(expr, Expr::Ident { name, .. } if name == "i" || name == "I")
 }
 
 fn wrap(rendered: String) -> String {
@@ -324,6 +336,7 @@ fn symbol_command(name: &str) -> Option<&'static str> {
         "psi" => Some("\\psi"),
         "omega" => Some("\\omega"),
         "inf" => Some("\\infty"),
+        "i" | "I" => Some("\\mathrm{i}"),
         _ => None,
     }
 }
@@ -609,5 +622,61 @@ mod tests {
             calculation_to_latex(&parse("M = [[1,2],[3,4]]").unwrap()).unwrap(),
             r"M = \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}"
         );
+    }
+
+    #[test]
+    fn latex_renders_imaginary_unit_and_complex_helpers() {
+        assert_eq!(tex("i"), r"\mathrm{i}");
+        assert_eq!(tex("I"), r"\mathrm{i}");
+        assert_eq!(tex("2i"), r"2\mathrm{i}");
+        assert_eq!(tex("4I"), r"4\mathrm{i}");
+        assert_eq!(tex("i theta"), r"\mathrm{i}\theta");
+        assert_eq!(tex("i θ"), r"\mathrm{i}\theta");
+        assert_eq!(tex("θ i"), r"\theta\mathrm{i}");
+        assert_eq!(
+            tex("(1 + 2i) * (3 - i)"),
+            r"\left(1 + 2\mathrm{i}\right) \cdot \left(3 - \mathrm{i}\right)"
+        );
+        assert_eq!(tex("abs(3 + 4i)"), r"\left|3 + 4\mathrm{i}\right|");
+        assert_eq!(tex("exp(i*pi)"), r"\exp\left(\mathrm{i} \cdot \pi\right)");
+        assert_eq!(
+            tex("exp(i*theta)"),
+            r"\exp\left(\mathrm{i} \cdot \theta\right)"
+        );
+        assert_eq!(tex("arg(i)"), r"\operatorname{arg}\left(\mathrm{i}\right)");
+        assert_eq!(
+            tex("conjugate(3 + 4i)"),
+            r"\operatorname{conjugate}\left(3 + 4\mathrm{i}\right)"
+        );
+        assert_eq!(
+            tex("conj(3 + 4i)"),
+            r"\operatorname{conj}\left(3 + 4\mathrm{i}\right)"
+        );
+        assert_eq!(
+            tex("re(2 + 3i)"),
+            r"\operatorname{re}\left(2 + 3\mathrm{i}\right)"
+        );
+        assert_eq!(
+            tex("real_part(3 + 4i)"),
+            r"\operatorname{real_part}\left(3 + 4\mathrm{i}\right)"
+        );
+        assert_eq!(
+            tex("im(3 + 4i)"),
+            r"\operatorname{im}\left(3 + 4\mathrm{i}\right)"
+        );
+        assert_eq!(
+            tex("imag_part(x)"),
+            r"\operatorname{imag_part}\left(x\right)"
+        );
+        assert_eq!(
+            tex("polar(2, pi/3)"),
+            r"\operatorname{polar}\left(2,\ \frac{\pi}{3}\right)"
+        );
+        assert_eq!(
+            tex("rect(2, pi/3)"),
+            r"\operatorname{rect}\left(2,\ \frac{\pi}{3}\right)"
+        );
+        assert_eq!(tex("z = 3 + 4i"), r"z = 3 + 4\mathrm{i}");
+        assert_eq!(tex("j^2"), r"j^{2}");
     }
 }

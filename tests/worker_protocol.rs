@@ -323,7 +323,9 @@ fn friendly_free_variables_shadow_sage_builtin_names() {
     assert_eq!(r.latex.as_deref(), Some("120"));
 
     // Other single-letter / Greek names that collide with sage.all attributes
-    // are symbolic variables too.
+    // are symbolic variables too. This direct worker code bypasses friendly
+    // lowering, so lowercase `i` stays a free symbolic variable here; friendly
+    // input lowers `i`/`I` to Sage `I` (covered by the complex tests below).
     let r = expect_result(worker.eval(22, EvalKind::Expression, "i**2"));
     assert!(r.ok, "i**2 failed: {:?}", r.error);
     assert_eq!(r.latex.as_deref(), Some("i^{2}"));
@@ -1764,4 +1766,128 @@ fn solve_single_equation_rejects_assigned_and_invalid_variables() {
     assert!(r.ok, "valid single-variable solve failed: {:?}", r.error);
     let r = expect_result(worker.eval(next_id + 1, EvalKind::Expression, "2+2"));
     assert!(r.ok, "worker should remain usable: {:?}", r.error);
+}
+
+#[test]
+fn complex_numbers_and_phasors_acceptance_examples() {
+    let mut worker = Worker::spawn();
+    let mut next_id = 800;
+    let mut eval = |worker: &mut Worker, input: &str| {
+        let id = next_id;
+        next_id += 1;
+        expect_result(worker.eval(id, EvalKind::Expression, &friendly_code(input)))
+    };
+
+    for (input, latex, text) in [
+        ("(1 + 2i) * (3 - i)", "5 i + 5", "5*I + 5"),
+        ("abs(3 + 4i)", "5", "5"),
+        ("exp(i*pi)", "-1", "-1"),
+        ("arg(i)", r"\frac{1}{2} \, \pi", "1/2*pi"),
+        (
+            "arg(3 + 4i)",
+            r"\arctan\left(\frac{4}{3}\right)",
+            "arctan(4/3)",
+        ),
+        ("conjugate(3 + 4i)", "-4 i + 3", "-4*I + 3"),
+        ("conj(3 + 4i)", "-4 i + 3", "-4*I + 3"),
+        ("re(3 + 4i)", "3", "3"),
+        ("real_part(3 + 4i)", "3", "3"),
+        ("im(3 + 4i)", "4", "4"),
+        ("imag_part(3 + 4i)", "4", "4"),
+        ("polar(2, pi/3)", r"i \, \sqrt{3} + 1", "I*sqrt(3) + 1"),
+        ("rect(2, pi/3)", r"i \, \sqrt{3} + 1", "I*sqrt(3) + 1"),
+        (
+            "exp(i*theta)",
+            r"e^{\left(i \, \theta\right)}",
+            "e^(I*theta)",
+        ),
+        (
+            "polar(2, theta)",
+            r"2 \, e^{\left(i \, \theta\right)}",
+            "2*e^(I*theta)",
+        ),
+        (
+            "rect(2, theta)",
+            r"2 \, \cos\left(\theta\right) + 2 i \, \sin\left(\theta\right)",
+            "2*cos(theta) + 2*I*sin(theta)",
+        ),
+        ("arg(x + I)", r"{\rm arg}\left(x + i\right)", "arg(x + I)"),
+        ("i^2", "-1", "-1"),
+        ("I^2", "-1", "-1"),
+    ] {
+        let r = eval(&mut worker, input);
+        assert!(r.ok, "{input} failed: {:?}", r.error);
+        assert_eq!(r.latex.as_deref(), Some(latex), "{input}");
+        assert_eq!(r.text.as_deref(), Some(text), "{input}");
+    }
+
+    // Friendly lowering maps lowercase i to I; direct worker code `I**2` and
+    // lowercased autovar `i**2` remain distinct (the latter is covered above).
+    let r = expect_result(worker.eval(830, EvalKind::Expression, "I**2"));
+    assert!(r.ok, "I**2 failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("-1"));
+
+    // Declared symbolic constants stay symbolic in complex expressions.
+    let r = assign_friendly(&mut worker, 831, "phi = const", "phi");
+    assert!(r.ok, "assign phi failed: {:?}", r.error);
+    for (id, input, needle) in [
+        (832, "exp(i*phi)", r"\phi"),
+        (833, "polar(2, phi)", r"\phi"),
+        (834, "rect(phi, theta)", r"\theta"),
+        (835, "conjugate(phi + i)", r"\overline{\phi}"),
+    ] {
+        let r = expect_result(worker.eval(id, EvalKind::Expression, &friendly_code(input)));
+        assert!(r.ok, "{input} failed: {:?}", r.error);
+        let latex = r.latex.as_deref().unwrap_or("");
+        assert!(
+            latex.contains(needle),
+            "{input}: expected {needle:?} in {latex:?}"
+        );
+    }
+
+    // Wrong operand types and helper arity get friendly ValueErrors, not raw
+    // tracebacks, and the worker remains usable afterward.
+    for (id, input, needles) in [
+        (840, "arg([1,2])", &["arg", "scalar"][..]),
+        (
+            841,
+            "real_part([[1,2],[3,4]])",
+            &["real_part", "scalar"][..],
+        ),
+        (842, "conjugate([1,2])", &["conjugate", "scalar"][..]),
+        (843, "imag_part([1,2])", &["imag_part", "scalar"][..]),
+    ] {
+        let r = expect_result(worker.eval(id, EvalKind::Expression, &friendly_code(input)));
+        assert!(!r.ok, "{input} should fail with a friendly error");
+        let err = r.error.expect("missing error");
+        assert_eq!(err.kind, "ValueError", "{input}: {err:?}");
+        for needle in needles {
+            assert!(
+                err.message.to_lowercase().contains(needle),
+                "{input}: expected {needle:?} in {:?}",
+                err.message
+            );
+        }
+    }
+
+    // Direct friendly-worker calls bypassing parser arity still get a friendly
+    // ValueError from the helper wrappers.
+    let r = expect_result(worker.eval(844, EvalKind::Expression, "conjugate(1, 2)"));
+    assert!(!r.ok, "conjugate(1, 2) should fail");
+    let err = r.error.expect("missing error");
+    assert_eq!(err.kind, "ValueError");
+    assert!(
+        err.message.to_lowercase().contains("conjugate")
+            && err.message.to_lowercase().contains("argument"),
+        "{:?}",
+        err.message
+    );
+
+    // Malformed phasor arity is rejected by the parser before the worker.
+    assert!(localcas::mathlang::compile("polar(2)").is_err());
+    assert!(localcas::mathlang::compile("conjugate(1, 2)").is_err());
+
+    let r = expect_result(worker.eval(845, EvalKind::Expression, "2+2"));
+    assert!(r.ok, "worker should remain usable: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("4"));
 }
