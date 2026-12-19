@@ -24,6 +24,44 @@ pub enum SumKind {
     Product,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransformKind {
+    Laplace,
+    InverseLaplace,
+    Fourier,
+    InverseFourier,
+}
+
+impl TransformKind {
+    pub fn from_command_name(name: &str) -> Option<Self> {
+        match name {
+            "laplace" => Some(Self::Laplace),
+            "inverse_laplace" => Some(Self::InverseLaplace),
+            "fourier" => Some(Self::Fourier),
+            "inverse_fourier" => Some(Self::InverseFourier),
+            _ => None,
+        }
+    }
+
+    pub fn command_name(self) -> &'static str {
+        match self {
+            Self::Laplace => "laplace",
+            Self::InverseLaplace => "inverse_laplace",
+            Self::Fourier => "fourier",
+            Self::InverseFourier => "inverse_fourier",
+        }
+    }
+
+    pub fn helper_name(self) -> &'static str {
+        match self {
+            Self::Laplace => "__localcas_laplace__",
+            Self::InverseLaplace => "__localcas_inverse_laplace__",
+            Self::Fourier => "__localcas_fourier__",
+            Self::InverseFourier => "__localcas_inverse_fourier__",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expr {
     Number {
@@ -148,6 +186,13 @@ pub enum Expr {
         order: u32,
         span: Span,
     },
+    Transform {
+        kind: TransformKind,
+        expr: Box<Expr>,
+        source: String,
+        target: String,
+        span: Span,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,7 +226,8 @@ impl Expr {
             | Expr::EquationList { span, .. }
             | Expr::Prime { span, .. }
             | Expr::Ode { span, .. }
-            | Expr::Pde { span, .. } => *span,
+            | Expr::Pde { span, .. }
+            | Expr::Transform { span, .. } => *span,
         }
     }
 }

@@ -1,4 +1,6 @@
-use crate::mathlang::ast::{BinaryOp, Calculation, Expr, OdeInitialCondition, SumKind, UnaryOp};
+use crate::mathlang::ast::{
+    BinaryOp, Calculation, Expr, OdeInitialCondition, SumKind, TransformKind, UnaryOp,
+};
 use crate::mathlang::diagnostics::{Diagnostic, Span};
 use crate::mathlang::lexer::{lex, Token, TokenKind};
 use crate::mathlang::names::{
@@ -576,6 +578,12 @@ impl Parser {
                 } else if name == "ode" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
                     self.parse_ode(token.span.start)
                 } else if matches!(self.peek_kind(), Some(TokenKind::LParen))
+                    && TransformKind::from_command_name(&name).is_some()
+                {
+                    let kind = TransformKind::from_command_name(&name)
+                        .expect("checked transform command name");
+                    self.parse_transform(&name, kind, token.span.start)
+                } else if matches!(self.peek_kind(), Some(TokenKind::LParen))
                     && !is_imaginary_unit_name(&name)
                 {
                     self.parse_call(name, token.span.start)
@@ -1110,6 +1118,214 @@ impl Parser {
                 message: format!("expected {what} identifier in `ode(...)`, found end of input"),
                 hint: Some(format!("write a single variable name such as `{example}`")),
             }),
+        }
+    }
+
+    fn parse_transform(
+        &mut self,
+        command: &str,
+        kind: TransformKind,
+        start: usize,
+    ) -> ParseResult<Expr> {
+        let open = self
+            .advance()
+            .expect("transform parser entered only when `(` is next");
+        let signature = format!("{command}(expr, source, target)");
+        let arity_error = |found: usize, span: Span| Diagnostic {
+            span,
+            message: format!(
+                "`{command}(...)` expects 3 arguments (expr, source, target), found {found}"
+            ),
+            hint: Some(format!("write `{signature}`")),
+        };
+        if matches!(self.peek_kind(), Some(TokenKind::RParen)) {
+            let close_span = self.peek().expect("peeked token").span;
+            return Err(arity_error(0, close_span));
+        }
+        self.expect_after_open(&open)?;
+
+        let first = self.parse_maybe_equation()?;
+        if matches!(self.peek_kind(), Some(TokenKind::DoubleEquals)) {
+            let token = self.peek().expect("peeked token");
+            return Err(Diagnostic {
+                span: token.span,
+                message: format!(
+                    "`{command}(...)` expects a scalar expression as its first argument, not an equation"
+                ),
+                hint: Some(format!(
+                    "write `{command}(expr, source, target)` with one scalar expression"
+                )),
+            });
+        }
+        if let Some(kind_name) = non_scalar_argument_kind(&first) {
+            return Err(Diagnostic {
+                span: first.span(),
+                message: format!(
+                    "`{command}(...)` expects a scalar expression as its first argument, not {kind_name}"
+                ),
+                hint: Some(format!(
+                    "write `{command}(expr, source, target)` with one scalar expression"
+                )),
+            });
+        }
+
+        match self.peek_kind() {
+            Some(TokenKind::Comma) => {
+                self.advance();
+            }
+            Some(TokenKind::RParen) => {
+                let span = self.peek().expect("peeked token").span;
+                return Err(arity_error(1, span));
+            }
+            Some(_) => {
+                let token = self.peek().expect("peeked token").clone();
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "expected `,` or `)` in call to `{command}`, found `{}`",
+                        token.lexeme
+                    ),
+                    hint: Some(format!("write `{signature}`")),
+                });
+            }
+            None => return Err(self.unclosed_paren(open.span)),
+        }
+
+        let (source, _) = self.parse_transform_variable(command, "source", &signature, 1)?;
+        match self.peek_kind() {
+            Some(TokenKind::Comma) => {
+                self.advance();
+            }
+            Some(TokenKind::RParen) => {
+                let span = self.peek().expect("peeked token").span;
+                return Err(arity_error(2, span));
+            }
+            Some(_) => {
+                let token = self.peek().expect("peeked token").clone();
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "expected `,` or `)` in call to `{command}`, found `{}`",
+                        token.lexeme
+                    ),
+                    hint: Some(format!("write `{signature}`")),
+                });
+            }
+            None => return Err(self.unclosed_paren(open.span)),
+        }
+
+        let (target, target_span) =
+            self.parse_transform_variable(command, "target", &signature, 2)?;
+        if source == target {
+            return Err(Diagnostic {
+                span: target_span,
+                message: format!(
+                    "`{command}(...)` source and target variables must be distinct, found `{source}` for both"
+                ),
+                hint: Some(format!(
+                    "choose different variable names, e.g. `{command}(expr, t, s)`"
+                )),
+            });
+        }
+
+        let close_span = match self.peek_kind() {
+            Some(TokenKind::RParen) => self.advance().expect("peeked token").span,
+            Some(TokenKind::Comma) => {
+                let token = self.peek().expect("peeked token");
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "too many arguments to `{command}(...)`: expects 3 arguments (expr, source, target)"
+                    ),
+                    hint: Some(format!(
+                        "remove the extra argument; write `{signature}`"
+                    )),
+                });
+            }
+            Some(_) => {
+                let token = self.peek().expect("peeked token").clone();
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!(
+                        "expected `)` in call to `{command}`, found `{}`",
+                        token.lexeme
+                    ),
+                    hint: Some(format!("write `{signature}`")),
+                });
+            }
+            None => return Err(self.unclosed_paren(open.span)),
+        };
+
+        if expression_free_variables(&first)
+            .iter()
+            .any(|(name, _)| name == &target)
+        {
+            return Err(Diagnostic {
+                span: target_span,
+                message: format!(
+                    "`{command}(...)` target variable `{target}` must be fresh; it appears in the input expression"
+                ),
+                hint: Some(format!(
+                    "choose a target variable that does not occur in the expression, e.g. `{command}(expr, t, u)`"
+                )),
+            });
+        }
+
+        Ok(Expr::Transform {
+            kind,
+            expr: Box::new(first),
+            source,
+            target,
+            span: Span::new(start, close_span.end),
+        })
+    }
+
+    fn parse_transform_variable(
+        &mut self,
+        command: &str,
+        role: &str,
+        signature: &str,
+        found_before: usize,
+    ) -> ParseResult<(String, Span)> {
+        match self.peek() {
+            Some(token) if matches!(token.kind, TokenKind::RParen) => {
+                let span = token.span;
+                Err(Diagnostic {
+                    span,
+                    message: format!(
+                        "`{command}(...)` expects 3 arguments (expr, source, target), found {found_before}"
+                    ),
+                    hint: Some(format!("write `{signature}`")),
+                })
+            }
+            None => Err(Diagnostic {
+                span: self.eof_span(),
+                message: format!(
+                    "expected a {role} variable identifier in `{command}(...)`, found end of input"
+                ),
+                hint: Some(format!(
+                    "write plain variable names such as `{command}(expr, t, s)`"
+                )),
+            }),
+            Some(_) => {
+                let token = self.advance().expect("peeked token");
+                match token.kind {
+                    TokenKind::Ident(name) => {
+                        validate_transform_variable(command, &name, token.span, role)?;
+                        Ok((name, token.span))
+                    }
+                    _ => Err(Diagnostic {
+                        span: token.span,
+                        message: format!(
+                            "expected a {role} variable identifier in `{command}(...)`, found `{}`",
+                            token.lexeme
+                        ),
+                        hint: Some(format!(
+                            "write plain variable names such as `{command}(expr, t, s)`"
+                        )),
+                    }),
+                }
+            }
         }
     }
 
@@ -3597,6 +3813,16 @@ fn collect_free_variables(expr: &Expr, variables: &mut Vec<(String, Span)>) {
                 }
             }
         }
+        Expr::Transform {
+            expr,
+            source,
+            target,
+            span,
+            ..
+        } => {
+            collect_scoped_free_variables(expr, source, variables);
+            add_free_variable(variables, target, *span);
+        }
     }
 }
 
@@ -3718,7 +3944,8 @@ fn set_span(expr: &mut Expr, span: Span) {
         | Expr::EquationList { span: s, .. }
         | Expr::Prime { span: s, .. }
         | Expr::Ode { span: s, .. }
-        | Expr::Pde { span: s, .. } => *s = span,
+        | Expr::Pde { span: s, .. }
+        | Expr::Transform { span: s, .. } => *s = span,
     }
 }
 
@@ -3883,6 +4110,7 @@ fn collect_ode_refs(
             }
         }
         Expr::Pde { equation, .. } => collect_ode_refs(equation, dep, primes, calls),
+        Expr::Transform { expr, .. } => collect_ode_refs(expr, dep, primes, calls),
         Expr::Number { .. } | Expr::Ident { .. } | Expr::Ode { .. } => {}
     }
 }
@@ -3947,6 +4175,7 @@ fn find_dependent_usage(expr: &Expr, dep: &str) -> Option<Span> {
         Expr::EquationList { equations, .. } => equations
             .iter()
             .find_map(|equation| find_dependent_usage(equation, dep)),
+        Expr::Transform { expr, .. } => find_dependent_usage(expr, dep),
         Expr::Number { .. } | Expr::Ident { .. } | Expr::Ode { .. } | Expr::Pde { .. } => None,
     }
 }
@@ -4022,6 +4251,7 @@ fn find_internal_ode_identifier(expr: &Expr) -> Option<(String, Span)> {
             })
         }),
         Expr::Pde { equation, .. } => find_internal_ode_identifier(equation),
+        Expr::Transform { expr, .. } => find_internal_ode_identifier(expr),
     }
 }
 
@@ -4429,6 +4659,37 @@ fn validate_pde_binding(name: &str, span: Span) -> ParseResult<()> {
     }
 }
 
+fn validate_transform_variable(
+    command: &str,
+    name: &str,
+    span: Span,
+    role: &str,
+) -> ParseResult<()> {
+    if is_imaginary_unit_name(name) {
+        Err(imaginary_unit_binding_diagnostic(
+            name,
+            span,
+            &format!("the `{command}` {role} variable"),
+        ))
+    } else if is_reserved_constant_name(name) {
+        let hint = if name.starts_with("__") {
+            "names starting with `__` are reserved for internal use; choose another variable name, e.g. `t`"
+                .to_string()
+        } else {
+            "choose another variable name, e.g. `t`".to_string()
+        };
+        Err(Diagnostic {
+            span,
+            message: format!(
+                "`{name}` is a built-in or reserved name and cannot be used as the `{command}` {role} variable"
+            ),
+            hint: Some(hint),
+        })
+    } else {
+        Ok(())
+    }
+}
+
 fn reject_internal_pde_identifiers(expr: &Expr) -> ParseResult<()> {
     if let Some((name, span)) = find_internal_ode_identifier(expr) {
         return Err(Diagnostic {
@@ -4562,6 +4823,7 @@ fn collect_pde_occurrences(expr: &Expr, occurrences: &mut Vec<PdeOccurrence>) {
             }
         }
         Expr::Ode { .. } | Expr::Pde { .. } => {}
+        Expr::Transform { expr, .. } => collect_pde_occurrences(expr, occurrences),
     }
 }
 
@@ -4694,7 +4956,7 @@ fn build_pde(equation: Expr, span: Span) -> ParseResult<Expr> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mathlang::ast::{BinaryOp, SumKind, UnaryOp};
+    use crate::mathlang::ast::{BinaryOp, SumKind, TransformKind, UnaryOp};
     use crate::mathlang::diagnostics::Span;
 
     fn expr(s: &str) -> Expr {
@@ -9098,6 +9360,362 @@ mod tests {
             Span::new(7, 27),
             "`__localcas_pde_u_t__` is a built-in or reserved name and cannot be used in a PDE equation",
             Some("`__` are reserved"),
+        );
+    }
+
+    #[test]
+    fn parses_transforms_with_expected_ast_fields_spans_and_composition() {
+        // Valid call forms and AST fields.
+        for (input, expected_kind, source, target) in [
+            ("laplace(exp(-a*t), t, s)", TransformKind::Laplace, "t", "s"),
+            (
+                "inverse_laplace(1/(s + a), s, t)",
+                TransformKind::InverseLaplace,
+                "s",
+                "t",
+            ),
+            ("fourier(exp(-x^2), x, k)", TransformKind::Fourier, "x", "k"),
+            (
+                "inverse_fourier(sqrt(pi)*exp(-k^2/4), k, x)",
+                TransformKind::InverseFourier,
+                "k",
+                "x",
+            ),
+            ("laplace(1, t, s)", TransformKind::Laplace, "t", "s"),
+        ] {
+            let Expr::Transform {
+                kind,
+                expr: inner,
+                source: actual_source,
+                target: actual_target,
+                span,
+            } = expr(input)
+            else {
+                panic!("expected transform for {input}");
+            };
+            assert_eq!(kind, expected_kind, "{input}");
+            assert_eq!(actual_source, source, "{input}");
+            assert_eq!(actual_target, target, "{input}");
+            assert_eq!(span, Span::new(0, input.len()), "{input}");
+            assert!(!matches!(*inner, Expr::Transform { .. }), "{input}");
+        }
+
+        // Whitespace, newlines, Greek normalization and Unicode aliases.
+        for input in [
+            "  laplace ( exp( -a * t ) , t , s )  ",
+            "laplace(exp(-a*t),\tt,\n s)",
+            "fourier(exp(-θ*x^2), x, ω)",
+            "inverse_fourier(exp(-σ^2/4), σ, κ)",
+        ] {
+            let parsed = expr(input);
+            assert!(
+                format!("{parsed:?}").contains("Transform"),
+                "{input}: {parsed:?}"
+            );
+        }
+        let greek = format!("{:?}", expr("fourier(exp(-θ*x^2), x, ω)"));
+        assert!(greek.contains("source: \"x\""), "{greek}");
+        assert!(greek.contains("target: \"omega\""), "{greek}");
+        let sigma = format!("{:?}", expr("inverse_fourier(exp(-σ^2/4), σ, κ)"));
+        assert!(sigma.contains("source: \"sigma\""), "{sigma}");
+        assert!(sigma.contains("target: \"kappa\""), "{sigma}");
+
+        // Precedence and composition with arithmetic and other calls.
+        let sum = expr("1 + laplace(exp(-a*t), t, s)");
+        assert!(
+            matches!(
+                sum,
+                Expr::Binary {
+                    op: BinaryOp::Add,
+                    ref rhs,
+                    ..
+                } if format!("{rhs:?}").contains("Transform")
+            ),
+            "{sum:?}"
+        );
+        let product = expr("2 * inverse_fourier(F, k, x)");
+        assert!(
+            matches!(
+                product,
+                Expr::Binary {
+                    op: BinaryOp::Mul,
+                    ref rhs,
+                    ..
+                } if format!("{rhs:?}").contains("InverseFourier")
+            ),
+            "{product:?}"
+        );
+        let nested = expr("inverse_laplace(laplace(exp(-a*t), t, s), s, t)");
+        assert!(
+            format!("{nested:?}").contains("InverseLaplace"),
+            "{nested:?}"
+        );
+        let call_arg = expr("simplify(laplace(1, t, s))");
+        assert!(
+            format!("{call_arg:?}").contains("Transform"),
+            "{call_arg:?}"
+        );
+        let assigned = match parse("F = laplace(exp(-a*t), t, s)").unwrap() {
+            Calculation::Assignment { name, value, .. } => (name, Some(value)),
+            other => panic!("expected assignment, got {other:?}"),
+        };
+        assert_eq!(assigned.0, "F");
+        assert!(format!("{:?}", assigned.1.unwrap()).contains("Transform"));
+
+        // Raw Sage remains untouched.
+        let raw = parse("sage: laplace(exp(-a*t), t, s)").unwrap();
+        assert_eq!(
+            raw,
+            Calculation::RawSage {
+                code: "laplace(exp(-a*t), t, s)".into(),
+                span: Span::new(0, "sage: laplace(exp(-a*t), t, s)".len()),
+            }
+        );
+    }
+
+    #[test]
+    fn rejects_malformed_transforms_with_positioned_diagnostics() {
+        // Arity: missing, zero, and extra arguments.
+        assert_error(
+            "laplace()",
+            Span::new(8, 9),
+            "`laplace(...)` expects 3 arguments (expr, source, target), found 0",
+            Some("laplace(expr, source, target)"),
+        );
+        assert_error(
+            "laplace(t)",
+            Span::new(9, 10),
+            "`laplace(...)` expects 3 arguments (expr, source, target), found 1",
+            Some("laplace(expr, source, target)"),
+        );
+        assert_error(
+            "laplace(t, s)",
+            Span::new(12, 13),
+            "`laplace(...)` expects 3 arguments (expr, source, target), found 2",
+            Some("laplace(expr, source, target)"),
+        );
+        assert_error(
+            "fourier(1,)",
+            Span::new(10, 11),
+            "`fourier(...)` expects 3 arguments (expr, source, target), found 1",
+            Some("fourier(expr, source, target)"),
+        );
+        assert_error(
+            "laplace(1, t,)",
+            Span::new(13, 14),
+            "`laplace(...)` expects 3 arguments (expr, source, target), found 2",
+            Some("laplace(expr, source, target)"),
+        );
+        assert_error(
+            "laplace(1, t, s, u)",
+            Span::new(15, 16),
+            "too many arguments to `laplace(...)`: expects 3 arguments (expr, source, target)",
+            Some("remove the extra argument"),
+        );
+        assert_error(
+            "inverse_fourier(F, k, x, y)",
+            Span::new(23, 24),
+            "too many arguments to `inverse_fourier(...)`: expects 3 arguments (expr, source, target)",
+            Some("remove the extra argument"),
+        );
+        assert_error(
+            "laplace(1, t, s",
+            Span::new(7, 8),
+            "unclosed `(`",
+            Some("matching `)`"),
+        );
+
+        // Malformed separators and non-identifier variable arguments.
+        assert_error(
+            "laplace(1,, s)",
+            Span::new(10, 11),
+            "expected a source variable identifier in `laplace(...)`, found `,`",
+            Some("laplace(expr, t, s)"),
+        );
+        assert_error(
+            "laplace(1, t s)",
+            Span::new(13, 14),
+            "expected `,` or `)` in call to `laplace`, found `s`",
+            Some("laplace(expr, source, target)"),
+        );
+        assert_error(
+            "laplace(x, 2*t, s)",
+            Span::new(11, 12),
+            "expected a source variable identifier in `laplace(...)`, found `2`",
+            Some("laplace(expr, t, s)"),
+        );
+        assert_error(
+            "laplace(x, t, 2*s)",
+            Span::new(14, 15),
+            "expected a target variable identifier in `laplace(...)`, found `2`",
+            Some("laplace(expr, t, s)"),
+        );
+        assert_error(
+            "laplace(x, t+1, s)",
+            Span::new(12, 13),
+            "expected `,` or `)` in call to `laplace`, found `+`",
+            Some("laplace(expr, source, target)"),
+        );
+        assert_error(
+            "laplace(x, [t], s)",
+            Span::new(11, 12),
+            "expected a source variable identifier in `laplace(...)`, found `[`",
+            Some("laplace(expr, t, s)"),
+        );
+        assert_error(
+            "fourier(x, x, k+1)",
+            Span::new(15, 16),
+            "expected `)` in call to `fourier`, found `+`",
+            Some("fourier(expr, source, target)"),
+        );
+
+        // Duplicate / reversed variable bindings.
+        assert_error(
+            "laplace(x, t, t)",
+            Span::new(14, 15),
+            "`laplace(...)` source and target variables must be distinct, found `t` for both",
+            Some("different variable names"),
+        );
+        assert_error(
+            "inverse_laplace(F, s, s)",
+            Span::new(22, 23),
+            "`inverse_laplace(...)` source and target variables must be distinct, found `s` for both",
+            Some("different variable names"),
+        );
+        assert_error(
+            "fourier(x, k, k)",
+            Span::new(14, 15),
+            "`fourier(...)` source and target variables must be distinct, found `k` for both",
+            Some("different variable names"),
+        );
+        assert_error(
+            "inverse_fourier(F, x, x)",
+            Span::new(22, 23),
+            "`inverse_fourier(...)` source and target variables must be distinct, found `x` for both",
+            Some("different variable names"),
+        );
+
+        // Reserved and imaginary-unit bindings.
+        assert_error(
+            "laplace(x, sin, s)",
+            Span::new(11, 14),
+            "`sin` is a built-in or reserved name and cannot be used as the `laplace` source variable",
+            Some("another variable name"),
+        );
+        assert_error(
+            "laplace(x, t, pi)",
+            Span::new(14, 16),
+            "`pi` is a built-in or reserved name and cannot be used as the `laplace` target variable",
+            Some("another variable name"),
+        );
+        assert_error(
+            "fourier(x, e, k)",
+            Span::new(11, 12),
+            "`e` is a built-in or reserved name and cannot be used as the `fourier` source variable",
+            Some("another variable name"),
+        );
+        assert_error(
+            "inverse_fourier(F, k, __x__)",
+            Span::new(22, 27),
+            "`__x__` is a built-in or reserved name and cannot be used as the `inverse_fourier` target variable",
+            Some("`__` are reserved"),
+        );
+        for (input, span, name, command, role) in [
+            (
+                "laplace(x, i, s)",
+                Span::new(11, 12),
+                "i",
+                "laplace",
+                "source",
+            ),
+            (
+                "inverse_laplace(F, s, I)",
+                Span::new(22, 23),
+                "I",
+                "inverse_laplace",
+                "target",
+            ),
+            (
+                "fourier(x, i, k)",
+                Span::new(11, 12),
+                "i",
+                "fourier",
+                "source",
+            ),
+            (
+                "inverse_fourier(F, k, I)",
+                Span::new(22, 23),
+                "I",
+                "inverse_fourier",
+                "target",
+            ),
+        ] {
+            assert_error(
+                input,
+                span,
+                &format!(
+                    "`{name}` is the imaginary unit and cannot be used as the `{command}` {role} variable"
+                ),
+                Some("another variable name"),
+            );
+        }
+
+        // Target must be fresh: it cannot appear free in the input expression.
+        assert_error(
+            "laplace(t*s, t, s)",
+            Span::new(16, 17),
+            "`laplace(...)` target variable `s` must be fresh; it appears in the input expression",
+            Some("target variable"),
+        );
+        assert_error(
+            "fourier(x + k, x, k)",
+            Span::new(18, 19),
+            "`fourier(...)` target variable `k` must be fresh; it appears in the input expression",
+            Some("target variable"),
+        );
+        assert_error(
+            "inverse_fourier(F + x, k, x)",
+            Span::new(26, 27),
+            "`inverse_fourier(...)` target variable `x` must be fresh; it appears in the input expression",
+            Some("target variable"),
+        );
+
+        // Structural non-scalar first arguments: equations, vectors, matrices.
+        assert_error(
+            "laplace(x = 1, t, s)",
+            Span::new(8, 13),
+            "`laplace(...)` expects a scalar expression as its first argument, not an equation",
+            Some("scalar expression"),
+        );
+        assert_error(
+            "inverse_laplace(x = F, s, t)",
+            Span::new(16, 21),
+            "`inverse_laplace(...)` expects a scalar expression as its first argument, not an equation",
+            Some("scalar expression"),
+        );
+        assert_error(
+            "fourier(x == 1, x, k)",
+            Span::new(10, 12),
+            "`fourier(...)` expects a scalar expression as its first argument, not an equation",
+            Some("scalar expression"),
+        );
+        assert_error(
+            "laplace([1, 2], t, s)",
+            Span::new(8, 14),
+            "`laplace(...)` expects a scalar expression as its first argument, not a vector",
+            Some("scalar expression"),
+        );
+        assert_error(
+            "fourier([x, y], x, k)",
+            Span::new(8, 14),
+            "`fourier(...)` expects a scalar expression as its first argument, not a vector",
+            Some("scalar expression"),
+        );
+        assert_error(
+            "laplace([[1,2],[3,4]], t, s)",
+            Span::new(8, 21),
+            "`laplace(...)` expects a scalar expression as its first argument, not a matrix",
+            Some("scalar expression"),
         );
     }
 }

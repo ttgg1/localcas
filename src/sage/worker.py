@@ -1203,7 +1203,7 @@ def _localcas_ode_sympy_value(value, sympy, what):
         ) from exc
 
 
-def _localcas_ode_sympy_to_sage(expression, sympy):
+def _localcas_sympy_to_sage(expression, sympy):
     replacements = {}
     keyword_names = {}
     for index, symbol in enumerate(
@@ -1416,7 +1416,7 @@ def _localcas_ode(*args):
         except Exception:
             pass
     try:
-        sage_rhs = _localcas_ode_sympy_to_sage(rhs_sympy, sympy)
+        sage_rhs = _localcas_sympy_to_sage(rhs_sympy, sympy)
     except Exception as exc:
         detail = str(exc) or type(exc).__name__
         raise ValueError(
@@ -1638,6 +1638,210 @@ def _localcas_pde(*args):
     return _LocalcasPdeSolution(text, latex)
 
 
+_TRANSFORM_COMMANDS = frozenset(
+    ("laplace", "inverse_laplace", "fourier", "inverse_fourier")
+)
+_TRANSFORM_UNEVALUATED_NAMES = (
+    "LaplaceTransform",
+    "InverseLaplaceTransform",
+    "FourierTransform",
+    "InverseFourierTransform",
+    "IntegralTransform",
+    "Integral",
+)
+
+
+def _localcas_transform_validate_variable(name, call, role):
+    if not isinstance(name, str) or not name.isidentifier():
+        raise ValueError(
+            "%s(...) expects an identifier string for its %s variable, got %r."
+            % (call, role, name)
+        )
+    if name in ("i", "I"):
+        raise ValueError(
+            "%s(...) cannot use the imaginary unit `%s` as its %s variable; "
+            "choose another variable name such as `j` or `t`."
+            % (call, name, role)
+        )
+    if (
+        name.startswith("__")
+        or name == "const"
+        or name in _FRIENDLY_SAGE_NAMES
+        or name in _TRANSFORM_COMMANDS
+    ):
+        raise ValueError(
+            "%s(...) cannot use reserved name `%s` as its %s variable; "
+            "choose an ordinary variable name such as `t`."
+            % (call, name, role)
+        )
+    if name in _SYMBOLIC_CONSTANTS:
+        raise ValueError(
+            "%s(...) cannot use declared symbolic constant `%s` as its %s "
+            "variable; choose an ordinary variable name such as `t` or `s`."
+            % (call, name, role)
+        )
+
+
+def _localcas_transform_simplify(expression, sympy):
+    try:
+        return sympy.simplify(expression)
+    except Exception:
+        return expression
+
+
+def _localcas_strip_causal_heaviside(expression, variable, sympy):
+    try:
+        heaviside = sympy.Heaviside(variable)
+        if expression.has(heaviside):
+            expression = expression.subs(heaviside, 1)
+            try:
+                expression = sympy.simplify(expression)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return expression
+
+
+def _localcas_transform_unevaluated_name(result, sympy):
+    if result is None:
+        return "None"
+    names = []
+    for name in _TRANSFORM_UNEVALUATED_NAMES:
+        cls = getattr(sympy, name, None)
+        if cls is None:
+            continue
+        try:
+            if isinstance(result, cls) or result.has(cls):
+                names.append(name)
+        except Exception:
+            continue
+    return ", ".join(names)
+
+
+def _localcas_transform(call, args):
+    if len(args) != 3:
+        raise ValueError(
+            "%s(...) expects 3 arguments (expr, source, target), got %d."
+            % (call, len(args))
+        )
+    value, source, target = args
+    _localcas_transform_validate_variable(source, call, "source")
+    _localcas_transform_validate_variable(target, call, "target")
+    if source == target:
+        raise ValueError(
+            "%s(...) source and target variables must be distinct, got `%s` "
+            "for both. Choose different variables, e.g. %s(expr, t, s)."
+            % (call, source, call)
+        )
+    try:
+        import sympy
+    except Exception as exc:
+        raise ValueError(
+            "%s(...) requires SymPy, which is not available in this Sage Python "
+            "environment: %s" % (call, str(exc) or type(exc).__name__)
+        ) from exc
+
+    kind = _localcas_numeric_kind(value)
+    if kind is not None:
+        raise ValueError(
+            "%s(...) expects a scalar expression as its first argument, got %s."
+            % (call, kind)
+        )
+    try:
+        if hasattr(value, "_sympy_"):
+            expression = value._sympy_()
+        else:
+            expression = sympy.sympify(value)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "%s(...) could not convert the input to a supported scalar "
+            "expression: %s." % (call, detail)
+        ) from exc
+
+    source_symbol = sympy.Symbol(source)
+    target_symbol = sympy.Symbol(target)
+    try:
+        free_symbols = expression.free_symbols
+    except Exception:
+        free_symbols = set()
+    if target_symbol in free_symbols:
+        raise ValueError(
+            "%s(...) target variable `%s` must be fresh; it appears in the "
+            "input expression. Choose a different target variable."
+            % (call, target)
+        )
+
+    if call not in _TRANSFORM_COMMANDS:
+        raise ValueError("unknown transform: %r" % (call,))
+    try:
+        if call == "laplace":
+            result = sympy.laplace_transform(
+                expression, source_symbol, target_symbol, noconds=True
+            )
+        elif call == "inverse_laplace":
+            result = sympy.inverse_laplace_transform(
+                expression, source_symbol, target_symbol
+            )
+            result = _localcas_strip_causal_heaviside(
+                result, target_symbol, sympy
+            )
+        elif call == "fourier":
+            result = sympy.fourier_transform(
+                expression, source_symbol, target_symbol / (2 * sympy.pi)
+            )
+            result = _localcas_transform_simplify(result, sympy)
+        else:
+            result = (
+                sympy.inverse_fourier_transform(
+                    expression, source_symbol, target_symbol / (2 * sympy.pi)
+                )
+                / (2 * sympy.pi)
+            )
+            result = _localcas_transform_simplify(result, sympy)
+    except Exception as exc:
+        detail = str(exc).strip() or type(exc).__name__
+        raise ValueError(
+            "%s(...) could not compute this transform: %s. The form may be "
+            "unsupported; try another scalar expression or use raw `sage:` for "
+            "advanced cases." % (call, detail)
+        ) from exc
+
+    unevaluated = _localcas_transform_unevaluated_name(result, sympy)
+    if unevaluated:
+        raise ValueError(
+            "%s(...) could not compute this transform: the result is "
+            "unsupported or unevaluated (%s). Try a simpler scalar expression "
+            "or use raw `sage:` for advanced cases." % (call, unevaluated)
+        )
+
+    try:
+        return _localcas_sympy_to_sage(result, sympy)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "%s(...) produced a result that could not be converted to a Sage "
+            "expression: %s." % (call, detail)
+        ) from exc
+
+
+def _localcas_laplace(*args):
+    return _localcas_transform("laplace", args)
+
+
+def _localcas_inverse_laplace(*args):
+    return _localcas_transform("inverse_laplace", args)
+
+
+def _localcas_fourier(*args):
+    return _localcas_transform("fourier", args)
+
+
+def _localcas_inverse_fourier(*args):
+    return _localcas_transform("inverse_fourier", args)
+
+
 def _friendly_namespace():
     ns = {
         "__builtins__": __builtins__,
@@ -1645,6 +1849,10 @@ def _friendly_namespace():
         "__localcas_solve_one__": _localcas_solve_one,
         "__localcas_ode__": _localcas_ode,
         "__localcas_pde__": _localcas_pde,
+        "__localcas_laplace__": _localcas_laplace,
+        "__localcas_inverse_laplace__": _localcas_inverse_laplace,
+        "__localcas_fourier__": _localcas_fourier,
+        "__localcas_inverse_fourier__": _localcas_inverse_fourier,
         "__localcas_add__": _localcas_add,
         "__localcas_sub__": _localcas_sub,
         "__localcas_taylor_auto__": _localcas_taylor_auto,
@@ -1791,13 +1999,23 @@ def _eval_replay(code, ns):
 
     ODE lowering references seeded `__localcas_ode_*__` markers plus free
     symbols from the equation/ICs, which are symbolic parameters by design.
-    PDE lowering references `__localcas_pde_*__` markers, which are
-    auto-created alongside free parameters. Other replay code stays strict and
-    fails loudly on missing names.
+    PDE lowering references `__localcas_pde_*__` markers, and transform
+    lowering references free parameter symbols; both are auto-created in replay
+    alongside free parameters. Other replay code stays strict and fails loudly
+    on missing names.
     """
     is_ode = "__localcas_ode__(" in code
     is_pde = "__localcas_pde__(" in code
-    if not is_ode and not is_pde:
+    is_transform = any(
+        marker in code
+        for marker in (
+            "__localcas_laplace__(",
+            "__localcas_inverse_laplace__(",
+            "__localcas_fourier__(",
+            "__localcas_inverse_fourier__(",
+        )
+    )
+    if not is_ode and not is_pde and not is_transform:
         return _eval_strict(code, ns)
     compiled = _compile_friendly(code)
     for _ in range(_MAX_AUTOVAR_RETRIES):

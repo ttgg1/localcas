@@ -464,6 +464,7 @@ fn construct_key(normalized: &str) -> Option<&'static str> {
         "nint" | "find_root" | "nsolve" => Some("numerics"),
         "ode" => Some("ode"),
         "pde" => Some("pde"),
+        "laplace" | "inverse_laplace" | "fourier" | "inverse_fourier" => Some("transforms"),
         "dot" | "cross" | "norm" | "grad" | "div" | "curl" | "laplacian" => Some("vectors"),
         "det" | "transpose" | "inverse" | "rank" | "trace" | "rref" | "eigenvalues"
         | "eigenvectors" | "charpoly" => Some("matrices"),
@@ -557,6 +558,7 @@ mod tests {
         "numerics",
         "ode",
         "pde",
+        "transforms",
     ];
 
     #[test]
@@ -582,7 +584,7 @@ mod tests {
                 5
             } else if *key == "ode" {
                 6
-            } else if *key == "pde" {
+            } else if *key == "pde" || *key == "transforms" {
                 5
             } else {
                 3
@@ -1593,6 +1595,184 @@ mod tests {
         }
         let all = completions("", &[]);
         assert!(all.iter().any(|x| x.text == "pde" && !x.detail.is_empty()));
+    }
+
+    #[test]
+    fn transforms_help_entry_context_and_completions() {
+        let entry = entry("transforms").expect("transforms help entry");
+        assert_eq!(entry.title, "Laplace & Fourier transforms");
+        assert_eq!(entry.category, "Calculus");
+        assert_eq!(
+            entry.syntax,
+            &[
+                "laplace(expr, t, s)",
+                "inverse_laplace(expr, s, t)",
+                "fourier(expr, x, k)",
+                "inverse_fourier(expr, k, x)",
+            ]
+        );
+        let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+        assert_eq!(
+            examples,
+            vec![
+                "laplace(1, t, s)",
+                "laplace(exp(-a*t), t, s)",
+                "inverse_laplace(1/(s + a), s, t)",
+                "fourier(exp(-x^2), x, k)",
+                "inverse_fourier(sqrt(pi)*exp(-k^2/4), k, x)",
+            ]
+        );
+        for (example, sage_code) in entry.examples.iter().zip([
+            "__localcas_laplace__(1, 't', 's')",
+            "__localcas_laplace__(exp(-a*t), 't', 's')",
+            "__localcas_inverse_laplace__(1/(s+a), 's', 't')",
+            "__localcas_fourier__(exp(-x**2), 'x', 'k')",
+            "__localcas_inverse_fourier__(sqrt(pi)*exp(-k**2/4), 'k', 'x')",
+        ]) {
+            let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+                panic!("transforms example {:?} failed: {diags:?}", example.input)
+            });
+            assert_eq!(compiled.sage_code, sage_code, "{:?}", example.input);
+            assert!(compiled.latex.is_some(), "{:?}", example.input);
+        }
+        for needle in [
+            "laplace_transform",
+            "inverse_laplace_transform",
+            "fourier_transform",
+            "inverse_fourier_transform",
+            "Sage",
+            "laplace(expr, t, s)",
+        ] {
+            assert!(
+                entry.sage_equivalent.contains(needle),
+                "sage equivalent missing {needle:?}: {}",
+                entry.sage_equivalent
+            );
+        }
+        let note = entry.note.expect("transforms note");
+        for needle in [
+            "laplace",
+            "inverse_laplace",
+            "fourier",
+            "inverse_fourier",
+            "one-sided",
+            "causal",
+            "t >= 0",
+            "Heaviside",
+            "physics",
+            "non-unitary",
+            "angular-frequency",
+            "F(k)",
+            "e^{-ikx}",
+            "2π",
+            "fresh",
+            "target",
+            "source",
+            "declared symbolic constant",
+            "phi = const",
+            "scalar",
+            "equation",
+            "vector",
+            "matrices",
+            "list",
+            "reserved",
+            "`i`/`I`",
+            "positioned",
+            "SymPy 1.14",
+            "Sage 10.10",
+            "laplace_transform",
+            "inverse_laplace_transform",
+            "fourier_transform",
+            "inverse_fourier_transform",
+            "unsupported",
+            "unevaluated",
+            "first cut",
+            "sage:",
+        ] {
+            assert!(note.contains(needle), "note missing {needle:?}: {note}");
+        }
+
+        for (input, cursor) in [
+            ("laplace(1, t, s)", 0),
+            ("laplace(1, t, s)", 2),
+            ("laplace(1, t, s)", 15),
+            ("laplace(exp(-a*t), t, s)", 0),
+            ("inverse_laplace(1/(s + a), s, t)", 0),
+            ("inverse_laplace(1/(s + a), s, t)", 4),
+            ("fourier(exp(-x^2), x, k)", 0),
+            ("fourier(exp(-x^2), x, k)", 5),
+            ("inverse_fourier(F, k, x)", 0),
+            ("inverse_fourier(F, k, x)", 10),
+            ("1 + laplace(t, t, s)", 5),
+            ("2*inverse_fourier(F, k, x)", 4),
+            ("fourier(exp(-θ*x^2), x, ω)", 0),
+            ("  laplace(1, t, s)  ", 2),
+        ] {
+            assert_eq!(
+                context_key(input, cursor),
+                "transforms",
+                "{input} at {cursor}"
+            );
+        }
+        assert_eq!(context_key("laplace(sin(x), t, s)", 9), "functions");
+        assert_eq!(context_key("sage: laplace(1, t, s)", 0), "raw_sage");
+        assert_eq!(context_key("x^2", 0), "quick_start");
+
+        for (prefix, expected) in [
+            ("lap", &["laplace"][..]),
+            ("laplace", &["laplace"][..]),
+            ("inv", &["inverse_laplace", "inverse_fourier"][..]),
+            ("inverse_l", &["inverse_laplace"][..]),
+            ("fou", &["fourier"][..]),
+            ("inverse_f", &["inverse_fourier"][..]),
+        ] {
+            let c = completions(prefix, &[]);
+            for name in expected {
+                assert!(
+                    c.iter().any(|x| x.text == *name && !x.detail.is_empty()),
+                    "missing completion {name} for prefix {prefix}"
+                );
+            }
+        }
+        let all = completions("", &[]);
+        for name in ["laplace", "inverse_laplace", "fourier", "inverse_fourier"] {
+            assert!(
+                all.iter().any(|x| x.text == name && !x.detail.is_empty()),
+                "missing completion {name}"
+            );
+        }
+    }
+
+    #[test]
+    fn readme_documents_transform_conventions_and_caveats() {
+        let readme = include_str!("../../README.md");
+        for needle in [
+            "Laplace and Fourier transforms",
+            "laplace(1, t, s)",
+            "laplace(exp(-a*t), t, s)",
+            "inverse_laplace(1/(s + a), s, t)",
+            "fourier(exp(-x^2), x, k)",
+            "inverse_fourier(sqrt(pi)*exp(-k^2/4), k, x)",
+            "one-sided",
+            "causal",
+            "Heaviside",
+            "physics",
+            "non-unitary",
+            "F(k)",
+            "2π",
+            "fresh",
+            "declared symbolic constant",
+            "SymPy",
+            "Sage 10.10",
+            "unsupported",
+            "unevaluated",
+            "sage:",
+        ] {
+            assert!(
+                readme.contains(needle),
+                "README missing transforms needle {needle:?}"
+            );
+        }
     }
 
     #[test]

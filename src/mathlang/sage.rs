@@ -263,6 +263,19 @@ fn expr_to_sage_ctx(expr: &Expr, ctx: SageCtx<'_>) -> String {
                 order
             )
         }
+        Expr::Transform {
+            kind,
+            expr,
+            source,
+            target,
+            ..
+        } => format!(
+            "{}({}, '{}', '{}')",
+            kind.helper_name(),
+            expr_to_sage_ctx(expr, ctx),
+            source,
+            target
+        ),
     }
 }
 
@@ -366,7 +379,8 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::EquationList { .. }
         | Expr::Prime { .. }
         | Expr::Ode { .. }
-        | Expr::Pde { .. } => PREC_ATOM,
+        | Expr::Pde { .. }
+        | Expr::Transform { .. } => PREC_ATOM,
     }
 }
 
@@ -601,11 +615,19 @@ mod tests {
             "__localcas_ode_y1__",
             "__localcas_ode_y2__",
             "__localcas_pde__",
+            "__localcas_laplace__",
+            "__localcas_inverse_laplace__",
+            "__localcas_fourier__",
+            "__localcas_inverse_fourier__",
             "nint",
             "find_root",
             "nsolve",
             "ode",
             "pde",
+            "laplace",
+            "inverse_laplace",
+            "fourier",
+            "inverse_fourier",
         ] {
             assert!(
                 is_reserved_constant_name(target),
@@ -1146,5 +1168,63 @@ mod tests {
             sage("solve(u_t = 0, x)"),
             "__localcas_solve_one__(u_t==0, x)"
         );
+    }
+
+    #[test]
+    fn sage_lowers_transform_calls() {
+        for (input, expected) in [
+            ("laplace(1, t, s)", "__localcas_laplace__(1, 't', 's')"),
+            (
+                "laplace(exp(-a*t), t, s)",
+                "__localcas_laplace__(exp(-a*t), 't', 's')",
+            ),
+            ("laplace(t^2, t, s)", "__localcas_laplace__(t**2, 't', 's')"),
+            (
+                "laplace(sin(omega*t), t, s)",
+                "__localcas_laplace__(sin(omega*t), 't', 's')",
+            ),
+            (
+                "inverse_laplace(1/(s + a), s, t)",
+                "__localcas_inverse_laplace__(1/(s+a), 's', 't')",
+            ),
+            (
+                "inverse_laplace(s/(s^2 + omega^2), s, t)",
+                "__localcas_inverse_laplace__(s/(s**2+omega**2), 's', 't')",
+            ),
+            (
+                "fourier(exp(-x^2), x, k)",
+                "__localcas_fourier__(exp(-x**2), 'x', 'k')",
+            ),
+            (
+                "inverse_fourier(sqrt(pi)*exp(-k^2/4), k, x)",
+                "__localcas_inverse_fourier__(sqrt(pi)*exp(-k**2/4), 'k', 'x')",
+            ),
+            (
+                "  laplace ( exp(-a*t) , t , s )  ",
+                "__localcas_laplace__(exp(-a*t), 't', 's')",
+            ),
+            (
+                "fourier(exp(-θ*x^2), x, ω)",
+                "__localcas_fourier__(exp(-theta*x**2), 'x', 'omega')",
+            ),
+            (
+                "inverse_fourier(exp(-σ^2/4), σ, κ)",
+                "__localcas_inverse_fourier__(exp(-sigma**2/4), 'sigma', 'kappa')",
+            ),
+            (
+                "1 + laplace(exp(-a*t), t, s)",
+                "1+__localcas_laplace__(exp(-a*t), 't', 's')",
+            ),
+            (
+                "2 * inverse_fourier(F, k, x)",
+                "2*__localcas_inverse_fourier__(F, 'k', 'x')",
+            ),
+            (
+                "inverse_laplace(laplace(exp(-a*t), t, s), s, t)",
+                "__localcas_inverse_laplace__(__localcas_laplace__(exp(-a*t), 't', 's'), 's', 't')",
+            ),
+        ] {
+            assert_eq!(sage(input), expected, "{input}");
+        }
     }
 }

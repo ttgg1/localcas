@@ -274,6 +274,14 @@ mod tests {
             "__localcas_ode_y2__ = const",
             "pde = const",
             "__localcas_pde__ = const",
+            "laplace = const",
+            "inverse_laplace = const",
+            "fourier = const",
+            "inverse_fourier = const",
+            "__localcas_laplace__ = const",
+            "__localcas_inverse_laplace__ = const",
+            "__localcas_fourier__ = const",
+            "__localcas_inverse_fourier__ = const",
         ] {
             let err = compile(input).unwrap_err();
             assert!(!err.is_empty(), "{input} should not compile");
@@ -692,5 +700,100 @@ mod tests {
         assert_eq!(raw.sage_code, "u_t == 0");
         assert_eq!(raw.latex, None);
         assert_eq!(raw.kind, CalculationKind::RawSage);
+    }
+
+    #[test]
+    fn compiles_transforms_with_latex_lowering_and_kind() {
+        for (input, latex, sage_code) in [
+            (
+                "laplace(1, t, s)",
+                r"\mathcal{L}_{t \to s}\left\{1\right\}",
+                "__localcas_laplace__(1, 't', 's')",
+            ),
+            (
+                "laplace(exp(-a*t), t, s)",
+                r"\mathcal{L}_{t \to s}\left\{\exp\left(-a \cdot t\right)\right\}",
+                "__localcas_laplace__(exp(-a*t), 't', 's')",
+            ),
+            (
+                "inverse_laplace(1/(s + a), s, t)",
+                r"\mathcal{L}^{-1}_{s \to t}\left\{\frac{1}{s + a}\right\}",
+                "__localcas_inverse_laplace__(1/(s+a), 's', 't')",
+            ),
+            (
+                "fourier(exp(-x^2), x, k)",
+                r"\widehat{\exp\left(-x^{2}\right)}_{x \to k}",
+                "__localcas_fourier__(exp(-x**2), 'x', 'k')",
+            ),
+            (
+                "inverse_fourier(sqrt(pi)*exp(-k^2/4), k, x)",
+                r"\widehat{\sqrt{\pi} \cdot \exp\left(\frac{-k^{2}}{4}\right)}^{-1}_{k \to x}",
+                "__localcas_inverse_fourier__(sqrt(pi)*exp(-k**2/4), 'k', 'x')",
+            ),
+        ] {
+            let compiled = code(input);
+            assert_eq!(compiled.input, input);
+            assert_eq!(compiled.latex.as_deref(), Some(latex), "{input}");
+            assert_eq!(compiled.sage_code, sage_code, "{input}");
+            assert_eq!(compiled.sage_display, sage_code, "{input}");
+            assert_eq!(compiled.kind, CalculationKind::Expression, "{input}");
+        }
+
+        let assigned = code("F = laplace(exp(-a*t), t, s)");
+        assert_eq!(
+            assigned.sage_code,
+            "__localcas_laplace__(exp(-a*t), 't', 's')"
+        );
+        assert_eq!(
+            assigned.sage_display,
+            "F = __localcas_laplace__(exp(-a*t), 't', 's')"
+        );
+        assert_eq!(
+            assigned.latex.as_deref(),
+            Some(r"F = \mathcal{L}_{t \to s}\left\{\exp\left(-a \cdot t\right)\right\}")
+        );
+        assert_eq!(
+            assigned.kind,
+            CalculationKind::Assignment { name: "F".into() }
+        );
+
+        let combined = code("1 + laplace(exp(-a*t), t, s)");
+        assert_eq!(
+            combined.sage_code,
+            "1+__localcas_laplace__(exp(-a*t), 't', 's')"
+        );
+        assert_eq!(
+            combined.latex.as_deref(),
+            Some(r"1 + \mathcal{L}_{t \to s}\left\{\exp\left(-a \cdot t\right)\right\}")
+        );
+
+        let greek = code("fourier(exp(-θ*x^2), x, ω)");
+        assert_eq!(
+            greek.sage_code,
+            "__localcas_fourier__(exp(-theta*x**2), 'x', 'omega')"
+        );
+        assert_eq!(
+            greek.latex.as_deref(),
+            Some(r"\widehat{\exp\left(-\theta \cdot x^{2}\right)}_{x \to \omega}")
+        );
+
+        let raw = code("sage: laplace(exp(-a*t), t, s)");
+        assert_eq!(raw.sage_code, "laplace(exp(-a*t), t, s)");
+        assert_eq!(raw.latex, None);
+        assert_eq!(raw.kind, CalculationKind::RawSage);
+
+        for bad in [
+            "laplace(1, t)",
+            "laplace(t, t, t)",
+            "laplace(x, sin, s)",
+            "laplace(t*s, t, s)",
+            "laplace(x = 1, t, s)",
+            "laplace([1, 2], t, s)",
+            "laplace([[1, 2], [3, 4]], t, s)",
+        ] {
+            let err = compile(bad).unwrap_err();
+            assert_eq!(err.len(), 1, "{bad}: {err:?}");
+            assert!(err[0].span.end > err[0].span.start, "{bad}");
+        }
     }
 }
