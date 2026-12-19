@@ -25,4 +25,4 @@ Single-context layout: root `GLOSSARY.md` and `docs/adr/` when they exist. See `
 
 ## Execution pipeline
 
-Orchestrator (main session) coordinates implementer and reviewer subagents, all on `opencode-go/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1214) per the design and user direction. Implementers work ticket-by-ticket following the plan; reviewers check each task and then the whole branch using the `code-review` skill (Standards + Spec). Commit and push to the private `ttgg1/localcas` repo as work progresses.
+Orchestrator (main session) coordinates implementer and reviewer subagents, using `opencode-go/deepseek-v4.1-flash-fast` (DeepSeek V4.1 Flash 1214 Fast) for subagents per user direction; non-fast `opencode-go/deepseek-v4.1-flash` is also permitted. Implementers work ticket-by-ticket following the plan; reviewers check each task and then the whole branch using the `code-review` skill (Standards + Spec). Commit and push to the private `ttgg1/localcas` repo as work progresses.
