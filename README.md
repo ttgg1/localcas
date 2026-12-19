@@ -208,6 +208,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Limit** | `lim x->0 sin(x)/x`, `lim x->-inf 1/x`, `lim x->(pi/2) sin(x)` | `limit(sin(x)/x, x=0)` |
 | **Taylor series** | `taylor(sin(x))` → `x - x^3/6`, `taylor(ln(x), x=1)`, `taylor(exp(x), x=0, 5)` | `f.taylor(x, a, n)` |
 | **Numerical methods** | `nint(sin(x), x=0..pi)` → `2.0`, `nint x^2 0..4`, `nint(exp(-x^2), x=-inf..inf)`, `find_root(x^2 = 4, x=0..3)`, `find_root(x^2 - 4, x=0..3)`, `nsolve(cos(x) = x, x=0.7)` | `numerical_integral(sin(x), 0, pi)[0]`, `find_root(x**2-4, 0, 3)`, `sympy.nsolve(cos(x)-x, Symbol('x'), 0.7)` |
+| **Differential equations** | `y' == k*y` → `y(x) = C1*e^(k*x)`, `y' == k*y, y(0) == y0` → `y(x) = y0*e^(k*x)`, `y'(t) == -lambda*y(t)`, `y'' + omega^2 y == 0`, `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0` → `y(x) = cos(omega*x)`, `ode(y' = k*y, y, x)` | `dsolve(Eq(Function('y')(x).diff(x), k*Function('y')(x)), Function('y')(x))` (SymPy); Sage reference `desolve(diff(y(x), x) == k*y(x), y(x))` |
 | **Sum / product** | `sum 1/n^2, n=1..inf`, `prod n, n=1..5` | `sum(1/n**2, n, 1, oo)`, `product(n, n, 1, 5)` |
 | **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4)`, `solve(x^2 = 4, x)` | `solve(x**2-5*x+6==0, x)` |
 | **Algebra** | `simplify(x + x)`, `factor(x^2 - 1)`, `expand((x+1)^2)` | `simplify(x+x)`, `factor(x**2-1)`, `expand((x+1)**2)` |
@@ -285,13 +286,44 @@ Details worth knowing:
   still need them to resolve to numbers; an unresolved symbolic constant
   gives a friendly error, and reassigning it to a number (`phi = 2`) makes it
   usable.
+- **Differential equations**: `'` is a postfix derivative on the dependent
+  name: `y'` is the first derivative with respect to the default independent
+  variable `x`, `y''` is second order, and `y'(t)`/`y''(t)` name an explicit
+  independent variable `t`. Prime is distinct from factorial `!`
+  (factorials are not implemented). A top-level differential equation with
+  `==` auto-solves: `y' == k*y` → `y(x) = C1*e^(k*x)`,
+  `y' == k*y, y(0) == y0` → `y(x) = y0*e^(k*x)` (literal
+  `y(0) == 1` gives `e^(k*x)`), `y'(t) == -lambda*y(t)` solves with respect
+  to `t`, and `y'' + omega^2 y == 0` returns the harmonic family (displayed
+  in exponential form with `C1`/`C2`). Optional comma-separated initial
+  conditions use `==`, e.g. `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0` →
+  `y(x) = cos(omega*x)`; initial conditions must be `y(point) == value` or
+  `y'(point) == value` and, when given, their count and derivative orders
+  must match the ODE order (one for first order, `y` and `y'` for second
+  order). The explicit form `ode(equation, y, x)` accepts `=` or `==` for
+  the equation and initial conditions (do not mix operators) and supports
+  optional initial conditions: `ode(y' = k*y, y, x, y(0) = 1)`. Supported
+  scope is first-order linear ODEs and linear constant-coefficient
+  second-order ODEs (homogeneous or with simple forcing); nonlinear terms,
+  variable-coefficient second-order equations, higher-order equations,
+  systems, malformed primes/initial conditions, conflicting independent
+  variables, reserved names, and `i`/`I` bindings give positioned parser
+  diagnostics or friendly worker errors. Algebraic equations with `==` and
+  no derivative get a diagnostic that algebra `==` auto-solve is not
+  available yet (use `solve(...)`). Non-dependent symbols such as `k`,
+  `omega`, and `lambda`, and declared symbolic constants such as
+  `phi = const`, remain symbolic parameters. ODEs are solved with SymPy's
+  `dsolve` because Sage 10.10's `desolve` is brittle for unconstrained
+  second-order parameters; the equivalent Sage form for reference is
+  `desolve(diff(y(x), x) == k*y(x), y(x))`.
 - **Bounds and limit targets** (leading integral bounds and limit targets)
   must be a bound atom: a number, identifier/constant, signed atom, or a
   parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).
   The comma form `int f dx, x=a..b` accepts any expressions as bounds.
-- **Equations** using `=` are only valid inside `solve(...)`, `find_root(...)`,
-  and `nsolve(...)`; a leading
-  `name = expression` is a session assignment. `solve(equation)` infers the
+- **Equations** using `=` are only valid inside `solve(...)`, `ode(...)`,
+  `find_root(...)`, and `nsolve(...)`; a leading
+  `name = expression` is a session assignment, and top-level ODE shorthand
+  uses `==` (for example `y' == k*y`). `solve(equation)` infers the
   variable only when exactly one free symbol remains (assigned names count as
   values, so after `a = 5` the equation `a*x^2 = 4` has one free symbol `x`);
   with several free symbols it returns a friendly error asking you to pass the
@@ -362,7 +394,8 @@ Details worth knowing:
   (`i = 5`), symbolic constant names (`I = const`), or variable names in
   integrals (`int x di`), derivatives (`d/di`), limits (`lim i->0`),
   sums/products (`sum ..., i=1..2`), `taylor`, `plot`, `solve`, `nint`,
-  `find_root`, or `nsolve`; the parser
+  `find_root`, `nsolve`, or ODE dependent/independent variables (`ode(...)`,
+  `y'(i)`); the parser
   reports a positioned diagnostic explaining the imaginary unit and suggesting
   another variable name such as `j`, or raw `sage: var('i')` to create a
   literal symbolic variable named `i`. `j` remains an ordinary variable, and

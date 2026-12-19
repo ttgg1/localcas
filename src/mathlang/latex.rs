@@ -22,20 +22,28 @@ pub fn calculation_to_latex(calc: &Calculation) -> Option<String> {
 }
 
 pub fn expr_to_latex(expr: &Expr) -> String {
+    expr_to_latex_ctx(expr, None)
+}
+
+fn expr_to_latex_ctx(expr: &Expr, dep: Option<&str>) -> String {
     match expr {
         Expr::Number { value, .. } => value.clone(),
         Expr::Ident { name, .. } => ident_to_latex(name),
         Expr::Unary { op, expr, .. } => {
-            let inner = maybe_paren(expr, PREC_UNARY);
+            let inner = maybe_paren(expr, PREC_UNARY, dep);
             match op {
                 UnaryOp::Neg => format!("-{inner}"),
                 UnaryOp::Pos => format!("+{inner}"),
             }
         }
-        Expr::Binary { op, lhs, rhs, .. } => binary_to_latex(*op, lhs, rhs),
-        Expr::Call { name, args, .. } => call_to_latex(name, args),
+        Expr::Binary { op, lhs, rhs, .. } => binary_to_latex(*op, lhs, rhs, dep),
+        Expr::Call { name, args, .. } => call_to_latex(name, args, dep),
         Expr::Equation { lhs, rhs, .. } => {
-            format!("{} = {}", expr_to_latex(lhs), expr_to_latex(rhs))
+            format!(
+                "{} = {}",
+                expr_to_latex_ctx(lhs, dep),
+                expr_to_latex_ctx(rhs, dep)
+            )
         }
         Expr::Integral {
             integrand,
@@ -46,30 +54,34 @@ pub fn expr_to_latex(expr: &Expr) -> String {
         } => {
             let bounds = match (lower, upper) {
                 (Some(lower), Some(upper)) => {
-                    format!("_{{{}}}^{{{}}}", expr_to_latex(lower), expr_to_latex(upper))
+                    format!(
+                        "_{{{}}}^{{{}}}",
+                        expr_to_latex_ctx(lower, dep),
+                        expr_to_latex_ctx(upper, dep)
+                    )
                 }
-                (Some(lower), None) => format!("_{{{}}}", expr_to_latex(lower)),
-                (None, Some(upper)) => format!("^{{{}}}", expr_to_latex(upper)),
+                (Some(lower), None) => format!("_{{{}}}", expr_to_latex_ctx(lower, dep)),
+                (None, Some(upper)) => format!("^{{{}}}", expr_to_latex_ctx(upper, dep)),
                 (None, None) => String::new(),
             };
             format!(
                 "\\int{bounds} {}\\,d{}",
-                expr_to_latex(integrand),
+                expr_to_latex_ctx(integrand, dep),
                 ident_to_latex(var)
             )
         }
         Expr::Derivative { var, expr, .. } => format!(
             "\\frac{{d}}{{d{}}}\\left({}\\right)",
             ident_to_latex(var),
-            expr_to_latex(expr)
+            expr_to_latex_ctx(expr, dep)
         ),
         Expr::Limit {
             var, target, expr, ..
         } => format!(
             "\\lim_{{{} \\to {}}} {}",
             ident_to_latex(var),
-            expr_to_latex(target),
-            expr_to_latex(expr)
+            expr_to_latex_ctx(target, dep),
+            expr_to_latex_ctx(expr, dep)
         ),
         Expr::SumProduct {
             kind,
@@ -86,9 +98,9 @@ pub fn expr_to_latex(expr: &Expr) -> String {
             format!(
                 "{cmd}_{{{}={}}}^{{{}}} {}",
                 ident_to_latex(var),
-                expr_to_latex(lower),
-                expr_to_latex(upper),
-                expr_to_latex(expr)
+                expr_to_latex_ctx(lower, dep),
+                expr_to_latex_ctx(upper, dep),
+                expr_to_latex_ctx(expr, dep)
             )
         }
         Expr::Plot {
@@ -102,14 +114,14 @@ pub fn expr_to_latex(expr: &Expr) -> String {
                 (Some(lower), Some(upper)) => format!(
                     ",\\ {} = {} \\ldots {}",
                     ident_to_latex(var),
-                    expr_to_latex(lower),
-                    expr_to_latex(upper)
+                    expr_to_latex_ctx(lower, dep),
+                    expr_to_latex_ctx(upper, dep)
                 ),
                 _ => String::new(),
             };
             format!(
                 "\\operatorname{{plot}}\\left({}{}\\right)",
-                expr_to_latex(expr),
+                expr_to_latex_ctx(expr, dep),
                 range
             )
         }
@@ -120,11 +132,11 @@ pub fn expr_to_latex(expr: &Expr) -> String {
             order,
             ..
         } => {
-            let mut args = vec![expr_to_latex(expr)];
+            let mut args = vec![expr_to_latex_ctx(expr, dep)];
             if let Some(var) = var {
                 let point_tex = point
                     .as_deref()
-                    .map(expr_to_latex)
+                    .map(|point| expr_to_latex_ctx(point, dep))
                     .unwrap_or_else(|| "0".to_string());
                 args.push(format!("{} = {}", ident_to_latex(var), point_tex));
                 if let Some(order) = order {
@@ -144,10 +156,10 @@ pub fn expr_to_latex(expr: &Expr) -> String {
             ..
         } => format!(
             "\\operatorname{{nint}}\\left({},\\ {} = {} \\ldots {}\\right)",
-            expr_to_latex(expr),
+            expr_to_latex_ctx(expr, dep),
             ident_to_latex(var),
-            expr_to_latex(lower),
-            expr_to_latex(upper)
+            expr_to_latex_ctx(lower, dep),
+            expr_to_latex_ctx(upper, dep)
         ),
         Expr::FindRoot {
             expr,
@@ -157,10 +169,10 @@ pub fn expr_to_latex(expr: &Expr) -> String {
             ..
         } => format!(
             "\\operatorname{{find\\_root}}\\left({},\\ {} = {} \\ldots {}\\right)",
-            expr_to_latex(expr),
+            expr_to_latex_ctx(expr, dep),
             ident_to_latex(var),
-            expr_to_latex(lower),
-            expr_to_latex(upper)
+            expr_to_latex_ctx(lower, dep),
+            expr_to_latex_ctx(upper, dep)
         ),
         Expr::NSolve {
             equation,
@@ -169,14 +181,14 @@ pub fn expr_to_latex(expr: &Expr) -> String {
             ..
         } => format!(
             "\\operatorname{{nsolve}}\\left({},\\ {} = {}\\right)",
-            expr_to_latex(equation),
+            expr_to_latex_ctx(equation, dep),
             ident_to_latex(var),
-            expr_to_latex(guess)
+            expr_to_latex_ctx(guess, dep)
         ),
         Expr::Vector { items, .. } => {
             let entries = items
                 .iter()
-                .map(expr_to_latex)
+                .map(|item| expr_to_latex_ctx(item, dep))
                 .collect::<Vec<_>>()
                 .join(" \\\\ ");
             format!("\\begin{{pmatrix}} {entries} \\end{{pmatrix}}")
@@ -186,7 +198,7 @@ pub fn expr_to_latex(expr: &Expr) -> String {
                 .iter()
                 .map(|row| {
                     row.iter()
-                        .map(expr_to_latex)
+                        .map(|entry| expr_to_latex_ctx(entry, dep))
                         .collect::<Vec<_>>()
                         .join(" & ")
                 })
@@ -197,33 +209,73 @@ pub fn expr_to_latex(expr: &Expr) -> String {
         Expr::EquationList { equations, .. } => {
             let entries = equations
                 .iter()
-                .map(expr_to_latex)
+                .map(|equation| expr_to_latex_ctx(equation, dep))
                 .collect::<Vec<_>>()
                 .join(",\\ ");
             format!("\\left[{entries}\\right]")
         }
+        Expr::Prime {
+            name, order, arg, ..
+        } => {
+            let name = ident_to_latex(name);
+            let primes = "'".repeat(*order as usize);
+            match arg {
+                Some(arg) => format!(
+                    "{name}{primes}\\left({}\\right)",
+                    expr_to_latex_ctx(arg, dep)
+                ),
+                None => format!("{name}{primes}"),
+            }
+        }
+        Expr::Ode {
+            equation,
+            dependent,
+            initial_conditions,
+            ..
+        } => {
+            let Expr::Equation { lhs, rhs, .. } = &**equation else {
+                unreachable!("ODE equation is always an equation");
+            };
+            let dep_ctx = Some(dependent.as_str());
+            let mut parts = vec![format!(
+                "{} = {}",
+                expr_to_latex_ctx(lhs, dep_ctx),
+                expr_to_latex_ctx(rhs, dep_ctx)
+            )];
+            for ic in initial_conditions {
+                let primes = "'".repeat(ic.derivative_order as usize);
+                parts.push(format!(
+                    "{}{}\\left({}\\right) = {}",
+                    ident_to_latex(dependent),
+                    primes,
+                    expr_to_latex_ctx(&ic.point, dep_ctx),
+                    expr_to_latex_ctx(&ic.value, dep_ctx)
+                ));
+            }
+            parts.join(",\\ ")
+        }
     }
 }
 
-fn binary_to_latex(op: BinaryOp, lhs: &Expr, rhs: &Expr) -> String {
+fn binary_to_latex(op: BinaryOp, lhs: &Expr, rhs: &Expr, dep: Option<&str>) -> String {
     match op {
         BinaryOp::Add => format!(
             "{} + {}",
-            maybe_paren(lhs, PREC_ADD),
-            maybe_paren(rhs, PREC_ADD)
+            maybe_paren(lhs, PREC_ADD, dep),
+            maybe_paren(rhs, PREC_ADD, dep)
         ),
         BinaryOp::Sub => {
             let rhs_tex = if precedence(rhs) <= PREC_ADD {
-                wrap(expr_to_latex(rhs))
+                wrap(expr_to_latex_ctx(rhs, dep))
             } else {
-                expr_to_latex(rhs)
+                expr_to_latex_ctx(rhs, dep)
             };
-            format!("{} - {}", maybe_paren(lhs, PREC_ADD), rhs_tex)
+            format!("{} - {}", maybe_paren(lhs, PREC_ADD, dep), rhs_tex)
         }
         BinaryOp::Mul => format!(
             "{} \\cdot {}",
-            maybe_paren(lhs, PREC_MUL),
-            maybe_paren(rhs, PREC_MUL)
+            maybe_paren(lhs, PREC_MUL, dep),
+            maybe_paren(rhs, PREC_MUL, dep)
         ),
         BinaryOp::ImplicitMul => {
             let separator = if is_imaginary_unit_ident(lhs) || is_imaginary_unit_ident(rhs) {
@@ -233,30 +285,34 @@ fn binary_to_latex(op: BinaryOp, lhs: &Expr, rhs: &Expr) -> String {
             };
             format!(
                 "{}{}{}",
-                maybe_paren(lhs, PREC_MUL),
+                maybe_paren(lhs, PREC_MUL, dep),
                 separator,
-                maybe_paren(rhs, PREC_MUL)
+                maybe_paren(rhs, PREC_MUL, dep)
             )
         }
         BinaryOp::Cross => format!(
             "{} \\times {}",
-            maybe_paren(lhs, PREC_MUL),
-            maybe_paren(rhs, PREC_MUL)
+            maybe_paren(lhs, PREC_MUL, dep),
+            maybe_paren(rhs, PREC_MUL, dep)
         ),
-        BinaryOp::Div => format!("\\frac{{{}}}{{{}}}", expr_to_latex(lhs), expr_to_latex(rhs)),
+        BinaryOp::Div => format!(
+            "\\frac{{{}}}{{{}}}",
+            expr_to_latex_ctx(lhs, dep),
+            expr_to_latex_ctx(rhs, dep)
+        ),
         BinaryOp::Pow => {
             let base = if precedence(lhs) < PREC_ATOM {
-                wrap(expr_to_latex(lhs))
+                wrap(expr_to_latex_ctx(lhs, dep))
             } else {
-                expr_to_latex(lhs)
+                expr_to_latex_ctx(lhs, dep)
             };
-            format!("{}^{{{}}}", base, expr_to_latex(rhs))
+            format!("{}^{{{}}}", base, expr_to_latex_ctx(rhs, dep))
         }
     }
 }
 
-fn maybe_paren(expr: &Expr, parent_prec: u8) -> String {
-    let rendered = expr_to_latex(expr);
+fn maybe_paren(expr: &Expr, parent_prec: u8, dep: Option<&str>) -> String {
+    let rendered = expr_to_latex_ctx(expr, dep);
     if precedence(expr) < parent_prec {
         wrap(rendered)
     } else {
@@ -295,20 +351,34 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::NSolve { .. }
         | Expr::Vector { .. }
         | Expr::Matrix { .. }
-        | Expr::EquationList { .. } => PREC_ATOM,
+        | Expr::EquationList { .. }
+        | Expr::Prime { .. }
+        | Expr::Ode { .. } => PREC_ATOM,
     }
 }
 
-fn call_to_latex(name: &str, args: &[Expr]) -> String {
+fn call_to_latex(name: &str, args: &[Expr], dep: Option<&str>) -> String {
+    if dep == Some(name) {
+        let rendered_args = args
+            .iter()
+            .map(|arg| expr_to_latex_ctx(arg, dep))
+            .collect::<Vec<_>>()
+            .join(",\\ ");
+        return format!("{}\\left({rendered_args}\\right)", ident_to_latex(name));
+    }
     let joined_args = || {
         args.iter()
-            .map(expr_to_latex)
+            .map(|arg| expr_to_latex_ctx(arg, dep))
             .collect::<Vec<_>>()
             .join(",\\ ")
     };
     match name {
-        "sqrt" if args.len() == 1 => format!("\\sqrt{{{}}}", expr_to_latex(&args[0])),
-        "abs" if args.len() == 1 => format!("\\left|{}\\right|", expr_to_latex(&args[0])),
+        "sqrt" if args.len() == 1 => {
+            format!("\\sqrt{{{}}}", expr_to_latex_ctx(&args[0], dep))
+        }
+        "abs" if args.len() == 1 => {
+            format!("\\left|{}\\right|", expr_to_latex_ctx(&args[0], dep))
+        }
         _ => match function_command(name) {
             Some(command) => format!("{command}\\left({}\\right)", joined_args()),
             None => format!("\\operatorname{{{}}}\\left({}\\right)", name, joined_args()),
@@ -785,6 +855,39 @@ mod tests {
         assert_eq!(
             tex("nsolve(cos(x) = x, x=0.7) + 0"),
             r"\operatorname{nsolve}\left(\cos\left(x\right) = x,\ x = 0.7\right) + 0"
+        );
+    }
+
+    #[test]
+    fn latex_renders_ode_primes_and_initial_conditions() {
+        assert_eq!(tex("y' == k*y"), r"y' = k \cdot y");
+        assert_eq!(
+            tex("y'(t) == -lambda*y(t)"),
+            r"y'\left(t\right) = -\lambda \cdot y\left(t\right)"
+        );
+        assert_eq!(tex("y'' + omega^2 y == 0"), r"y'' + \omega^{2} y = 0");
+        assert_eq!(tex("y'' + ω^2 y == 0"), r"y'' + \omega^{2} y = 0");
+        assert_eq!(
+            tex("y' == k*y, y(0) == 1"),
+            r"y' = k \cdot y,\ y\left(0\right) = 1"
+        );
+        assert_eq!(
+            tex("y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0"),
+            r"y'' + \omega^{2} y = 0,\ y\left(0\right) = 1,\ y'\left(0\right) = 0"
+        );
+        assert_eq!(tex("ode(y' = k*y, y, x)"), r"y' = k \cdot y");
+        assert_eq!(
+            tex("ode(y' = k*y, y, x, y(0) = 1)"),
+            r"y' = k \cdot y,\ y\left(0\right) = 1"
+        );
+        assert_eq!(tex("y' == phi y"), r"y' = \phi y");
+        assert_eq!(
+            tex("y'(τ) == -λ y(τ)"),
+            r"y'\left(\tau\right) = -\lambda y\left(\tau\right)"
+        );
+        assert_eq!(
+            tex("y' == k*y, y(a) == 1"),
+            r"y' = k \cdot y,\ y\left(a\right) = 1"
         );
     }
 }

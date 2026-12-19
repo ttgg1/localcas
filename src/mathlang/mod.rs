@@ -267,6 +267,11 @@ mod tests {
             "__localcas_nint__ = const",
             "__localcas_find_root__ = const",
             "__localcas_nsolve__ = const",
+            "ode = const",
+            "__localcas_ode__ = const",
+            "__localcas_ode_y0__ = const",
+            "__localcas_ode_y1__ = const",
+            "__localcas_ode_y2__ = const",
         ] {
             let err = compile(input).unwrap_err();
             assert!(!err.is_empty(), "{input} should not compile");
@@ -573,6 +578,46 @@ mod tests {
         assert_eq!(
             assigned.kind,
             CalculationKind::Assignment { name: "r".into() }
+        );
+    }
+
+    #[test]
+    fn compiles_ode_shorthand_and_explicit_forms() {
+        let decay = code("y' == k*y");
+        assert_eq!(decay.input, "y' == k*y");
+        assert_eq!(decay.latex.as_deref(), Some(r"y' = k \cdot y"));
+        assert_eq!(
+            decay.sage_code,
+            "__localcas_ode__(__localcas_ode_y1__, k*__localcas_ode_y0__, 'y', 'x', 1, [])"
+        );
+        assert_eq!(decay.sage_display, decay.sage_code);
+        assert_eq!(decay.kind, CalculationKind::Expression);
+
+        let explicit = code("ode(y' = k*y, y, x)");
+        assert_eq!(explicit.input, "ode(y' = k*y, y, x)");
+        assert_eq!(explicit.sage_code, decay.sage_code);
+        assert_eq!(explicit.kind, CalculationKind::Expression);
+
+        let harmonic = code("y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0");
+        assert_eq!(
+            harmonic.latex.as_deref(),
+            Some(r"y'' + \omega^{2} y = 0,\ y\left(0\right) = 1,\ y'\left(0\right) = 0")
+        );
+        assert_eq!(
+            harmonic.sage_code,
+            "__localcas_ode__(__localcas_ode_y2__+omega**2*__localcas_ode_y0__, 0, 'y', 'x', 2, [[0, 0, 1], [1, 0, 0]])"
+        );
+
+        let assigned = code("a = ode(y' = k*y, y, x)");
+        assert_eq!(
+            assigned.sage_code,
+            "__localcas_ode__(__localcas_ode_y1__, k*__localcas_ode_y0__, 'y', 'x', 1, [])"
+        );
+        assert_eq!(assigned.sage_display, format!("a = {}", assigned.sage_code));
+        assert_eq!(assigned.latex.as_deref(), Some(r"a = y' = k \cdot y"));
+        assert_eq!(
+            assigned.kind,
+            CalculationKind::Assignment { name: "a".into() }
         );
     }
 }

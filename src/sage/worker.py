@@ -8,6 +8,7 @@ evaluated code cannot corrupt the protocol stream.
 import ast
 import io
 import json
+import keyword
 import operator
 import re
 import sys
@@ -1166,11 +1167,271 @@ def _localcas_rect(*args):
         ) from exc
 
 
+class _LocalcasOdeSolution:
+    def __init__(self, dependent, independent, value):
+        self.dependent = dependent
+        self.independent = independent
+        self.value = value
+
+    def __str__(self):
+        return "%s(%s) = %s" % (
+            self.dependent,
+            self.independent,
+            self.value,
+        )
+
+    def to_latex(self):
+        dep_tex = _sage_latex(_sage_SR.symbol(self.dependent))
+        indep_tex = _sage_latex(_sage_SR.symbol(self.independent))
+        return "%s\\left(%s\\right) = %s" % (
+            dep_tex,
+            indep_tex,
+            _sage_latex(self.value),
+        )
+
+
+def _localcas_ode_sympy_value(value, sympy, what):
+    try:
+        if hasattr(value, "_sympy_"):
+            return value._sympy_()
+        return sympy.sympify(value)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "ode(...) could not convert the %s to SymPy: %s. Check that "
+            "the ODE uses supported functions and scalar expressions." % (what, detail)
+        ) from exc
+
+
+def _localcas_ode_sympy_to_sage(expression, sympy):
+    replacements = {}
+    keyword_names = {}
+    for index, symbol in enumerate(
+        sorted(expression.free_symbols, key=lambda item: str(item))
+    ):
+        name = str(symbol)
+        if keyword.iskeyword(name):
+            temp_name = "__localcas_ode_keyword_%d__" % index
+            replacements[symbol] = sympy.Symbol(temp_name)
+            keyword_names[temp_name] = name
+    prepared = expression.xreplace(replacements) if replacements else expression
+    sage_expression = prepared._sage_()
+    if keyword_names:
+        subs_map = {}
+        for temp_name, original in keyword_names.items():
+            subs_map[_sage_SR.symbol(temp_name)] = _sage_SR.symbol(original)
+        sage_expression = sage_expression.subs(subs_map)
+    return sage_expression
+
+
+def _localcas_ode(*args):
+    """Solve a first-order or linear constant-coefficient second-order ODE."""
+    if len(args) != 6:
+        raise ValueError(
+            "ode(...) expects 6 lowered arguments (equation sides, dependent, "
+            "independent, order, initial conditions), got %d." % len(args)
+        )
+    lhs_value, rhs_value, dependent, independent, order, conditions = args
+    _localcas_require_variable_name(dependent, "ode")
+    _localcas_require_variable_name(independent, "ode")
+    if keyword.iskeyword(dependent) or keyword.iskeyword(independent):
+        raise ValueError(
+            "ode(...) expects ordinary variable names for the dependent and "
+            "independent variables, not a Python keyword."
+        )
+    try:
+        order_int = int(order)
+    except Exception as exc:
+        raise ValueError(
+            "ode(...) order must be 1 or 2, got %r." % (order,)
+        ) from exc
+    if order != order_int or order_int not in (1, 2):
+        raise ValueError(
+            "ode(...) supports only first- and second-order ODEs; got order %s."
+            % (order,)
+        )
+    if not isinstance(conditions, (list, tuple)):
+        raise ValueError(
+            "ode(...) initial conditions must be a list of (order, point, value) "
+            "entries, got %s." % type(conditions).__name__
+        )
+    condition_entries = []
+    for entry in conditions:
+        if not isinstance(entry, (list, tuple)) or len(entry) != 3:
+            raise ValueError(
+                "ode(...) initial conditions must be (order, point, value) "
+                "triples; got %r." % (entry,)
+            )
+        condition_entries.append(tuple(entry))
+    if condition_entries and len(condition_entries) != order_int:
+        ordinal = "first" if order_int == 1 else "second"
+        raise ValueError(
+            "ode(...) expects %d initial condition%s for a %s-order ODE, found %d."
+            % (
+                order_int,
+                "" if order_int == 1 else "s",
+                ordinal,
+                len(condition_entries),
+            )
+        )
+    seen_derivative_orders = set()
+    for entry in condition_entries:
+        raw_order = entry[0]
+        try:
+            ic_order = int(raw_order)
+        except Exception as exc:
+            raise ValueError(
+                "ode(...) initial condition derivative order must be an integer, "
+                "got %r." % (raw_order,)
+            ) from exc
+        if raw_order != ic_order or ic_order < 0 or ic_order >= order_int:
+            raise ValueError(
+                "ode(...) initial condition derivative order must be lower than "
+                "the ODE order %d; got %r." % (order_int, raw_order)
+            )
+        if ic_order in seen_derivative_orders:
+            raise ValueError(
+                "ode(...) initial conditions must include one condition for each "
+                "derivative order below %d; derivative order %d is repeated."
+                % (order_int, ic_order)
+            )
+        seen_derivative_orders.add(ic_order)
+    if condition_entries and seen_derivative_orders != set(range(order_int)):
+        raise ValueError(
+            "ode(...) initial conditions for a %d-order ODE must include one "
+            "condition for each derivative order 0..%d."
+            % (order_int, order_int - 1)
+        )
+
+    try:
+        import sympy
+    except Exception as exc:
+        raise ValueError(
+            "ode(...) requires SymPy, which is not available in this Sage Python "
+            "environment: %s" % (str(exc) or type(exc).__name__)
+        ) from exc
+
+    lhs = _localcas_ode_sympy_value(lhs_value, sympy, "equation")
+    rhs = _localcas_ode_sympy_value(rhs_value, sympy, "equation")
+    marker0 = sympy.Symbol("__localcas_ode_y0__")
+    marker1 = sympy.Symbol("__localcas_ode_y1__")
+    marker2 = sympy.Symbol("__localcas_ode_y2__")
+    expression = sympy.expand(lhs - rhs)
+    try:
+        poly = sympy.Poly(expression, marker0, marker1, marker2)
+    except Exception as exc:
+        raise ValueError(
+            "ode(...) only supports linear ODEs: nonlinear terms in the "
+            "dependent function or its derivatives are not supported. "
+            "Supported: first-order linear ODEs and linear constant-coefficient "
+            "second-order ODEs."
+        ) from exc
+    if poly.total_degree() > 1:
+        raise ValueError(
+            "ode(...) only supports linear ODEs: nonlinear terms in the "
+            "dependent function or its derivatives are not supported. "
+            "Supported: first-order linear ODEs and linear constant-coefficient "
+            "second-order ODEs."
+        )
+    independent_symbol = sympy.Symbol(independent)
+    if order_int == 2:
+        for marker, label in (
+            (marker2, "y''"),
+            (marker1, "y'"),
+            (marker0, "y"),
+        ):
+            try:
+                coefficient = sympy.simplify(poly.coeff_monomial(marker))
+            except Exception:
+                coefficient = 0
+            if coefficient != 0 and coefficient.has(independent_symbol):
+                raise ValueError(
+                    "ode(...) only supports linear constant-coefficient "
+                    "second-order ODEs; the coefficient of %s depends on `%s`."
+                    % (label, independent)
+                )
+
+    dependent_function = sympy.Function(dependent)(independent_symbol)
+    derivative1 = sympy.diff(dependent_function, independent_symbol)
+    derivative2 = sympy.diff(dependent_function, independent_symbol, 2)
+    substitutions = {
+        marker0: dependent_function,
+        marker1: derivative1,
+        marker2: derivative2,
+    }
+    lhs_sympy = lhs.subs(substitutions)
+    rhs_sympy = rhs.subs(substitutions)
+    equation = sympy.Eq(lhs_sympy, rhs_sympy)
+    ics = {}
+    for ic_order, point, value in condition_entries:
+        point_sympy = _localcas_ode_sympy_value(point, sympy, "initial-condition point")
+        value_sympy = _localcas_ode_sympy_value(value, sympy, "initial-condition value")
+        if ic_order == 0:
+            key = dependent_function.subs(independent_symbol, point_sympy)
+        else:
+            key = derivative1.subs(independent_symbol, point_sympy)
+        if key in ics:
+            raise ValueError(
+                "ode(...) has duplicate initial conditions for the same point and "
+                "derivative order."
+            )
+        ics[key] = value_sympy
+
+    try:
+        if ics:
+            solution = sympy.dsolve(equation, dependent_function, ics=ics)
+        else:
+            solution = sympy.dsolve(equation, dependent_function)
+    except Exception as exc:
+        detail = str(exc).strip() or type(exc).__name__
+        raise ValueError(
+            "ode(...) could not solve this differential equation: %s. Supported: "
+            "first-order linear ODEs and linear constant-coefficient second-order "
+            "ODEs (order 1 or 2). Check the equation and initial conditions."
+            % detail
+        ) from exc
+    if isinstance(solution, (list, tuple)):
+        if len(solution) != 1:
+            raise ValueError(
+                "ode(...) did not produce a single differential equation solution."
+            )
+        solution = solution[0]
+    if isinstance(solution, sympy.Eq):
+        rhs_sympy = solution.rhs
+    else:
+        rhs_sympy = solution
+    try:
+        rhs_sympy = sympy.simplify(rhs_sympy)
+    except Exception:
+        pass
+    if rhs_sympy.has(sympy.I):
+        try:
+            trig = sympy.trigsimp(rhs_sympy.rewrite(sympy.cos))
+            if (
+                not trig.has(sympy.I)
+                and not trig.has(sympy.sinh)
+                and not trig.has(sympy.cosh)
+            ):
+                rhs_sympy = sympy.simplify(trig)
+        except Exception:
+            pass
+    try:
+        sage_rhs = _localcas_ode_sympy_to_sage(rhs_sympy, sympy)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "ode(...) produced a solution that could not be converted to Sage: %s."
+            % detail
+        ) from exc
+    return _LocalcasOdeSolution(dependent, independent, sage_rhs)
+
+
 def _friendly_namespace():
     ns = {
         "__builtins__": __builtins__,
         "__localcas_solve_auto__": _localcas_solve_auto,
         "__localcas_solve_one__": _localcas_solve_one,
+        "__localcas_ode__": _localcas_ode,
         "__localcas_add__": _localcas_add,
         "__localcas_sub__": _localcas_sub,
         "__localcas_taylor_auto__": _localcas_taylor_auto,
@@ -1429,6 +1690,8 @@ def _friendly_exception(exc):
 
 
 def _format_value(value):
+    if isinstance(value, _LocalcasOdeSolution):
+        return value.to_latex(), str(value)
     if isinstance(value, _LocalcasEigenvalues):
         return value.to_latex(), str(value)
     if isinstance(value, _LocalcasEigenvectors):

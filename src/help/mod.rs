@@ -167,6 +167,19 @@ fn scan_input(input: &str) -> ScanResult {
         }
 
         let normalized = normalize_word(&input[start..end]);
+        let mut prime_end = end;
+        while input[prime_end..].starts_with('\'') {
+            prime_end += 1;
+        }
+        if prime_end > end {
+            result.constructs.push(ConstructHit {
+                start,
+                end: prime_end,
+                key: "ode",
+            });
+            i = prime_end;
+            continue;
+        }
         if normalized == "solve" {
             if let Some(system_end) = system_solve_end(input, end) {
                 result.constructs.push(ConstructHit {
@@ -377,6 +390,7 @@ fn construct_key(normalized: &str) -> Option<&'static str> {
         "approx" => Some("approx"),
         "plot" => Some("plot"),
         "nint" | "find_root" | "nsolve" => Some("numerics"),
+        "ode" => Some("ode"),
         "dot" | "cross" | "norm" | "grad" | "div" | "curl" | "laplacian" => Some("vectors"),
         "det" | "transpose" | "inverse" | "rank" | "trace" | "rref" | "eigenvalues"
         | "eigenvectors" | "charpoly" => Some("matrices"),
@@ -468,6 +482,7 @@ mod tests {
         "matrices",
         "complex",
         "numerics",
+        "ode",
     ];
 
     #[test]
@@ -491,6 +506,8 @@ mod tests {
                 7
             } else if *key == "numerics" {
                 5
+            } else if *key == "ode" {
+                6
             } else {
                 3
             };
@@ -1017,6 +1034,7 @@ mod tests {
             "nint",
             "find_root",
             "nsolve",
+            "ode",
             "plot",
             "dot",
             "cross",
@@ -1299,5 +1317,98 @@ mod tests {
                 "missing completion {name}"
             );
         }
+    }
+
+    #[test]
+    fn ode_help_entry_context_and_completions() {
+        let entry = entry("ode").expect("ode help entry");
+        assert_eq!(entry.title, "Differential equations");
+        assert_eq!(entry.category, "Calculus");
+        assert_eq!(
+            entry.syntax,
+            &[
+                "y' == k*y  (prime shorthand; y'' for second order)",
+                "y' == k*y, y(0) == 1",
+                "y'(t) == -lambda*y(t)  (explicit independent variable)",
+                "ode(equation, y, x, ics...)  (equation uses = or ==)",
+            ]
+        );
+        let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+        assert_eq!(
+            examples,
+            vec![
+                "y' == k*y",
+                "y'' + omega^2 y == 0",
+                "y' == k*y, y(0) == 1",
+                "y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0",
+                "y'(t) == -lambda*y(t)",
+                "ode(y' = k*y, y, x)",
+            ]
+        );
+        for (example, sage_code) in entry.examples.iter().zip([
+            "__localcas_ode__(__localcas_ode_y1__, k*__localcas_ode_y0__, 'y', 'x', 1, [])",
+            "__localcas_ode__(__localcas_ode_y2__+omega**2*__localcas_ode_y0__, 0, 'y', 'x', 2, [])",
+            "__localcas_ode__(__localcas_ode_y1__, k*__localcas_ode_y0__, 'y', 'x', 1, [[0, 0, 1]])",
+            "__localcas_ode__(__localcas_ode_y2__+omega**2*__localcas_ode_y0__, 0, 'y', 'x', 2, [[0, 0, 1], [1, 0, 0]])",
+            "__localcas_ode__(__localcas_ode_y1__, -SR.symbol('lambda')*__localcas_ode_y0__, 'y', 't', 1, [])",
+            "__localcas_ode__(__localcas_ode_y1__, k*__localcas_ode_y0__, 'y', 'x', 1, [])",
+        ]) {
+            let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+                panic!("ode example {:?} failed: {diags:?}", example.input)
+            });
+            assert_eq!(compiled.sage_code, sage_code, "{:?}", example.input);
+            assert!(compiled.latex.is_some(), "{:?}", example.input);
+        }
+        assert!(
+            entry.sage_equivalent.contains("dsolve") && entry.sage_equivalent.contains("desolve"),
+            "sage equivalent: {}",
+            entry.sage_equivalent
+        );
+        let note = entry.note.expect("ode note");
+        for needle in [
+            "prime",
+            "initial condition",
+            "symbolic",
+            "parameter",
+            "order",
+            "nonlinear",
+            "SymPy",
+            "desolve",
+            "phi = const",
+            "default",
+            "factorial",
+        ] {
+            assert!(note.contains(needle), "note missing {needle:?}: {note}");
+        }
+
+        for (input, cursor) in [
+            ("y' == k*y", 0),
+            ("y' == k*y", 1),
+            ("y' == k*y", 5),
+            ("y'' + omega^2 y == 0", 0),
+            ("y'' + omega^2 y == 0", 10),
+            ("y' == k*y, y(0) == 1", 0),
+            ("y' == k*y, y(0) == 1", 16),
+            ("y'(t) == -lambda*y(t)", 0),
+            ("y'(t) == -lambda*y(t)", 9),
+            ("ode(y' = k*y, y, x)", 0),
+            ("ode(y' = k*y, y, x)", 4),
+            ("ode(y' = k*y, y, x)", 15),
+        ] {
+            assert_eq!(context_key(input, cursor), "ode", "{input} at {cursor}");
+        }
+        assert_eq!(context_key("phi = const", 0), "constants");
+        assert_eq!(context_key("x^2", 0), "quick_start");
+        assert_eq!(context_key("d/dx x", 0), "derivative");
+
+        for prefix in ["od", "ode"] {
+            let c = completions(prefix, &[]);
+            assert!(
+                c.iter().any(|x| x.text == "ode" && !x.detail.is_empty()),
+                "missing completion ode for prefix {prefix}"
+            );
+        }
+        let all = completions("", &[]);
+        assert!(all.iter().any(|x| x.text == "ode" && !x.detail.is_empty()));
     }
 }

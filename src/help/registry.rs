@@ -176,6 +176,42 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ),
     },
     HelpEntry {
+        key: "ode",
+        title: "Differential equations",
+        category: "Calculus",
+        summary: "Solve first-order linear ODEs and linear constant-coefficient second-order ODEs with prime shorthand or the explicit ode(...) form.",
+        syntax: &[
+            "y' == k*y  (prime shorthand; y'' for second order)",
+            "y' == k*y, y(0) == 1",
+            "y'(t) == -lambda*y(t)  (explicit independent variable)",
+            "ode(equation, y, x, ics...)  (equation uses = or ==)",
+        ],
+        examples: &[
+            HelpExample {
+                input: "y' == k*y",
+            },
+            HelpExample {
+                input: "y'' + omega^2 y == 0",
+            },
+            HelpExample {
+                input: "y' == k*y, y(0) == 1",
+            },
+            HelpExample {
+                input: "y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0",
+            },
+            HelpExample {
+                input: "y'(t) == -lambda*y(t)",
+            },
+            HelpExample {
+                input: "ode(y' = k*y, y, x)",
+            },
+        ],
+        sage_equivalent: "sympy.dsolve(Eq(Function('y')(x).diff(x), k*Function('y')(x)), Function('y')(x)); Sage desolve reference: desolve(diff(y(x), x) == k*y(x), y(x))",
+        note: Some(
+            "Prime notation is a postfix derivative on the dependent name: `y'` is the first derivative with respect to the default independent variable `x`, `y''` is second order, and `y'(t)`/`y''(t)` name an explicit independent variable `t`. The prime is distinct from factorial `!` (factorials are not implemented). At the top level, a differential equation with `==` auto-solves: `y' == k*y`, `y'(t) == -lambda*y(t)`, `y'' + omega^2 y == 0`; optional comma-separated initial conditions also use `==`, e.g. `y' == k*y, y(0) == 1` or `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0`. Initial conditions are `y(point) == value` or `y'(point) == value`; when supplied, their count and derivative orders must match the ODE order (one for first order, `y` and `y'` for second order). The explicit form `ode(equation, y, x)` accepts the equation with `=` or `==` (do not mix the two) and optional initial conditions such as `ode(y' = k*y, y, x, y(0) = 1)`; use it for disambiguation and embedded use. Supported scope is first-order linear ODEs and linear constant-coefficient second-order ODEs, homogeneous or with simple forcing; higher-order equations, systems, nonlinear equations, malformed primes, conflicting independent variables, and reserved or imaginary bindings (`i`/`I`) are rejected with friendly diagnostics. Algebraic equations with `==` but no derivative receive a diagnostic that algebra `==` auto-solve is not available yet (use solve(...)). Non-dependent symbols such as `k`, `omega`, and `lambda`, and declared symbolic constants such as `phi = const`, remain symbolic parameters. Localcas solves ODEs with SymPy's `dsolve` because Sage 10.10's `desolve` is brittle for unconstrained second-order parameters; for reference, the equivalent Sage command is `desolve(diff(y(x), x) == k*y(x), y(x))`. General solutions keep arbitrary constants (`C1`, `C2`) and harmonic families may display in exponential or trigonometric form; with initial conditions results simplify, e.g. `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0` gives `y(x) = cos(omega*x)`.",
+        ),
+    },
+    HelpEntry {
         key: "vectors",
         title: "Vectors & vector calculus",
         category: "Calculus",
@@ -529,6 +565,10 @@ pub(super) static COMMANDS: &[(&str, &str)] = &[
     ),
     ("find_root", "Function find_root(expr-or-equation, x=a..b)"),
     ("nsolve", "Function nsolve(equation, x=guess)"),
+    (
+        "ode",
+        "Function ode(equation, y, x, ics...) or differential shorthand y' == ...",
+    ),
     ("plot", "Plot"),
     ("dot", "Function dot(u, v)"),
     ("cross", "Function cross(u, v)"),

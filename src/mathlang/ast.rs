@@ -127,6 +127,28 @@ pub enum Expr {
         equations: Vec<Expr>,
         span: Span,
     },
+    Prime {
+        name: String,
+        order: u32,
+        arg: Option<Box<Expr>>,
+        span: Span,
+    },
+    Ode {
+        equation: Box<Expr>,
+        dependent: String,
+        independent: String,
+        initial_conditions: Vec<OdeInitialCondition>,
+        order: u32,
+        span: Span,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OdeInitialCondition {
+    pub derivative_order: u32,
+    pub point: Expr,
+    pub value: Expr,
+    pub span: Span,
 }
 
 impl Expr {
@@ -149,7 +171,9 @@ impl Expr {
             | Expr::NSolve { span, .. }
             | Expr::Vector { span, .. }
             | Expr::Matrix { span, .. }
-            | Expr::EquationList { span, .. } => *span,
+            | Expr::EquationList { span, .. }
+            | Expr::Prime { span, .. }
+            | Expr::Ode { span, .. } => *span,
         }
     }
 }

@@ -18,6 +18,8 @@ pub enum TokenKind {
     DotDot,
     Arrow,
     Equals,
+    DoubleEquals,
+    Prime,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +48,17 @@ pub fn lex(input: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
             tokens.push(Token {
                 kind: TokenKind::Arrow,
                 lexeme: "->".to_string(),
+                span: Span::new(start, end),
+            });
+            i += 2;
+            continue;
+        }
+
+        if ch == '=' && char_at(&chars, i + 1) == Some('=') {
+            let end = byte_end(&chars, input, i + 2);
+            tokens.push(Token {
+                kind: TokenKind::DoubleEquals,
+                lexeme: "==".to_string(),
                 span: Span::new(start, end),
             });
             i += 2;
@@ -88,6 +101,7 @@ pub fn lex(input: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
             '×' => Some(TokenKind::Cross),
             ',' => Some(TokenKind::Comma),
             '=' => Some(TokenKind::Equals),
+            '\'' => Some(TokenKind::Prime),
             c if c.is_ascii_digit() => {
                 let (next_i, lexeme) = scan_number(input, &chars, i);
                 tokens.push(Token {
@@ -319,6 +333,30 @@ mod tests {
         );
         assert_eq!(toks[5].lexeme, "×");
         assert_eq!(toks[5].span, Span::new(7, 9));
+    }
+
+    #[test]
+    fn lexes_prime_and_double_equals_tokens() {
+        let toks = lex("y'' == k*y").unwrap();
+        let kinds: Vec<_> = toks.iter().map(|t| t.kind.clone()).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                TokenKind::Ident("y".into()),
+                TokenKind::Prime,
+                TokenKind::Prime,
+                TokenKind::DoubleEquals,
+                TokenKind::Ident("k".into()),
+                TokenKind::Star,
+                TokenKind::Ident("y".into()),
+            ]
+        );
+        assert_eq!(toks[1].span, Span::new(1, 2));
+        assert_eq!(toks[3].span, Span::new(4, 6));
+        // Factorial `!` is not a prime token.
+        let err = lex("y!").unwrap_err();
+        assert_eq!(err[0].span, Span::new(1, 2));
+        assert_eq!(err[0].message, "unexpected character `!`");
     }
 
     #[test]
