@@ -39,7 +39,7 @@ impl LocalCasApp {
             self.browser.open_formulas();
         }
         if actions.start_tour {
-            self.start_tour();
+            self.start_tour(ui.ctx());
         }
     }
 

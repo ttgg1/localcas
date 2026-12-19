@@ -387,6 +387,14 @@ pub struct TourOverlayResult {
     pub acted: bool,
 }
 
+impl TourOverlayResult {
+    /// True when the overlay mutated tour or editor state this frame and the
+    /// app must restore editor focus and request a repaint.
+    pub fn changed_state(self) -> bool {
+        self.acted || self.completed || self.try_demo
+    }
+}
+
 /// Paint the non-interactable backdrop/highlight and the interactive callout.
 ///
 /// The backdrop is a hover-only foreground area so pointer clicks pass
@@ -559,6 +567,11 @@ pub fn tour_overlay_ui(
     if next {
         result.completed |= tour.next(steps.len());
         result.acted = true;
+    }
+    if result.changed_state() {
+        // Event-driven eframe won't paint the updated callout/editor state
+        // until the next input event unless we request a repaint.
+        ctx.request_repaint();
     }
     result
 }
@@ -1179,6 +1192,74 @@ mod tests {
         );
         assert!(finish_result.completed, "Finish reports completion");
         assert!(!tour.active);
+    }
+
+    #[test]
+    fn overlay_result_reports_state_changes_for_focus_and_repaint() {
+        let none = TourOverlayResult::default();
+        assert!(!none.changed_state());
+        assert!(TourOverlayResult {
+            acted: true,
+            ..Default::default()
+        }
+        .changed_state());
+        assert!(TourOverlayResult {
+            completed: true,
+            ..Default::default()
+        }
+        .changed_state());
+        assert!(TourOverlayResult {
+            try_demo: true,
+            ..Default::default()
+        }
+        .changed_state());
+    }
+
+    #[test]
+    fn overlay_click_action_requests_repaint() {
+        let ctx = egui::Context::default();
+        let mut tour = TourState::default();
+        tour.start();
+        let mut size = default_callout_size();
+        let targets = TourTargets::new();
+
+        let (_, texts) =
+            render_overlay_once(&ctx, &mut tour, LayoutMode::Rail, &targets, &mut size);
+        let pos = texts
+            .iter()
+            .find(|(text, _)| text == "Next")
+            .map(|(_, rect)| rect.center())
+            .expect("Next button");
+        let mut saw_change = false;
+        for events in [
+            vec![egui::Event::PointerMoved(pos)],
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        ] {
+            let mut result = TourOverlayResult::default();
+            let output = ctx.run_ui(raw_frame(events), |ui| {
+                result =
+                    tour_overlay_ui(ui.ctx(), &mut tour, LayoutMode::Rail, &targets, &mut size);
+            });
+            let requested = ctx.requested_repaint_last_pass();
+            output.drop_without_applying_deltas();
+            if result.changed_state() {
+                saw_change = true;
+                assert!(requested, "overlay state mutation must request a repaint");
+            }
+        }
+        assert!(saw_change, "Next click should report a state change");
+        assert_eq!(tour.step, 1, "Next click advanced the tour");
     }
 
     #[test]

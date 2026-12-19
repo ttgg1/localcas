@@ -192,9 +192,12 @@ impl LocalCasApp {
         }
     }
 
-    pub(super) fn start_tour(&mut self) {
+    pub(super) fn start_tour(&mut self, ctx: &egui::Context) {
         self.tour.start();
         self.tour_layout = self.settings.layout;
+        self.tour_callout_size = tour::default_callout_size();
+        self.focus_input = true;
+        ctx.request_repaint();
     }
 
     fn sync_tour_layout(&mut self) {
@@ -487,7 +490,7 @@ impl LocalCasApp {
         let should_close = modal.should_close();
         if start_tour {
             self.close_settings();
-            self.start_tour();
+            self.start_tour(ctx);
         } else if save {
             let override_path = self.settings_sage_python.trim();
             let pandoc_path = self.settings_pandoc.trim();
@@ -540,6 +543,7 @@ impl eframe::App for LocalCasApp {
         }
         if tour::consume_escape(&ctx, &mut self.tour) {
             self.save_tour_completed();
+            ctx.request_repaint();
         }
         if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F1)) {
             self.toggle_help(available_width);
@@ -616,8 +620,9 @@ impl eframe::App for LocalCasApp {
         if overlay_result.try_demo {
             self.apply_example(tour::TOUR_DEMO_INPUT);
         }
-        if overlay_result.acted && !overlay_result.completed {
+        if overlay_result.changed_state() {
             self.focus_input = true;
+            ctx.request_repaint();
         }
         if overlay_result.completed {
             self.save_tour_completed();

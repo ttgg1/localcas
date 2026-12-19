@@ -716,15 +716,19 @@ editor and focuses it without auto-running the calculation. The dimmed backdrop
 and highlighted target are painted as non-interactable shapes, so underlying
 controls — including a running calculation's **Cancel** button — remain
 usable, and the callout never traps keyboard focus. Enter, Tab, and typing
-continue to work in the editor while the tour is open. On narrow windows or
-when the highlighted target is hidden (for example the help panel when it is
+continue to work in the editor while the tour is open. When a step's target is
+absent, off-screen, or hidden (for example the help panel when it is
 auto-collapsed), the callout falls back to a centered card with no highlight.
+On very narrow viewports (under 480 px) the callout is centered as well, though
+visible targets can still be highlighted; callout positions are always clamped
+inside the window.
 
 Finishing, skipping, or pressing Esc on the tour sets `tour_completed: true`
 and persists settings best-effort; save errors surface through the existing
-settings error message. The tour never clears session history, the input
-buffer, history selection, pending calculations, the open browser window, or
-help state. You can replay it at any time from **Guided tour** in the help
+settings error message. Closing, skipping, or replaying the tour preserves
+session history, the input buffer, history selection, pending calculations, the
+open browser window, and help state. **Try it** intentionally replaces the
+editor text with `int 1/(1+x^2) dx` and focuses the editor without running it. You can replay it at any time from **Guided tour** in the help
 panel or in **Settings**; replay starts at step 1 without resetting session
 state. Changing layout mid-tour switches to that layout's steps and targets
 and clamps the step index safely; changing color scheme re-themes the callout.
