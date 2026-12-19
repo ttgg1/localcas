@@ -209,6 +209,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Taylor series** | `taylor(sin(x))` → `x - x^3/6`, `taylor(ln(x), x=1)`, `taylor(exp(x), x=0, 5)` | `f.taylor(x, a, n)` |
 | **Numerical methods** | `nint(sin(x), x=0..pi)` → `2.0`, `nint x^2 0..4`, `nint(exp(-x^2), x=-inf..inf)`, `find_root(x^2 = 4, x=0..3)`, `find_root(x^2 - 4, x=0..3)`, `nsolve(cos(x) = x, x=0.7)` | `numerical_integral(sin(x), 0, pi)[0]`, `find_root(x**2-4, 0, 3)`, `sympy.nsolve(cos(x)-x, Symbol('x'), 0.7)` |
 | **Differential equations** | `y' == k*y` → `y(x) = C1*e^(k*x)`, `y' == k*y, y(0) == y0` → `y(x) = y0*e^(k*x)`, `y'(t) == -lambda*y(t)`, `y'' + omega^2 y == 0`, `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0` → `y(x) = cos(omega*x)`, `ode(y' = k*y, y, x)` | `dsolve(Eq(Function('y')(x).diff(x), k*Function('y')(x)), Function('y')(x))` (SymPy); Sage reference `desolve(diff(y(x), x) == k*y(x), y(x))` |
+| **Partial differential equations** | `u_t + c*u_x == 0` → `u(x, t) = F(x - c*t)`, `u_t == a*u_x`, `u_x + u_y == 0` → `u(x, y) = F(x - y)`, `u_t == 0` → `u(x, t) = F(x)`, `u_t == alpha*u_xx` (higher-order: parses/previews, solve reports first-order-only error) | `pdsolve(Eq(Derivative(Function('u')(x, t), t) + c*Derivative(Function('u')(x, t), x), 0), Function('u')(x, t))` (SymPy) |
 | **Sum / product** | `sum 1/n^2, n=1..inf`, `prod n, n=1..5` | `sum(1/n**2, n, 1, oo)`, `product(n, n, 1, 5)` |
 | **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4)`, `solve(x^2 = 4, x)` | `solve(x**2-5*x+6==0, x)` |
 | **Algebra** | `simplify(x + x)`, `factor(x^2 - 1)`, `expand((x+1)^2)` | `simplify(x+x)`, `factor(x**2-1)`, `expand((x+1)**2)` |
@@ -316,6 +317,35 @@ Details worth knowing:
   `dsolve` because Sage 10.10's `desolve` is brittle for unconstrained
   second-order parameters; the equivalent Sage form for reference is
   `desolve(diff(y(x), x) == k*y(x), y(x))`.
+- **Partial differential equations**: textbook suffix shorthand works inside
+  top-level `==` PDE equations: `u_t` is ∂u/∂t, `u_x` is ∂u/∂x, repeated or
+  mixed suffix letters mean higher or mixed partial derivatives (`u_tt`,
+  `u_xx`, `u_xy`), and bare `u` in the same equation refers to the dependent
+  function. The base name is the dependent field and independent variables are
+  inferred from the suffixes present in canonical order `x, y, z, t` filtered
+  to those present, e.g. `u_t + c*u_x == 0` uses `u(x, t)` and
+  `u_x + u_y == 0` uses `u(x, y)`; `u_t == 0` also uses `u(x, t)` so its
+  general solution is `F(x)`. Suffix interpretation is contextual: it applies
+  only to top-level `==` equations containing at least one `base_<suffix>`
+  identifier whose suffix uses only the letters `x`, `y`, `z`, `t`; ordinary
+  identifiers such as `v_0`, `T_1`, and `x_max`, non-PDE expressions,
+  assignments (`u_t = 5`), `solve(...)`, ODE prime shorthand (`y' == ...`),
+  and raw `sage:` keep their existing meaning. Reserved names and `i`/`I`
+  bases are rejected with positioned diagnostics; malformed or inconsistent
+  suffixes, multiple dependent fields, and initial/boundary conditions (not
+  supported in this first cut) also give positioned diagnostics. Symbolic
+  parameters and declared symbolic constants (`c = const`, `alpha = const`)
+  stay symbolic. **Only first-order PDEs are currently supported** through
+  SymPy 1.14 `pdsolve` (in two independent variables): `u_t + c*u_x == 0` →
+  `u(x, t) = F(x - c*t)`, `u_t == a*u_x` → `u(x, t) = F(x + a*t)` (equivalent
+  to `F(a*t + x)`), `u_x + u_y == 0` → `u(x, y) = F(x - y)`, and
+  `u_t == 0` → `u(x, t) = F(x)`. Higher-order PDEs such as heat
+  `u_t == alpha*u_xx`, wave `u_tt == c^2*u_xx`, and Laplace
+  `u_xx + u_yy == 0`, plus nonlinear or otherwise unsupported/failed
+  `pdsolve` cases, parse and preview normally but fail at solve time with a
+  friendly error stating that only first-order PDEs are currently supported;
+  raw `sage:` remains the escape hatch. See SymPy's PDE documentation:
+  https://docs.sympy.org/latest/modules/solvers/pde.html.
 - **Bounds and limit targets** (leading integral bounds and limit targets)
   must be a bound atom: a number, identifier/constant, signed atom, or a
   parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).

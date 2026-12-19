@@ -1426,12 +1426,225 @@ def _localcas_ode(*args):
     return _LocalcasOdeSolution(dependent, independent, sage_rhs)
 
 
+_PDE_DOCS_URL = "https://docs.sympy.org/latest/modules/solvers/pde.html"
+
+
+class _LocalcasPdeSolution:
+    def __init__(self, text, latex):
+        self.text = text
+        self.latex = latex
+
+    def __str__(self):
+        return self.text
+
+    def to_latex(self):
+        return self.latex
+
+
+def _localcas_pde_first_order_error(detail=None):
+    message = (
+        "pde(...) could not solve this PDE: only first-order PDEs are currently "
+        "supported. SymPy's pdsolve handles first-order PDEs in two independent "
+        "variables; nonlinear or otherwise unsupported equations, higher-order "
+        "PDEs, and initial/boundary-value problems are not solved. See %s for the "
+        "supported scope, or use raw `sage:` for unsupported forms." % _PDE_DOCS_URL
+    )
+    if detail:
+        message += " " + detail
+    return ValueError(message)
+
+
+def _localcas_pde_sympy_value(value, sympy, what):
+    try:
+        if hasattr(value, "_sympy_"):
+            return value._sympy_()
+        return sympy.sympify(value)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "pde(...) could not convert the %s to SymPy: %s. Check that "
+            "the PDE uses supported functions and scalar expressions."
+            % (what, detail)
+        ) from exc
+
+
+def _localcas_pde_marker_suffix(symbol_name, dependent):
+    prefix = "__localcas_pde_"
+    if not symbol_name.startswith(prefix):
+        return None
+    if not symbol_name.endswith("__") or len(symbol_name) <= len(prefix) + 2:
+        raise ValueError(
+            "pde(...) equation contains an invalid internal marker `%s`."
+            % symbol_name
+        )
+    inner = symbol_name[len(prefix) : -2]
+    if inner == dependent:
+        return ""
+    dep_prefix = dependent + "_"
+    if inner.startswith(dep_prefix):
+        suffix = inner[len(dep_prefix) :]
+        if suffix and all(ch in ("x", "y", "z", "t") for ch in suffix):
+            return suffix
+    raise ValueError(
+        "pde(...) equation references `%s`, but the dependent field is `%s`."
+        % (inner, dependent)
+    )
+
+
+def _localcas_pde(*args):
+    """Solve a first-order PDE using SymPy's pdsolve."""
+    if len(args) != 5:
+        raise ValueError(
+            "pde(...) expects 5 lowered arguments (left side, right side, "
+            "dependent field, independent variables, order), got %d." % len(args)
+        )
+    lhs_value, rhs_value, dependent, independent, raw_order = args
+    if not isinstance(dependent, str) or not dependent.isidentifier():
+        raise ValueError(
+            "pde(...) expects a dependent field name string such as 'u'."
+        )
+    if "_" in dependent:
+        raise ValueError(
+            "pde(...) expects an ordinary dependent field name without `_`, "
+            "such as 'u'."
+        )
+    if not isinstance(independent, (list, tuple)):
+        raise ValueError(
+            "pde(...) expects independent variables as a list such as "
+            "['x', 't'], got %s." % type(independent).__name__
+        )
+    variables = []
+    for variable in independent:
+        if not isinstance(variable, str) or not variable.isidentifier():
+            raise ValueError(
+                "pde(...) expects independent variable names as strings such as "
+                "'x'; got %r." % (variable,)
+            )
+        if variable not in ("x", "y", "z", "t"):
+            raise ValueError(
+                "pde(...) independent variables must be among x, y, z, t; "
+                "got %r." % (variable,)
+            )
+        variables.append(variable)
+    if not variables:
+        raise ValueError(
+            "pde(...) expects at least one independent variable in its list, "
+            "e.g. ['x', 't']."
+        )
+    if len(set(variables)) != len(variables):
+        raise ValueError(
+            "pde(...) independent variables must be unique; got %r." % (variables,)
+        )
+    canonical = [variable for variable in ("x", "y", "z", "t") if variable in variables]
+    if variables != canonical:
+        raise ValueError(
+            "pde(...) independent variables must be in canonical order x, y, z, t; "
+            "got %r." % (variables,)
+        )
+    try:
+        order = int(raw_order)
+    except Exception as exc:
+        raise ValueError(
+            "pde(...) total derivative order must be a positive integer, got %r."
+            % (raw_order,)
+        ) from exc
+    if raw_order != order or order < 1:
+        raise ValueError(
+            "pde(...) total derivative order must be a positive integer, got %r."
+            % (raw_order,)
+        )
+
+    try:
+        import sympy
+    except Exception as exc:
+        raise ValueError(
+            "pde(...) requires SymPy, which is not available in this Sage Python "
+            "environment: %s" % (str(exc) or type(exc).__name__)
+        ) from exc
+
+    lhs = _localcas_pde_sympy_value(lhs_value, sympy, "left side")
+    rhs = _localcas_pde_sympy_value(rhs_value, sympy, "right side")
+    symbols = {name: sympy.Symbol(name) for name in variables}
+    dependent_function = sympy.Function(dependent)(
+        *[symbols[name] for name in variables]
+    )
+    substitutions = {}
+    derivative_orders = []
+    for expression in (lhs, rhs):
+        for symbol in expression.free_symbols:
+            name = str(symbol)
+            if not name.startswith("__localcas_pde_"):
+                continue
+            suffix = _localcas_pde_marker_suffix(name, dependent)
+            if suffix == "":
+                substitutions[symbol] = dependent_function
+                continue
+            unknown = [ch for ch in suffix if ch not in symbols]
+            if unknown:
+                raise ValueError(
+                    "pde(...) derivative `%s` uses variable `%s`, which is not in "
+                    "the independent variables %r." % (name, unknown[0], variables)
+                )
+            substitutions[symbol] = sympy.diff(
+                dependent_function, *[symbols[ch] for ch in suffix]
+            )
+            derivative_orders.append(len(suffix))
+    if not derivative_orders:
+        raise ValueError(
+            "pde(...) equation must contain at least one partial derivative "
+            "term such as `%s_t`." % dependent
+        )
+    computed_order = max(derivative_orders)
+    if order != computed_order:
+        raise ValueError(
+            "pde(...) order %s does not match the derivative order %s in the "
+            "equation." % (raw_order, computed_order)
+        )
+    if computed_order >= 2:
+        raise _localcas_pde_first_order_error(
+            "The equation has derivative order %d." % computed_order
+        )
+
+    equation = sympy.Eq(lhs.xreplace(substitutions), rhs.xreplace(substitutions))
+    try:
+        solution = sympy.pdsolve(equation)
+    except Exception as exc:
+        raise _localcas_pde_first_order_error() from exc
+    if solution is None:
+        raise _localcas_pde_first_order_error()
+    if isinstance(solution, (list, tuple)):
+        if len(solution) != 1:
+            raise _localcas_pde_first_order_error(
+                "SymPy did not produce a single general solution."
+            )
+        solution = solution[0]
+    if isinstance(solution, sympy.Eq):
+        if solution.rhs.has(sympy.Derivative) or solution.rhs.has(dependent_function):
+            raise _localcas_pde_first_order_error()
+        equation_solution = solution
+    else:
+        if solution.has(sympy.Derivative) or solution.has(dependent_function):
+            raise _localcas_pde_first_order_error()
+        equation_solution = sympy.Eq(dependent_function, solution)
+    try:
+        text_rhs = sympy.sstr(equation_solution.rhs, order="none")
+        text = "%s(%s) = %s" % (dependent, ", ".join(variables), text_rhs)
+        latex = sympy.latex(equation_solution, order="none")
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "pde(...) produced a solution that could not be formatted: %s." % detail
+        ) from exc
+    return _LocalcasPdeSolution(text, latex)
+
+
 def _friendly_namespace():
     ns = {
         "__builtins__": __builtins__,
         "__localcas_solve_auto__": _localcas_solve_auto,
         "__localcas_solve_one__": _localcas_solve_one,
         "__localcas_ode__": _localcas_ode,
+        "__localcas_pde__": _localcas_pde,
         "__localcas_add__": _localcas_add,
         "__localcas_sub__": _localcas_sub,
         "__localcas_taylor_auto__": _localcas_taylor_auto,
@@ -1574,13 +1787,17 @@ def _ode_marker_symbols():
 
 
 def _eval_replay(code, ns):
-    """Evaluate replay code, resolving ODE lowering markers and parameters.
+    """Evaluate replay code, resolving differential-equation markers and parameters.
 
     ODE lowering references seeded `__localcas_ode_*__` markers plus free
     symbols from the equation/ICs, which are symbolic parameters by design.
-    Other replay code stays strict and fails loudly on missing names.
+    PDE lowering references `__localcas_pde_*__` markers, which are
+    auto-created alongside free parameters. Other replay code stays strict and
+    fails loudly on missing names.
     """
-    if "__localcas_ode__(" not in code:
+    is_ode = "__localcas_ode__(" in code
+    is_pde = "__localcas_pde__(" in code
+    if not is_ode and not is_pde:
         return _eval_strict(code, ns)
     compiled = _compile_friendly(code)
     for _ in range(_MAX_AUTOVAR_RETRIES):
@@ -1588,8 +1805,16 @@ def _eval_replay(code, ns):
             return eval(compiled, ns)
         except NameError as exc:
             name = _missing_name(exc)
-            if name is None or name in ns or name.startswith("__"):
+            if name is None or name in ns:
                 raise
+            if name.startswith("__"):
+                is_pde_marker = (
+                    is_pde
+                    and name.startswith("__localcas_pde_")
+                    and name != "__localcas_pde__"
+                )
+                if not is_pde_marker:
+                    raise
             ns[name] = _sage_var(name)
     return eval(compiled, ns)
 
@@ -1729,6 +1954,8 @@ def _friendly_exception(exc):
 
 def _format_value(value):
     if isinstance(value, _LocalcasOdeSolution):
+        return value.to_latex(), str(value)
+    if isinstance(value, _LocalcasPdeSolution):
         return value.to_latex(), str(value)
     if isinstance(value, _LocalcasEigenvalues):
         return value.to_latex(), str(value)

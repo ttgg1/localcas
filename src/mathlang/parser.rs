@@ -1,7 +1,9 @@
 use crate::mathlang::ast::{BinaryOp, Calculation, Expr, OdeInitialCondition, SumKind, UnaryOp};
 use crate::mathlang::diagnostics::{Diagnostic, Span};
 use crate::mathlang::lexer::{lex, Token, TokenKind};
-use crate::mathlang::names::{is_imaginary_unit_name, is_reserved_constant_name};
+use crate::mathlang::names::{
+    is_imaginary_unit_name, is_reserved_constant_name, split_pde_suffix_identifier, PDE_VARIABLES,
+};
 
 pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
     let trimmed_start = input.trim_start();
@@ -141,6 +143,18 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
         return Ok(Calculation::Assignment { name, value, span });
     }
 
+    if !assignment && has_top_level_pde_equation(&parser.tokens) {
+        let expr = parser
+            .parse_pde_shorthand()
+            .map_err(|diagnostic| vec![diagnostic])?;
+        return Ok(Calculation::Expression(expr));
+    }
+    if !assignment {
+        if let Some(diagnostic) = single_equals_pde_diagnostic(&parser.tokens) {
+            return Err(vec![diagnostic]);
+        }
+    }
+
     if !assignment && has_top_level_ode_syntax(&parser.tokens) {
         let expr = parser
             .parse_ode_shorthand()
@@ -170,6 +184,64 @@ fn has_top_level_ode_syntax(tokens: &[Token]) -> bool {
     false
 }
 
+/// Contextual PDE trigger: a top-level `==` equation with no top-level prime
+/// containing at least one `base_<suffix>` identifier whose suffix uses only
+/// `x`, `y`, `z`, `t`.
+fn has_top_level_pde_equation(tokens: &[Token]) -> bool {
+    let mut depth = 0usize;
+    let mut has_double_equals = false;
+    let mut has_prime = false;
+    let mut has_suffix_identifier = false;
+    for token in tokens {
+        match &token.kind {
+            TokenKind::LParen | TokenKind::LBracket => depth += 1,
+            TokenKind::RParen | TokenKind::RBracket => depth = depth.saturating_sub(1),
+            TokenKind::Prime if depth == 0 => has_prime = true,
+            TokenKind::DoubleEquals if depth == 0 => has_double_equals = true,
+            TokenKind::Ident(name) if split_pde_suffix_identifier(name).is_some() => {
+                has_suffix_identifier = true;
+            }
+            _ => {}
+        }
+    }
+    has_double_equals && !has_prime && has_suffix_identifier
+}
+
+fn single_equals_pde_diagnostic(tokens: &[Token]) -> Option<Diagnostic> {
+    let mut depth = 0usize;
+    let mut single_equals = None;
+    let mut has_double_equals = false;
+    let mut has_prime = false;
+    let mut has_suffix_identifier = false;
+    for token in tokens {
+        match &token.kind {
+            TokenKind::LParen | TokenKind::LBracket => depth += 1,
+            TokenKind::RParen | TokenKind::RBracket => depth = depth.saturating_sub(1),
+            TokenKind::Prime if depth == 0 => has_prime = true,
+            TokenKind::DoubleEquals if depth == 0 => has_double_equals = true,
+            TokenKind::Equals if depth == 0 && single_equals.is_none() => {
+                single_equals = Some(token.span)
+            }
+            TokenKind::Ident(name) if split_pde_suffix_identifier(name).is_some() => {
+                has_suffix_identifier = true;
+            }
+            _ => {}
+        }
+    }
+    if has_double_equals || has_prime || !has_suffix_identifier {
+        return None;
+    }
+    let span = single_equals?;
+    Some(Diagnostic {
+        span,
+        message: "PDE shorthand requires `==`, e.g. `u_t + c*u_x == 0`".to_string(),
+        hint: Some(
+            "write `==` for a top-level PDE equation, or use raw `sage:` for unsupported forms"
+                .to_string(),
+        ),
+    })
+}
+
 fn leftover_diagnostic(token: &Token) -> Diagnostic {
     if matches!(token.kind, TokenKind::Equals) {
         Diagnostic {
@@ -195,6 +267,27 @@ fn leftover_diagnostic(token: &Token) -> Diagnostic {
             message: format!("unexpected token `{}`", token.lexeme),
             hint: None,
         }
+    }
+}
+
+fn pde_leftover_diagnostic(token: &Token) -> Diagnostic {
+    if matches!(token.kind, TokenKind::Comma) {
+        Diagnostic {
+            span: token.span,
+            message: "initial and boundary conditions are not supported for PDEs yet".to_string(),
+            hint: Some(
+                "solve the PDE without initial or boundary conditions, or use raw `sage:` for unsupported forms"
+                    .to_string(),
+            ),
+        }
+    } else if matches!(token.kind, TokenKind::DoubleEquals) {
+        Diagnostic {
+            span: token.span,
+            message: "unexpected `==` in PDE equation".to_string(),
+            hint: Some("write one PDE equation without initial or boundary conditions".to_string()),
+        }
+    } else {
+        leftover_diagnostic(token)
     }
 }
 
@@ -739,6 +832,52 @@ impl Parser {
         })();
         self.allow_prime = previous;
         result
+    }
+
+    fn parse_pde_shorthand(&mut self) -> ParseResult<Expr> {
+        let lhs = self.parse_expr()?;
+        match self.peek_kind() {
+            Some(TokenKind::DoubleEquals) => {
+                self.advance();
+            }
+            Some(TokenKind::Equals) => {
+                let token = self.peek().expect("peeked `=`").clone();
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: "PDE shorthand requires `==`, e.g. `u_t + c*u_x == 0`".to_string(),
+                    hint: Some(
+                        "write `==` for a top-level PDE equation, or use raw `sage:` for unsupported forms"
+                            .to_string(),
+                    ),
+                });
+            }
+            Some(_) => {
+                let token = self.peek().expect("peeked token").clone();
+                return Err(Diagnostic {
+                    span: token.span,
+                    message: format!("expected `==` in PDE equation, found `{}`", token.lexeme),
+                    hint: Some("write one equation such as `u_t + c*u_x == 0`".to_string()),
+                });
+            }
+            None => {
+                return Err(Diagnostic {
+                    span: self.eof_span(),
+                    message: "expected `==` in PDE equation, found end of input".to_string(),
+                    hint: Some("write one equation such as `u_t + c*u_x == 0`".to_string()),
+                });
+            }
+        }
+        let rhs = self.parse_expr()?;
+        if let Some(token) = self.peek() {
+            return Err(pde_leftover_diagnostic(token));
+        }
+        let equation_span = Span::new(lhs.span().start, rhs.span().end);
+        let equation = Expr::Equation {
+            lhs: Box::new(lhs),
+            rhs: Box::new(rhs),
+            span: equation_span,
+        };
+        build_pde(equation, equation_span)
     }
 
     fn parse_ode(&mut self, start: usize) -> ParseResult<Expr> {
@@ -3441,6 +3580,23 @@ fn collect_free_variables(expr: &Expr, variables: &mut Vec<(String, Span)>) {
                 }
             }
         }
+        Expr::Pde {
+            equation,
+            dependent,
+            independent,
+            ..
+        } => {
+            let mut inner = Vec::new();
+            collect_free_variables(equation, &mut inner);
+            for (name, span) in inner {
+                let is_dependent = name == *dependent
+                    || split_pde_suffix_identifier(&name)
+                        .is_some_and(|(base, _)| base == dependent);
+                if !is_dependent && !independent.contains(&name) {
+                    add_free_variable(variables, &name, span);
+                }
+            }
+        }
     }
 }
 
@@ -3561,7 +3717,8 @@ fn set_span(expr: &mut Expr, span: Span) {
         | Expr::Matrix { span: s, .. }
         | Expr::EquationList { span: s, .. }
         | Expr::Prime { span: s, .. }
-        | Expr::Ode { span: s, .. } => *s = span,
+        | Expr::Ode { span: s, .. }
+        | Expr::Pde { span: s, .. } => *s = span,
     }
 }
 
@@ -3725,6 +3882,7 @@ fn collect_ode_refs(
                 collect_ode_refs(equation, dep, primes, calls);
             }
         }
+        Expr::Pde { equation, .. } => collect_ode_refs(equation, dep, primes, calls),
         Expr::Number { .. } | Expr::Ident { .. } | Expr::Ode { .. } => {}
     }
 }
@@ -3789,7 +3947,7 @@ fn find_dependent_usage(expr: &Expr, dep: &str) -> Option<Span> {
         Expr::EquationList { equations, .. } => equations
             .iter()
             .find_map(|equation| find_dependent_usage(equation, dep)),
-        Expr::Number { .. } | Expr::Ident { .. } | Expr::Ode { .. } => None,
+        Expr::Number { .. } | Expr::Ident { .. } | Expr::Ode { .. } | Expr::Pde { .. } => None,
     }
 }
 
@@ -3863,6 +4021,7 @@ fn find_internal_ode_identifier(expr: &Expr) -> Option<(String, Span)> {
                     .or_else(|| find_internal_ode_identifier(&ic.value))
             })
         }),
+        Expr::Pde { equation, .. } => find_internal_ode_identifier(equation),
     }
 }
 
@@ -4239,6 +4398,294 @@ fn build_ode(
         dependent,
         independent,
         initial_conditions: conditions,
+        order,
+        span,
+    })
+}
+
+fn validate_pde_binding(name: &str, span: Span) -> ParseResult<()> {
+    if is_imaginary_unit_name(name) {
+        Err(imaginary_unit_binding_diagnostic(
+            name,
+            span,
+            "a PDE dependent variable",
+        ))
+    } else if is_reserved_constant_name(name) {
+        let hint = if name.starts_with("__") {
+            "names starting with `__` are reserved for internal use; choose another variable name, e.g. `u`"
+                .to_string()
+        } else {
+            "choose another variable name, e.g. `u`".to_string()
+        };
+        Err(Diagnostic {
+            span,
+            message: format!(
+                "`{name}` is a built-in or reserved name and cannot be used as a PDE dependent variable"
+            ),
+            hint: Some(hint),
+        })
+    } else {
+        Ok(())
+    }
+}
+
+fn reject_internal_pde_identifiers(expr: &Expr) -> ParseResult<()> {
+    if let Some((name, span)) = find_internal_ode_identifier(expr) {
+        return Err(Diagnostic {
+            span,
+            message: format!(
+                "`{name}` is a built-in or reserved name and cannot be used in a PDE equation"
+            ),
+            hint: Some(
+                "names starting with `__` are reserved for internal use; choose another name, e.g. `u_t`"
+                    .to_string(),
+            ),
+        });
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PdeOccurrenceKind {
+    Ident,
+    Call,
+}
+
+struct PdeOccurrence {
+    name: String,
+    span: Span,
+    kind: PdeOccurrenceKind,
+}
+
+fn collect_pde_occurrences(expr: &Expr, occurrences: &mut Vec<PdeOccurrence>) {
+    match expr {
+        Expr::Number { .. } => {}
+        Expr::Ident { name, span } => occurrences.push(PdeOccurrence {
+            name: name.clone(),
+            span: *span,
+            kind: PdeOccurrenceKind::Ident,
+        }),
+        Expr::Unary { expr, .. } => collect_pde_occurrences(expr, occurrences),
+        Expr::Binary { lhs, rhs, .. } | Expr::Equation { lhs, rhs, .. } => {
+            collect_pde_occurrences(lhs, occurrences);
+            collect_pde_occurrences(rhs, occurrences);
+        }
+        Expr::Call { name, args, span } => {
+            occurrences.push(PdeOccurrence {
+                name: name.clone(),
+                span: *span,
+                kind: PdeOccurrenceKind::Call,
+            });
+            for arg in args {
+                collect_pde_occurrences(arg, occurrences);
+            }
+        }
+        Expr::Integral {
+            integrand,
+            lower,
+            upper,
+            ..
+        } => {
+            collect_pde_occurrences(integrand, occurrences);
+            if let Some(lower) = lower {
+                collect_pde_occurrences(lower, occurrences);
+            }
+            if let Some(upper) = upper {
+                collect_pde_occurrences(upper, occurrences);
+            }
+        }
+        Expr::Derivative { expr, .. } => collect_pde_occurrences(expr, occurrences),
+        Expr::Limit { target, expr, .. } => {
+            collect_pde_occurrences(target, occurrences);
+            collect_pde_occurrences(expr, occurrences);
+        }
+        Expr::SumProduct {
+            expr, lower, upper, ..
+        } => {
+            collect_pde_occurrences(expr, occurrences);
+            collect_pde_occurrences(lower, occurrences);
+            collect_pde_occurrences(upper, occurrences);
+        }
+        Expr::Plot {
+            expr, lower, upper, ..
+        } => {
+            collect_pde_occurrences(expr, occurrences);
+            if let Some(lower) = lower {
+                collect_pde_occurrences(lower, occurrences);
+            }
+            if let Some(upper) = upper {
+                collect_pde_occurrences(upper, occurrences);
+            }
+        }
+        Expr::Taylor { expr, point, .. } => {
+            collect_pde_occurrences(expr, occurrences);
+            if let Some(point) = point {
+                collect_pde_occurrences(point, occurrences);
+            }
+        }
+        Expr::NInt {
+            expr, lower, upper, ..
+        }
+        | Expr::FindRoot {
+            expr, lower, upper, ..
+        } => {
+            collect_pde_occurrences(expr, occurrences);
+            collect_pde_occurrences(lower, occurrences);
+            collect_pde_occurrences(upper, occurrences);
+        }
+        Expr::NSolve {
+            equation, guess, ..
+        } => {
+            collect_pde_occurrences(equation, occurrences);
+            collect_pde_occurrences(guess, occurrences);
+        }
+        Expr::Vector { items, .. } => {
+            for item in items {
+                collect_pde_occurrences(item, occurrences);
+            }
+        }
+        Expr::Matrix { rows, .. } => {
+            for row in rows {
+                for entry in row {
+                    collect_pde_occurrences(entry, occurrences);
+                }
+            }
+        }
+        Expr::EquationList { equations, .. } => {
+            for equation in equations {
+                collect_pde_occurrences(equation, occurrences);
+            }
+        }
+        Expr::Prime { arg, .. } => {
+            if let Some(arg) = arg {
+                collect_pde_occurrences(arg, occurrences);
+            }
+        }
+        Expr::Ode { .. } | Expr::Pde { .. } => {}
+    }
+}
+
+fn build_pde(equation: Expr, span: Span) -> ParseResult<Expr> {
+    let Expr::Equation {
+        ref lhs, ref rhs, ..
+    } = equation
+    else {
+        unreachable!("PDE expression is always an equation");
+    };
+    for side in [lhs.as_ref(), rhs.as_ref()] {
+        if let Some(kind) = non_scalar_argument_kind(side) {
+            return Err(Diagnostic {
+                span: side.span(),
+                message: format!("PDE equation sides must be scalar expressions, not {kind}"),
+                hint: Some("write a scalar PDE such as `u_t + c*u_x == 0`".to_string()),
+            });
+        }
+    }
+    reject_internal_pde_identifiers(&equation)?;
+
+    let mut occurrences = Vec::new();
+    collect_pde_occurrences(&equation, &mut occurrences);
+    let Some(first) = occurrences
+        .iter()
+        .find(|occ| split_pde_suffix_identifier(&occ.name).is_some())
+    else {
+        return Err(Diagnostic {
+            span,
+            message: "PDE solving needs at least one partial derivative term such as `u_t`"
+                .to_string(),
+            hint: Some("write a PDE such as `u_t + c*u_x == 0`".to_string()),
+        });
+    };
+    let (dependent, _) =
+        split_pde_suffix_identifier(&first.name).expect("first PDE occurrence has a valid suffix");
+    validate_pde_binding(dependent, first.span)?;
+
+    let mut letters = Vec::new();
+    let mut order = 0u32;
+    let dependent_prefix = format!("{dependent}_");
+    for occurrence in &occurrences {
+        if let Some((base, suffix)) = split_pde_suffix_identifier(&occurrence.name) {
+            validate_pde_binding(base, occurrence.span)?;
+            if base != dependent {
+                return Err(Diagnostic {
+                    span: occurrence.span,
+                    message: format!(
+                        "multiple dependent fields `{dependent}` and `{base}` in one PDE equation; use a single dependent function such as `{dependent}`"
+                    ),
+                    hint: Some(format!(
+                        "enter one PDE at a time with one dependent function such as `{dependent}`"
+                    )),
+                });
+            }
+            if occurrence.kind == PdeOccurrenceKind::Call {
+                return Err(Diagnostic {
+                    span: occurrence.span,
+                    message: format!(
+                        "`{}` is a PDE derivative term and cannot be used as a function call",
+                        occurrence.name
+                    ),
+                    hint: Some(format!(
+                        "write the derivative term directly, e.g. `{dependent}_{suffix}` without parentheses"
+                    )),
+                });
+            }
+            for ch in suffix.chars() {
+                if !letters.contains(&ch) {
+                    letters.push(ch);
+                }
+            }
+            order = order.max(suffix.chars().count() as u32);
+            continue;
+        }
+        if let Some(rest) = occurrence.name.strip_prefix(&dependent_prefix) {
+            let message = if rest.is_empty() {
+                format!(
+                    "`{}` has an empty PDE suffix; suffixes must use one or more letters from x, y, z, t",
+                    occurrence.name
+                )
+            } else {
+                format!(
+                    "malformed PDE suffix `{rest}` on `{}`; suffixes may use only letters x, y, z, t",
+                    occurrence.name
+                )
+            };
+            return Err(Diagnostic {
+                span: occurrence.span,
+                message,
+                hint: Some(format!(
+                    "write derivative terms such as `{dependent}_t` or `{dependent}_xx` (suffix letters x, y, z, t)"
+                )),
+            });
+        }
+        if occurrence.name == dependent && occurrence.kind == PdeOccurrenceKind::Call {
+            return Err(Diagnostic {
+                span: occurrence.span,
+                message: format!(
+                    "PDE shorthand does not use explicit function calls like `{dependent}(...)`; write bare `{dependent}` for the function value or suffix partials such as `{dependent}_t`"
+                ),
+                hint: Some("write a PDE such as `u_t + c*u_x == 0`".to_string()),
+            });
+        }
+    }
+
+    let mut independent: Vec<String> = PDE_VARIABLES
+        .iter()
+        .filter(|variable| {
+            variable
+                .chars()
+                .next()
+                .is_some_and(|ch| letters.contains(&ch))
+        })
+        .map(|variable| (*variable).to_string())
+        .collect();
+    if independent == vec!["t".to_string()] {
+        independent.insert(0, "x".to_string());
+    }
+
+    Ok(Expr::Pde {
+        equation: Box::new(equation),
+        dependent: dependent.to_string(),
+        independent,
         order,
         span,
     })
@@ -8292,6 +8739,364 @@ mod tests {
             "y' == k*y, y(__point) == 1",
             Span::new(13, 20),
             "`__point` is a built-in or reserved name and cannot be used in an ODE equation or initial condition",
+            Some("`__` are reserved"),
+        );
+    }
+
+    #[test]
+    fn parses_pde_suffix_shorthand_and_infers_canonical_variables() {
+        let input = "u_t + c*u_x == 0";
+        let Expr::Pde {
+            equation,
+            dependent,
+            independent,
+            order,
+            span,
+        } = expr(input)
+        else {
+            panic!("expected PDE expression");
+        };
+        assert_eq!(dependent, "u");
+        assert_eq!(independent, vec!["x", "t"]);
+        assert_eq!(order, 1);
+        assert_eq!(span, Span::new(0, input.len()));
+        let Expr::Equation {
+            lhs,
+            rhs,
+            span: eq_span,
+            ..
+        } = *equation
+        else {
+            panic!("expected equation");
+        };
+        assert_eq!(eq_span, Span::new(0, input.len()));
+        assert!(matches!(
+            *lhs,
+            Expr::Binary {
+                op: BinaryOp::Add,
+                ..
+            }
+        ));
+        assert!(matches!(*rhs, Expr::Number { ref value, .. } if value == "0"));
+
+        // Bare base refers to the dependent function and is preserved.
+        let Expr::Pde {
+            equation,
+            dependent,
+            independent,
+            order,
+            ..
+        } = expr("u_t + u == 0")
+        else {
+            panic!("expected PDE expression");
+        };
+        assert_eq!(
+            (dependent.as_str(), independent.clone(), order),
+            ("u", vec!["x".to_string(), "t".to_string()], 1)
+        );
+        let Expr::Equation { lhs, .. } = *equation else {
+            panic!("expected equation");
+        };
+        assert!(matches!(
+            *lhs,
+            Expr::Binary { rhs, .. }
+                if matches!(&*rhs, Expr::Ident { ref name, .. } if name == "u")
+        ));
+
+        // Canonical variable order is x, y, z, t regardless of suffix order.
+        for (input, variables, op_order) in [
+            ("u_t == a*u_x", vec!["x", "t"], 1),
+            ("u_x + u_y == 0", vec!["x", "y"], 1),
+            ("u_y + u_x == 0", vec!["x", "y"], 1),
+            ("u_t == 0", vec!["x", "t"], 1),
+            ("u_y + u_z + u_t == 0", vec!["y", "z", "t"], 1),
+            ("u_x + u_y + u_z + u_t == 0", vec!["x", "y", "z", "t"], 1),
+            ("u_tt == c^2*u_xx", vec!["x", "t"], 2),
+            ("u_xx + u_yy == 0", vec!["x", "y"], 2),
+            ("u_xy == 0", vec!["x", "y"], 2),
+            ("u_tx == 0", vec!["x", "t"], 2),
+            ("u_yx == 0", vec!["x", "y"], 2),
+            ("u_t == alpha*u_xx", vec!["x", "t"], 2),
+            ("u_t + u_x + u_xx == 0", vec!["x", "t"], 2),
+        ] {
+            let Expr::Pde {
+                independent,
+                order,
+                span,
+                ..
+            } = expr(input)
+            else {
+                panic!("expected PDE for {input}");
+            };
+            assert_eq!(independent, variables, "{input}");
+            assert_eq!(order, op_order, "{input}");
+            assert_eq!(span, Span::new(0, input.len()), "{input}");
+        }
+
+        // A lone time derivative keeps the standard companion spatial variable
+        // so `u_t == 0` is `u(x, t) = F(x)`.
+        let Expr::Pde {
+            independent, order, ..
+        } = expr("u_tt == 0")
+        else {
+            panic!("expected PDE");
+        };
+        assert_eq!(independent, vec!["x", "t"]);
+        assert_eq!(order, 2);
+    }
+
+    #[test]
+    fn parses_pde_whitespace_greek_unicode_and_bare_parameters() {
+        let input = "  u_t  +  c * u_x  ==  0  ";
+        let trimmed_end = input.trim_end().len();
+        let Expr::Pde {
+            dependent,
+            independent,
+            order,
+            span,
+            ..
+        } = expr(input)
+        else {
+            panic!("expected PDE");
+        };
+        assert_eq!(
+            (dependent.as_str(), independent, order),
+            ("u", vec!["x".to_string(), "t".to_string()], 1)
+        );
+        assert_eq!(span, Span::new(2, trimmed_end));
+
+        // Unicode whitespace and Greek base/parameter names normalize cleanly.
+        let input = "φ_t\u{00a0}+\u{00a0}α*φ_x == 0";
+        let Expr::Pde {
+            dependent,
+            independent,
+            order,
+            span,
+            ..
+        } = expr(input)
+        else {
+            panic!("expected PDE with Greek names");
+        };
+        assert_eq!(dependent, "phi");
+        assert_eq!(independent, vec!["x".to_string(), "t".to_string()]);
+        assert_eq!(order, 1);
+        assert_eq!(span, Span::new(0, input.len()));
+
+        let Expr::Pde { dependent, .. } = expr("ω_xx == 0") else {
+            panic!("expected PDE");
+        };
+        assert_eq!(dependent, "omega");
+
+        // Greek lambda normalizes to the Python keyword `lambda`; PDE parsing
+        // still accepts it as a dependent field name.
+        let Expr::Pde {
+            dependent,
+            independent,
+            order,
+            span,
+            ..
+        } = expr("λ_t == 0")
+        else {
+            panic!("expected PDE with Greek lambda");
+        };
+        assert_eq!(dependent, "lambda");
+        assert_eq!(independent, vec!["x".to_string(), "t".to_string()]);
+        assert_eq!(order, 1);
+        assert_eq!(span, Span::new(0, "λ_t == 0".len()));
+
+        // Ordinary underscore identifiers in the same PDE stay parameters.
+        let Expr::Pde {
+            dependent,
+            independent,
+            ..
+        } = expr("u_t == v_0*T_1*x_max + a_b + u")
+        else {
+            panic!("expected PDE");
+        };
+        assert_eq!(dependent, "u");
+        assert_eq!(independent, vec!["x", "t"]);
+    }
+
+    #[test]
+    fn pde_interpretation_is_contextual_to_top_level_double_equals() {
+        // Ordinary identifiers and algebra `==` keep their existing behavior.
+        for input in ["v_0 == 0", "T_1 == 0", "x_max == 0", "a_b == 0"] {
+            let errs = parse(input).unwrap_err();
+            assert!(
+                errs[0].message.contains("ODE solving needs a derivative"),
+                "{input}: {:?}",
+                errs[0].message
+            );
+        }
+
+        // Expressions without a top-level `==` are ordinary expressions.
+        assert!(matches!(expr("u_t"), Expr::Ident { ref name, .. } if name == "u_t"));
+        assert!(matches!(
+            expr("u_t + c*u_x"),
+            Expr::Binary {
+                op: BinaryOp::Add,
+                ..
+            }
+        ));
+        assert!(matches!(
+            expr("solve(u_t = 0, x)"),
+            Expr::Call { ref name, .. } if name == "solve"
+        ));
+
+        // Assignments keep their meaning, including underscore targets.
+        let Calculation::Assignment { name, value, .. } = parse("u_t = 5").unwrap() else {
+            panic!("expected assignment");
+        };
+        assert_eq!(name, "u_t");
+        assert!(matches!(value, Expr::Number { ref value, .. } if value == "5"));
+        let Calculation::Assignment { name, value, .. } = parse("a = u_t + u_x").unwrap() else {
+            panic!("expected assignment");
+        };
+        assert_eq!(name, "a");
+        assert!(matches!(value, Expr::Binary { .. }));
+
+        // Raw Sage and ODE prime shorthand are unchanged.
+        assert!(matches!(
+            parse("sage: u_t == 0").unwrap(),
+            Calculation::RawSage { .. }
+        ));
+        assert!(matches!(
+            expr("y' == k*y"),
+            Expr::Ode {
+                order: 1,
+                ref dependent,
+                ..
+            } if dependent == "y"
+        ));
+        assert!(matches!(
+            expr("y' == k*y, y(0) == 1"),
+            Expr::Ode { ref initial_conditions, .. } if initial_conditions.len() == 1
+        ));
+        assert!(matches!(expr("ode(y' = k*y, y, x)"), Expr::Ode { .. }));
+        // A suffix identifier alongside a top-level prime stays ODE syntax.
+        assert!(matches!(expr("y' == u_t"), Expr::Ode { .. }));
+    }
+
+    #[test]
+    fn rejects_pde_reserved_bases_imaginary_names_and_malformed_suffixes() {
+        assert_error(
+            "i_t == 0",
+            Span::new(0, 3),
+            "`i` is the imaginary unit and cannot be used as a PDE dependent variable",
+            Some("another variable"),
+        );
+        assert_error(
+            "I_x + I_y == 0",
+            Span::new(0, 3),
+            "`I` is the imaginary unit and cannot be used as a PDE dependent variable",
+            Some("another variable"),
+        );
+        assert_error(
+            "sin_t == 0",
+            Span::new(0, 5),
+            "`sin` is a built-in or reserved name and cannot be used as a PDE dependent variable",
+            Some("variable name"),
+        );
+        assert_error(
+            "pi_t == 0",
+            Span::new(0, 4),
+            "`pi` is a built-in or reserved name and cannot be used as a PDE dependent variable",
+            Some("variable name"),
+        );
+        assert_error(
+            "u_t == v_x",
+            Span::new(7, 10),
+            "multiple dependent fields `u` and `v` in one PDE equation; use a single dependent function such as `u`",
+            Some("one dependent function"),
+        );
+        assert_error(
+            "u_t == u_a",
+            Span::new(7, 10),
+            "malformed PDE suffix `a` on `u_a`; suffixes may use only letters x, y, z, t",
+            Some("u_t"),
+        );
+        assert_error(
+            "u_t == u_ts",
+            Span::new(7, 11),
+            "malformed PDE suffix `ts` on `u_ts`; suffixes may use only letters x, y, z, t",
+            Some("u_xx"),
+        );
+        assert_error(
+            "u_t == u_0",
+            Span::new(7, 10),
+            "malformed PDE suffix `0` on `u_0`; suffixes may use only letters x, y, z, t",
+            Some("u_t"),
+        );
+        assert_error(
+            "u_a + u_t == 0",
+            Span::new(0, 3),
+            "malformed PDE suffix `a` on `u_a`; suffixes may use only letters x, y, z, t",
+            Some("u_t"),
+        );
+        assert_error(
+            "u_t == u_τ",
+            Span::new(7, 11),
+            "malformed PDE suffix `tau` on `u_tau`; suffixes may use only letters x, y, z, t",
+            Some("u_t"),
+        );
+        assert_error(
+            "u_t + i_x == 0",
+            Span::new(6, 9),
+            "`i` is the imaginary unit and cannot be used as a PDE dependent variable",
+            Some("another variable"),
+        );
+        let (span, message, hint) = parse_error("u_t == u_");
+        assert_eq!(span, Span::new(7, 9));
+        assert!(
+            message.contains("empty PDE suffix") && message.contains("u_"),
+            "{message:?}"
+        );
+        assert!(hint.unwrap_or_default().contains("u_t"));
+
+        assert_error(
+            "u_t == u(x, t)",
+            Span::new(7, 14),
+            "PDE shorthand does not use explicit function calls like `u(...)`; write bare `u` for the function value or suffix partials such as `u_t`",
+            Some("u_t + c*u_x == 0"),
+        );
+        assert_error(
+            "u_t == u_x(t)",
+            Span::new(7, 13),
+            "`u_x` is a PDE derivative term and cannot be used as a function call",
+            Some("u_x"),
+        );
+    }
+
+    #[test]
+    fn rejects_pde_leftover_tokens_conditions_and_internal_names() {
+        assert_error(
+            "u_t == alpha*u_xx, u(x,0) == f(x)",
+            Span::new(17, 18),
+            "initial and boundary conditions are not supported for PDEs yet",
+            Some("raw `sage:`"),
+        );
+        assert_error(
+            "u_t == 0, u(0,x) == 1",
+            Span::new(8, 9),
+            "initial and boundary conditions are not supported for PDEs yet",
+            Some("boundary conditions"),
+        );
+        assert_error(
+            "u_t == 0 == 1",
+            Span::new(9, 11),
+            "unexpected `==` in PDE equation",
+            Some("one PDE equation"),
+        );
+        assert_error(
+            "u_t + c*u_x = 0",
+            Span::new(12, 13),
+            "PDE shorthand requires `==`, e.g. `u_t + c*u_x == 0`",
+            Some("raw `sage:`"),
+        );
+        assert_error(
+            "u_t == __localcas_pde_u_t__",
+            Span::new(7, 27),
+            "`__localcas_pde_u_t__` is a built-in or reserved name and cannot be used in a PDE equation",
             Some("`__` are reserved"),
         );
     }

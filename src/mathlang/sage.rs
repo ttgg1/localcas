@@ -1,4 +1,5 @@
 use crate::mathlang::ast::{BinaryOp, Expr, SumKind, UnaryOp};
+use crate::mathlang::names::{pde_marker_name, split_pde_suffix_identifier};
 
 const PREC_ADD: u8 = 1;
 const PREC_MUL: u8 = 2;
@@ -6,38 +7,52 @@ const PREC_UNARY: u8 = 3;
 const PREC_POW: u8 = 4;
 const PREC_ATOM: u8 = 5;
 
+#[derive(Clone, Copy)]
+enum SageCtx<'a> {
+    Plain,
+    Ode(&'a str),
+    Pde(&'a str),
+}
+
+impl<'a> SageCtx<'a> {
+    fn ode_dep(self) -> Option<&'a str> {
+        match self {
+            SageCtx::Ode(dep) => Some(dep),
+            _ => None,
+        }
+    }
+}
+
 pub fn expr_to_sage(expr: &Expr) -> String {
-    expr_to_sage_ctx(expr, None)
+    expr_to_sage_ctx(expr, SageCtx::Plain)
 }
 
 fn ode_marker(order: u32) -> String {
     format!("__localcas_ode_y{order}__")
 }
 
-fn expr_to_sage_ctx(expr: &Expr, dep: Option<&str>) -> String {
+fn expr_to_sage_ctx(expr: &Expr, ctx: SageCtx<'_>) -> String {
     match expr {
         Expr::Number { value, .. } => value.clone(),
-        Expr::Ident { name, .. } => {
-            if dep == Some(name.as_str()) {
-                ode_marker(0)
-            } else {
-                ident_to_sage(name)
-            }
-        }
+        Expr::Ident { name, .. } => match ctx {
+            SageCtx::Ode(dep) if name == dep => ode_marker(0),
+            SageCtx::Pde(dependent) => pde_ident_to_sage(name, dependent),
+            _ => ident_to_sage(name),
+        },
         Expr::Unary { op, expr, .. } => {
-            let inner = maybe_paren(expr, PREC_UNARY, dep);
+            let inner = maybe_paren(expr, PREC_UNARY, ctx);
             match op {
                 UnaryOp::Neg => format!("-{inner}"),
                 UnaryOp::Pos => format!("+{inner}"),
             }
         }
-        Expr::Binary { op, lhs, rhs, .. } => binary_to_sage(*op, lhs, rhs, dep),
-        Expr::Call { name, args, .. } => call_to_sage(name, args, dep),
+        Expr::Binary { op, lhs, rhs, .. } => binary_to_sage(*op, lhs, rhs, ctx),
+        Expr::Call { name, args, .. } => call_to_sage(name, args, ctx),
         Expr::Equation { lhs, rhs, .. } => {
             format!(
                 "{}=={}",
-                expr_to_sage_ctx(lhs, dep),
-                expr_to_sage_ctx(rhs, dep)
+                expr_to_sage_ctx(lhs, ctx),
+                expr_to_sage_ctx(rhs, ctx)
             )
         }
         Expr::Integral {
@@ -49,21 +64,21 @@ fn expr_to_sage_ctx(expr: &Expr, dep: Option<&str>) -> String {
         } => match (lower, upper) {
             (Some(lower), Some(upper)) => format!(
                 "integrate({}, ({}, {}, {}))",
-                expr_to_sage_ctx(integrand, dep),
+                expr_to_sage_ctx(integrand, ctx),
                 ident_to_sage(var),
-                expr_to_sage_ctx(lower, dep),
-                expr_to_sage_ctx(upper, dep)
+                expr_to_sage_ctx(lower, ctx),
+                expr_to_sage_ctx(upper, ctx)
             ),
             _ => format!(
                 "integrate({}, {})",
-                expr_to_sage_ctx(integrand, dep),
+                expr_to_sage_ctx(integrand, ctx),
                 ident_to_sage(var)
             ),
         },
         Expr::Derivative { var, expr, .. } => {
             format!(
                 "diff({}, {})",
-                expr_to_sage_ctx(expr, dep),
+                expr_to_sage_ctx(expr, ctx),
                 ident_to_sage(var)
             )
         }
@@ -71,9 +86,9 @@ fn expr_to_sage_ctx(expr: &Expr, dep: Option<&str>) -> String {
             var, target, expr, ..
         } => format!(
             "limit({}, {}={})",
-            expr_to_sage_ctx(expr, dep),
+            expr_to_sage_ctx(expr, ctx),
             ident_to_sage(var),
-            expr_to_sage_ctx(target, dep)
+            expr_to_sage_ctx(target, ctx)
         ),
         Expr::SumProduct {
             kind,
@@ -90,10 +105,10 @@ fn expr_to_sage_ctx(expr: &Expr, dep: Option<&str>) -> String {
             format!(
                 "{}({}, {}, {}, {})",
                 name,
-                expr_to_sage_ctx(expr, dep),
+                expr_to_sage_ctx(expr, ctx),
                 ident_to_sage(var),
-                expr_to_sage_ctx(lower, dep),
-                expr_to_sage_ctx(upper, dep)
+                expr_to_sage_ctx(lower, ctx),
+                expr_to_sage_ctx(upper, ctx)
             )
         }
         Expr::Plot {
@@ -105,15 +120,15 @@ fn expr_to_sage_ctx(expr: &Expr, dep: Option<&str>) -> String {
         } => {
             let lower = lower
                 .as_deref()
-                .map(|expr| expr_to_sage_ctx(expr, dep))
+                .map(|expr| expr_to_sage_ctx(expr, ctx))
                 .unwrap_or_else(|| "-5".to_string());
             let upper = upper
                 .as_deref()
-                .map(|expr| expr_to_sage_ctx(expr, dep))
+                .map(|expr| expr_to_sage_ctx(expr, ctx))
                 .unwrap_or_else(|| "5".to_string());
             format!(
                 "plot({}, ({}, {}, {}))",
-                expr_to_sage_ctx(expr, dep),
+                expr_to_sage_ctx(expr, ctx),
                 ident_to_sage(var),
                 lower,
                 upper
@@ -126,15 +141,15 @@ fn expr_to_sage_ctx(expr: &Expr, dep: Option<&str>) -> String {
             order,
             ..
         } => match var {
-            None => format!("__localcas_taylor_auto__({})", expr_to_sage_ctx(expr, dep)),
+            None => format!("__localcas_taylor_auto__({})", expr_to_sage_ctx(expr, ctx)),
             Some(var) => {
                 let point = point
                     .as_deref()
-                    .map(|expr| expr_to_sage_ctx(expr, dep))
+                    .map(|expr| expr_to_sage_ctx(expr, ctx))
                     .unwrap_or_else(|| "0".to_string());
                 format!(
                     "({}).taylor({}, {}, {})",
-                    expr_to_sage_ctx(expr, dep),
+                    expr_to_sage_ctx(expr, ctx),
                     ident_to_sage(var),
                     point,
                     order.unwrap_or(3)
@@ -149,10 +164,10 @@ fn expr_to_sage_ctx(expr: &Expr, dep: Option<&str>) -> String {
             ..
         } => format!(
             "__localcas_nint__({}, '{}', {}, {})",
-            expr_to_sage_ctx(expr, dep),
+            expr_to_sage_ctx(expr, ctx),
             var,
-            expr_to_sage_ctx(lower, dep),
-            expr_to_sage_ctx(upper, dep)
+            expr_to_sage_ctx(lower, ctx),
+            expr_to_sage_ctx(upper, ctx)
         ),
         Expr::FindRoot {
             expr,
@@ -162,10 +177,10 @@ fn expr_to_sage_ctx(expr: &Expr, dep: Option<&str>) -> String {
             ..
         } => format!(
             "__localcas_find_root__({}, '{}', {}, {})",
-            expr_to_sage_ctx(expr, dep),
+            expr_to_sage_ctx(expr, ctx),
             var,
-            expr_to_sage_ctx(lower, dep),
-            expr_to_sage_ctx(upper, dep)
+            expr_to_sage_ctx(lower, ctx),
+            expr_to_sage_ctx(upper, ctx)
         ),
         Expr::NSolve {
             equation,
@@ -174,20 +189,20 @@ fn expr_to_sage_ctx(expr: &Expr, dep: Option<&str>) -> String {
             ..
         } => format!(
             "__localcas_nsolve__({}, '{}', {})",
-            expr_to_sage_ctx(equation, dep),
+            expr_to_sage_ctx(equation, ctx),
             var,
-            expr_to_sage_ctx(guess, dep)
+            expr_to_sage_ctx(guess, ctx)
         ),
-        Expr::Vector { items, .. } => format!("vector([{}])", join_args(items, dep)),
+        Expr::Vector { items, .. } => format!("vector([{}])", join_args(items, ctx)),
         Expr::Matrix { rows, .. } => {
             let rendered_rows = rows
                 .iter()
-                .map(|row| format!("[{}]", join_args(row, dep)))
+                .map(|row| format!("[{}]", join_args(row, ctx)))
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("matrix(SR, [{rendered_rows}])")
         }
-        Expr::EquationList { equations, .. } => format!("[{}]", join_args(equations, dep)),
+        Expr::EquationList { equations, .. } => format!("[{}]", join_args(equations, ctx)),
         Expr::Prime { order, .. } => ode_marker(*order),
         Expr::Ode {
             equation,
@@ -200,7 +215,7 @@ fn expr_to_sage_ctx(expr: &Expr, dep: Option<&str>) -> String {
             let Expr::Equation { lhs, rhs, .. } = &**equation else {
                 unreachable!("ODE equation is always an equation");
             };
-            let dep_ctx = Some(dependent.as_str());
+            let dep_ctx = SageCtx::Ode(dependent.as_str());
             let conditions = initial_conditions
                 .iter()
                 .map(|ic| {
@@ -223,60 +238,97 @@ fn expr_to_sage_ctx(expr: &Expr, dep: Option<&str>) -> String {
                 conditions
             )
         }
+        Expr::Pde {
+            equation,
+            dependent,
+            independent,
+            order,
+            ..
+        } => {
+            let Expr::Equation { lhs, rhs, .. } = &**equation else {
+                unreachable!("PDE equation is always an equation");
+            };
+            let pde_ctx = SageCtx::Pde(dependent.as_str());
+            let variables = independent
+                .iter()
+                .map(|variable| format!("'{variable}'"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(
+                "__localcas_pde__({}, {}, '{}', [{}], {})",
+                expr_to_sage_ctx(lhs, pde_ctx),
+                expr_to_sage_ctx(rhs, pde_ctx),
+                dependent,
+                variables,
+                order
+            )
+        }
     }
 }
 
-fn binary_to_sage(op: BinaryOp, lhs: &Expr, rhs: &Expr, dep: Option<&str>) -> String {
+fn pde_ident_to_sage(name: &str, dependent: &str) -> String {
+    if name == dependent {
+        return pde_marker_name(dependent, None);
+    }
+    if let Some((base, suffix)) = split_pde_suffix_identifier(name) {
+        if base == dependent {
+            return pde_marker_name(dependent, Some(suffix));
+        }
+    }
+    ident_to_sage(name)
+}
+
+fn binary_to_sage(op: BinaryOp, lhs: &Expr, rhs: &Expr, ctx: SageCtx<'_>) -> String {
     match op {
         BinaryOp::Add => format!(
             "{}+{}",
-            maybe_paren(lhs, PREC_ADD, dep),
-            maybe_paren(rhs, PREC_ADD, dep)
+            maybe_paren(lhs, PREC_ADD, ctx),
+            maybe_paren(rhs, PREC_ADD, ctx)
         ),
         BinaryOp::Sub => {
             let rhs_sage = if precedence(rhs) <= PREC_ADD {
-                wrap(expr_to_sage_ctx(rhs, dep))
+                wrap(expr_to_sage_ctx(rhs, ctx))
             } else {
-                expr_to_sage_ctx(rhs, dep)
+                expr_to_sage_ctx(rhs, ctx)
             };
-            format!("{}-{}", maybe_paren(lhs, PREC_ADD, dep), rhs_sage)
+            format!("{}-{}", maybe_paren(lhs, PREC_ADD, ctx), rhs_sage)
         }
         BinaryOp::Mul | BinaryOp::ImplicitMul => format!(
             "{}*{}",
-            maybe_paren(lhs, PREC_MUL, dep),
-            maybe_paren(rhs, PREC_MUL, dep)
+            maybe_paren(lhs, PREC_MUL, ctx),
+            maybe_paren(rhs, PREC_MUL, ctx)
         ),
         BinaryOp::Cross => format!(
             "__localcas_cross__({}, {})",
-            expr_to_sage_ctx(lhs, dep),
-            expr_to_sage_ctx(rhs, dep)
+            expr_to_sage_ctx(lhs, ctx),
+            expr_to_sage_ctx(rhs, ctx)
         ),
         BinaryOp::Div => {
             let rhs_sage = if precedence(rhs) <= PREC_MUL {
-                wrap(expr_to_sage_ctx(rhs, dep))
+                wrap(expr_to_sage_ctx(rhs, ctx))
             } else {
-                expr_to_sage_ctx(rhs, dep)
+                expr_to_sage_ctx(rhs, ctx)
             };
-            format!("{}/{}", maybe_paren(lhs, PREC_MUL, dep), rhs_sage)
+            format!("{}/{}", maybe_paren(lhs, PREC_MUL, ctx), rhs_sage)
         }
         BinaryOp::Pow => {
             let base = if precedence(lhs) < PREC_ATOM {
-                wrap(expr_to_sage_ctx(lhs, dep))
+                wrap(expr_to_sage_ctx(lhs, ctx))
             } else {
-                expr_to_sage_ctx(lhs, dep)
+                expr_to_sage_ctx(lhs, ctx)
             };
             let exponent = if precedence(rhs) < PREC_UNARY {
-                wrap(expr_to_sage_ctx(rhs, dep))
+                wrap(expr_to_sage_ctx(rhs, ctx))
             } else {
-                expr_to_sage_ctx(rhs, dep)
+                expr_to_sage_ctx(rhs, ctx)
             };
             format!("{base}**{exponent}")
         }
     }
 }
 
-fn maybe_paren(expr: &Expr, parent_prec: u8, dep: Option<&str>) -> String {
-    let rendered = expr_to_sage_ctx(expr, dep);
+fn maybe_paren(expr: &Expr, parent_prec: u8, ctx: SageCtx<'_>) -> String {
+    let rendered = expr_to_sage_ctx(expr, ctx);
     if precedence(expr) < parent_prec {
         wrap(rendered)
     } else {
@@ -313,27 +365,28 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::Matrix { .. }
         | Expr::EquationList { .. }
         | Expr::Prime { .. }
-        | Expr::Ode { .. } => PREC_ATOM,
+        | Expr::Ode { .. }
+        | Expr::Pde { .. } => PREC_ATOM,
     }
 }
 
-fn call_to_sage(name: &str, args: &[Expr], dep: Option<&str>) -> String {
-    if dep == Some(name) {
+fn call_to_sage(name: &str, args: &[Expr], ctx: SageCtx<'_>) -> String {
+    if ctx.ode_dep() == Some(name) {
         return ode_marker(0);
     }
     let join_args = |args: &[Expr]| -> String {
         args.iter()
-            .map(|arg| expr_to_sage_ctx(arg, dep))
+            .map(|arg| expr_to_sage_ctx(arg, ctx))
             .collect::<Vec<_>>()
             .join(", ")
     };
     match name {
         "approx" => match args {
-            [expr] => format!("N({})", expr_to_sage_ctx(expr, dep)),
+            [expr] => format!("N({})", expr_to_sage_ctx(expr, ctx)),
             [expr, digits] => format!(
                 "N({}, digits={})",
-                expr_to_sage_ctx(expr, dep),
-                expr_to_sage_ctx(digits, dep)
+                expr_to_sage_ctx(expr, ctx),
+                expr_to_sage_ctx(digits, ctx)
             ),
             _ => format!("N({})", join_args(args)),
         },
@@ -347,7 +400,7 @@ fn call_to_sage(name: &str, args: &[Expr], dep: Option<&str>) -> String {
         "solve" if args.len() == 1 => {
             format!(
                 "__localcas_solve_auto__({})",
-                expr_to_sage_ctx(&args[0], dep)
+                expr_to_sage_ctx(&args[0], ctx)
             )
         }
         // Two-argument single-equation solve validates that the second argument
@@ -390,9 +443,9 @@ fn call_to_sage(name: &str, args: &[Expr], dep: Option<&str>) -> String {
     }
 }
 
-fn join_args(args: &[Expr], dep: Option<&str>) -> String {
+fn join_args(args: &[Expr], ctx: SageCtx<'_>) -> String {
     args.iter()
-        .map(|arg| expr_to_sage_ctx(arg, dep))
+        .map(|arg| expr_to_sage_ctx(arg, ctx))
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -547,10 +600,12 @@ mod tests {
             "__localcas_ode_y0__",
             "__localcas_ode_y1__",
             "__localcas_ode_y2__",
+            "__localcas_pde__",
             "nint",
             "find_root",
             "nsolve",
             "ode",
+            "pde",
         ] {
             assert!(
                 is_reserved_constant_name(target),
@@ -1028,5 +1083,68 @@ mod tests {
         ] {
             assert_eq!(sage(input), expected, "{input}");
         }
+    }
+
+    #[test]
+    fn sage_lowers_pde_suffix_shorthand_and_keeps_context() {
+        for (input, expected) in [
+            (
+                "u_t + c*u_x == 0",
+                "__localcas_pde__(__localcas_pde_u_t__+c*__localcas_pde_u_x__, 0, 'u', ['x', 't'], 1)",
+            ),
+            (
+                "u_t == a*u_x",
+                "__localcas_pde__(__localcas_pde_u_t__, a*__localcas_pde_u_x__, 'u', ['x', 't'], 1)",
+            ),
+            (
+                "u_x + u_y == 0",
+                "__localcas_pde__(__localcas_pde_u_x__+__localcas_pde_u_y__, 0, 'u', ['x', 'y'], 1)",
+            ),
+            (
+                "u_t == 0",
+                "__localcas_pde__(__localcas_pde_u_t__, 0, 'u', ['x', 't'], 1)",
+            ),
+            (
+                "u_t + u == 0",
+                "__localcas_pde__(__localcas_pde_u_t__+__localcas_pde_u__, 0, 'u', ['x', 't'], 1)",
+            ),
+            (
+                "u_t == alpha*u_xx",
+                "__localcas_pde__(__localcas_pde_u_t__, alpha*__localcas_pde_u_xx__, 'u', ['x', 't'], 2)",
+            ),
+            (
+                "u_tt == c^2*u_xx",
+                "__localcas_pde__(__localcas_pde_u_tt__, c**2*__localcas_pde_u_xx__, 'u', ['x', 't'], 2)",
+            ),
+            (
+                "u_xx + u_yy == 0",
+                "__localcas_pde__(__localcas_pde_u_xx__+__localcas_pde_u_yy__, 0, 'u', ['x', 'y'], 2)",
+            ),
+            (
+                "φ_t + α*φ_x == 0",
+                "__localcas_pde__(__localcas_pde_phi_t__+alpha*__localcas_pde_phi_x__, 0, 'phi', ['x', 't'], 1)",
+            ),
+            (
+                "u_t == λ*u_x",
+                "__localcas_pde__(__localcas_pde_u_t__, SR.symbol('lambda')*__localcas_pde_u_x__, 'u', ['x', 't'], 1)",
+            ),
+            (
+                "u_t == x",
+                "__localcas_pde__(__localcas_pde_u_t__, x, 'u', ['x', 't'], 1)",
+            ),
+            (
+                "λ_t == 0",
+                "__localcas_pde__(__localcas_pde_lambda_t__, 0, 'lambda', ['x', 't'], 1)",
+            ),
+        ] {
+            assert_eq!(sage(input), expected, "{input}");
+        }
+
+        // Outside PDE equations underscore identifiers lower unchanged.
+        assert_eq!(sage("u_t + c*u_x"), "u_t+c*u_x");
+        assert_eq!(
+            sage("solve(u_t = 0, x)"),
+            "__localcas_solve_one__(u_t==0, x)"
+        );
     }
 }

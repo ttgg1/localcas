@@ -141,6 +141,13 @@ pub enum Expr {
         order: u32,
         span: Span,
     },
+    Pde {
+        equation: Box<Expr>,
+        dependent: String,
+        independent: Vec<String>,
+        order: u32,
+        span: Span,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,7 +180,8 @@ impl Expr {
             | Expr::Matrix { span, .. }
             | Expr::EquationList { span, .. }
             | Expr::Prime { span, .. }
-            | Expr::Ode { span, .. } => *span,
+            | Expr::Ode { span, .. }
+            | Expr::Pde { span, .. } => *span,
         }
     }
 }

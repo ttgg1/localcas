@@ -48,6 +48,33 @@ pub fn is_imaginary_unit_name(name: &str) -> bool {
     matches!(name, "i" | "I")
 }
 
+/// Canonical order of independent variables inferred from PDE suffixes.
+pub const PDE_VARIABLES: &[&str] = &["x", "y", "z", "t"];
+
+/// Split a PDE suffix identifier `base_suffix` into its base and suffix when
+/// the base is non-empty, contains no underscore, and the suffix uses only one
+/// or more letters from `{x, y, z, t}`.
+pub fn split_pde_suffix_identifier(name: &str) -> Option<(&str, &str)> {
+    let (base, suffix) = name.split_once('_')?;
+    if base.is_empty() || base.contains('_') || suffix.is_empty() {
+        return None;
+    }
+    if suffix.chars().all(|ch| matches!(ch, 'x' | 'y' | 'z' | 't')) {
+        Some((base, suffix))
+    } else {
+        None
+    }
+}
+
+/// Worker marker symbol name used to lower a PDE dependent base value or one
+/// of its suffix partial derivatives (`suffix == None` is the bare base).
+pub fn pde_marker_name(dependent: &str, suffix: Option<&str>) -> String {
+    match suffix {
+        None => format!("__localcas_pde_{dependent}__"),
+        Some(suffix) => format!("__localcas_pde_{dependent}_{suffix}__"),
+    }
+}
+
 /// Friendly construct/command names.
 pub const FRIENDLY_COMMANDS: &[&str] = &[
     "int",
@@ -65,6 +92,7 @@ pub const FRIENDLY_COMMANDS: &[&str] = &[
     "find_root",
     "nsolve",
     "ode",
+    "pde",
     "dot",
     "cross",
     "norm",
@@ -164,6 +192,9 @@ mod tests {
         assert!(is_reserved_constant_name("__localcas_find_root__"));
         assert!(is_reserved_constant_name("__localcas_nsolve__"));
         assert!(is_reserved_constant_name("ode"));
+        assert!(is_reserved_constant_name("pde"));
+        assert!(is_reserved_constant_name("__localcas_pde__"));
+        assert!(is_reserved_constant_name("__localcas_pde_u_t__"));
         assert!(is_reserved_constant_name("__localcas_ode__"));
         assert!(is_reserved_constant_name("__localcas_ode_y0__"));
         assert!(is_reserved_constant_name("__localcas_ode_y1__"));
@@ -281,5 +312,17 @@ mod tests {
         assert!(is_reserved_constant_name("__localcas_ode__"));
         assert!(is_reserved_constant_name("__localcas_ode_y0__"));
         assert!(is_reserved_constant_name("ode"));
+        assert!(is_reserved_constant_name("pde"));
+        assert!(is_reserved_constant_name("__localcas_pde__"));
+        assert_eq!(split_pde_suffix_identifier("u_t"), Some(("u", "t")));
+        assert_eq!(split_pde_suffix_identifier("u_txy"), Some(("u", "txy")));
+        assert_eq!(split_pde_suffix_identifier("v_0"), None);
+        assert_eq!(split_pde_suffix_identifier("x_max"), None);
+        assert_eq!(split_pde_suffix_identifier("a_b"), None);
+        assert_eq!(split_pde_suffix_identifier("u_x_y"), None);
+        assert_eq!(split_pde_suffix_identifier("_t"), None);
+        assert_eq!(split_pde_suffix_identifier("u_"), None);
+        assert_eq!(pde_marker_name("u", None), "__localcas_pde_u__");
+        assert_eq!(pde_marker_name("u", Some("tx")), "__localcas_pde_u_tx__");
     }
 }
