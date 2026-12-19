@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="packaging/localcas.svg" width="128" height="128" alt="localcas logo">
+</p>
+
 # localcas
 
 `localcas` is a native desktop calculator front end for a local
@@ -8,7 +12,7 @@ press Enter to evaluate it with Sage in a persistent session. Sage remains the
 source of truth for every calculation; `localcas` handles input, live preview,
 typeset results, and contextual help.
 
-Private repository: <https://github.com/ttgg1/localcas>
+Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com/ttgg1/localcas/releases>
 
 ## Prerequisites
 
@@ -49,14 +53,19 @@ assets. Other platforms are not packaged in v1. The runtime prerequisites above
 still apply: the binary includes its helper code and fonts, but you need a
 local SageMath installation and a Sage-capable Python interpreter.
 
-> **Private repository:** GitHub release assets and raw files are not
-> downloadable without authentication. Raw `curl ... | sh` one-liners will not
-> work; use the clone flow below or authenticate with `gh` / a token.
+### Quick install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ttgg1/localcas/main/scripts/install.sh | sh
+```
+
+This downloads the rolling `nightly` Linux x86_64 release from GitHub,
+verifies its checksum, and installs the binary, desktop entry, and icon
+without root.
 
 ### Install script (from a clone)
 
 ```sh
-gh auth login            # or set GH_TOKEN / GITHUB_TOKEN below
 git clone https://github.com/ttgg1/localcas.git
 cd localcas
 sh scripts/install.sh    # installs binary + desktop entry + icon (no root needed)
@@ -89,16 +98,16 @@ and icon caches with `update-desktop-database` and `gtk-update-icon-cache`
 (best-effort only).
 
 - When `LOCALCAS_RELEASE_BASE_URL` is unset, the script uses an authenticated
-  `gh` CLI (`gh auth status`) if available. Otherwise it uses `GH_TOKEN` or
-  `GITHUB_TOKEN` with an `Authorization: Bearer` header via curl or wget; with
-  neither it fails with instructions on how to authenticate.
+  `gh` CLI if available, otherwise `GH_TOKEN` or `GITHUB_TOKEN` if set, and
+  otherwise downloads directly from the public GitHub release URL with curl
+  or wget (no authentication is required).
 - Set `PREFIX` to change the binary's install directory and `XDG_DATA_HOME` to
   change the data directory that holds the desktop entry and icon, e.g.
   `PREFIX="$HOME/bin" XDG_DATA_HOME="$HOME/.local/share" sh scripts/install.sh`.
   When `XDG_DATA_HOME` is unset or empty, the script uses
   `$HOME/.local/share`. Both paths may contain spaces.
-- Set `LOCALCAS_RELEASE_BASE_URL` to download both assets unauthenticated from
-  another base URL (a mirror, or a local `file://` directory prepared with
+- Set `LOCALCAS_RELEASE_BASE_URL` to download both assets from another base
+  URL (a mirror, or a local `file://` directory prepared with
   `gh release download`).
 - If the install directory is not on your `PATH`, the script prints a hint;
   add it with e.g. `export PATH="$HOME/.local/bin:$PATH"`.
@@ -111,17 +120,19 @@ binary as `/usr/bin/localcas`, the desktop entry as
 `/usr/share/applications/localcas.desktop` (with `Exec=/usr/bin/localcas`),
 and the icon as
 `/usr/share/icons/hicolor/scalable/apps/localcas.svg`, so the launcher appears
-in your application menu. Because the repository is private, download the
-tarball with `gh` and point `makepkg` at the local directory:
+in your application menu. From a clone of the repository, build and install
+the package (`makepkg` downloads the nightly tarball from the public release
+URL):
 
 ```sh
-gh release download nightly --repo ttgg1/localcas \
-  -p localcas-x86_64-unknown-linux-gnu.tar.gz -D /tmp/localcas-release
-LOCALCAS_RELEASE_BASE_URL=file:///tmp/localcas-release makepkg -si
+git clone https://github.com/ttgg1/localcas.git
+cd localcas
+makepkg -si
 ```
 
-`LOCALCAS_RELEASE_BASE_URL` can instead be any other release base URL or
-mirror. Nightly builds skip the checksum (`sha256sums=('SKIP')`); stable
+For mirrors or offline builds, set `LOCALCAS_RELEASE_BASE_URL` to another
+release base URL or a local `file://` directory and run `makepkg -si` with that
+environment. Nightly builds skip the checksum (`sha256sums=('SKIP')`); stable
 releases will pin checksums.
 
 ### Manual download
@@ -131,9 +142,8 @@ The release tarball extracts `localcas`, `localcas.desktop.in`, and
 (or at least the binary):
 
 ```sh
-gh release download nightly --repo ttgg1/localcas \
-  -p localcas-x86_64-unknown-linux-gnu.tar.gz -p SHA256SUMS -D /tmp/localcas-release
-cd /tmp/localcas-release
+curl -fLO https://github.com/ttgg1/localcas/releases/download/nightly/localcas-x86_64-unknown-linux-gnu.tar.gz
+curl -fLO https://github.com/ttgg1/localcas/releases/download/nightly/SHA256SUMS
 sha256sum -c SHA256SUMS
 tar -xzf localcas-x86_64-unknown-linux-gnu.tar.gz
 install -Dm755 localcas "$HOME/.local/bin/localcas"

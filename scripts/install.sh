@@ -20,9 +20,8 @@
 #                             local/offline installs and mirrors.
 #   GH_TOKEN / GITHUB_TOKEN   Used as "Authorization: Bearer $TOKEN" when the
 #                             repository override is unset and an
-#                             authenticated `gh` CLI is unavailable. The
-#                             GitHub repo ttgg1/localcas is private, so
-#                             unauthenticated GitHub downloads fail.
+#                             authenticated `gh` CLI is unavailable. Optional:
+#                             public release downloads work without a token.
 #   LOCALCAS_OS               Test-only override for `uname -s` (used to
 #                             exercise the non-Linux refusal; defaults to
 #                             `uname -s`).
@@ -35,7 +34,8 @@
 #      `gh release download nightly --repo ttgg1/localcas`.
 #   2. Else if GH_TOKEN or GITHUB_TOKEN is set, download with curl/wget and an
 #      Authorization: Bearer header.
-#   3. Else fail with an authentication explanation.
+#   3. Else download directly from the public GitHub release URL with curl or
+#      wget (no authentication required).
 set -eu
 
 ASSET="localcas-x86_64-unknown-linux-gnu.tar.gz"
@@ -131,14 +131,11 @@ else
   token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
   if [ -n "$token" ]; then
     mode="token"
-    base_url=${DEFAULT_RELEASE_BASE_URL%/}
-    select_downloader
   else
-    die "cannot download from the private repository $REPO without authentication.
-Authenticate the GitHub CLI (gh auth login), set GH_TOKEN or GITHUB_TOKEN,
-or set LOCALCAS_RELEASE_BASE_URL to a release asset base URL (for example a
-local directory served with file:// after gh release download)."
+    mode="url"
   fi
+  base_url=${DEFAULT_RELEASE_BASE_URL%/}
+  select_downloader
 fi
 
 # Fetch an unauthenticated asset from the selected base URL.

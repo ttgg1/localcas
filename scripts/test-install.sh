@@ -355,14 +355,49 @@ run_should_fail non-x86_64 "$work/prefix-non-x86_64" \
 grep -qi "x86_64" "$work/fail-non-x86_64.log" ||
   fail "non-x86_64: error should mention x86_64"
 
-# 5. No release override, no gh on PATH, no token env: clear auth error.
-no_gh_bin="$work/bin-no-gh"
-make_bin_dir "$no_gh_bin"
-run_should_fail missing-auth "$work/prefix-missing-auth" \
-  "$work/xdg-missing-auth" \
-  env PATH="$no_gh_bin" "$SH_BIN" "$install_sh"
-grep -q "GH_TOKEN" "$work/fail-missing-auth.log" ||
-  fail "missing-auth: error should explain how to authenticate"
+# 5. Public default path: no release override, no gh on PATH, no token env
+#    downloads directly from the public release URL with curl.
+public_bin="$work/bin-public"
+make_bin_dir "$public_bin" curl
+cat > "$public_bin/curl" <<'EOF'
+#!/bin/sh
+out=""
+prev=""
+url=""
+for arg in "$@"; do
+  if [ "$prev" = "-o" ]; then
+    out=$arg
+  fi
+  prev=$arg
+  url=$arg
+done
+case "$url" in
+  "https://github.com/ttgg1/localcas/releases/download/nightly/$STUB_ASSET")
+    cp "$STUB_RELEASE/$STUB_ASSET" "$out"
+    ;;
+  "https://github.com/ttgg1/localcas/releases/download/nightly/SHA256SUMS")
+    cp "$STUB_RELEASE/SHA256SUMS" "$out"
+    ;;
+  *)
+    printf 'stub curl: unexpected URL %s\n' "$url" >&2
+    exit 22
+    ;;
+esac
+EOF
+chmod 755 "$public_bin/curl"
+public_prefix="$work/prefix-public"
+public_home="$work/home-public"
+public_xdg="$work/xdg-public"
+mkdir -p "$public_home"
+if ! (unset GH_TOKEN GITHUB_TOKEN XDG_DATA_HOME; \
+  HOME="$public_home" XDG_DATA_HOME="$public_xdg" PREFIX="$public_prefix" \
+  PATH="$public_bin" STUB_RELEASE="$release" STUB_ASSET="$asset" \
+  "$SH_BIN" "$install_sh") >"$work/public-install.log" 2>&1; then
+  cat "$work/public-install.log" >&2
+  fail "public: install.sh exited non-zero"
+fi
+assert_install public "$public_prefix" "$public_xdg" \
+  "Exec=$public_prefix/localcas"
 
 # 6. Missing download tool (no curl and no wget on PATH).
 no_dl_bin="$work/bin-no-download"
