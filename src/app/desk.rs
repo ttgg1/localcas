@@ -5,11 +5,14 @@ use super::preview;
 use super::result_card;
 use super::scheme::math_style;
 use super::selected_entry;
+use super::tour::TourTarget;
 use super::{HistoryEntry, LocalCasApp};
 
 impl LocalCasApp {
     /// Left history sidebar for the Calculator desk (newest-first).
     pub(super) fn desk_history_ui(&mut self, ui: &mut egui::Ui) {
+        self.tour_targets
+            .insert(TourTarget::DeskHistory, ui.max_rect());
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.strong("History");
@@ -64,14 +67,23 @@ impl LocalCasApp {
                 ui.add_space(10.0);
 
                 self.sync_compiled_input();
+                let mut preview_rect = None;
                 {
                     let style = math_style(&self.active_scheme(), ui.ctx().pixels_per_point());
                     let compiled = self.compiled_input.as_ref().map(|(_, result)| result);
                     ui.vertical_centered(|ui| {
                         ui.add_space(6.0);
-                        preview::show_large_input_preview(ui, &mut self.renderer, compiled, &style);
+                        preview_rect = Some(preview::show_large_input_preview(
+                            ui,
+                            &mut self.renderer,
+                            compiled,
+                            &style,
+                        ));
                         ui.add_space(6.0);
                     });
+                }
+                if let Some(rect) = preview_rect {
+                    self.tour_targets.insert(TourTarget::Preview, rect);
                 }
                 ui.add_space(8.0);
 
@@ -79,7 +91,7 @@ impl LocalCasApp {
                 ui.add_space(8.0);
 
                 let mut clicked_template: Option<&'static Template> = None;
-                ui.horizontal_wrapped(|ui| {
+                let templates_response = ui.horizontal_wrapped(|ui| {
                     ui.weak("Templates:");
                     for template in help::templates() {
                         let response =
@@ -93,6 +105,8 @@ impl LocalCasApp {
                         }
                     }
                 });
+                self.tour_targets
+                    .insert(TourTarget::DeskTemplates, templates_response.response.rect);
                 if let Some(template) = clicked_template {
                     self.apply_template(ui.ctx(), template);
                 }
@@ -114,26 +128,31 @@ impl LocalCasApp {
             plot_textures,
             bridge,
             typst,
+            tour_targets,
             ..
         } = self;
         match selected_entry(session) {
-            Some(entry) => result_card::result_card(
-                ui,
-                entry,
-                renderer,
-                plot_textures,
-                bridge,
-                typst,
-                &style,
-                &scheme,
-            ),
+            Some(entry) => {
+                let rect = result_card::result_card(
+                    ui,
+                    entry,
+                    renderer,
+                    plot_textures,
+                    bridge,
+                    typst,
+                    &style,
+                    &scheme,
+                );
+                tour_targets.insert(TourTarget::DeskResult, rect);
+            }
             None => {
-                egui::Frame::group(ui.style())
+                let response = egui::Frame::group(ui.style())
                     .inner_margin(egui::Margin::symmetric(14, 12))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.weak("No calculations yet. Enter a calculation above.");
                     });
+                tour_targets.insert(TourTarget::DeskResult, response.response.rect);
             }
         }
     }

@@ -6,6 +6,7 @@ use super::help_panel::{help_panel, HelpActions};
 use super::preview;
 use super::result_card;
 use super::scheme::math_style;
+use super::tour::TourTarget;
 use super::typst::TypstManager;
 use super::{HistoryEntry, LocalCasApp, PlotTextures};
 
@@ -23,7 +24,8 @@ impl LocalCasApp {
     pub(super) fn help_rail_ui(&mut self, ui: &mut egui::Ui) {
         let context = self.current_help_context(ui.ctx());
         let mut actions = HelpActions::default();
-        help_panel(ui, &context, &mut actions);
+        let panel_rect = help_panel(ui, &context, &mut actions);
+        self.tour_targets.insert(TourTarget::HelpPanel, panel_rect);
         if let Some(example) = actions.load_example {
             self.apply_example(&example);
         }
@@ -35,6 +37,9 @@ impl LocalCasApp {
         }
         if actions.open_formulas {
             self.browser.open_formulas();
+        }
+        if actions.start_tour {
+            self.start_tour(ui.ctx());
         }
     }
 
@@ -59,14 +64,17 @@ impl LocalCasApp {
         let total = entries.len();
 
         if total == 0 {
+            let history_rect = ui.available_rect_before_wrap();
             ui.add_space(24.0);
             ui.vertical_centered(|ui| {
                 ui.weak("No calculations yet");
                 ui.weak("Type an expression below and press Enter.");
             });
+            self.tour_targets
+                .insert(TourTarget::RailHistory, history_rect);
             return;
         }
-        egui::ScrollArea::vertical()
+        let scroll = egui::ScrollArea::vertical()
             .id_salt("rail_history")
             .stick_to_bottom(true)
             .auto_shrink([false, false])
@@ -85,6 +93,8 @@ impl LocalCasApp {
                     );
                 }
             });
+        self.tour_targets
+            .insert(TourTarget::RailHistory, scroll.inner_rect);
     }
 }
 

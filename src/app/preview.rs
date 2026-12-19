@@ -14,7 +14,7 @@ fn show_math_limited(
     fallback: &str,
     style: &MathStyle,
     max_height: f32,
-) {
+) -> egui::Rect {
     match renderer.request(latex, style) {
         MathTextureState::Ready(texture) => {
             let max_width = ui.available_width().max(1.0);
@@ -24,16 +24,15 @@ fn show_math_limited(
                 max_width,
                 max_height,
             );
-            ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(desired));
+            ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(desired))
+                .rect
         }
-        MathTextureState::Pending => {
-            ui.weak("Typesetting…");
-        }
+        MathTextureState::Pending => ui.weak("Typesetting…").rect,
         MathTextureState::Failed => {
             if fallback.trim().is_empty() {
-                ui.monospace(latex);
+                ui.monospace(latex).rect
             } else {
-                ui.monospace(fallback);
+                ui.monospace(fallback).rect
             }
         }
     }
@@ -48,8 +47,8 @@ pub fn math_or_fallback(
     latex: &str,
     fallback: &str,
     style: &MathStyle,
-) {
-    show_math_limited(ui, renderer, latex, fallback, style, f32::INFINITY);
+) -> egui::Rect {
+    show_math_limited(ui, renderer, latex, fallback, style, f32::INFINITY)
 }
 
 /// Variant of [`math_or_fallback`] constrained to `max_height` points (used by
@@ -61,8 +60,8 @@ pub fn math_or_fallback_limited(
     fallback: &str,
     style: &MathStyle,
     max_height: f32,
-) {
-    show_math_limited(ui, renderer, latex, fallback, style, max_height);
+) -> egui::Rect {
+    show_math_limited(ui, renderer, latex, fallback, style, max_height)
 }
 
 fn show_compiled_input_preview(
@@ -70,10 +69,9 @@ fn show_compiled_input_preview(
     renderer: &mut MathRenderer,
     compiled: Option<&Result<CompiledCalculation, Vec<Diagnostic>>>,
     style: &MathStyle,
-) {
+) -> egui::Rect {
     let Some(compiled) = compiled else {
-        ui.weak("Type a calculation…");
-        return;
+        return ui.weak("Type a calculation…").rect;
     };
     match compiled {
         Ok(compiled) => match &compiled.kind {
@@ -85,23 +83,24 @@ fn show_compiled_input_preview(
                             .monospace()
                             .strong(),
                     );
-                });
+                })
+                .response
+                .rect
             }
             _ => {
                 if let Some(latex) = compiled.latex.as_deref() {
-                    math_or_fallback(ui, renderer, latex, latex, style);
+                    math_or_fallback(ui, renderer, latex, latex, style)
                 } else {
                     ui.label(
                         egui::RichText::new(compiled.sage_display.as_str())
                             .monospace()
                             .strong(),
-                    );
+                    )
+                    .rect
                 }
             }
         },
-        Err(_) => {
-            ui.weak("Preview unavailable");
-        }
+        Err(_) => ui.weak("Preview unavailable").rect,
     }
 }
 
@@ -114,8 +113,8 @@ pub fn show_input_preview(
     renderer: &mut MathRenderer,
     compiled: Option<&Result<CompiledCalculation, Vec<Diagnostic>>>,
     style: &MathStyle,
-) {
-    show_compiled_input_preview(ui, renderer, compiled, style);
+) -> egui::Rect {
+    show_compiled_input_preview(ui, renderer, compiled, style)
 }
 
 /// Larger live preview for the Calculator desk main area.
@@ -128,10 +127,10 @@ pub fn show_large_input_preview(
     renderer: &mut MathRenderer,
     compiled: Option<&Result<CompiledCalculation, Vec<Diagnostic>>>,
     style: &MathStyle,
-) {
+) -> egui::Rect {
     let large = MathStyle {
         font_size: 38,
         ..style.clone()
     };
-    show_compiled_input_preview(ui, renderer, compiled, &large);
+    show_compiled_input_preview(ui, renderer, compiled, &large)
 }

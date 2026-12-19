@@ -120,7 +120,7 @@ impl LocalCasApp {
     }
 
     fn input_card_inner(&mut self, ui: &mut egui::Ui, show_preview: bool) {
-        egui::Frame::group(ui.style())
+        let frame_response = egui::Frame::group(ui.style())
             .inner_margin(egui::Margin::symmetric(12, 10))
             .fill(ui.visuals().faint_bg_color)
             .show(ui, |ui| {
@@ -134,7 +134,10 @@ impl LocalCasApp {
                 if show_preview {
                     let style = math_style(&self.active_scheme(), ui.ctx().pixels_per_point());
                     let compiled = self.compiled_input.as_ref().map(|(_, result)| result);
-                    preview::show_input_preview(ui, &mut self.renderer, compiled, &style);
+                    let preview_rect =
+                        preview::show_input_preview(ui, &mut self.renderer, compiled, &style);
+                    self.tour_targets
+                        .insert(super::tour::TourTarget::Preview, preview_rect);
                 }
                 ui.add_space(6.0);
 
@@ -339,6 +342,10 @@ impl LocalCasApp {
                     self.focus_input = false;
                 }
             });
+        self.tour_targets.insert(
+            super::tour::TourTarget::InputCard,
+            frame_response.response.rect,
+        );
     }
 
     /// Recompile the cached live preview when the input buffer changed.

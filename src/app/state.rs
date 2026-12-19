@@ -34,6 +34,8 @@ pub struct Settings {
     pub sage_python: Option<String>,
     #[serde(default)]
     pub pandoc: Option<String>,
+    #[serde(default)]
+    pub tour_completed: bool,
 }
 
 impl Default for Settings {
@@ -43,6 +45,7 @@ impl Default for Settings {
             color_scheme: default_color_scheme_id(),
             sage_python: None,
             pandoc: None,
+            tour_completed: false,
         }
     }
 }
@@ -435,6 +438,7 @@ mod tests {
                 color_scheme: "dark_laboratory".to_string(),
                 sage_python: None,
                 pandoc: None,
+                tour_completed: false,
             }
         );
         assert_eq!(load_settings(&missing), Settings::default());
@@ -445,6 +449,7 @@ mod tests {
             color_scheme: "nord".to_string(),
             sage_python: Some("/usr/bin/python".to_string()),
             pandoc: None,
+            tour_completed: false,
         };
         save_settings(&dir, &settings).unwrap();
         assert!(dir.join("settings.json").exists());
@@ -484,6 +489,7 @@ mod tests {
             color_scheme: "tokyo_night".to_string(),
             sage_python: None,
             pandoc: None,
+            tour_completed: false,
         };
         save_settings(&dir, &settings).unwrap();
         assert_eq!(load_settings(&dir), settings);
@@ -533,6 +539,7 @@ mod tests {
             color_scheme: "dark_laboratory".to_string(),
             sage_python: Some("/usr/bin/python".to_string()),
             pandoc: Some("/usr/bin/pandoc".to_string()),
+            tour_completed: false,
         };
         save_settings(&dir, &with_override).unwrap();
         let saved_json = fs::read_to_string(dir.join("settings.json")).unwrap();
@@ -557,6 +564,49 @@ mod tests {
         .sanitized();
         assert_eq!(cleared.pandoc.as_deref(), Some("/opt/pandoc"));
         assert_eq!(cleared.color_scheme, "dark_laboratory");
+    }
+
+    #[test]
+    fn settings_tour_completed_defaults_legacy_and_roundtrip() {
+        assert!(!Settings::default().tour_completed);
+
+        let root = TestDir::new("tour-settings");
+        let dir = root.path().join("dir");
+        fs::create_dir_all(&dir).unwrap();
+
+        // Legacy settings JSON without tour_completed means false (first run).
+        fs::write(
+            dir.join("settings.json"),
+            r#"{"layout":"Desk","color_scheme":"nord","sage_python":null,"pandoc":null}"#,
+        )
+        .unwrap();
+        let legacy = load_settings(&dir);
+        assert_eq!(legacy.layout, LayoutMode::Desk);
+        assert_eq!(legacy.color_scheme, "nord");
+        assert!(!legacy.tour_completed);
+
+        // true round-trips through save/load and survives sanitization.
+        let completed = Settings {
+            layout: LayoutMode::Rail,
+            color_scheme: "dark_laboratory".to_string(),
+            sage_python: None,
+            pandoc: None,
+            tour_completed: true,
+        };
+        save_settings(&dir, &completed).unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.join("settings.json")).unwrap()).unwrap();
+        assert_eq!(saved["tour_completed"], true);
+        assert_eq!(load_settings(&dir), completed);
+        assert!(completed.clone().sanitized().tour_completed);
+
+        // false round-trips too.
+        let reset = Settings {
+            tour_completed: false,
+            ..completed
+        };
+        save_settings(&dir, &reset).unwrap();
+        assert!(!load_settings(&dir).tour_completed);
     }
 
     #[test]

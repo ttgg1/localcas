@@ -9,6 +9,7 @@ mod rail;
 mod result_card;
 pub mod scheme;
 mod state;
+pub mod tour;
 mod typst;
 
 use std::collections::HashMap;
@@ -113,6 +114,10 @@ pub struct LocalCasApp {
     pub focus_input: bool,
     pub replay_warning: Option<String>,
     pub browser: BrowserState,
+    pub tour: tour::TourState,
+    pub tour_layout: LayoutMode,
+    pub tour_targets: tour::TourTargets,
+    pub tour_callout_size: egui::Vec2,
 }
 
 impl LocalCasApp {
@@ -141,6 +146,13 @@ impl LocalCasApp {
         let mut browser = BrowserState::new(config_dir);
         browser.set_pandoc(settings.pandoc.clone());
         let logo_texture = branding::load_logo_texture(&cc.egui_ctx).ok();
+        let tour = if tour::should_auto_start(&settings) {
+            let mut state = tour::TourState::default();
+            state.start();
+            state
+        } else {
+            tour::TourState::default()
+        };
 
         Self {
             settings,
@@ -173,6 +185,35 @@ impl LocalCasApp {
             focus_input: true,
             replay_warning: None,
             browser,
+            tour,
+            tour_layout: settings_layout,
+            tour_targets: HashMap::new(),
+            tour_callout_size: tour::default_callout_size(),
+        }
+    }
+
+    pub(super) fn start_tour(&mut self, ctx: &egui::Context) {
+        self.tour.start();
+        self.tour_layout = self.settings.layout;
+        self.tour_callout_size = tour::default_callout_size();
+        self.focus_input = true;
+        ctx.request_repaint();
+    }
+
+    fn sync_tour_layout(&mut self) {
+        let layout = self.settings.layout;
+        if self.tour_layout != layout {
+            self.tour_layout = layout;
+            self.tour.clamp(tour::steps_for_layout(layout).len());
+        }
+    }
+
+    fn save_tour_completed(&mut self) {
+        match tour::persist_tour_completed(&mut self.settings, &config_dir()) {
+            Ok(()) => self.settings_error = None,
+            Err(err) => {
+                self.settings_error = Some(format!("Could not save settings: {err}"));
+            }
         }
     }
 
@@ -272,7 +313,9 @@ impl LocalCasApp {
 
     fn header_ui(&mut self, ui: &mut egui::Ui) {
         let available_width = ui.ctx().content_rect().width();
-        ui.horizontal(|ui| {
+        let mut settings_rect = None;
+        let mut examples_rect = None;
+        let header = ui.horizontal(|ui| {
             if let Some(logo) = &self.logo_texture {
                 ui.add(egui::Image::from_texture(logo).fit_to_exact_size(egui::vec2(24.0, 24.0)));
                 ui.add_space(2.0);
@@ -291,18 +334,18 @@ impl LocalCasApp {
                 .on_hover_text(warning);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
+                let response = ui
                     .button("Settings")
-                    .on_hover_text("Open settings (Ctrl+,)")
-                    .clicked()
-                {
+                    .on_hover_text("Open settings (Ctrl+,)");
+                settings_rect = Some(response.rect);
+                if response.clicked() {
                     self.open_settings(ui.ctx());
                 }
-                if ui
+                let response = ui
                     .button("Examples")
-                    .on_hover_text("Open the Examples & Formulas browser")
-                    .clicked()
-                {
+                    .on_hover_text("Open the Examples & Formulas browser");
+                examples_rect = Some(response.rect);
+                if response.clicked() {
                     self.browser.open_examples();
                 }
                 if ui
@@ -317,6 +360,16 @@ impl LocalCasApp {
                 }
             });
         });
+        self.tour_targets
+            .insert(tour::TourTarget::Header, header.response.rect);
+        if let Some(rect) = settings_rect {
+            self.tour_targets
+                .insert(tour::TourTarget::SettingsButton, rect);
+        }
+        if let Some(rect) = examples_rect {
+            self.tour_targets
+                .insert(tour::TourTarget::ExamplesButton, rect);
+        }
     }
 
     fn settings_dialog_ui(&mut self, ctx: &egui::Context) {
@@ -326,6 +379,7 @@ impl LocalCasApp {
 
         let mut save = false;
         let mut cancel = false;
+        let mut start_tour = false;
         let modal = egui::Modal::new(egui::Id::unique("localcas_settings")).show(ctx, |ui| {
             ui.set_width(380.0);
             ui.heading("Settings");
@@ -423,11 +477,21 @@ impl LocalCasApp {
                 if ui.button("Cancel").clicked() {
                     cancel = true;
                 }
+                if ui
+                    .button("Guided tour")
+                    .on_hover_text("Replay the guided tour from the beginning")
+                    .clicked()
+                {
+                    start_tour = true;
+                }
             });
         });
 
         let should_close = modal.should_close();
-        if save {
+        if start_tour {
+            self.close_settings();
+            self.start_tour(ctx);
+        } else if save {
             let override_path = self.settings_sage_python.trim();
             let pandoc_path = self.settings_pandoc.trim();
             self.settings.layout = self.settings_layout;
@@ -477,6 +541,10 @@ impl eframe::App for LocalCasApp {
         if available_width >= HELP_AUTO_COLLAPSE_WIDTH {
             self.help_explicit_narrow = false;
         }
+        if tour::consume_escape(&ctx, &mut self.tour) {
+            self.save_tour_completed();
+            ctx.request_repaint();
+        }
         if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F1)) {
             self.toggle_help(available_width);
         }
@@ -496,6 +564,8 @@ impl eframe::App for LocalCasApp {
             self.toggle_layout();
         }
 
+        self.sync_tour_layout();
+        self.tour_targets.clear();
         egui::Panel::top("header").show(ui, |ui| self.header_ui(ui));
 
         let show_help =
@@ -539,6 +609,24 @@ impl eframe::App for LocalCasApp {
         }
 
         self.settings_dialog_ui(&ctx);
+
+        let overlay_result = tour::tour_overlay_ui(
+            &ctx,
+            &mut self.tour,
+            self.settings.layout,
+            &self.tour_targets,
+            &mut self.tour_callout_size,
+        );
+        if overlay_result.try_demo {
+            self.apply_example(tour::TOUR_DEMO_INPUT);
+        }
+        if overlay_result.changed_state() {
+            self.focus_input = true;
+            ctx.request_repaint();
+        }
+        if overlay_result.completed {
+            self.save_tour_completed();
+        }
     }
 }
 
