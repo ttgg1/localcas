@@ -1542,7 +1542,7 @@
   ],
   "notes": [
    "With one reflection phase flip, constructive reflection requires 2 n t = (m + 1/2) lambda and destructive reflection requires 2 n t = m lambda.",
-   "With two reflection phase flips (for example a low-index film between higher-index media), constructive reflection requires 2 n t = m lambda."
+   "With two reflection phase flips (for example a film whose index lies between the upper and lower media, n_above < n_film < n_substrate, so both interfaces flip), constructive reflection requires 2 n t = m lambda."
   ],
   "alternate_forms": [
    "2 n t = m\\lambda \\quad \\text{(constructive with two reflection phase flips)}"

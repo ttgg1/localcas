@@ -703,6 +703,142 @@ mod tests {
     }
 
     #[test]
+    fn final_review_data_cleanup_invariants_hold() {
+        let get = |id: &str| {
+            builtin_formulas()
+                .iter()
+                .find(|formula| formula.id == id)
+                .unwrap_or_else(|| panic!("missing formula {id}"))
+        };
+
+        // Thin-film two-flip example names a valid two-flip geometry.
+        let thin_film = get("wav-thin-film");
+        let thin_notes = thin_film.notes.join(" ");
+        assert!(
+            thin_notes.contains("n_above < n_film < n_substrate"),
+            "thin-film note must give a valid two-flip example: {thin_notes}"
+        );
+        assert!(
+            !thin_notes.contains("low-index film between higher-index media"),
+            "low-index film between higher-index media is only one flip: {thin_notes}"
+        );
+        assert!(thin_notes.contains("2 n t = m lambda"));
+
+        // Forward-backward asymmetry integrates the forward and backward
+        // hemispheres with separate explicit limits.
+        let afb = get("hep-coll-z-afb");
+        assert!(
+            afb.latex.contains(r"\sigma_{F} = \int_{0}^{1}"),
+            "AFB latex missing forward integral: {}",
+            afb.latex
+        );
+        assert!(
+            afb.latex.contains(r"\sigma_{B} = \int_{-1}^{0}"),
+            "AFB latex missing backward integral: {}",
+            afb.latex
+        );
+        assert!(!afb.latex.contains(r"\sigma_{F,B}"));
+        assert!(!afb.latex.contains(r"\pm 1}"));
+        assert!(afb.description.contains("forward"));
+        assert!(afb.description.contains("backward"));
+
+        // Momentum fraction x is dimensionless.
+        let parton_luminosity = get("hep-qcd-parton-luminosity");
+        let x_variable = parton_luminosity
+            .variables
+            .iter()
+            .find(|variable| variable.symbol == "x")
+            .expect("parton luminosity x variable");
+        assert_eq!(x_variable.units, "dimensionless");
+
+        // SI luminosity/beam-size/pileup relations must not claim natural units
+        // in their assumptions, and beam size only needs SI length/emittance.
+        for id in [
+            "hep-coll-luminosity-event-rate",
+            "hep-coll-beam-sigma",
+            "hep-coll-pileup",
+        ] {
+            let formula = get(id);
+            let assumptions = formula.assumptions.join(" ").to_lowercase();
+            assert!(
+                !assumptions.contains("natural units")
+                    && !assumptions.contains("hbar = c = 1")
+                    && !assumptions.contains("ℏ = c = 1"),
+                "{id} assumptions still claim natural units: {assumptions}"
+            );
+            assert!(
+                assumptions.contains("si units"),
+                "{id} assumptions should state SI units: {assumptions}"
+            );
+        }
+        let beam_sigma = get("hep-coll-beam-sigma");
+        let beam_assumptions = beam_sigma.assumptions.join(" ").to_lowercase();
+        assert!(!beam_assumptions.contains("luminosity"));
+        assert!(!beam_assumptions.contains("cross section"));
+
+        // Variable legends cover critical/alternate-form symbols.
+        for (id, symbol) in [
+            ("hep-acc-critical-energy", "omega_c"),
+            ("hep-acc-critical-energy", "epsilon_c"),
+            ("hep-acc-synchrotron-radiation-power", "r_e"),
+            ("hep-acc-synchrotron-radiation-power", "m_e"),
+            ("hep-acc-synchrotron-energy-loss", "r_e"),
+            ("hep-acc-synchrotron-energy-loss", "m_e"),
+            ("hep-acc-synchrotron-energy-loss", "c"),
+            ("hep-coll-z-peak", "Br"),
+            ("em-faraday-law", "N"),
+            ("hep-sm-fermi-constant", "hbar"),
+            ("hep-sm-fermi-constant", "c"),
+        ] {
+            let formula = get(id);
+            assert!(
+                formula.variables.iter().any(|v| v.symbol == symbol),
+                "{id} legend missing {symbol}"
+            );
+        }
+        for formula in builtin_formulas() {
+            let all_latex = std::iter::once(formula.latex.as_str())
+                .chain(formula.alternate_forms.iter().map(String::as_str))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let symbols: HashSet<&str> = formula
+                .variables
+                .iter()
+                .map(|variable| variable.symbol.as_str())
+                .collect();
+            for (token, symbol) in [
+                (r"\omega_{c}", "omega_c"),
+                (r"r_{e}", "r_e"),
+                (r"m_{e}", "m_e"),
+                (r"\mathrm{Br}", "Br"),
+                (r"\hbar", "hbar"),
+            ] {
+                if all_latex.contains(token) {
+                    assert!(
+                        symbols.contains(symbol),
+                        "{} uses {token} but legend lacks {symbol}",
+                        formula.id
+                    );
+                }
+            }
+            if formula.id == "em-faraday-law" {
+                assert!(all_latex.contains(r"-N\frac"));
+                assert!(symbols.contains("N"));
+            }
+        }
+
+        // README claim matches the catalog: radian units/convention are noted
+        // in legends or prose rather than claimed for every angular formula.
+        let readme = include_str!("../../README.md");
+        let readme_normalized = readme.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(readme_normalized.contains(
+            "angular quantities carry `rad` units in variable legends or state the radian convention"
+        ));
+        assert!(!readme_normalized
+            .contains("dimensionless angular formulas state the radian convention"));
+    }
+
+    #[test]
     fn coverage_checklist_topics_are_all_represented_with_minimums() {
         let formulas = builtin_formulas();
         let mut counts: HashMap<(&str, &str), usize> = HashMap::new();

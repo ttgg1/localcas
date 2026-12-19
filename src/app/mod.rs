@@ -529,13 +529,8 @@ impl eframe::App for LocalCasApp {
         }
 
         let browser_style = math_style(&active_scheme, ctx.pixels_per_point());
-        let browser_action = browser::browser_window_ui(
-            &ctx,
-            &mut self.browser,
-            &mut self.renderer,
-            &active_scheme,
-            &browser_style,
-        );
+        let browser_action =
+            browser::browser_window_ui(&ctx, &mut self.browser, &mut self.renderer, &browser_style);
         if let Some(input) = browser_action.load_input {
             self.apply_example(&input);
             self.browser.open = false;

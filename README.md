@@ -661,16 +661,17 @@ browse/search/detail.
   explicit SI or mixed-unit statements for luminosity, beam-size, and
   magnetic-rigidity conversions (`GeV/c` labels and the `3.33564` T·m
   conversion are called out). Every graduate particle/HEP entry states its
-  convention explicitly; dimensionless angular formulas state the radian
-  convention. Selected entries include alternate forms (for example Feynman
-  gauge, equivalent propagator forms, an explicit SI conversion, or the
-  thin-film two-phase-flip condition), but not every formula has an
-  alternate form. Formulas are intended as a study/reference aid, not as a
-  peer-reviewed data compilation or a substitute for checking conventions
-  against a primary source; the embedded catalog's tests verify uniqueness,
-  field completeness, coverage minimums, per-graduate-entry convention
-  documentation, friendly-example compilation, alternate-form LaTeX
-  validity, and RaTeX rasterization of every formula and alternate form.
+  convention explicitly; angular quantities carry `rad` units in variable
+  legends or state the radian convention. Selected entries include alternate
+  forms (for example Feynman gauge, equivalent propagator forms, an explicit
+  SI conversion, or the thin-film two-phase-flip condition), but not every
+  formula has an alternate form. Formulas are intended as a study/reference
+  aid, not as a peer-reviewed data compilation or a substitute for checking
+  conventions against a primary source; the embedded catalog's tests verify
+  uniqueness, field completeness, coverage minimums, per-graduate-entry
+  convention documentation, friendly-example compilation, alternate-form
+  LaTeX validity, and RaTeX rasterization of every formula and alternate
+  form.
 
 ## Layouts, help, and shortcuts
 

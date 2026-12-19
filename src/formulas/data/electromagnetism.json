@@ -2538,6 +2538,11 @@
     "symbol": "t",
     "meaning": "time",
     "units": "s"
+   },
+   {
+    "symbol": "N",
+    "meaning": "number of turns in the coil",
+    "units": "dimensionless"
    }
   ],
   "assumptions": [

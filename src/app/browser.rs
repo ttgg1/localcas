@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 
-use crate::app::scheme::ColorScheme;
-use crate::app::typst::{TypstManager, TypstStatus};
+use crate::app::typst::{TypstManager, TypstOutcome, TypstStatus};
 use crate::formulas::{
     self, formula_insert_input, search_formulas, validate_formula, Formula, FormulaFilter,
     FormulaStore, FormulaVariable, ValidationError, LEVELS,
@@ -10,6 +9,7 @@ use crate::help::examples::{self, ExampleCategory, ExampleEntry};
 use crate::render::{display_size, MathRenderer, MathStyle, MathTextureState};
 
 const FORMULA_TYPST_ID: u64 = 1;
+const TYPST_CONVERTING_STATUS: &str = "Converting formula to Typst…";
 const EXAMPLE_ROW_HEIGHT: f32 = 96.0;
 const FORMULA_ROW_HEIGHT: f32 = 52.0;
 
@@ -939,7 +939,7 @@ fn formula_detail_ui(
         state
             .typst
             .request(ui.ctx(), FORMULA_TYPST_ID, &formula.latex);
-        state.status_message = Some("Converting formula to Typst…".to_string());
+        state.status_message = Some(TYPST_CONVERTING_STATUS.to_string());
     }
     if let Some(message) = typst_error {
         ui.colored_label(
@@ -1405,6 +1405,24 @@ fn editor_ui(
     action
 }
 
+fn reconcile_typst_outcome(status_message: &mut Option<String>, outcome: &TypstOutcome) {
+    let id = match outcome {
+        TypstOutcome::Copied { id, .. } | TypstOutcome::Failed { id, .. } => *id,
+    };
+    if id != FORMULA_TYPST_ID || status_message.as_deref() != Some(TYPST_CONVERTING_STATUS) {
+        return;
+    }
+    match outcome {
+        TypstOutcome::Copied { .. } => {
+            *status_message = Some("Copied Typst.".to_string());
+        }
+        TypstOutcome::Failed { .. } => {
+            // The failure is displayed inline from the cached Typst status.
+            *status_message = None;
+        }
+    }
+}
+
 /// Render the non-modal, resizable Examples & Formulas browser window.
 ///
 /// Pure state changes and actions are collected in [`BrowserAction`]; the
@@ -1413,14 +1431,15 @@ pub fn browser_window_ui(
     ctx: &egui::Context,
     state: &mut BrowserState,
     renderer: &mut MathRenderer,
-    scheme: &ColorScheme,
     math_style: &MathStyle,
 ) -> BrowserAction {
     let mut action = BrowserAction::default();
     if !state.open {
         return action;
     }
-    state.typst.poll(ctx);
+    for outcome in state.typst.poll(ctx) {
+        reconcile_typst_outcome(&mut state.status_message, &outcome);
+    }
     let mut open = true;
     egui::Window::new("Examples & Formulas")
         .id(egui::Id::unique("localcas-browser-window"))
@@ -1466,7 +1485,6 @@ pub fn browser_window_ui(
                 }
             }
         });
-    let _ = scheme;
     if !open || action.close {
         state.open = false;
     }
@@ -1754,7 +1772,7 @@ mod tests {
             ..Default::default()
         };
         let output = ctx.run_ui(raw.clone(), |ui| {
-            let action = browser_window_ui(ui.ctx(), &mut state, &mut renderer, &scheme, &style);
+            let action = browser_window_ui(ui.ctx(), &mut state, &mut renderer, &style);
             assert!(action.load_input.is_none());
             assert!(!action.close);
         });
@@ -1764,7 +1782,7 @@ mod tests {
         state.open_formulas();
         state.select_formula("mech-kinematics-v");
         let output = ctx.run_ui(raw.clone(), |ui| {
-            let _ = browser_window_ui(ui.ctx(), &mut state, &mut renderer, &scheme, &style);
+            let _ = browser_window_ui(ui.ctx(), &mut state, &mut renderer, &style);
         });
         output.drop_without_applying_deltas();
         assert_eq!(
@@ -1774,7 +1792,7 @@ mod tests {
 
         state.begin_add_formula();
         let output = ctx.run_ui(raw, |ui| {
-            let _ = browser_window_ui(ui.ctx(), &mut state, &mut renderer, &scheme, &style);
+            let _ = browser_window_ui(ui.ctx(), &mut state, &mut renderer, &style);
         });
         output.drop_without_applying_deltas();
         assert!(state.editor.is_some());
@@ -1824,5 +1842,50 @@ mod tests {
                 close: true,
             }
         );
+    }
+
+    #[test]
+    fn typst_outcome_updates_converting_status_and_clears_on_failure() {
+        let mut status = Some(TYPST_CONVERTING_STATUS.to_string());
+        reconcile_typst_outcome(
+            &mut status,
+            &TypstOutcome::Copied {
+                id: FORMULA_TYPST_ID,
+                latex: "x".to_string(),
+            },
+        );
+        assert_eq!(status.as_deref(), Some("Copied Typst."));
+
+        let mut status = Some(TYPST_CONVERTING_STATUS.to_string());
+        reconcile_typst_outcome(
+            &mut status,
+            &TypstOutcome::Failed {
+                id: FORMULA_TYPST_ID,
+                latex: "x".to_string(),
+                message: "boom".to_string(),
+            },
+        );
+        assert_eq!(status, None);
+
+        // Other statuses and unrelated conversion ids are left untouched.
+        let mut status = Some("Copied LaTeX.".to_string());
+        reconcile_typst_outcome(
+            &mut status,
+            &TypstOutcome::Copied {
+                id: FORMULA_TYPST_ID,
+                latex: "x".to_string(),
+            },
+        );
+        assert_eq!(status.as_deref(), Some("Copied LaTeX."));
+
+        let mut status = Some(TYPST_CONVERTING_STATUS.to_string());
+        reconcile_typst_outcome(
+            &mut status,
+            &TypstOutcome::Copied {
+                id: FORMULA_TYPST_ID + 1,
+                latex: "x".to_string(),
+            },
+        );
+        assert_eq!(status.as_deref(), Some(TYPST_CONVERTING_STATUS));
     }
 }

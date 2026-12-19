@@ -680,6 +680,16 @@
     "symbol": "v",
     "meaning": "electroweak vacuum expectation value",
     "units": "GeV"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
    }
   ],
   "assumptions": [
@@ -2608,7 +2618,7 @@
    {
     "symbol": "x",
     "meaning": "momentum fraction",
-    "units": "GeV"
+    "units": "dimensionless"
    },
    {
     "symbol": "f_i",
@@ -4905,6 +4915,16 @@
     "symbol": "rho",
     "meaning": "bending radius",
     "units": "m"
+   },
+   {
+    "symbol": "r_e",
+    "meaning": "classical electron radius",
+    "units": "m"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "kg"
    }
   ],
   "assumptions": [
@@ -4967,6 +4987,21 @@
     "symbol": "rho",
     "meaning": "bending radius",
     "units": "m"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   },
+   {
+    "symbol": "r_e",
+    "meaning": "classical electron radius",
+    "units": "m"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "kg"
    }
   ],
   "assumptions": [
@@ -4998,12 +5033,17 @@
   ],
   "level": "Graduate",
   "latex": "\\varepsilon_{c} = \\frac{3}{2}\\frac{\\hbar c\\gamma^{3}}{\\rho}, \\qquad \\hbar\\omega_{c} = \\frac{3}{2}\\frac{\\hbar c\\gamma^{3}}{\\rho}",
-  "description": "Characteristic photon energy where the synchrotron radiation spectrum peaks in a bend.",
+  "description": "Characteristic photon energy and angular frequency where the synchrotron radiation spectrum peaks in a bend.",
   "variables": [
    {
     "symbol": "epsilon_c",
     "meaning": "critical photon energy",
     "units": "J"
+   },
+   {
+    "symbol": "omega_c",
+    "meaning": "critical angular frequency",
+    "units": "rad/s"
    },
    {
     "symbol": "hbar",
@@ -5218,7 +5258,7 @@
    }
   ],
   "assumptions": [
-   "High-energy hadron or lepton collider in the centre-of-mass frame; natural units hbar = c = 1.",
+   "High-energy hadron or lepton collider in the centre-of-mass frame.",
    "SI units for luminosity (m^-2 s^-1), cross sections (m^2), time (s), and lengths (m); 1 nb = 1e-37 m^2 where conversions are quoted."
   ],
   "notes": [
@@ -5343,11 +5383,11 @@
    }
   ],
   "assumptions": [
-   "High-energy hadron or lepton collider in the centre-of-mass frame; natural units hbar = c = 1.",
-   "SI units for luminosity (m^-2 s^-1), cross sections (m^2), time (s), and lengths (m); 1 nb = 1e-37 m^2 where conversions are quoted."
+   "High-energy hadron or lepton collider in the centre-of-mass frame.",
+   "SI units for lengths (m) and geometric emittances (m)."
   ],
   "notes": [
-   "Convention: SI units for luminosity (m^-2 s^-1), cross sections (m^2), time (s), and lengths (m); no natural-units substitution is used in this relation."
+   "Convention: SI units for lengths and geometric emittances (m); no natural-units substitution is used in this relation."
   ],
   "alternate_forms": [],
   "constants": [],
@@ -5393,7 +5433,7 @@
    }
   ],
   "assumptions": [
-   "High-energy hadron or lepton collider in the centre-of-mass frame; natural units hbar = c = 1.",
+   "High-energy hadron or lepton collider in the centre-of-mass frame.",
    "SI units for luminosity (m^-2 s^-1), cross sections (m^2), time (s), and lengths (m); 1 nb = 1e-37 m^2 where conversions are quoted."
   ],
   "notes": [
@@ -5935,6 +5975,11 @@
     "symbol": "Gamma_Z",
     "meaning": "total Z width",
     "units": "GeV"
+   },
+   {
+    "symbol": "Br",
+    "meaning": "branching fraction of the Z boson decay",
+    "units": "dimensionless"
    }
   ],
   "assumptions": [
@@ -5963,8 +6008,8 @@
    "collider & hep phenomenology"
   ],
   "level": "Graduate",
-  "latex": "A_{FB} = \\frac{\\sigma_{F} - \\sigma_{B}}{\\sigma_{F} + \\sigma_{B}}, \\qquad \\sigma_{F,B} = \\int_{0}^{\\pm 1}\\frac{d\\sigma}{d\\cos\\theta}\\,d\\cos\\theta",
-  "description": "Definition of forward-backward asymmetry for a two-body final state.",
+  "latex": "A_{FB} = \\frac{\\sigma_{F} - \\sigma_{B}}{\\sigma_{F} + \\sigma_{B}}, \\qquad \\sigma_{F} = \\int_{0}^{1}\\frac{d\\sigma}{d\\cos\\theta}\\,d\\cos\\theta, \\qquad \\sigma_{B} = \\int_{-1}^{0}\\frac{d\\sigma}{d\\cos\\theta}\\,d\\cos\\theta",
+  "description": "Definition of forward-backward asymmetry for a two-body final state, with the forward cross section integrated over cos(theta) in [0, 1] and the backward cross section over [-1, 0].",
   "variables": [
    {
     "symbol": "A_FB",
@@ -5988,7 +6033,7 @@
    },
    {
     "symbol": "sigma",
-    "meaning": "differential cross section",
+    "meaning": "differential cross section with respect to cos(theta)",
     "units": "GeV^-2"
    }
   ],
@@ -5997,7 +6042,8 @@
    "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-).",
+   "Forward hemisphere is cos(theta) in [0, 1] relative to the initial electron direction; backward hemisphere is cos(theta) in [-1, 0]."
   ],
   "alternate_forms": [],
   "constants": [],
