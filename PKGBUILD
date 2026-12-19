@@ -14,11 +14,12 @@ provides=('localcas')
 depends=('glibc' 'gcc-libs' 'sagemath')
 # No makedepends: this package repackages the prebuilt release binary.
 
-# The GitHub repository is private. To build from the latest nightly tarball,
-# download it with an authenticated gh CLI and point makepkg at the directory:
+# By default this builds against the release URL above. To build from an
+# already-downloaded tarball (mirror, offline build, or a release fetched with
+# an authenticated gh CLI such as `gh release download nightly --repo
+# ttgg1/localcas -p localcas-x86_64-unknown-linux-gnu.tar.gz -D /path/to/dir`),
+# point makepkg at the directory:
 #
-#   gh release download nightly --repo ttgg1/localcas \
-#     -p localcas-x86_64-unknown-linux-gnu.tar.gz -D /path/to/dir
 #   LOCALCAS_RELEASE_BASE_URL=file:///path/to/dir makepkg -si
 #
 # LOCALCAS_RELEASE_BASE_URL can also point at any mirror/release base URL.
