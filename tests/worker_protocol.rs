@@ -740,6 +740,72 @@ fn replay_mode_is_strict_and_does_not_autocreate_symbolic_variables() {
     );
 }
 
+#[test]
+fn ode_assignment_replays_in_strict_mode() {
+    let code = friendly_code("a = ode(y' = k*y, y, x)");
+
+    let mut normal_worker = Worker::spawn();
+    let expected = expect_result(normal_worker.send(&Request::Eval {
+        id: 87,
+        kind: EvalKind::Assignment,
+        code: code.clone(),
+        name: Some("a".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: false,
+    }));
+    assert!(
+        expected.ok,
+        "normal ODE assignment failed: {:?}",
+        expected.error
+    );
+    assert_eq!(
+        expected.text.as_deref(),
+        Some("y(x) = C1*e^(k*x)"),
+        "unexpected normal ODE text"
+    );
+
+    // Strict replay starts from a fresh worker with autovars disabled; ODE
+    // markers and symbolic parameters must still resolve to the same solution.
+    let mut replay_worker = Worker::spawn();
+    let replayed = expect_result(replay_worker.send(&Request::Eval {
+        id: 88,
+        kind: EvalKind::Assignment,
+        code,
+        name: Some("a".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: true,
+    }));
+    assert!(
+        replayed.ok,
+        "strict replay of ODE assignment failed: {:?}",
+        replayed.error
+    );
+    assert_eq!(replayed.text, expected.text);
+    assert_eq!(replayed.latex, expected.latex);
+
+    let r = expect_result(replay_worker.eval(89, EvalKind::Expression, "a"));
+    assert!(r.ok, "replayed ODE assignment missing: {:?}", r.error);
+    assert_eq!(r.text, expected.text);
+    assert_eq!(r.latex, expected.latex);
+
+    // Replay remains strict for ordinary assignments.
+    let r = expect_result(replay_worker.send(&Request::Eval {
+        id: 90,
+        kind: EvalKind::Assignment,
+        code: "ghost_ode_name + 1".into(),
+        name: Some("bad".into()),
+        plot_path: None,
+        plot_style: None,
+        replay: true,
+    }));
+    assert!(!r.ok, "strict replay must reject unknown non-ODE names");
+    let err = r.error.expect("replay failure must include error");
+    assert_eq!(err.kind, "NameError");
+    assert!(err.message.contains("ghost_ode_name"));
+}
+
 fn send_styled_plot(
     worker: &mut Worker,
     id: u64,

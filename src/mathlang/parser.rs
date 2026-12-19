@@ -174,8 +174,8 @@ fn leftover_diagnostic(token: &Token) -> Diagnostic {
     if matches!(token.kind, TokenKind::Equals) {
         Diagnostic {
             span: token.span,
-            message: "unexpected `=`: equations are only allowed inside solve(...), nsolve(...), and find_root(...)".to_string(),
-            hint: Some("use solve(equation, variable), nsolve(equation, x=guess), or find_root(equation, x=a..b) to work with an equation".to_string()),
+            message: "unexpected `=`: equations are only allowed inside solve(...), nsolve(...), find_root(...), and ode(...)".to_string(),
+            hint: Some("use solve(equation, variable), nsolve(equation, x=guess), find_root(equation, x=a..b), or ode(equation, y, x) to work with an equation".to_string()),
         }
     } else if matches!(token.kind, TokenKind::Prime) {
         malformed_prime_diagnostic(token.span)
@@ -587,6 +587,10 @@ impl Parser {
         self.allow_prime = true;
         let result = (|| {
             let lhs = self.parse_expr()?;
+            if matches!(self.peek_kind(), Some(TokenKind::Prime)) {
+                let token = self.peek().expect("peeked prime");
+                return Err(malformed_prime_diagnostic(token.span));
+            }
             match self.peek_kind() {
                 Some(TokenKind::DoubleEquals) => {
                     self.advance();
@@ -654,6 +658,10 @@ impl Parser {
                             Some(_) => {}
                         }
                         let ic_lhs = self.parse_expr()?;
+                        if matches!(self.peek_kind(), Some(TokenKind::Prime)) {
+                            let token = self.peek().expect("peeked prime");
+                            return Err(malformed_prime_diagnostic(token.span));
+                        }
                         match self.peek_kind() {
                             Some(TokenKind::DoubleEquals) => {
                                 self.advance();
@@ -752,6 +760,10 @@ impl Parser {
                 Some(_) => {}
             }
             let equation_lhs = self.parse_expr()?;
+            if matches!(self.peek_kind(), Some(TokenKind::Prime)) {
+                let token = self.peek().expect("peeked prime");
+                return Err(malformed_prime_diagnostic(token.span));
+            }
             let main_op = match self.peek_kind() {
                 Some(TokenKind::DoubleEquals) => {
                     self.advance();
@@ -863,6 +875,10 @@ impl Parser {
                     Some(_) => {}
                 }
                 let ic_lhs = self.parse_expr()?;
+                if matches!(self.peek_kind(), Some(TokenKind::Prime)) {
+                    let token = self.peek().expect("peeked prime");
+                    return Err(malformed_prime_diagnostic(token.span));
+                }
                 let (ic_op, op_span) = match self.peek_kind() {
                     Some(TokenKind::DoubleEquals) => {
                         (true, self.advance().expect("peeked `==`").span)
@@ -1276,7 +1292,7 @@ impl Parser {
                     let span = token.span;
                     let lexeme = token.lexeme.clone();
                     let hint = if matches!(token.kind, TokenKind::Equals) {
-                        Some("use solve(equation, variable), nsolve(equation, x=guess), or find_root(equation, x=a..b) to work with an equation".to_string())
+                        Some("use solve(equation, variable), nsolve(equation, x=guess), find_root(equation, x=a..b), or ode(equation, y, x) to work with an equation".to_string())
                     } else {
                         None
                     };
@@ -3777,6 +3793,95 @@ fn find_dependent_usage(expr: &Expr, dep: &str) -> Option<Span> {
     }
 }
 
+fn find_internal_ode_identifier(expr: &Expr) -> Option<(String, Span)> {
+    fn internal(name: &str, span: Span) -> Option<(String, Span)> {
+        name.starts_with("__").then(|| (name.to_string(), span))
+    }
+
+    match expr {
+        Expr::Number { .. } => None,
+        Expr::Ident { name, span } => internal(name, *span),
+        Expr::Unary { expr, .. } => find_internal_ode_identifier(expr),
+        Expr::Binary { lhs, rhs, .. } | Expr::Equation { lhs, rhs, .. } => {
+            find_internal_ode_identifier(lhs).or_else(|| find_internal_ode_identifier(rhs))
+        }
+        Expr::Call { name, args, span } => {
+            internal(name, *span).or_else(|| args.iter().find_map(find_internal_ode_identifier))
+        }
+        Expr::Integral {
+            integrand,
+            lower,
+            upper,
+            ..
+        } => find_internal_ode_identifier(integrand)
+            .or_else(|| lower.as_deref().and_then(find_internal_ode_identifier))
+            .or_else(|| upper.as_deref().and_then(find_internal_ode_identifier)),
+        Expr::Derivative { expr, .. } => find_internal_ode_identifier(expr),
+        Expr::Limit { target, expr, .. } => {
+            find_internal_ode_identifier(target).or_else(|| find_internal_ode_identifier(expr))
+        }
+        Expr::SumProduct {
+            expr, lower, upper, ..
+        } => find_internal_ode_identifier(expr)
+            .or_else(|| find_internal_ode_identifier(lower))
+            .or_else(|| find_internal_ode_identifier(upper)),
+        Expr::Plot {
+            expr, lower, upper, ..
+        } => find_internal_ode_identifier(expr)
+            .or_else(|| lower.as_deref().and_then(find_internal_ode_identifier))
+            .or_else(|| upper.as_deref().and_then(find_internal_ode_identifier)),
+        Expr::Taylor { expr, point, .. } => find_internal_ode_identifier(expr)
+            .or_else(|| point.as_deref().and_then(find_internal_ode_identifier)),
+        Expr::NInt {
+            expr, lower, upper, ..
+        }
+        | Expr::FindRoot {
+            expr, lower, upper, ..
+        } => find_internal_ode_identifier(expr)
+            .or_else(|| find_internal_ode_identifier(lower))
+            .or_else(|| find_internal_ode_identifier(upper)),
+        Expr::NSolve {
+            equation, guess, ..
+        } => find_internal_ode_identifier(equation).or_else(|| find_internal_ode_identifier(guess)),
+        Expr::Vector { items, .. } => items.iter().find_map(find_internal_ode_identifier),
+        Expr::Matrix { rows, .. } => rows.iter().flatten().find_map(find_internal_ode_identifier),
+        Expr::EquationList { equations, .. } => {
+            equations.iter().find_map(find_internal_ode_identifier)
+        }
+        Expr::Prime {
+            name, arg, span, ..
+        } => {
+            internal(name, *span).or_else(|| arg.as_deref().and_then(find_internal_ode_identifier))
+        }
+        Expr::Ode {
+            equation,
+            initial_conditions,
+            ..
+        } => find_internal_ode_identifier(equation).or_else(|| {
+            initial_conditions.iter().find_map(|ic| {
+                find_internal_ode_identifier(&ic.point)
+                    .or_else(|| find_internal_ode_identifier(&ic.value))
+            })
+        }),
+    }
+}
+
+fn reject_internal_ode_identifiers(expr: &Expr) -> ParseResult<()> {
+    if let Some((name, span)) = find_internal_ode_identifier(expr) {
+        return Err(Diagnostic {
+            span,
+            message: format!(
+                "`{name}` is a built-in or reserved name and cannot be used in an ODE equation or initial condition"
+            ),
+            hint: Some(
+                "names starting with `__` are reserved for internal use; choose another name, e.g. `k`"
+                    .to_string(),
+            ),
+        });
+    }
+    Ok(())
+}
+
 fn initial_condition_form_message(dep: &str) -> String {
     format!(
         "initial condition must have the form `{dep}(point) = value` or `{dep}'(point) = value`"
@@ -3944,6 +4049,7 @@ fn build_ode(
     let independent = chosen_indep
         .map(|(name, _)| name)
         .unwrap_or_else(|| "x".to_string());
+    reject_internal_ode_identifiers(&equation)?;
 
     let mut conditions = Vec::new();
     for ic in &ics {
@@ -4038,6 +4144,7 @@ fn build_ode(
                 ),
             });
         }
+        reject_internal_ode_identifiers(&point)?;
         if let Some(kind) = non_scalar_argument_kind(rhs) {
             return Err(Diagnostic {
                 span: rhs.span(),
@@ -4058,6 +4165,7 @@ fn build_ode(
                 )),
             });
         }
+        reject_internal_ode_identifiers(rhs)?;
         conditions.push(OdeInitialCondition {
             derivative_order,
             point,
@@ -7893,6 +8001,18 @@ mod tests {
             Some("derivative"),
         );
         assert_error(
+            "2' == 0",
+            Span::new(1, 2),
+            "malformed prime: `'` must follow a variable name, e.g. `y'`",
+            Some("derivative"),
+        );
+        assert_error(
+            "(y)' == 0",
+            Span::new(3, 4),
+            "malformed prime: `'` must follow a variable name, e.g. `y'`",
+            Some("derivative"),
+        );
+        assert_error(
             "y' == k*y,",
             Span::new(9, 10),
             "expected initial condition after `,`, found end of input",
@@ -7963,6 +8083,12 @@ mod tests {
             Span::new(0, 6),
             "prime notation is only valid in an ODE equation with `==`, e.g. `y' == k*y`",
             Some("ode("),
+        );
+        assert_error(
+            "y' == k*y = 1",
+            Span::new(10, 11),
+            "unexpected `=`: equations are only allowed inside solve(...), nsolve(...), find_root(...), and ode(...)",
+            Some("ode(equation, y, x)"),
         );
         assert_error(
             "a = y'",
@@ -8133,6 +8259,40 @@ mod tests {
             Span::new(19, 20),
             "initial condition value must not contain the dependent function `y` or its derivatives",
             Some("initial condition value"),
+        );
+    }
+
+    #[test]
+    fn rejects_internal_identifiers_in_ode_expressions_and_conditions() {
+        assert_error(
+            "y' == __localcas_ode_y0__",
+            Span::new(6, 25),
+            "`__localcas_ode_y0__` is a built-in or reserved name and cannot be used in an ODE equation or initial condition",
+            Some("`__` are reserved"),
+        );
+        assert_error(
+            "y' == __localcas_ode__*y",
+            Span::new(6, 22),
+            "`__localcas_ode__` is a built-in or reserved name and cannot be used in an ODE equation or initial condition",
+            Some("`__` are reserved"),
+        );
+        assert_error(
+            "ode(y' = __localcas_ode_y0__*y, y, x)",
+            Span::new(9, 28),
+            "`__localcas_ode_y0__` is a built-in or reserved name and cannot be used in an ODE equation or initial condition",
+            Some("`__` are reserved"),
+        );
+        assert_error(
+            "y' == k*y, y(0) == __localcas_ode_y0__",
+            Span::new(19, 38),
+            "`__localcas_ode_y0__` is a built-in or reserved name and cannot be used in an ODE equation or initial condition",
+            Some("`__` are reserved"),
+        );
+        assert_error(
+            "y' == k*y, y(__point) == 1",
+            Span::new(13, 20),
+            "`__point` is a built-in or reserved name and cannot be used in an ODE equation or initial condition",
+            Some("`__` are reserved"),
         );
     }
 }

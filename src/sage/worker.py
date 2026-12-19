@@ -1458,6 +1458,8 @@ def _friendly_namespace():
         "__localcas_polar__": _localcas_polar,
         "__localcas_rect__": _localcas_rect,
     }
+    for name, symbol in _ode_marker_symbols().items():
+        ns[name] = symbol
     for name in _FRIENDLY_SAGE_NAMES:
         if name in _NS:
             ns[name] = _NS[name]
@@ -1554,6 +1556,42 @@ def _eval_with_autovar(code, ns):
 def _eval_strict(code, ns):
     """Evaluate without creating symbolic variables on NameError."""
     return eval(_compile_friendly(code), ns)
+
+
+_ODE_MARKER_NAMES = (
+    "__localcas_ode_y0__",
+    "__localcas_ode_y1__",
+    "__localcas_ode_y2__",
+)
+_ODE_MARKER_SYMBOLS = {}
+
+
+def _ode_marker_symbols():
+    if not _ODE_MARKER_SYMBOLS:
+        for name in _ODE_MARKER_NAMES:
+            _ODE_MARKER_SYMBOLS[name] = _sage_var(name)
+    return _ODE_MARKER_SYMBOLS
+
+
+def _eval_replay(code, ns):
+    """Evaluate replay code, resolving ODE lowering markers and parameters.
+
+    ODE lowering references seeded `__localcas_ode_*__` markers plus free
+    symbols from the equation/ICs, which are symbolic parameters by design.
+    Other replay code stays strict and fails loudly on missing names.
+    """
+    if "__localcas_ode__(" not in code:
+        return _eval_strict(code, ns)
+    compiled = _compile_friendly(code)
+    for _ in range(_MAX_AUTOVAR_RETRIES):
+        try:
+            return eval(compiled, ns)
+        except NameError as exc:
+            name = _missing_name(exc)
+            if name is None or name in ns or name.startswith("__"):
+                raise
+            ns[name] = _sage_var(name)
+    return eval(compiled, ns)
 
 
 def _compile_auto(code):
@@ -1845,14 +1883,14 @@ def _handle_eval(request):
 
         if kind == "expression":
             ns = _friendly_namespace()
-            value = _eval_strict(code, ns) if replay else _eval_with_autovar(code, ns)
+            value = _eval_replay(code, ns) if replay else _eval_with_autovar(code, ns)
             _sync_friendly_namespace(ns)
             _set_formatted_result(response, value)
         elif kind == "assignment":
             if not isinstance(name, str) or not name:
                 raise ValueError("assignment requires a non-empty 'name'")
             ns = _friendly_namespace()
-            value = _eval_strict(code, ns) if replay else _eval_with_autovar(code, ns)
+            value = _eval_replay(code, ns) if replay else _eval_with_autovar(code, ns)
             _sync_friendly_namespace(ns)
             _NS[name] = value
             _USER_NAMES.add(name)
