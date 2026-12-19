@@ -1,0 +1,6213 @@
+[
+ {
+  "id": "hep-sm-gauge-group",
+  "title": "Standard Model gauge group",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "standard",
+   "model",
+   "gauge",
+   "group",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "G_{\\mathrm{SM}} = SU(3)_{C} \\times SU(2)_{L} \\times U(1)_{Y}",
+  "description": "Local gauge symmetry group of the Standard Model with colour, weak isospin, and hypercharge factors.",
+  "variables": [
+   {
+    "symbol": "G_SM",
+    "meaning": "Standard Model gauge group",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "C",
+    "meaning": "colour SU(3) label",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "L",
+    "meaning": "left-handed weak isospin label",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Y",
+    "meaning": "hypercharge label",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-lagrangian",
+  "title": "Standard Model Lagrangian",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "standard",
+   "model",
+   "lagrangian",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "\\mathcal{L}_{\\mathrm{SM}} = -\\frac{1}{4}G^{a}_{\\mu\\nu}G^{a\\,\\mu\\nu} -\\frac{1}{4}W^{i}_{\\mu\\nu}W^{i\\,\\mu\\nu} -\\frac{1}{4}B_{\\mu\\nu}B^{\\mu\\nu} + \\sum_{\\psi}\\bar{\\psi}\\,i\\gamma^{\\mu}D_{\\mu}\\psi + \\left(D_{\\mu}H\\right)^{\\dagger}\\left(D^{\\mu}H\\right) - V(H) + \\mathcal{L}_{\\mathrm{Yukawa}}",
+  "description": "Gauge-invariant renormalisable Lagrangian of the Standard Model before electroweak symmetry breaking.",
+  "variables": [
+   {
+    "symbol": "L_SM",
+    "meaning": "Standard Model Lagrangian density",
+    "units": "GeV^4"
+   },
+   {
+    "symbol": "G^a_munu",
+    "meaning": "gluon field strength tensor",
+    "units": "dimensionless in natural units"
+   },
+   {
+    "symbol": "W^i_munu",
+    "meaning": "SU(2)L field strength tensor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "B_munu",
+    "meaning": "U(1)Y field strength tensor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "psi",
+    "meaning": "fermion field",
+    "units": "mass^(3/2)"
+   },
+   {
+    "symbol": "D_mu",
+    "meaning": "gauge-covariant derivative",
+    "units": "1/length"
+   },
+   {
+    "symbol": "H",
+    "meaning": "Higgs doublet",
+    "units": "mass"
+   },
+   {
+    "symbol": "V_H",
+    "meaning": "Higgs potential",
+    "units": "GeV^4"
+   },
+   {
+    "symbol": "L_Yukawa",
+    "meaning": "Yukawa interaction Lagrangian",
+    "units": "GeV^4"
+   }
+  ],
+  "assumptions": [
+   "Natural units hbar = c = 1; minimal renormalisable couplings and one Higgs doublet.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-hypercharge",
+  "title": "Electric charge from weak isospin and hypercharge",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "electric",
+   "charge",
+   "weak",
+   "isospin",
+   "hypercharge",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "Q = T_{3} + \\frac{Y}{2}",
+  "description": "Gell-Mann-Nishijima relation for electric charge in the electroweak theory.",
+  "variables": [
+   {
+    "symbol": "Q",
+    "meaning": "electric charge in units of e",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "T_3",
+    "meaning": "third component of weak isospin",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Y",
+    "meaning": "weak hypercharge",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-covariant-derivative",
+  "title": "Standard Model covariant derivative",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "standard",
+   "model",
+   "covariant",
+   "derivative",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "D_{\\mu} = \\partial_{\\mu} - i g_{s} T^{a} G^{a}_{\\mu} - i g \\frac{\\tau^{i}}{2} W^{i}_{\\mu} - i g' \\frac{Y}{2} B_{\\mu}",
+  "description": "Minimal coupling of matter fields to the gluon, SU(2)L, and U(1)Y gauge bosons.",
+  "variables": [
+   {
+    "symbol": "D_mu",
+    "meaning": "gauge-covariant derivative",
+    "units": "1/length"
+   },
+   {
+    "symbol": "g_s",
+    "meaning": "strong coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g",
+    "meaning": "weak SU(2)L coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g'",
+    "meaning": "weak hypercharge coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "T^a",
+    "meaning": "SU(3) colour generator",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "tau^i",
+    "meaning": "Pauli matrices for SU(2)L",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "G^a_mu",
+    "meaning": "gluon field",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "W^i_mu",
+    "meaning": "SU(2)L field",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "B_mu",
+    "meaning": "U(1)Y field",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Y",
+    "meaning": "weak hypercharge",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Gauge couplings in the convention where covariant derivative has -i g times generators; sign conventions vary.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-yang-mills-field-strength",
+  "title": "Non-Abelian field strength tensor",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "non",
+   "abelian",
+   "field",
+   "strength",
+   "tensor",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "F^{a}_{\\mu\\nu} = \\partial_{\\mu}A^{a}_{\\nu} - \\partial_{\\nu}A^{a}_{\\mu} + g f^{abc}A^{b}_{\\mu}A^{c}_{\\nu}",
+  "description": "Yang-Mills field strength with self-interaction term from the structure constants f^{abc}.",
+  "variables": [
+   {
+    "symbol": "F^a_munu",
+    "meaning": "non-Abelian field strength",
+    "units": "dimensionless in natural units"
+   },
+   {
+    "symbol": "A^a_mu",
+    "meaning": "gauge field",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gauge coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "f^{abc}",
+    "meaning": "group structure constants",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Group generators satisfy [T^a, T^b] = i f^{abc} T^c.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-higgs-potential",
+  "title": "Higgs potential",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "higgs",
+   "potential",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "V(H) = -\\mu^{2} H^{\\dagger} H + \\lambda\\left(H^{\\dagger} H\\right)^{2}",
+  "description": "Renormalisable potential triggering electroweak symmetry breaking when mu^2 > 0 and lambda > 0.",
+  "variables": [
+   {
+    "symbol": "V_H",
+    "meaning": "Higgs potential density",
+    "units": "GeV^4"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "negative mass-squared parameter",
+    "units": "GeV"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "quartic Higgs coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "H",
+    "meaning": "Higgs doublet field",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-higgs-doublet-vev",
+  "title": "Higgs doublet after symmetry breaking",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "higgs",
+   "doublet",
+   "after",
+   "symmetry",
+   "breaking",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "H = \\frac{1}{\\sqrt{2}}\\begin{pmatrix} 0 \\\\ v + h \\end{pmatrix}",
+  "description": "Unitary gauge parameterisation of the Higgs doublet about its vacuum expectation value.",
+  "variables": [
+   {
+    "symbol": "H",
+    "meaning": "Higgs doublet",
+    "units": "GeV"
+   },
+   {
+    "symbol": "v",
+    "meaning": "vacuum expectation value",
+    "units": "GeV"
+   },
+   {
+    "symbol": "h",
+    "meaning": "physical Higgs field",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Unitary gauge after electroweak symmetry breaking.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-ew-vev",
+  "title": "Electroweak vacuum expectation value",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "electroweak",
+   "vacuum",
+   "expectation",
+   "value",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "v = \\sqrt{\\frac{\\mu^{2}}{\\lambda}} = \\left(\\sqrt{2}\\,G_{F}\\right)^{-1/2} \\approx 246.22\\,\\mathrm{GeV}",
+  "description": "Vacuum expectation value of the Higgs field fixed by the Fermi constant.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "electroweak vacuum expectation value",
+    "units": "GeV"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "Higgs mass parameter",
+    "units": "GeV"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "Higgs quartic coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "G_F",
+    "meaning": "Fermi constant",
+    "units": "GeV^-2"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "v = 246.21965 GeV",
+   "G_F = 1.1663787e-5 GeV^-2"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-w-mass",
+  "title": "W boson mass from electroweak symmetry breaking",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "boson",
+   "mass",
+   "electroweak",
+   "symmetry",
+   "breaking",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "m_{W} = \\frac{g v}{2}",
+  "description": "Tree-level W-boson mass generated by the Higgs vacuum expectation value.",
+  "variables": [
+   {
+    "symbol": "m_W",
+    "meaning": "W-boson mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "g",
+    "meaning": "SU(2)L gauge coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "v",
+    "meaning": "electroweak vacuum expectation value",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-z-mass",
+  "title": "Z boson mass and weak mixing",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "boson",
+   "mass",
+   "weak",
+   "mixing",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "m_{Z} = \\frac{v}{2}\\sqrt{g^{2} + g'^{2}} = \\frac{m_{W}}{\\cos\\theta_{W}}",
+  "description": "Tree-level Z-boson mass after mixing of W^3 and B gauge bosons.",
+  "variables": [
+   {
+    "symbol": "m_Z",
+    "meaning": "Z-boson mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m_W",
+    "meaning": "W-boson mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "v",
+    "meaning": "electroweak vacuum expectation value",
+    "units": "GeV"
+   },
+   {
+    "symbol": "g",
+    "meaning": "SU(2)L coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g'",
+    "meaning": "hypercharge coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "theta_W",
+    "meaning": "weak mixing angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-weak-mixing",
+  "title": "Weak mixing angle",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "weak",
+   "mixing",
+   "angle",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "\\cos\\theta_{W} = \\frac{g}{\\sqrt{g^{2} + g'^{2}}} = \\frac{m_{W}}{m_{Z}}, \\qquad \\sin^{2}\\theta_{W} \\approx 0.2312",
+  "description": "Definition of the electroweak mixing angle in terms of the gauge couplings and boson masses.",
+  "variables": [
+   {
+    "symbol": "theta_W",
+    "meaning": "weak mixing angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "g",
+    "meaning": "SU(2)L coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g'",
+    "meaning": "hypercharge coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_W",
+    "meaning": "W-boson mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m_Z",
+    "meaning": "Z-boson mass",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "The quoted effective weak mixing angle at the Z pole is MS-bar renormalised at M_Z.",
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-electric-charge-couplings",
+  "title": "Electromagnetic coupling from electroweak couplings",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "electromagnetic",
+   "coupling",
+   "electroweak",
+   "couplings",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "e = g \\sin\\theta_{W} = g' \\cos\\theta_{W}",
+  "description": "Relation between the electromagnetic coupling and the electroweak SU(2)L and U(1)Y couplings.",
+  "variables": [
+   {
+    "symbol": "e",
+    "meaning": "elementary charge in natural units",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g",
+    "meaning": "SU(2)L coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g'",
+    "meaning": "hypercharge coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "theta_W",
+    "meaning": "weak mixing angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-fermi-constant",
+  "title": "Fermi constant from W exchange",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "fermi",
+   "constant",
+   "exchange",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "\\frac{G_{F}}{\\sqrt{2}} = \\frac{g^{2}}{8 m_{W}^{2}} = \\frac{1}{2 v^{2}}",
+  "description": "Low-energy four-fermion weak coupling obtained by integrating out the W boson.",
+  "variables": [
+   {
+    "symbol": "G_F",
+    "meaning": "Fermi constant",
+    "units": "GeV^-2"
+   },
+   {
+    "symbol": "g",
+    "meaning": "SU(2)L coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_W",
+    "meaning": "W-boson mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "v",
+    "meaning": "electroweak vacuum expectation value",
+    "units": "GeV"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Tree-level matching in the low-energy effective theory below m_W.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [
+   "\\frac{G_F}{(\\hbar c)^{3}} = 1.1663787\\times 10^{-5}\\,\\mathrm{GeV}^{-2}"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-higgs-mass",
+  "title": "Higgs boson mass",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "higgs",
+   "boson",
+   "mass",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "m_{H} = \\sqrt{2\\lambda}\\,v",
+  "description": "Tree-level physical Higgs mass from the quartic coupling and vacuum expectation value.",
+  "variables": [
+   {
+    "symbol": "m_H",
+    "meaning": "Higgs boson mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "Higgs quartic coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "v",
+    "meaning": "electroweak vacuum expectation value",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-yukawa-mass",
+  "title": "Yukawa coupling and fermion mass",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "yukawa",
+   "coupling",
+   "fermion",
+   "mass",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "\\mathcal{L}_{\\mathrm{Y}} = -y_{f}\\bar{L}H f_{R} + \\mathrm{h.c.}, \\qquad m_{f} = \\frac{y_{f} v}{\\sqrt{2}}",
+  "description": "Yukawa interaction generates fermion masses after electroweak symmetry breaking.",
+  "variables": [
+   {
+    "symbol": "y_f",
+    "meaning": "Yukawa coupling of fermion f",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "L",
+    "meaning": "left-handed fermion doublet",
+    "units": "mass^(3/2)"
+   },
+   {
+    "symbol": "H",
+    "meaning": "Higgs doublet",
+    "units": "GeV"
+   },
+   {
+    "symbol": "f_R",
+    "meaning": "right-handed fermion singlet",
+    "units": "mass^(3/2)"
+   },
+   {
+    "symbol": "m_f",
+    "meaning": "fermion mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "v",
+    "meaning": "vacuum expectation value",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-ckm-unitarity",
+  "title": "CKM matrix unitarity",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "ckm",
+   "matrix",
+   "unitarity",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "\\sum_{j=1}^{3} V_{ij}^{*} V_{kj} = \\delta_{ik}, \\qquad V_{\\mathrm{CKM}}^{\\dagger}V_{\\mathrm{CKM}} = I_{3}",
+  "description": "Unitarity of the Cabibbo-Kobayashi-Maskawa quark mixing matrix.",
+  "variables": [
+   {
+    "symbol": "V_ij",
+    "meaning": "CKM matrix element",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "delta_ik",
+    "meaning": "Kronecker delta",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-rho-parameter",
+  "title": "Tree-level rho parameter",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "tree",
+   "level",
+   "rho",
+   "parameter",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "\\rho = \\frac{m_{W}^{2}}{m_{Z}^{2}\\cos^{2}\\theta_{W}} = 1",
+  "description": "Prediction of the Standard Model Higgs doublet for the ratio of neutral- and charged-current strengths.",
+  "variables": [
+   {
+    "symbol": "rho",
+    "meaning": "rho parameter",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_W",
+    "meaning": "W-boson mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m_Z",
+    "meaning": "Z-boson mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "theta_W",
+    "meaning": "weak mixing angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Tree-level relation for Higgs doublets with custodial symmetry; radiative corrections shift rho slightly above one.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-sm-wolfenstein",
+  "title": "Wolfenstein parameterisation of CKM mixing",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Standard Model",
+  "tags": [
+   "wolfenstein",
+   "parameterisation",
+   "ckm",
+   "mixing",
+   "standard model"
+  ],
+  "level": "Graduate",
+  "latex": "V_{\\mathrm{CKM}} \\approx \\begin{pmatrix} 1 - \\frac{\\lambda^{2}}{2} & \\lambda & A\\lambda^{3}(\\rho - i\\eta) \\\\ -\\lambda & 1 - \\frac{\\lambda^{2}}{2} & A\\lambda^{2} \\\\ A\\lambda^{3}(1-\\rho-i\\eta) & -A\\lambda^{2} & 1 \\end{pmatrix}",
+  "description": "Expansion of the CKM matrix in the small Cabibbo angle lambda.",
+  "variables": [
+   {
+    "symbol": "lambda",
+    "meaning": "Cabibbo parameter",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "A",
+    "meaning": "Wolfenstein amplitude parameter",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "CP-conserving parameter",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "eta",
+    "meaning": "CP-violating parameter",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+  ],
+  "notes": [
+   "Leading-order Wolfenstein expansion; higher orders are O(lambda^4).",
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-lagrangian",
+  "title": "QED Lagrangian with gauge fixing",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "qed",
+   "lagrangian",
+   "gauge",
+   "fixing"
+  ],
+  "level": "Graduate",
+  "latex": "\\mathcal{L}_{\\mathrm{QED}} = -\\frac{1}{4}F_{\\mu\\nu}F^{\\mu\\nu} + \\bar{\\psi}\\left(i\\gamma^{\\mu}D_{\\mu} - m\\right)\\psi - \\frac{1}{2\\xi}\\left(\\partial_{\\mu}A^{\\mu}\\right)^{2}",
+  "description": "Gauge-fixed QED Lagrangian for a Dirac fermion of charge -e coupled to a U(1) photon field.",
+  "variables": [
+   {
+    "symbol": "L_QED",
+    "meaning": "QED Lagrangian density",
+    "units": "GeV^4"
+   },
+   {
+    "symbol": "F_munu",
+    "meaning": "electromagnetic field strength",
+    "units": "dimensionless in natural units"
+   },
+   {
+    "symbol": "psi",
+    "meaning": "Dirac fermion field",
+    "units": "mass^(3/2)"
+   },
+   {
+    "symbol": "m",
+    "meaning": "fermion mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "D_mu",
+    "meaning": "QED covariant derivative",
+    "units": "1/length"
+   },
+   {
+    "symbol": "A_mu",
+    "meaning": "photon field",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "xi",
+    "meaning": "gauge-fixing parameter",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional renormalisable quantum electrodynamics in flat spacetime; hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-covariant-derivative",
+  "title": "QED covariant derivative",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "qed",
+   "covariant",
+   "derivative"
+  ],
+  "level": "Graduate",
+  "latex": "D_{\\mu} = \\partial_{\\mu} + i e A_{\\mu}",
+  "description": "Minimal coupling of a charge -e electron field to the electromagnetic potential in the convention D_mu = partial_mu + i e A_mu.",
+  "variables": [
+   {
+    "symbol": "D_mu",
+    "meaning": "QED covariant derivative",
+    "units": "1/length"
+   },
+   {
+    "symbol": "e",
+    "meaning": "elementary charge",
+    "units": "dimensionless in natural units"
+   },
+   {
+    "symbol": "A_mu",
+    "meaning": "photon field",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Particle physics convention with electron charge -e; the sign of the coupling term changes with the charge convention.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-field-strength",
+  "title": "Electromagnetic field strength tensor",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "electromagnetic",
+   "field",
+   "strength",
+   "tensor",
+   "qed"
+  ],
+  "level": "Graduate",
+  "latex": "F_{\\mu\\nu} = \\partial_{\\mu}A_{\\nu} - \\partial_{\\nu}A_{\\mu}",
+  "description": "Gauge-invariant antisymmetric field strength tensor of the photon.",
+  "variables": [
+   {
+    "symbol": "F_munu",
+    "meaning": "electromagnetic field strength",
+    "units": "dimensionless in natural units"
+   },
+   {
+    "symbol": "A_mu",
+    "meaning": "photon field",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional renormalisable quantum electrodynamics in flat spacetime; hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-dirac-propagator",
+  "title": "Dirac fermion propagator",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "dirac",
+   "fermion",
+   "propagator",
+   "qed"
+  ],
+  "level": "Graduate",
+  "latex": "S_{F}(p) = \\frac{i}{\\gamma^{\\mu}p_{\\mu} - m + i\\epsilon}",
+  "description": "Momentum-space Feynman propagator for a Dirac fermion.",
+  "variables": [
+   {
+    "symbol": "S_F",
+    "meaning": "fermion propagator",
+    "units": "mass^-1"
+   },
+   {
+    "symbol": "p_mu",
+    "meaning": "four-momentum",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m",
+    "meaning": "fermion mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "epsilon",
+    "meaning": "positive infinitesimal",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional renormalisable quantum electrodynamics in flat spacetime; hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [
+   "S_{F}(p) = \\frac{i\\left(\\gamma^{\\mu}p_{\\mu} + m\\right)}{p^{2} - m^{2} + i\\epsilon}"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-photon-propagator",
+  "title": "Photon propagator",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "photon",
+   "propagator",
+   "qed"
+  ],
+  "level": "Graduate",
+  "latex": "D_{\\mu\\nu}(q) = \\frac{-i}{q^{2} + i\\epsilon}\\left(g_{\\mu\\nu} - \\left(1-\\xi\\right)\\frac{q_{\\mu}q_{\\nu}}{q^{2}}\\right)",
+  "description": "Momentum-space photon propagator in general covariant gauge with gauge parameter xi.",
+  "variables": [
+   {
+    "symbol": "D_munu",
+    "meaning": "photon propagator",
+    "units": "mass^-2"
+   },
+   {
+    "symbol": "q_mu",
+    "meaning": "photon four-momentum",
+    "units": "GeV"
+   },
+   {
+    "symbol": "g_munu",
+    "meaning": "Minkowski metric",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "xi",
+    "meaning": "gauge parameter",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "epsilon",
+    "meaning": "positive infinitesimal",
+    "units": "GeV^2"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional renormalisable quantum electrodynamics in flat spacetime; hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Feynman gauge xi = 1 gives D_munu = -i g_munu/(q^2 + i epsilon).",
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [
+   "D_{\\mu\\nu}(q) = \\frac{-i g_{\\mu\\nu}}{q^{2} + i\\epsilon} \\qquad \\left(\\xi = 1\\right)"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-vertex",
+  "title": "QED fermion-photon vertex",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "qed",
+   "fermion",
+   "photon",
+   "vertex"
+  ],
+  "level": "Graduate",
+  "latex": "\\Gamma^{\\mu} = -i e \\gamma^{\\mu}",
+  "description": "Tree-level Feynman rule for the photon coupling to a Dirac fermion.",
+  "variables": [
+   {
+    "symbol": "Gamma^mu",
+    "meaning": "vertex factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "e",
+    "meaning": "elementary charge",
+    "units": "dimensionless in natural units"
+   },
+   {
+    "symbol": "gamma^mu",
+    "meaning": "Dirac gamma matrix",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional renormalisable quantum electrodynamics in flat spacetime; hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-noether-current",
+  "title": "Conserved electromagnetic current",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "conserved",
+   "electromagnetic",
+   "current",
+   "qed"
+  ],
+  "level": "Graduate",
+  "latex": "j^{\\mu} = -e\\,\\bar{\\psi}\\gamma^{\\mu}\\psi, \\qquad \\partial_{\\mu}j^{\\mu} = 0",
+  "description": "Noether current of global U(1) phase symmetry, conserved by the QED equations of motion.",
+  "variables": [
+   {
+    "symbol": "j^mu",
+    "meaning": "electromagnetic four-current density",
+    "units": "GeV^3"
+   },
+   {
+    "symbol": "e",
+    "meaning": "elementary charge",
+    "units": "dimensionless in natural units"
+   },
+   {
+    "symbol": "psi",
+    "meaning": "Dirac fermion field",
+    "units": "mass^(3/2)"
+   },
+   {
+    "symbol": "gamma^mu",
+    "meaning": "Dirac gamma matrix",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "On-shell fermions satisfying the Dirac equation; sign corresponds to electron charge -e.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-klein-nishina",
+  "title": "Klein-Nishina differential cross section",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "klein",
+   "nishina",
+   "differential",
+   "cross",
+   "section",
+   "qed"
+  ],
+  "level": "Graduate",
+  "latex": "\\frac{d\\sigma}{d\\Omega} = \\frac{r_{e}^{2}}{2}\\left(\\frac{\\omega'}{\\omega}\\right)^{2}\\left[\\frac{\\omega'}{\\omega} + \\frac{\\omega}{\\omega'} - \\sin^{2}\\theta\\right]",
+  "description": "Polarised-summed differential cross section for Compton scattering of a photon by a free electron at rest.",
+  "variables": [
+   {
+    "symbol": "d sigma",
+    "meaning": "differential cross section",
+    "units": "m^2/sr"
+   },
+   {
+    "symbol": "d Omega",
+    "meaning": "solid-angle element",
+    "units": "sr"
+   },
+   {
+    "symbol": "r_e",
+    "meaning": "classical electron radius",
+    "units": "m"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "incident photon energy",
+    "units": "GeV"
+   },
+   {
+    "symbol": "omega'",
+    "meaning": "scattered photon energy",
+    "units": "GeV"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "photon scattering angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Unpolarized photon and electron; electron initially at rest; natural units hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "omega'/omega = 1/(1 + (omega/m_e)(1 - cos theta)).",
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-thomson",
+  "title": "Thomson total cross section",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "thomson",
+   "total",
+   "cross",
+   "section",
+   "qed"
+  ],
+  "level": "Graduate",
+  "latex": "\\sigma_{T} = \\frac{8\\pi r_{e}^{2}}{3} = \\frac{8\\pi\\alpha^{2}}{3 m_{e}^{2}}",
+  "description": "Low-energy limit of the Compton cross section for photon energies much smaller than m_e c^2.",
+  "variables": [
+   {
+    "symbol": "sigma_T",
+    "meaning": "Thomson cross section",
+    "units": "m^2"
+   },
+   {
+    "symbol": "r_e",
+    "meaning": "classical electron radius",
+    "units": "m"
+   },
+   {
+    "symbol": "alpha",
+    "meaning": "fine-structure constant",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Natural units hbar = c = 1; omega much less than m_e.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "r_e = 2.8179403262e-15 m"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-r-ratio",
+  "title": "QED R ratio in e+e- annihilation",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "qed",
+   "ratio",
+   "annihilation"
+  ],
+  "level": "Graduate",
+  "latex": "R = \\frac{\\sigma\\left(e^{+}e^{-}\\to \\mathrm{hadrons}\\right)}{\\sigma\\left(e^{+}e^{-}\\to \\mu^{+}\\mu^{-}\\right)} = 3\\sum_{q} Q_{q}^{2}",
+  "description": "Parton-model ratio of hadronic to muon-pair cross sections below the Z pole; factor 3 is colour.",
+  "variables": [
+   {
+    "symbol": "R",
+    "meaning": "hadronic-to-muonic cross-section ratio",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Q_q",
+    "meaning": "quark electric charge in units of e",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Massless quarks and muons; centre-of-mass energy well above quark thresholds but below electroweak scale; QCD corrections neglected.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-beta-function",
+  "title": "QED beta function",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "qed",
+   "beta",
+   "function"
+  ],
+  "level": "Graduate",
+  "latex": "\\beta(\\alpha) = \\mu\\frac{d\\alpha}{d\\mu} = \\frac{2\\alpha^{2}}{3\\pi} + O(\\alpha^{3})",
+  "description": "One-loop renormalisation-group beta function for the electromagnetic coupling with charged fermions.",
+  "variables": [
+   {
+    "symbol": "alpha",
+    "meaning": "fine-structure constant at scale mu",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "renormalisation scale",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "One-loop QED with at least one charged Dirac fermion; MS-bar scheme.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-running-alpha",
+  "title": "Running electromagnetic coupling",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "running",
+   "electromagnetic",
+   "coupling",
+   "qed"
+  ],
+  "level": "Graduate",
+  "latex": "\\alpha(\\mu) \\approx \\frac{\\alpha(0)}{1 - \\frac{\\alpha(0)}{3\\pi}\\ln\\frac{\\mu^{2}}{m_{e}^{2}}}",
+  "description": "Leading-logarithm running of alpha from the electron vacuum-polarisation threshold to scale mu.",
+  "variables": [
+   {
+    "symbol": "alpha(mu)",
+    "meaning": "running fine-structure constant",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "alpha(0)",
+    "meaning": "Thomson-limit fine-structure constant",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "energy scale",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Mu much larger than m_e; electron loops dominate; higher-loop and heavy-fermion corrections omitted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [
+   "\\alpha(Q^{2}) \\approx \\frac{\\alpha(0)}{1 - \\frac{\\alpha(0)}{3\\pi}\\ln\\frac{Q^{2}}{m_{e}^{2}}}"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-anomalous-moment",
+  "title": "Electron anomalous magnetic moment",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "electron",
+   "anomalous",
+   "magnetic",
+   "moment",
+   "qed"
+  ],
+  "level": "Graduate",
+  "latex": "a_{e} = \\frac{g_{e}-2}{2} = \\frac{\\alpha}{2\\pi} + O\\left(\\alpha^{2}\\right) \\approx 1.15965\\times 10^{-3}",
+  "description": "One-loop Schwinger correction to the electron g-factor.",
+  "variables": [
+   {
+    "symbol": "a_e",
+    "meaning": "anomalous magnetic moment",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g_e",
+    "meaning": "electron g-factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "alpha",
+    "meaning": "fine-structure constant",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Four-dimensional renormalisable quantum electrodynamics in flat spacetime; hbar = c = 1 unless noted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "The one-loop result is alpha/(2 pi); higher-order QED and hadronic contributions are small but measured to high precision.",
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-compton-energy",
+  "title": "Compton scattered photon energy",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "compton",
+   "scattered",
+   "photon",
+   "energy",
+   "qed"
+  ],
+  "level": "Graduate",
+  "latex": "\\omega' = \\frac{\\omega}{1 + \\frac{\\omega}{m_{e}}\\left(1-\\cos\\theta\\right)}",
+  "description": "Kinematics of a photon scattered by an electron initially at rest.",
+  "variables": [
+   {
+    "symbol": "omega",
+    "meaning": "incident photon energy",
+    "units": "GeV"
+   },
+   {
+    "symbol": "omega'",
+    "meaning": "scattered photon energy",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "scattering angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Free electron at rest; natural units hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-pair-threshold",
+  "title": "Electron-positron pair production threshold in a photon field",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "electron",
+   "positron",
+   "pair",
+   "production",
+   "threshold",
+   "photon"
+  ],
+  "level": "Graduate",
+  "latex": "\\sqrt{s_{\\min}} = 2 m_{e}, \\qquad E_{\\gamma}\\,\\omega_{\\mathrm{bg}}\\left(1-\\cos\\theta\\right) \\ge 2 m_{e}^{2}",
+  "description": "Threshold for producing an e+e- pair in the collision of two real photons with energies E_gamma and omega_bg at angle theta.",
+  "variables": [
+   {
+    "symbol": "s_min",
+    "meaning": "minimum squared centre-of-mass energy",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "E_gamma",
+    "meaning": "high-energy photon energy",
+    "units": "GeV"
+   },
+   {
+    "symbol": "omega_bg",
+    "meaning": "background photon energy",
+    "units": "GeV"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "collision angle between photons",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Two real photons collide; threshold condition s = 4 m_e^2.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "For a head-on collision with a soft background photon: E_gamma omega_bg >= 2 m_e^2 (natural units hbar = c = 1).",
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qed-vacuum-polarization",
+  "title": "High-energy vacuum polarisation",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QED",
+  "tags": [
+   "high",
+   "energy",
+   "vacuum",
+   "polarisation",
+   "qed"
+  ],
+  "level": "Graduate",
+  "latex": "\\Pi(q^{2}) \\approx \\frac{\\alpha}{3\\pi}\\ln\\frac{-q^{2}}{m_{e}^{2}}",
+  "description": "Leading-logarithm renormalised vacuum-polarisation function in the spacelike or high-energy regime.",
+  "variables": [
+   {
+    "symbol": "Pi(q^2)",
+    "meaning": "renormalised vacuum polarisation",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "alpha",
+    "meaning": "fine-structure constant",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "q^2",
+    "meaning": "squared momentum transfer",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "One charged fermion (electron) loop; |q^2| much larger than m_e^2; MS-bar or on-shell subtraction differences are constants.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-lagrangian",
+  "title": "QCD Lagrangian",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "qcd",
+   "lagrangian"
+  ],
+  "level": "Graduate",
+  "latex": "\\mathcal{L}_{\\mathrm{QCD}} = -\\frac{1}{4}G^{a}_{\\mu\\nu}G^{a\\,\\mu\\nu} + \\sum_{q}\\bar{q}\\left(i\\gamma^{\\mu}D_{\\mu} - m_{q}\\right)q",
+  "description": "Gauge-invariant QCD Lagrangian for quarks and gluons.",
+  "variables": [
+   {
+    "symbol": "L_QCD",
+    "meaning": "QCD Lagrangian density",
+    "units": "GeV^4"
+   },
+   {
+    "symbol": "G^a_munu",
+    "meaning": "gluon field strength",
+    "units": "dimensionless in natural units"
+   },
+   {
+    "symbol": "q",
+    "meaning": "quark field",
+    "units": "mass^(3/2)"
+   },
+   {
+    "symbol": "m_q",
+    "meaning": "quark mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "D_mu",
+    "meaning": "QCD covariant derivative",
+    "units": "1/length"
+   }
+  ],
+  "assumptions": [
+   "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric.",
+   "Quark masses m_q and alpha_s are scheme- and scale-dependent; quote the renormalisation scale with numerical values."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-field-strength",
+  "title": "QCD gluon field strength",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "qcd",
+   "gluon",
+   "field",
+   "strength"
+  ],
+  "level": "Graduate",
+  "latex": "G^{a}_{\\mu\\nu} = \\partial_{\\mu}A^{a}_{\\nu} - \\partial_{\\nu}A^{a}_{\\mu} + g_{s} f^{abc} A^{b}_{\\mu}A^{c}_{\\nu}",
+  "description": "Non-Abelian field strength tensor for the eight gluon fields.",
+  "variables": [
+   {
+    "symbol": "G^a_munu",
+    "meaning": "gluon field strength",
+    "units": "dimensionless in natural units"
+   },
+   {
+    "symbol": "A^a_mu",
+    "meaning": "gluon field",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g_s",
+    "meaning": "strong coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "f^{abc}",
+    "meaning": "SU(3) structure constants",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-covariant-derivative",
+  "title": "QCD covariant derivative",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "qcd",
+   "covariant",
+   "derivative"
+  ],
+  "level": "Graduate",
+  "latex": "D_{\\mu} = \\partial_{\\mu} - i g_{s} T^{a}A^{a}_{\\mu}",
+  "description": "Coupling of colour-triplet quarks to gluons through SU(3) generators.",
+  "variables": [
+   {
+    "symbol": "D_mu",
+    "meaning": "QCD covariant derivative",
+    "units": "1/length"
+   },
+   {
+    "symbol": "g_s",
+    "meaning": "strong coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "T^a",
+    "meaning": "SU(3) generator in the fundamental representation",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "A^a_mu",
+    "meaning": "gluon field",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-color-factors",
+  "title": "QCD colour factors",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "qcd",
+   "colour",
+   "factors"
+  ],
+  "level": "Graduate",
+  "latex": "C_{F} = \\frac{N_{c}^{2}-1}{2 N_{c}} = \\frac{4}{3}, \\qquad C_{A} = N_{c} = 3, \\qquad T_{F} = \\frac{1}{2}",
+  "description": "Standard SU(3) colour Casimir and normalisation constants for QCD.",
+  "variables": [
+   {
+    "symbol": "C_F",
+    "meaning": "fundamental quadratic Casimir",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "C_A",
+    "meaning": "adjoint quadratic Casimir",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "T_F",
+    "meaning": "normalisation of fundamental generators",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "N_c",
+    "meaning": "number of colours",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-color-identity",
+  "title": "Fundamental SU(3) generator identity",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "fundamental",
+   "generator",
+   "identity",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "\\sum_{a=1}^{8} T^{a}_{ij}T^{a}_{kl} = \\frac{1}{2}\\left(\\delta_{il}\\delta_{kj} - \\frac{1}{N_{c}}\\delta_{ij}\\delta_{kl}\\right)",
+  "description": "Fierz/colour identity for SU(N_c) generators in the fundamental representation.",
+  "variables": [
+   {
+    "symbol": "T^a_ij",
+    "meaning": "matrix element of SU(3) generator a",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "delta_ij",
+    "meaning": "Kronecker delta",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "N_c",
+    "meaning": "number of colours",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Generators normalised by Tr(T^a T^b) = T_F delta^{ab} with T_F = 1/2.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-beta0",
+  "title": "One-loop QCD beta-function coefficient",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "one",
+   "loop",
+   "qcd",
+   "beta",
+   "function",
+   "coefficient"
+  ],
+  "level": "Graduate",
+  "latex": "\\beta_{0} = 11 - \\frac{2}{3}n_{f}, \\qquad \\mu\\frac{d g_{s}}{d\\mu} = -\\frac{g_{s}^{3}}{16\\pi^{2}}\\beta_{0} + O\\left(g_{s}^{5}\\right)",
+  "description": "One-loop running of the strong coupling with n_f active quark flavours; negative sign gives asymptotic freedom.",
+  "variables": [
+   {
+    "symbol": "beta_0",
+    "meaning": "one-loop beta-function coefficient",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "n_f",
+    "meaning": "number of active quark flavours",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g_s",
+    "meaning": "strong coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "renormalisation scale",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "MS-bar scheme; n_f quark flavours lighter than the scale mu.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-asymptotic-freedom",
+  "title": "Asymptotic freedom condition",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "asymptotic",
+   "freedom",
+   "condition",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "\\beta_{0} > 0 \\iff n_{f} < \\frac{33}{2} = 16.5",
+  "description": "For SU(3) with six quark flavours the beta function is negative, so the coupling decreases at short distances.",
+  "variables": [
+   {
+    "symbol": "beta_0",
+    "meaning": "one-loop beta-function coefficient",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "n_f",
+    "meaning": "number of active quark flavours",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-alpha-s-running",
+  "title": "One-loop running of alpha_s",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "one",
+   "loop",
+   "running",
+   "alpha",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "\\alpha_{s}(Q^{2}) = \\frac{12\\pi}{\\left(33 - 2 n_{f}\\right)\\ln\\left(Q^{2}/\\Lambda_{\\mathrm{QCD}}^{2}\\right)}",
+  "description": "Leading-logarithm running strong coupling at one loop in the MS-bar scheme.",
+  "variables": [
+   {
+    "symbol": "alpha_s",
+    "meaning": "strong coupling at scale Q",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Q",
+    "meaning": "momentum scale",
+    "units": "GeV"
+   },
+   {
+    "symbol": "n_f",
+    "meaning": "active quark flavours",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Lambda_QCD",
+    "meaning": "QCD scale parameter",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "One-loop MS-bar running; Q much larger than Lambda_QCD; n_f fixed between flavour thresholds.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [
+   "\\frac{1}{\\alpha_{s}(Q^{2})} = \\frac{33 - 2 n_{f}}{12\\pi}\\ln\\frac{Q^{2}}{\\Lambda_{\\mathrm{QCD}}^{2}}"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-lambda-running",
+  "title": "QCD scale Lambda from alpha_s",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "qcd",
+   "scale",
+   "lambda",
+   "alpha"
+  ],
+  "level": "Graduate",
+  "latex": "\\Lambda_{\\mathrm{QCD}} = \\mu \\exp\\left[-\\frac{2\\pi}{\\beta_{0}\\alpha_{s}(\\mu)}\\right] = \\mu \\exp\\left[-\\frac{8\\pi^{2}}{\\beta_{0} g_{s}^{2}(\\mu)}\\right]",
+  "description": "Renormalisation-group-invariant QCD scale in terms of the coupling at scale mu at one loop.",
+  "variables": [
+   {
+    "symbol": "Lambda_QCD",
+    "meaning": "QCD scale parameter",
+    "units": "GeV"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "reference scale",
+    "units": "GeV"
+   },
+   {
+    "symbol": "beta_0",
+    "meaning": "one-loop coefficient",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "alpha_s(mu)",
+    "meaning": "strong coupling at mu",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g_s(mu)",
+    "meaning": "strong coupling at mu",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "One-loop MS-bar scheme with beta_0 = 11 - 2 n_f/3.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-running-mu",
+  "title": "Running alpha_s from one scale to another",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "running",
+   "alpha",
+   "one",
+   "scale",
+   "another",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "\\alpha_{s}(Q^{2}) = \\frac{\\alpha_{s}(\\mu^{2})}{1 + \\frac{\\alpha_{s}(\\mu^{2})\\beta_{0}}{4\\pi}\\ln\\frac{Q^{2}}{\\mu^{2}}}",
+  "description": "One-loop solution of the QCD renormalisation-group equation between two scales.",
+  "variables": [
+   {
+    "symbol": "alpha_s(Q^2)",
+    "meaning": "strong coupling at scale Q",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "alpha_s(mu^2)",
+    "meaning": "strong coupling at scale mu",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "beta_0",
+    "meaning": "one-loop coefficient",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Q",
+    "meaning": "target scale",
+    "units": "GeV"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "reference scale",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-static-potential",
+  "title": "Cornell static quark-antiquark potential",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "cornell",
+   "static",
+   "quark",
+   "antiquark",
+   "potential",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "V(r) = -\\frac{4}{3}\\frac{\\alpha_{s}}{r} + \\sigma r",
+  "description": "Phenomenological heavy quarkonium potential with Coulomb and linear confinement terms.",
+  "variables": [
+   {
+    "symbol": "V(r)",
+    "meaning": "static q-qbar potential",
+    "units": "GeV"
+   },
+   {
+    "symbol": "alpha_s",
+    "meaning": "strong coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "r",
+    "meaning": "quark-antiquark separation",
+    "units": "fm"
+   },
+   {
+    "symbol": "sigma",
+    "meaning": "string tension",
+    "units": "GeV/fm"
+   }
+  ],
+  "assumptions": [
+   "Static quarks in the fundamental representation; string breaking by light quark pair creation omitted.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Typical sigma ~ 0.9 GeV/fm.",
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-bjorken-x",
+  "title": "Bjorken x in deep inelastic scattering",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "bjorken",
+   "deep",
+   "inelastic",
+   "scattering",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "x = \\frac{Q^{2}}{2 P\\cdot q} = \\frac{Q^{2}}{2 M \\nu}",
+  "description": "Fraction of the nucleon momentum carried by the struck parton in the parton model.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "Bjorken scaling variable",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Q^2",
+    "meaning": "squared four-momentum transfer",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "P",
+    "meaning": "nucleon four-momentum",
+    "units": "GeV"
+   },
+   {
+    "symbol": "q",
+    "meaning": "virtual photon four-momentum",
+    "units": "GeV"
+   },
+   {
+    "symbol": "M",
+    "meaning": "nucleon mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "nu",
+    "meaning": "energy transfer in the nucleon rest frame",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-callan-gross",
+  "title": "Callan-Gross relation",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "callan",
+   "gross",
+   "relation",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "2 x F_{1}\\left(x,Q^{2}\\right) = F_{2}\\left(x,Q^{2}\\right)",
+  "description": "Parton-model relation between nucleon structure functions for spin-1/2 quarks.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "Bjorken x",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "F_1",
+    "meaning": "unpolarised structure function F1",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "F_2",
+    "meaning": "unpolarised structure function F2",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Q^2",
+    "meaning": "momentum transfer squared",
+    "units": "GeV^2"
+   }
+  ],
+  "assumptions": [
+   "Leading-order parton model with massless spin-1/2 quarks.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-dis-cross-section",
+  "title": "Deep inelastic scattering cross section",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "deep",
+   "inelastic",
+   "scattering",
+   "cross",
+   "section",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "\\frac{d^{2}\\sigma}{dx\\,dQ^{2}} = \\frac{4\\pi\\alpha^{2}}{x Q^{4}}\\left[\\left(1 - y + \\frac{y^{2}}{2}\\right)F_{2}(x,Q^{2}) - \\frac{y^{2}}{2}F_{L}(x,Q^{2})\\right]",
+  "description": "Reduced one-photon-exchange DIS cross section in terms of structure functions with inelasticity y; the longitudinal term carries the standard -y^2/2 coefficient.",
+  "variables": [
+   {
+    "symbol": "d^2 sigma",
+    "meaning": "double-differential cross section",
+    "units": "GeV^-4"
+   },
+   {
+    "symbol": "x",
+    "meaning": "Bjorken x",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Q^2",
+    "meaning": "momentum transfer squared",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "alpha",
+    "meaning": "fine-structure constant",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "y",
+    "meaning": "inelasticity",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "F_2",
+    "meaning": "structure function F2",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "F_L",
+    "meaning": "longitudinal structure function",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "One-photon exchange; unpolarised lepton-nucleon scattering; target mass and radiative corrections neglected.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "In the massless leading-order parton model F_L = F_2 - 2x F_1, so the Callan-Gross relation makes F_L vanish.",
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-pdf-momentum-sum",
+  "title": "Particle momentum sum rule",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "particle",
+   "momentum",
+   "sum",
+   "rule",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "\\sum_{i}\\int_{0}^{1} x f_{i}(x,\\mu^{2})\\,dx = 1",
+  "description": "All of the nucleon momentum is carried by quarks, antiquarks, and gluons at scale mu.",
+  "variables": [
+   {
+    "symbol": "f_i",
+    "meaning": "parton distribution function for species i",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "x",
+    "meaning": "momentum fraction",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "factorisation scale",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-pdf-valence-sum",
+  "title": "Quark valence number sum rules",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "quark",
+   "valence",
+   "number",
+   "sum",
+   "rules",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "\\int_{0}^{1}\\left[u(x)- \\bar{u}(x)\\right]dx = 2, \\qquad \\int_{0}^{1}\\left[d(x)- \\bar{d}(x)\\right]dx = 1",
+  "description": "Valence quark counting for the proton.",
+  "variables": [
+   {
+    "symbol": "u(x)",
+    "meaning": "up-quark distribution",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "ubar(x)",
+    "meaning": "anti-up distribution",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "d(x)",
+    "meaning": "down-quark distribution",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "dbar(x)",
+    "meaning": "anti-down distribution",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "x",
+    "meaning": "momentum fraction",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-dglap",
+  "title": "DGLAP evolution equation",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "dglap",
+   "evolution",
+   "equation",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "\\mu^{2}\\frac{\\partial f_{i}(x,\\mu^{2})}{\\partial\\mu^{2}} = \\frac{\\alpha_{s}(\\mu^{2})}{2\\pi}\\sum_{j}\\int_{x}^{1}\\frac{dz}{z} P_{ij}(z) f_{j}\\left(\\frac{x}{z},\\mu^{2}\\right)",
+  "description": "Renormalisation-group evolution of parton distributions with the splitting functions P_ij.",
+  "variables": [
+   {
+    "symbol": "f_i",
+    "meaning": "parton distribution",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "x",
+    "meaning": "momentum fraction",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "factorisation scale",
+    "units": "GeV"
+   },
+   {
+    "symbol": "alpha_s",
+    "meaning": "strong coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "z",
+    "meaning": "momentum fraction carried in splitting",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "P_ij",
+    "meaning": "Altarelli-Parisi splitting kernel",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Massless parton approximation; leading-twist evolution.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-parton-luminosity",
+  "title": "Parton luminosity convolution",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "parton",
+   "luminosity",
+   "convolution",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "\\frac{d\\mathcal{L}_{ij}}{dM^{2}} = \\frac{1}{s}\\int_{M^{2}/s}^{1}\\frac{dx}{x}\\left[f_{i}(x,\\mu^{2})f_{j}\\left(\\frac{M^{2}}{s x},\\mu^{2}\\right) + (i \\leftrightarrow j)\\right]",
+  "description": "Parton-level luminosity per unit invariant-mass squared for hadron collisions.",
+  "variables": [
+   {
+    "symbol": "dL_ij/dM^2",
+    "meaning": "parton luminosity density",
+    "units": "GeV^-2"
+   },
+   {
+    "symbol": "s",
+    "meaning": "hadron centre-of-mass energy squared",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "M",
+    "meaning": "produced invariant mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "x",
+    "meaning": "momentum fraction",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "f_i",
+    "meaning": "parton distribution",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "factorisation scale",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Collinear factorisation; the symmetry factor for identical partons is included by the indicated sum.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-partonic-2to2",
+  "title": "Partonic 2-to-2 cross section",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "partonic",
+   "cross",
+   "section",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "\\frac{d\\sigma}{d\\hat{t}} = \\frac{\\left|\\mathcal{M}\\right|^{2}}{16\\pi \\hat{s}^{2}}",
+  "description": "Differential partonic cross section for massless 2-to-2 scattering with spin-summed amplitude squared.",
+  "variables": [
+   {
+    "symbol": "d sigma",
+    "meaning": "partonic differential cross section",
+    "units": "GeV^-2"
+   },
+   {
+    "symbol": "d t_hat",
+    "meaning": "partonic momentum transfer squared",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "M",
+    "meaning": "spin-summed amplitude squared",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "s_hat",
+    "meaning": "partonic centre-of-mass energy squared",
+    "units": "GeV^2"
+   }
+  ],
+  "assumptions": [
+   "Massless partons; identical-particle symmetry factor included in |M|^2 as appropriate.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [
+   "\\frac{d\\sigma}{d\\Omega} = \\frac{\\left|\\mathcal{M}\\right|^{2}}{64\\pi^{2}\\hat{s}}"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-r-ratio-nlo",
+  "title": "Hadronic R ratio with QCD correction",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "hadronic",
+   "ratio",
+   "qcd",
+   "correction"
+  ],
+  "level": "Graduate",
+  "latex": "R(s) = 3\\sum_{q}Q_{q}^{2}\\left(1 + \\frac{\\alpha_{s}}{\\pi} + O\\left(\\alpha_{s}^{2}\\right)\\right)",
+  "description": "QCD-corrected ratio of hadronic to muon-pair cross sections in e+e- annihilation.",
+  "variables": [
+   {
+    "symbol": "R",
+    "meaning": "cross-section ratio",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Q_q",
+    "meaning": "quark electric charge",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "alpha_s",
+    "meaning": "strong coupling at scale sqrt(s)",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Massless quarks; energy above thresholds but below electroweak scale; MS-bar alpha_s.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-fragmentation-sum",
+  "title": "Jet fragmentation momentum sum rule",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "jet",
+   "fragmentation",
+   "momentum",
+   "sum",
+   "rule",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "\\sum_{h}\\int_{0}^{1} z D_{h}^{i}(z,Q^{2})\\,dz = 1",
+  "description": "Momentum conservation in fragmentation of parton i into hadrons h with fraction z.",
+  "variables": [
+   {
+    "symbol": "z",
+    "meaning": "hadron energy fraction",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "D_h^i",
+    "meaning": "fragmentation function",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Q",
+    "meaning": "fragmentation scale",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-quarkonium-levels",
+  "title": "Coulombic quarkonium energy levels",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "coulombic",
+   "quarkonium",
+   "energy",
+   "levels",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "E_{n} = -\\frac{m_{q} C_{F}^{2}\\alpha_{s}^{2}}{4 n^{2}}, \\qquad C_{F} = \\frac{4}{3}",
+  "description": "Nonrelativistic Coulombic binding energies of heavy quarkonium for equal quark masses.",
+  "variables": [
+   {
+    "symbol": "E_n",
+    "meaning": "binding energy level",
+    "units": "GeV"
+   },
+   {
+    "symbol": "n",
+    "meaning": "principal quantum number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_q",
+    "meaning": "heavy quark mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "C_F",
+    "meaning": "colour Casimir",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "alpha_s",
+    "meaning": "strong coupling at the binding scale",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Heavy-quark nonrelativistic limit; Coulombic potential valid for ground-state size much smaller than Lambda_QCD^-1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qcd-chiral-condensate",
+  "title": "Chiral quark condensate scale",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QCD",
+  "tags": [
+   "chiral",
+   "quark",
+   "condensate",
+   "scale",
+   "qcd"
+  ],
+  "level": "Graduate",
+  "latex": "\\langle\\bar{q}q\\rangle \\approx -\\left(250\\,\\mathrm{MeV}\\right)^{3}",
+  "description": "Typical scale of the light-quark chiral condensate signalling spontaneous chiral symmetry breaking.",
+  "variables": [
+   {
+    "symbol": "qbar q",
+    "meaning": "light quark bilinear condensate",
+    "units": "GeV^3"
+   }
+  ],
+  "assumptions": [
+   "Nonperturbative QCD vacuum; renormalisation scale around 2 GeV in MS-bar.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-free-scalar",
+  "title": "Free real scalar field Lagrangian",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "free",
+   "real",
+   "scalar",
+   "field",
+   "lagrangian",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "\\mathcal{L} = \\frac{1}{2}\\partial_{\\mu}\\phi\\,\\partial^{\\mu}\\phi - \\frac{1}{2}m^{2}\\phi^{2}",
+  "description": "Klein-Gordon Lagrangian for a free real scalar field.",
+  "variables": [
+   {
+    "symbol": "L",
+    "meaning": "Lagrangian density",
+    "units": "GeV^4"
+   },
+   {
+    "symbol": "phi",
+    "meaning": "real scalar field",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m",
+    "meaning": "scalar mass",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-free-dirac",
+  "title": "Free Dirac field Lagrangian",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "free",
+   "dirac",
+   "field",
+   "lagrangian",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "\\mathcal{L} = \\bar{\\psi}\\left(i\\gamma^{\\mu}\\partial_{\\mu} - m\\right)\\psi",
+  "description": "Dirac Lagrangian for a free massive spin-1/2 field.",
+  "variables": [
+   {
+    "symbol": "L",
+    "meaning": "Lagrangian density",
+    "units": "GeV^4"
+   },
+   {
+    "symbol": "psi",
+    "meaning": "Dirac spinor field",
+    "units": "mass^(3/2)"
+   },
+   {
+    "symbol": "m",
+    "meaning": "fermion mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "gamma^mu",
+    "meaning": "Dirac gamma matrix",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-canonical-commutator",
+  "title": "Canonical equal-time commutation relation",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "canonical",
+   "equal",
+   "time",
+   "commutation",
+   "relation",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "\\left[\\phi(t,\\vec{x}), \\pi(t,\\vec{y})\\right] = i\\delta^{3}\\left(\\vec{x}-\\vec{y}\\right)",
+  "description": "Bosonic canonical commutator for a scalar field and its conjugate momentum.",
+  "variables": [
+   {
+    "symbol": "phi",
+    "meaning": "scalar field",
+    "units": "GeV"
+   },
+   {
+    "symbol": "pi",
+    "meaning": "canonical momentum density",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "x,y",
+    "meaning": "spatial positions",
+    "units": "1/GeV"
+   }
+  ],
+  "assumptions": [
+   "hbar = 1; equal-time commutator; other equal-time commutators vanish.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-fermion-anticommutator",
+  "title": "Canonical fermion anticommutation relation",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "canonical",
+   "fermion",
+   "anticommutation",
+   "relation",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "\\left\\{\\psi_{\\alpha}(t,\\vec{x}), \\psi^{\\dagger}_{\\beta}(t,\\vec{y})\\right\\} = \\delta_{\\alpha\\beta}\\,\\delta^{3}\\left(\\vec{x}-\\vec{y}\\right)",
+  "description": "Equal-time anticommutation relation implementing the spin-statistics theorem for fermions.",
+  "variables": [
+   {
+    "symbol": "psi",
+    "meaning": "Dirac field",
+    "units": "mass^(3/2)"
+   },
+   {
+    "symbol": "psi_dagger",
+    "meaning": "Dirac field adjoint",
+    "units": "mass^(3/2)"
+   },
+   {
+    "symbol": "alpha,beta",
+    "meaning": "spinor indices",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "x,y",
+    "meaning": "spatial positions",
+    "units": "1/GeV"
+   }
+  ],
+  "assumptions": [
+   "hbar = 1; equal-time anticommutator.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-scalar-propagator",
+  "title": "Feynman propagator of a real scalar",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "feynman",
+   "propagator",
+   "real",
+   "scalar",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "D_{F}(x-y) = \\int \\frac{d^{4}k}{(2\\pi)^{4}} \\frac{i}{k^{2} - m^{2} + i\\epsilon} e^{-ik\\cdot(x-y)}",
+  "description": "Time-ordered two-point function of a free real scalar field.",
+  "variables": [
+   {
+    "symbol": "D_F",
+    "meaning": "scalar Feynman propagator",
+    "units": "GeV^-2"
+   },
+   {
+    "symbol": "k",
+    "meaning": "four-momentum",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m",
+    "meaning": "scalar mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "x,y",
+    "meaning": "spacetime points",
+    "units": "1/GeV"
+   },
+   {
+    "symbol": "epsilon",
+    "meaning": "positive infinitesimal",
+    "units": "GeV^2"
+   }
+  ],
+  "assumptions": [
+   "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-dirac-propagator",
+  "title": "Momentum-space Dirac propagator",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "momentum",
+   "space",
+   "dirac",
+   "propagator",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "S_{F}(p) = \\frac{i\\left(\\gamma^{\\mu}p_{\\mu} + m\\right)}{p^{2} - m^{2} + i\\epsilon}",
+  "description": "Feynman propagator for a free Dirac fermion.",
+  "variables": [
+   {
+    "symbol": "S_F",
+    "meaning": "fermion propagator",
+    "units": "mass^-1"
+   },
+   {
+    "symbol": "p",
+    "meaning": "four-momentum",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m",
+    "meaning": "fermion mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "gamma^mu",
+    "meaning": "Dirac gamma matrix",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "epsilon",
+    "meaning": "positive infinitesimal",
+    "units": "GeV^2"
+   }
+  ],
+  "assumptions": [
+   "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [
+   "S_{F}(p) = \\frac{i}{\\gamma^{\\mu}p_{\\mu} - m + i\\epsilon}"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-noether-stress-tensor",
+  "title": "Canonical energy-momentum tensor of a scalar",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "canonical",
+   "energy",
+   "momentum",
+   "tensor",
+   "scalar",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "T^{\\mu\\nu} = \\partial^{\\mu}\\phi\\,\\partial^{\\nu}\\phi - g^{\\mu\\nu}\\mathcal{L}",
+  "description": "Noether current of spacetime translations for a real scalar field.",
+  "variables": [
+   {
+    "symbol": "T^munu",
+    "meaning": "energy-momentum tensor",
+    "units": "GeV^4"
+   },
+   {
+    "symbol": "phi",
+    "meaning": "real scalar field",
+    "units": "GeV"
+   },
+   {
+    "symbol": "g^munu",
+    "meaning": "inverse Minkowski metric",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "L",
+    "meaning": "Lagrangian density",
+    "units": "GeV^4"
+   }
+  ],
+  "assumptions": [
+   "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-phi4-lagrangian",
+  "title": "Interacting phi-fourth theory",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "interacting",
+   "phi",
+   "fourth",
+   "theory",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "\\mathcal{L} = \\frac{1}{2}\\partial_{\\mu}\\phi\\,\\partial^{\\mu}\\phi - \\frac{1}{2}m^{2}\\phi^{2} - \\frac{\\lambda}{4!}\\phi^{4}",
+  "description": "Renormalisable self-interacting scalar field theory with quartic coupling.",
+  "variables": [
+   {
+    "symbol": "L",
+    "meaning": "Lagrangian density",
+    "units": "GeV^4"
+   },
+   {
+    "symbol": "phi",
+    "meaning": "real scalar field",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m",
+    "meaning": "scalar mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "quartic coupling",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Perturbative regime lambda small; 4! chosen so the quartic vertex Feynman rule is -i lambda.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-yukawa-lagrangian",
+  "title": "Yukawa interaction",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "yukawa",
+   "interaction",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "\\mathcal{L}_{\\mathrm{int}} = -g\\,\\bar{\\psi}\\phi\\psi",
+  "description": "Renormalisable interaction between a real scalar and a Dirac fermion.",
+  "variables": [
+   {
+    "symbol": "L_int",
+    "meaning": "interaction Lagrangian density",
+    "units": "GeV^4"
+   },
+   {
+    "symbol": "g",
+    "meaning": "Yukawa coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "psi",
+    "meaning": "Dirac field",
+    "units": "mass^(3/2)"
+   },
+   {
+    "symbol": "phi",
+    "meaning": "real scalar field",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-s-matrix",
+  "title": "Dyson expansion of the S-matrix",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "dyson",
+   "expansion",
+   "matrix",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "S = T\\exp\\left(-i\\int d^{4}x\\,H_{\\mathrm{int}}(x)\\right) = T\\exp\\left(i\\int d^{4}x\\,\\mathcal{L}_{\\mathrm{int}}(x)\\right)",
+  "description": "Time-ordered exponential defining the scattering operator in interaction picture perturbation theory.",
+  "variables": [
+   {
+    "symbol": "S",
+    "meaning": "scattering operator",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "T",
+    "meaning": "time-ordering operator",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "H_int",
+    "meaning": "interaction Hamiltonian density",
+    "units": "GeV^4"
+   },
+   {
+    "symbol": "L_int",
+    "meaning": "interaction Lagrangian density",
+    "units": "GeV^4"
+   },
+   {
+    "symbol": "x",
+    "meaning": "spacetime coordinate",
+    "units": "1/GeV"
+   }
+  ],
+  "assumptions": [
+   "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-lsz",
+  "title": "LSZ reduction formula",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "lsz",
+   "reduction",
+   "formula",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "\\left\\langle f\\,\\mathrm{out}\\,\\middle|\\,i\\,\\mathrm{in}\\right\\rangle = \\lim_{\\substack{p_{i}^{0}\\to E_{p_i}\\\\ p_{f}^{0}\\to E_{p_f}}} \\left(\\prod_{i} \\frac{i}{p_i^2 - m^2} \\prod_{f} \\frac{i}{p_f^2 - m^2}\\right) \\left\\langle 0\\,\\middle|\\,T\\phi(x_1)\\cdots\\phi(x_n)\\,\\middle|\\,0\\right\\rangle",
+  "description": "Relates S-matrix elements to momentum-space time-ordered correlation functions with amputation and wavefunction factors.",
+  "variables": [
+   {
+    "symbol": "S_fi",
+    "meaning": "scattering matrix element",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "phi",
+    "meaning": "interpolating field",
+    "units": "GeV"
+   },
+   {
+    "symbol": "p_i",
+    "meaning": "incoming four-momenta",
+    "units": "GeV"
+   },
+   {
+    "symbol": "p_f",
+    "meaning": "outgoing four-momenta",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m",
+    "meaning": "particle mass",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Asymptotic completeness and on-shell normalisation; spectator combinatorics omitted in symbolic form.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-two-body-phase-space",
+  "title": "Lorentz-invariant two-body phase space",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "lorentz",
+   "invariant",
+   "two",
+   "body",
+   "phase",
+   "space"
+  ],
+  "level": "Graduate",
+  "latex": "\\Phi_{2} = \\int d\\Phi_{2} = \\frac{\\lambda^{1/2}\\left(s,m_{1}^{2},m_{2}^{2}\\right)}{8\\pi s}, \\qquad \\lambda(a,b,c) = a^{2} + b^{2} + c^{2} - 2ab - 2ac - 2bc",
+  "description": "Integrated two-body phase space with triangular Kibble function lambda.",
+  "variables": [
+   {
+    "symbol": "Phi_2",
+    "meaning": "integrated two-body phase space",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "s",
+    "meaning": "squared centre-of-mass energy",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "m_1",
+    "meaning": "mass of particle 1",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m_2",
+    "meaning": "mass of particle 2",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Total phase space (4 pi integration of angles included); natural units.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-two-body-decay-width",
+  "title": "Two-body decay width",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "two",
+   "body",
+   "decay",
+   "width",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "\\Gamma = \\frac{\\left|\\vec{p}\\right|}{8\\pi M^{2}}\\left|\\overline{\\mathcal{M}}\\right|^{2}",
+  "description": "Rest-frame decay width for a spin-averaged particle of mass M decaying into two particles.",
+  "variables": [
+   {
+    "symbol": "Gamma",
+    "meaning": "partial decay width",
+    "units": "GeV"
+   },
+   {
+    "symbol": "p_vec",
+    "meaning": "final-state momentum magnitude in the rest frame",
+    "units": "GeV"
+   },
+   {
+    "symbol": "M",
+    "meaning": "parent mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "Mbar",
+    "meaning": "spin-averaged invariant amplitude squared",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Two-body final state; averaging over initial spin and summing over final spins included in |M|^2.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [
+   "\\Gamma = \\frac{\\left|\\overline{\\mathcal{M}}\\right|^{2}}{2M}\\Phi_{2}"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-mandelstam",
+  "title": "Mandelstam variables",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "mandelstam",
+   "variables",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "s = \\left(p_{1}+p_{2}\\right)^{2}, \\qquad t = \\left(p_{1}-p_{3}\\right)^{2}, \\qquad u = \\left(p_{1}-p_{4}\\right)^{2}",
+  "description": "Lorentz-invariant squared momentum combinations for 2-to-2 scattering.",
+  "variables": [
+   {
+    "symbol": "s",
+    "meaning": "Mandelstam s",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "t",
+    "meaning": "Mandelstam t",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "u",
+    "meaning": "Mandelstam u",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "p_i",
+    "meaning": "external four-momenta",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-mandelstam-sum",
+  "title": "Mandelstam sum rule",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "mandelstam",
+   "sum",
+   "rule",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "s + t + u = \\sum_{i=1}^{4} m_{i}^{2}",
+  "description": "Identity among Mandelstam variables and external particle masses.",
+  "variables": [
+   {
+    "symbol": "s",
+    "meaning": "Mandelstam s",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "t",
+    "meaning": "Mandelstam t",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "u",
+    "meaning": "Mandelstam u",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "m_i",
+    "meaning": "mass of external particle i",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-trace-four-gammas",
+  "title": "Dirac gamma trace identities",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "dirac",
+   "gamma",
+   "trace",
+   "identities",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "\\mathrm{Tr}\\left(\\gamma^{\\mu}\\gamma^{\\nu}\\gamma^{\\rho}\\gamma^{\\sigma}\\right) = 4\\left(g^{\\mu\\nu}g^{\\rho\\sigma} - g^{\\mu\\rho}g^{\\nu\\sigma} + g^{\\mu\\sigma}g^{\\nu\\rho}\\right), \\qquad \\mathrm{Tr}\\left(\\gamma^{\\mu}\\gamma^{\\nu}\\right) = 4 g^{\\mu\\nu}",
+  "description": "Standard four-dimensional Dirac trace identities used in squared amplitudes.",
+  "variables": [
+   {
+    "symbol": "gamma^mu",
+    "meaning": "Dirac gamma matrix",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g^munu",
+    "meaning": "inverse Minkowski metric",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Four spacetime dimensions; trace over spinor indices.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-gamma-contraction",
+  "title": "Dirac gamma contraction identities",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "dirac",
+   "gamma",
+   "contraction",
+   "identities",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "\\gamma^{\\mu}\\gamma_{\\mu} = 4, \\qquad \\gamma^{\\mu}\\gamma^{\\nu}\\gamma_{\\mu} = -2\\gamma^{\\nu}, \\qquad \\left(\\gamma^{\\mu}p_{\\mu}\\right)^{2} = p^{2}",
+  "description": "Clifford algebra contraction identities in four dimensions in the mostly-minus metric.",
+  "variables": [
+   {
+    "symbol": "gamma^mu",
+    "meaning": "Dirac gamma matrix",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "p_mu",
+    "meaning": "four-momentum",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Mostly-minus metric signature (+,-,-,-).",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-optical-theorem",
+  "title": "Optical theorem",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "optical",
+   "theorem",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "2\\,\\mathrm{Im}\\,\\mathcal{M}\\left(i\\to i\\right) = \\sum_{f}\\int d\\Pi_{f}\\left|\\mathcal{M}\\left(i\\to f\\right)\\right|^{2}",
+  "description": "Unitarity of the S-matrix relates the imaginary part of the forward amplitude to the total cross section.",
+  "variables": [
+   {
+    "symbol": "M(i->i)",
+    "meaning": "forward scattering amplitude",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "M(i->f)",
+    "meaning": "transition amplitude",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "dPi_f",
+    "meaning": "final-state phase space measure",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Convention where M is the invariant amplitude without external wavefunction factors; sum over all final states.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-fermi-golden-rule",
+  "title": "Fermi golden rule",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "fermi",
+   "golden",
+   "rule",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "\\Gamma_{i\\to f} = 2\\pi\\left|\\left\\langle f\\,\\middle|\\,V\\,\\middle|\\,i\\right\\rangle\\right|^{2}\\rho\\left(E_{f}\\right)",
+  "description": "Transition rate for a weak perturbation between discrete initial and continuum final states.",
+  "variables": [
+   {
+    "symbol": "Gamma_i->f",
+    "meaning": "transition rate",
+    "units": "GeV"
+   },
+   {
+    "symbol": "V",
+    "meaning": "perturbing interaction matrix element",
+    "units": "GeV"
+   },
+   {
+    "symbol": "rho(E_f)",
+    "meaning": "density of final states",
+    "units": "GeV^-1"
+   }
+  ],
+  "assumptions": [
+   "First-order time-dependent perturbation theory; hbar = 1; continuum density normalised accordingly.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-rg-beta",
+  "title": "Renormalisation group equation for a coupling",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "renormalisation",
+   "group",
+   "equation",
+   "coupling",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "\\mu\\frac{d g}{d\\mu} = \\beta(g)",
+  "description": "Renormalisation-group equation governing the scale dependence of a renormalised coupling.",
+  "variables": [
+   {
+    "symbol": "g",
+    "meaning": "renormalised coupling",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "renormalisation scale",
+    "units": "GeV"
+   },
+   {
+    "symbol": "beta(g)",
+    "meaning": "beta function",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-qft-dimensional-regularization",
+  "title": "Dimensionally regulated one-loop integral",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "QFT",
+  "tags": [
+   "dimensionally",
+   "regulated",
+   "one",
+   "loop",
+   "integral",
+   "qft"
+  ],
+  "level": "Graduate",
+  "latex": "\\int\\frac{d^{d}k}{(2\\pi)^{d}}\\frac{1}{\\left(k^{2}+\\Delta\\right)^{n}} = \\frac{i}{(4\\pi)^{d/2}}\\frac{\\Gamma\\left(n-\\frac{d}{2}\\right)}{\\Gamma(n)}\\Delta^{\\frac{d}{2}-n}",
+  "description": "Standard Wick-rotated Euclidean one-loop momentum integral in dimensional regularisation.",
+  "variables": [
+   {
+    "symbol": "d",
+    "meaning": "spacetime dimension",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "k",
+    "meaning": "loop four-momentum",
+    "units": "GeV"
+   },
+   {
+    "symbol": "Delta",
+    "meaning": "mass-squared denominator combination",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "n",
+    "meaning": "propagator power",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Gamma",
+    "meaning": "Euler gamma function",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Minkowski integral Wick rotated; implicit i epsilon terms omitted; d = 4 - 2 epsilon.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-cyclotron-frequency",
+  "title": "Cyclotron angular frequency",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "cyclotron",
+   "angular",
+   "frequency",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "\\omega_{c} = \\frac{q B}{m}",
+  "description": "Nonrelativistic revolution frequency of a charged particle in a uniform magnetic field.",
+  "variables": [
+   {
+    "symbol": "omega_c",
+    "meaning": "cyclotron angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "q",
+    "meaning": "particle charge",
+    "units": "C"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic flux density",
+    "units": "T"
+   },
+   {
+    "symbol": "m",
+    "meaning": "particle mass",
+    "units": "kg"
+   }
+  ],
+  "assumptions": [
+   "Nonrelativistic particle; uniform magnetic field perpendicular to velocity.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-relativistic-cyclotron",
+  "title": "Relativistic cyclotron frequency",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "relativistic",
+   "cyclotron",
+   "frequency",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "\\omega_{c} = \\frac{q B}{\\gamma m_{0}} = \\frac{q B c^{2}}{E}",
+  "description": "Orbit angular frequency including relativistic mass increase.",
+  "variables": [
+   {
+    "symbol": "omega_c",
+    "meaning": "revolution angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "q",
+    "meaning": "particle charge",
+    "units": "C"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic flux density",
+    "units": "T"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_0",
+    "meaning": "rest mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "E",
+    "meaning": "total energy",
+    "units": "J"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-magnetic-rigidity",
+  "title": "Magnetic rigidity",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "magnetic",
+   "rigidity",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "B\\rho = \\frac{p}{q}, \\qquad B\\rho\\,\\left[\\mathrm{T\\,m}\\right] \\approx 3.3356\\,\\frac{p\\,\\left[\\mathrm{GeV}/c\\right]}{q\\,\\left[e\\right]}",
+  "description": "Momentum per unit charge determines the bending radius in a dipole magnet.",
+  "variables": [
+   {
+    "symbol": "B_rho",
+    "meaning": "magnetic rigidity",
+    "units": "T m"
+   },
+   {
+    "symbol": "B",
+    "meaning": "dipole magnetic field",
+    "units": "T"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "bending radius",
+    "units": "m"
+   },
+   {
+    "symbol": "p",
+    "meaning": "beam momentum",
+    "units": "GeV/c"
+   },
+   {
+    "symbol": "q",
+    "meaning": "charge in units of e",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Ultrarelativistic definition p/q in natural units; conversion uses e = 1.602176634e-19 C.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J.",
+   "The relation B rho = p/q is SI when p is in kg m/s and q in C; the second form is the practical T m conversion for p in GeV/c and q in units of e."
+  ],
+  "alternate_forms": [
+   "B\\rho\\,\\left[\\mathrm{T\\,m}\\right] = 3.33564\\,\\frac{p\\,\\left[\\mathrm{GeV}/c\\right]}{q\\,\\left[e\\right]}"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-betatron-condition",
+  "title": "Betatron condition",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "betatron",
+   "condition",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "B_{0} = \\frac{1}{2}\\bar{B}",
+  "description": "The guide field at the orbit must be half the average magnetic field enclosed by the orbit for stable betatron acceleration.",
+  "variables": [
+   {
+    "symbol": "B_0",
+    "meaning": "magnetic field at the orbit",
+    "units": "T"
+   },
+   {
+    "symbol": "B_bar",
+    "meaning": "average enclosed magnetic field",
+    "units": "T"
+   }
+  ],
+  "assumptions": [
+   "Axially symmetric betatron field; nonrelativistic or adiabatic orbit approximation.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-cyclotron-max-energy",
+  "title": "Cyclotron maximum kinetic energy",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "cyclotron",
+   "maximum",
+   "kinetic",
+   "energy",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "K_{\\max} = \\frac{q^{2}B^{2}R^{2}}{2 m_{0}}",
+  "description": "Nonrelativistic kinetic energy of a particle at the outer radius R of a cyclotron.",
+  "variables": [
+   {
+    "symbol": "K_max",
+    "meaning": "maximum kinetic energy",
+    "units": "J"
+   },
+   {
+    "symbol": "q",
+    "meaning": "particle charge",
+    "units": "C"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic flux density",
+    "units": "T"
+   },
+   {
+    "symbol": "R",
+    "meaning": "extraction radius",
+    "units": "m"
+   },
+   {
+    "symbol": "m_0",
+    "meaning": "rest mass",
+    "units": "kg"
+   }
+  ],
+  "assumptions": [
+   "Nonrelativistic cyclotron; q and B chosen so orbit fits within R.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-synchrotron-frequency",
+  "title": "Synchrotron revolution frequency",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "synchrotron",
+   "revolution",
+   "frequency",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "f_{\\mathrm{rev}} = \\frac{\\beta c}{2\\pi R}, \\qquad \\omega_{\\mathrm{rev}} = \\frac{q B}{\\gamma m_{0}}",
+  "description": "Particle revolution frequency in a ring of radius R; for a dipole-dominated ring equals cyclotron frequency.",
+  "variables": [
+   {
+    "symbol": "f_rev",
+    "meaning": "revolution frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "v/c",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   },
+   {
+    "symbol": "R",
+    "meaning": "ring radius",
+    "units": "m"
+   },
+   {
+    "symbol": "omega_rev",
+    "meaning": "angular revolution frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "q",
+    "meaning": "charge",
+    "units": "C"
+   },
+   {
+    "symbol": "B",
+    "meaning": "dipole field",
+    "units": "T"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m_0",
+    "meaning": "rest mass",
+    "units": "kg"
+   }
+  ],
+  "assumptions": [
+   "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-rf-synchronous-phase",
+  "title": "Synchronous energy gain per turn",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "synchronous",
+   "energy",
+   "gain",
+   "turn",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "\\Delta E = q V_{\\mathrm{rf}}\\sin\\phi_{s}",
+  "description": "Energy gain of the synchronous particle from an RF cavity of peak voltage V_rf at synchronous phase phi_s.",
+  "variables": [
+   {
+    "symbol": "Delta E",
+    "meaning": "energy gain per turn",
+    "units": "J"
+   },
+   {
+    "symbol": "q",
+    "meaning": "particle charge",
+    "units": "C"
+   },
+   {
+    "symbol": "V_rf",
+    "meaning": "peak RF voltage",
+    "units": "V"
+   },
+   {
+    "symbol": "phi_s",
+    "meaning": "synchronous RF phase",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-harmonic-number",
+  "title": "RF harmonic number",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "harmonic",
+   "number",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "h = \\frac{f_{\\mathrm{rf}}}{f_{\\mathrm{rev}}}",
+  "description": "Integer ratio of RF frequency to revolution frequency defining the number of buckets.",
+  "variables": [
+   {
+    "symbol": "h",
+    "meaning": "harmonic number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "f_rf",
+    "meaning": "RF frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "f_rev",
+    "meaning": "revolution frequency",
+    "units": "Hz"
+   }
+  ],
+  "assumptions": [
+   "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-slip-factor",
+  "title": "Phase slip factor",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "phase",
+   "slip",
+   "factor",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "\\eta = \\alpha_{c} - \\frac{1}{\\gamma^{2}}, \\qquad \\frac{\\Delta T}{T} = \\eta\\frac{\\Delta p}{p}",
+  "description": "Fractional change in revolution period per fractional momentum deviation in a ring.",
+  "variables": [
+   {
+    "symbol": "eta",
+    "meaning": "slip factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "alpha_c",
+    "meaning": "momentum compaction factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Delta T",
+    "meaning": "revolution-period change",
+    "units": "s"
+   },
+   {
+    "symbol": "T",
+    "meaning": "revolution period",
+    "units": "s"
+   },
+   {
+    "symbol": "Delta p",
+    "meaning": "momentum change",
+    "units": "GeV/c"
+   },
+   {
+    "symbol": "p",
+    "meaning": "momentum",
+    "units": "GeV/c"
+   }
+  ],
+  "assumptions": [
+   "Small momentum deviations; ultrarelativistic or exact gamma dependence shown.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-synchrotron-tune",
+  "title": "Synchrotron oscillation tune",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "synchrotron",
+   "oscillation",
+   "tune",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "\\nu_{s} = \\sqrt{\\frac{h\\,\\eta\\,q V_{\\mathrm{rf}}\\cos\\phi_{s}}{2\\pi \\beta^{2} E}}",
+  "description": "Small-amplitude longitudinal synchrotron oscillation tune for a bunched beam.",
+  "variables": [
+   {
+    "symbol": "nu_s",
+    "meaning": "synchrotron tune",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "h",
+    "meaning": "harmonic number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "eta",
+    "meaning": "slip factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "q",
+    "meaning": "charge",
+    "units": "C"
+   },
+   {
+    "symbol": "V_rf",
+    "meaning": "peak RF voltage",
+    "units": "V"
+   },
+   {
+    "symbol": "phi_s",
+    "meaning": "synchronous phase",
+    "units": "rad"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "v/c",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "E",
+    "meaning": "total beam energy",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "Small-amplitude synchrotron oscillations; below transition or above with cos phi_s and eta product positive.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-betatron-phase-advance",
+  "title": "Betatron phase advance and tune",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "betatron",
+   "phase",
+   "advance",
+   "tune",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "\\Delta\\psi = \\int_{s}^{s+C}\\frac{ds}{\\beta(s)}, \\qquad Q = \\frac{\\Delta\\psi}{2\\pi}",
+  "description": "Phase advance per turn and betatron tune in terms of the Twiss beta function.",
+  "variables": [
+   {
+    "symbol": "Delta psi",
+    "meaning": "betatron phase advance per turn",
+    "units": "rad"
+   },
+   {
+    "symbol": "beta_x",
+    "meaning": "horizontal Twiss beta function",
+    "units": "m"
+   },
+   {
+    "symbol": "C",
+    "meaning": "ring circumference",
+    "units": "m"
+   },
+   {
+    "symbol": "s",
+    "meaning": "longitudinal coordinate",
+    "units": "m"
+   },
+   {
+    "symbol": "Q",
+    "meaning": "betatron tune",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-courant-snyder",
+  "title": "Courant-Snyder invariant",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "courant",
+   "snyder",
+   "invariant",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "W = \\gamma x^{2} + 2\\alpha x x' + \\beta x'^{2}, \\qquad \\beta\\gamma - \\alpha^{2} = 1",
+  "description": "Quadratic invariant of linear transverse betatron motion with Twiss parameters.",
+  "variables": [
+   {
+    "symbol": "W",
+    "meaning": "Courant-Snyder invariant",
+    "units": "m"
+   },
+   {
+    "symbol": "alpha",
+    "meaning": "Twiss alpha function",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "Twiss beta function",
+    "units": "m"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Twiss gamma function",
+    "units": "1/m"
+   },
+   {
+    "symbol": "x",
+    "meaning": "transverse position",
+    "units": "m"
+   },
+   {
+    "symbol": "x'",
+    "meaning": "transverse angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Linear uncoupled transverse motion; emittance is the ensemble average of W.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-twiss-transfer",
+  "title": "Linear transverse transfer matrix",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "linear",
+   "transverse",
+   "transfer",
+   "matrix",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "M = \\begin{pmatrix} \\cos\\psi + \\alpha\\sin\\psi & \\beta\\sin\\psi \\\\ -\\gamma\\sin\\psi & \\cos\\psi - \\alpha\\sin\\psi \\end{pmatrix}",
+  "description": "One-turn or lattice transfer matrix in terms of Twiss functions and phase advance psi (det M = 1).",
+  "variables": [
+   {
+    "symbol": "M",
+    "meaning": "2x2 transverse transfer matrix",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "alpha",
+    "meaning": "Twiss alpha",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "Twiss beta",
+    "units": "m"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Twiss gamma",
+    "units": "1/m"
+   },
+   {
+    "symbol": "psi",
+    "meaning": "phase advance",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Uncoupled linear motion with constant Twiss parameters over the segment.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-dispersion",
+  "title": "Dispersion differential equation",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "dispersion",
+   "differential",
+   "equation",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "D''(s) + K(s)D(s) = \\frac{1}{\\rho(s)}, \\qquad x(s) = x_{\\beta}(s) + D(s)\\frac{\\Delta p}{p}",
+  "description": "Dispersion function describing off-momentum closed orbit; K is the focusing strength.",
+  "variables": [
+   {
+    "symbol": "D",
+    "meaning": "dispersion function",
+    "units": "m"
+   },
+   {
+    "symbol": "s",
+    "meaning": "longitudinal coordinate",
+    "units": "m"
+   },
+   {
+    "symbol": "K",
+    "meaning": "quadrupole focusing strength",
+    "units": "1/m^2"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "dipole bending radius",
+    "units": "m"
+   },
+   {
+    "symbol": "x",
+    "meaning": "horizontal position",
+    "units": "m"
+   },
+   {
+    "symbol": "x_beta",
+    "meaning": "betatron position",
+    "units": "m"
+   },
+   {
+    "symbol": "Delta p",
+    "meaning": "momentum deviation",
+    "units": "GeV/c"
+   },
+   {
+    "symbol": "p",
+    "meaning": "momentum",
+    "units": "GeV/c"
+   }
+  ],
+  "assumptions": [
+   "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-chromaticity",
+  "title": "Natural chromaticity",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "natural",
+   "chromaticity",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "\\xi = \\frac{\\Delta Q}{\\Delta p/p} = -\\frac{1}{4\\pi}\\oint k(s)\\beta(s)\\,ds",
+  "description": "Momentum dependence of betatron tune from quadrupole focusing.",
+  "variables": [
+   {
+    "symbol": "xi",
+    "meaning": "chromaticity",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Delta Q",
+    "meaning": "tune change",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Delta p",
+    "meaning": "momentum change",
+    "units": "GeV/c"
+   },
+   {
+    "symbol": "p",
+    "meaning": "momentum",
+    "units": "GeV/c"
+   },
+   {
+    "symbol": "k",
+    "meaning": "normalised quadrupole gradient",
+    "units": "1/m^2"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "Twiss beta function",
+    "units": "m"
+   },
+   {
+    "symbol": "s",
+    "meaning": "longitudinal coordinate",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Natural chromaticity from quadrupoles only; sextupole correction omitted.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-admittance",
+  "title": "Transverse beam admittance",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "transverse",
+   "beam",
+   "admittance",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "A = \\frac{a^{2}}{\\beta_{\\max}}",
+  "description": "Maximum Courant-Snyder invariant accepted by an aperture of half-width a and maximum beta function.",
+  "variables": [
+   {
+    "symbol": "A",
+    "meaning": "aperture admittance",
+    "units": "m"
+   },
+   {
+    "symbol": "a",
+    "meaning": "physical aperture half-width",
+    "units": "m"
+   },
+   {
+    "symbol": "beta_max",
+    "meaning": "maximum Twiss beta function",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Circular or rectangular aperture approximated by an effective half-width; linear uncoupled optics.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-emittance",
+  "title": "Normalized emittance",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "normalized",
+   "emittance",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "\\varepsilon_{n} = \\beta\\gamma\\,\\varepsilon",
+  "description": "Lorentz-invariant normalised transverse emittance; geometric emittance decreases as 1/(beta gamma).",
+  "variables": [
+   {
+    "symbol": "epsilon_n",
+    "meaning": "normalized emittance",
+    "units": "m"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "v/c",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "epsilon",
+    "meaning": "geometric emittance",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-rms-beam-size",
+  "title": "RMS beam size from Twiss functions",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "rms",
+   "beam",
+   "size",
+   "twiss",
+   "functions",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "\\sigma_{x}(s) = \\sqrt{\\beta_{x}(s)\\varepsilon_{x}}, \\qquad \\sigma_{x'}(s) = \\sqrt{\\gamma_{x}(s)\\varepsilon_{x}}",
+  "description": "Transverse RMS beam size and angular spread from emittance and Twiss parameters.",
+  "variables": [
+   {
+    "symbol": "sigma_x",
+    "meaning": "horizontal RMS beam size",
+    "units": "m"
+   },
+   {
+    "symbol": "beta_x",
+    "meaning": "horizontal beta function",
+    "units": "m"
+   },
+   {
+    "symbol": "epsilon_x",
+    "meaning": "horizontal geometric emittance",
+    "units": "m"
+   },
+   {
+    "symbol": "sigma_x'",
+    "meaning": "horizontal RMS divergence",
+    "units": "rad"
+   },
+   {
+    "symbol": "gamma_x",
+    "meaning": "horizontal gamma function",
+    "units": "1/m"
+   }
+  ],
+  "assumptions": [
+   "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-synchrotron-radiation-power",
+  "title": "Synchrotron radiation power per particle",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "synchrotron",
+   "radiation",
+   "power",
+   "particle",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "P_{\\gamma} = \\frac{e^{2}c}{6\\pi\\varepsilon_{0}}\\frac{\\gamma^{4}}{\\rho^{2}}",
+  "description": "Larmor-type radiated power for relativistic motion bent in a dipole of radius rho.",
+  "variables": [
+   {
+    "symbol": "P_gamma",
+    "meaning": "radiated power per particle",
+    "units": "W"
+   },
+   {
+    "symbol": "e",
+    "meaning": "elementary charge",
+    "units": "C"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "bending radius",
+    "units": "m"
+   },
+   {
+    "symbol": "r_e",
+    "meaning": "classical electron radius",
+    "units": "m"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "kg"
+   }
+  ],
+  "assumptions": [
+   "Ultrarelativistic beta approximately equal to 1; dipole bending field perpendicular to velocity.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [
+   "P_{\\gamma} = \\frac{2}{3}\\frac{r_{e} m_{e} c^{3} \\gamma^{4}}{\\rho^{2}}"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-synchrotron-energy-loss",
+  "title": "Synchrotron radiation energy loss per turn",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "synchrotron",
+   "radiation",
+   "energy",
+   "loss",
+   "turn",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "U_{0} = \\frac{4\\pi}{3}\\frac{e^{2}}{4\\pi\\varepsilon_{0}}\\frac{\\beta^{3}\\gamma^{4}}{\\rho}",
+  "description": "Energy radiated per turn by an electron or proton traversing bending magnets of radius rho.",
+  "variables": [
+   {
+    "symbol": "U_0",
+    "meaning": "energy loss per turn",
+    "units": "J"
+   },
+   {
+    "symbol": "e",
+    "meaning": "elementary charge",
+    "units": "C"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "v/c",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "bending radius",
+    "units": "m"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   },
+   {
+    "symbol": "r_e",
+    "meaning": "classical electron radius",
+    "units": "m"
+   },
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "kg"
+   }
+  ],
+  "assumptions": [
+   "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [
+   "U_{0} = \\frac{4\\pi}{3} r_{e} m_{e} c^{2} \\frac{\\beta^{3}\\gamma^{4}}{\\rho}"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-critical-energy",
+  "title": "Synchrotron radiation critical photon energy",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "synchrotron",
+   "radiation",
+   "critical",
+   "photon",
+   "energy",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "\\varepsilon_{c} = \\frac{3}{2}\\frac{\\hbar c\\gamma^{3}}{\\rho}, \\qquad \\hbar\\omega_{c} = \\frac{3}{2}\\frac{\\hbar c\\gamma^{3}}{\\rho}",
+  "description": "Characteristic photon energy and angular frequency where the synchrotron radiation spectrum peaks in a bend.",
+  "variables": [
+   {
+    "symbol": "epsilon_c",
+    "meaning": "critical photon energy",
+    "units": "J"
+   },
+   {
+    "symbol": "omega_c",
+    "meaning": "critical angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "bending radius",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Ultrarelativistic electron in a dipole magnet.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-damping-partition",
+  "title": "Synchrotron-radiation damping partition numbers",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "synchrotron",
+   "radiation",
+   "damping",
+   "partition",
+   "numbers",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "J_{x} + J_{y} + J_{\\varepsilon} = 4",
+  "description": "Sum rule for damping partition numbers in a ring; Robinson theorem.",
+  "variables": [
+   {
+    "symbol": "J_x",
+    "meaning": "horizontal damping partition number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "J_y",
+    "meaning": "vertical damping partition number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "J_epsilon",
+    "meaning": "longitudinal damping partition number",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Separated-function synchrotron with azimuthally symmetric RF cavities; Robinson theorem.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-damping-time",
+  "title": "Radiation damping time",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "radiation",
+   "damping",
+   "time",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "\\tau_{i} = \\frac{2 E T_{0}}{J_{i} U_{0}}",
+  "description": "Damping time of the i-th oscillation mode in an electron storage ring, with E total beam energy and U_0 energy loss per turn.",
+  "variables": [
+   {
+    "symbol": "tau_i",
+    "meaning": "damping time for mode i",
+    "units": "s"
+   },
+   {
+    "symbol": "E",
+    "meaning": "total beam energy",
+    "units": "J"
+   },
+   {
+    "symbol": "T_0",
+    "meaning": "revolution period",
+    "units": "s"
+   },
+   {
+    "symbol": "J_i",
+    "meaning": "damping partition number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "U_0",
+    "meaning": "energy loss per turn",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "Electron storage ring above transition; U_0 much smaller than E.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-acc-adiabatic-damping",
+  "title": "Adiabatic damping with acceleration",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Accelerator Physics",
+  "tags": [
+   "adiabatic",
+   "damping",
+   "acceleration",
+   "accelerator physics"
+  ],
+  "level": "Graduate",
+  "latex": "\\varepsilon_{n} = \\beta\\gamma\\,\\varepsilon_{x} = \\text{constant}",
+  "description": "Normalised transverse emittance is conserved under adiabatic acceleration, so geometric emittance shrinks as 1/(beta gamma).",
+  "variables": [
+   {
+    "symbol": "epsilon_n",
+    "meaning": "normalized emittance",
+    "units": "m"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "v/c",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "epsilon_x",
+    "meaning": "geometric emittance",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Slow acceleration compared with betatron period; radiation damping and scattering neglected.",
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+  ],
+  "notes": [
+   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-luminosity-event-rate",
+  "title": "Event rate from luminosity and cross section",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "event",
+   "rate",
+   "luminosity",
+   "cross",
+   "section",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "R = \\mathcal{L}\\,\\sigma",
+  "description": "Instantaneous event rate for a process with cross section sigma in a collider of luminosity L.",
+  "variables": [
+   {
+    "symbol": "R",
+    "meaning": "event rate",
+    "units": "1/s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "instantaneous luminosity",
+    "units": "1/(m^2 s)"
+   },
+   {
+    "symbol": "sigma",
+    "meaning": "cross section",
+    "units": "m^2"
+   }
+  ],
+  "assumptions": [
+   "High-energy hadron or lepton collider in the centre-of-mass frame.",
+   "SI units for luminosity (m^-2 s^-1), cross sections (m^2), time (s), and lengths (m); 1 nb = 1e-37 m^2 where conversions are quoted."
+  ],
+  "notes": [
+   "Use consistent units, e.g. 1 nb = 1e-9 barn = 1e-37 m^2.",
+   "Convention: SI units for luminosity (m^-2 s^-1), cross sections (m^2), time (s), and lengths (m); no natural-units substitution is used in this relation."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-luminosity-beam",
+  "title": "Collider luminosity for Gaussian beams",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "collider",
+   "luminosity",
+   "gaussian",
+   "beams",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "\\mathcal{L} = \\frac{N_{1}N_{2} n_{b} f_{\\mathrm{rev}}}{4\\pi\\sigma_{x}\\sigma_{y}}",
+  "description": "Instantaneous luminosity for colliding bunches with N1, N2 particles and transverse RMS sizes sigma_x, sigma_y.",
+  "variables": [
+   {
+    "symbol": "L",
+    "meaning": "instantaneous luminosity",
+    "units": "1/(m^2 s)"
+   },
+   {
+    "symbol": "N_1",
+    "meaning": "particles per bunch in beam 1",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "N_2",
+    "meaning": "particles per bunch in beam 2",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "n_b",
+    "meaning": "number of bunches per beam",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "f_rev",
+    "meaning": "revolution frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "sigma_x",
+    "meaning": "horizontal RMS beam size at IP",
+    "units": "m"
+   },
+   {
+    "symbol": "sigma_y",
+    "meaning": "vertical RMS beam size at IP",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Gaussian transverse beam profiles; round beams at the interaction point; no crossing angle or hourglass reduction.",
+   "SI units for luminosity (m^-2 s^-1), cross sections (m^2), time (s), and lengths (m); 1 nb = 1e-37 m^2 where conversions are quoted."
+  ],
+  "notes": [
+   "Convention: SI units for luminosity (m^-2 s^-1), cross sections (m^2), time (s), and lengths (m); no natural-units substitution is used in this relation."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-beam-sigma",
+  "title": "RMS beam size at the interaction point",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "rms",
+   "beam",
+   "size",
+   "interaction",
+   "point",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "\\sigma_{x}^{*} = \\sqrt{\\beta_{x}^{*}\\varepsilon_{x}}, \\qquad \\sigma_{y}^{*} = \\sqrt{\\beta_{y}^{*}\\varepsilon_{y}}",
+  "description": "Transverse beam spot sizes from interaction-point beta functions and geometric emittances.",
+  "variables": [
+   {
+    "symbol": "sigma_x*",
+    "meaning": "horizontal RMS beam size at IP",
+    "units": "m"
+   },
+   {
+    "symbol": "beta_x*",
+    "meaning": "horizontal beta function at IP",
+    "units": "m"
+   },
+   {
+    "symbol": "epsilon_x",
+    "meaning": "horizontal geometric emittance",
+    "units": "m"
+   },
+   {
+    "symbol": "sigma_y*",
+    "meaning": "vertical RMS beam size at IP",
+    "units": "m"
+   },
+   {
+    "symbol": "beta_y*",
+    "meaning": "vertical beta function at IP",
+    "units": "m"
+   },
+   {
+    "symbol": "epsilon_y",
+    "meaning": "vertical geometric emittance",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "High-energy hadron or lepton collider in the centre-of-mass frame.",
+   "SI units for lengths (m) and geometric emittances (m)."
+  ],
+  "notes": [
+   "Convention: SI units for lengths and geometric emittances (m); no natural-units substitution is used in this relation."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-pileup",
+  "title": "Mean number of pileup interactions per bunch crossing",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "mean",
+   "number",
+   "pileup",
+   "interactions",
+   "bunch",
+   "crossing"
+  ],
+  "level": "Graduate",
+  "latex": "\\mu = \\frac{\\mathcal{L}\\,\\sigma_{\\mathrm{inel}}}{f_{\\mathrm{bunch}}}",
+  "description": "Average inelastic interactions per bunch crossing for luminosity L and bunch-crossing frequency f_bunch.",
+  "variables": [
+   {
+    "symbol": "mu",
+    "meaning": "mean interactions per bunch crossing",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "L",
+    "meaning": "instantaneous luminosity",
+    "units": "1/(m^2 s)"
+   },
+   {
+    "symbol": "sigma_inel",
+    "meaning": "inelastic cross section",
+    "units": "m^2"
+   },
+   {
+    "symbol": "f_bunch",
+    "meaning": "bunch crossing frequency",
+    "units": "Hz"
+   }
+  ],
+  "assumptions": [
+   "High-energy hadron or lepton collider in the centre-of-mass frame.",
+   "SI units for luminosity (m^-2 s^-1), cross sections (m^2), time (s), and lengths (m); 1 nb = 1e-37 m^2 where conversions are quoted."
+  ],
+  "notes": [
+   "Convention: SI units for luminosity (m^-2 s^-1), cross sections (m^2), time (s), and lengths (m); no natural-units substitution is used in this relation."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-rapidity",
+  "title": "Rapidity",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "rapidity",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "y = \\frac{1}{2}\\ln\\frac{E + p_{z}}{E - p_{z}}",
+  "description": "Rapidity along the beam axis; differences are invariant under longitudinal boosts.",
+  "variables": [
+   {
+    "symbol": "y",
+    "meaning": "rapidity",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "E",
+    "meaning": "particle energy",
+    "units": "GeV"
+   },
+   {
+    "symbol": "p_z",
+    "meaning": "longitudinal momentum",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "High-energy hadron or lepton collider in the centre-of-mass frame; natural units hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-pseudorapidity",
+  "title": "Pseudorapidity",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "pseudorapidity",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "\\eta = -\\ln\\tan\\frac{\\theta}{2}",
+  "description": "Angular variable approximating rapidity for ultrarelativistic particles with polar angle theta.",
+  "variables": [
+   {
+    "symbol": "eta",
+    "meaning": "pseudorapidity",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "polar angle relative to beam axis",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Dimensionless angular variable; theta measured in radians (SI units convention for angles)."
+  ],
+  "notes": [
+   "Convention: dimensionless angular variable with theta in radians (SI units); no GeV or natural-unit conversion is involved."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-eta-rapidity",
+  "title": "Rapidity approximately equals pseudorapidity",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "rapidity",
+   "approximately",
+   "equals",
+   "pseudorapidity",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "y \\approx \\eta \\qquad \\left(p \\gg m\\right)",
+  "description": "For highly relativistic particles rapidity and pseudorapidity agree up to mass corrections.",
+  "variables": [
+   {
+    "symbol": "y",
+    "meaning": "rapidity",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "eta",
+    "meaning": "pseudorapidity",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "p",
+    "meaning": "momentum magnitude",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Particle momentum much larger than its mass.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-transverse-momentum",
+  "title": "Transverse momentum",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "transverse",
+   "momentum",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "p_{T} = \\sqrt{p_{x}^{2} + p_{y}^{2}}, \\qquad p_{T} = p\\sin\\theta",
+  "description": "Momentum component transverse to the colliding-beam axis.",
+  "variables": [
+   {
+    "symbol": "p_T",
+    "meaning": "transverse momentum",
+    "units": "GeV"
+   },
+   {
+    "symbol": "p_x",
+    "meaning": "x momentum component",
+    "units": "GeV"
+   },
+   {
+    "symbol": "p_y",
+    "meaning": "y momentum component",
+    "units": "GeV"
+   },
+   {
+    "symbol": "p",
+    "meaning": "momentum magnitude",
+    "units": "GeV"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "polar angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "High-energy hadron or lepton collider in the centre-of-mass frame; natural units hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-invariant-mass",
+  "title": "Invariant mass of a system",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "invariant",
+   "mass",
+   "system",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "M^{2} = \\left(\\sum_{i} E_{i}\\right)^{2} - \\left|\\sum_{i}\\vec{p}_{i}\\right|^{2}",
+  "description": "Lorentz-invariant mass of a collection of particles from summed energy and momentum.",
+  "variables": [
+   {
+    "symbol": "M",
+    "meaning": "invariant mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "E_i",
+    "meaning": "energy of particle i",
+    "units": "GeV"
+   },
+   {
+    "symbol": "p_i",
+    "meaning": "momentum vector of particle i",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Natural units hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-two-body-mass",
+  "title": "Two-particle invariant mass",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "two",
+   "particle",
+   "invariant",
+   "mass",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "M_{12}^{2} = m_{1}^{2} + m_{2}^{2} + 2\\left(E_{1}E_{2} - \\vec{p}_{1}\\cdot\\vec{p}_{2}\\right)",
+  "description": "Invariant mass squared of a pair of particles from their four-momenta.",
+  "variables": [
+   {
+    "symbol": "M_12",
+    "meaning": "invariant mass of pair",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m_1",
+    "meaning": "mass of particle 1",
+    "units": "GeV"
+   },
+   {
+    "symbol": "m_2",
+    "meaning": "mass of particle 2",
+    "units": "GeV"
+   },
+   {
+    "symbol": "E_1",
+    "meaning": "energy of particle 1",
+    "units": "GeV"
+   },
+   {
+    "symbol": "E_2",
+    "meaning": "energy of particle 2",
+    "units": "GeV"
+   },
+   {
+    "symbol": "p_1",
+    "meaning": "momentum of particle 1",
+    "units": "GeV"
+   },
+   {
+    "symbol": "p_2",
+    "meaning": "momentum of particle 2",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "High-energy hadron or lepton collider in the centre-of-mass frame; natural units hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-cm-energy",
+  "title": "Centre-of-mass energy of colliding beams",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "centre",
+   "mass",
+   "energy",
+   "colliding",
+   "beams",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "\\sqrt{s} = 2\\sqrt{E_{1}E_{2}} \\quad \\text{(head-on, } E_{i} \\gg m_{i}\\text{)}",
+  "description": "Centre-of-mass energy for two ultrarelativistic head-on beams with energies E1 and E2.",
+  "variables": [
+   {
+    "symbol": "sqrt_s",
+    "meaning": "centre-of-mass energy",
+    "units": "GeV"
+   },
+   {
+    "symbol": "E_1",
+    "meaning": "energy of beam 1",
+    "units": "GeV"
+   },
+   {
+    "symbol": "E_2",
+    "meaning": "energy of beam 2",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Head-on collision and ultrarelativistic particles so masses are negligible.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-parton-x",
+  "title": "Parton momentum fractions at rapidity y",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "parton",
+   "momentum",
+   "fractions",
+   "rapidity",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "x_{1,2} = \\frac{M}{\\sqrt{s}}e^{\\pm y}",
+  "description": "Momentum fractions of the colliding partons producing an object of mass M at rapidity y in a hadron collider.",
+  "variables": [
+   {
+    "symbol": "x_1",
+    "meaning": "momentum fraction of parton from beam 1",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "x_2",
+    "meaning": "momentum fraction of parton from beam 2",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "M",
+    "meaning": "produced invariant mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "sqrt_s",
+    "meaning": "hadron centre-of-mass energy",
+    "units": "GeV"
+   },
+   {
+    "symbol": "y",
+    "meaning": "rapidity",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Leading-order 2-to-1 production in the collinear parton model.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-breit-wigner-propagator",
+  "title": "Breit-Wigner resonance propagator",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "breit",
+   "wigner",
+   "resonance",
+   "propagator",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "\\Delta(s) = \\frac{1}{s - M^{2} + i M\\Gamma}",
+  "description": "Relativistic Breit-Wigner propagator for an unstable resonance of mass M and width Gamma.",
+  "variables": [
+   {
+    "symbol": "Delta(s)",
+    "meaning": "resonance propagator",
+    "units": "GeV^-2"
+   },
+   {
+    "symbol": "s",
+    "meaning": "squared invariant mass",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "M",
+    "meaning": "resonance mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "Gamma",
+    "meaning": "resonance width",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Narrow-width or energy-independent-width Breit-Wigner form; overall factors depend on spin and channel.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-z-lineshape",
+  "title": "Z boson resonance lineshape",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "boson",
+   "resonance",
+   "lineshape",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "\\sigma_{e^{+}e^{-}\\to Z\\to f\\bar{f}}(s) = \\frac{12\\pi\\,\\Gamma_{ee}\\,\\Gamma_{ff}}{\\left(s - M_{Z}^{2}\\right)^{2} + M_{Z}^{2}\\Gamma_{Z}^{2}}",
+  "description": "Narrow-width Breit-Wigner cross section for e+e- annihilation through the Z boson into a fermion pair.",
+  "variables": [
+   {
+    "symbol": "sigma_ff",
+    "meaning": "cross section",
+    "units": "GeV^-2"
+   },
+   {
+    "symbol": "sqrt_s",
+    "meaning": "centre-of-mass energy",
+    "units": "GeV"
+   },
+   {
+    "symbol": "M_Z",
+    "meaning": "Z boson mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "Gamma_Z",
+    "meaning": "Z boson total width",
+    "units": "GeV"
+   },
+   {
+    "symbol": "Gamma_ee",
+    "meaning": "Z partial width to e+e-",
+    "units": "GeV"
+   },
+   {
+    "symbol": "Gamma_ff",
+    "meaning": "Z partial width to f fbar",
+    "units": "GeV"
+   }
+  ],
+  "assumptions": [
+   "Massless final fermions; initial-state radiation and photon-Z interference neglected; narrow-width approximation.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "At the peak s = M_Z^2 this gives sigma_peak = 12 pi Gamma_ee Gamma_ff/(M_Z^2 Gamma_Z^2).",
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-z-peak",
+  "title": "Z boson peak cross section",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "boson",
+   "peak",
+   "cross",
+   "section",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "\\sigma_{\\mathrm{peak}}\\left(e^{+}e^{-}\\to Z\\to f\\bar{f}\\right) = \\frac{12\\pi}{M_{Z}^{2}}\\frac{\\Gamma_{ee}\\Gamma_{ff}}{\\Gamma_{Z}^{2}}",
+  "description": "On-resonance cross section of the Z lineshape.",
+  "variables": [
+   {
+    "symbol": "sigma_peak",
+    "meaning": "peak cross section",
+    "units": "GeV^-2"
+   },
+   {
+    "symbol": "M_Z",
+    "meaning": "Z boson mass",
+    "units": "GeV"
+   },
+   {
+    "symbol": "Gamma_ee",
+    "meaning": "partial width to e+e-",
+    "units": "GeV"
+   },
+   {
+    "symbol": "Gamma_ff",
+    "meaning": "partial width to f fbar",
+    "units": "GeV"
+   },
+   {
+    "symbol": "Gamma_Z",
+    "meaning": "total Z width",
+    "units": "GeV"
+   },
+   {
+    "symbol": "Br",
+    "meaning": "branching fraction of the Z boson decay",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Narrow-width approximation; photon exchange neglected.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+  ],
+  "alternate_forms": [
+   "\\sigma_{\\mathrm{peak}} = \\frac{12\\pi}{M_{Z}^{2}}\\,\\mathrm{Br}\\left(Z\\to e^{+}e^{-}\\right)\\mathrm{Br}\\left(Z\\to f\\bar{f}\\right)"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-z-afb",
+  "title": "Forward-backward asymmetry",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "forward",
+   "backward",
+   "asymmetry",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "A_{FB} = \\frac{\\sigma_{F} - \\sigma_{B}}{\\sigma_{F} + \\sigma_{B}}, \\qquad \\sigma_{F} = \\int_{0}^{1}\\frac{d\\sigma}{d\\cos\\theta}\\,d\\cos\\theta, \\qquad \\sigma_{B} = \\int_{-1}^{0}\\frac{d\\sigma}{d\\cos\\theta}\\,d\\cos\\theta",
+  "description": "Definition of forward-backward asymmetry for a two-body final state, with the forward cross section integrated over cos(theta) in [0, 1] and the backward cross section over [-1, 0].",
+  "variables": [
+   {
+    "symbol": "A_FB",
+    "meaning": "forward-backward asymmetry",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "sigma_F",
+    "meaning": "forward cross section",
+    "units": "GeV^-2"
+   },
+   {
+    "symbol": "sigma_B",
+    "meaning": "backward cross section",
+    "units": "GeV^-2"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "angle of final fermion relative to initial electron",
+    "units": "rad"
+   },
+   {
+    "symbol": "sigma",
+    "meaning": "differential cross section with respect to cos(theta)",
+    "units": "GeV^-2"
+   }
+  ],
+  "assumptions": [
+   "High-energy hadron or lepton collider in the centre-of-mass frame; natural units hbar = c = 1.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-).",
+   "Forward hemisphere is cos(theta) in [0, 1] relative to the initial electron direction; backward hemisphere is cos(theta) in [-1, 0]."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-z-afb-leptons",
+  "title": "LEP forward-backward asymmetry for charged leptons",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "lep",
+   "forward",
+   "backward",
+   "asymmetry",
+   "charged",
+   "leptons"
+  ],
+  "level": "Graduate",
+  "latex": "A_{FB}^{0,l} = \\frac{3}{4}A_{e}A_{l}, \\qquad A_{f} = \\frac{2g_{Vf}g_{Af}}{g_{Vf}^{2} + g_{Af}^{2}}",
+  "description": "Z-pole forward-backward asymmetry for charged-lepton pairs in terms of effective vector and axial couplings.",
+  "variables": [
+   {
+    "symbol": "A_FB",
+    "meaning": "pole asymmetry",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "A_e",
+    "meaning": "electron asymmetry parameter",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "A_l",
+    "meaning": "lepton asymmetry parameter",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g_Vf",
+    "meaning": "effective vector coupling of fermion f",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g_Af",
+    "meaning": "effective axial coupling of fermion f",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Pure Z exchange at the Z pole; effective couplings include oblique and vertex radiative corrections.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-drell-yan",
+  "title": "Drell-Yan cross section convolution",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "drell",
+   "yan",
+   "cross",
+   "section",
+   "convolution",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "\\frac{d\\sigma}{dM^{2}} = \\sum_{q}\\hat{\\sigma}_{q\\bar{q}}\\left(M^{2}\\right)\\frac{d\\mathcal{L}_{q\\bar{q}}}{dM^{2}}",
+  "description": "Drell-Yan dilepton production in hadron collisions as a convolution of partonic cross sections and parton luminosities.",
+  "variables": [
+   {
+    "symbol": "d sigma",
+    "meaning": "differential cross section",
+    "units": "GeV^-2"
+   },
+   {
+    "symbol": "dM^2",
+    "meaning": "squared invariant-mass element",
+    "units": "GeV^2"
+   },
+   {
+    "symbol": "sigma_hat",
+    "meaning": "partonic annihilation cross section",
+    "units": "GeV^-2"
+   },
+   {
+    "symbol": "dL/dM^2",
+    "meaning": "parton luminosity density",
+    "units": "GeV^-2"
+   }
+  ],
+  "assumptions": [
+   "Leading-order QCD parton model; collinear factorisation; electroweak couplings evaluated at M.",
+   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+  ],
+  "notes": [
+   "For massless fermions sigma_hat_{q qbar -> l+l-} = 4 pi alpha^2 e_q^2/(9 N_c M^2) summed over colours.",
+   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "hep-coll-geometric-reduction",
+  "title": "Luminosity reduction from crossing angle",
+  "subject": "Graduate Particle & High-Energy Physics",
+  "topic": "Collider & HEP Phenomenology",
+  "tags": [
+   "luminosity",
+   "reduction",
+   "crossing",
+   "angle",
+   "collider & hep phenomenology"
+  ],
+  "level": "Graduate",
+  "latex": "\\mathcal{L} = \\frac{\\mathcal{L}_{0}}{\\sqrt{1 + \\left(\\frac{\\theta_{c}\\,\\sigma_{z}}{2\\sigma^{*}}\\right)^{2}}}",
+  "description": "Geometric luminosity loss factor for colliding Gaussian bunches with crossing angle theta_c and bunch length sigma_z.",
+  "variables": [
+   {
+    "symbol": "L",
+    "meaning": "luminosity with crossing angle",
+    "units": "1/(m^2 s)"
+   },
+   {
+    "symbol": "L_0",
+    "meaning": "head-on luminosity",
+    "units": "1/(m^2 s)"
+   },
+   {
+    "symbol": "theta_c",
+    "meaning": "full crossing angle between beams",
+    "units": "rad"
+   },
+   {
+    "symbol": "sigma_z",
+    "meaning": "RMS bunch length along beam direction",
+    "units": "m"
+   },
+   {
+    "symbol": "sigma*",
+    "meaning": "RMS transverse beam size at IP",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Gaussian bunches with equal transverse sizes and small crossing angle; hourglass effect neglected.",
+   "SI units for luminosity (m^-2 s^-1), cross sections (m^2), time (s), and lengths (m); 1 nb = 1e-37 m^2 where conversions are quoted."
+  ],
+  "notes": [
+   "Convention: SI units for luminosity (m^-2 s^-1), cross sections (m^2), time (s), and lengths (m); no natural-units substitution is used in this relation."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ }
+]

@@ -1,3 +1,4 @@
+pub mod examples;
 mod registry;
 
 use std::collections::HashSet;
@@ -574,20 +575,15 @@ mod tests {
                 (1..=4).contains(&e.syntax.len()),
                 "{key} needs 1-4 syntax forms"
             );
-            let max_examples = if *key == "vectors" {
-                9
-            } else if *key == "matrices" {
-                5
-            } else if *key == "complex" {
-                7
-            } else if *key == "numerics" {
-                5
-            } else if *key == "ode" {
-                6
-            } else if *key == "pde" || *key == "transforms" {
-                5
-            } else {
-                3
+            let max_examples = match *key {
+                "vectors" => 9,
+                "quick_start" | "complex" => 7,
+                "ode" => 6,
+                "int" | "constants" | "functions" | "matrices" | "numerics" | "pde"
+                | "transforms" => 5,
+                "derivative" | "limit" | "sum" | "prod" | "solve" | "simplify" | "factor"
+                | "expand" | "approx" | "plot" | "assignment" | "raw_sage" => 4,
+                _ => 3,
             };
             assert!(
                 (1..=max_examples).contains(&e.examples.len()),
@@ -630,6 +626,59 @@ mod tests {
     }
 
     #[test]
+    fn quick_start_has_varied_compilable_examples() {
+        let entry = entry("quick_start").expect("quick_start help entry");
+        assert!(
+            entry.examples.len() >= 5,
+            "Quick Start needs at least 5 varied examples"
+        );
+        let inputs: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+        for needle in ["2x + 3", "int ", "solve(", "= const", "plot(", "sage:"] {
+            assert!(
+                inputs.iter().any(|input| input.contains(needle)),
+                "Quick Start examples missing `{needle}`: {inputs:?}"
+            );
+        }
+        for example in entry.examples {
+            let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+                panic!(
+                    "quick_start example {:?} failed to compile: {diags:?}",
+                    example.input
+                )
+            });
+            assert!(!compiled.sage_code.trim().is_empty());
+        }
+    }
+
+    #[test]
+    fn help_registry_entries_offer_richer_example_sets() {
+        for key in [
+            "int",
+            "derivative",
+            "limit",
+            "sum",
+            "prod",
+            "solve",
+            "constants",
+            "simplify",
+            "factor",
+            "expand",
+            "approx",
+            "plot",
+            "assignment",
+            "raw_sage",
+            "functions",
+        ] {
+            let entry = entry(key).unwrap_or_else(|| panic!("missing {key}"));
+            assert!(
+                (4..=5).contains(&entry.examples.len()),
+                "{key} should have 4-5 examples, has {}",
+                entry.examples.len()
+            );
+        }
+    }
+
+    #[test]
     fn templates_match_spec_and_order() {
         let expected = [
             ("∫", "int ", " dx"),
@@ -658,7 +707,7 @@ mod tests {
         assert_eq!(entry.category, "Algebra");
         assert_eq!(entry.syntax, &["<name> = const"]);
         assert_eq!(entry.sage_equivalent, "phi = var('phi')");
-        assert_eq!(entry.examples.len(), 3);
+        assert_eq!(entry.examples.len(), 5);
         for example in entry.examples {
             let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
                 panic!("constants example {:?} failed: {diags:?}", example.input)
@@ -1739,6 +1788,48 @@ mod tests {
             assert!(
                 all.iter().any(|x| x.text == name && !x.detail.is_empty()),
                 "missing completion {name}"
+            );
+        }
+    }
+
+    #[test]
+    fn readme_documents_examples_and_formulas_browser() {
+        let readme = include_str!("../../README.md");
+        for needle in [
+            "Examples & Formulas browser",
+            "Examples tab",
+            "Formulas tab",
+            "header\n**Examples** button",
+            "Browse examples",
+            "Formula collection",
+            "500+ independently written standard",
+            "Graduate Particle & High-Energy Physics",
+            "Standard Model",
+            "QED",
+            "QCD",
+            "QFT",
+            "Accelerator Physics",
+            "Collider & HEP Phenomenology",
+            "Add formula",
+            "Edit",
+            "Delete",
+            "Copy LaTeX",
+            "Copy Sage",
+            "Copy Typst",
+            "Insert into input",
+            "does **not** auto-run",
+            "replaces the current input text",
+            "formulas.json",
+            "formula_meta.json",
+            "atomic",
+            "built-in formulas",
+            "read-only",
+            "cannot be edited or deleted",
+            "RaTeX",
+        ] {
+            assert!(
+                readme.contains(needle),
+                "README missing examples/formulas documentation needle {needle:?}"
             );
         }
     }

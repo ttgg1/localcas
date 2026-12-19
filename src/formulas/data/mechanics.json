@@ -1,0 +1,5056 @@
+[
+ {
+  "id": "mech-kinematics-v",
+  "title": "Velocity as time derivative of position",
+  "subject": "Mechanics",
+  "topic": "Kinematics",
+  "tags": [
+   "velocity",
+   "time",
+   "derivative",
+   "position",
+   "kinematics"
+  ],
+  "level": "Introductory",
+  "latex": "v = \\frac{dx}{dt}",
+  "description": "Instantaneous velocity is the time derivative of position along a line.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "x",
+    "meaning": "position",
+    "units": "m"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Point-particle motion in a fixed inertial frame; nonrelativistic speeds."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "2*t",
+  "sage_equivalent": "diff(x, t)"
+ },
+ {
+  "id": "mech-kinematics-accel",
+  "title": "Acceleration as time derivative of velocity",
+  "subject": "Mechanics",
+  "topic": "Kinematics",
+  "tags": [
+   "acceleration",
+   "time",
+   "derivative",
+   "velocity",
+   "kinematics"
+  ],
+  "level": "Introductory",
+  "latex": "a = \\frac{dv}{dt} = \\frac{d^{2}x}{dt^{2}}",
+  "description": "Instantaneous acceleration is the first time derivative of velocity and the second derivative of position.",
+  "variables": [
+   {
+    "symbol": "a",
+    "meaning": "acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "v",
+    "meaning": "velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "x",
+    "meaning": "position",
+    "units": "m"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Point-particle motion in a fixed inertial frame; nonrelativistic speeds."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-kinematics-const-v",
+  "title": "Constant-velocity position",
+  "subject": "Mechanics",
+  "topic": "Kinematics",
+  "tags": [
+   "constant",
+   "velocity",
+   "position",
+   "kinematics"
+  ],
+  "level": "Introductory",
+  "latex": "x(t) = x_{0} + v t",
+  "description": "Position of a particle moving with constant velocity.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "final position",
+    "units": "m"
+   },
+   {
+    "symbol": "x_0",
+    "meaning": "initial position",
+    "units": "m"
+   },
+   {
+    "symbol": "v",
+    "meaning": "constant velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "t",
+    "meaning": "elapsed time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Point-particle motion in a fixed inertial frame; nonrelativistic speeds."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "3 + 4*2",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-kinematics-const-a-vel",
+  "title": "Velocity under constant acceleration",
+  "subject": "Mechanics",
+  "topic": "Kinematics",
+  "tags": [
+   "velocity",
+   "under",
+   "constant",
+   "acceleration",
+   "kinematics"
+  ],
+  "level": "Introductory",
+  "latex": "v(t) = v_{0} + a t",
+  "description": "Velocity after time t under constant acceleration.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "final velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_0",
+    "meaning": "initial velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "a",
+    "meaning": "constant acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Point-particle motion in a fixed inertial frame; nonrelativistic speeds."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "2 + 9.81*3",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-kinematics-const-a-pos",
+  "title": "Position under constant acceleration",
+  "subject": "Mechanics",
+  "topic": "Kinematics",
+  "tags": [
+   "position",
+   "under",
+   "constant",
+   "acceleration",
+   "kinematics"
+  ],
+  "level": "Introductory",
+  "latex": "x(t) = x_{0} + v_{0} t + \\frac{1}{2} a t^{2}",
+  "description": "Position after time t under constant acceleration.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "final position",
+    "units": "m"
+   },
+   {
+    "symbol": "x_0",
+    "meaning": "initial position",
+    "units": "m"
+   },
+   {
+    "symbol": "v_0",
+    "meaning": "initial velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "a",
+    "meaning": "constant acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Point-particle motion in a fixed inertial frame; nonrelativistic speeds."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "1/2*9.81*3^2",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-kinematics-const-a-vx",
+  "title": "Velocity-displacement relation for constant acceleration",
+  "subject": "Mechanics",
+  "topic": "Kinematics",
+  "tags": [
+   "velocity",
+   "displacement",
+   "relation",
+   "constant",
+   "acceleration",
+   "kinematics"
+  ],
+  "level": "Introductory",
+  "latex": "v^{2} = v_{0}^{2} + 2 a \\left(x - x_{0}\\right)",
+  "description": "Eliminates time between velocity and position for constant acceleration.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "final velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_0",
+    "meaning": "initial velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "a",
+    "meaning": "constant acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "x",
+    "meaning": "final position",
+    "units": "m"
+   },
+   {
+    "symbol": "x_0",
+    "meaning": "initial position",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Point-particle motion in a fixed inertial frame; nonrelativistic speeds."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-kinematics-avg-v",
+  "title": "Average velocity for constant acceleration",
+  "subject": "Mechanics",
+  "topic": "Kinematics",
+  "tags": [
+   "average",
+   "velocity",
+   "constant",
+   "acceleration",
+   "kinematics"
+  ],
+  "level": "Introductory",
+  "latex": "\\bar{v} = \\frac{v_{0} + v}{2} = \\frac{\\Delta x}{\\Delta t}",
+  "description": "Mean velocity over an interval with uniform acceleration.",
+  "variables": [
+   {
+    "symbol": "v_bar",
+    "meaning": "average velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_0",
+    "meaning": "initial velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v",
+    "meaning": "final velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "Delta x",
+    "meaning": "displacement",
+    "units": "m"
+   },
+   {
+    "symbol": "Delta t",
+    "meaning": "time interval",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Point-particle motion in a fixed inertial frame; nonrelativistic speeds."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-newton-second",
+  "title": "Newton's second law",
+  "subject": "Mechanics",
+  "topic": "Newton's Laws",
+  "tags": [
+   "newton's",
+   "second",
+   "law",
+   "newton's laws"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{F}_{\\mathrm{net}} = m \\vec{a} = \\frac{d\\vec{p}}{dt}",
+  "description": "Net force equals mass times acceleration, equivalently the rate of change of momentum.",
+  "variables": [
+   {
+    "symbol": "F_net",
+    "meaning": "net force",
+    "units": "N"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "a",
+    "meaning": "acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "p",
+    "meaning": "momentum",
+    "units": "kg m/s"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Inertial reference frame and classical mechanics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [
+   "\\vec{F}_{\\mathrm{net}} = \\frac{d\\vec{p}}{dt}"
+  ],
+  "constants": [],
+  "friendly_example": "m*a",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-newton-weight",
+  "title": "Weight near Earth's surface",
+  "subject": "Mechanics",
+  "topic": "Newton's Laws",
+  "tags": [
+   "weight",
+   "near",
+   "earth's",
+   "surface",
+   "newton's laws"
+  ],
+  "level": "Introductory",
+  "latex": "W = m g",
+  "description": "Gravitational force on a mass near a planet's surface.",
+  "variables": [
+   {
+    "symbol": "W",
+    "meaning": "weight",
+    "units": "N"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   }
+  ],
+  "assumptions": [
+   "Inertial reference frame and classical mechanics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "5*9.81",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-newton-third",
+  "title": "Newton's third law",
+  "subject": "Mechanics",
+  "topic": "Newton's Laws",
+  "tags": [
+   "newton's",
+   "third",
+   "law",
+   "newton's laws"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{F}_{AB} = -\\vec{F}_{BA}",
+  "description": "Forces between two interacting bodies are equal in magnitude and opposite in direction.",
+  "variables": [
+   {
+    "symbol": "F_AB",
+    "meaning": "force exerted by A on B",
+    "units": "N"
+   },
+   {
+    "symbol": "F_BA",
+    "meaning": "force exerted by B on A",
+    "units": "N"
+   }
+  ],
+  "assumptions": [
+   "Inertial reference frame and classical mechanics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-newton-apparent-weight",
+  "title": "Apparent weight in a vertically accelerating frame",
+  "subject": "Mechanics",
+  "topic": "Newton's Laws",
+  "tags": [
+   "newton",
+   "apparent weight",
+   "normal force",
+   "accelerating frame",
+   "newton's laws"
+  ],
+  "level": "Introductory",
+  "latex": "N = m\\left(g + a\\right)",
+  "description": "Apparent normal force (scale reading) on a mass in a frame accelerating upward with acceleration a in a uniform downward gravitational field.",
+  "variables": [
+   {
+    "symbol": "N",
+    "meaning": "apparent normal force or scale reading",
+    "units": "N"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration magnitude",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "a",
+    "meaning": "upward acceleration of the frame",
+    "units": "m/s^2"
+   }
+  ],
+  "assumptions": [
+   "Frame accelerates vertically upward with acceleration a in an inertial reference frame.",
+   "Uniform downward gravitational field of magnitude g; no other vertical forces."
+  ],
+  "notes": [
+   "For a frame accelerating downward, substitute a negative value; N = 0 corresponds to free fall.",
+   "SI units (N, kg, m/s^2)."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "5*(9.81 + 2)",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-friction-kinetic",
+  "title": "Kinetic friction",
+  "subject": "Mechanics",
+  "topic": "Friction & Inclined Planes",
+  "tags": [
+   "kinetic",
+   "friction",
+   "friction & inclined planes"
+  ],
+  "level": "Introductory",
+  "latex": "f_{k} = \\mu_{k} N",
+  "description": "Sliding friction magnitude proportional to the normal force.",
+  "variables": [
+   {
+    "symbol": "f_k",
+    "meaning": "kinetic friction force",
+    "units": "N"
+   },
+   {
+    "symbol": "mu_k",
+    "meaning": "coefficient of kinetic friction",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "N",
+    "meaning": "normal force",
+    "units": "N"
+   }
+  ],
+  "assumptions": [
+   "Rigid bodies in contact with a uniform gravitational field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-friction-static",
+  "title": "Static friction limit",
+  "subject": "Mechanics",
+  "topic": "Friction & Inclined Planes",
+  "tags": [
+   "static",
+   "friction",
+   "limit",
+   "friction & inclined planes"
+  ],
+  "level": "Introductory",
+  "latex": "f_{s} \\le \\mu_{s} N",
+  "description": "Static friction adjusts to prevent slipping up to a maximum value.",
+  "variables": [
+   {
+    "symbol": "f_s",
+    "meaning": "static friction force",
+    "units": "N"
+   },
+   {
+    "symbol": "mu_s",
+    "meaning": "coefficient of static friction",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "N",
+    "meaning": "normal force",
+    "units": "N"
+   }
+  ],
+  "assumptions": [
+   "Rigid bodies in contact with a uniform gravitational field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-incline-parallel",
+  "title": "Gravity component along an incline",
+  "subject": "Mechanics",
+  "topic": "Friction & Inclined Planes",
+  "tags": [
+   "gravity",
+   "component",
+   "along",
+   "incline",
+   "friction & inclined planes"
+  ],
+  "level": "Introductory",
+  "latex": "F_{\\parallel} = m g \\sin\\theta",
+  "description": "Component of weight parallel to an inclined plane.",
+  "variables": [
+   {
+    "symbol": "F_parallel",
+    "meaning": "down-slope force component",
+    "units": "N"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "incline angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Rigid bodies in contact with a uniform gravitational field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "5*9.81*sin(pi/6)",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-incline-normal",
+  "title": "Normal force on an incline",
+  "subject": "Mechanics",
+  "topic": "Friction & Inclined Planes",
+  "tags": [
+   "normal",
+   "force",
+   "incline",
+   "friction & inclined planes"
+  ],
+  "level": "Introductory",
+  "latex": "N = m g \\cos\\theta",
+  "description": "Normal reaction on a body resting on an incline.",
+  "variables": [
+   {
+    "symbol": "N",
+    "meaning": "normal force",
+    "units": "N"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "incline angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Rigid bodies in contact with a uniform gravitational field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-incline-accel",
+  "title": "Acceleration down a rough incline",
+  "subject": "Mechanics",
+  "topic": "Friction & Inclined Planes",
+  "tags": [
+   "acceleration",
+   "down",
+   "rough",
+   "incline",
+   "friction & inclined planes"
+  ],
+  "level": "Introductory",
+  "latex": "a = g \\left(\\sin\\theta - \\mu_{k}\\cos\\theta\\right)",
+  "description": "Acceleration of a block sliding down an incline with kinetic friction.",
+  "variables": [
+   {
+    "symbol": "a",
+    "meaning": "acceleration down the slope",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "incline angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "mu_k",
+    "meaning": "coefficient of kinetic friction",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Block sliding down an incline; kinetic friction acts opposite motion."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-incline-critical-angle",
+  "title": "Angle of repose",
+  "subject": "Mechanics",
+  "topic": "Friction & Inclined Planes",
+  "tags": [
+   "angle",
+   "repose",
+   "friction & inclined planes"
+  ],
+  "level": "Introductory",
+  "latex": "\\tan\\theta_{c} = \\mu_{s}",
+  "description": "Maximum incline angle before a resting body starts to slip.",
+  "variables": [
+   {
+    "symbol": "theta_c",
+    "meaning": "critical angle of repose",
+    "units": "rad"
+   },
+   {
+    "symbol": "mu_s",
+    "meaning": "coefficient of static friction",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Rigid bodies in contact with a uniform gravitational field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-circular-accel",
+  "title": "Centripetal acceleration",
+  "subject": "Mechanics",
+  "topic": "Circular Motion",
+  "tags": [
+   "centripetal",
+   "acceleration",
+   "circular motion"
+  ],
+  "level": "Introductory",
+  "latex": "a_{c} = \\frac{v^{2}}{r} = \\omega^{2} r",
+  "description": "Radial acceleration required to maintain uniform circular motion.",
+  "variables": [
+   {
+    "symbol": "a_c",
+    "meaning": "centripetal acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "v",
+    "meaning": "speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "r",
+    "meaning": "radius",
+    "units": "m"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular speed",
+    "units": "rad/s"
+   }
+  ],
+  "assumptions": [
+   "Circular or locally circular path in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-circular-force",
+  "title": "Centripetal force",
+  "subject": "Mechanics",
+  "topic": "Circular Motion",
+  "tags": [
+   "centripetal",
+   "force",
+   "circular motion"
+  ],
+  "level": "Introductory",
+  "latex": "F_{c} = \\frac{m v^{2}}{r} = m \\omega^{2} r",
+  "description": "Net inward force required for circular motion of a mass.",
+  "variables": [
+   {
+    "symbol": "F_c",
+    "meaning": "centripetal force",
+    "units": "N"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "v",
+    "meaning": "speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "r",
+    "meaning": "radius",
+    "units": "m"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular speed",
+    "units": "rad/s"
+   }
+  ],
+  "assumptions": [
+   "Circular or locally circular path in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "2*4^2/2",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-circular-period-speed",
+  "title": "Circular speed and period",
+  "subject": "Mechanics",
+  "topic": "Circular Motion",
+  "tags": [
+   "circular",
+   "speed",
+   "period",
+   "circular motion"
+  ],
+  "level": "Introductory",
+  "latex": "v = \\frac{2\\pi r}{T}, \\qquad \\omega = \\frac{2\\pi}{T}",
+  "description": "Relates speed, angular speed, radius, and orbital period for uniform circular motion.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "r",
+    "meaning": "radius",
+    "units": "m"
+   },
+   {
+    "symbol": "T",
+    "meaning": "period",
+    "units": "s"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular speed",
+    "units": "rad/s"
+   }
+  ],
+  "assumptions": [
+   "Circular or locally circular path in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-circular-banked-angle",
+  "title": "Banked curve without friction",
+  "subject": "Mechanics",
+  "topic": "Circular Motion",
+  "tags": [
+   "banked",
+   "curve",
+   "without",
+   "friction",
+   "circular motion"
+  ],
+  "level": "Introductory",
+  "latex": "\\tan\\theta = \\frac{v^{2}}{r g}",
+  "description": "Bank angle allowing a vehicle to negotiate a level turn without relying on friction.",
+  "variables": [
+   {
+    "symbol": "theta",
+    "meaning": "bank angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "v",
+    "meaning": "speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "r",
+    "meaning": "turn radius",
+    "units": "m"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   }
+  ],
+  "assumptions": [
+   "Circular or locally circular path in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-circular-conical-period",
+  "title": "Conical pendulum period",
+  "subject": "Mechanics",
+  "topic": "Circular Motion",
+  "tags": [
+   "conical",
+   "pendulum",
+   "period",
+   "circular motion"
+  ],
+  "level": "Introductory",
+  "latex": "T = 2\\pi \\sqrt{\\frac{L \\cos\\theta}{g}}",
+  "description": "Period of a conical pendulum whose string makes angle theta with the vertical.",
+  "variables": [
+   {
+    "symbol": "T",
+    "meaning": "period",
+    "units": "s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "string length",
+    "units": "m"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "angle from vertical",
+    "units": "rad"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   }
+  ],
+  "assumptions": [
+   "Circular or locally circular path in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-work-constant",
+  "title": "Work by a constant force",
+  "subject": "Mechanics",
+  "topic": "Work & Energy",
+  "tags": [
+   "work",
+   "constant",
+   "force",
+   "work & energy"
+  ],
+  "level": "Introductory",
+  "latex": "W = \\vec{F} \\cdot \\vec{d} = F d \\cos\\theta",
+  "description": "Work is the dot product of force and displacement.",
+  "variables": [
+   {
+    "symbol": "W",
+    "meaning": "work",
+    "units": "J"
+   },
+   {
+    "symbol": "F",
+    "meaning": "force magnitude",
+    "units": "N"
+   },
+   {
+    "symbol": "d",
+    "meaning": "displacement magnitude",
+    "units": "m"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "angle between force and displacement",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Conservative and nonconservative forces act on a point mass or rigid body."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-work-integral",
+  "title": "Work as a path integral",
+  "subject": "Mechanics",
+  "topic": "Work & Energy",
+  "tags": [
+   "work",
+   "path",
+   "integral",
+   "work & energy"
+  ],
+  "level": "Introductory",
+  "latex": "W = \\int_{A}^{B} \\vec{F} \\cdot d\\vec{r}",
+  "description": "Total work is the line integral of force along the path.",
+  "variables": [
+   {
+    "symbol": "W",
+    "meaning": "work",
+    "units": "J"
+   },
+   {
+    "symbol": "F",
+    "meaning": "force vector",
+    "units": "N"
+   },
+   {
+    "symbol": "r",
+    "meaning": "position vector",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Conservative and nonconservative forces act on a point mass or rigid body."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-work-energy-theorem",
+  "title": "Work-energy theorem",
+  "subject": "Mechanics",
+  "topic": "Work & Energy",
+  "tags": [
+   "work",
+   "energy",
+   "theorem",
+   "work & energy"
+  ],
+  "level": "Introductory",
+  "latex": "W_{\\mathrm{net}} = \\Delta K = \\frac{1}{2} m v_{f}^{2} - \\frac{1}{2} m v_{i}^{2}",
+  "description": "Net work done on a body equals its change in kinetic energy.",
+  "variables": [
+   {
+    "symbol": "W_net",
+    "meaning": "net work",
+    "units": "J"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "v_f",
+    "meaning": "final speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_i",
+    "meaning": "initial speed",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Conservative and nonconservative forces act on a point mass or rigid body."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-kinetic-energy",
+  "title": "Translational kinetic energy",
+  "subject": "Mechanics",
+  "topic": "Work & Energy",
+  "tags": [
+   "translational",
+   "kinetic",
+   "energy",
+   "work & energy"
+  ],
+  "level": "Introductory",
+  "latex": "K = \\frac{1}{2} m v^{2}",
+  "description": "Kinetic energy of a nonrelativistic point mass.",
+  "variables": [
+   {
+    "symbol": "K",
+    "meaning": "kinetic energy",
+    "units": "J"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "v",
+    "meaning": "speed",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Conservative and nonconservative forces act on a point mass or rigid body."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "1/2*2*3^2",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-potential-gravity",
+  "title": "Gravitational potential energy near the surface",
+  "subject": "Mechanics",
+  "topic": "Work & Energy",
+  "tags": [
+   "gravitational",
+   "potential",
+   "energy",
+   "near",
+   "surface",
+   "work & energy"
+  ],
+  "level": "Introductory",
+  "latex": "U = m g h",
+  "description": "Change in gravitational potential energy for small heights near the surface.",
+  "variables": [
+   {
+    "symbol": "U",
+    "meaning": "potential energy",
+    "units": "J"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "h",
+    "meaning": "height",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Conservative and nonconservative forces act on a point mass or rigid body."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "2*9.81*5",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-potential-spring",
+  "title": "Elastic potential energy",
+  "subject": "Mechanics",
+  "topic": "Work & Energy",
+  "tags": [
+   "elastic",
+   "potential",
+   "energy",
+   "work & energy"
+  ],
+  "level": "Introductory",
+  "latex": "U = \\frac{1}{2} k x^{2}",
+  "description": "Potential energy stored in an ideal spring displaced by x.",
+  "variables": [
+   {
+    "symbol": "U",
+    "meaning": "elastic potential energy",
+    "units": "J"
+   },
+   {
+    "symbol": "k",
+    "meaning": "spring constant",
+    "units": "N/m"
+   },
+   {
+    "symbol": "x",
+    "meaning": "displacement from equilibrium",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Conservative and nonconservative forces act on a point mass or rigid body."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-power",
+  "title": "Mechanical power",
+  "subject": "Mechanics",
+  "topic": "Work & Energy",
+  "tags": [
+   "mechanical",
+   "power",
+   "work & energy"
+  ],
+  "level": "Introductory",
+  "latex": "P = \\frac{dW}{dt} = \\vec{F} \\cdot \\vec{v}",
+  "description": "Rate at which work is done, equal to force dotted with velocity.",
+  "variables": [
+   {
+    "symbol": "P",
+    "meaning": "power",
+    "units": "W"
+   },
+   {
+    "symbol": "W",
+    "meaning": "work",
+    "units": "J"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   },
+   {
+    "symbol": "F",
+    "meaning": "force vector",
+    "units": "N"
+   },
+   {
+    "symbol": "v",
+    "meaning": "velocity vector",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Conservative and nonconservative forces act on a point mass or rigid body."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-mechanical-energy",
+  "title": "Total mechanical energy",
+  "subject": "Mechanics",
+  "topic": "Work & Energy",
+  "tags": [
+   "total",
+   "mechanical",
+   "energy",
+   "work & energy"
+  ],
+  "level": "Introductory",
+  "latex": "E = K + U",
+  "description": "Sum of kinetic and potential energy for conservative motion.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "total mechanical energy",
+    "units": "J"
+   },
+   {
+    "symbol": "K",
+    "meaning": "kinetic energy",
+    "units": "J"
+   },
+   {
+    "symbol": "U",
+    "meaning": "potential energy",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "Conservative and nonconservative forces act on a point mass or rigid body."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-momentum",
+  "title": "Linear momentum",
+  "subject": "Mechanics",
+  "topic": "Momentum & Impulse",
+  "tags": [
+   "linear",
+   "momentum",
+   "momentum & impulse"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{p} = m \\vec{v}",
+  "description": "Momentum of a particle is mass times velocity.",
+  "variables": [
+   {
+    "symbol": "p",
+    "meaning": "linear momentum",
+    "units": "kg m/s"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "v",
+    "meaning": "velocity",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Closed system or externally forced system in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-impulse-integral",
+  "title": "Impulse-momentum theorem",
+  "subject": "Mechanics",
+  "topic": "Momentum & Impulse",
+  "tags": [
+   "impulse",
+   "momentum",
+   "theorem",
+   "momentum & impulse"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{J} = \\int_{t_{1}}^{t_{2}} \\vec{F}\\,dt = \\Delta \\vec{p}",
+  "description": "Impulse delivered by a net force equals the change in momentum.",
+  "variables": [
+   {
+    "symbol": "J",
+    "meaning": "impulse",
+    "units": "N s"
+   },
+   {
+    "symbol": "F",
+    "meaning": "net force",
+    "units": "N"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   },
+   {
+    "symbol": "p",
+    "meaning": "momentum",
+    "units": "kg m/s"
+   }
+  ],
+  "assumptions": [
+   "Closed system or externally forced system in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-impulse-average-force",
+  "title": "Average force from impulse",
+  "subject": "Mechanics",
+  "topic": "Momentum & Impulse",
+  "tags": [
+   "average",
+   "force",
+   "impulse",
+   "momentum & impulse"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{F}_{\\mathrm{avg}} = \\frac{\\Delta \\vec{p}}{\\Delta t}",
+  "description": "Mean force producing a given momentum change over an interval.",
+  "variables": [
+   {
+    "symbol": "F_avg",
+    "meaning": "average force",
+    "units": "N"
+   },
+   {
+    "symbol": "Delta p",
+    "meaning": "momentum change",
+    "units": "kg m/s"
+   },
+   {
+    "symbol": "Delta t",
+    "meaning": "time interval",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Closed system or externally forced system in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-momentum-conservation",
+  "title": "Conservation of linear momentum",
+  "subject": "Mechanics",
+  "topic": "Momentum & Impulse",
+  "tags": [
+   "conservation",
+   "linear",
+   "momentum",
+   "momentum & impulse"
+  ],
+  "level": "Introductory",
+  "latex": "\\sum_{i} \\vec{p}_{i} = \\text{constant} \\quad \\left(\\vec{F}_{\\mathrm{ext}} = 0\\right)",
+  "description": "Total momentum of an isolated system is conserved.",
+  "variables": [
+   {
+    "symbol": "p_i",
+    "meaning": "momentum of particle i",
+    "units": "kg m/s"
+   }
+  ],
+  "assumptions": [
+   "Closed system or externally forced system in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [
+   "\\vec{p}_{\\mathrm{initial}} = \\vec{p}_{\\mathrm{final}}"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-center-of-mass",
+  "title": "Centre of mass",
+  "subject": "Mechanics",
+  "topic": "Momentum & Impulse",
+  "tags": [
+   "centre",
+   "mass",
+   "momentum & impulse"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{r}_{\\mathrm{cm}} = \\frac{1}{M} \\sum_{i} m_{i} \\vec{r}_{i}, \\qquad M = \\sum_{i} m_{i}",
+  "description": "Mass-weighted average position of a system of particles.",
+  "variables": [
+   {
+    "symbol": "r_cm",
+    "meaning": "centre-of-mass position",
+    "units": "m"
+   },
+   {
+    "symbol": "M",
+    "meaning": "total mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "m_i",
+    "meaning": "mass of particle i",
+    "units": "kg"
+   },
+   {
+    "symbol": "r_i",
+    "meaning": "position of particle i",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Closed system or externally forced system in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-rocket-equation",
+  "title": "Ideal rocket equation",
+  "subject": "Mechanics",
+  "topic": "Momentum & Impulse",
+  "tags": [
+   "ideal",
+   "rocket",
+   "equation",
+   "momentum & impulse"
+  ],
+  "level": "Intermediate",
+  "latex": "\\Delta v = v_{e} \\ln\\frac{m_{i}}{m_{f}}",
+  "description": "Velocity change of a rocket with constant exhaust speed and no external forces.",
+  "variables": [
+   {
+    "symbol": "Delta v",
+    "meaning": "velocity increment",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_e",
+    "meaning": "effective exhaust speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "m_i",
+    "meaning": "initial mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "m_f",
+    "meaning": "final mass",
+    "units": "kg"
+   }
+  ],
+  "assumptions": [
+   "Closed system or externally forced system in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-collision-elastic-v1",
+  "title": "Elastic collision final velocity of mass 1",
+  "subject": "Mechanics",
+  "topic": "Collisions",
+  "tags": [
+   "elastic",
+   "collision",
+   "final",
+   "velocity",
+   "mass",
+   "collisions"
+  ],
+  "level": "Intermediate",
+  "latex": "v_{1}' = \\frac{m_{1}-m_{2}}{m_{1}+m_{2}} v_{1} + \\frac{2 m_{2}}{m_{1}+m_{2}} v_{2}",
+  "description": "One-dimensional elastic collision final velocity for projectile mass 1.",
+  "variables": [
+   {
+    "symbol": "v_1'",
+    "meaning": "final velocity of mass 1",
+    "units": "m/s"
+   },
+   {
+    "symbol": "m_1",
+    "meaning": "mass 1",
+    "units": "kg"
+   },
+   {
+    "symbol": "m_2",
+    "meaning": "mass 2",
+    "units": "kg"
+   },
+   {
+    "symbol": "v_1",
+    "meaning": "initial velocity of mass 1",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_2",
+    "meaning": "initial velocity of mass 2",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Short-duration interaction; external impulses negligible during impact."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-collision-elastic-v2",
+  "title": "Elastic collision final velocity of mass 2",
+  "subject": "Mechanics",
+  "topic": "Collisions",
+  "tags": [
+   "elastic",
+   "collision",
+   "final",
+   "velocity",
+   "mass",
+   "collisions"
+  ],
+  "level": "Intermediate",
+  "latex": "v_{2}' = \\frac{2 m_{1}}{m_{1}+m_{2}} v_{1} + \\frac{m_{2}-m_{1}}{m_{1}+m_{2}} v_{2}",
+  "description": "One-dimensional elastic collision final velocity for target mass 2.",
+  "variables": [
+   {
+    "symbol": "v_2'",
+    "meaning": "final velocity of mass 2",
+    "units": "m/s"
+   },
+   {
+    "symbol": "m_1",
+    "meaning": "mass 1",
+    "units": "kg"
+   },
+   {
+    "symbol": "m_2",
+    "meaning": "mass 2",
+    "units": "kg"
+   },
+   {
+    "symbol": "v_1",
+    "meaning": "initial velocity of mass 1",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_2",
+    "meaning": "initial velocity of mass 2",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Short-duration interaction; external impulses negligible during impact."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-collision-inelastic",
+  "title": "Perfectly inelastic collision common velocity",
+  "subject": "Mechanics",
+  "topic": "Collisions",
+  "tags": [
+   "perfectly",
+   "inelastic",
+   "collision",
+   "common",
+   "velocity",
+   "collisions"
+  ],
+  "level": "Introductory",
+  "latex": "v_{f} = \\frac{m_{1} v_{1} + m_{2} v_{2}}{m_{1} + m_{2}}",
+  "description": "Final velocity when two bodies stick together.",
+  "variables": [
+   {
+    "symbol": "v_f",
+    "meaning": "common final velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "m_1",
+    "meaning": "mass 1",
+    "units": "kg"
+   },
+   {
+    "symbol": "m_2",
+    "meaning": "mass 2",
+    "units": "kg"
+   },
+   {
+    "symbol": "v_1",
+    "meaning": "initial velocity 1",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_2",
+    "meaning": "initial velocity 2",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Short-duration interaction; external impulses negligible during impact."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "(2*3 + 1*0)/(2 + 1)",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-collision-restitution",
+  "title": "Coefficient of restitution",
+  "subject": "Mechanics",
+  "topic": "Collisions",
+  "tags": [
+   "coefficient",
+   "restitution",
+   "collisions"
+  ],
+  "level": "Introductory",
+  "latex": "e = -\\frac{v_{1}' - v_{2}'}{v_{1} - v_{2}}",
+  "description": "Ratio of relative separation speed to relative approach speed along the collision normal.",
+  "variables": [
+   {
+    "symbol": "e",
+    "meaning": "coefficient of restitution",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "v_1",
+    "meaning": "initial velocity 1",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_2",
+    "meaning": "initial velocity 2",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_1'",
+    "meaning": "final velocity 1",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_2'",
+    "meaning": "final velocity 2",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Short-duration interaction; external impulses negligible during impact."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-collision-energy-loss",
+  "title": "Kinetic energy lost in a perfectly inelastic collision",
+  "subject": "Mechanics",
+  "topic": "Collisions",
+  "tags": [
+   "kinetic",
+   "energy",
+   "lost",
+   "perfectly",
+   "inelastic",
+   "collision"
+  ],
+  "level": "Intermediate",
+  "latex": "\\Delta K = \\frac{1}{2}\\frac{m_{1} m_{2}}{m_{1}+m_{2}}\\left(v_{1}-v_{2}\\right)^{2}",
+  "description": "Mechanical energy converted to internal energy in a perfectly inelastic collision.",
+  "variables": [
+   {
+    "symbol": "Delta K",
+    "meaning": "kinetic energy loss",
+    "units": "J"
+   },
+   {
+    "symbol": "m_1",
+    "meaning": "mass 1",
+    "units": "kg"
+   },
+   {
+    "symbol": "m_2",
+    "meaning": "mass 2",
+    "units": "kg"
+   },
+   {
+    "symbol": "v_1",
+    "meaning": "initial velocity 1",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v_2",
+    "meaning": "initial velocity 2",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Short-duration interaction; external impulses negligible during impact."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-rot-omega",
+  "title": "Angular velocity",
+  "subject": "Mechanics",
+  "topic": "Rotational Dynamics",
+  "tags": [
+   "angular",
+   "velocity",
+   "rotational dynamics"
+  ],
+  "level": "Introductory",
+  "latex": "\\omega = \\frac{d\\theta}{dt}",
+  "description": "Rate of change of angular position.",
+  "variables": [
+   {
+    "symbol": "omega",
+    "meaning": "angular velocity",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "angular position",
+    "units": "rad"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Rigid body rotating about a fixed axis or its centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-rot-alpha",
+  "title": "Angular acceleration",
+  "subject": "Mechanics",
+  "topic": "Rotational Dynamics",
+  "tags": [
+   "angular",
+   "acceleration",
+   "rotational dynamics"
+  ],
+  "level": "Introductory",
+  "latex": "\\alpha = \\frac{d\\omega}{dt} = \\frac{d^{2}\\theta}{dt^{2}}",
+  "description": "Rate of change of angular velocity.",
+  "variables": [
+   {
+    "symbol": "alpha",
+    "meaning": "angular acceleration",
+    "units": "rad/s^2"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular velocity",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "angular position",
+    "units": "rad"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Rigid body rotating about a fixed axis or its centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-rot-const-alpha-omega",
+  "title": "Angular velocity under constant angular acceleration",
+  "subject": "Mechanics",
+  "topic": "Rotational Dynamics",
+  "tags": [
+   "angular",
+   "velocity",
+   "under",
+   "constant",
+   "acceleration",
+   "rotational dynamics"
+  ],
+  "level": "Introductory",
+  "latex": "\\omega(t) = \\omega_{0} + \\alpha t",
+  "description": "Angular velocity after time t at constant angular acceleration.",
+  "variables": [
+   {
+    "symbol": "omega",
+    "meaning": "final angular velocity",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "omega_0",
+    "meaning": "initial angular velocity",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "alpha",
+    "meaning": "angular acceleration",
+    "units": "rad/s^2"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Rigid body rotating about a fixed axis or its centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-rot-const-alpha-theta",
+  "title": "Angular position under constant angular acceleration",
+  "subject": "Mechanics",
+  "topic": "Rotational Dynamics",
+  "tags": [
+   "angular",
+   "position",
+   "under",
+   "constant",
+   "acceleration",
+   "rotational dynamics"
+  ],
+  "level": "Introductory",
+  "latex": "\\theta(t) = \\theta_{0} + \\omega_{0} t + \\frac{1}{2}\\alpha t^{2}",
+  "description": "Angular displacement for constant angular acceleration.",
+  "variables": [
+   {
+    "symbol": "theta",
+    "meaning": "final angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "theta_0",
+    "meaning": "initial angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "omega_0",
+    "meaning": "initial angular velocity",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "alpha",
+    "meaning": "angular acceleration",
+    "units": "rad/s^2"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Rigid body rotating about a fixed axis or its centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-rot-const-alpha-omega-sq",
+  "title": "Angular velocity-displacement relation",
+  "subject": "Mechanics",
+  "topic": "Rotational Dynamics",
+  "tags": [
+   "angular",
+   "velocity",
+   "displacement",
+   "relation",
+   "rotational dynamics"
+  ],
+  "level": "Introductory",
+  "latex": "\\omega^{2} = \\omega_{0}^{2} + 2\\alpha\\left(\\theta - \\theta_{0}\\right)",
+  "description": "Relation between angular speed and angle for constant angular acceleration.",
+  "variables": [
+   {
+    "symbol": "omega",
+    "meaning": "final angular velocity",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "omega_0",
+    "meaning": "initial angular velocity",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "alpha",
+    "meaning": "angular acceleration",
+    "units": "rad/s^2"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "final angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "theta_0",
+    "meaning": "initial angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Rigid body rotating about a fixed axis or its centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-rot-kinetic-energy",
+  "title": "Rotational kinetic energy",
+  "subject": "Mechanics",
+  "topic": "Rotational Dynamics",
+  "tags": [
+   "rotational",
+   "kinetic",
+   "energy",
+   "rotational dynamics"
+  ],
+  "level": "Introductory",
+  "latex": "K_{\\mathrm{rot}} = \\frac{1}{2} I \\omega^{2}",
+  "description": "Kinetic energy of a rigid body rotating about an axis.",
+  "variables": [
+   {
+    "symbol": "K_rot",
+    "meaning": "rotational kinetic energy",
+    "units": "J"
+   },
+   {
+    "symbol": "I",
+    "meaning": "moment of inertia",
+    "units": "kg m^2"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular speed",
+    "units": "rad/s"
+   }
+  ],
+  "assumptions": [
+   "Rigid body rotating about a fixed axis or its centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-rot-work",
+  "title": "Work by torque",
+  "subject": "Mechanics",
+  "topic": "Rotational Dynamics",
+  "tags": [
+   "work",
+   "torque",
+   "rotational dynamics"
+  ],
+  "level": "Introductory",
+  "latex": "W = \\tau \\Delta\\theta",
+  "description": "Work done by a constant torque through an angular displacement.",
+  "variables": [
+   {
+    "symbol": "W",
+    "meaning": "work",
+    "units": "J"
+   },
+   {
+    "symbol": "tau",
+    "meaning": "torque",
+    "units": "N m"
+   },
+   {
+    "symbol": "Delta theta",
+    "meaning": "angular displacement",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Rigid body rotating about a fixed axis or its centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-torque-vector",
+  "title": "Torque about an origin",
+  "subject": "Mechanics",
+  "topic": "Torque & Angular Momentum",
+  "tags": [
+   "torque",
+   "about",
+   "origin",
+   "torque & angular momentum"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{\\tau} = \\vec{r} \\times \\vec{F}",
+  "description": "Torque is the cross product of lever-arm position and force.",
+  "variables": [
+   {
+    "symbol": "tau",
+    "meaning": "torque vector",
+    "units": "N m"
+   },
+   {
+    "symbol": "r",
+    "meaning": "position vector from pivot",
+    "units": "m"
+   },
+   {
+    "symbol": "F",
+    "meaning": "force vector",
+    "units": "N"
+   }
+  ],
+  "assumptions": [
+   "Angular quantities taken about a fixed origin or centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-torque-magnitude",
+  "title": "Torque magnitude",
+  "subject": "Mechanics",
+  "topic": "Torque & Angular Momentum",
+  "tags": [
+   "torque",
+   "magnitude",
+   "torque & angular momentum"
+  ],
+  "level": "Introductory",
+  "latex": "\\tau = r F \\sin\\theta",
+  "description": "Magnitude of torque in terms of lever arm, force, and enclosed angle.",
+  "variables": [
+   {
+    "symbol": "tau",
+    "meaning": "torque magnitude",
+    "units": "N m"
+   },
+   {
+    "symbol": "r",
+    "meaning": "distance from pivot",
+    "units": "m"
+   },
+   {
+    "symbol": "F",
+    "meaning": "force magnitude",
+    "units": "N"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "angle between r and F",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Angular quantities taken about a fixed origin or centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-torque-newton",
+  "title": "Rotational form of Newton's second law",
+  "subject": "Mechanics",
+  "topic": "Torque & Angular Momentum",
+  "tags": [
+   "rotational",
+   "form",
+   "newton's",
+   "second",
+   "law",
+   "torque & angular momentum"
+  ],
+  "level": "Introductory",
+  "latex": "\\tau_{\\mathrm{net}} = I \\alpha = \\frac{dL}{dt}",
+  "description": "Net torque about a fixed axis equals moment of inertia times angular acceleration.",
+  "variables": [
+   {
+    "symbol": "tau_net",
+    "meaning": "net torque",
+    "units": "N m"
+   },
+   {
+    "symbol": "I",
+    "meaning": "moment of inertia",
+    "units": "kg m^2"
+   },
+   {
+    "symbol": "alpha",
+    "meaning": "angular acceleration",
+    "units": "rad/s^2"
+   },
+   {
+    "symbol": "L",
+    "meaning": "angular momentum",
+    "units": "kg m^2/s"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Angular quantities taken about a fixed origin or centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-angular-momentum-particle",
+  "title": "Angular momentum of a particle",
+  "subject": "Mechanics",
+  "topic": "Torque & Angular Momentum",
+  "tags": [
+   "angular",
+   "momentum",
+   "particle",
+   "torque & angular momentum"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{L} = \\vec{r} \\times \\vec{p}",
+  "description": "Orbital angular momentum about a chosen origin.",
+  "variables": [
+   {
+    "symbol": "L",
+    "meaning": "angular momentum vector",
+    "units": "kg m^2/s"
+   },
+   {
+    "symbol": "r",
+    "meaning": "position vector",
+    "units": "m"
+   },
+   {
+    "symbol": "p",
+    "meaning": "linear momentum",
+    "units": "kg m/s"
+   }
+  ],
+  "assumptions": [
+   "Angular quantities taken about a fixed origin or centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-angular-momentum-rigid",
+  "title": "Angular momentum of a rigid body",
+  "subject": "Mechanics",
+  "topic": "Torque & Angular Momentum",
+  "tags": [
+   "angular",
+   "momentum",
+   "rigid",
+   "body",
+   "torque & angular momentum"
+  ],
+  "level": "Introductory",
+  "latex": "L = I \\omega",
+  "description": "Angular momentum about a fixed axis of rotation.",
+  "variables": [
+   {
+    "symbol": "L",
+    "meaning": "angular momentum",
+    "units": "kg m^2/s"
+   },
+   {
+    "symbol": "I",
+    "meaning": "moment of inertia about the axis",
+    "units": "kg m^2"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular speed",
+    "units": "rad/s"
+   }
+  ],
+  "assumptions": [
+   "Angular quantities taken about a fixed origin or centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-angular-impulse",
+  "title": "Angular impulse-momentum theorem",
+  "subject": "Mechanics",
+  "topic": "Torque & Angular Momentum",
+  "tags": [
+   "angular",
+   "impulse",
+   "momentum",
+   "theorem",
+   "torque & angular momentum"
+  ],
+  "level": "Introductory",
+  "latex": "\\int_{t_{1}}^{t_{2}} \\vec{\\tau}\\,dt = \\Delta \\vec{L}",
+  "description": "Angular impulse equals change in angular momentum.",
+  "variables": [
+   {
+    "symbol": "tau",
+    "meaning": "torque",
+    "units": "N m"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "angular momentum",
+    "units": "kg m^2/s"
+   }
+  ],
+  "assumptions": [
+   "Angular quantities taken about a fixed origin or centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-angular-momentum-conservation",
+  "title": "Conservation of angular momentum",
+  "subject": "Mechanics",
+  "topic": "Torque & Angular Momentum",
+  "tags": [
+   "conservation",
+   "angular",
+   "momentum",
+   "torque & angular momentum"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{L} = \\text{constant} \\quad \\left(\\vec{\\tau}_{\\mathrm{ext}} = 0\\right)",
+  "description": "Angular momentum of a system is conserved when the net external torque vanishes.",
+  "variables": [
+   {
+    "symbol": "L",
+    "meaning": "total angular momentum",
+    "units": "kg m^2/s"
+   },
+   {
+    "symbol": "tau_ext",
+    "meaning": "net external torque",
+    "units": "N m"
+   }
+  ],
+  "assumptions": [
+   "Angular quantities taken about a fixed origin or centre of mass."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-inertia-point",
+  "title": "Moment of inertia of a point mass",
+  "subject": "Mechanics",
+  "topic": "Moments of Inertia",
+  "tags": [
+   "moment",
+   "inertia",
+   "point",
+   "mass",
+   "moments of inertia"
+  ],
+  "level": "Introductory",
+  "latex": "I = m r^{2}",
+  "description": "Moment of inertia of a point mass at perpendicular distance r from the axis.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "moment of inertia",
+    "units": "kg m^2"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "r",
+    "meaning": "distance from axis",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Uniform rigid body rotating about the stated axis."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-inertia-hoop",
+  "title": "Thin hoop about a central axis",
+  "subject": "Mechanics",
+  "topic": "Moments of Inertia",
+  "tags": [
+   "thin",
+   "hoop",
+   "about",
+   "central",
+   "axis",
+   "moments of inertia"
+  ],
+  "level": "Introductory",
+  "latex": "I = m R^{2}",
+  "description": "Moment of inertia of a thin hoop or cylindrical shell about its symmetry axis.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "moment of inertia",
+    "units": "kg m^2"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "R",
+    "meaning": "radius",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Uniform rigid body rotating about the stated axis."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-inertia-disk",
+  "title": "Solid disk about a central axis",
+  "subject": "Mechanics",
+  "topic": "Moments of Inertia",
+  "tags": [
+   "solid",
+   "disk",
+   "about",
+   "central",
+   "axis",
+   "moments of inertia"
+  ],
+  "level": "Introductory",
+  "latex": "I = \\frac{1}{2} m R^{2}",
+  "description": "Moment of inertia of a uniform solid cylinder or disk about its symmetry axis.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "moment of inertia",
+    "units": "kg m^2"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "R",
+    "meaning": "radius",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Uniform rigid body rotating about the stated axis."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-inertia-sphere",
+  "title": "Solid sphere about a diameter",
+  "subject": "Mechanics",
+  "topic": "Moments of Inertia",
+  "tags": [
+   "solid",
+   "sphere",
+   "about",
+   "diameter",
+   "moments of inertia"
+  ],
+  "level": "Introductory",
+  "latex": "I = \\frac{2}{5} m R^{2}",
+  "description": "Moment of inertia of a uniform solid sphere about an axis through its centre.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "moment of inertia",
+    "units": "kg m^2"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "R",
+    "meaning": "radius",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Uniform rigid body rotating about the stated axis."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-inertia-shell",
+  "title": "Thin spherical shell about a diameter",
+  "subject": "Mechanics",
+  "topic": "Moments of Inertia",
+  "tags": [
+   "thin",
+   "spherical",
+   "shell",
+   "about",
+   "diameter",
+   "moments of inertia"
+  ],
+  "level": "Introductory",
+  "latex": "I = \\frac{2}{3} m R^{2}",
+  "description": "Moment of inertia of a thin uniform spherical shell about a diameter.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "moment of inertia",
+    "units": "kg m^2"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "R",
+    "meaning": "radius",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Uniform rigid body rotating about the stated axis."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-inertia-rod-center",
+  "title": "Thin rod about its centre",
+  "subject": "Mechanics",
+  "topic": "Moments of Inertia",
+  "tags": [
+   "thin",
+   "rod",
+   "about",
+   "centre",
+   "moments of inertia"
+  ],
+  "level": "Introductory",
+  "latex": "I = \\frac{1}{12} m L^{2}",
+  "description": "Moment of inertia of a uniform thin rod about an axis through its centre perpendicular to its length.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "moment of inertia",
+    "units": "kg m^2"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "L",
+    "meaning": "rod length",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Uniform rigid body rotating about the stated axis."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-inertia-rod-end",
+  "title": "Thin rod about one end",
+  "subject": "Mechanics",
+  "topic": "Moments of Inertia",
+  "tags": [
+   "thin",
+   "rod",
+   "about",
+   "one",
+   "end",
+   "moments of inertia"
+  ],
+  "level": "Introductory",
+  "latex": "I = \\frac{1}{3} m L^{2}",
+  "description": "Moment of inertia of a uniform thin rod about an axis at one end perpendicular to its length.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "moment of inertia",
+    "units": "kg m^2"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "L",
+    "meaning": "rod length",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Uniform rigid body rotating about the stated axis."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-parallel-axis",
+  "title": "Parallel-axis theorem",
+  "subject": "Mechanics",
+  "topic": "Moments of Inertia",
+  "tags": [
+   "parallel",
+   "axis",
+   "theorem",
+   "moments of inertia"
+  ],
+  "level": "Intermediate",
+  "latex": "I = I_{\\mathrm{cm}} + m d^{2}",
+  "description": "Relates moments of inertia about parallel axes separated by distance d.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "moment of inertia about the new axis",
+    "units": "kg m^2"
+   },
+   {
+    "symbol": "I_cm",
+    "meaning": "moment of inertia about the centre of mass",
+    "units": "kg m^2"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "d",
+    "meaning": "axis separation",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Uniform rigid body rotating about the stated axis."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-gravity-newton",
+  "title": "Newton's law of universal gravitation",
+  "subject": "Mechanics",
+  "topic": "Gravitation, Orbits & Kepler",
+  "tags": [
+   "newton's",
+   "law",
+   "universal",
+   "gravitation",
+   "gravitation, orbits & kepler"
+  ],
+  "level": "Introductory",
+  "latex": "F = G \\frac{m_{1} m_{2}}{r^{2}}",
+  "description": "Attractive force between two point masses.",
+  "variables": [
+   {
+    "symbol": "F",
+    "meaning": "gravitational force magnitude",
+    "units": "N"
+   },
+   {
+    "symbol": "G",
+    "meaning": "gravitational constant",
+    "units": "m^3/(kg s^2)"
+   },
+   {
+    "symbol": "m_1",
+    "meaning": "mass 1",
+    "units": "kg"
+   },
+   {
+    "symbol": "m_2",
+    "meaning": "mass 2",
+    "units": "kg"
+   },
+   {
+    "symbol": "r",
+    "meaning": "centre-to-centre distance",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Spherically symmetric mass distribution and Newtonian gravity."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "G = 6.67430e-11 m^3/(kg s^2)"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-gravity-field",
+  "title": "Gravitational field strength outside a sphere",
+  "subject": "Mechanics",
+  "topic": "Gravitation, Orbits & Kepler",
+  "tags": [
+   "gravitational",
+   "field",
+   "strength",
+   "outside",
+   "sphere",
+   "gravitation, orbits & kepler"
+  ],
+  "level": "Introductory",
+  "latex": "g = \\frac{G M}{r^{2}}",
+  "description": "Acceleration due to gravity at distance r from a spherically symmetric mass M.",
+  "variables": [
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "G",
+    "meaning": "gravitational constant",
+    "units": "m^3/(kg s^2)"
+   },
+   {
+    "symbol": "M",
+    "meaning": "central mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "r",
+    "meaning": "distance from centre",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Spherically symmetric mass distribution and Newtonian gravity."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-gravity-potential-energy",
+  "title": "Gravitational potential energy",
+  "subject": "Mechanics",
+  "topic": "Gravitation, Orbits & Kepler",
+  "tags": [
+   "gravitational",
+   "potential",
+   "energy",
+   "gravitation, orbits & kepler"
+  ],
+  "level": "Introductory",
+  "latex": "U = -\\frac{G M m}{r}",
+  "description": "Gravitational potential energy of two masses with zero reference at infinite separation.",
+  "variables": [
+   {
+    "symbol": "U",
+    "meaning": "gravitational potential energy",
+    "units": "J"
+   },
+   {
+    "symbol": "G",
+    "meaning": "gravitational constant",
+    "units": "m^3/(kg s^2)"
+   },
+   {
+    "symbol": "M",
+    "meaning": "mass 1",
+    "units": "kg"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass 2",
+    "units": "kg"
+   },
+   {
+    "symbol": "r",
+    "meaning": "separation",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Spherically symmetric mass distribution and Newtonian gravity."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-gravity-potential",
+  "title": "Gravitational potential",
+  "subject": "Mechanics",
+  "topic": "Gravitation, Orbits & Kepler",
+  "tags": [
+   "gravitational",
+   "potential",
+   "gravitation, orbits & kepler"
+  ],
+  "level": "Intermediate",
+  "latex": "\\Phi = -\\frac{G M}{r}",
+  "description": "Gravitational potential energy per unit mass.",
+  "variables": [
+   {
+    "symbol": "Phi",
+    "meaning": "gravitational potential",
+    "units": "J/kg"
+   },
+   {
+    "symbol": "G",
+    "meaning": "gravitational constant",
+    "units": "m^3/(kg s^2)"
+   },
+   {
+    "symbol": "M",
+    "meaning": "source mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "r",
+    "meaning": "distance",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Spherically symmetric mass distribution and Newtonian gravity."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-escape-velocity",
+  "title": "Escape speed",
+  "subject": "Mechanics",
+  "topic": "Gravitation, Orbits & Kepler",
+  "tags": [
+   "escape",
+   "speed",
+   "gravitation, orbits & kepler"
+  ],
+  "level": "Introductory",
+  "latex": "v_{\\mathrm{esc}} = \\sqrt{\\frac{2 G M}{R}}",
+  "description": "Minimum launch speed from a body's surface to escape to infinity.",
+  "variables": [
+   {
+    "symbol": "v_esc",
+    "meaning": "escape speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "G",
+    "meaning": "gravitational constant",
+    "units": "m^3/(kg s^2)"
+   },
+   {
+    "symbol": "M",
+    "meaning": "body mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "R",
+    "meaning": "body radius",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Spherically symmetric mass distribution and Newtonian gravity."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-orbital-speed",
+  "title": "Circular orbital speed",
+  "subject": "Mechanics",
+  "topic": "Gravitation, Orbits & Kepler",
+  "tags": [
+   "circular",
+   "orbital",
+   "speed",
+   "gravitation, orbits & kepler"
+  ],
+  "level": "Introductory",
+  "latex": "v = \\sqrt{\\frac{G M}{r}}",
+  "description": "Speed of a circular orbit of radius r around mass M.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "orbital speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "G",
+    "meaning": "gravitational constant",
+    "units": "m^3/(kg s^2)"
+   },
+   {
+    "symbol": "M",
+    "meaning": "central mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "r",
+    "meaning": "orbital radius",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Spherically symmetric mass distribution and Newtonian gravity."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-kepler-third",
+  "title": "Kepler's third law",
+  "subject": "Mechanics",
+  "topic": "Gravitation, Orbits & Kepler",
+  "tags": [
+   "kepler's",
+   "third",
+   "law",
+   "gravitation, orbits & kepler"
+  ],
+  "level": "Introductory",
+  "latex": "T^{2} = \\frac{4\\pi^{2}}{G M} a^{3}",
+  "description": "Square of the orbital period is proportional to the cube of the semi-major axis.",
+  "variables": [
+   {
+    "symbol": "T",
+    "meaning": "orbital period",
+    "units": "s"
+   },
+   {
+    "symbol": "G",
+    "meaning": "gravitational constant",
+    "units": "m^3/(kg s^2)"
+   },
+   {
+    "symbol": "M",
+    "meaning": "central mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "a",
+    "meaning": "semi-major axis",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Spherically symmetric mass distribution and Newtonian gravity."
+  ],
+  "notes": [
+   "Friendly example evaluates the orbital period for a geostationary radius a = 4.2164e7 m using GM_Earth = 3.986e14 m^3/s^2 (about 8.64e4 s).",
+   "SI units (s, m, kg); G*M has units m^3/s^2."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "sqrt(4*pi^2*(4.2164*10^7)^3/(3.986*10^14))",
+  "sage_equivalent": "4*pi^2*a^3/(G*M)"
+ },
+ {
+  "id": "mech-kepler-second",
+  "title": "Kepler's second law",
+  "subject": "Mechanics",
+  "topic": "Gravitation, Orbits & Kepler",
+  "tags": [
+   "kepler's",
+   "second",
+   "law",
+   "gravitation, orbits & kepler"
+  ],
+  "level": "Introductory",
+  "latex": "\\frac{dA}{dt} = \\frac{L}{2 m} = \\text{constant}",
+  "description": "Areal velocity equals angular momentum divided by twice the reduced mass (for one small mass, twice the orbiting mass).",
+  "variables": [
+   {
+    "symbol": "A",
+    "meaning": "swept area",
+    "units": "m^2"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "angular momentum",
+    "units": "kg m^2/s"
+   },
+   {
+    "symbol": "m",
+    "meaning": "orbiting mass",
+    "units": "kg"
+   }
+  ],
+  "assumptions": [
+   "Spherically symmetric mass distribution and Newtonian gravity."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-orbital-energy",
+  "title": "Total energy of a bound orbit",
+  "subject": "Mechanics",
+  "topic": "Gravitation, Orbits & Kepler",
+  "tags": [
+   "total",
+   "energy",
+   "bound",
+   "orbit",
+   "gravitation, orbits & kepler"
+  ],
+  "level": "Intermediate",
+  "latex": "E = -\\frac{G M m}{2 a}",
+  "description": "Total mechanical energy of an elliptical orbit with semi-major axis a.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "orbital energy",
+    "units": "J"
+   },
+   {
+    "symbol": "G",
+    "meaning": "gravitational constant",
+    "units": "m^3/(kg s^2)"
+   },
+   {
+    "symbol": "M",
+    "meaning": "central mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "m",
+    "meaning": "orbiting mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "a",
+    "meaning": "semi-major axis",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Spherically symmetric mass distribution and Newtonian gravity."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-shm-x",
+  "title": "Simple harmonic motion displacement",
+  "subject": "Mechanics",
+  "topic": "Oscillations (SHM)",
+  "tags": [
+   "simple",
+   "harmonic",
+   "motion",
+   "displacement",
+   "oscillations (shm)"
+  ],
+  "level": "Introductory",
+  "latex": "x(t) = A \\cos\\left(\\omega t + \\phi\\right)",
+  "description": "Displacement of a simple harmonic oscillator as a function of time.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "displacement",
+    "units": "m"
+   },
+   {
+    "symbol": "A",
+    "meaning": "amplitude",
+    "units": "m"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   },
+   {
+    "symbol": "phi",
+    "meaning": "phase constant",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Small oscillations about a stable equilibrium; linear restoring force."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-shm-omega-spring",
+  "title": "Angular frequency of a mass-spring oscillator",
+  "subject": "Mechanics",
+  "topic": "Oscillations (SHM)",
+  "tags": [
+   "angular",
+   "frequency",
+   "mass",
+   "spring",
+   "oscillator",
+   "oscillations (shm)"
+  ],
+  "level": "Introductory",
+  "latex": "\\omega = \\sqrt{\\frac{k}{m}}",
+  "description": "Natural angular frequency of a mass on an ideal spring.",
+  "variables": [
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "k",
+    "meaning": "spring constant",
+    "units": "N/m"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   }
+  ],
+  "assumptions": [
+   "Small oscillations about a stable equilibrium; linear restoring force."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "sqrt(100/2)",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-shm-period-spring",
+  "title": "Period of a mass-spring oscillator",
+  "subject": "Mechanics",
+  "topic": "Oscillations (SHM)",
+  "tags": [
+   "period",
+   "mass",
+   "spring",
+   "oscillator",
+   "oscillations (shm)"
+  ],
+  "level": "Introductory",
+  "latex": "T = 2\\pi \\sqrt{\\frac{m}{k}}",
+  "description": "Period of simple harmonic motion for a mass on a spring.",
+  "variables": [
+   {
+    "symbol": "T",
+    "meaning": "period",
+    "units": "s"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "k",
+    "meaning": "spring constant",
+    "units": "N/m"
+   }
+  ],
+  "assumptions": [
+   "Small oscillations about a stable equilibrium; linear restoring force."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "2*pi*sqrt(2/100)",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-shm-period-pendulum",
+  "title": "Period of a simple pendulum",
+  "subject": "Mechanics",
+  "topic": "Oscillations (SHM)",
+  "tags": [
+   "period",
+   "simple",
+   "pendulum",
+   "oscillations (shm)"
+  ],
+  "level": "Introductory",
+  "latex": "T = 2\\pi \\sqrt{\\frac{L}{g}}",
+  "description": "Small-amplitude period of a simple pendulum.",
+  "variables": [
+   {
+    "symbol": "T",
+    "meaning": "period",
+    "units": "s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "pendulum length",
+    "units": "m"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   }
+  ],
+  "assumptions": [
+   "Small oscillations about a stable equilibrium; linear restoring force."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "2*pi*sqrt(2/9.81)",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-shm-energy",
+  "title": "Total energy of a simple harmonic oscillator",
+  "subject": "Mechanics",
+  "topic": "Oscillations (SHM)",
+  "tags": [
+   "total",
+   "energy",
+   "simple",
+   "harmonic",
+   "oscillator",
+   "oscillations (shm)"
+  ],
+  "level": "Introductory",
+  "latex": "E = \\frac{1}{2} k A^{2}",
+  "description": "Constant total mechanical energy of an undamped harmonic oscillator.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "total energy",
+    "units": "J"
+   },
+   {
+    "symbol": "k",
+    "meaning": "spring constant",
+    "units": "N/m"
+   },
+   {
+    "symbol": "A",
+    "meaning": "amplitude",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Small oscillations about a stable equilibrium; linear restoring force."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-shm-vmax",
+  "title": "Maximum oscillator speed",
+  "subject": "Mechanics",
+  "topic": "Oscillations (SHM)",
+  "tags": [
+   "maximum",
+   "oscillator",
+   "speed",
+   "oscillations (shm)"
+  ],
+  "level": "Introductory",
+  "latex": "v_{\\mathrm{max}} = A \\omega",
+  "description": "Peak speed of a simple harmonic oscillator.",
+  "variables": [
+   {
+    "symbol": "v_max",
+    "meaning": "maximum speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "A",
+    "meaning": "amplitude",
+    "units": "m"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   }
+  ],
+  "assumptions": [
+   "Small oscillations about a stable equilibrium; linear restoring force."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-shm-accel",
+  "title": "Acceleration in simple harmonic motion",
+  "subject": "Mechanics",
+  "topic": "Oscillations (SHM)",
+  "tags": [
+   "acceleration",
+   "simple",
+   "harmonic",
+   "motion",
+   "oscillations (shm)"
+  ],
+  "level": "Introductory",
+  "latex": "a = -\\omega^{2} x",
+  "description": "Acceleration is proportional and opposite to displacement.",
+  "variables": [
+   {
+    "symbol": "a",
+    "meaning": "acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "x",
+    "meaning": "displacement",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Small oscillations about a stable equilibrium; linear restoring force."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-damped-eom",
+  "title": "Damped oscillator equation of motion",
+  "subject": "Mechanics",
+  "topic": "Damped & Driven Oscillations",
+  "tags": [
+   "damped",
+   "oscillator",
+   "equation",
+   "motion",
+   "damped & driven oscillations"
+  ],
+  "level": "Intermediate",
+  "latex": "m \\ddot{x} + b \\dot{x} + k x = 0",
+  "description": "Equation of motion for a mass-spring system with linear viscous damping.",
+  "variables": [
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "b",
+    "meaning": "damping coefficient",
+    "units": "kg/s"
+   },
+   {
+    "symbol": "k",
+    "meaning": "spring constant",
+    "units": "N/m"
+   },
+   {
+    "symbol": "x",
+    "meaning": "displacement",
+    "units": "m"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Linear viscous damping proportional to velocity; one degree of freedom."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-damped-omega",
+  "title": "Damped angular frequency",
+  "subject": "Mechanics",
+  "topic": "Damped & Driven Oscillations",
+  "tags": [
+   "damped",
+   "angular",
+   "frequency",
+   "damped & driven oscillations"
+  ],
+  "level": "Intermediate",
+  "latex": "\\omega_{d} = \\sqrt{\\omega_{0}^{2} - \\left(\\frac{b}{2 m}\\right)^{2}}",
+  "description": "Oscillation frequency of an underdamped oscillator, where omega_0 = sqrt(k/m).",
+  "variables": [
+   {
+    "symbol": "omega_d",
+    "meaning": "damped angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "omega_0",
+    "meaning": "undamped natural frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "b",
+    "meaning": "damping coefficient",
+    "units": "kg/s"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   }
+  ],
+  "assumptions": [
+   "Underdamped regime b < 2 sqrt(k m)."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-damped-amplitude",
+  "title": "Damped oscillation amplitude decay",
+  "subject": "Mechanics",
+  "topic": "Damped & Driven Oscillations",
+  "tags": [
+   "damped",
+   "oscillation",
+   "amplitude",
+   "decay",
+   "damped & driven oscillations"
+  ],
+  "level": "Intermediate",
+  "latex": "A(t) = A_{0} e^{-\\frac{b}{2 m} t}",
+  "description": "Exponential envelope of an underdamped oscillator.",
+  "variables": [
+   {
+    "symbol": "A",
+    "meaning": "amplitude at time t",
+    "units": "m"
+   },
+   {
+    "symbol": "A_0",
+    "meaning": "initial amplitude",
+    "units": "m"
+   },
+   {
+    "symbol": "b",
+    "meaning": "damping coefficient",
+    "units": "kg/s"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Underdamped oscillator with linear damping."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-damped-quality-factor",
+  "title": "Quality factor of a damped oscillator",
+  "subject": "Mechanics",
+  "topic": "Damped & Driven Oscillations",
+  "tags": [
+   "quality",
+   "factor",
+   "damped",
+   "oscillator",
+   "damped & driven oscillations"
+  ],
+  "level": "Intermediate",
+  "latex": "Q = \\frac{\\omega_{0} m}{b} = \\frac{\\sqrt{m k}}{b}",
+  "description": "Dimensionless ratio of stored energy to energy lost per radian.",
+  "variables": [
+   {
+    "symbol": "Q",
+    "meaning": "quality factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "omega_0",
+    "meaning": "undamped natural frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "b",
+    "meaning": "damping coefficient",
+    "units": "kg/s"
+   },
+   {
+    "symbol": "k",
+    "meaning": "spring constant",
+    "units": "N/m"
+   }
+  ],
+  "assumptions": [
+   "Linear viscous damping and harmonic driving force."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-driven-eom",
+  "title": "Driven damped oscillator equation",
+  "subject": "Mechanics",
+  "topic": "Damped & Driven Oscillations",
+  "tags": [
+   "driven",
+   "damped",
+   "oscillator",
+   "equation",
+   "damped & driven oscillations"
+  ],
+  "level": "Intermediate",
+  "latex": "m \\ddot{x} + b \\dot{x} + k x = F_{0} \\cos\\left(\\omega t\\right)",
+  "description": "Equation of motion for a sinusoidally driven damped oscillator.",
+  "variables": [
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "b",
+    "meaning": "damping coefficient",
+    "units": "kg/s"
+   },
+   {
+    "symbol": "k",
+    "meaning": "spring constant",
+    "units": "N/m"
+   },
+   {
+    "symbol": "F_0",
+    "meaning": "driving force amplitude",
+    "units": "N"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "driving angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "x",
+    "meaning": "displacement",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Sinusoidal driving force applied to a linear damped oscillator."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-driven-amplitude",
+  "title": "Steady-state amplitude of a driven oscillator",
+  "subject": "Mechanics",
+  "topic": "Damped & Driven Oscillations",
+  "tags": [
+   "steady",
+   "state",
+   "amplitude",
+   "driven",
+   "oscillator",
+   "damped & driven oscillations"
+  ],
+  "level": "Intermediate",
+  "latex": "A(\\omega) = \\frac{F_{0}}{\\sqrt{m^{2}\\left(\\omega_{0}^{2}-\\omega^{2}\\right)^{2} + b^{2}\\omega^{2}}}",
+  "description": "Steady-state oscillation amplitude under harmonic forcing.",
+  "variables": [
+   {
+    "symbol": "A",
+    "meaning": "steady-state amplitude",
+    "units": "m"
+   },
+   {
+    "symbol": "F_0",
+    "meaning": "drive amplitude",
+    "units": "N"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "omega_0",
+    "meaning": "natural frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "drive frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "b",
+    "meaning": "damping coefficient",
+    "units": "kg/s"
+   }
+  ],
+  "assumptions": [
+   "Linear damped oscillator with sinusoidal forcing; steady state reached."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-resonance-omega",
+  "title": "Amplitude resonance frequency",
+  "subject": "Mechanics",
+  "topic": "Damped & Driven Oscillations",
+  "tags": [
+   "amplitude",
+   "resonance",
+   "frequency",
+   "damped & driven oscillations"
+  ],
+  "level": "Intermediate",
+  "latex": "\\omega_{r} = \\sqrt{\\omega_{0}^{2} - \\frac{b^{2}}{2 m^{2}}}",
+  "description": "Drive frequency at which the steady-state displacement amplitude is maximal.",
+  "variables": [
+   {
+    "symbol": "omega_r",
+    "meaning": "resonance frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "omega_0",
+    "meaning": "natural frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "b",
+    "meaning": "damping coefficient",
+    "units": "kg/s"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   }
+  ],
+  "assumptions": [
+   "Underdamped oscillator with viscous damping."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-wave-equation",
+  "title": "One-dimensional wave equation",
+  "subject": "Mechanics",
+  "topic": "Wave Mechanics",
+  "tags": [
+   "one",
+   "dimensional",
+   "wave",
+   "equation",
+   "wave mechanics"
+  ],
+  "level": "Intermediate",
+  "latex": "\\frac{\\partial^{2} y}{\\partial t^{2}} = v^{2} \\frac{\\partial^{2} y}{\\partial x^{2}}",
+  "description": "Linear wave equation for small transverse displacements on a string or in a uniform medium.",
+  "variables": [
+   {
+    "symbol": "y",
+    "meaning": "wave displacement",
+    "units": "m"
+   },
+   {
+    "symbol": "x",
+    "meaning": "position",
+    "units": "m"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   },
+   {
+    "symbol": "v",
+    "meaning": "wave speed",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Uniform linear medium with constant wave speed."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-wave-speed",
+  "title": "Wave speed, wavelength, and frequency",
+  "subject": "Mechanics",
+  "topic": "Wave Mechanics",
+  "tags": [
+   "wave",
+   "speed",
+   "wavelength",
+   "frequency",
+   "wave mechanics"
+  ],
+  "level": "Introductory",
+  "latex": "v = \\lambda f = \\frac{\\omega}{k}",
+  "description": "Relates propagation speed to wavelength and frequency.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "wave speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "wavelength",
+    "units": "m"
+   },
+   {
+    "symbol": "f",
+    "meaning": "frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "k",
+    "meaning": "wavenumber",
+    "units": "rad/m"
+   }
+  ],
+  "assumptions": [
+   "Small-amplitude linear waves in a uniform medium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-wave-number",
+  "title": "Wavenumber and angular frequency",
+  "subject": "Mechanics",
+  "topic": "Wave Mechanics",
+  "tags": [
+   "wavenumber",
+   "angular",
+   "frequency",
+   "wave mechanics"
+  ],
+  "level": "Introductory",
+  "latex": "k = \\frac{2\\pi}{\\lambda}, \\qquad \\omega = 2\\pi f",
+  "description": "Definitions of angular wavenumber and angular frequency for a harmonic wave.",
+  "variables": [
+   {
+    "symbol": "k",
+    "meaning": "angular wavenumber",
+    "units": "rad/m"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "wavelength",
+    "units": "m"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "f",
+    "meaning": "frequency",
+    "units": "Hz"
+   }
+  ],
+  "assumptions": [
+   "Small-amplitude linear waves in a uniform medium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-wave-harmonic",
+  "title": "Harmonic travelling wave",
+  "subject": "Mechanics",
+  "topic": "Wave Mechanics",
+  "tags": [
+   "harmonic",
+   "travelling",
+   "wave",
+   "wave mechanics"
+  ],
+  "level": "Introductory",
+  "latex": "y(x,t) = A \\sin\\left(k x - \\omega t + \\phi\\right)",
+  "description": "Right-moving sinusoidal wave with amplitude A and phase constant phi.",
+  "variables": [
+   {
+    "symbol": "y",
+    "meaning": "transverse displacement",
+    "units": "m"
+   },
+   {
+    "symbol": "A",
+    "meaning": "amplitude",
+    "units": "m"
+   },
+   {
+    "symbol": "k",
+    "meaning": "wavenumber",
+    "units": "rad/m"
+   },
+   {
+    "symbol": "x",
+    "meaning": "position",
+    "units": "m"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   },
+   {
+    "symbol": "phi",
+    "meaning": "phase constant",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Small-amplitude linear waves in a uniform medium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-string-wave-speed",
+  "title": "Wave speed on a taut string",
+  "subject": "Mechanics",
+  "topic": "Wave Mechanics",
+  "tags": [
+   "wave",
+   "speed",
+   "taut",
+   "string",
+   "wave mechanics"
+  ],
+  "level": "Introductory",
+  "latex": "v = \\sqrt{\\frac{T}{\\mu}}",
+  "description": "Speed of transverse waves on a flexible string under tension.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "wave speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "T",
+    "meaning": "string tension",
+    "units": "N"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "linear mass density",
+    "units": "kg/m"
+   }
+  ],
+  "assumptions": [
+   "Ideal flexible string with small transverse amplitudes."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-string-power",
+  "title": "Power carried by a transverse string wave",
+  "subject": "Mechanics",
+  "topic": "Wave Mechanics",
+  "tags": [
+   "power",
+   "carried",
+   "transverse",
+   "string",
+   "wave",
+   "wave mechanics"
+  ],
+  "level": "Intermediate",
+  "latex": "P = \\frac{1}{2} \\mu v \\omega^{2} A^{2}",
+  "description": "Average power transmitted by a sinusoidal transverse wave on a string.",
+  "variables": [
+   {
+    "symbol": "P",
+    "meaning": "average power",
+    "units": "W"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "linear mass density",
+    "units": "kg/m"
+   },
+   {
+    "symbol": "v",
+    "meaning": "wave speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "A",
+    "meaning": "amplitude",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Small-amplitude linear waves in a uniform medium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-wave-intensity-elastic",
+  "title": "Intensity of an elastic wave",
+  "subject": "Mechanics",
+  "topic": "Wave Mechanics",
+  "tags": [
+   "intensity",
+   "elastic",
+   "wave",
+   "wave mechanics"
+  ],
+  "level": "Intermediate",
+  "latex": "I = \\frac{1}{2} \\rho v \\omega^{2} A^{2}",
+  "description": "Average intensity carried by a harmonic longitudinal or bulk elastic wave.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "intensity",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "medium density",
+    "units": "kg/m^3"
+   },
+   {
+    "symbol": "v",
+    "meaning": "wave speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "A",
+    "meaning": "displacement amplitude",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Small-amplitude linear waves in a uniform medium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-pressure",
+  "title": "Pressure definition",
+  "subject": "Mechanics",
+  "topic": "Fluid Statics",
+  "tags": [
+   "pressure",
+   "definition",
+   "fluid statics"
+  ],
+  "level": "Introductory",
+  "latex": "p = \\frac{F}{A}",
+  "description": "Normal force per unit area exerted by a fluid or on a surface.",
+  "variables": [
+   {
+    "symbol": "p",
+    "meaning": "pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "F",
+    "meaning": "normal force",
+    "units": "N"
+   },
+   {
+    "symbol": "A",
+    "meaning": "area",
+    "units": "m^2"
+   }
+  ],
+  "assumptions": [
+   "Incompressible fluid at rest in a uniform gravitational field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "100/2",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-hydrostatic",
+  "title": "Hydrostatic pressure with depth",
+  "subject": "Mechanics",
+  "topic": "Fluid Statics",
+  "tags": [
+   "hydrostatic",
+   "pressure",
+   "depth",
+   "fluid statics"
+  ],
+  "level": "Introductory",
+  "latex": "p = p_{0} + \\rho g h",
+  "description": "Pressure at depth h below a reference pressure p_0 in a static fluid.",
+  "variables": [
+   {
+    "symbol": "p",
+    "meaning": "absolute pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "p_0",
+    "meaning": "surface pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "fluid density",
+    "units": "kg/m^3"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "h",
+    "meaning": "depth",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Incompressible fluid at rest in a uniform gravitational field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-buoyancy",
+  "title": "Archimedes' principle",
+  "subject": "Mechanics",
+  "topic": "Fluid Statics",
+  "tags": [
+   "archimedes'",
+   "principle",
+   "fluid statics"
+  ],
+  "level": "Introductory",
+  "latex": "F_{b} = \\rho_{f} g V_{\\mathrm{sub}}",
+  "description": "Buoyant force equals the weight of displaced fluid.",
+  "variables": [
+   {
+    "symbol": "F_b",
+    "meaning": "buoyant force",
+    "units": "N"
+   },
+   {
+    "symbol": "rho_f",
+    "meaning": "fluid density",
+    "units": "kg/m^3"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "V_sub",
+    "meaning": "submerged volume",
+    "units": "m^3"
+   }
+  ],
+  "assumptions": [
+   "Incompressible fluid at rest in a uniform gravitational field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-pascal",
+  "title": "Pascal's principle in a hydraulic press",
+  "subject": "Mechanics",
+  "topic": "Fluid Statics",
+  "tags": [
+   "pascal's",
+   "principle",
+   "hydraulic",
+   "press",
+   "fluid statics"
+  ],
+  "level": "Introductory",
+  "latex": "\\frac{F_{1}}{A_{1}} = \\frac{F_{2}}{A_{2}}",
+  "description": "Pressure transmitted undiminished through an enclosed incompressible fluid.",
+  "variables": [
+   {
+    "symbol": "F_1",
+    "meaning": "force on piston 1",
+    "units": "N"
+   },
+   {
+    "symbol": "A_1",
+    "meaning": "area of piston 1",
+    "units": "m^2"
+   },
+   {
+    "symbol": "F_2",
+    "meaning": "force on piston 2",
+    "units": "N"
+   },
+   {
+    "symbol": "A_2",
+    "meaning": "area of piston 2",
+    "units": "m^2"
+   }
+  ],
+  "assumptions": [
+   "Incompressible fluid at rest in a uniform gravitational field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-gauge",
+  "title": "Gauge pressure",
+  "subject": "Mechanics",
+  "topic": "Fluid Statics",
+  "tags": [
+   "gauge",
+   "pressure",
+   "fluid statics"
+  ],
+  "level": "Introductory",
+  "latex": "p_{\\mathrm{gauge}} = p_{\\mathrm{abs}} - p_{\\mathrm{atm}}",
+  "description": "Pressure measured relative to atmospheric pressure.",
+  "variables": [
+   {
+    "symbol": "p_gauge",
+    "meaning": "gauge pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "p_abs",
+    "meaning": "absolute pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "p_atm",
+    "meaning": "atmospheric pressure",
+    "units": "Pa"
+   }
+  ],
+  "assumptions": [
+   "Incompressible fluid at rest in a uniform gravitational field."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-continuity",
+  "title": "Continuity equation for incompressible flow",
+  "subject": "Mechanics",
+  "topic": "Fluid Dynamics",
+  "tags": [
+   "continuity",
+   "equation",
+   "incompressible",
+   "flow",
+   "fluid dynamics"
+  ],
+  "level": "Introductory",
+  "latex": "A_{1} v_{1} = A_{2} v_{2}",
+  "description": "Volume flow rate is constant along a steady incompressible pipe.",
+  "variables": [
+   {
+    "symbol": "A_1",
+    "meaning": "cross-sectional area 1",
+    "units": "m^2"
+   },
+   {
+    "symbol": "v_1",
+    "meaning": "flow speed 1",
+    "units": "m/s"
+   },
+   {
+    "symbol": "A_2",
+    "meaning": "cross-sectional area 2",
+    "units": "m^2"
+   },
+   {
+    "symbol": "v_2",
+    "meaning": "flow speed 2",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Incompressible viscous or inviscid laminar flow."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-bernoulli",
+  "title": "Bernoulli's equation",
+  "subject": "Mechanics",
+  "topic": "Fluid Dynamics",
+  "tags": [
+   "bernoulli's",
+   "equation",
+   "fluid dynamics"
+  ],
+  "level": "Introductory",
+  "latex": "p + \\frac{1}{2}\\rho v^{2} + \\rho g h = \\text{constant}",
+  "description": "Energy conservation per unit volume for steady inviscid incompressible flow along a streamline.",
+  "variables": [
+   {
+    "symbol": "p",
+    "meaning": "pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "fluid density",
+    "units": "kg/m^3"
+   },
+   {
+    "symbol": "v",
+    "meaning": "flow speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "h",
+    "meaning": "elevation",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Steady, inviscid, incompressible flow along a streamline."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-torricelli",
+  "title": "Torricelli efflux speed",
+  "subject": "Mechanics",
+  "topic": "Fluid Dynamics",
+  "tags": [
+   "torricelli",
+   "efflux",
+   "speed",
+   "fluid dynamics"
+  ],
+  "level": "Introductory",
+  "latex": "v = \\sqrt{2 g h}",
+  "description": "Outflow speed from a small hole at depth h below a free surface.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "outflow speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "h",
+    "meaning": "depth below free surface",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Large tank open to atmosphere with a small orifice; inviscid flow."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "sqrt(2*9.81*5)",
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-reynolds",
+  "title": "Reynolds number",
+  "subject": "Mechanics",
+  "topic": "Fluid Dynamics",
+  "tags": [
+   "reynolds",
+   "number",
+   "fluid dynamics"
+  ],
+  "level": "Intermediate",
+  "latex": "\\mathrm{Re} = \\frac{\\rho v L}{\\mu}",
+  "description": "Dimensionless ratio of inertial to viscous forces in a flow.",
+  "variables": [
+   {
+    "symbol": "Re",
+    "meaning": "Reynolds number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "fluid density",
+    "units": "kg/m^3"
+   },
+   {
+    "symbol": "v",
+    "meaning": "characteristic speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "characteristic length",
+    "units": "m"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "dynamic viscosity",
+    "units": "Pa s"
+   }
+  ],
+  "assumptions": [
+   "Incompressible viscous or inviscid laminar flow."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-newton-viscosity",
+  "title": "Newton's law of viscosity",
+  "subject": "Mechanics",
+  "topic": "Fluid Dynamics",
+  "tags": [
+   "newton's",
+   "law",
+   "viscosity",
+   "fluid dynamics"
+  ],
+  "level": "Intermediate",
+  "latex": "\\tau = \\mu \\frac{du}{dy}",
+  "description": "Shear stress in a Newtonian fluid proportional to the velocity gradient.",
+  "variables": [
+   {
+    "symbol": "tau",
+    "meaning": "shear stress",
+    "units": "Pa"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "dynamic viscosity",
+    "units": "Pa s"
+   },
+   {
+    "symbol": "u",
+    "meaning": "flow speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "y",
+    "meaning": "transverse coordinate",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Incompressible viscous or inviscid laminar flow."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-poiseuille",
+  "title": "Hagen-Poiseuille flow rate",
+  "subject": "Mechanics",
+  "topic": "Fluid Dynamics",
+  "tags": [
+   "hagen",
+   "poiseuille",
+   "flow",
+   "rate",
+   "fluid dynamics"
+  ],
+  "level": "Intermediate",
+  "latex": "Q = \\frac{\\pi R^{4} \\Delta p}{8 \\mu L}",
+  "description": "Volume flow rate of a Newtonian fluid through a cylindrical pipe in laminar flow.",
+  "variables": [
+   {
+    "symbol": "Q",
+    "meaning": "volume flow rate",
+    "units": "m^3/s"
+   },
+   {
+    "symbol": "R",
+    "meaning": "pipe radius",
+    "units": "m"
+   },
+   {
+    "symbol": "Delta p",
+    "meaning": "pressure drop",
+    "units": "Pa"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "dynamic viscosity",
+    "units": "Pa s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "pipe length",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Steady, laminar, fully developed flow of an incompressible Newtonian fluid."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-stokes-drag",
+  "title": "Stokes drag on a sphere",
+  "subject": "Mechanics",
+  "topic": "Fluid Dynamics",
+  "tags": [
+   "stokes",
+   "drag",
+   "sphere",
+   "fluid dynamics"
+  ],
+  "level": "Intermediate",
+  "latex": "F_{d} = 6\\pi \\mu R v",
+  "description": "Drag force on a small sphere moving slowly through a viscous fluid.",
+  "variables": [
+   {
+    "symbol": "F_d",
+    "meaning": "drag force",
+    "units": "N"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "dynamic viscosity",
+    "units": "Pa s"
+   },
+   {
+    "symbol": "R",
+    "meaning": "sphere radius",
+    "units": "m"
+   },
+   {
+    "symbol": "v",
+    "meaning": "speed relative to fluid",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Creeping flow with Reynolds number much less than one."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-laplace-pressure",
+  "title": "Laplace pressure across a spherical interface",
+  "subject": "Mechanics",
+  "topic": "Fluid Dynamics",
+  "tags": [
+   "laplace",
+   "pressure",
+   "across",
+   "spherical",
+   "interface",
+   "fluid dynamics"
+  ],
+  "level": "Intermediate",
+  "latex": "\\Delta p = \\frac{2\\gamma}{R}",
+  "description": "Pressure jump across a curved liquid-gas interface; use 4 gamma / R for a soap bubble with two surfaces.",
+  "variables": [
+   {
+    "symbol": "Delta p",
+    "meaning": "pressure difference",
+    "units": "Pa"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "surface tension",
+    "units": "N/m"
+   },
+   {
+    "symbol": "R",
+    "meaning": "radius of curvature",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Incompressible viscous or inviscid laminar flow."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "mech-fluid-capillary-rise",
+  "title": "Capillary rise in a narrow tube",
+  "subject": "Mechanics",
+  "topic": "Fluid Dynamics",
+  "tags": [
+   "capillary",
+   "rise",
+   "narrow",
+   "tube",
+   "fluid dynamics"
+  ],
+  "level": "Intermediate",
+  "latex": "h = \\frac{2\\gamma \\cos\\theta}{\\rho g r}",
+  "description": "Height of liquid drawn up a cylindrical capillary tube.",
+  "variables": [
+   {
+    "symbol": "h",
+    "meaning": "capillary rise",
+    "units": "m"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "surface tension",
+    "units": "N/m"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "contact angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "liquid density",
+    "units": "kg/m^3"
+   },
+   {
+    "symbol": "g",
+    "meaning": "gravitational acceleration",
+    "units": "m/s^2"
+   },
+   {
+    "symbol": "r",
+    "meaning": "tube radius",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Circular tube, small radius, clean wetting meniscus."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ }
+]

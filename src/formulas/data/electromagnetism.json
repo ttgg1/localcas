@@ -1,0 +1,3961 @@
+[
+ {
+  "id": "em-coulomb-force",
+  "title": "Coulomb's law",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Coulomb's Law",
+  "tags": [
+   "coulomb's",
+   "law",
+   "coulomb's law"
+  ],
+  "level": "Introductory",
+  "latex": "F = \\frac{1}{4\\pi\\varepsilon_{0}} \\frac{|q_{1} q_{2}|}{r^{2}}",
+  "description": "Magnitude of the electrostatic force between two point charges.",
+  "variables": [
+   {
+    "symbol": "F",
+    "meaning": "electrostatic force magnitude",
+    "units": "N"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   },
+   {
+    "symbol": "q_1",
+    "meaning": "charge 1",
+    "units": "C"
+   },
+   {
+    "symbol": "q_2",
+    "meaning": "charge 2",
+    "units": "C"
+   },
+   {
+    "symbol": "r",
+    "meaning": "separation distance",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Point charges in vacuum or a homogeneous linear medium; electrostatics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "1/(4 pi epsilon_0) = 8.9875517923e9 N m^2/C^2"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-coulomb-constant",
+  "title": "Coulomb constant",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Coulomb's Law",
+  "tags": [
+   "coulomb",
+   "constant",
+   "coulomb's law"
+  ],
+  "level": "Introductory",
+  "latex": "k_{e} = \\frac{1}{4\\pi\\varepsilon_{0}}",
+  "description": "Defines the electrostatic constant in terms of vacuum permittivity.",
+  "variables": [
+   {
+    "symbol": "k_e",
+    "meaning": "Coulomb constant",
+    "units": "N m^2/C^2"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Point charges in vacuum or a homogeneous linear medium; electrostatics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "k_e = 8.9875517923e9 N m^2/C^2"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-coulomb-vector",
+  "title": "Coulomb force vector",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Coulomb's Law",
+  "tags": [
+   "coulomb",
+   "force",
+   "vector",
+   "coulomb's law"
+  ],
+  "level": "Intermediate",
+  "latex": "\\vec{F}_{12} = \\frac{1}{4\\pi\\varepsilon_{0}} \\frac{q_{1} q_{2}}{|\\vec{r}_{1}-\\vec{r}_{2}|^{3}} \\left(\\vec{r}_{1}-\\vec{r}_{2}\\right)",
+  "description": "Vector force on charge 1 due to charge 2, including sign of charges.",
+  "variables": [
+   {
+    "symbol": "F_12",
+    "meaning": "force on charge 1 from charge 2",
+    "units": "N"
+   },
+   {
+    "symbol": "q_1",
+    "meaning": "charge 1",
+    "units": "C"
+   },
+   {
+    "symbol": "q_2",
+    "meaning": "charge 2",
+    "units": "C"
+   },
+   {
+    "symbol": "r_1",
+    "meaning": "position of charge 1",
+    "units": "m"
+   },
+   {
+    "symbol": "r_2",
+    "meaning": "position of charge 2",
+    "units": "m"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Point charges in vacuum or a homogeneous linear medium; electrostatics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-superposition-force",
+  "title": "Superposition of electrostatic forces",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Coulomb's Law",
+  "tags": [
+   "superposition",
+   "electrostatic",
+   "forces",
+   "coulomb's law"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{F}_{\\mathrm{net}} = \\sum_{i} \\vec{F}_{i}",
+  "description": "Net electrostatic force on a charge is the vector sum of pairwise Coulomb forces.",
+  "variables": [
+   {
+    "symbol": "F_net",
+    "meaning": "net electrostatic force",
+    "units": "N"
+   },
+   {
+    "symbol": "F_i",
+    "meaning": "force from charge i",
+    "units": "N"
+   }
+  ],
+  "assumptions": [
+   "Point charges in vacuum or a homogeneous linear medium; electrostatics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-electric-field-def",
+  "title": "Electric field from force",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Electric Field & Potential",
+  "tags": [
+   "electric",
+   "field",
+   "force",
+   "electric field & potential"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{E} = \\frac{\\vec{F}}{q}",
+  "description": "Electric field is force per unit positive test charge.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "electric field",
+    "units": "V/m"
+   },
+   {
+    "symbol": "F",
+    "meaning": "electrostatic force",
+    "units": "N"
+   },
+   {
+    "symbol": "q",
+    "meaning": "test charge",
+    "units": "C"
+   }
+  ],
+  "assumptions": [
+   "Electrostatics in vacuum; test charge is small and positive."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-point-charge-field",
+  "title": "Electric field of a point charge",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Electric Field & Potential",
+  "tags": [
+   "electric",
+   "field",
+   "point",
+   "charge",
+   "electric field & potential"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{E} = \\frac{1}{4\\pi\\varepsilon_{0}} \\frac{q}{r^{2}} \\hat{r}",
+  "description": "Radial electric field of a point charge q at distance r.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "electric field vector",
+    "units": "V/m"
+   },
+   {
+    "symbol": "q",
+    "meaning": "source charge",
+    "units": "C"
+   },
+   {
+    "symbol": "r",
+    "meaning": "distance from charge",
+    "units": "m"
+   },
+   {
+    "symbol": "r_hat",
+    "meaning": "radial unit vector",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Electrostatics in vacuum; test charge is small and positive."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "8.9875517923e9*1e-6/0.1^2",
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-point-charge-potential",
+  "title": "Electric potential of a point charge",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Electric Field & Potential",
+  "tags": [
+   "electric",
+   "potential",
+   "point",
+   "charge",
+   "electric field & potential"
+  ],
+  "level": "Introductory",
+  "latex": "V = \\frac{1}{4\\pi\\varepsilon_{0}} \\frac{q}{r}",
+  "description": "Scalar potential relative to infinity for a point charge.",
+  "variables": [
+   {
+    "symbol": "V",
+    "meaning": "electric potential",
+    "units": "V"
+   },
+   {
+    "symbol": "q",
+    "meaning": "source charge",
+    "units": "C"
+   },
+   {
+    "symbol": "r",
+    "meaning": "distance from charge",
+    "units": "m"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Electrostatics in vacuum; test charge is small and positive."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-field-potential-gradient",
+  "title": "Electric field from potential gradient",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Electric Field & Potential",
+  "tags": [
+   "electric",
+   "field",
+   "potential",
+   "gradient",
+   "electric field & potential"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{E} = -\\nabla V",
+  "description": "Conservative electric field is the negative gradient of the scalar potential.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "electric field",
+    "units": "V/m"
+   },
+   {
+    "symbol": "V",
+    "meaning": "electric potential",
+    "units": "V"
+   }
+  ],
+  "assumptions": [
+   "Electrostatics in vacuum; test charge is small and positive."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-electric-potential-energy",
+  "title": "Electrostatic potential energy of two charges",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Electric Field & Potential",
+  "tags": [
+   "electrostatic",
+   "potential",
+   "energy",
+   "two",
+   "charges",
+   "electric field & potential"
+  ],
+  "level": "Introductory",
+  "latex": "U = \\frac{1}{4\\pi\\varepsilon_{0}} \\frac{q_{1} q_{2}}{r}",
+  "description": "Pairwise electrostatic potential energy of two point charges.",
+  "variables": [
+   {
+    "symbol": "U",
+    "meaning": "potential energy",
+    "units": "J"
+   },
+   {
+    "symbol": "q_1",
+    "meaning": "charge 1",
+    "units": "C"
+   },
+   {
+    "symbol": "q_2",
+    "meaning": "charge 2",
+    "units": "C"
+   },
+   {
+    "symbol": "r",
+    "meaning": "separation",
+    "units": "m"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Electrostatics in vacuum; test charge is small and positive."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-potential-work",
+  "title": "Potential difference and work",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Electric Field & Potential",
+  "tags": [
+   "potential",
+   "difference",
+   "work",
+   "electric field & potential"
+  ],
+  "level": "Intermediate",
+  "latex": "\\Delta V = \\frac{W_{\\mathrm{ext}}}{q} = -\\int_{A}^{B} \\vec{E}\\cdot d\\vec{r}",
+  "description": "Electric potential difference is the work per unit charge done by an external agent moving a test charge slowly from A to B against the electrostatic field.",
+  "variables": [
+   {
+    "symbol": "Delta V",
+    "meaning": "electric potential difference V_B - V_A",
+    "units": "V"
+   },
+   {
+    "symbol": "W_ext",
+    "meaning": "work done by an external agent against the electric field",
+    "units": "J"
+   },
+   {
+    "symbol": "q",
+    "meaning": "test charge moved from A to B",
+    "units": "C"
+   },
+   {
+    "symbol": "E",
+    "meaning": "electrostatic field",
+    "units": "V/m"
+   },
+   {
+    "symbol": "r",
+    "meaning": "position vector along the path",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Electrostatic field; charge moved quasi-statically with negligible change in kinetic energy.",
+   "External agent's force is opposite the electric force during a slow displacement."
+  ],
+  "notes": [
+   "Sign convention: W_ext is work done by the external agent against E, so W_ext = q Delta V = -q integral_A^B E . dr.",
+   "The integral is path-independent for an electrostatic field."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-gauss-law",
+  "title": "Gauss's law",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Gauss's Law",
+  "tags": [
+   "gauss's",
+   "law",
+   "gauss's law"
+  ],
+  "level": "Introductory",
+  "latex": "\\oint_{S} \\vec{E}\\cdot d\\vec{A} = \\frac{Q_{\\mathrm{enc}}}{\\varepsilon_{0}}",
+  "description": "Electric flux through a closed surface equals enclosed charge over vacuum permittivity.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "electric field",
+    "units": "V/m"
+   },
+   {
+    "symbol": "A",
+    "meaning": "surface area vector",
+    "units": "m^2"
+   },
+   {
+    "symbol": "Q_enc",
+    "meaning": "enclosed charge",
+    "units": "C"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Electrostatics; symmetric charge distributions for closed-form fields."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-gauss-point-field",
+  "title": "Field of a spherically symmetric charge",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Gauss's Law",
+  "tags": [
+   "field",
+   "spherically",
+   "symmetric",
+   "charge",
+   "gauss's law"
+  ],
+  "level": "Introductory",
+  "latex": "E = \\frac{1}{4\\pi\\varepsilon_{0}} \\frac{Q_{\\mathrm{enc}}}{r^{2}}",
+  "description": "Field outside a spherically symmetric charge distribution.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "electric field magnitude",
+    "units": "V/m"
+   },
+   {
+    "symbol": "Q_enc",
+    "meaning": "enclosed charge",
+    "units": "C"
+   },
+   {
+    "symbol": "r",
+    "meaning": "radial distance",
+    "units": "m"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Electrostatics; symmetric charge distributions for closed-form fields."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-gauss-line-field",
+  "title": "Field of an infinite line charge",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Gauss's Law",
+  "tags": [
+   "field",
+   "infinite",
+   "line",
+   "charge",
+   "gauss's law"
+  ],
+  "level": "Intermediate",
+  "latex": "E = \\frac{\\lambda}{2\\pi\\varepsilon_{0} r}",
+  "description": "Radial field at distance r from an infinite line with uniform linear charge density.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "electric field magnitude",
+    "units": "V/m"
+   },
+   {
+    "symbol": "lambda",
+    "meaning": "linear charge density",
+    "units": "C/m"
+   },
+   {
+    "symbol": "r",
+    "meaning": "radial distance",
+    "units": "m"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Electrostatics; symmetric charge distributions for closed-form fields."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-gauss-plane-field",
+  "title": "Field of an infinite charged sheet",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Gauss's Law",
+  "tags": [
+   "field",
+   "infinite",
+   "charged",
+   "sheet",
+   "gauss's law"
+  ],
+  "level": "Introductory",
+  "latex": "E = \\frac{\\sigma}{2\\varepsilon_{0}}",
+  "description": "Uniform field near an infinite nonconducting sheet with surface charge density sigma.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "electric field magnitude",
+    "units": "V/m"
+   },
+   {
+    "symbol": "sigma",
+    "meaning": "surface charge density",
+    "units": "C/m^2"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Electrostatics; symmetric charge distributions for closed-form fields."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-conductor-surface-field",
+  "title": "Field just outside a conductor",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Gauss's Law",
+  "tags": [
+   "field",
+   "just",
+   "outside",
+   "conductor",
+   "gauss's law"
+  ],
+  "level": "Intermediate",
+  "latex": "E = \\frac{\\sigma}{\\varepsilon_{0}}",
+  "description": "Normal electric field immediately outside a charged conductor surface.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "electric field magnitude",
+    "units": "V/m"
+   },
+   {
+    "symbol": "sigma",
+    "meaning": "local surface charge density",
+    "units": "C/m^2"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Electrostatics; symmetric charge distributions for closed-form fields."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-dipole-moment",
+  "title": "Electric dipole moment",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Dipoles",
+  "tags": [
+   "electric",
+   "dipole",
+   "moment",
+   "dipoles"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{p} = q \\vec{d}",
+  "description": "Dipole moment vector points from negative to positive charge.",
+  "variables": [
+   {
+    "symbol": "p",
+    "meaning": "electric dipole moment",
+    "units": "C m"
+   },
+   {
+    "symbol": "q",
+    "meaning": "charge magnitude",
+    "units": "C"
+   },
+   {
+    "symbol": "d",
+    "meaning": "separation vector from negative to positive charge",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Ideal point electric dipole in electrostatics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-dipole-torque",
+  "title": "Torque on an electric dipole",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Dipoles",
+  "tags": [
+   "torque",
+   "electric",
+   "dipole",
+   "dipoles"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{\\tau} = \\vec{p} \\times \\vec{E}",
+  "description": "Torque tending to align a dipole with an external electric field.",
+  "variables": [
+   {
+    "symbol": "tau",
+    "meaning": "torque",
+    "units": "N m"
+   },
+   {
+    "symbol": "p",
+    "meaning": "dipole moment",
+    "units": "C m"
+   },
+   {
+    "symbol": "E",
+    "meaning": "electric field",
+    "units": "V/m"
+   }
+  ],
+  "assumptions": [
+   "Ideal point electric dipole in electrostatics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-dipole-energy",
+  "title": "Potential energy of a dipole in a field",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Dipoles",
+  "tags": [
+   "potential",
+   "energy",
+   "dipole",
+   "field",
+   "dipoles"
+  ],
+  "level": "Introductory",
+  "latex": "U = -\\vec{p}\\cdot\\vec{E}",
+  "description": "Orientation-dependent energy of a rigid electric dipole.",
+  "variables": [
+   {
+    "symbol": "U",
+    "meaning": "potential energy",
+    "units": "J"
+   },
+   {
+    "symbol": "p",
+    "meaning": "dipole moment",
+    "units": "C m"
+   },
+   {
+    "symbol": "E",
+    "meaning": "electric field",
+    "units": "V/m"
+   }
+  ],
+  "assumptions": [
+   "Ideal point electric dipole in electrostatics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-dipole-field",
+  "title": "Field of an ideal dipole",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Dipoles",
+  "tags": [
+   "field",
+   "ideal",
+   "dipole",
+   "dipoles"
+  ],
+  "level": "Intermediate",
+  "latex": "\\vec{E}(\\vec{r}) = \\frac{1}{4\\pi\\varepsilon_{0}} \\frac{3(\\vec{p}\\cdot\\hat{r})\\hat{r} - \\vec{p}}{r^{3}}",
+  "description": "Electric field far from an ideal point dipole.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "electric field",
+    "units": "V/m"
+   },
+   {
+    "symbol": "p",
+    "meaning": "dipole moment",
+    "units": "C m"
+   },
+   {
+    "symbol": "r",
+    "meaning": "distance from dipole",
+    "units": "m"
+   },
+   {
+    "symbol": "r_hat",
+    "meaning": "radial unit vector",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Ideal point electric dipole in electrostatics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-dipole-potential",
+  "title": "Potential of an ideal dipole",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Dipoles",
+  "tags": [
+   "potential",
+   "ideal",
+   "dipole",
+   "dipoles"
+  ],
+  "level": "Intermediate",
+  "latex": "V(\\vec{r}) = \\frac{1}{4\\pi\\varepsilon_{0}} \\frac{\\vec{p}\\cdot\\hat{r}}{r^{2}}",
+  "description": "Electrostatic potential of a point dipole at large distance.",
+  "variables": [
+   {
+    "symbol": "V",
+    "meaning": "electric potential",
+    "units": "V"
+   },
+   {
+    "symbol": "p",
+    "meaning": "dipole moment",
+    "units": "C m"
+   },
+   {
+    "symbol": "r",
+    "meaning": "distance from dipole",
+    "units": "m"
+   },
+   {
+    "symbol": "r_hat",
+    "meaning": "radial unit vector",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Ideal point electric dipole in electrostatics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-capacitance-def",
+  "title": "Capacitance definition",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Capacitance & Dielectrics",
+  "tags": [
+   "capacitance",
+   "definition",
+   "capacitance & dielectrics"
+  ],
+  "level": "Introductory",
+  "latex": "C = \\frac{Q}{V}",
+  "description": "Charge stored per unit potential difference across a capacitor.",
+  "variables": [
+   {
+    "symbol": "C",
+    "meaning": "capacitance",
+    "units": "F"
+   },
+   {
+    "symbol": "Q",
+    "meaning": "charge on one plate",
+    "units": "C"
+   },
+   {
+    "symbol": "V",
+    "meaning": "potential difference",
+    "units": "V"
+   }
+  ],
+  "assumptions": [
+   "Linear isotropic dielectrics; quasi-static fields."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-parallel-plate-capacitance",
+  "title": "Parallel-plate capacitance",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Capacitance & Dielectrics",
+  "tags": [
+   "parallel",
+   "plate",
+   "capacitance",
+   "capacitance & dielectrics"
+  ],
+  "level": "Introductory",
+  "latex": "C = \\frac{\\varepsilon_{0} A}{d}",
+  "description": "Capacitance of an ideal parallel-plate capacitor in vacuum.",
+  "variables": [
+   {
+    "symbol": "C",
+    "meaning": "capacitance",
+    "units": "F"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   },
+   {
+    "symbol": "A",
+    "meaning": "plate area",
+    "units": "m^2"
+   },
+   {
+    "symbol": "d",
+    "meaning": "plate separation",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Parallel plates with area much larger than separation; neglect fringing fields."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-dielectric-capacitance",
+  "title": "Capacitance with a dielectric",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Capacitance & Dielectrics",
+  "tags": [
+   "capacitance",
+   "dielectric",
+   "capacitance & dielectrics"
+  ],
+  "level": "Introductory",
+  "latex": "C = \\frac{\\kappa \\varepsilon_{0} A}{d}",
+  "description": "Capacitance filled with a linear dielectric of relative permittivity kappa.",
+  "variables": [
+   {
+    "symbol": "C",
+    "meaning": "capacitance",
+    "units": "F"
+   },
+   {
+    "symbol": "kappa",
+    "meaning": "relative permittivity (dielectric constant)",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   },
+   {
+    "symbol": "A",
+    "meaning": "plate area",
+    "units": "m^2"
+   },
+   {
+    "symbol": "d",
+    "meaning": "plate separation",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Linear isotropic dielectrics; quasi-static fields."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-capacitor-energy",
+  "title": "Energy stored in a capacitor",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Capacitance & Dielectrics",
+  "tags": [
+   "energy",
+   "stored",
+   "capacitor",
+   "capacitance & dielectrics"
+  ],
+  "level": "Introductory",
+  "latex": "U = \\frac{1}{2} C V^{2} = \\frac{Q^{2}}{2 C}",
+  "description": "Electrostatic energy stored in a charged capacitor.",
+  "variables": [
+   {
+    "symbol": "U",
+    "meaning": "stored energy",
+    "units": "J"
+   },
+   {
+    "symbol": "C",
+    "meaning": "capacitance",
+    "units": "F"
+   },
+   {
+    "symbol": "V",
+    "meaning": "potential difference",
+    "units": "V"
+   },
+   {
+    "symbol": "Q",
+    "meaning": "charge",
+    "units": "C"
+   }
+  ],
+  "assumptions": [
+   "Linear isotropic dielectrics; quasi-static fields."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "1/2*2*3^2",
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-capacitors-series",
+  "title": "Capacitors in series",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Capacitance & Dielectrics",
+  "tags": [
+   "capacitors",
+   "series",
+   "capacitance & dielectrics"
+  ],
+  "level": "Introductory",
+  "latex": "\\frac{1}{C_{\\mathrm{eq}}} = \\sum_{i} \\frac{1}{C_{i}}",
+  "description": "Equivalent series capacitance.",
+  "variables": [
+   {
+    "symbol": "C_eq",
+    "meaning": "equivalent capacitance",
+    "units": "F"
+   },
+   {
+    "symbol": "C_i",
+    "meaning": "capacitance i",
+    "units": "F"
+   }
+  ],
+  "assumptions": [
+   "Linear isotropic dielectrics; quasi-static fields."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-capacitors-parallel",
+  "title": "Capacitors in parallel",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Capacitance & Dielectrics",
+  "tags": [
+   "capacitors",
+   "parallel",
+   "capacitance & dielectrics"
+  ],
+  "level": "Introductory",
+  "latex": "C_{\\mathrm{eq}} = \\sum_{i} C_{i}",
+  "description": "Equivalent parallel capacitance.",
+  "variables": [
+   {
+    "symbol": "C_eq",
+    "meaning": "equivalent capacitance",
+    "units": "F"
+   },
+   {
+    "symbol": "C_i",
+    "meaning": "capacitance i",
+    "units": "F"
+   }
+  ],
+  "assumptions": [
+   "Linear isotropic dielectrics; quasi-static fields."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-cylinder-capacitance",
+  "title": "Cylindrical capacitor capacitance",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Capacitance & Dielectrics",
+  "tags": [
+   "cylindrical",
+   "capacitor",
+   "capacitance",
+   "capacitance & dielectrics"
+  ],
+  "level": "Intermediate",
+  "latex": "C = \\frac{2\\pi\\varepsilon_{0} L}{\\ln\\left(b/a\\right)}",
+  "description": "Capacitance per length of coaxial cylindrical conductors with radii a and b.",
+  "variables": [
+   {
+    "symbol": "C",
+    "meaning": "capacitance",
+    "units": "F"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   },
+   {
+    "symbol": "L",
+    "meaning": "capacitor length",
+    "units": "m"
+   },
+   {
+    "symbol": "a",
+    "meaning": "inner radius",
+    "units": "m"
+   },
+   {
+    "symbol": "b",
+    "meaning": "outer radius",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Linear isotropic dielectrics; quasi-static fields."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-ohm-law",
+  "title": "Ohm's law",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "DC Circuits",
+  "tags": [
+   "ohm's",
+   "law",
+   "dc circuits"
+  ],
+  "level": "Introductory",
+  "latex": "V = I R",
+  "description": "Voltage drop across an ideal resistor in steady state.",
+  "variables": [
+   {
+    "symbol": "V",
+    "meaning": "potential difference",
+    "units": "V"
+   },
+   {
+    "symbol": "I",
+    "meaning": "current",
+    "units": "A"
+   },
+   {
+    "symbol": "R",
+    "meaning": "resistance",
+    "units": "ohm"
+   }
+  ],
+  "assumptions": [
+   "Lumped ideal circuit elements in steady state."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "2*5",
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-resistivity",
+  "title": "Resistance from resistivity",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "DC Circuits",
+  "tags": [
+   "resistance",
+   "resistivity",
+   "dc circuits"
+  ],
+  "level": "Introductory",
+  "latex": "R = \\rho \\frac{L}{A}",
+  "description": "Resistance of a uniform conductor of length L and cross-sectional area A.",
+  "variables": [
+   {
+    "symbol": "R",
+    "meaning": "resistance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "resistivity",
+    "units": "ohm m"
+   },
+   {
+    "symbol": "L",
+    "meaning": "conductor length",
+    "units": "m"
+   },
+   {
+    "symbol": "A",
+    "meaning": "cross-sectional area",
+    "units": "m^2"
+   }
+  ],
+  "assumptions": [
+   "Lumped ideal circuit elements in steady state."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-electric-power",
+  "title": "Electrical power dissipation",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "DC Circuits",
+  "tags": [
+   "electrical",
+   "power",
+   "dissipation",
+   "dc circuits"
+  ],
+  "level": "Introductory",
+  "latex": "P = I V = I^{2} R = \\frac{V^{2}}{R}",
+  "description": "Power dissipated by a resistive circuit element.",
+  "variables": [
+   {
+    "symbol": "P",
+    "meaning": "power",
+    "units": "W"
+   },
+   {
+    "symbol": "I",
+    "meaning": "current",
+    "units": "A"
+   },
+   {
+    "symbol": "V",
+    "meaning": "voltage",
+    "units": "V"
+   },
+   {
+    "symbol": "R",
+    "meaning": "resistance",
+    "units": "ohm"
+   }
+  ],
+  "assumptions": [
+   "Lumped ideal circuit elements in steady state."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "2^2*5",
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-resistors-series",
+  "title": "Resistors in series",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "DC Circuits",
+  "tags": [
+   "resistors",
+   "series",
+   "dc circuits"
+  ],
+  "level": "Introductory",
+  "latex": "R_{\\mathrm{eq}} = \\sum_{i} R_{i}",
+  "description": "Equivalent resistance of series resistors.",
+  "variables": [
+   {
+    "symbol": "R_eq",
+    "meaning": "equivalent resistance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "R_i",
+    "meaning": "resistance i",
+    "units": "ohm"
+   }
+  ],
+  "assumptions": [
+   "Lumped ideal circuit elements in steady state."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-resistors-parallel",
+  "title": "Resistors in parallel",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "DC Circuits",
+  "tags": [
+   "resistors",
+   "parallel",
+   "dc circuits"
+  ],
+  "level": "Introductory",
+  "latex": "\\frac{1}{R_{\\mathrm{eq}}} = \\sum_{i} \\frac{1}{R_{i}}",
+  "description": "Equivalent resistance of parallel resistors.",
+  "variables": [
+   {
+    "symbol": "R_eq",
+    "meaning": "equivalent resistance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "R_i",
+    "meaning": "resistance i",
+    "units": "ohm"
+   }
+  ],
+  "assumptions": [
+   "Lumped ideal circuit elements in steady state."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-kirchhoff-current",
+  "title": "Kirchhoff's current law",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "DC Circuits",
+  "tags": [
+   "kirchhoff's",
+   "current",
+   "law",
+   "dc circuits"
+  ],
+  "level": "Introductory",
+  "latex": "\\sum_{k} I_{k} = 0",
+  "description": "Algebraic sum of currents entering a circuit junction is zero.",
+  "variables": [
+   {
+    "symbol": "I_k",
+    "meaning": "signed current in branch k",
+    "units": "A"
+   }
+  ],
+  "assumptions": [
+   "Lumped ideal circuit elements in steady state."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [
+   "\\sum I_{\\mathrm{in}} = \\sum I_{\\mathrm{out}}"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-kirchhoff-voltage",
+  "title": "Kirchhoff's voltage law",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "DC Circuits",
+  "tags": [
+   "kirchhoff's",
+   "voltage",
+   "law",
+   "dc circuits"
+  ],
+  "level": "Introductory",
+  "latex": "\\sum_{k} \\Delta V_{k} = 0",
+  "description": "Algebraic sum of potential changes around a closed loop is zero.",
+  "variables": [
+   {
+    "symbol": "Delta V_k",
+    "meaning": "voltage change across element k",
+    "units": "V"
+   }
+  ],
+  "assumptions": [
+   "Lumped ideal circuit elements in steady state."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-rc-tau",
+  "title": "RC time constant",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "RC Circuits",
+  "tags": [
+   "time",
+   "constant",
+   "rc circuits"
+  ],
+  "level": "Introductory",
+  "latex": "\\tau = R C",
+  "description": "Characteristic time constant for charging or discharging a series RC circuit.",
+  "variables": [
+   {
+    "symbol": "tau",
+    "meaning": "time constant",
+    "units": "s"
+   },
+   {
+    "symbol": "R",
+    "meaning": "resistance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "C",
+    "meaning": "capacitance",
+    "units": "F"
+   }
+  ],
+  "assumptions": [
+   "Series resistor-capacitor circuit driven by an ideal DC voltage source."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-rc-charging",
+  "title": "Capacitor charge during RC charging",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "RC Circuits",
+  "tags": [
+   "capacitor",
+   "charge",
+   "during",
+   "charging",
+   "rc circuits"
+  ],
+  "level": "Introductory",
+  "latex": "q(t) = C\\mathcal{E}\\left(1 - e^{-t/(RC)}\\right)",
+  "description": "Charge on a capacitor charging from zero through a resistor.",
+  "variables": [
+   {
+    "symbol": "q",
+    "meaning": "capacitor charge",
+    "units": "C"
+   },
+   {
+    "symbol": "C",
+    "meaning": "capacitance",
+    "units": "F"
+   },
+   {
+    "symbol": "E",
+    "meaning": "source emf",
+    "units": "V"
+   },
+   {
+    "symbol": "R",
+    "meaning": "resistance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time from switch closing",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Capacitor initially uncharged; series R and C connected to ideal DC emf."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-rc-discharging",
+  "title": "Capacitor discharge through a resistor",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "RC Circuits",
+  "tags": [
+   "capacitor",
+   "discharge",
+   "through",
+   "resistor",
+   "rc circuits"
+  ],
+  "level": "Introductory",
+  "latex": "q(t) = Q_{0} e^{-t/(RC)}",
+  "description": "Exponential charge decay of an isolated charged capacitor.",
+  "variables": [
+   {
+    "symbol": "q",
+    "meaning": "remaining charge",
+    "units": "C"
+   },
+   {
+    "symbol": "Q_0",
+    "meaning": "initial charge",
+    "units": "C"
+   },
+   {
+    "symbol": "R",
+    "meaning": "resistance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "C",
+    "meaning": "capacitance",
+    "units": "F"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Series resistor-capacitor circuit driven by an ideal DC voltage source."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-rc-charging-current",
+  "title": "RC charging current",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "RC Circuits",
+  "tags": [
+   "charging",
+   "current",
+   "rc circuits"
+  ],
+  "level": "Introductory",
+  "latex": "i(t) = \\frac{\\mathcal{E}}{R} e^{-t/(RC)}",
+  "description": "Current during charging of a series RC circuit.",
+  "variables": [
+   {
+    "symbol": "i",
+    "meaning": "current",
+    "units": "A"
+   },
+   {
+    "symbol": "E",
+    "meaning": "source emf",
+    "units": "V"
+   },
+   {
+    "symbol": "R",
+    "meaning": "resistance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "C",
+    "meaning": "capacitance",
+    "units": "F"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Series resistor-capacitor circuit driven by an ideal DC voltage source."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-biot-savart",
+  "title": "Biot-Savart law",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Biot-Savart & Ampere",
+  "tags": [
+   "biot",
+   "savart",
+   "law",
+   "biot-savart & ampere"
+  ],
+  "level": "Intermediate",
+  "latex": "d\\vec{B} = \\frac{\\mu_{0}}{4\\pi} \\frac{I\\,d\\vec{\\ell}\\times\\hat{r}}{r^{2}}",
+  "description": "Magnetic field contribution from a steady current element.",
+  "variables": [
+   {
+    "symbol": "dB",
+    "meaning": "magnetic field increment",
+    "units": "T"
+   },
+   {
+    "symbol": "mu_0",
+    "meaning": "vacuum permeability",
+    "units": "T m/A"
+   },
+   {
+    "symbol": "I",
+    "meaning": "current",
+    "units": "A"
+   },
+   {
+    "symbol": "dl",
+    "meaning": "current element vector",
+    "units": "m"
+   },
+   {
+    "symbol": "r",
+    "meaning": "distance to field point",
+    "units": "m"
+   },
+   {
+    "symbol": "r_hat",
+    "meaning": "unit vector toward field point",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Steady currents in magnetostatics; vacuum permeability."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "mu_0 = 4 pi x 10^-7 T m/A (exact in pre-2019 SI)"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-long-wire-field",
+  "title": "Magnetic field of a long straight wire",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Biot-Savart & Ampere",
+  "tags": [
+   "magnetic",
+   "field",
+   "long",
+   "straight",
+   "wire",
+   "biot-savart & ampere"
+  ],
+  "level": "Introductory",
+  "latex": "B = \\frac{\\mu_{0} I}{2\\pi r}",
+  "description": "Field at distance r from an infinite straight current-carrying wire.",
+  "variables": [
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   },
+   {
+    "symbol": "mu_0",
+    "meaning": "vacuum permeability",
+    "units": "T m/A"
+   },
+   {
+    "symbol": "I",
+    "meaning": "current",
+    "units": "A"
+   },
+   {
+    "symbol": "r",
+    "meaning": "perpendicular distance",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Steady currents in magnetostatics; vacuum permeability."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-loop-center-field",
+  "title": "Magnetic field at the centre of a circular loop",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Biot-Savart & Ampere",
+  "tags": [
+   "magnetic",
+   "field",
+   "centre",
+   "circular",
+   "loop",
+   "biot-savart & ampere"
+  ],
+  "level": "Introductory",
+  "latex": "B = \\frac{\\mu_{0} I}{2 R}",
+  "description": "Field at the centre of a circular current loop of radius R.",
+  "variables": [
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   },
+   {
+    "symbol": "mu_0",
+    "meaning": "vacuum permeability",
+    "units": "T m/A"
+   },
+   {
+    "symbol": "I",
+    "meaning": "current",
+    "units": "A"
+   },
+   {
+    "symbol": "R",
+    "meaning": "loop radius",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Steady currents in magnetostatics; vacuum permeability."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-ampere-law",
+  "title": "Ampere's law",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Biot-Savart & Ampere",
+  "tags": [
+   "ampere's",
+   "law",
+   "biot-savart & ampere"
+  ],
+  "level": "Intermediate",
+  "latex": "\\oint_{C} \\vec{B}\\cdot d\\vec{\\ell} = \\mu_{0} I_{\\mathrm{enc}}",
+  "description": "Circulation of magnetic field around a closed path equals enclosed current times permeability.",
+  "variables": [
+   {
+    "symbol": "B",
+    "meaning": "magnetic field",
+    "units": "T"
+   },
+   {
+    "symbol": "dl",
+    "meaning": "oriented path element",
+    "units": "m"
+   },
+   {
+    "symbol": "mu_0",
+    "meaning": "vacuum permeability",
+    "units": "T m/A"
+   },
+   {
+    "symbol": "I_enc",
+    "meaning": "enclosed current",
+    "units": "A"
+   }
+  ],
+  "assumptions": [
+   "Steady currents in magnetostatics; vacuum permeability."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-solenoid-field",
+  "title": "Magnetic field inside an ideal solenoid",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Biot-Savart & Ampere",
+  "tags": [
+   "magnetic",
+   "field",
+   "inside",
+   "ideal",
+   "solenoid",
+   "biot-savart & ampere"
+  ],
+  "level": "Introductory",
+  "latex": "B = \\mu_{0} n I",
+  "description": "Uniform interior field of a long solenoid with n turns per unit length.",
+  "variables": [
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   },
+   {
+    "symbol": "mu_0",
+    "meaning": "vacuum permeability",
+    "units": "T m/A"
+   },
+   {
+    "symbol": "n",
+    "meaning": "turn density",
+    "units": "1/m"
+   },
+   {
+    "symbol": "I",
+    "meaning": "current",
+    "units": "A"
+   }
+  ],
+  "assumptions": [
+   "Long solenoid; edge effects neglected."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-toroid-field",
+  "title": "Magnetic field inside a toroid",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Biot-Savart & Ampere",
+  "tags": [
+   "magnetic",
+   "field",
+   "inside",
+   "toroid",
+   "biot-savart & ampere"
+  ],
+  "level": "Intermediate",
+  "latex": "B = \\frac{\\mu_{0} N I}{2\\pi r}",
+  "description": "Field at radius r inside a toroidal coil with N turns.",
+  "variables": [
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   },
+   {
+    "symbol": "mu_0",
+    "meaning": "vacuum permeability",
+    "units": "T m/A"
+   },
+   {
+    "symbol": "N",
+    "meaning": "number of turns",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "I",
+    "meaning": "current",
+    "units": "A"
+   },
+   {
+    "symbol": "r",
+    "meaning": "radius inside toroid",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Steady currents in magnetostatics; vacuum permeability."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-sheet-magnetic-field",
+  "title": "Magnetic field of an infinite current sheet",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Biot-Savart & Ampere",
+  "tags": [
+   "magnetic",
+   "field",
+   "infinite",
+   "current",
+   "sheet",
+   "biot-savart & ampere"
+  ],
+  "level": "Intermediate",
+  "latex": "B = \\frac{\\mu_{0} K}{2}",
+  "description": "Field magnitude near an infinite sheet carrying surface current density K.",
+  "variables": [
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   },
+   {
+    "symbol": "mu_0",
+    "meaning": "vacuum permeability",
+    "units": "T m/A"
+   },
+   {
+    "symbol": "K",
+    "meaning": "surface current density",
+    "units": "A/m"
+   }
+  ],
+  "assumptions": [
+   "Steady currents in magnetostatics; vacuum permeability."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-lorentz-force",
+  "title": "Lorentz force law",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Lorentz Force",
+  "tags": [
+   "lorentz",
+   "force",
+   "law",
+   "lorentz force"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{F} = q\\left(\\vec{E} + \\vec{v}\\times\\vec{B}\\right)",
+  "description": "Total electromagnetic force on a point charge.",
+  "variables": [
+   {
+    "symbol": "F",
+    "meaning": "force on charge",
+    "units": "N"
+   },
+   {
+    "symbol": "q",
+    "meaning": "charge",
+    "units": "C"
+   },
+   {
+    "symbol": "E",
+    "meaning": "electric field",
+    "units": "V/m"
+   },
+   {
+    "symbol": "v",
+    "meaning": "charge velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field",
+    "units": "T"
+   }
+  ],
+  "assumptions": [
+   "Classical charged particle in external fields; nonrelativistic unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-magnetic-force-particle",
+  "title": "Magnetic force on a moving charge",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Lorentz Force",
+  "tags": [
+   "magnetic",
+   "force",
+   "moving",
+   "charge",
+   "lorentz force"
+  ],
+  "level": "Introductory",
+  "latex": "F = q v B \\sin\\theta",
+  "description": "Magnitude of magnetic force on a charge moving at angle theta to B.",
+  "variables": [
+   {
+    "symbol": "F",
+    "meaning": "magnetic force magnitude",
+    "units": "N"
+   },
+   {
+    "symbol": "q",
+    "meaning": "charge",
+    "units": "C"
+   },
+   {
+    "symbol": "v",
+    "meaning": "speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "angle between v and B",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Classical charged particle in external fields; nonrelativistic unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-wire-force",
+  "title": "Force on a current-carrying wire",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Lorentz Force",
+  "tags": [
+   "force",
+   "current",
+   "carrying",
+   "wire",
+   "lorentz force"
+  ],
+  "level": "Introductory",
+  "latex": "\\vec{F} = I \\vec{L}\\times\\vec{B}",
+  "description": "Magnetic force on a straight wire segment carrying current I in a field B.",
+  "variables": [
+   {
+    "symbol": "F",
+    "meaning": "force vector",
+    "units": "N"
+   },
+   {
+    "symbol": "I",
+    "meaning": "current",
+    "units": "A"
+   },
+   {
+    "symbol": "L",
+    "meaning": "length vector in direction of current",
+    "units": "m"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field",
+    "units": "T"
+   }
+  ],
+  "assumptions": [
+   "Classical charged particle in external fields; nonrelativistic unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "2*3*4",
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-wire-force-differential",
+  "title": "Differential magnetic force on a wire element",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Lorentz Force",
+  "tags": [
+   "differential",
+   "magnetic",
+   "force",
+   "wire",
+   "element",
+   "lorentz force"
+  ],
+  "level": "Introductory",
+  "latex": "d\\vec{F} = I\\,d\\vec{\\ell}\\times\\vec{B}",
+  "description": "Magnetic force on an infinitesimal current element.",
+  "variables": [
+   {
+    "symbol": "dF",
+    "meaning": "force increment",
+    "units": "N"
+   },
+   {
+    "symbol": "I",
+    "meaning": "current",
+    "units": "A"
+   },
+   {
+    "symbol": "dl",
+    "meaning": "current element vector",
+    "units": "m"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field",
+    "units": "T"
+   }
+  ],
+  "assumptions": [
+   "Classical charged particle in external fields; nonrelativistic unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-gyroradius",
+  "title": "Gyroradius in a uniform magnetic field",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Charged Particle Motion",
+  "tags": [
+   "gyroradius",
+   "uniform",
+   "magnetic",
+   "field",
+   "charged particle motion"
+  ],
+  "level": "Intermediate",
+  "latex": "r = \\frac{m v_{\\perp}}{|q| B}",
+  "description": "Radius of circular motion of a charged particle moving perpendicular to B.",
+  "variables": [
+   {
+    "symbol": "r",
+    "meaning": "gyroradius",
+    "units": "m"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "v_perp",
+    "meaning": "velocity component perpendicular to B",
+    "units": "m/s"
+   },
+   {
+    "symbol": "q",
+    "meaning": "charge",
+    "units": "C"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   }
+  ],
+  "assumptions": [
+   "Uniform magnetic field; no electric field; nonrelativistic dynamics."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-cyclotron-frequency",
+  "title": "Cyclotron angular frequency",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Charged Particle Motion",
+  "tags": [
+   "cyclotron",
+   "angular",
+   "frequency",
+   "charged particle motion"
+  ],
+  "level": "Introductory",
+  "latex": "\\omega_{c} = \\frac{|q| B}{m}",
+  "description": "Angular frequency of circular cyclotron motion.",
+  "variables": [
+   {
+    "symbol": "omega_c",
+    "meaning": "cyclotron angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "q",
+    "meaning": "charge",
+    "units": "C"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   }
+  ],
+  "assumptions": [
+   "Uniform magnetic field; nonrelativistic particle."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-cyclotron-period",
+  "title": "Cyclotron period",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Charged Particle Motion",
+  "tags": [
+   "cyclotron",
+   "period",
+   "charged particle motion"
+  ],
+  "level": "Introductory",
+  "latex": "T = \\frac{2\\pi m}{|q| B}",
+  "description": "Period of one full orbit in a uniform magnetic field.",
+  "variables": [
+   {
+    "symbol": "T",
+    "meaning": "cyclotron period",
+    "units": "s"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "q",
+    "meaning": "charge",
+    "units": "C"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   }
+  ],
+  "assumptions": [
+   "Uniform magnetic field; nonrelativistic particle."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-velocity-selector",
+  "title": "Velocity selector condition",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Charged Particle Motion",
+  "tags": [
+   "velocity",
+   "selector",
+   "condition",
+   "charged particle motion"
+  ],
+  "level": "Introductory",
+  "latex": "v = \\frac{E}{B}",
+  "description": "Speed for which electric and magnetic forces cancel on a charged particle.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "selected speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "E",
+    "meaning": "electric field magnitude",
+    "units": "V/m"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   }
+  ],
+  "assumptions": [
+   "Crossed uniform E and B fields; forces opposite on the chosen charge sign."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-helical-pitch",
+  "title": "Helical pitch in a magnetic field",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Charged Particle Motion",
+  "tags": [
+   "helical",
+   "pitch",
+   "magnetic",
+   "field",
+   "charged particle motion"
+  ],
+  "level": "Intermediate",
+  "latex": "p = v_{\\parallel} T = \\frac{2\\pi m v_{\\parallel}}{|q| B}",
+  "description": "Distance travelled along B per cyclotron orbit for a helical trajectory.",
+  "variables": [
+   {
+    "symbol": "p",
+    "meaning": "helical pitch",
+    "units": "m"
+   },
+   {
+    "symbol": "v_parallel",
+    "meaning": "velocity component parallel to B",
+    "units": "m/s"
+   },
+   {
+    "symbol": "T",
+    "meaning": "cyclotron period",
+    "units": "s"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "q",
+    "meaning": "charge",
+    "units": "C"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   }
+  ],
+  "assumptions": [
+   "Uniform magnetic field; nonrelativistic motion unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-faraday-law",
+  "title": "Faraday's law of induction",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Induction & Faraday",
+  "tags": [
+   "faraday's",
+   "law",
+   "induction",
+   "induction & faraday"
+  ],
+  "level": "Introductory",
+  "latex": "\\mathcal{E} = -\\frac{d\\Phi_{B}}{dt}",
+  "description": "Induced emf equals minus the rate of change of magnetic flux through a loop.",
+  "variables": [
+   {
+    "symbol": "E_emf",
+    "meaning": "induced emf",
+    "units": "V"
+   },
+   {
+    "symbol": "Phi_B",
+    "meaning": "magnetic flux",
+    "units": "Wb"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   },
+   {
+    "symbol": "N",
+    "meaning": "number of turns in the coil",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Quasi-static electromagnetic induction in fixed or moving loops."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [
+   "\\mathcal{E} = -N\\frac{d\\Phi_{B}}{dt}"
+  ],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-magnetic-flux",
+  "title": "Magnetic flux",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Induction & Faraday",
+  "tags": [
+   "magnetic",
+   "flux",
+   "induction & faraday"
+  ],
+  "level": "Introductory",
+  "latex": "\\Phi_{B} = \\int_{S} \\vec{B}\\cdot d\\vec{A}",
+  "description": "Magnetic flux through an oriented surface.",
+  "variables": [
+   {
+    "symbol": "Phi_B",
+    "meaning": "magnetic flux",
+    "units": "Wb"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field",
+    "units": "T"
+   },
+   {
+    "symbol": "A",
+    "meaning": "area vector",
+    "units": "m^2"
+   }
+  ],
+  "assumptions": [
+   "Quasi-static electromagnetic induction in fixed or moving loops."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-flux-uniform",
+  "title": "Flux through a flat loop in a uniform field",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Induction & Faraday",
+  "tags": [
+   "flux",
+   "through",
+   "flat",
+   "loop",
+   "uniform",
+   "field"
+  ],
+  "level": "Introductory",
+  "latex": "\\Phi_{B} = B A \\cos\\theta",
+  "description": "Magnetic flux through a planar loop at angle theta to the field.",
+  "variables": [
+   {
+    "symbol": "Phi_B",
+    "meaning": "magnetic flux",
+    "units": "Wb"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   },
+   {
+    "symbol": "A",
+    "meaning": "loop area",
+    "units": "m^2"
+   },
+   {
+    "symbol": "theta",
+    "meaning": "angle between B and area normal",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Quasi-static electromagnetic induction in fixed or moving loops."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-motional-emf",
+  "title": "Motional emf",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Induction & Faraday",
+  "tags": [
+   "motional",
+   "emf",
+   "induction & faraday"
+  ],
+  "level": "Introductory",
+  "latex": "\\mathcal{E} = B L v",
+  "description": "Emf induced in a conductor of length L moving perpendicular to a uniform magnetic field.",
+  "variables": [
+   {
+    "symbol": "E_emf",
+    "meaning": "induced emf",
+    "units": "V"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field magnitude",
+    "units": "T"
+   },
+   {
+    "symbol": "L",
+    "meaning": "conductor length",
+    "units": "m"
+   },
+   {
+    "symbol": "v",
+    "meaning": "speed perpendicular to B and L",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Rod and velocity perpendicular to each other and to uniform B."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-lenz-law",
+  "title": "Lenz's law sign",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Induction & Faraday",
+  "tags": [
+   "lenz's",
+   "law",
+   "sign",
+   "induction & faraday"
+  ],
+  "level": "Introductory",
+  "latex": "\\mathcal{E} = -N \\frac{d\\Phi_{B}}{dt}",
+  "description": "Induced emf opposes the change in magnetic flux through N turns.",
+  "variables": [
+   {
+    "symbol": "E_emf",
+    "meaning": "induced emf",
+    "units": "V"
+   },
+   {
+    "symbol": "N",
+    "meaning": "number of turns",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Phi_B",
+    "meaning": "magnetic flux per turn",
+    "units": "Wb"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Quasi-static electromagnetic induction in fixed or moving loops."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-inductance-def",
+  "title": "Inductance definition",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Inductance & RL",
+  "tags": [
+   "inductance",
+   "definition",
+   "inductance & rl"
+  ],
+  "level": "Introductory",
+  "latex": "L = \\frac{N\\Phi_{B}}{I}",
+  "description": "Flux linkage per unit current for an inductor.",
+  "variables": [
+   {
+    "symbol": "L",
+    "meaning": "self-inductance",
+    "units": "H"
+   },
+   {
+    "symbol": "N",
+    "meaning": "number of turns",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Phi_B",
+    "meaning": "magnetic flux per turn",
+    "units": "Wb"
+   },
+   {
+    "symbol": "I",
+    "meaning": "current",
+    "units": "A"
+   }
+  ],
+  "assumptions": [
+   "Ideal inductors and series resistor-inductor circuits in the lumped-element limit."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-solenoid-inductance",
+  "title": "Inductance of a long solenoid",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Inductance & RL",
+  "tags": [
+   "inductance",
+   "long",
+   "solenoid",
+   "inductance & rl"
+  ],
+  "level": "Intermediate",
+  "latex": "L = \\mu_{0} n^{2} A \\ell",
+  "description": "Self-inductance of a long ideal solenoid with turn density n and length ell.",
+  "variables": [
+   {
+    "symbol": "L",
+    "meaning": "inductance",
+    "units": "H"
+   },
+   {
+    "symbol": "mu_0",
+    "meaning": "vacuum permeability",
+    "units": "T m/A"
+   },
+   {
+    "symbol": "n",
+    "meaning": "turn density",
+    "units": "1/m"
+   },
+   {
+    "symbol": "A",
+    "meaning": "cross-sectional area",
+    "units": "m^2"
+   },
+   {
+    "symbol": "ell",
+    "meaning": "solenoid length",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Ideal inductors and series resistor-inductor circuits in the lumped-element limit."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-inductor-emf",
+  "title": "Inductor back-emf",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Inductance & RL",
+  "tags": [
+   "inductor",
+   "back",
+   "emf",
+   "inductance & rl"
+  ],
+  "level": "Introductory",
+  "latex": "\\mathcal{E}_{L} = -L \\frac{dI}{dt}",
+  "description": "Self-induced emf opposing change in current.",
+  "variables": [
+   {
+    "symbol": "E_L",
+    "meaning": "self-induced emf",
+    "units": "V"
+   },
+   {
+    "symbol": "L",
+    "meaning": "inductance",
+    "units": "H"
+   },
+   {
+    "symbol": "I",
+    "meaning": "current",
+    "units": "A"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Ideal inductors and series resistor-inductor circuits in the lumped-element limit."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-inductor-energy",
+  "title": "Energy stored in an inductor",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Inductance & RL",
+  "tags": [
+   "energy",
+   "stored",
+   "inductor",
+   "inductance & rl"
+  ],
+  "level": "Introductory",
+  "latex": "U = \\frac{1}{2} L I^{2}",
+  "description": "Magnetic energy stored in a current-carrying inductor.",
+  "variables": [
+   {
+    "symbol": "U",
+    "meaning": "stored magnetic energy",
+    "units": "J"
+   },
+   {
+    "symbol": "L",
+    "meaning": "inductance",
+    "units": "H"
+   },
+   {
+    "symbol": "I",
+    "meaning": "current",
+    "units": "A"
+   }
+  ],
+  "assumptions": [
+   "Ideal inductors and series resistor-inductor circuits in the lumped-element limit."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-rl-charging-current",
+  "title": "RL circuit current rise",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Inductance & RL",
+  "tags": [
+   "circuit",
+   "current",
+   "rise",
+   "inductance & rl"
+  ],
+  "level": "Intermediate",
+  "latex": "I(t) = \\frac{\\mathcal{E}}{R}\\left(1 - e^{-t R/L}\\right)",
+  "description": "Current rising in a series resistor-inductor circuit connected to a DC emf.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "current",
+    "units": "A"
+   },
+   {
+    "symbol": "E",
+    "meaning": "source emf",
+    "units": "V"
+   },
+   {
+    "symbol": "R",
+    "meaning": "resistance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "L",
+    "meaning": "inductance",
+    "units": "H"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Ideal series RL circuit; zero initial current."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-rl-tau",
+  "title": "RL time constant",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Inductance & RL",
+  "tags": [
+   "time",
+   "constant",
+   "inductance & rl"
+  ],
+  "level": "Introductory",
+  "latex": "\\tau_{L} = \\frac{L}{R}",
+  "description": "Characteristic time constant of a series RL circuit.",
+  "variables": [
+   {
+    "symbol": "tau_L",
+    "meaning": "inductive time constant",
+    "units": "s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "inductance",
+    "units": "H"
+   },
+   {
+    "symbol": "R",
+    "meaning": "resistance",
+    "units": "ohm"
+   }
+  ],
+  "assumptions": [
+   "Ideal inductors and series resistor-inductor circuits in the lumped-element limit."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-ac-voltage",
+  "title": "Sinusoidal AC voltage",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "AC Circuits & Phasors",
+  "tags": [
+   "sinusoidal",
+   "voltage",
+   "ac circuits & phasors"
+  ],
+  "level": "Introductory",
+  "latex": "v(t) = V_{0}\\cos\\left(\\omega t + \\phi_{v}\\right)",
+  "description": "Time-dependent sinusoidal voltage with amplitude, angular frequency, and phase.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "instantaneous voltage",
+    "units": "V"
+   },
+   {
+    "symbol": "V_0",
+    "meaning": "peak voltage amplitude",
+    "units": "V"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   },
+   {
+    "symbol": "phi_v",
+    "meaning": "voltage phase",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Sinusoidal steady-state lumped circuits with linear elements."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-reactance",
+  "title": "Inductive and capacitive reactance",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "AC Circuits & Phasors",
+  "tags": [
+   "inductive",
+   "capacitive",
+   "reactance",
+   "ac circuits & phasors"
+  ],
+  "level": "Introductory",
+  "latex": "X_{L} = \\omega L, \\qquad X_{C} = \\frac{1}{\\omega C}",
+  "description": "Frequency-dependent reactances of ideal inductors and capacitors.",
+  "variables": [
+   {
+    "symbol": "X_L",
+    "meaning": "inductive reactance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "X_C",
+    "meaning": "capacitive reactance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "omega",
+    "meaning": "angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "inductance",
+    "units": "H"
+   },
+   {
+    "symbol": "C",
+    "meaning": "capacitance",
+    "units": "F"
+   }
+  ],
+  "assumptions": [
+   "Sinusoidal steady-state lumped circuits with linear elements."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-series-rlc-impedance",
+  "title": "Series RLC impedance",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "AC Circuits & Phasors",
+  "tags": [
+   "series",
+   "rlc",
+   "impedance",
+   "ac circuits & phasors"
+  ],
+  "level": "Intermediate",
+  "latex": "Z = \\sqrt{R^{2} + \\left(X_{L} - X_{C}\\right)^{2}}",
+  "description": "Impedance magnitude of a series RLC circuit.",
+  "variables": [
+   {
+    "symbol": "Z",
+    "meaning": "impedance magnitude",
+    "units": "ohm"
+   },
+   {
+    "symbol": "R",
+    "meaning": "resistance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "X_L",
+    "meaning": "inductive reactance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "X_C",
+    "meaning": "capacitive reactance",
+    "units": "ohm"
+   }
+  ],
+  "assumptions": [
+   "Sinusoidal steady-state lumped circuits with linear elements."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-rlc-phase",
+  "title": "Series RLC phase angle",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "AC Circuits & Phasors",
+  "tags": [
+   "series",
+   "rlc",
+   "phase",
+   "angle",
+   "ac circuits & phasors"
+  ],
+  "level": "Introductory",
+  "latex": "\\tan\\varphi = \\frac{X_{L} - X_{C}}{R}",
+  "description": "Phase angle between voltage and current in a series RLC circuit.",
+  "variables": [
+   {
+    "symbol": "varphi",
+    "meaning": "impedance phase angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "X_L",
+    "meaning": "inductive reactance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "X_C",
+    "meaning": "capacitive reactance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "R",
+    "meaning": "resistance",
+    "units": "ohm"
+   }
+  ],
+  "assumptions": [
+   "Sinusoidal steady-state lumped circuits with linear elements."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-rms",
+  "title": "Root-mean-square value",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "AC Circuits & Phasors",
+  "tags": [
+   "root",
+   "mean",
+   "square",
+   "value",
+   "ac circuits & phasors"
+  ],
+  "level": "Introductory",
+  "latex": "V_{\\mathrm{rms}} = \\frac{V_{0}}{\\sqrt{2}}, \\qquad I_{\\mathrm{rms}} = \\frac{I_{0}}{\\sqrt{2}}",
+  "description": "RMS voltage and current for sinusoidal waveforms.",
+  "variables": [
+   {
+    "symbol": "V_rms",
+    "meaning": "RMS voltage",
+    "units": "V"
+   },
+   {
+    "symbol": "V_0",
+    "meaning": "peak voltage",
+    "units": "V"
+   },
+   {
+    "symbol": "I_rms",
+    "meaning": "RMS current",
+    "units": "A"
+   },
+   {
+    "symbol": "I_0",
+    "meaning": "peak current",
+    "units": "A"
+   }
+  ],
+  "assumptions": [
+   "Sinusoidal steady-state lumped circuits with linear elements."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-ac-power",
+  "title": "Average AC power",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "AC Circuits & Phasors",
+  "tags": [
+   "average",
+   "power",
+   "ac circuits & phasors"
+  ],
+  "level": "Intermediate",
+  "latex": "P_{\\mathrm{avg}} = V_{\\mathrm{rms}} I_{\\mathrm{rms}} \\cos\\varphi",
+  "description": "Average power delivered in a sinusoidal AC circuit.",
+  "variables": [
+   {
+    "symbol": "P_avg",
+    "meaning": "average power",
+    "units": "W"
+   },
+   {
+    "symbol": "V_rms",
+    "meaning": "RMS voltage",
+    "units": "V"
+   },
+   {
+    "symbol": "I_rms",
+    "meaning": "RMS current",
+    "units": "A"
+   },
+   {
+    "symbol": "varphi",
+    "meaning": "phase angle between voltage and current",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Sinusoidal steady-state lumped circuits with linear elements."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-lc-resonance",
+  "title": "LC resonance angular frequency",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Resonance",
+  "tags": [
+   "resonance",
+   "angular",
+   "frequency"
+  ],
+  "level": "Introductory",
+  "latex": "\\omega_{0} = \\frac{1}{\\sqrt{L C}}",
+  "description": "Resonant angular frequency of an ideal LC or series RLC circuit.",
+  "variables": [
+   {
+    "symbol": "omega_0",
+    "meaning": "resonant angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "inductance",
+    "units": "H"
+   },
+   {
+    "symbol": "C",
+    "meaning": "capacitance",
+    "units": "F"
+   }
+  ],
+  "assumptions": [
+   "Sinusoidal steady state of a linear series RLC circuit."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "1/sqrt(2*1e-6)",
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-rlc-q-factor",
+  "title": "Series RLC quality factor",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Resonance",
+  "tags": [
+   "series",
+   "rlc",
+   "quality",
+   "factor",
+   "resonance"
+  ],
+  "level": "Intermediate",
+  "latex": "Q = \\frac{\\omega_{0} L}{R} = \\frac{1}{R}\\sqrt{\\frac{L}{C}}",
+  "description": "Quality factor of a series RLC resonator.",
+  "variables": [
+   {
+    "symbol": "Q",
+    "meaning": "quality factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "omega_0",
+    "meaning": "resonant angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "L",
+    "meaning": "inductance",
+    "units": "H"
+   },
+   {
+    "symbol": "R",
+    "meaning": "resistance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "C",
+    "meaning": "capacitance",
+    "units": "F"
+   }
+  ],
+  "assumptions": [
+   "Sinusoidal steady state of a linear series RLC circuit."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-rlc-bandwidth",
+  "title": "Series RLC bandwidth",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Resonance",
+  "tags": [
+   "series",
+   "rlc",
+   "bandwidth",
+   "resonance"
+  ],
+  "level": "Intermediate",
+  "latex": "\\Delta\\omega = \\frac{R}{L}, \\qquad \\frac{\\omega_{0}}{\\Delta\\omega} = Q",
+  "description": "Full width at half maximum of a series RLC resonance curve.",
+  "variables": [
+   {
+    "symbol": "Delta omega",
+    "meaning": "angular bandwidth",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "R",
+    "meaning": "resistance",
+    "units": "ohm"
+   },
+   {
+    "symbol": "L",
+    "meaning": "inductance",
+    "units": "H"
+   },
+   {
+    "symbol": "omega_0",
+    "meaning": "resonant angular frequency",
+    "units": "rad/s"
+   },
+   {
+    "symbol": "Q",
+    "meaning": "quality factor",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Sinusoidal steady state of a linear series RLC circuit."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-maxwell-gauss-e",
+  "title": "Gauss's law (Maxwell equation)",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Maxwell's Equations",
+  "tags": [
+   "gauss's",
+   "law",
+   "maxwell",
+   "equation",
+   "maxwell's equations"
+  ],
+  "level": "Intermediate",
+  "latex": "\\nabla\\cdot\\vec{E} = \\frac{\\rho}{\\varepsilon_{0}}",
+  "description": "Differential form of Gauss's law relating electric field divergence to charge density.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "electric field",
+    "units": "V/m"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "volume charge density",
+    "units": "C/m^3"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Classical vacuum or macroscopic media; SI units."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-maxwell-gauss-b",
+  "title": "Gauss's law for magnetism",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Maxwell's Equations",
+  "tags": [
+   "gauss's",
+   "law",
+   "magnetism",
+   "maxwell's equations"
+  ],
+  "level": "Intermediate",
+  "latex": "\\nabla\\cdot\\vec{B} = 0",
+  "description": "Magnetic field is divergence-free; no magnetic monopoles.",
+  "variables": [
+   {
+    "symbol": "B",
+    "meaning": "magnetic field",
+    "units": "T"
+   }
+  ],
+  "assumptions": [
+   "Classical vacuum or macroscopic media; SI units."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-maxwell-faraday",
+  "title": "Faraday's law (Maxwell equation)",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Maxwell's Equations",
+  "tags": [
+   "faraday's",
+   "law",
+   "maxwell",
+   "equation",
+   "maxwell's equations"
+  ],
+  "level": "Intermediate",
+  "latex": "\\nabla\\times\\vec{E} = -\\frac{\\partial\\vec{B}}{\\partial t}",
+  "description": "Differential form of Faraday's law of induction.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "electric field",
+    "units": "V/m"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field",
+    "units": "T"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Classical vacuum or macroscopic media; SI units."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-maxwell-ampere",
+  "title": "Ampere-Maxwell law",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "Maxwell's Equations",
+  "tags": [
+   "ampere",
+   "maxwell",
+   "law",
+   "maxwell's equations"
+  ],
+  "level": "Intermediate",
+  "latex": "\\nabla\\times\\vec{B} = \\mu_{0}\\vec{J} + \\mu_{0}\\varepsilon_{0}\\frac{\\partial\\vec{E}}{\\partial t}",
+  "description": "Differential form of the Ampere-Maxwell equation including displacement current.",
+  "variables": [
+   {
+    "symbol": "B",
+    "meaning": "magnetic field",
+    "units": "T"
+   },
+   {
+    "symbol": "mu_0",
+    "meaning": "vacuum permeability",
+    "units": "T m/A"
+   },
+   {
+    "symbol": "J",
+    "meaning": "free current density",
+    "units": "A/m^2"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   },
+   {
+    "symbol": "E",
+    "meaning": "electric field",
+    "units": "V/m"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Classical vacuum or macroscopic media; SI units."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-speed-of-light",
+  "title": "Speed of light from electromagnetic constants",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "EM Waves & Poynting",
+  "tags": [
+   "speed",
+   "light",
+   "electromagnetic",
+   "constants",
+   "em waves & poynting"
+  ],
+  "level": "Introductory",
+  "latex": "c = \\frac{1}{\\sqrt{\\mu_{0}\\varepsilon_{0}}}",
+  "description": "Propagation speed of electromagnetic waves in vacuum.",
+  "variables": [
+   {
+    "symbol": "c",
+    "meaning": "speed of light in vacuum",
+    "units": "m/s"
+   },
+   {
+    "symbol": "mu_0",
+    "meaning": "vacuum permeability",
+    "units": "T m/A"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   }
+  ],
+  "assumptions": [
+   "Plane electromagnetic waves in vacuum; time-averaged quantities for sinusoidal waves."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "c = 299792458 m/s (exact)"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-wave-field-relation",
+  "title": "Electric and magnetic field amplitudes in a plane wave",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "EM Waves & Poynting",
+  "tags": [
+   "electric",
+   "magnetic",
+   "field",
+   "amplitudes",
+   "plane",
+   "wave"
+  ],
+  "level": "Introductory",
+  "latex": "E = c B",
+  "description": "Ratio of electric to magnetic field amplitude for a plane wave in vacuum.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "electric field amplitude",
+    "units": "V/m"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field amplitude",
+    "units": "T"
+   }
+  ],
+  "assumptions": [
+   "Plane electromagnetic waves in vacuum; time-averaged quantities for sinusoidal waves."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-wave-equation-field",
+  "title": "Electromagnetic wave equation",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "EM Waves & Poynting",
+  "tags": [
+   "electromagnetic",
+   "wave",
+   "equation",
+   "em waves & poynting"
+  ],
+  "level": "Intermediate",
+  "latex": "\\nabla^{2}\\vec{E} = \\mu_{0}\\varepsilon_{0}\\frac{\\partial^{2}\\vec{E}}{\\partial t^{2}}",
+  "description": "Wave equation for the electric field in vacuum derived from Maxwell's equations.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "electric field",
+    "units": "V/m"
+   },
+   {
+    "symbol": "mu_0",
+    "meaning": "vacuum permeability",
+    "units": "T m/A"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Plane electromagnetic waves in vacuum; time-averaged quantities for sinusoidal waves."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-poynting-vector",
+  "title": "Poynting vector",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "EM Waves & Poynting",
+  "tags": [
+   "poynting",
+   "vector",
+   "em waves & poynting"
+  ],
+  "level": "Intermediate",
+  "latex": "\\vec{S} = \\frac{1}{\\mu_{0}}\\vec{E}\\times\\vec{B}",
+  "description": "Energy flux density of an electromagnetic field.",
+  "variables": [
+   {
+    "symbol": "S",
+    "meaning": "Poynting vector",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "mu_0",
+    "meaning": "vacuum permeability",
+    "units": "T m/A"
+   },
+   {
+    "symbol": "E",
+    "meaning": "electric field",
+    "units": "V/m"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field",
+    "units": "T"
+   }
+  ],
+  "assumptions": [
+   "Plane electromagnetic waves in vacuum; time-averaged quantities for sinusoidal waves."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-wave-intensity",
+  "title": "Average intensity of a plane electromagnetic wave",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "EM Waves & Poynting",
+  "tags": [
+   "average",
+   "intensity",
+   "plane",
+   "electromagnetic",
+   "wave",
+   "em waves & poynting"
+  ],
+  "level": "Intermediate",
+  "latex": "I = \\frac{1}{2} c \\varepsilon_{0} E_{0}^{2}",
+  "description": "Time-averaged energy flux of a sinusoidal plane wave in vacuum.",
+  "variables": [
+   {
+    "symbol": "I",
+    "meaning": "average intensity",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   },
+   {
+    "symbol": "E_0",
+    "meaning": "peak electric field amplitude",
+    "units": "V/m"
+   }
+  ],
+  "assumptions": [
+   "Plane electromagnetic waves in vacuum; time-averaged quantities for sinusoidal waves."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-radiation-pressure",
+  "title": "Radiation pressure",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "EM Waves & Poynting",
+  "tags": [
+   "radiation",
+   "pressure",
+   "em waves & poynting"
+  ],
+  "level": "Intermediate",
+  "latex": "P_{\\mathrm{rad}} = \\frac{I}{c} \\quad (\\text{absorbed}), \\qquad P_{\\mathrm{rad}} = \\frac{2 I}{c} \\quad (\\text{reflected})",
+  "description": "Pressure exerted by electromagnetic radiation on an absorbing or perfectly reflecting surface.",
+  "variables": [
+   {
+    "symbol": "P_rad",
+    "meaning": "radiation pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "I",
+    "meaning": "intensity",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Plane electromagnetic waves in vacuum; time-averaged quantities for sinusoidal waves."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "em-em-energy-density",
+  "title": "Electromagnetic energy density",
+  "subject": "Electromagnetism & Circuits",
+  "topic": "EM Waves & Poynting",
+  "tags": [
+   "electromagnetic",
+   "energy",
+   "density",
+   "em waves & poynting"
+  ],
+  "level": "Intermediate",
+  "latex": "u = \\frac{1}{2}\\left(\\varepsilon_{0} E^{2} + \\frac{B^{2}}{\\mu_{0}}\\right)",
+  "description": "Instantaneous energy density of electric and magnetic fields in vacuum.",
+  "variables": [
+   {
+    "symbol": "u",
+    "meaning": "energy density",
+    "units": "J/m^3"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   },
+   {
+    "symbol": "E",
+    "meaning": "electric field",
+    "units": "V/m"
+   },
+   {
+    "symbol": "B",
+    "meaning": "magnetic field",
+    "units": "T"
+   },
+   {
+    "symbol": "mu_0",
+    "meaning": "vacuum permeability",
+    "units": "T m/A"
+   }
+  ],
+  "assumptions": [
+   "Plane electromagnetic waves in vacuum; time-averaged quantities for sinusoidal waves."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ }
+]

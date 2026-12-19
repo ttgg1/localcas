@@ -15,11 +15,19 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         examples: &[
             HelpExample { input: "2x + 3" },
             HelpExample { input: "int x^2 dx" },
+            HelpExample {
+                input: "solve(x^2 - 4 = 0, x)",
+            },
+            HelpExample { input: "phi = const" },
+            HelpExample { input: "plot(sin(x))" },
             HelpExample { input: "a = 5" },
+            HelpExample {
+                input: "sage: factor(x^2 - 1)",
+            },
         ],
         sage_equivalent: "2*x + 3",
         note: Some(
-            "Implicit multiplication has the same precedence as * and / and is left-associative: 1/2x means (1/2)*x, and -x^2 means -(x^2).",
+            "Implicit multiplication has the same precedence as * and / and is left-associative: 1/2x means (1/2)*x, and -x^2 means -(x^2). Open the Examples & Formulas browser (header Examples button or the help Collections buttons) for a curated examples catalog and a 500+ formula collection covering undergraduate physics, math toolbox, and graduate particle/high-energy physics (Standard Model, QED, QCD, QFT, accelerator physics, colliders).",
         ),
     },
     HelpEntry {
@@ -40,6 +48,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             HelpExample {
                 input: "int 1/(1+x^2) dx, x=-inf..inf",
             },
+            HelpExample {
+                input: "int 0..pi sin(x) dx",
+            },
+            HelpExample {
+                input: "int exp(-x^2) dx",
+            },
         ],
         sage_equivalent: "integrate(x**2*sin(x), (x, 0, pi))",
         note: Some(
@@ -57,6 +71,10 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
                 input: "d/dx (x^3 e^x)",
             },
             HelpExample { input: "d/dx sin(x)" },
+            HelpExample {
+                input: "d/dx (sin(x) cos(x))",
+            },
+            HelpExample { input: "d/dx ln(x)" },
         ],
         sage_equivalent: "diff(x**3*e**x, x)",
         note: Some(
@@ -74,6 +92,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
                 input: "lim x->0 sin(x)/x",
             },
             HelpExample { input: "lim x->-inf 1/x" },
+            HelpExample {
+                input: "lim x->inf (1 + 1/x)^x",
+            },
+            HelpExample {
+                input: "lim x->(pi/2) sin(x)",
+            },
         ],
         sage_equivalent: "limit(sin(x)/x, x=0)",
         note: Some(
@@ -94,6 +118,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
                 input: "sum 1/n^2, n=1..inf",
             },
             HelpExample { input: "sum n, n=1..10" },
+            HelpExample {
+                input: "sum n^2, n=1..10",
+            },
+            HelpExample {
+                input: "sum 1/n^2, n=1..20",
+            },
         ],
         sage_equivalent: "sum(1/n**2, n, 1, oo)",
         note: Some("`inf` or `∞` may be used for an infinite upper limit."),
@@ -111,6 +141,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             HelpExample { input: "prod n, n=1..5" },
             HelpExample {
                 input: "prod 1/n^2, n=1..10",
+            },
+            HelpExample {
+                input: "prod n^2, n=1..4",
+            },
+            HelpExample {
+                input: "prod (1 + 1/n), n=1..10",
             },
         ],
         sage_equivalent: "product(n, n, 1, 5)",
@@ -409,6 +445,10 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
                 input: "solve(x^2 - 5x + 6 = 0, x)",
             },
             HelpExample { input: "solve(x^2 = 4, x)" },
+            HelpExample { input: "solve(2x + 3 = 7, x)" },
+            HelpExample {
+                input: "solve(x^3 - 1 = 0, x)",
+            },
         ],
         sage_equivalent: "solve(x**2-5*x+6==0, x)",
         note: Some(
@@ -427,6 +467,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
                 input: "d/dx (phi x^2)",
             },
             HelpExample { input: "int phi x dx" },
+            HelpExample {
+                input: "taylor(sin(phi x), x=0, 3)",
+            },
+            HelpExample {
+                input: "lim x->0 sin(phi x)/x",
+            },
         ],
         sage_equivalent: "phi = var('phi')",
         note: Some(
@@ -444,6 +490,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             HelpExample {
                 input: "simplify(sin(x)^2 + cos(x)^2)",
             },
+            HelpExample {
+                input: "simplify((x^2 - 1)/(x - 1))",
+            },
+            HelpExample {
+                input: "simplify(cos(x)^2 - sin(x)^2)",
+            },
         ],
         sage_equivalent: "simplify(x+x)",
         note: None,
@@ -458,6 +510,10 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             HelpExample { input: "factor(x^2 - 1)" },
             HelpExample {
                 input: "factor(x^2 - 5x + 6)",
+            },
+            HelpExample { input: "factor(x^3 - 1)" },
+            HelpExample {
+                input: "factor(x^2 + 5x + 6)",
             },
         ],
         sage_equivalent: "factor(x**2-1)",
@@ -476,6 +532,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             HelpExample {
                 input: "expand((x+1)(x-1))",
             },
+            HelpExample {
+                input: "expand((x+1)^3)",
+            },
+            HelpExample {
+                input: "expand((x - 1)(x + 1))",
+            },
         ],
         sage_equivalent: "expand((x+1)**2)",
         note: None,
@@ -489,6 +551,10 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         examples: &[
             HelpExample { input: "approx(pi)" },
             HelpExample { input: "approx(pi, 10)" },
+            HelpExample {
+                input: "approx(sqrt(2), 20)",
+            },
+            HelpExample { input: "approx(e)" },
         ],
         sage_equivalent: "N(pi, digits=10)",
         note: Some(
@@ -504,6 +570,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         examples: &[
             HelpExample { input: "plot(sin(x))" },
             HelpExample { input: "plot(x^2, x=-5..5)" },
+            HelpExample {
+                input: "plot(exp(-x^2), x=-3..3)",
+            },
+            HelpExample {
+                input: "plot(sin(x), x=0..6)",
+            },
         ],
         sage_equivalent: "plot(sin(x), (x, -5, 5))",
         note: Some("Without a range, plot uses `x` over `-5..5`."),
@@ -517,6 +589,8 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         examples: &[
             HelpExample { input: "a = 5" },
             HelpExample { input: "v_0 = 2 pi" },
+            HelpExample { input: "x = 2 + 3" },
+            HelpExample { input: "n = 10" },
         ],
         sage_equivalent: "a = 5",
         note: Some(
@@ -536,6 +610,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             HelpExample {
                 input: "sage: matrix([[1,2],[3,4]]).det()",
             },
+            HelpExample {
+                input: "sage: integrate(x^2, x)",
+            },
+            HelpExample {
+                input: "sage: expand((x + 1)^3)",
+            },
         ],
         sage_equivalent: "factor(x^2 - 1)",
         note: Some(
@@ -552,6 +632,8 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             HelpExample { input: "sin(x)" },
             HelpExample { input: "sqrt(x^2 + 1)" },
             HelpExample { input: "ln(e)" },
+            HelpExample { input: "tan(pi/4)" },
+            HelpExample { input: "atan(1)" },
         ],
         sage_equivalent: "sin(x), log(x), oo",
         note: Some(

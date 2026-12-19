@@ -11,6 +11,19 @@ pub const PANDOC_DEFAULT: &str = "pandoc";
 /// Maximum time a pandoc conversion may run before it is killed.
 const PANDOC_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Outcome reported by [`TypstManager::poll`] for a conversion that finished.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypstOutcome {
+    /// Conversion succeeded and the Typst body was copied automatically.
+    Copied { id: u64, latex: String },
+    /// Conversion failed; the error is cached for inline display and retry.
+    Failed {
+        id: u64,
+        latex: String,
+        message: String,
+    },
+}
+
 /// LaTeX math input accepted by pandoc's LaTeX reader (wrapped in `$...$`).
 pub fn typst_math_input(latex: &str) -> String {
     format!("${latex}$")
@@ -292,12 +305,26 @@ impl TypstManager {
 
     /// Drain finished conversions. Successful results are copied to the
     /// clipboard automatically the frame they arrive.
-    pub fn poll(&mut self, ctx: &Context) {
+    pub fn poll(&mut self, ctx: &Context) -> Vec<TypstOutcome> {
+        let mut outcomes = Vec::new();
         while let Ok(done) = self.rx.try_recv() {
             if let Some(text) = self.cache.apply(done.id, &done.latex, done.result) {
                 ctx.copy_text(text);
+                outcomes.push(TypstOutcome::Copied {
+                    id: done.id,
+                    latex: done.latex,
+                });
+            } else if let Some(TypstStatus::Failed(message)) =
+                self.cache.status(done.id, &done.latex)
+            {
+                outcomes.push(TypstOutcome::Failed {
+                    id: done.id,
+                    latex: done.latex,
+                    message: message.clone(),
+                });
             }
         }
+        outcomes
     }
 }
 
@@ -613,6 +640,30 @@ mod tests {
                 break;
             }
             assert!(Instant::now() < deadline, "timed out waiting for retry");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn manager_poll_reports_finished_outcomes() {
+        let ctx = egui::Context::default();
+        let mut manager = TypstManager::new();
+        manager.set_pandoc(Some("/nonexistent/localcas-pandoc".to_string()));
+        manager.request(&ctx, 4, "x^2");
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let outcomes = manager.poll(&ctx);
+            if let Some(TypstOutcome::Failed { id, latex, message }) = outcomes.first() {
+                assert_eq!(*id, 4);
+                assert_eq!(latex, "x^2");
+                assert!(message.contains("`/nonexistent/localcas-pandoc`"));
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for failure outcome"
+            );
             std::thread::sleep(Duration::from_millis(10));
         }
     }

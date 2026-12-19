@@ -1,0 +1,2890 @@
+[
+ {
+  "id": "thermo-temp-fahrenheit-celsius",
+  "title": "Fahrenheit from Celsius",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Temperature Scales",
+  "tags": [
+   "fahrenheit",
+   "celsius",
+   "temperature scales"
+  ],
+  "level": "Introductory",
+  "latex": "T_{F} = \\frac{9}{5} T_{C} + 32",
+  "description": "Conversion between Celsius and Fahrenheit temperature scales.",
+  "variables": [
+   {
+    "symbol": "T_F",
+    "meaning": "temperature in degrees Fahrenheit",
+    "units": "deg F"
+   },
+   {
+    "symbol": "T_C",
+    "meaning": "temperature in degrees Celsius",
+    "units": "deg C"
+   }
+  ],
+  "assumptions": [
+   "Thermodynamic temperature scales with the stated reference points."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "9/5*100 + 32",
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-temp-kelvin-celsius",
+  "title": "Kelvin from Celsius",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Temperature Scales",
+  "tags": [
+   "kelvin",
+   "celsius",
+   "temperature scales"
+  ],
+  "level": "Introductory",
+  "latex": "T_{K} = T_{C} + 273.15",
+  "description": "Conversion from Celsius to thermodynamic Kelvin temperature.",
+  "variables": [
+   {
+    "symbol": "T_K",
+    "meaning": "absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "T_C",
+    "meaning": "temperature in degrees Celsius",
+    "units": "deg C"
+   }
+  ],
+  "assumptions": [
+   "Thermodynamic temperature scales with the stated reference points."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-temp-rankine",
+  "title": "Rankine from Kelvin",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Temperature Scales",
+  "tags": [
+   "rankine",
+   "kelvin",
+   "temperature scales"
+  ],
+  "level": "Introductory",
+  "latex": "T_{R} = \\frac{9}{5} T_{K}",
+  "description": "Absolute Fahrenheit-like Rankine scale related to Kelvin.",
+  "variables": [
+   {
+    "symbol": "T_R",
+    "meaning": "absolute temperature in Rankine",
+    "units": "deg R"
+   },
+   {
+    "symbol": "T_K",
+    "meaning": "absolute temperature in Kelvin",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Thermodynamic temperature scales with the stated reference points."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-expansion-linear",
+  "title": "Linear thermal expansion",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Thermal Expansion",
+  "tags": [
+   "linear",
+   "thermal",
+   "expansion",
+   "thermal expansion"
+  ],
+  "level": "Introductory",
+  "latex": "\\Delta L = \\alpha L_{0} \\Delta T",
+  "description": "Change in length of a solid due to temperature change.",
+  "variables": [
+   {
+    "symbol": "Delta L",
+    "meaning": "length change",
+    "units": "m"
+   },
+   {
+    "symbol": "alpha",
+    "meaning": "linear expansion coefficient",
+    "units": "1/K"
+   },
+   {
+    "symbol": "L_0",
+    "meaning": "original length",
+    "units": "m"
+   },
+   {
+    "symbol": "Delta T",
+    "meaning": "temperature change",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Small temperature changes; isotropic linear expansion coefficient."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-expansion-volume",
+  "title": "Volumetric thermal expansion",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Thermal Expansion",
+  "tags": [
+   "volumetric",
+   "thermal",
+   "expansion",
+   "thermal expansion"
+  ],
+  "level": "Introductory",
+  "latex": "\\Delta V = \\beta V_{0} \\Delta T",
+  "description": "Change in volume of a solid or liquid with temperature.",
+  "variables": [
+   {
+    "symbol": "Delta V",
+    "meaning": "volume change",
+    "units": "m^3"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "volumetric expansion coefficient",
+    "units": "1/K"
+   },
+   {
+    "symbol": "V_0",
+    "meaning": "original volume",
+    "units": "m^3"
+   },
+   {
+    "symbol": "Delta T",
+    "meaning": "temperature change",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Small temperature changes; isotropic linear expansion coefficient."
+  ],
+  "notes": [
+   "For an isotropic solid beta is approximately 3 alpha."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-expansion-area",
+  "title": "Area thermal expansion",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Thermal Expansion",
+  "tags": [
+   "area",
+   "thermal",
+   "expansion",
+   "thermal expansion"
+  ],
+  "level": "Introductory",
+  "latex": "\\Delta A = 2\\alpha A_{0} \\Delta T",
+  "description": "Change in area of a thin isotropic plate with temperature.",
+  "variables": [
+   {
+    "symbol": "Delta A",
+    "meaning": "area change",
+    "units": "m^2"
+   },
+   {
+    "symbol": "alpha",
+    "meaning": "linear expansion coefficient",
+    "units": "1/K"
+   },
+   {
+    "symbol": "A_0",
+    "meaning": "original area",
+    "units": "m^2"
+   },
+   {
+    "symbol": "Delta T",
+    "meaning": "temperature change",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Small temperature changes; isotropic linear expansion coefficient."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-calorimetry",
+  "title": "Heat capacity relation",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Calorimetry & Latent Heat",
+  "tags": [
+   "heat",
+   "capacity",
+   "relation",
+   "calorimetry & latent heat"
+  ],
+  "level": "Introductory",
+  "latex": "Q = m c \\Delta T",
+  "description": "Heat transferred to or from a body without a phase change.",
+  "variables": [
+   {
+    "symbol": "Q",
+    "meaning": "heat transferred",
+    "units": "J"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "specific heat capacity",
+    "units": "J/(kg K)"
+   },
+   {
+    "symbol": "Delta T",
+    "meaning": "temperature change",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Isolated system with no heat exchange with surroundings; phase change at constant pressure."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "2*4184*10",
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-latent-heat",
+  "title": "Latent heat of phase change",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Calorimetry & Latent Heat",
+  "tags": [
+   "latent",
+   "heat",
+   "phase",
+   "change",
+   "calorimetry & latent heat"
+  ],
+  "level": "Introductory",
+  "latex": "Q = m L",
+  "description": "Heat required for a phase transition at constant temperature.",
+  "variables": [
+   {
+    "symbol": "Q",
+    "meaning": "latent heat",
+    "units": "J"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "L",
+    "meaning": "specific latent heat",
+    "units": "J/kg"
+   }
+  ],
+  "assumptions": [
+   "Isolated system with no heat exchange with surroundings; phase change at constant pressure."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-mixture-equilibrium",
+  "title": "Calorimetric equilibrium temperature",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Calorimetry & Latent Heat",
+  "tags": [
+   "calorimetric",
+   "equilibrium",
+   "temperature",
+   "calorimetry & latent heat"
+  ],
+  "level": "Intermediate",
+  "latex": "T_{f} = \\frac{\\sum_{i} m_{i} c_{i} T_{i}}{\\sum_{i} m_{i} c_{i}}",
+  "description": "Final equilibrium temperature of bodies with no phase changes in an isolated container.",
+  "variables": [
+   {
+    "symbol": "T_f",
+    "meaning": "final equilibrium temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "m_i",
+    "meaning": "mass of body i",
+    "units": "kg"
+   },
+   {
+    "symbol": "c_i",
+    "meaning": "specific heat of body i",
+    "units": "J/(kg K)"
+   },
+   {
+    "symbol": "T_i",
+    "meaning": "initial temperature of body i",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Isolated system with no heat exchange with surroundings; phase change at constant pressure."
+  ],
+  "notes": [
+   "Assumes no phase change and no heat loss to the surroundings."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-heat-capacity",
+  "title": "Heat capacity",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Calorimetry & Latent Heat",
+  "tags": [
+   "heat",
+   "capacity",
+   "calorimetry & latent heat"
+  ],
+  "level": "Introductory",
+  "latex": "C = \\frac{Q}{\\Delta T} = m c",
+  "description": "Heat required per unit temperature rise for a body.",
+  "variables": [
+   {
+    "symbol": "C",
+    "meaning": "heat capacity",
+    "units": "J/K"
+   },
+   {
+    "symbol": "Q",
+    "meaning": "heat transferred",
+    "units": "J"
+   },
+   {
+    "symbol": "Delta T",
+    "meaning": "temperature change",
+    "units": "K"
+   },
+   {
+    "symbol": "m",
+    "meaning": "mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "specific heat capacity",
+    "units": "J/(kg K)"
+   }
+  ],
+  "assumptions": [
+   "Isolated system with no heat exchange with surroundings; phase change at constant pressure."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-conduction",
+  "title": "Fourier law of heat conduction",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Heat Transfer",
+  "tags": [
+   "fourier",
+   "law",
+   "heat",
+   "conduction",
+   "heat transfer"
+  ],
+  "level": "Introductory",
+  "latex": "P = \\frac{Q}{t} = k A \\frac{\\Delta T}{L}",
+  "description": "Steady heat conduction rate through a slab of thickness L.",
+  "variables": [
+   {
+    "symbol": "P",
+    "meaning": "heat transfer rate",
+    "units": "W"
+   },
+   {
+    "symbol": "k",
+    "meaning": "thermal conductivity",
+    "units": "W/(m K)"
+   },
+   {
+    "symbol": "A",
+    "meaning": "cross-sectional area",
+    "units": "m^2"
+   },
+   {
+    "symbol": "Delta T",
+    "meaning": "temperature difference across slab",
+    "units": "K"
+   },
+   {
+    "symbol": "L",
+    "meaning": "slab thickness",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Steady one-dimensional heat flow or thermal radiation in the stated approximation."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-thermal-resistance",
+  "title": "Thermal resistance of a slab",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Heat Transfer",
+  "tags": [
+   "thermal",
+   "resistance",
+   "slab",
+   "heat transfer"
+  ],
+  "level": "Introductory",
+  "latex": "R_{\\mathrm{th}} = \\frac{L}{k A}",
+  "description": "Thermal resistance of a uniform conducting layer.",
+  "variables": [
+   {
+    "symbol": "R_th",
+    "meaning": "thermal resistance",
+    "units": "K/W"
+   },
+   {
+    "symbol": "L",
+    "meaning": "thickness",
+    "units": "m"
+   },
+   {
+    "symbol": "k",
+    "meaning": "thermal conductivity",
+    "units": "W/(m K)"
+   },
+   {
+    "symbol": "A",
+    "meaning": "cross-sectional area",
+    "units": "m^2"
+   }
+  ],
+  "assumptions": [
+   "Steady one-dimensional heat flow or thermal radiation in the stated approximation."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-stefan-boltzmann",
+  "title": "Stefan-Boltzmann radiation law",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Heat Transfer",
+  "tags": [
+   "stefan",
+   "boltzmann",
+   "radiation",
+   "law",
+   "heat transfer"
+  ],
+  "level": "Introductory",
+  "latex": "P = \\varepsilon \\sigma A \\left(T^{4} - T_{\\mathrm{env}}^{4}\\right)",
+  "description": "Net thermal radiation power emitted by a surface at temperature T in surroundings at T_env.",
+  "variables": [
+   {
+    "symbol": "P",
+    "meaning": "net radiated power",
+    "units": "W"
+   },
+   {
+    "symbol": "epsilon",
+    "meaning": "emissivity",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "sigma",
+    "meaning": "Stefan-Boltzmann constant",
+    "units": "W/(m^2 K^4)"
+   },
+   {
+    "symbol": "A",
+    "meaning": "surface area",
+    "units": "m^2"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute surface temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "T_env",
+    "meaning": "absolute environment temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Steady one-dimensional heat flow or thermal radiation in the stated approximation."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "sigma = 5.670374419e-8 W/(m^2 K^4)"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-convection",
+  "title": "Newton's law of cooling",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Heat Transfer",
+  "tags": [
+   "newton's",
+   "law",
+   "cooling",
+   "heat transfer"
+  ],
+  "level": "Intermediate",
+  "latex": "\\frac{dQ}{dt} = h A \\left(T_{s} - T_{\\infty}\\right)",
+  "description": "Convective heat transfer from a surface to a surrounding fluid.",
+  "variables": [
+   {
+    "symbol": "Q",
+    "meaning": "heat",
+    "units": "J"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time",
+    "units": "s"
+   },
+   {
+    "symbol": "h",
+    "meaning": "convective heat transfer coefficient",
+    "units": "W/(m^2 K)"
+   },
+   {
+    "symbol": "A",
+    "meaning": "surface area",
+    "units": "m^2"
+   },
+   {
+    "symbol": "T_s",
+    "meaning": "surface temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "T_inf",
+    "meaning": "bulk fluid temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Newtonian convection with constant film coefficient.",
+   "Lumped or surface-temperature boundary condition."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-wien",
+  "title": "Wien displacement law",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Heat Transfer",
+  "tags": [
+   "wien",
+   "displacement",
+   "law",
+   "heat transfer"
+  ],
+  "level": "Introductory",
+  "latex": "\\lambda_{\\max} T = b",
+  "description": "Peak wavelength of blackbody radiation is inversely proportional to absolute temperature.",
+  "variables": [
+   {
+    "symbol": "lambda_max",
+    "meaning": "peak emission wavelength",
+    "units": "m"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "b",
+    "meaning": "Wien displacement constant",
+    "units": "m K"
+   }
+  ],
+  "assumptions": [
+   "Steady one-dimensional heat flow or thermal radiation in the stated approximation."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "b = 2.897771955e-3 m K"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-ideal-gas-law",
+  "title": "Ideal gas law",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Ideal Gas Laws",
+  "tags": [
+   "ideal",
+   "gas",
+   "law",
+   "ideal gas laws"
+  ],
+  "level": "Introductory",
+  "latex": "P V = n R T",
+  "description": "Equation of state of a classical ideal gas in moles.",
+  "variables": [
+   {
+    "symbol": "P",
+    "meaning": "pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "V",
+    "meaning": "volume",
+    "units": "m^3"
+   },
+   {
+    "symbol": "n",
+    "meaning": "amount of substance",
+    "units": "mol"
+   },
+   {
+    "symbol": "R",
+    "meaning": "universal gas constant",
+    "units": "J/(mol K)"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Classical ideal gas in thermal equilibrium; dilute density."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "R = 8.314462618 J/(mol K)"
+  ],
+  "friendly_example": "3*4/(0.082*2)",
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-ideal-gas-molecules",
+  "title": "Ideal gas law in molecular form",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Ideal Gas Laws",
+  "tags": [
+   "ideal",
+   "gas",
+   "law",
+   "molecular",
+   "form",
+   "ideal gas laws"
+  ],
+  "level": "Introductory",
+  "latex": "P V = N k_{B} T",
+  "description": "Ideal gas equation using molecule number and Boltzmann constant.",
+  "variables": [
+   {
+    "symbol": "P",
+    "meaning": "pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "V",
+    "meaning": "volume",
+    "units": "m^3"
+   },
+   {
+    "symbol": "N",
+    "meaning": "number of molecules",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Classical ideal gas in thermal equilibrium; dilute density."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [
+   "k_B = 1.380649e-23 J/K"
+  ],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-combined-gas-law",
+  "title": "Combined gas law",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Ideal Gas Laws",
+  "tags": [
+   "combined",
+   "gas",
+   "law",
+   "ideal gas laws"
+  ],
+  "level": "Introductory",
+  "latex": "\\frac{P_{1} V_{1}}{T_{1}} = \\frac{P_{2} V_{2}}{T_{2}}",
+  "description": "Relation between two equilibrium states of a fixed amount of ideal gas.",
+  "variables": [
+   {
+    "symbol": "P_1",
+    "meaning": "initial pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "V_1",
+    "meaning": "initial volume",
+    "units": "m^3"
+   },
+   {
+    "symbol": "T_1",
+    "meaning": "initial absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "P_2",
+    "meaning": "final pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "V_2",
+    "meaning": "final volume",
+    "units": "m^3"
+   },
+   {
+    "symbol": "T_2",
+    "meaning": "final absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Classical ideal gas in thermal equilibrium; dilute density."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-gas-density",
+  "title": "Ideal gas density",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Ideal Gas Laws",
+  "tags": [
+   "ideal",
+   "gas",
+   "density",
+   "ideal gas laws"
+  ],
+  "level": "Intermediate",
+  "latex": "\\rho = \\frac{P M}{R T}",
+  "description": "Mass density of an ideal gas with molar mass M.",
+  "variables": [
+   {
+    "symbol": "rho",
+    "meaning": "density",
+    "units": "kg/m^3"
+   },
+   {
+    "symbol": "P",
+    "meaning": "pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "M",
+    "meaning": "molar mass",
+    "units": "kg/mol"
+   },
+   {
+    "symbol": "R",
+    "meaning": "universal gas constant",
+    "units": "J/(mol K)"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Classical ideal gas in thermal equilibrium; dilute density."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-van-der-waals",
+  "title": "Van der Waals equation of state",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Ideal Gas Laws",
+  "tags": [
+   "van",
+   "der",
+   "waals",
+   "equation",
+   "state",
+   "ideal gas laws"
+  ],
+  "level": "Intermediate",
+  "latex": "\\left(P + \\frac{a n^{2}}{V^{2}}\\right)\\left(V - n b\\right) = n R T",
+  "description": "Real-gas equation of state with attraction parameter a and excluded volume b.",
+  "variables": [
+   {
+    "symbol": "P",
+    "meaning": "pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "a",
+    "meaning": "attraction parameter",
+    "units": "Pa m^6/mol^2"
+   },
+   {
+    "symbol": "n",
+    "meaning": "amount of substance",
+    "units": "mol"
+   },
+   {
+    "symbol": "V",
+    "meaning": "volume",
+    "units": "m^3"
+   },
+   {
+    "symbol": "b",
+    "meaning": "excluded volume parameter",
+    "units": "m^3/mol"
+   },
+   {
+    "symbol": "R",
+    "meaning": "universal gas constant",
+    "units": "J/(mol K)"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Classical ideal gas in thermal equilibrium; dilute density."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-rms-speed",
+  "title": "Root-mean-square molecular speed",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Kinetic Theory",
+  "tags": [
+   "root",
+   "mean",
+   "square",
+   "molecular",
+   "speed",
+   "kinetic theory"
+  ],
+  "level": "Introductory",
+  "latex": "v_{\\mathrm{rms}} = \\sqrt{\\frac{3 k_{B} T}{m}} = \\sqrt{\\frac{3 R T}{M}}",
+  "description": "RMS speed of ideal-gas molecules of molecular mass m or molar mass M.",
+  "variables": [
+   {
+    "symbol": "v_rms",
+    "meaning": "root-mean-square speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "m",
+    "meaning": "molecular mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "R",
+    "meaning": "universal gas constant",
+    "units": "J/(mol K)"
+   },
+   {
+    "symbol": "M",
+    "meaning": "molar mass",
+    "units": "kg/mol"
+   }
+  ],
+  "assumptions": [
+   "Nonrelativistic classical ideal gas in thermal equilibrium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "sqrt(3*8.314*300/0.028)",
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-average-ke",
+  "title": "Average translational kinetic energy per molecule",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Kinetic Theory",
+  "tags": [
+   "average",
+   "translational",
+   "kinetic",
+   "energy",
+   "molecule",
+   "kinetic theory"
+  ],
+  "level": "Introductory",
+  "latex": "\\langle K \\rangle = \\frac{3}{2} k_{B} T",
+  "description": "Mean translational kinetic energy of an ideal-gas molecule.",
+  "variables": [
+   {
+    "symbol": "K",
+    "meaning": "average kinetic energy",
+    "units": "J"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Nonrelativistic classical ideal gas in thermal equilibrium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-pressure-kinetic",
+  "title": "Kinetic pressure of an ideal gas",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Kinetic Theory",
+  "tags": [
+   "kinetic",
+   "pressure",
+   "ideal",
+   "gas",
+   "kinetic theory"
+  ],
+  "level": "Intermediate",
+  "latex": "P = \\frac{1}{3} \\rho v_{\\mathrm{rms}}^{2} = \\frac{2}{3} \\frac{N}{V} \\langle K \\rangle",
+  "description": "Pressure from molecular collisions in the kinetic theory of gases.",
+  "variables": [
+   {
+    "symbol": "P",
+    "meaning": "pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "rho",
+    "meaning": "density",
+    "units": "kg/m^3"
+   },
+   {
+    "symbol": "v_rms",
+    "meaning": "rms molecular speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "N",
+    "meaning": "number of molecules",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "V",
+    "meaning": "volume",
+    "units": "m^3"
+   },
+   {
+    "symbol": "K",
+    "meaning": "mean kinetic energy",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "Nonrelativistic classical ideal gas in thermal equilibrium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-mean-free-path",
+  "title": "Mean free path",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Kinetic Theory",
+  "tags": [
+   "mean",
+   "free",
+   "path",
+   "kinetic theory"
+  ],
+  "level": "Intermediate",
+  "latex": "\\lambda = \\frac{1}{\\sqrt{2}\\, n \\sigma}",
+  "description": "Mean distance between molecular collisions for hard-sphere molecules of cross section sigma.",
+  "variables": [
+   {
+    "symbol": "lambda",
+    "meaning": "mean free path",
+    "units": "m"
+   },
+   {
+    "symbol": "n",
+    "meaning": "number density",
+    "units": "1/m^3"
+   },
+   {
+    "symbol": "sigma",
+    "meaning": "collision cross section",
+    "units": "m^2"
+   }
+  ],
+  "assumptions": [
+   "Nonrelativistic classical ideal gas in thermal equilibrium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-equipartition",
+  "title": "Equipartition theorem",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Kinetic Theory",
+  "tags": [
+   "equipartition",
+   "theorem",
+   "kinetic theory"
+  ],
+  "level": "Introductory",
+  "latex": "\\langle E_{\\mathrm{quad}} \\rangle = \\frac{1}{2} k_{B} T",
+  "description": "Thermal energy per quadratic degree of freedom in classical equilibrium.",
+  "variables": [
+   {
+    "symbol": "E_quad",
+    "meaning": "average energy per quadratic degree of freedom",
+    "units": "J"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Nonrelativistic classical ideal gas in thermal equilibrium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-internal-energy-ideal",
+  "title": "Internal energy of an ideal gas",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Kinetic Theory",
+  "tags": [
+   "internal",
+   "energy",
+   "ideal",
+   "gas",
+   "kinetic theory"
+  ],
+  "level": "Intermediate",
+  "latex": "U = \\frac{f}{2} n R T",
+  "description": "Internal energy of an ideal gas with f active degrees of freedom.",
+  "variables": [
+   {
+    "symbol": "U",
+    "meaning": "internal energy",
+    "units": "J"
+   },
+   {
+    "symbol": "f",
+    "meaning": "number of quadratic degrees of freedom",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "n",
+    "meaning": "amount of substance",
+    "units": "mol"
+   },
+   {
+    "symbol": "R",
+    "meaning": "universal gas constant",
+    "units": "J/(mol K)"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Nonrelativistic classical ideal gas in thermal equilibrium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-work-pdv",
+  "title": "Boundary work of a compressible system",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Thermodynamic Processes",
+  "tags": [
+   "boundary",
+   "work",
+   "compressible",
+   "system",
+   "thermodynamic processes"
+  ],
+  "level": "Introductory",
+  "latex": "W = \\int_{V_{1}}^{V_{2}} P\\,dV",
+  "description": "Work done by a system during a quasi-static volume change.",
+  "variables": [
+   {
+    "symbol": "W",
+    "meaning": "work done by the system",
+    "units": "J"
+   },
+   {
+    "symbol": "P",
+    "meaning": "pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "V",
+    "meaning": "volume",
+    "units": "m^3"
+   }
+  ],
+  "assumptions": [
+   "Quasi-static process; sign convention work done by the system is positive."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-isothermal-work",
+  "title": "Isothermal work of an ideal gas",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Thermodynamic Processes",
+  "tags": [
+   "isothermal",
+   "work",
+   "ideal",
+   "gas",
+   "thermodynamic processes"
+  ],
+  "level": "Intermediate",
+  "latex": "W = n R T \\ln\\frac{V_{2}}{V_{1}}",
+  "description": "Work done by an ideal gas during a reversible isothermal expansion.",
+  "variables": [
+   {
+    "symbol": "W",
+    "meaning": "work done by the gas",
+    "units": "J"
+   },
+   {
+    "symbol": "n",
+    "meaning": "amount of substance",
+    "units": "mol"
+   },
+   {
+    "symbol": "R",
+    "meaning": "universal gas constant",
+    "units": "J/(mol K)"
+   },
+   {
+    "symbol": "T",
+    "meaning": "constant absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "V_1",
+    "meaning": "initial volume",
+    "units": "m^3"
+   },
+   {
+    "symbol": "V_2",
+    "meaning": "final volume",
+    "units": "m^3"
+   }
+  ],
+  "assumptions": [
+   "Quasi-static reversible processes of an ideal gas or simple compressible system."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-adiabatic-pv",
+  "title": "Adiabatic relation for pressure and volume",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Thermodynamic Processes",
+  "tags": [
+   "adiabatic",
+   "relation",
+   "pressure",
+   "volume",
+   "thermodynamic processes"
+  ],
+  "level": "Intermediate",
+  "latex": "P V^{\\gamma} = \\text{constant}, \\qquad \\gamma = \\frac{C_{P}}{C_{V}}",
+  "description": "Reversible adiabatic process for an ideal gas.",
+  "variables": [
+   {
+    "symbol": "P",
+    "meaning": "pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "V",
+    "meaning": "volume",
+    "units": "m^3"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "heat-capacity ratio",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "C_P",
+    "meaning": "molar heat capacity at constant pressure",
+    "units": "J/(mol K)"
+   },
+   {
+    "symbol": "C_V",
+    "meaning": "molar heat capacity at constant volume",
+    "units": "J/(mol K)"
+   }
+  ],
+  "assumptions": [
+   "Reversible adiabatic process of an ideal gas with constant gamma."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-adiabatic-tv",
+  "title": "Adiabatic relation for temperature and volume",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Thermodynamic Processes",
+  "tags": [
+   "adiabatic",
+   "relation",
+   "temperature",
+   "volume",
+   "thermodynamic processes"
+  ],
+  "level": "Intermediate",
+  "latex": "T V^{\\gamma - 1} = \\text{constant}",
+  "description": "Temperature-volume relation along a reversible adiabatic process.",
+  "variables": [
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "V",
+    "meaning": "volume",
+    "units": "m^3"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "heat-capacity ratio",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Reversible adiabatic process of an ideal gas with constant gamma."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-isobaric-work",
+  "title": "Isobaric work",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Thermodynamic Processes",
+  "tags": [
+   "isobaric",
+   "work",
+   "thermodynamic processes"
+  ],
+  "level": "Introductory",
+  "latex": "W = P \\Delta V",
+  "description": "Work done by a system at constant pressure.",
+  "variables": [
+   {
+    "symbol": "W",
+    "meaning": "work done by the system",
+    "units": "J"
+   },
+   {
+    "symbol": "P",
+    "meaning": "constant pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "Delta V",
+    "meaning": "volume change",
+    "units": "m^3"
+   }
+  ],
+  "assumptions": [
+   "Quasi-static reversible processes of an ideal gas or simple compressible system."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-first-law",
+  "title": "First law of thermodynamics",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "First & Second Law",
+  "tags": [
+   "first",
+   "law",
+   "thermodynamics",
+   "first & second law"
+  ],
+  "level": "Introductory",
+  "latex": "\\Delta U = Q - W",
+  "description": "Change in internal energy equals heat added minus work done by the system.",
+  "variables": [
+   {
+    "symbol": "Delta U",
+    "meaning": "internal energy change",
+    "units": "J"
+   },
+   {
+    "symbol": "Q",
+    "meaning": "heat added to system",
+    "units": "J"
+   },
+   {
+    "symbol": "W",
+    "meaning": "work done by system",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "Closed system; sign conventions stated in the formula description."
+  ],
+  "notes": [
+   "Physics convention: Q is heat added to the system and W is work done by the system."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-first-law-chem",
+  "title": "First law with work done on the system",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "First & Second Law",
+  "tags": [
+   "first",
+   "law",
+   "work",
+   "done",
+   "system",
+   "first & second law"
+  ],
+  "level": "Introductory",
+  "latex": "\\Delta U = Q + W",
+  "description": "Alternative sign convention where W is work done on the system.",
+  "variables": [
+   {
+    "symbol": "Delta U",
+    "meaning": "internal energy change",
+    "units": "J"
+   },
+   {
+    "symbol": "Q",
+    "meaning": "heat added to system",
+    "units": "J"
+   },
+   {
+    "symbol": "W",
+    "meaning": "work done on system",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "Closed system; sign conventions stated in the formula description."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-second-law-entropy",
+  "title": "Second law of thermodynamics",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "First & Second Law",
+  "tags": [
+   "second",
+   "law",
+   "thermodynamics",
+   "first & second law"
+  ],
+  "level": "Introductory",
+  "latex": "\\Delta S_{\\mathrm{universe}} \\ge 0",
+  "description": "Entropy of an isolated system never decreases; equality holds for reversible processes.",
+  "variables": [
+   {
+    "symbol": "Delta S_universe",
+    "meaning": "total entropy change of universe",
+    "units": "J/K"
+   }
+  ],
+  "assumptions": [
+   "Closed system; sign conventions stated in the formula description."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-carnot-cop-fridge",
+  "title": "Carnot refrigerator coefficient of performance",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Heat Engines & Carnot",
+  "tags": [
+   "carnot",
+   "refrigerator",
+   "coefficient",
+   "performance",
+   "heat engines & carnot"
+  ],
+  "level": "Intermediate",
+  "latex": "\\mathrm{COP}_{\\mathrm{R}} = \\frac{T_{C}}{T_{H} - T_{C}}",
+  "description": "Maximum coefficient of performance of a refrigerator operating between two reservoirs.",
+  "variables": [
+   {
+    "symbol": "COP_R",
+    "meaning": "coefficient of performance",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "T_C",
+    "meaning": "cold-reservoir absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "T_H",
+    "meaning": "hot-reservoir absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Reversible cyclic operation between two thermal reservoirs."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-cop-heat-pump",
+  "title": "Carnot heat pump coefficient of performance",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Heat Engines & Carnot",
+  "tags": [
+   "carnot",
+   "heat",
+   "pump",
+   "coefficient",
+   "performance",
+   "heat engines & carnot"
+  ],
+  "level": "Intermediate",
+  "latex": "\\mathrm{COP}_{\\mathrm{HP}} = \\frac{T_{H}}{T_{H} - T_{C}}",
+  "description": "Maximum heating coefficient of performance between two reservoirs.",
+  "variables": [
+   {
+    "symbol": "COP_HP",
+    "meaning": "heating coefficient of performance",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "T_H",
+    "meaning": "hot-reservoir absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "T_C",
+    "meaning": "cold-reservoir absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Reversible cyclic operation between two thermal reservoirs."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-heat-engine-efficiency",
+  "title": "Thermal efficiency of a heat engine",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Heat Engines & Carnot",
+  "tags": [
+   "thermal",
+   "efficiency",
+   "heat",
+   "engine",
+   "heat engines & carnot"
+  ],
+  "level": "Introductory",
+  "latex": "\\eta = \\frac{W}{Q_{H}} = 1 - \\frac{Q_{C}}{Q_{H}}",
+  "description": "Fraction of absorbed heat converted into work.",
+  "variables": [
+   {
+    "symbol": "eta",
+    "meaning": "thermal efficiency",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "W",
+    "meaning": "net work output",
+    "units": "J"
+   },
+   {
+    "symbol": "Q_H",
+    "meaning": "heat absorbed from hot reservoir",
+    "units": "J"
+   },
+   {
+    "symbol": "Q_C",
+    "meaning": "heat rejected to cold reservoir",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "Reversible cyclic operation between two thermal reservoirs."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-carnot-efficiency",
+  "title": "Carnot efficiency",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Heat Engines & Carnot",
+  "tags": [
+   "carnot",
+   "efficiency",
+   "heat engines & carnot"
+  ],
+  "level": "Introductory",
+  "latex": "\\eta_{\\mathrm{Carnot}} = 1 - \\frac{T_{C}}{T_{H}}",
+  "description": "Maximum efficiency of any heat engine between two temperatures.",
+  "variables": [
+   {
+    "symbol": "eta_Carnot",
+    "meaning": "Carnot efficiency",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "T_C",
+    "meaning": "cold-reservoir absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "T_H",
+    "meaning": "hot-reservoir absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Reversible cyclic operation between two thermal reservoirs."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "1 - 300/600",
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-engine-work",
+  "title": "Net work of a cyclic heat engine",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Heat Engines & Carnot",
+  "tags": [
+   "net",
+   "work",
+   "cyclic",
+   "heat",
+   "engine",
+   "heat engines & carnot"
+  ],
+  "level": "Introductory",
+  "latex": "W = Q_{H} - Q_{C}",
+  "description": "Net work output per cycle equals heat absorbed minus heat rejected.",
+  "variables": [
+   {
+    "symbol": "W",
+    "meaning": "net work output",
+    "units": "J"
+   },
+   {
+    "symbol": "Q_H",
+    "meaning": "heat absorbed",
+    "units": "J"
+   },
+   {
+    "symbol": "Q_C",
+    "meaning": "heat rejected",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "Reversible cyclic operation between two thermal reservoirs."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-otto-efficiency",
+  "title": "Otto cycle efficiency",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Heat Engines & Carnot",
+  "tags": [
+   "otto",
+   "cycle",
+   "efficiency",
+   "heat engines & carnot"
+  ],
+  "level": "Intermediate",
+  "latex": "\\eta = 1 - \\frac{1}{r^{\\gamma - 1}}",
+  "description": "Ideal air-standard Otto-cycle efficiency with compression ratio r.",
+  "variables": [
+   {
+    "symbol": "eta",
+    "meaning": "efficiency",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "r",
+    "meaning": "compression ratio",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "heat-capacity ratio",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Reversible ideal-gas Otto cycle with constant specific heats."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-entropy-clausius",
+  "title": "Clausius definition of entropy change",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Entropy",
+  "tags": [
+   "clausius",
+   "definition",
+   "entropy",
+   "change"
+  ],
+  "level": "Intermediate",
+  "latex": "\\Delta S = \\int_{i}^{f} \\frac{dQ_{\\mathrm{rev}}}{T}",
+  "description": "Entropy change along a reversible path between two equilibrium states.",
+  "variables": [
+   {
+    "symbol": "Delta S",
+    "meaning": "entropy change",
+    "units": "J/K"
+   },
+   {
+    "symbol": "Q_rev",
+    "meaning": "reversible heat transfer",
+    "units": "J"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Reversible path evaluation between equilibrium states."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-entropy-ideal-gas",
+  "title": "Entropy change of an ideal gas",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Entropy",
+  "tags": [
+   "entropy",
+   "change",
+   "ideal",
+   "gas"
+  ],
+  "level": "Intermediate",
+  "latex": "\\Delta S = n C_{V} \\ln\\frac{T_{2}}{T_{1}} + n R \\ln\\frac{V_{2}}{V_{1}}",
+  "description": "Entropy change of n moles of ideal gas between two states.",
+  "variables": [
+   {
+    "symbol": "Delta S",
+    "meaning": "entropy change",
+    "units": "J/K"
+   },
+   {
+    "symbol": "n",
+    "meaning": "amount of substance",
+    "units": "mol"
+   },
+   {
+    "symbol": "C_V",
+    "meaning": "molar heat capacity at constant volume",
+    "units": "J/(mol K)"
+   },
+   {
+    "symbol": "T_1",
+    "meaning": "initial temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "T_2",
+    "meaning": "final temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "R",
+    "meaning": "universal gas constant",
+    "units": "J/(mol K)"
+   },
+   {
+    "symbol": "V_1",
+    "meaning": "initial volume",
+    "units": "m^3"
+   },
+   {
+    "symbol": "V_2",
+    "meaning": "final volume",
+    "units": "m^3"
+   }
+  ],
+  "assumptions": [
+   "Reversible path evaluation between equilibrium states."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-entropy-isothermal",
+  "title": "Isothermal entropy change of an ideal gas",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Entropy",
+  "tags": [
+   "isothermal",
+   "entropy",
+   "change",
+   "ideal",
+   "gas"
+  ],
+  "level": "Intermediate",
+  "latex": "\\Delta S = n R \\ln\\frac{V_{2}}{V_{1}}",
+  "description": "Entropy change during a reversible isothermal volume change.",
+  "variables": [
+   {
+    "symbol": "Delta S",
+    "meaning": "entropy change",
+    "units": "J/K"
+   },
+   {
+    "symbol": "n",
+    "meaning": "amount of substance",
+    "units": "mol"
+   },
+   {
+    "symbol": "R",
+    "meaning": "universal gas constant",
+    "units": "J/(mol K)"
+   },
+   {
+    "symbol": "V_1",
+    "meaning": "initial volume",
+    "units": "m^3"
+   },
+   {
+    "symbol": "V_2",
+    "meaning": "final volume",
+    "units": "m^3"
+   }
+  ],
+  "assumptions": [
+   "Reversible path evaluation between equilibrium states."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-boltzmann-entropy",
+  "title": "Boltzmann entropy formula",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Entropy",
+  "tags": [
+   "boltzmann",
+   "entropy",
+   "formula"
+  ],
+  "level": "Advanced",
+  "latex": "S = k_{B} \\ln \\Omega",
+  "description": "Statistical interpretation of entropy in terms of the number of microstates.",
+  "variables": [
+   {
+    "symbol": "S",
+    "meaning": "entropy",
+    "units": "J/K"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "Omega",
+    "meaning": "number of accessible microstates",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Reversible path evaluation between equilibrium states."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-enthalpy",
+  "title": "Enthalpy",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Thermodynamic Potentials",
+  "tags": [
+   "enthalpy",
+   "thermodynamic potentials"
+  ],
+  "level": "Introductory",
+  "latex": "H = U + P V",
+  "description": "Legendre transform of internal energy useful at constant pressure.",
+  "variables": [
+   {
+    "symbol": "H",
+    "meaning": "enthalpy",
+    "units": "J"
+   },
+   {
+    "symbol": "U",
+    "meaning": "internal energy",
+    "units": "J"
+   },
+   {
+    "symbol": "P",
+    "meaning": "pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "V",
+    "meaning": "volume",
+    "units": "m^3"
+   }
+  ],
+  "assumptions": [
+   "Equilibrium thermodynamics with natural variables of the stated potential."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-helmholtz",
+  "title": "Helmholtz free energy",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Thermodynamic Potentials",
+  "tags": [
+   "helmholtz",
+   "free",
+   "energy",
+   "thermodynamic potentials"
+  ],
+  "level": "Intermediate",
+  "latex": "F = U - T S",
+  "description": "Thermodynamic potential at constant temperature and volume.",
+  "variables": [
+   {
+    "symbol": "F",
+    "meaning": "Helmholtz free energy",
+    "units": "J"
+   },
+   {
+    "symbol": "U",
+    "meaning": "internal energy",
+    "units": "J"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "S",
+    "meaning": "entropy",
+    "units": "J/K"
+   }
+  ],
+  "assumptions": [
+   "Equilibrium thermodynamics with natural variables of the stated potential."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-gibbs",
+  "title": "Gibbs free energy",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Thermodynamic Potentials",
+  "tags": [
+   "gibbs",
+   "free",
+   "energy",
+   "thermodynamic potentials"
+  ],
+  "level": "Intermediate",
+  "latex": "G = H - T S = U + P V - T S",
+  "description": "Thermodynamic potential at constant temperature and pressure.",
+  "variables": [
+   {
+    "symbol": "G",
+    "meaning": "Gibbs free energy",
+    "units": "J"
+   },
+   {
+    "symbol": "H",
+    "meaning": "enthalpy",
+    "units": "J"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "S",
+    "meaning": "entropy",
+    "units": "J/K"
+   },
+   {
+    "symbol": "U",
+    "meaning": "internal energy",
+    "units": "J"
+   },
+   {
+    "symbol": "P",
+    "meaning": "pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "V",
+    "meaning": "volume",
+    "units": "m^3"
+   }
+  ],
+  "assumptions": [
+   "Equilibrium thermodynamics with natural variables of the stated potential."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-fundamental-relation",
+  "title": "Fundamental thermodynamic relation",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Thermodynamic Potentials",
+  "tags": [
+   "fundamental",
+   "thermodynamic",
+   "relation",
+   "thermodynamic potentials"
+  ],
+  "level": "Intermediate",
+  "latex": "dU = T\\,dS - P\\,dV",
+  "description": "Differential of internal energy in entropy and volume for a simple compressible system.",
+  "variables": [
+   {
+    "symbol": "U",
+    "meaning": "internal energy",
+    "units": "J"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "S",
+    "meaning": "entropy",
+    "units": "J/K"
+   },
+   {
+    "symbol": "P",
+    "meaning": "pressure",
+    "units": "Pa"
+   },
+   {
+    "symbol": "V",
+    "meaning": "volume",
+    "units": "m^3"
+   }
+  ],
+  "assumptions": [
+   "Equilibrium thermodynamics with natural variables of the stated potential."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-maxwell-relation",
+  "title": "Maxwell relation from Helmholtz free energy",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Thermodynamic Potentials",
+  "tags": [
+   "maxwell",
+   "relation",
+   "helmholtz",
+   "free",
+   "energy",
+   "thermodynamic potentials"
+  ],
+  "level": "Advanced",
+  "latex": "\\left(\\frac{\\partial S}{\\partial V}\\right)_{T} = \\left(\\frac{\\partial P}{\\partial T}\\right)_{V}",
+  "description": "Equality of mixed second derivatives of the Helmholtz free energy.",
+  "variables": [
+   {
+    "symbol": "S",
+    "meaning": "entropy",
+    "units": "J/K"
+   },
+   {
+    "symbol": "V",
+    "meaning": "volume",
+    "units": "m^3"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "P",
+    "meaning": "pressure",
+    "units": "Pa"
+   }
+  ],
+  "assumptions": [
+   "Equilibrium thermodynamics with natural variables of the stated potential."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-maxwell-boltzmann",
+  "title": "Maxwell-Boltzmann speed distribution",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Statistical Distributions",
+  "tags": [
+   "maxwell",
+   "boltzmann",
+   "speed",
+   "distribution",
+   "statistical distributions"
+  ],
+  "level": "Intermediate",
+  "latex": "f(v) = 4\\pi \\left(\\frac{m}{2\\pi k_{B} T}\\right)^{3/2} v^{2} e^{-\\frac{m v^{2}}{2 k_{B} T}}",
+  "description": "Probability density of molecular speeds in a classical ideal gas.",
+  "variables": [
+   {
+    "symbol": "f(v)",
+    "meaning": "speed probability density",
+    "units": "s/m"
+   },
+   {
+    "symbol": "m",
+    "meaning": "molecular mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "v",
+    "meaning": "speed",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Quantum or classical ideal gas in thermal equilibrium; negligible interactions."
+  ],
+  "notes": [
+   "Normalised so that the integral of f(v) over v from 0 to infinity is 1."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-bose-einstein",
+  "title": "Bose-Einstein occupation number",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Statistical Distributions",
+  "tags": [
+   "bose",
+   "einstein",
+   "occupation",
+   "number",
+   "statistical distributions"
+  ],
+  "level": "Advanced",
+  "latex": "\\langle n_{i} \\rangle = \\frac{1}{e^{(\\epsilon_{i}-\\mu)/(k_{B} T)} - 1}",
+  "description": "Mean occupation of a bosonic single-particle state.",
+  "variables": [
+   {
+    "symbol": "n_i",
+    "meaning": "mean occupation number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "epsilon_i",
+    "meaning": "single-particle energy",
+    "units": "J"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "chemical potential",
+    "units": "J"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Quantum or classical ideal gas in thermal equilibrium; negligible interactions."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-fermi-dirac",
+  "title": "Fermi-Dirac occupation number",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Statistical Distributions",
+  "tags": [
+   "fermi",
+   "dirac",
+   "occupation",
+   "number",
+   "statistical distributions"
+  ],
+  "level": "Advanced",
+  "latex": "\\langle n_{i} \\rangle = \\frac{1}{e^{(\\epsilon_{i}-\\mu)/(k_{B} T)} + 1}",
+  "description": "Mean occupation of a fermionic single-particle state.",
+  "variables": [
+   {
+    "symbol": "n_i",
+    "meaning": "mean occupation number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "epsilon_i",
+    "meaning": "single-particle energy",
+    "units": "J"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "chemical potential",
+    "units": "J"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Quantum or classical ideal gas in thermal equilibrium; negligible interactions."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-mb-occupation",
+  "title": "Maxwell-Boltzmann occupation number",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Statistical Distributions",
+  "tags": [
+   "maxwell",
+   "boltzmann",
+   "occupation",
+   "number",
+   "statistical distributions"
+  ],
+  "level": "Intermediate",
+  "latex": "\\langle n_{i} \\rangle \\approx g_{i} e^{-(\\epsilon_{i}-\\mu)/(k_{B} T)}",
+  "description": "Classical dilute limit for mean occupation with degeneracy g_i.",
+  "variables": [
+   {
+    "symbol": "n_i",
+    "meaning": "mean occupation number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g_i",
+    "meaning": "state degeneracy",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "epsilon_i",
+    "meaning": "single-particle energy",
+    "units": "J"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "chemical potential",
+    "units": "J"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Quantum or classical ideal gas in thermal equilibrium; negligible interactions."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-mean-speed",
+  "title": "Mean molecular speed",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Statistical Distributions",
+  "tags": [
+   "mean",
+   "molecular",
+   "speed",
+   "statistical distributions"
+  ],
+  "level": "Intermediate",
+  "latex": "\\langle v \\rangle = \\sqrt{\\frac{8 k_{B} T}{\\pi m}} = \\sqrt{\\frac{8 R T}{\\pi M}}",
+  "description": "Mean speed from the Maxwell-Boltzmann distribution.",
+  "variables": [
+   {
+    "symbol": "v",
+    "meaning": "mean molecular speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "m",
+    "meaning": "molecular mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "R",
+    "meaning": "universal gas constant",
+    "units": "J/(mol K)"
+   },
+   {
+    "symbol": "M",
+    "meaning": "molar mass",
+    "units": "kg/mol"
+   }
+  ],
+  "assumptions": [
+   "Quantum or classical ideal gas in thermal equilibrium; negligible interactions."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-partition-function",
+  "title": "Canonical partition function",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Partition Functions",
+  "tags": [
+   "canonical",
+   "partition",
+   "function",
+   "partition functions"
+  ],
+  "level": "Advanced",
+  "latex": "Z = \\sum_{i} g_{i} e^{-E_{i}/(k_{B} T)}",
+  "description": "Sum over microstates with degeneracies g_i and energies E_i.",
+  "variables": [
+   {
+    "symbol": "Z",
+    "meaning": "canonical partition function",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "g_i",
+    "meaning": "degeneracy of level i",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "E_i",
+    "meaning": "energy of level i",
+    "units": "J"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Canonical ensemble at temperature T in thermal equilibrium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-helmholtz-from-z",
+  "title": "Helmholtz free energy from partition function",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Partition Functions",
+  "tags": [
+   "helmholtz",
+   "free",
+   "energy",
+   "partition",
+   "function",
+   "partition functions"
+  ],
+  "level": "Advanced",
+  "latex": "F = -k_{B} T \\ln Z",
+  "description": "Connection between canonical partition function and Helmholtz free energy.",
+  "variables": [
+   {
+    "symbol": "F",
+    "meaning": "Helmholtz free energy",
+    "units": "J"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "Z",
+    "meaning": "canonical partition function",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Canonical ensemble at temperature T in thermal equilibrium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-energy-from-z",
+  "title": "Mean energy from partition function",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Partition Functions",
+  "tags": [
+   "mean",
+   "energy",
+   "partition",
+   "function",
+   "partition functions"
+  ],
+  "level": "Advanced",
+  "latex": "U = -\\frac{\\partial \\ln Z}{\\partial \\beta}, \\qquad \\beta = \\frac{1}{k_{B} T}",
+  "description": "Internal energy as a derivative of the logarithm of the partition function.",
+  "variables": [
+   {
+    "symbol": "U",
+    "meaning": "mean internal energy",
+    "units": "J"
+   },
+   {
+    "symbol": "Z",
+    "meaning": "partition function",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "inverse thermal energy",
+    "units": "1/J"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "T",
+    "meaning": "absolute temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Canonical ensemble at temperature T in thermal equilibrium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-entropy-from-z",
+  "title": "Entropy from partition function",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Partition Functions",
+  "tags": [
+   "entropy",
+   "partition",
+   "function",
+   "partition functions"
+  ],
+  "level": "Advanced",
+  "latex": "S = k_{B}\\left(\\ln Z + \\beta U\\right)",
+  "description": "Entropy from the canonical partition function and mean energy.",
+  "variables": [
+   {
+    "symbol": "S",
+    "meaning": "entropy",
+    "units": "J/K"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   },
+   {
+    "symbol": "Z",
+    "meaning": "partition function",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "inverse thermal energy",
+    "units": "1/J"
+   },
+   {
+    "symbol": "U",
+    "meaning": "mean internal energy",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "Canonical ensemble at temperature T in thermal equilibrium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "thermo-grand-partition",
+  "title": "Grand canonical partition function",
+  "subject": "Thermodynamics & Statistical Mechanics",
+  "topic": "Partition Functions",
+  "tags": [
+   "grand",
+   "canonical",
+   "partition",
+   "function",
+   "partition functions"
+  ],
+  "level": "Advanced",
+  "latex": "\\mathcal{Z} = \\sum_{N=0}^{\\infty} e^{\\beta \\mu N} Z_{N}",
+  "description": "Grand canonical partition function summing canonical partition functions with fugacity exp(beta mu).",
+  "variables": [
+   {
+    "symbol": "Z_grand",
+    "meaning": "grand canonical partition function",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "inverse thermal energy",
+    "units": "1/J"
+   },
+   {
+    "symbol": "mu",
+    "meaning": "chemical potential",
+    "units": "J"
+   },
+   {
+    "symbol": "N",
+    "meaning": "particle number",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Z_N",
+    "meaning": "canonical partition function for N particles",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Canonical ensemble at temperature T in thermal equilibrium."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ }
+]

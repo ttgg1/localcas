@@ -1,0 +1,2187 @@
+[
+ {
+  "id": "rel-lorentz-gamma",
+  "title": "Lorentz factor",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Lorentz Transformations",
+  "tags": [
+   "lorentz",
+   "factor",
+   "lorentz transformations"
+  ],
+  "level": "Intermediate",
+  "latex": "\\gamma = \\frac{1}{\\sqrt{1 - \\beta^{2}}}, \\qquad \\beta = \\frac{v}{c}",
+  "description": "Relativistic time-dilation and length-contraction factor.",
+  "variables": [
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "speed as fraction of light speed",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "v",
+    "meaning": "relative speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light in vacuum",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Inertial frames in standard configuration; relative motion along the x-axis."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-lorentz-x",
+  "title": "Lorentz transformation of x and t",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Lorentz Transformations",
+  "tags": [
+   "lorentz",
+   "transformation",
+   "lorentz transformations"
+  ],
+  "level": "Intermediate",
+  "latex": "x' = \\gamma\\left(x - v t\\right), \\qquad t' = \\gamma\\left(t - \\frac{v x}{c^{2}}\\right)",
+  "description": "Boost of spacetime coordinates along the x-axis.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "x coordinate in frame S",
+    "units": "m"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time in frame S",
+    "units": "s"
+   },
+   {
+    "symbol": "x'",
+    "meaning": "x coordinate in frame S'",
+    "units": "m"
+   },
+   {
+    "symbol": "t'",
+    "meaning": "time in frame S'",
+    "units": "s"
+   },
+   {
+    "symbol": "v",
+    "meaning": "relative velocity of S' along +x",
+    "units": "m/s"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Inertial frames in standard configuration; relative motion along the x-axis."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-lorentz-inverse",
+  "title": "Inverse Lorentz transformation",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Lorentz Transformations",
+  "tags": [
+   "inverse",
+   "lorentz",
+   "transformation",
+   "lorentz transformations"
+  ],
+  "level": "Intermediate",
+  "latex": "x = \\gamma\\left(x' + v t'\\right), \\qquad t = \\gamma\\left(t' + \\frac{v x'}{c^{2}}\\right)",
+  "description": "Inverse boost from frame S' back to frame S.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "x coordinate in frame S",
+    "units": "m"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time in frame S",
+    "units": "s"
+   },
+   {
+    "symbol": "x'",
+    "meaning": "x coordinate in frame S'",
+    "units": "m"
+   },
+   {
+    "symbol": "t'",
+    "meaning": "time in frame S'",
+    "units": "s"
+   },
+   {
+    "symbol": "v",
+    "meaning": "relative velocity of S' along +x",
+    "units": "m/s"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Inertial frames in standard configuration; relative motion along the x-axis."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-velocity-addition",
+  "title": "Relativistic velocity addition",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Lorentz Transformations",
+  "tags": [
+   "relativistic",
+   "velocity",
+   "addition",
+   "lorentz transformations"
+  ],
+  "level": "Intermediate",
+  "latex": "u'_{x} = \\frac{u_{x} - v}{1 - \\frac{u_{x} v}{c^{2}}}",
+  "description": "Collinear velocity of an object measured in a boosted frame.",
+  "variables": [
+   {
+    "symbol": "u'_x",
+    "meaning": "velocity in frame S'",
+    "units": "m/s"
+   },
+   {
+    "symbol": "u_x",
+    "meaning": "velocity in frame S",
+    "units": "m/s"
+   },
+   {
+    "symbol": "v",
+    "meaning": "relative frame velocity",
+    "units": "m/s"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Inertial frames in standard configuration; relative motion along the x-axis."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-spacetime-interval",
+  "title": "Spacetime interval",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Lorentz Transformations",
+  "tags": [
+   "spacetime",
+   "interval",
+   "lorentz transformations"
+  ],
+  "level": "Intermediate",
+  "latex": "s^{2} = c^{2} t^{2} - x^{2} - y^{2} - z^{2}",
+  "description": "Lorentz-invariant interval with mostly-minus metric signature.",
+  "variables": [
+   {
+    "symbol": "s^2",
+    "meaning": "squared spacetime interval",
+    "units": "m^2"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   },
+   {
+    "symbol": "t",
+    "meaning": "time difference",
+    "units": "s"
+   },
+   {
+    "symbol": "x",
+    "meaning": "x separation",
+    "units": "m"
+   },
+   {
+    "symbol": "y",
+    "meaning": "y separation",
+    "units": "m"
+   },
+   {
+    "symbol": "z",
+    "meaning": "z separation",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Inertial frames in standard configuration; relative motion along the x-axis."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-time-dilation",
+  "title": "Time dilation",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Time Dilation & Length Contraction",
+  "tags": [
+   "time",
+   "dilation",
+   "time dilation & length contraction"
+  ],
+  "level": "Intermediate",
+  "latex": "\\Delta t = \\gamma \\Delta\\tau",
+  "description": "Coordinate time interval between events measured in a frame where they occur at different places, relative to proper time.",
+  "variables": [
+   {
+    "symbol": "Delta t",
+    "meaning": "coordinate time interval",
+    "units": "s"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "Delta tau",
+    "meaning": "proper time interval",
+    "units": "s"
+   }
+  ],
+  "assumptions": [
+   "Clock at rest in one inertial frame; proper time measured in its rest frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-length-contraction",
+  "title": "Length contraction",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Time Dilation & Length Contraction",
+  "tags": [
+   "length",
+   "contraction",
+   "time dilation & length contraction"
+  ],
+  "level": "Intermediate",
+  "latex": "L = \\frac{L_{0}}{\\gamma}",
+  "description": "Length of an object along the direction of motion measured in a frame where it moves.",
+  "variables": [
+   {
+    "symbol": "L",
+    "meaning": "measured length",
+    "units": "m"
+   },
+   {
+    "symbol": "L_0",
+    "meaning": "proper length",
+    "units": "m"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Inertial frames in special relativity; proper time and proper length measured in the rest frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-proper-relation",
+  "title": "Proper time along a worldline",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Time Dilation & Length Contraction",
+  "tags": [
+   "proper",
+   "time",
+   "along",
+   "worldline",
+   "time dilation & length contraction"
+  ],
+  "level": "Advanced",
+  "latex": "\\Delta\\tau = \\int \\frac{dt}{\\gamma(t)} = \\int \\sqrt{1 - \\frac{v(t)^{2}}{c^{2}}}\\,dt",
+  "description": "Proper time elapsed along a timelike trajectory.",
+  "variables": [
+   {
+    "symbol": "Delta tau",
+    "meaning": "proper time",
+    "units": "s"
+   },
+   {
+    "symbol": "t",
+    "meaning": "coordinate time",
+    "units": "s"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "v",
+    "meaning": "speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Inertial frames in special relativity; proper time and proper length measured in the rest frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-momentum",
+  "title": "Relativistic momentum",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Relativistic Momentum & Energy",
+  "tags": [
+   "relativistic",
+   "momentum",
+   "relativistic momentum & energy"
+  ],
+  "level": "Intermediate",
+  "latex": "\\vec{p} = \\gamma m \\vec{v}",
+  "description": "Momentum of a massive particle in special relativity.",
+  "variables": [
+   {
+    "symbol": "p",
+    "meaning": "momentum",
+    "units": "kg m/s"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m",
+    "meaning": "rest mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "v",
+    "meaning": "velocity",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Special relativity with free particles in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-energy",
+  "title": "Relativistic total energy",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Relativistic Momentum & Energy",
+  "tags": [
+   "relativistic",
+   "total",
+   "energy",
+   "relativistic momentum & energy"
+  ],
+  "level": "Intermediate",
+  "latex": "E = \\gamma m c^{2}",
+  "description": "Total energy of a free relativistic particle including rest energy.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "total energy",
+    "units": "J"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m",
+    "meaning": "rest mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Special relativity with free particles in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "2*9.1093837e-31*299792458^2",
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-energy-momentum",
+  "title": "Relativistic energy-momentum relation",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Relativistic Momentum & Energy",
+  "tags": [
+   "relativistic",
+   "energy",
+   "momentum",
+   "relation",
+   "relativistic momentum & energy"
+  ],
+  "level": "Intermediate",
+  "latex": "E^{2} = p^{2} c^{2} + m^{2} c^{4}",
+  "description": "Invariant dispersion relation for a relativistic particle.",
+  "variables": [
+   {
+    "symbol": "E",
+    "meaning": "total energy",
+    "units": "J"
+   },
+   {
+    "symbol": "p",
+    "meaning": "momentum magnitude",
+    "units": "kg m/s"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   },
+   {
+    "symbol": "m",
+    "meaning": "rest mass",
+    "units": "kg"
+   }
+  ],
+  "assumptions": [
+   "Special relativity with free particles in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-kinetic-energy",
+  "title": "Relativistic kinetic energy",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Relativistic Momentum & Energy",
+  "tags": [
+   "relativistic",
+   "kinetic",
+   "energy",
+   "relativistic momentum & energy"
+  ],
+  "level": "Intermediate",
+  "latex": "K = \\left(\\gamma - 1\\right) m c^{2}",
+  "description": "Kinetic energy as total energy minus rest energy.",
+  "variables": [
+   {
+    "symbol": "K",
+    "meaning": "kinetic energy",
+    "units": "J"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "m",
+    "meaning": "rest mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Special relativity with free particles in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-beta-from-momentum",
+  "title": "Velocity from momentum and energy",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Relativistic Momentum & Energy",
+  "tags": [
+   "velocity",
+   "momentum",
+   "energy",
+   "relativistic momentum & energy"
+  ],
+  "level": "Intermediate",
+  "latex": "\\beta = \\frac{p c}{E}",
+  "description": "Velocity as a fraction of light speed for a free particle.",
+  "variables": [
+   {
+    "symbol": "beta",
+    "meaning": "speed over light speed",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "p",
+    "meaning": "momentum magnitude",
+    "units": "kg m/s"
+   },
+   {
+    "symbol": "E",
+    "meaning": "total energy",
+    "units": "J"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Special relativity with free particles in an inertial frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-doppler-light",
+  "title": "Relativistic longitudinal Doppler effect",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Relativistic Doppler",
+  "tags": [
+   "relativistic",
+   "longitudinal",
+   "doppler",
+   "effect",
+   "relativistic doppler"
+  ],
+  "level": "Intermediate",
+  "latex": "f_{\\mathrm{obs}} = f_{\\mathrm{src}}\\sqrt{\\frac{1 + \\beta}{1 - \\beta}}",
+  "description": "Observed frequency for a source approaching the observer with speed beta c.",
+  "variables": [
+   {
+    "symbol": "f_obs",
+    "meaning": "observed frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "f_src",
+    "meaning": "source frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "source speed over c toward observer",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Source and observer separate along their line of sight in flat spacetime; approaching sign shown."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-redshift",
+  "title": "Cosmological/relativistic redshift parameter",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Relativistic Doppler",
+  "tags": [
+   "cosmological",
+   "relativistic",
+   "redshift",
+   "parameter",
+   "relativistic doppler"
+  ],
+  "level": "Intermediate",
+  "latex": "1 + z = \\sqrt{\\frac{1 + \\beta}{1 - \\beta}}",
+  "description": "Redshift for a receding source at constant speed beta c.",
+  "variables": [
+   {
+    "symbol": "z",
+    "meaning": "redshift",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "beta",
+    "meaning": "recession speed over c",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Special-relativistic receding source in flat spacetime."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-doppler-transverse",
+  "title": "Transverse relativistic Doppler shift",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Relativistic Doppler",
+  "tags": [
+   "transverse",
+   "relativistic",
+   "doppler",
+   "shift",
+   "relativistic doppler"
+  ],
+  "level": "Advanced",
+  "latex": "f_{\\mathrm{obs}} = \\frac{f_{\\mathrm{src}}}{\\gamma}",
+  "description": "Transverse Doppler shift for motion perpendicular to the line of sight at the reception event.",
+  "variables": [
+   {
+    "symbol": "f_obs",
+    "meaning": "observed frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "f_src",
+    "meaning": "proper source frequency",
+    "units": "Hz"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Special relativity; observation at the instant of closest approach in the observer frame."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-astro-luminosity",
+  "title": "Stellar luminosity from surface temperature",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Astrophysics",
+  "tags": [
+   "stellar",
+   "luminosity",
+   "surface",
+   "temperature",
+   "astrophysics"
+  ],
+  "level": "Intermediate",
+  "latex": "L = 4\\pi R^{2}\\sigma T^{4}",
+  "description": "Total radiant power emitted by a spherical blackbody star.",
+  "variables": [
+   {
+    "symbol": "L",
+    "meaning": "luminosity",
+    "units": "W"
+   },
+   {
+    "symbol": "R",
+    "meaning": "stellar radius",
+    "units": "m"
+   },
+   {
+    "symbol": "sigma",
+    "meaning": "Stefan-Boltzmann constant",
+    "units": "W/(m^2 K^4)"
+   },
+   {
+    "symbol": "T",
+    "meaning": "effective surface temperature",
+    "units": "K"
+   }
+  ],
+  "assumptions": [
+   "Spherical blackbody emitter with uniform effective temperature."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-astro-flux",
+  "title": "Inverse-square flux",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Astrophysics",
+  "tags": [
+   "inverse",
+   "square",
+   "flux",
+   "astrophysics"
+  ],
+  "level": "Introductory",
+  "latex": "F = \\frac{L}{4\\pi d^{2}}",
+  "description": "Flux received at distance d from an isotropic source of luminosity L.",
+  "variables": [
+   {
+    "symbol": "F",
+    "meaning": "flux density",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "L",
+    "meaning": "luminosity",
+    "units": "W"
+   },
+   {
+    "symbol": "d",
+    "meaning": "luminosity distance",
+    "units": "m"
+   }
+  ],
+  "assumptions": [
+   "Isotropic emission in flat space; negligible absorption."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-astro-distance-modulus",
+  "title": "Distance modulus",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Astrophysics",
+  "tags": [
+   "distance",
+   "modulus",
+   "astrophysics"
+  ],
+  "level": "Intermediate",
+  "latex": "m - M = 5\\log_{10}\\left(\\frac{d}{10\\,\\mathrm{pc}}\\right)",
+  "description": "Relation between apparent magnitude m, absolute magnitude M, and distance d in parsecs.",
+  "variables": [
+   {
+    "symbol": "m",
+    "meaning": "apparent magnitude",
+    "units": "mag"
+   },
+   {
+    "symbol": "M",
+    "meaning": "absolute magnitude",
+    "units": "mag"
+   },
+   {
+    "symbol": "d",
+    "meaning": "distance",
+    "units": "pc"
+   }
+  ],
+  "assumptions": [
+   "Spherical blackbody stars or point-like sources in Euclidean space unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-astro-magnitude-flux",
+  "title": "Magnitude difference and flux ratio",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Astrophysics",
+  "tags": [
+   "magnitude",
+   "difference",
+   "flux",
+   "ratio",
+   "astrophysics"
+  ],
+  "level": "Intermediate",
+  "latex": "m_{1} - m_{2} = -2.5\\log_{10}\\left(\\frac{F_{1}}{F_{2}}\\right)",
+  "description": "Pogson relation between magnitude differences and flux ratios.",
+  "variables": [
+   {
+    "symbol": "m_1",
+    "meaning": "magnitude of source 1",
+    "units": "mag"
+   },
+   {
+    "symbol": "m_2",
+    "meaning": "magnitude of source 2",
+    "units": "mag"
+   },
+   {
+    "symbol": "F_1",
+    "meaning": "flux of source 1",
+    "units": "W/m^2"
+   },
+   {
+    "symbol": "F_2",
+    "meaning": "flux of source 2",
+    "units": "W/m^2"
+   }
+  ],
+  "assumptions": [
+   "Spherical blackbody stars or point-like sources in Euclidean space unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-astro-schwarzschild-radius",
+  "title": "Schwarzschild radius",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Astrophysics",
+  "tags": [
+   "schwarzschild",
+   "radius",
+   "astrophysics"
+  ],
+  "level": "Intermediate",
+  "latex": "r_{s} = \\frac{2 G M}{c^{2}}",
+  "description": "Event-horizon radius of a nonrotating black hole.",
+  "variables": [
+   {
+    "symbol": "r_s",
+    "meaning": "Schwarzschild radius",
+    "units": "m"
+   },
+   {
+    "symbol": "G",
+    "meaning": "gravitational constant",
+    "units": "m^3/(kg s^2)"
+   },
+   {
+    "symbol": "M",
+    "meaning": "black-hole mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "Nonrotating, uncharged black hole in general relativity."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-astro-hawking-temperature",
+  "title": "Hawking temperature",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Astrophysics",
+  "tags": [
+   "hawking",
+   "temperature",
+   "astrophysics"
+  ],
+  "level": "Advanced",
+  "latex": "T_{H} = \\frac{\\hbar c^{3}}{8\\pi G M k_{B}}",
+  "description": "Hawking radiation temperature of a Schwarzschild black hole.",
+  "variables": [
+   {
+    "symbol": "T_H",
+    "meaning": "Hawking temperature",
+    "units": "K"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   },
+   {
+    "symbol": "G",
+    "meaning": "gravitational constant",
+    "units": "m^3/(kg s^2)"
+   },
+   {
+    "symbol": "M",
+    "meaning": "black-hole mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   }
+  ],
+  "assumptions": [
+   "Schwarzschild black hole in semiclassical gravity."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-const-fine-structure",
+  "title": "Fine-structure constant",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Constants & Unit Conversions",
+  "tags": [
+   "fine",
+   "structure",
+   "constant",
+   "constants & unit conversions"
+  ],
+  "level": "Intermediate",
+  "latex": "\\alpha = \\frac{e^{2}}{4\\pi\\varepsilon_{0}\\hbar c} \\approx \\frac{1}{137.036}",
+  "description": "Dimensionless strength of the electromagnetic interaction.",
+  "variables": [
+   {
+    "symbol": "alpha",
+    "meaning": "fine-structure constant",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "e",
+    "meaning": "elementary charge",
+    "units": "C"
+   },
+   {
+    "symbol": "epsilon_0",
+    "meaning": "vacuum permittivity",
+    "units": "F/m"
+   },
+   {
+    "symbol": "hbar",
+    "meaning": "reduced Planck constant",
+    "units": "J s"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "SI definitions and CODATA recommended values unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-const-electron-energy",
+  "title": "Electron rest energy",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Constants & Unit Conversions",
+  "tags": [
+   "electron",
+   "rest",
+   "energy",
+   "constants & unit conversions"
+  ],
+  "level": "Intermediate",
+  "latex": "m_{e} c^{2} = 0.51099895\\,\\mathrm{MeV}",
+  "description": "Rest energy of the electron in megaelectronvolts.",
+  "variables": [
+   {
+    "symbol": "m_e",
+    "meaning": "electron mass",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "SI definitions and CODATA recommended values unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-const-amu-energy",
+  "title": "Atomic mass unit energy equivalent",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Constants & Unit Conversions",
+  "tags": [
+   "atomic",
+   "mass",
+   "unit",
+   "energy",
+   "equivalent",
+   "constants & unit conversions"
+  ],
+  "level": "Intermediate",
+  "latex": "1\\,\\mathrm{u} = 931.49410242\\,\\frac{\\mathrm{MeV}}{c^{2}}",
+  "description": "Energy equivalent of one unified atomic mass unit.",
+  "variables": [
+   {
+    "symbol": "u",
+    "meaning": "unified atomic mass unit",
+    "units": "kg"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "SI definitions and CODATA recommended values unless stated."
+  ],
+  "notes": [
+   "1 u is exactly 1/12 of the mass of a neutral carbon-12 atom."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-const-gas-constant",
+  "title": "Universal gas constant and Boltzmann constant",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Constants & Unit Conversions",
+  "tags": [
+   "universal",
+   "gas",
+   "constant",
+   "boltzmann",
+   "constants & unit conversions"
+  ],
+  "level": "Introductory",
+  "latex": "R = N_{A} k_{B}",
+  "description": "Relation between molar and molecular gas constants.",
+  "variables": [
+   {
+    "symbol": "R",
+    "meaning": "universal gas constant",
+    "units": "J/(mol K)"
+   },
+   {
+    "symbol": "N_A",
+    "meaning": "Avogadro constant",
+    "units": "1/mol"
+   },
+   {
+    "symbol": "k_B",
+    "meaning": "Boltzmann constant",
+    "units": "J/K"
+   }
+  ],
+  "assumptions": [
+   "SI definitions and CODATA recommended values unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-unit-ev-joule",
+  "title": "Electronvolt to joule conversion",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Constants & Unit Conversions",
+  "tags": [
+   "electronvolt",
+   "joule",
+   "conversion",
+   "constants & unit conversions"
+  ],
+  "level": "Introductory",
+  "latex": "1\\,\\mathrm{eV} = 1.602176634\\times 10^{-19}\\,\\mathrm{J}",
+  "description": "Energy gained by an electron crossing one volt.",
+  "variables": [
+   {
+    "symbol": "eV",
+    "meaning": "electronvolt",
+    "units": "J"
+   },
+   {
+    "symbol": "J",
+    "meaning": "joule",
+    "units": "J"
+   }
+  ],
+  "assumptions": [
+   "SI definitions and CODATA recommended values unless stated."
+  ],
+  "notes": [
+   "The elementary charge is exact in the SI defining constants."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-unit-angle",
+  "title": "Radians and degrees",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Constants & Unit Conversions",
+  "tags": [
+   "radians",
+   "degrees",
+   "constants & unit conversions"
+  ],
+  "level": "Introductory",
+  "latex": "\\theta_{\\mathrm{rad}} = \\frac{\\pi}{180^{\\circ}}\\theta_{\\mathrm{deg}}",
+  "description": "Convert an angle from degrees to radians.",
+  "variables": [
+   {
+    "symbol": "theta_rad",
+    "meaning": "angle in radians",
+    "units": "rad"
+   },
+   {
+    "symbol": "theta_deg",
+    "meaning": "angle in degrees",
+    "units": "deg"
+   }
+  ],
+  "assumptions": [
+   "SI definitions and CODATA recommended values unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": "pi/180*30",
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-unit-pressure",
+  "title": "Standard atmosphere",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Constants & Unit Conversions",
+  "tags": [
+   "standard",
+   "atmosphere",
+   "constants & unit conversions"
+  ],
+  "level": "Introductory",
+  "latex": "1\\,\\mathrm{atm} = 101325\\,\\mathrm{Pa}",
+  "description": "Definition of standard atmospheric pressure.",
+  "variables": [
+   {
+    "symbol": "atm",
+    "meaning": "standard atmosphere",
+    "units": "Pa"
+   },
+   {
+    "symbol": "Pa",
+    "meaning": "pascal",
+    "units": "Pa"
+   }
+  ],
+  "assumptions": [
+   "SI definitions and CODATA recommended values unless stated."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-trig-pythagorean",
+  "title": "Pythagorean trigonometric identity",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Trigonometric Identities",
+  "tags": [
+   "pythagorean",
+   "trigonometric",
+   "identity",
+   "trigonometric identities"
+  ],
+  "level": "Introductory",
+  "latex": "\\sin^{2}\\theta + \\cos^{2}\\theta = 1",
+  "description": "Fundamental identity for sine and cosine.",
+  "variables": [
+   {
+    "symbol": "theta",
+    "meaning": "angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Real or complex angles as appropriate; principal branches for inverse functions."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-trig-sin-sum",
+  "title": "Sine addition formula",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Trigonometric Identities",
+  "tags": [
+   "sine",
+   "addition",
+   "formula",
+   "trigonometric identities"
+  ],
+  "level": "Introductory",
+  "latex": "\\sin\\left(a \\pm b\\right) = \\sin a \\cos b \\pm \\cos a \\sin b",
+  "description": "Angle sum and difference identity for sine.",
+  "variables": [
+   {
+    "symbol": "a",
+    "meaning": "first angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "b",
+    "meaning": "second angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Real or complex angles as appropriate; principal branches for inverse functions."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-trig-cos-sum",
+  "title": "Cosine addition formula",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Trigonometric Identities",
+  "tags": [
+   "cosine",
+   "addition",
+   "formula",
+   "trigonometric identities"
+  ],
+  "level": "Introductory",
+  "latex": "\\cos\\left(a \\pm b\\right) = \\cos a \\cos b \\mp \\sin a \\sin b",
+  "description": "Angle sum and difference identity for cosine.",
+  "variables": [
+   {
+    "symbol": "a",
+    "meaning": "first angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "b",
+    "meaning": "second angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Real or complex angles as appropriate; principal branches for inverse functions."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-trig-double-angle",
+  "title": "Double-angle identities",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Trigonometric Identities",
+  "tags": [
+   "double",
+   "angle",
+   "identities",
+   "trigonometric identities"
+  ],
+  "level": "Introductory",
+  "latex": "\\sin 2\\theta = 2\\sin\\theta\\cos\\theta, \\qquad \\cos 2\\theta = \\cos^{2}\\theta - \\sin^{2}\\theta",
+  "description": "Double-angle formulas for sine and cosine.",
+  "variables": [
+   {
+    "symbol": "theta",
+    "meaning": "angle",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Real or complex angles as appropriate; principal branches for inverse functions."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-trig-euler",
+  "title": "Euler's formula",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Trigonometric Identities",
+  "tags": [
+   "euler's",
+   "formula",
+   "trigonometric identities"
+  ],
+  "level": "Introductory",
+  "latex": "e^{i\\theta} = \\cos\\theta + i\\sin\\theta",
+  "description": "Complex exponential representation of trigonometric functions.",
+  "variables": [
+   {
+    "symbol": "theta",
+    "meaning": "real angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "i",
+    "meaning": "imaginary unit",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Real or complex angles as appropriate; principal branches for inverse functions."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-trig-law-cosines",
+  "title": "Law of cosines",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Trigonometric Identities",
+  "tags": [
+   "law",
+   "cosines",
+   "trigonometric identities"
+  ],
+  "level": "Introductory",
+  "latex": "c^{2} = a^{2} + b^{2} - 2 a b \\cos\\gamma",
+  "description": "Side length opposite angle gamma in a triangle.",
+  "variables": [
+   {
+    "symbol": "a",
+    "meaning": "side a",
+    "units": "m"
+   },
+   {
+    "symbol": "b",
+    "meaning": "side b",
+    "units": "m"
+   },
+   {
+    "symbol": "c",
+    "meaning": "side opposite gamma",
+    "units": "m"
+   },
+   {
+    "symbol": "gamma",
+    "meaning": "angle between sides a and b",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Real or complex angles as appropriate; principal branches for inverse functions."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-trig-small-angle",
+  "title": "Small-angle approximations",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Trigonometric Identities",
+  "tags": [
+   "small",
+   "angle",
+   "approximations",
+   "trigonometric identities"
+  ],
+  "level": "Introductory",
+  "latex": "\\sin\\theta \\approx \\theta, \\qquad \\cos\\theta \\approx 1 - \\frac{\\theta^{2}}{2}, \\qquad \\tan\\theta \\approx \\theta",
+  "description": "Leading-order Taylor approximations for small angles in radians.",
+  "variables": [
+   {
+    "symbol": "theta",
+    "meaning": "small angle in radians",
+    "units": "rad"
+   }
+  ],
+  "assumptions": [
+   "Absolute value of theta is much less than one; theta measured in radians."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-deriv-power",
+  "title": "Power rule",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Derivatives",
+  "tags": [
+   "power",
+   "rule",
+   "derivatives"
+  ],
+  "level": "Introductory",
+  "latex": "\\frac{d}{dx} x^{n} = n x^{n-1}",
+  "description": "Derivative of a power function.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "independent variable",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "n",
+    "meaning": "constant exponent",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Differentiable real functions of a real variable."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-deriv-product",
+  "title": "Product rule",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Derivatives",
+  "tags": [
+   "product",
+   "rule",
+   "derivatives"
+  ],
+  "level": "Introductory",
+  "latex": "\\frac{d}{dx}\\left[f(x)g(x)\\right] = f'(x)g(x) + f(x)g'(x)",
+  "description": "Derivative of a product of two functions.",
+  "variables": [
+   {
+    "symbol": "f",
+    "meaning": "first function",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "g",
+    "meaning": "second function",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "x",
+    "meaning": "independent variable",
+    "units": "depends on problem"
+   }
+  ],
+  "assumptions": [
+   "Differentiable real functions of a real variable."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-deriv-quotient",
+  "title": "Quotient rule",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Derivatives",
+  "tags": [
+   "quotient",
+   "rule",
+   "derivatives"
+  ],
+  "level": "Introductory",
+  "latex": "\\frac{d}{dx}\\left(\\frac{f}{g}\\right) = \\frac{f' g - f g'}{g^{2}}",
+  "description": "Derivative of a quotient of differentiable functions.",
+  "variables": [
+   {
+    "symbol": "f",
+    "meaning": "numerator function",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "g",
+    "meaning": "nonzero denominator function",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "x",
+    "meaning": "independent variable",
+    "units": "depends on problem"
+   }
+  ],
+  "assumptions": [
+   "Differentiable real functions of a real variable."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-deriv-chain",
+  "title": "Chain rule",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Derivatives",
+  "tags": [
+   "chain",
+   "rule",
+   "derivatives"
+  ],
+  "level": "Introductory",
+  "latex": "\\frac{d}{dx} f\\left(g(x)\\right) = f'\\left(g(x)\\right) g'(x)",
+  "description": "Derivative of a composition of functions.",
+  "variables": [
+   {
+    "symbol": "f",
+    "meaning": "outer function",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "g",
+    "meaning": "inner function",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "x",
+    "meaning": "independent variable",
+    "units": "depends on problem"
+   }
+  ],
+  "assumptions": [
+   "Differentiable real functions of a real variable."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-deriv-elementary",
+  "title": "Derivatives of elementary functions",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Derivatives",
+  "tags": [
+   "derivatives",
+   "elementary",
+   "functions"
+  ],
+  "level": "Introductory",
+  "latex": "\\frac{d}{dx}\\sin x = \\cos x, \\quad \\frac{d}{dx}e^{x} = e^{x}, \\quad \\frac{d}{dx}\\ln x = \\frac{1}{x}",
+  "description": "Basic derivatives of sine, exponential, and natural logarithm.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "real variable",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "x > 0 for the logarithm; angles in radians."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-deriv-second",
+  "title": "Second derivative notation",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Derivatives",
+  "tags": [
+   "second",
+   "derivative",
+   "notation",
+   "derivatives"
+  ],
+  "level": "Introductory",
+  "latex": "f''(x) = \\frac{d^{2}f}{dx^{2}} = \\frac{d}{dx}\\left(\\frac{df}{dx}\\right)",
+  "description": "Second derivative as the derivative of the first derivative.",
+  "variables": [
+   {
+    "symbol": "f",
+    "meaning": "function",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "x",
+    "meaning": "independent variable",
+    "units": "depends on problem"
+   }
+  ],
+  "assumptions": [
+   "Differentiable real functions of a real variable."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-int-power",
+  "title": "Integral of a power",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Integrals",
+  "tags": [
+   "integral",
+   "power",
+   "integrals"
+  ],
+  "level": "Introductory",
+  "latex": "\\int x^{n}\\,dx = \\frac{x^{n+1}}{n+1} + C \\qquad \\left(n \\ne -1\\right)",
+  "description": "Indefinite integral of a power function.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "integration variable",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "n",
+    "meaning": "constant exponent",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "C",
+    "meaning": "integration constant",
+    "units": "depends on problem"
+   }
+  ],
+  "assumptions": [
+   "Integrable functions on the stated domains; arbitrary integration constant omitted unless noted."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-int-by-parts",
+  "title": "Integration by parts",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Integrals",
+  "tags": [
+   "integration",
+   "parts",
+   "integrals"
+  ],
+  "level": "Introductory",
+  "latex": "\\int u\\,dv = u v - \\int v\\,du",
+  "description": "Integration by parts formula from the product rule.",
+  "variables": [
+   {
+    "symbol": "u",
+    "meaning": "first function",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "v",
+    "meaning": "second function",
+    "units": "depends on problem"
+   }
+  ],
+  "assumptions": [
+   "Integrable functions on the stated domains; arbitrary integration constant omitted unless noted."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-int-exponential",
+  "title": "Integral of an exponential",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Integrals",
+  "tags": [
+   "integral",
+   "exponential",
+   "integrals"
+  ],
+  "level": "Introductory",
+  "latex": "\\int e^{a x}\\,dx = \\frac{1}{a} e^{a x} + C",
+  "description": "Indefinite integral of an exponential with constant rate a.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "integration variable",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "a",
+    "meaning": "constant rate",
+    "units": "1/depends on problem"
+   },
+   {
+    "symbol": "C",
+    "meaning": "integration constant",
+    "units": "depends on problem"
+   }
+  ],
+  "assumptions": [
+   "a is a nonzero constant."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-int-gaussian",
+  "title": "Gaussian integral",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Integrals",
+  "tags": [
+   "gaussian",
+   "integral",
+   "integrals"
+  ],
+  "level": "Intermediate",
+  "latex": "\\int_{-\\infty}^{\\infty} e^{-a x^{2}}\\,dx = \\sqrt{\\frac{\\pi}{a}}",
+  "description": "Full-line Gaussian integral for positive parameter a.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "integration variable",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "a",
+    "meaning": "positive width parameter",
+    "units": "1/depends on problem"
+   }
+  ],
+  "assumptions": [
+   "a > 0."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-int-sine",
+  "title": "Integral of sine",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Integrals",
+  "tags": [
+   "integral",
+   "sine",
+   "integrals"
+  ],
+  "level": "Introductory",
+  "latex": "\\int \\sin x\\,dx = -\\cos x + C",
+  "description": "Indefinite integral of sine with angle in radians.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "angle",
+    "units": "rad"
+   },
+   {
+    "symbol": "C",
+    "meaning": "integration constant",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Integrable functions on the stated domains; arbitrary integration constant omitted unless noted."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-approx-binomial",
+  "title": "Binomial approximation",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Approximations",
+  "tags": [
+   "binomial",
+   "approximation",
+   "approximations"
+  ],
+  "level": "Introductory",
+  "latex": "\\left(1 + x\\right)^{n} \\approx 1 + n x \\qquad \\left(|x| \\ll 1\\right)",
+  "description": "First-order binomial expansion for small x.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "small dimensionless parameter",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "n",
+    "meaning": "constant exponent",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "|x| is much less than one."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-approx-taylor-exp",
+  "title": "Taylor expansion of the exponential",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Approximations",
+  "tags": [
+   "taylor",
+   "expansion",
+   "exponential",
+   "approximations"
+  ],
+  "level": "Introductory",
+  "latex": "e^{x} = 1 + x + \\frac{x^{2}}{2!} + \\frac{x^{3}}{3!} + \\cdots",
+  "description": "Maclaurin series of the exponential function.",
+  "variables": [
+   {
+    "symbol": "x",
+    "meaning": "real or complex argument",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "Leading-order expansions for small dimensionless parameters or large limits."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-approx-stirling",
+  "title": "Stirling's approximation",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Approximations",
+  "tags": [
+   "stirling's",
+   "approximation",
+   "approximations"
+  ],
+  "level": "Intermediate",
+  "latex": "\\ln N! \\approx N \\ln N - N + \\frac{1}{2}\\ln\\left(2\\pi N\\right)",
+  "description": "Stirling approximation for the logarithm of a large factorial.",
+  "variables": [
+   {
+    "symbol": "N",
+    "meaning": "large positive integer",
+    "units": "dimensionless"
+   }
+  ],
+  "assumptions": [
+   "N is large; relative error of the leading term scales as 1/N."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-approx-gamma-low-speed",
+  "title": "Low-speed Lorentz factor expansion",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Approximations",
+  "tags": [
+   "low",
+   "speed",
+   "lorentz",
+   "factor",
+   "expansion",
+   "approximations"
+  ],
+  "level": "Intermediate",
+  "latex": "\\gamma \\approx 1 + \\frac{v^{2}}{2 c^{2}} \\qquad \\left(v \\ll c\\right)",
+  "description": "Leading relativistic correction to the Lorentz factor at low speed.",
+  "variables": [
+   {
+    "symbol": "gamma",
+    "meaning": "Lorentz factor",
+    "units": "dimensionless"
+   },
+   {
+    "symbol": "v",
+    "meaning": "particle speed",
+    "units": "m/s"
+   },
+   {
+    "symbol": "c",
+    "meaning": "speed of light",
+    "units": "m/s"
+   }
+  ],
+  "assumptions": [
+   "v is much less than c."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ },
+ {
+  "id": "rel-approx-differential",
+  "title": "Differential approximation",
+  "subject": "Relativity, Astrophysics & Mathematical Toolbox",
+  "topic": "Approximations",
+  "tags": [
+   "differential",
+   "approximation",
+   "approximations"
+  ],
+  "level": "Introductory",
+  "latex": "d f \\approx f'(x)\\,\\Delta x \\qquad \\left(\\Delta x \\ll 1\\right)",
+  "description": "Linear approximation of a small change in a function.",
+  "variables": [
+   {
+    "symbol": "df",
+    "meaning": "small change in f",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "f",
+    "meaning": "differentiable function",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "x",
+    "meaning": "point of evaluation",
+    "units": "depends on problem"
+   },
+   {
+    "symbol": "Delta x",
+    "meaning": "small change in x",
+    "units": "depends on problem"
+   }
+  ],
+  "assumptions": [
+   "f is differentiable near x for which f' is nonzero or well-defined."
+  ],
+  "notes": [
+   "Standard textbook relation; SI units unless noted."
+  ],
+  "alternate_forms": [],
+  "constants": [],
+  "friendly_example": null,
+  "sage_equivalent": null
+ }
+]

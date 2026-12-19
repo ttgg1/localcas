@@ -501,6 +501,178 @@ Details worth knowing:
   is reported and dropped, affected queued work gets an error outcome, and
   later calculations continue normally. Queued calculations run in order.
 
+## Examples & Formulas browser
+
+Open the non-modal, resizable **Examples & Formulas** window from the header
+**Examples** button (available in both the REPL + help rail and Calculator desk
+layouts) or from the help panel buttons **Browse examples** and **Formula
+collection**. The window is color-scheme aware, does not block calculations or
+the Sage bridge, and its filters/selection survive closing the window, layout
+switches, and scheme changes while the app runs.
+
+### Examples tab
+
+The Examples tab is a curated catalog covering every implemented friendly
+feature: arithmetic and implicit multiplication, functions/constants,
+assignment, symbolic constants, integrals, derivatives, limits, sums and
+products, Taylor expansions, `nint`/`find_root`/`nsolve`, ODEs, PDEs, Laplace
+and Fourier transforms, vectors/vector calculus, matrices/eigen/systems,
+complex numbers/phasors, plots, raw `sage:` input, plus graduate particle and
+high-energy physics worked examples (relativistic kinematics, invariant mass,
+two-body decay momentum/width, Mandelstam relations, luminosity/event-rate,
+Higgs vev, QCD running coupling, Pauli trace identities, Compton shift,
+Rydberg transitions, relativistic Doppler). Use the search box (case-insensitive, all tokens must match title,
+description, tags, or input) and the category filter (Getting started,
+Calculus, Algebra, Physics, Plotting, Advanced). The list is virtualized for
+fast scrolling. Clicking a row loads its friendly input into the main editor,
+clears diagnostics, focuses the input, and closes the browser. This is a
+simple **swap**: it replaces the current input text (which is not saved), and
+it does **not** auto-run the calculation — press Enter to evaluate.
+
+Help entries also include richer clickable example sets (Quick Start has
+varied arithmetic, integral, solve, symbolic-constant, plot, assignment, and
+raw-Sage examples), and the Help panel remains the contextual quick reference
+while typing.
+
+### Formulas tab
+
+The embedded formula collection is compiled into the binary (no network and
+no runtime asset files) and contains **500+ independently written standard
+formulas** grouped under six subjects:
+
+- **Mechanics** — kinematics, Newton's laws, friction/inclined planes, circular
+  motion, work/energy, momentum/impulse, collisions, rotational dynamics,
+  torque/angular momentum, moments of inertia, gravitation/orbits/Kepler, SHM,
+  damped/driven oscillations, wave mechanics, fluid statics and dynamics
+  (pressure, buoyancy, continuity, Bernoulli, viscosity, Poiseuille, surface
+  tension, capillarity).
+- **Thermodynamics & Statistical Mechanics** — temperature scales, thermal
+  expansion, calorimetry/latent heat, conduction/convection/radiation and
+  Stefan-Boltzmann/Wien laws, ideal gas laws, kinetic theory, processes,
+  first/second laws, heat engines/Carnot/refrigerators, entropy,
+  thermodynamic potentials, Maxwell-Boltzmann/Bose-Einstein/Fermi-Dirac
+  distributions, partition functions.
+- **Electromagnetism & Circuits** — Coulomb's law, field/potential, Gauss's
+  law, dipoles, capacitance/dielectrics, DC/RC circuits, Biot-Savart/Ampere,
+  Lorentz force, charged-particle motion, induction/Faraday/Lenz, inductance
+  and RL, AC circuits/phasors, resonance, Maxwell's equations, EM waves and
+  Poynting vector.
+- **Waves, Optics & Modern Physics** — wave equation, sound/Doppler,
+  superposition/standing waves, reflection/refraction/Snell, mirrors/lenses,
+  interference/diffraction, gratings/Rayleigh, polarization, photoelectric
+  effect, Compton scattering, de Broglie matter waves, Bohr/Rydberg/hydrogen,
+  quantum bound states (box, harmonic oscillator, tunnelling), uncertainty
+  and quantum numbers/Pauli exclusion, spin/Zeeman, radioactivity/decay,
+  nuclear binding/mass-energy.
+- **Relativity, Astrophysics & Mathematical Toolbox** — Lorentz
+  transformations, time dilation/length contraction, relativistic
+  momentum-energy, relativistic Doppler, astrophysics, constants/unit
+  conversions, trigonometric identities, derivatives, integrals, and common
+  approximations.
+- **Graduate Particle & High-Energy Physics** — 120+ graduate-level entries.
+  Topics: Standard Model, QED, QCD, QFT, Accelerator Physics, Collider & HEP Phenomenology.
+  The **Standard Model** entries cover the gauge group/Lagrangian, covariant
+  derivatives, field strengths, hypercharge relation, Higgs potential/SSB/vev,
+  W/Z masses and couplings, weak mixing, Fermi constant, Yukawa couplings, CKM
+  unitarity and Wolfenstein parameterisation. **QED** (Lagrangian, propagators, vertex, Noether current, Klein-Nishina,
+  Thomson, R ratio, running alpha, anomalous magnetic moment), QCD (Lagrangian,
+  colour factors, beta_0/asymptotic freedom, Lambda_QCD, running alpha_s,
+  Cornell potential, DIS/Bjorken x/Callan-Gross, structure function cross
+  section, PDF sum rules/DGLAP/parton luminosities, partonic 2->2, R-ratio
+  corrections, fragmentation, quarkonium, chiral condensate), QFT (free
+  scalar/Dirac Lagrangians, canonical (anti)commutators, propagators, Noether
+  stress tensor, phi^4/Yukawa interactions, S-matrix/LSZ, two-body phase space
+  and decay width, Mandelstam variables, Dirac trace/gamma identities, optical
+  theorem, Fermi golden rule, RG/dimensional regularisation), Accelerator
+  Physics (cyclotron/synchrotron/betatron relations, magnetic rigidity
+  `Bρ = p/q`, RF synchronous phase/harmonic/slip factor/synchrotron tune,
+  betatron tune/Twiss/Courant-Snyder/dispersion/chromaticity, admittance,
+  emittance/beam size, synchrotron radiation power/energy loss/critical
+  energy/damping partition and times, adiabatic damping), and Collider & HEP
+  Phenomenology (luminosity and event rate, Gaussian luminosity, beam size,
+  pileup, rapidity/pseudorapidity/transverse momentum/invariant mass,
+  parton momentum fractions, Breit-Wigner/Z lineshape and peak cross section,
+  forward-backward asymmetry, Drell-Yan convolution, crossing-angle geometric
+  reduction).
+
+The Formulas tab provides full-text search (case-insensitive tokens across
+title, subject, topic, tags, description, LaTeX, variable symbols/meanings/
+units, assumptions, notes, alternate forms, constants, example, and Sage
+equivalent), subject/topic/level filters (Introductory, Intermediate,
+Advanced, Graduate), a **Favorites only** toggle, and clickable **Favorites**
+and **Recent** lists (recent formula ids are capped at 12, deduplicated, and
+most-recent-first). The result list is virtualized. Selecting a formula opens
+a detail pane with a large live RaTeX-typeset preview (rendered
+asynchronously off the UI thread, with a source fallback on failure), the
+variable legend with meanings and units, assumptions/conditions, notes,
+alternate forms, constants, optional friendly example, and optional Sage
+equivalent.
+
+Detail actions:
+
+- **Copy LaTeX** copies the formula source.
+- **Copy Sage** copies `sage_equivalent` when present (disabled with a tooltip
+  otherwise).
+- **Copy Typst** converts the formula LaTeX with local `pandoc -f latex -t
+  typst` off the UI thread using the same Settings override as result cards and
+  copies the Typst math body; while converting the button shows **Converting…**,
+  failures show an inline `Copy Typst failed: …` message with retry, and
+  finished conversions are cached.
+- **Insert into input** loads the friendly example when present, otherwise
+  `sage: <sage_equivalent>`, into the main input (focuses the input, closes the
+  browser, and does not auto-run). If neither exists the button is disabled
+  with an explanatory tooltip.
+- **Favorite/Unfavorite** toggles persistence.
+- **Add formula** opens the editor for a new custom formula. **Edit** and
+  **Delete** appear only for user-added formulas; built-in formulas are
+  read-only and cannot be edited or deleted.
+
+The Add/Edit formula editor includes title, subject/topic (with pickers for
+existing values), comma-separated tags, level, multiline LaTeX with live RaTeX
+preview and live LaTeX validation, description, variable legend rows
+(symbol/meaning/units, with add/remove), assumptions, notes, alternate forms,
+constants, optional friendly example, and optional Sage equivalent. Required
+fields (title, subject, topic, LaTeX formula, description) and invalid LaTeX
+are validated with friendly inline errors; partial/blank variable rows are
+dropped when saving. Saving assigns a collision-free `user-...` id for new
+formulas, preserves the id on edits, persists, and selects the saved formula;
+Cancel discards edits. Custom formulas merge read-only with the built-ins in
+browse/search/detail.
+
+### Persistence and coverage caveats
+
+- `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formulas as a
+  JSON array using the same formula schema. Written atomically (sibling temp
+  file + rename; on failure the temp file is cleaned up and the existing file
+  is left untouched).
+- `$XDG_CONFIG_HOME/localcas/formula_meta.json` — favorites and recent id
+  lists as JSON, also written atomically. Missing or corrupt files load empty
+  defaults without panicking; partial writes never replace a valid file.
+- Built-in formulas and recipes are embedded at compile time from JSON data
+  under `src/formulas/data/`; there is no runtime download or external file
+  dependency.
+- Formulas are independently written textbook/lecture-style relations with
+  explicit variable legends, units, assumptions, and notes. Unit systems,
+  metrics, and sign conventions are documented per entry in its assumptions
+  and notes: SI units for most undergraduate formulas and for accelerator
+  beam quantities where stated; natural units (`ℏ = c = 1`, energies,
+  momenta, and masses in GeV, mostly-minus metric where relevant) for
+  Standard Model, QED, QCD, QFT, and GeV-based collider-kinematics entries;
+  explicit SI or mixed-unit statements for luminosity, beam-size, and
+  magnetic-rigidity conversions (`GeV/c` labels and the `3.33564` T·m
+  conversion are called out). Every graduate particle/HEP entry states its
+  convention explicitly; angular quantities carry `rad` units in variable
+  legends or state the radian convention. Selected entries include alternate
+  forms (for example Feynman gauge, equivalent propagator forms, an explicit
+  SI conversion, or the thin-film two-phase-flip condition), but not every
+  formula has an alternate form. Formulas are intended as a study/reference
+  aid, not as a peer-reviewed data compilation or a substitute for checking
+  conventions against a primary source; the embedded catalog's tests verify
+  uniqueness, field completeness, coverage minimums, per-graduate-entry
+  convention documentation, friendly-example compilation, alternate-form
+  LaTeX validity, and RaTeX rasterization of every formula and alternate
+  form.
+
 ## Layouts, help, and shortcuts
 
 Two layouts share the same session; switch them in **Settings** or with
@@ -519,8 +691,10 @@ pending work, and help state.
 
 The help panel shows the construct currently under the cursor (or Quick Start
 when the input is empty): meaning, syntax forms, the equivalent Sage command,
-clickable examples (they load into the input without running), and template
-chips that insert a snippet with the cursor in the first blank.
+clickable examples (they load into the input without running), **Browse
+examples** and **Formula collection** buttons that open the Examples &
+Formulas browser, and template chips that insert a snippet with the cursor in
+the first blank.
 
 ### Keyboard shortcuts
 
@@ -584,6 +758,12 @@ fallbacks):
   (`pandoc`).
 - `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
   200 entries; pending calculations are not saved).
+- `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formula
+  definitions (same schema as built-ins; built-ins themselves are embedded
+  read-only in the binary). Written atomically via a temp file and rename.
+- `$XDG_CONFIG_HOME/localcas/formula_meta.json` — favorite formula ids and
+  recent formula ids (recent capped at 12, deduplicated, most recent first).
+  Written atomically.
 - `$XDG_CACHE_HOME/localcas/` — cache/plot artifacts.
 
 Missing or corrupt JSON files fall back to defaults without failing startup.
