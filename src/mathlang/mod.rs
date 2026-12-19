@@ -433,15 +433,23 @@ mod tests {
             ("conj(3 + 4i)", "conjugate(3+4*I)"),
             ("re(3 + 4i)", "real_part(3+4*I)"),
             ("im(3 + 4i)", "imag_part(3+4*I)"),
-            ("polar(2, pi/3)", "2*exp(I*pi/3)"),
-            ("rect(2, pi/3)", "2*cos(pi/3)+I*2*sin(pi/3)"),
+            ("polar(2, pi/3)", "__localcas_polar__(2, pi/3)"),
+            ("rect(2, pi/3)", "__localcas_rect__(2, pi/3)"),
         ] {
             let compiled = code(input);
             assert_eq!(compiled.sage_code, sage_code, "{input}");
             assert!(compiled.latex.is_some(), "{input}");
         }
 
-        for input in ["i = 5", "I = 5", "i = const", "I = const", "polar(2)"] {
+        for input in [
+            "i = 5",
+            "I = 5",
+            "i = const",
+            "I = const",
+            "polar(2)",
+            "polar([1,2], pi/3)",
+            "rect(2, [1,2])",
+        ] {
             let err = compile(input).unwrap_err();
             assert!(!err.is_empty(), "{input}");
             assert!(err[0].span.end > err[0].span.start, "{input}");
@@ -474,10 +482,13 @@ mod tests {
         assert_eq!(phi.sage_code, "var('phi')");
         assert_eq!(phi.latex.as_deref(), Some(r"\phi = \mathrm{const}"));
         assert_eq!(code("exp(i*phi)").sage_code, "exp(I*phi)");
-        assert_eq!(code("polar(2, phi)").sage_code, "2*exp(I*phi)");
+        assert_eq!(
+            code("polar(2, phi)").sage_code,
+            "__localcas_polar__(2, phi)"
+        );
         assert_eq!(
             code("rect(phi, theta)").sage_code,
-            "phi*cos(theta)+I*phi*sin(theta)"
+            "__localcas_rect__(phi, theta)"
         );
         assert_eq!(code("conjugate(phi + i)").sage_code, "conjugate(phi+I)");
         assert_eq!(

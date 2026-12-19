@@ -318,24 +318,29 @@ Details worth knowing:
   function, unrelated to determinants or division (`/` is division).
 - **Complex numbers and phasors**: both `i` and `I` denote the imaginary
   unit in friendly input, so `(1 + 2i) * (3 - i)` → `5i + 5`, `2i`, and
-  `abs(3 + 4i)` → `5` work with normal implicit multiplication (`2i`, `i θ`).
-  `i`/`I` are reserved: they cannot be assignment targets (`i = 5`), symbolic
-  constant names (`I = const`), or variable names in integrals (`int x di`),
-  derivatives (`d/di`), limits (`lim i->0`), sums/products (`sum ..., i=1..2`),
-  `taylor`, `plot`, or `solve`; the parser reports a positioned diagnostic
-  explaining the imaginary unit and suggesting another variable name such as
-  `j` or raw `sage:` for a literal symbol named `i`. `j` remains an ordinary
-  variable, and raw `sage:` input is unchanged. `exp(i*pi)` simplifies to
-  `-1` while `exp(i*theta)` stays symbolic; declared constants such as
-  `phi = const` stay symbolic in complex expressions. Helpers: `arg(z)`,
-  `conjugate(z)` (alias `conj`), `real_part(z)` (alias `re`), and
-  `imag_part(z)` (alias `im`) lower to Sage's `arg`, `conjugate`,
-  `real_part`, and `imag_part`; phasor helpers `polar(r, theta)` →
-  `r*exp(I*theta)` and `rect(r, theta)` → `r*cos(theta) + I*r*sin(theta)`
-  expand with correct precedence. Previews render `i` as `\mathrm{i}` (e.g.
-  `2i` → `2\mathrm{i}`), and `abs` applies to complex values. Helper arity is
-  enforced at parse time (`polar`/`rect` take two arguments; unary helpers
-  take one), and wrong operand types produce friendly worker errors.
+  `abs(3 + 4i)` → `5` work with normal implicit multiplication (`2i`, `i θ`,
+  and `i(θ)`). `i`/`I` are reserved: they cannot be assignment targets
+  (`i = 5`), symbolic constant names (`I = const`), or variable names in
+  integrals (`int x di`), derivatives (`d/di`), limits (`lim i->0`),
+  sums/products (`sum ..., i=1..2`), `taylor`, `plot`, or `solve`; the parser
+  reports a positioned diagnostic explaining the imaginary unit and suggesting
+  another variable name such as `j`, or raw `sage: var('i')` to create a
+  literal symbolic variable named `i`. `j` remains an ordinary variable, and
+  raw `sage:` input is unchanged. `exp(i*pi)` simplifies to `-1` while
+  `exp(i*theta)` stays symbolic; declared constants such as `phi = const`
+  stay symbolic in complex expressions. Helpers: `arg(z)`, `conjugate(z)`
+  (alias `conj`), `real_part(z)` (alias `re`), and `imag_part(z)` (alias
+  `im`) lower to Sage's `arg`, `conjugate`, `real_part`, and `imag_part`;
+  these unary helpers reject vector/matrix operands with a friendly error from
+  the worker. Phasor helpers `polar(r, theta)` → `r*exp(I*theta)` and
+  `rect(r, theta)` → `r*cos(theta) + I*r*sin(theta)` require scalar operands:
+  vector/matrix literals are rejected at parse time, and non-scalar runtime
+  values (vectors, matrices, lists, or equations) produce a friendly error
+  from the worker. Previews render `i` as `\mathrm{i}` (e.g. `2i` →
+  `2\mathrm{i}`), and `abs` applies to complex values (it remains Sage's
+  built-in `abs`, so non-scalar `abs` arguments give Sage's usual error).
+  Helper arity is enforced at parse time (`polar`/`rect` take two arguments;
+  unary helpers take one).
 - **Raw Sage**: lines starting with `sage:` are sent to Sage with Sage's
   preparser applied and share the same session namespace. They have no
   friendly LaTeX preview; the result is typeset via Sage's `latex()` when

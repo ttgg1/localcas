@@ -1098,8 +1098,8 @@ mod tests {
             "exp(I*pi)",
             "arg(I)",
             "conjugate(3+4*I)",
-            "2*exp(I*pi/3)",
-            "2*cos(pi/3)+I*2*sin(pi/3)",
+            "__localcas_polar__(2, pi/3)",
+            "__localcas_rect__(2, pi/3)",
         ]) {
             let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
                 panic!("complex example {:?} failed: {diags:?}", example.input)
@@ -1115,9 +1115,11 @@ mod tests {
         assert!(note.contains("imaginary unit"), "note: {note}");
         assert!(note.contains("reserved"), "note: {note}");
         assert!(note.contains("`j`"), "note: {note}");
+        assert!(note.contains("var('i')"), "note: {note}");
         assert!(note.contains("sage:"), "note: {note}");
         assert!(note.contains("polar"), "note: {note}");
         assert!(note.contains("rect"), "note: {note}");
+        assert!(note.contains("scalar"), "note: {note}");
         assert!(note.contains("phi = const"), "note: {note}");
         assert!(note.contains("friendly error"), "note: {note}");
 

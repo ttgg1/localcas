@@ -151,6 +151,8 @@ mod tests {
         assert!(is_reserved_constant_name("__localcas_charpoly__"));
         assert!(is_reserved_constant_name("__localcas_solve_system__"));
         assert!(is_reserved_constant_name("__localcas_solve_one__"));
+        assert!(is_reserved_constant_name("__localcas_polar__"));
+        assert!(is_reserved_constant_name("__localcas_rect__"));
         assert!(is_imaginary_unit_name("i"));
         assert!(is_imaginary_unit_name("I"));
         assert!(is_reserved_constant_name("i"));
@@ -259,5 +261,7 @@ mod tests {
         assert!(is_reserved_constant_name("__localcas_solve_one__"));
         assert!(is_reserved_constant_name("__localcas_add__"));
         assert!(is_reserved_constant_name("__localcas_sub__"));
+        assert!(is_reserved_constant_name("__localcas_polar__"));
+        assert!(is_reserved_constant_name("__localcas_rect__"));
     }
 }

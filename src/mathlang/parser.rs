@@ -429,7 +429,9 @@ impl Parser {
                     self.parse_plot(token.span.start)
                 } else if name == "taylor" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
                     self.parse_taylor(token.span.start)
-                } else if matches!(self.peek_kind(), Some(TokenKind::LParen)) {
+                } else if matches!(self.peek_kind(), Some(TokenKind::LParen))
+                    && !is_imaginary_unit_name(&name)
+                {
                     self.parse_call(name, token.span.start)
                 } else {
                     Ok(Expr::Ident {
@@ -799,6 +801,20 @@ impl Parser {
                     ),
                     hint: Some(format!("write `{}`", arity.signature)),
                 });
+            }
+        }
+        if matches!(name.as_str(), "polar" | "rect") {
+            for (index, arg) in args.iter().enumerate() {
+                if let Some(kind) = non_scalar_argument_kind(arg) {
+                    return Err(Diagnostic {
+                        span: arg.span(),
+                        message: format!(
+                            "`{name}` expects scalar arguments, but argument {} is {kind}",
+                            index + 1
+                        ),
+                        hint: Some(format!("write `{name}(r, theta)` with scalar arguments")),
+                    });
+                }
             }
         }
         if name == "solve" {
@@ -1842,7 +1858,7 @@ fn imaginary_unit_assignment_diagnostic(name: &str, span: Span) -> Diagnostic {
             "`{name}` is the imaginary unit and cannot be used as an assignment target"
         ),
         hint: Some(format!(
-            "choose another variable name such as `j`, or use raw `sage:` for a literal symbol named `{name}`"
+            "choose another variable name such as `j`, or use raw `sage: var('{name}')` to create a literal symbolic variable named `{name}`"
         )),
     }
 }
@@ -1852,7 +1868,7 @@ fn imaginary_unit_constant_diagnostic(name: &str, span: Span) -> Diagnostic {
         span,
         message: format!("`{name}` is the imaginary unit and cannot be declared as a constant"),
         hint: Some(format!(
-            "choose another constant name such as `phi`, or use raw `sage:` for a literal symbol named `{name}`"
+            "choose another constant name such as `phi`, or use raw `sage: var('{name}')` to create a literal symbolic variable named `{name}`"
         )),
     }
 }
@@ -1862,7 +1878,7 @@ fn imaginary_unit_binding_diagnostic(name: &str, span: Span, role: &str) -> Diag
         span,
         message: format!("`{name}` is the imaginary unit and cannot be used as {role}"),
         hint: Some(format!(
-            "choose another variable name such as `j`, or use raw `sage:` for a literal symbol named `{name}`"
+            "choose another variable name such as `j`, or use raw `sage: var('{name}')` to create a literal symbolic variable named `{name}`"
         )),
     }
 }
@@ -1938,6 +1954,18 @@ fn is_vector_valued(expr: &Expr) -> bool {
         },
         Expr::Call { name, .. } => matches!(name.as_str(), "cross" | "grad" | "curl"),
         _ => false,
+    }
+}
+
+fn non_scalar_argument_kind(expr: &Expr) -> Option<&'static str> {
+    if matches!(expr, Expr::Vector { .. }) || is_vector_valued(expr) {
+        Some("a vector")
+    } else if matches!(expr, Expr::Matrix { .. }) || is_matrix_shaped(expr) {
+        Some("a matrix")
+    } else if matches!(expr, Expr::Equation { .. } | Expr::EquationList { .. }) {
+        Some("an equation")
+    } else {
+        None
     }
 }
 
@@ -3955,6 +3983,77 @@ mod tests {
     }
 
     #[test]
+    fn imaginary_unit_followed_by_parentheses_is_implicit_multiplication() {
+        let Expr::Binary {
+            op: BinaryOp::ImplicitMul,
+            lhs,
+            rhs,
+            span,
+        } = expr("i(theta)")
+        else {
+            panic!("expected implicit multiplication for `i(theta)`");
+        };
+        assert!(matches!(*lhs, Expr::Ident { ref name, .. } if name == "i"));
+        assert!(matches!(*rhs, Expr::Ident { ref name, .. } if name == "theta"));
+        assert_eq!(span, Span::new(0, 8));
+
+        let Expr::Binary {
+            op: BinaryOp::ImplicitMul,
+            lhs,
+            rhs,
+            span,
+        } = expr("I(2)")
+        else {
+            panic!("expected implicit multiplication for `I(2)`");
+        };
+        assert!(matches!(*lhs, Expr::Ident { ref name, .. } if name == "I"));
+        assert!(matches!(
+            *rhs,
+            Expr::Number { ref value, .. } if value == "2"
+        ));
+        assert_eq!(span, Span::new(0, 4));
+
+        assert!(matches!(
+            expr("i(x+1)"),
+            Expr::Binary {
+                op: BinaryOp::ImplicitMul,
+                lhs,
+                rhs,
+                ..
+            } if matches!(*lhs, Expr::Ident { ref name, .. } if name == "i")
+                && matches!(*rhs, Expr::Binary { op: BinaryOp::Add, .. })
+        ));
+
+        assert!(matches!(
+            expr("exp(i(omega*t))"),
+            Expr::Call { ref name, ref args, .. }
+                if name == "exp"
+                    && args.len() == 1
+                    && matches!(
+                        &args[0],
+                        Expr::Binary {
+                            op: BinaryOp::ImplicitMul,
+                            lhs,
+                            rhs,
+                            ..
+                        } if matches!(&**lhs, Expr::Ident { ref name, .. } if name == "i")
+                            && matches!(&**rhs, Expr::Binary { op: BinaryOp::Mul, .. })
+                    )
+        ));
+
+        assert!(matches!(
+            expr("2i(theta)"),
+            Expr::Binary {
+                op: BinaryOp::ImplicitMul,
+                lhs,
+                rhs,
+                ..
+            } if matches!(*lhs, Expr::Binary { op: BinaryOp::ImplicitMul, .. })
+                && matches!(*rhs, Expr::Ident { ref name, .. } if name == "theta")
+        ));
+    }
+
+    #[test]
     fn ordinary_j_stays_a_variable_and_raw_sage_remains_unchanged() {
         assert!(matches!(
             expr("j^2"),
@@ -4018,7 +4117,10 @@ mod tests {
             );
             let hint = err[0].hint.as_deref().unwrap_or("");
             assert!(hint.contains("`j`"), "{input}: hint {hint:?}");
-            assert!(hint.contains("sage:"), "{input}: hint {hint:?}");
+            assert!(
+                hint.contains(&format!("sage: var('{name}')")),
+                "{input}: hint {hint:?}"
+            );
         }
 
         for (input, name) in [("i = const", "i"), ("I = const", "I")] {
@@ -4042,7 +4144,10 @@ mod tests {
             );
             let hint = err[0].hint.as_deref().unwrap_or("");
             assert!(hint.contains("`phi`"), "{input}: hint {hint:?}");
-            assert!(hint.contains("sage:"), "{input}: hint {hint:?}");
+            assert!(
+                hint.contains(&format!("sage: var('{name}')")),
+                "{input}: hint {hint:?}"
+            );
         }
 
         // Reserving the imaginary unit must not make ordinary names reserved.
@@ -4117,7 +4222,70 @@ mod tests {
             );
             let hint = err[0].hint.as_deref().unwrap_or("");
             assert!(hint.contains("`j`"), "{input}: hint {hint:?}");
-            assert!(hint.contains("sage:"), "{input}: hint {hint:?}");
+            assert!(
+                hint.contains(&format!("sage: var('{name}')")),
+                "{input}: hint {hint:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn phasor_helpers_reject_non_scalar_literal_arguments() {
+        for (input, span, name, position, kind) in [
+            (
+                "polar([1,2], pi/3)",
+                Span::new(6, 11),
+                "polar",
+                1,
+                "a vector",
+            ),
+            ("polar(2, [1,2])", Span::new(9, 14), "polar", 2, "a vector"),
+            (
+                "polar([[1,2],[3,4]], 1)",
+                Span::new(6, 19),
+                "polar",
+                1,
+                "a matrix",
+            ),
+            (
+                "polar(2*[1,2], pi/3)",
+                Span::new(6, 13),
+                "polar",
+                1,
+                "a vector",
+            ),
+            ("rect([1,2], pi/3)", Span::new(5, 10), "rect", 1, "a vector"),
+            ("rect(2, [1,2])", Span::new(8, 13), "rect", 2, "a vector"),
+            (
+                "rect(2, [[1,2],[3,4]])",
+                Span::new(8, 21),
+                "rect",
+                2,
+                "a matrix",
+            ),
+        ] {
+            let err = parse(input).unwrap_err();
+            assert_eq!(err.len(), 1, "{input}");
+            assert_eq!(err[0].span, span, "{input}");
+            assert_eq!(
+                err[0].message,
+                format!("`{name}` expects scalar arguments, but argument {position} is {kind}"),
+                "{input}"
+            );
+            assert_eq!(
+                err[0].hint.as_deref(),
+                Some(format!("write `{name}(r, theta)` with scalar arguments").as_str()),
+                "{input}"
+            );
+        }
+
+        for input in [
+            "polar(2, pi/3)",
+            "rect(2, pi/3)",
+            "polar(r, theta)",
+            "rect(phi + 1, theta)",
+        ] {
+            assert!(parse(input).is_ok(), "{input}: {:?}", parse(input));
         }
     }
 
@@ -4141,6 +4309,12 @@ mod tests {
                 Span::new(12, 13),
                 "too many arguments to `polar`: expects 2 arguments, found 3",
                 "write `polar(r, theta)`",
+            ),
+            (
+                "rect()",
+                Span::new(5, 6),
+                "`rect` expects 2 arguments, found 0",
+                "write `rect(r, theta)`",
             ),
             (
                 "rect(2)",
@@ -4185,10 +4359,34 @@ mod tests {
                 "write `im(z)`",
             ),
             (
+                "conj(1, 2)",
+                Span::new(8, 9),
+                "too many arguments to `conj`: expects 1 argument, found 2",
+                "write `conj(z)`",
+            ),
+            (
+                "re(1, 2)",
+                Span::new(6, 7),
+                "too many arguments to `re`: expects 1 argument, found 2",
+                "write `re(z)`",
+            ),
+            (
+                "im(1, 2)",
+                Span::new(6, 7),
+                "too many arguments to `im`: expects 1 argument, found 2",
+                "write `im(z)`",
+            ),
+            (
                 "real_part(1, 2)",
                 Span::new(13, 14),
                 "too many arguments to `real_part`: expects 1 argument, found 2",
                 "write `real_part(z)`",
+            ),
+            (
+                "imag_part(1, 2)",
+                Span::new(13, 14),
+                "too many arguments to `imag_part`: expects 1 argument, found 2",
+                "write `imag_part(z)`",
             ),
             (
                 "imag_part()",

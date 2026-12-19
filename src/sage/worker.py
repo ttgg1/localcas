@@ -846,6 +846,60 @@ def _localcas_arg(*args):
     return _localcas_complex_unary("arg", _NS["arg"], args)
 
 
+def _localcas_phasor_operand(value, call, position):
+    if isinstance(value, _SageVector):
+        kind = "a vector"
+    elif isinstance(value, _SageMatrix):
+        kind = "a matrix"
+    elif isinstance(value, (list, tuple)):
+        kind = "a list"
+    else:
+        kind = None
+        try:
+            if value.operator() == operator.eq:
+                kind = "an equation"
+        except Exception:
+            pass
+    if kind is not None:
+        raise ValueError(
+            "%s(...) expects scalar arguments; %s must be a scalar, not %s."
+            % (call, position, kind)
+        )
+    return value
+
+
+def _localcas_polar(*args):
+    if len(args) != 2:
+        raise ValueError(
+            "polar(r, theta) expects exactly 2 arguments, found %d." % len(args)
+        )
+    r, theta = args
+    _localcas_phasor_operand(r, "polar", "the radius (first argument)")
+    _localcas_phasor_operand(theta, "polar", "the angle (second argument)")
+    try:
+        return r * _NS["exp"](_NS["I"] * theta)
+    except TypeError as exc:
+        raise ValueError(
+            "polar(...) expects scalar arguments; check the radius and angle types."
+        ) from exc
+
+
+def _localcas_rect(*args):
+    if len(args) != 2:
+        raise ValueError(
+            "rect(r, theta) expects exactly 2 arguments, found %d." % len(args)
+        )
+    r, theta = args
+    _localcas_phasor_operand(r, "rect", "the radius (first argument)")
+    _localcas_phasor_operand(theta, "rect", "the angle (second argument)")
+    try:
+        return r * _NS["cos"](theta) + _NS["I"] * r * _NS["sin"](theta)
+    except TypeError as exc:
+        raise ValueError(
+            "rect(...) expects scalar arguments; check the radius and angle types."
+        ) from exc
+
+
 def _friendly_namespace():
     ns = {
         "__builtins__": __builtins__,
@@ -871,6 +925,8 @@ def _friendly_namespace():
         "__localcas_eigenvalues__": _localcas_eigenvalues,
         "__localcas_eigenvectors__": _localcas_eigenvectors,
         "__localcas_charpoly__": _localcas_charpoly,
+        "__localcas_polar__": _localcas_polar,
+        "__localcas_rect__": _localcas_rect,
     }
     for name in _FRIENDLY_SAGE_NAMES:
         if name in _NS:
