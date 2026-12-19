@@ -210,6 +210,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Numerical methods** | `nint(sin(x), x=0..pi)` → `2.0`, `nint x^2 0..4`, `nint(exp(-x^2), x=-inf..inf)`, `find_root(x^2 = 4, x=0..3)`, `find_root(x^2 - 4, x=0..3)`, `nsolve(cos(x) = x, x=0.7)` | `numerical_integral(sin(x), 0, pi)[0]`, `find_root(x**2-4, 0, 3)`, `sympy.nsolve(cos(x)-x, Symbol('x'), 0.7)` |
 | **Differential equations** | `y' == k*y` → `y(x) = C1*e^(k*x)`, `y' == k*y, y(0) == y0` → `y(x) = y0*e^(k*x)`, `y'(t) == -lambda*y(t)`, `y'' + omega^2 y == 0`, `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0` → `y(x) = cos(omega*x)`, `ode(y' = k*y, y, x)` | `dsolve(Eq(Function('y')(x).diff(x), k*Function('y')(x)), Function('y')(x))` (SymPy); Sage reference `desolve(diff(y(x), x) == k*y(x), y(x))` |
 | **Partial differential equations** | `u_t + c*u_x == 0` → `u(x, t) = F(x - c*t)`, `u_t == a*u_x`, `u_x + u_y == 0` → `u(x, y) = F(x - y)`, `u_t == 0` → `u(x, t) = F(x)`, `u_t == alpha*u_xx` (higher-order: parses/previews, solve reports first-order-only error) | `pdsolve(Eq(Derivative(Function('u')(x, t), t) + c*Derivative(Function('u')(x, t), x), 0), Function('u')(x, t))` (SymPy) |
+| **Laplace & Fourier transforms** | `laplace(1, t, s)` → `1/s`, `laplace(exp(-a*t), t, s)` → `1/(a + s)`, `inverse_laplace(1/(s + a), s, t)` → `exp(-a*t)`, `fourier(exp(-x^2), x, k)` → `sqrt(pi)*exp(-k^2/4)`, `inverse_fourier(sqrt(pi)*exp(-k^2/4), k, x)` → `exp(-x^2)` | `laplace_transform(expr, t, s, noconds=True)`, `inverse_laplace_transform(F, s, t)`, `fourier_transform(f, x, k/(2*pi))`, `inverse_fourier_transform(F, k, x/(2*pi))/(2*pi)` (SymPy); Sage reference `laplace(expr, t, s)` |
 | **Sum / product** | `sum 1/n^2, n=1..inf`, `prod n, n=1..5` | `sum(1/n**2, n, 1, oo)`, `product(n, n, 1, 5)` |
 | **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4)`, `solve(x^2 = 4, x)` | `solve(x**2-5*x+6==0, x)` |
 | **Algebra** | `simplify(x + x)`, `factor(x^2 - 1)`, `expand((x+1)^2)` | `simplify(x+x)`, `factor(x**2-1)`, `expand((x+1)**2)` |
@@ -346,6 +347,45 @@ Details worth knowing:
   friendly error stating that only first-order PDEs are currently supported;
   raw `sage:` remains the escape hatch. See SymPy's PDE documentation:
   https://docs.sympy.org/latest/modules/solvers/pde.html.
+- **Laplace and Fourier transforms**: four three-argument commands are
+  available: `laplace(expr, t, s)`, `inverse_laplace(expr, s, t)`,
+  `fourier(expr, x, k)`, and `inverse_fourier(expr, k, x)`. The first argument
+  must be a scalar expression (equations, vectors, matrices, and lists are
+  rejected at parse time; runtime non-scalars give a friendly worker error).
+  The next two arguments are plain variable-name bindings, must be distinct,
+  and cannot be reserved names or `i`/`I`; malformed, missing, or extra
+  arguments get positioned diagnostics. The source variable may be absent from
+  a constant input such as `laplace(1, t, s)`, but the target variable must be
+  fresh: it cannot appear free in the input expression or be a declared
+  symbolic constant, and declared symbolic constants also cannot be source or
+  target variables. Other free symbols and declared symbolic constants such as
+  `phi = const` stay symbolic parameters.
+  Laplace uses the standard one-sided transform `∫_0^∞ f(t)e^{-st}dt`:
+  `laplace(1, t, s)` → `1/s`, `laplace(exp(-a*t), t, s)` → `1/(a + s)`,
+  `laplace(t^2, t, s)` → `2/s^3`, and `laplace(sin(omega*t), t, s)` →
+  `omega/(omega^2 + s^2)`. Inverse Laplace uses the causal convention on the
+  domain `t >= 0`: a pure `Heaviside(t)` factor from SymPy's result is
+  stripped, so `inverse_laplace(1/(s + a), s, t)` → `exp(-a*t)`,
+  `inverse_laplace(1/s, s, t)` → `1`, and
+  `inverse_laplace(s/(s^2 + omega^2), s, t)` → `cos(omega*t)`.
+  Fourier uses the physics non-unitary angular-frequency convention
+  `F(k) = ∫ f(x)e^{-ikx}dx` with inverse
+  `f(x) = (1/(2π))∫F(k)e^{ikx}dk`: `fourier(exp(-x^2), x, k)` →
+  `sqrt(pi)*exp(-k^2/4)` and
+  `inverse_fourier(sqrt(pi)*exp(-k^2/4), k, x)` → `exp(-x^2)`. Localcas
+  evaluates all four transforms with SymPy 1.14 (Sage 10.10 has only a partial
+  `laplace`/`inverse_laplace` and no symbolic `fourier`) and formats results
+  through the normal Sage/LaTeX result pipeline; equivalent SymPy calls are
+  `laplace_transform(expr, t, s, noconds=True)`,
+  `inverse_laplace_transform(F, s, t)`,
+  `fourier_transform(f, x, k/(2*pi))`, and
+  `inverse_fourier_transform(F, k, x/(2*pi))/(2*pi)`. Unsupported or
+  unevaluated transform forms (for example `laplace(exp(t^2), t, s)` or
+  `fourier(exp(x^3), x, k)`) return a friendly error naming the command and
+  unsupported form rather than a raw traceback, and the worker survives; raw
+  `sage:` remains the escape hatch. This first cut covers basic
+  SymPy-evaluable scalar forms; general piecewise, distributional, or
+  assumption-dependent forms may be unsupported.
 - **Bounds and limit targets** (leading integral bounds and limit targets)
   must be a bound atom: a number, identifier/constant, signed atom, or a
   parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).

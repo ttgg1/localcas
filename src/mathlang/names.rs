@@ -93,6 +93,10 @@ pub const FRIENDLY_COMMANDS: &[&str] = &[
     "nsolve",
     "ode",
     "pde",
+    "laplace",
+    "inverse_laplace",
+    "fourier",
+    "inverse_fourier",
     "dot",
     "cross",
     "norm",
@@ -193,6 +197,14 @@ mod tests {
         assert!(is_reserved_constant_name("__localcas_nsolve__"));
         assert!(is_reserved_constant_name("ode"));
         assert!(is_reserved_constant_name("pde"));
+        assert!(is_reserved_constant_name("laplace"));
+        assert!(is_reserved_constant_name("inverse_laplace"));
+        assert!(is_reserved_constant_name("fourier"));
+        assert!(is_reserved_constant_name("inverse_fourier"));
+        assert!(is_reserved_constant_name("__localcas_laplace__"));
+        assert!(is_reserved_constant_name("__localcas_inverse_laplace__"));
+        assert!(is_reserved_constant_name("__localcas_fourier__"));
+        assert!(is_reserved_constant_name("__localcas_inverse_fourier__"));
         assert!(is_reserved_constant_name("__localcas_pde__"));
         assert!(is_reserved_constant_name("__localcas_pde_u_t__"));
         assert!(is_reserved_constant_name("__localcas_ode__"));
@@ -313,6 +325,14 @@ mod tests {
         assert!(is_reserved_constant_name("__localcas_ode_y0__"));
         assert!(is_reserved_constant_name("ode"));
         assert!(is_reserved_constant_name("pde"));
+        assert!(is_reserved_constant_name("laplace"));
+        assert!(is_reserved_constant_name("inverse_laplace"));
+        assert!(is_reserved_constant_name("fourier"));
+        assert!(is_reserved_constant_name("inverse_fourier"));
+        assert!(is_reserved_constant_name("__localcas_laplace__"));
+        assert!(is_reserved_constant_name("__localcas_inverse_laplace__"));
+        assert!(is_reserved_constant_name("__localcas_fourier__"));
+        assert!(is_reserved_constant_name("__localcas_inverse_fourier__"));
         assert!(is_reserved_constant_name("__localcas_pde__"));
         assert_eq!(split_pde_suffix_identifier("u_t"), Some(("u", "t")));
         assert_eq!(split_pde_suffix_identifier("u_txy"), Some(("u", "txy")));

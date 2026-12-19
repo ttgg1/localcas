@@ -296,6 +296,33 @@ fn expr_to_latex_ctx(expr: &Expr, ctx: LatexCtx<'_>) -> String {
                 expr_to_latex_ctx(rhs, pde_ctx)
             )
         }
+        Expr::Transform {
+            kind,
+            expr,
+            source,
+            target,
+            ..
+        } => {
+            let rendered = expr_to_latex_ctx(expr, ctx);
+            let from = ident_to_latex(source);
+            let to = ident_to_latex(target);
+            match kind {
+                crate::mathlang::ast::TransformKind::Laplace => {
+                    format!("\\mathcal{{L}}_{{{from} \\to {to}}}\\left\\{{{rendered}\\right\\}}")
+                }
+                crate::mathlang::ast::TransformKind::InverseLaplace => {
+                    format!(
+                        "\\mathcal{{L}}^{{-1}}_{{{from} \\to {to}}}\\left\\{{{rendered}\\right\\}}"
+                    )
+                }
+                crate::mathlang::ast::TransformKind::Fourier => {
+                    format!("\\widehat{{{rendered}}}_{{{from} \\to {to}}}")
+                }
+                crate::mathlang::ast::TransformKind::InverseFourier => {
+                    format!("\\widehat{{{rendered}}}^{{-1}}_{{{from} \\to {to}}}")
+                }
+            }
+        }
     }
 }
 
@@ -429,7 +456,8 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::EquationList { .. }
         | Expr::Prime { .. }
         | Expr::Ode { .. }
-        | Expr::Pde { .. } => PREC_ATOM,
+        | Expr::Pde { .. }
+        | Expr::Transform { .. } => PREC_ATOM,
     }
 }
 
@@ -1015,6 +1043,52 @@ mod tests {
         assert_eq!(
             tex("solve(u_t = 0, x)"),
             r"\operatorname{solve}\left(u_{t} = 0,\ x\right)"
+        );
+    }
+
+    #[test]
+    fn latex_renders_transform_previews() {
+        assert_eq!(
+            tex("laplace(1, t, s)"),
+            r"\mathcal{L}_{t \to s}\left\{1\right\}"
+        );
+        assert_eq!(
+            tex("laplace(exp(-a*t), t, s)"),
+            r"\mathcal{L}_{t \to s}\left\{\exp\left(-a \cdot t\right)\right\}"
+        );
+        assert_eq!(
+            tex("inverse_laplace(1/(s + a), s, t)"),
+            r"\mathcal{L}^{-1}_{s \to t}\left\{\frac{1}{s + a}\right\}"
+        );
+        assert_eq!(
+            tex("fourier(exp(-x^2), x, k)"),
+            r"\widehat{\exp\left(-x^{2}\right)}_{x \to k}"
+        );
+        assert_eq!(
+            tex("inverse_fourier(sqrt(pi)*exp(-k^2/4), k, x)"),
+            r"\widehat{\sqrt{\pi} \cdot \exp\left(\frac{-k^{2}}{4}\right)}^{-1}_{k \to x}"
+        );
+
+        // Whitespace insensitivity, Greek variables, and composition.
+        assert_eq!(
+            tex("  laplace ( exp(-a*t) , t , s )  "),
+            r"\mathcal{L}_{t \to s}\left\{\exp\left(-a \cdot t\right)\right\}"
+        );
+        assert_eq!(
+            tex("fourier(exp(-θ*x^2), x, ω)"),
+            r"\widehat{\exp\left(-\theta \cdot x^{2}\right)}_{x \to \omega}"
+        );
+        assert_eq!(
+            tex("1 + laplace(t, t, s)"),
+            r"1 + \mathcal{L}_{t \to s}\left\{t\right\}"
+        );
+        assert_eq!(
+            tex("2 inverse_fourier(F, k, x)"),
+            r"2 \widehat{F}^{-1}_{k \to x}"
+        );
+        assert_eq!(
+            tex("F = laplace(exp(-a*t), t, s)"),
+            r"F = \mathcal{L}_{t \to s}\left\{\exp\left(-a \cdot t\right)\right\}"
         );
     }
 }

@@ -245,6 +245,39 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ),
     },
     HelpEntry {
+        key: "transforms",
+        title: "Laplace & Fourier transforms",
+        category: "Calculus",
+        summary: "Compute symbolic Laplace, inverse Laplace, Fourier, and inverse Fourier transforms with explicit source and target variables.",
+        syntax: &[
+            "laplace(expr, t, s)",
+            "inverse_laplace(expr, s, t)",
+            "fourier(expr, x, k)",
+            "inverse_fourier(expr, k, x)",
+        ],
+        examples: &[
+            HelpExample {
+                input: "laplace(1, t, s)",
+            },
+            HelpExample {
+                input: "laplace(exp(-a*t), t, s)",
+            },
+            HelpExample {
+                input: "inverse_laplace(1/(s + a), s, t)",
+            },
+            HelpExample {
+                input: "fourier(exp(-x^2), x, k)",
+            },
+            HelpExample {
+                input: "inverse_fourier(sqrt(pi)*exp(-k^2/4), k, x)",
+            },
+        ],
+        sage_equivalent: "sympy.laplace_transform(expr, t, s, noconds=True); sympy.inverse_laplace_transform(F, s, t); sympy.fourier_transform(f, x, k/(2*pi)); sympy.inverse_fourier_transform(F, k, x/(2*pi))/(2*pi); Sage reference: laplace(expr, t, s) and inverse_laplace(F, s, t) (Sage 10.10 inverse_laplace is partial; Sage has no symbolic fourier)",
+        note: Some(
+            "Four three-argument transform commands are available: `laplace(expr, t, s)`, `inverse_laplace(expr, s, t)`, `fourier(expr, x, k)`, and `inverse_fourier(expr, k, x)`. The first argument must be a scalar expression: equations, vectors, matrices, and lists are rejected at parse time with positioned diagnostics, while runtime non-scalars (such as an assigned vector) give a friendly worker error. The next two arguments are plain identifier variable bindings, must be distinct, and cannot be reserved names or `i`/`I`; malformed, missing, or extra arguments get positioned diagnostics. The source variable may be absent from a constant input such as `laplace(1, t, s)`, but the target variable must be fresh: it cannot appear free in the input expression or be a declared symbolic constant, and declared symbolic constants also cannot be used as source or target variables. Other free symbols (parameters) and declared symbolic constants such as `phi = const` stay symbolic. Laplace uses the standard one-sided transform `∫_0^∞ f(t) e^{-st} dt` via SymPy `laplace_transform(expr, t, s, noconds=True)`: `laplace(1, t, s)` → `1/s`, `laplace(exp(-a*t), t, s)` → `1/(a + s)`, `laplace(t^2, t, s)` → `2/s^3`, and `laplace(sin(omega*t), t, s)` → `omega/(omega^2 + s^2)`. Inverse Laplace uses the causal convention on the domain `t >= 0`: a pure `Heaviside(t)` factor from SymPy's `inverse_laplace_transform(F, s, t)` result is stripped, so `inverse_laplace(1/(s + a), s, t)` → `exp(-a*t)`, `inverse_laplace(1/s, s, t)` → `1`, and `inverse_laplace(s/(s^2 + omega^2), s, t)` → `cos(omega*t)`. Fourier uses the physics angular-frequency non-unitary convention `F(k) = ∫ f(x) e^{-ikx} dx` with inverse `f(x) = (1/(2π)) ∫ F(k) e^{ikx} dk`, implemented with SymPy `fourier_transform` and the `2π` variable scaling: `fourier(exp(-x^2), x, k)` → `sqrt(pi)*exp(-k^2/4)` and `inverse_fourier(sqrt(pi)*exp(-k^2/4), k, x)` → `exp(-x^2)`. Localcas evaluates all four transforms with SymPy 1.14 (Sage 10.10 has only a partial `laplace`/`inverse_laplace` and no symbolic `fourier`), then formats results as Sage expressions/LaTeX; equivalent SymPy calls are `laplace_transform`, `inverse_laplace_transform`, `fourier_transform(f, x, k/(2*pi))`, and `inverse_fourier_transform(F, k, x/(2*pi))/(2*pi)`. Unsupported or unevaluated transform objects (`LaplaceTransform`, `InverseLaplaceTransform`, `FourierTransform`, `InverseFourierTransform`, or unevaluated integrals) and SymPy failures return a friendly error naming the command and unsupported form rather than a traceback, and the worker survives; raw `sage:` remains the escape hatch. This first cut covers basic SymPy-evaluable scalar forms; general piecewise, distributional, or assumption-dependent forms may be unsupported.",
+        ),
+    },
+    HelpEntry {
         key: "vectors",
         title: "Vectors & vector calculus",
         category: "Calculus",
@@ -605,6 +638,16 @@ pub(super) static COMMANDS: &[(&str, &str)] = &[
     (
         "pde",
         "Partial differential equations with suffix shorthand, e.g. u_t + c*u_x == 0",
+    ),
+    ("laplace", "Laplace transform laplace(expr, t, s)"),
+    (
+        "inverse_laplace",
+        "Inverse Laplace transform inverse_laplace(F, s, t)",
+    ),
+    ("fourier", "Fourier transform fourier(f, x, k)"),
+    (
+        "inverse_fourier",
+        "Inverse Fourier transform inverse_fourier(F, k, x)",
     ),
     ("plot", "Plot"),
     ("dot", "Function dot(u, v)"),
