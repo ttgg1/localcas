@@ -431,40 +431,42 @@
    "electric field & potential"
   ],
   "level": "Intermediate",
-  "latex": "\\Delta V = -\\frac{W_{\\mathrm{ext}}}{q} = -\\int_{A}^{B} \\vec{E}\\cdot d\\vec{r}",
-  "description": "Potential difference is work per unit charge against the field along a path.",
+  "latex": "\\Delta V = \\frac{W_{\\mathrm{ext}}}{q} = -\\int_{A}^{B} \\vec{E}\\cdot d\\vec{r}",
+  "description": "Electric potential difference is the work per unit charge done by an external agent moving a test charge slowly from A to B against the electrostatic field.",
   "variables": [
    {
     "symbol": "Delta V",
-    "meaning": "electric potential difference",
+    "meaning": "electric potential difference V_B - V_A",
     "units": "V"
    },
    {
     "symbol": "W_ext",
-    "meaning": "external work",
+    "meaning": "work done by an external agent against the electric field",
     "units": "J"
    },
    {
     "symbol": "q",
-    "meaning": "charge",
+    "meaning": "test charge moved from A to B",
     "units": "C"
    },
    {
     "symbol": "E",
-    "meaning": "electric field",
+    "meaning": "electrostatic field",
     "units": "V/m"
    },
    {
     "symbol": "r",
-    "meaning": "position vector",
+    "meaning": "position vector along the path",
     "units": "m"
    }
   ],
   "assumptions": [
-   "Electrostatics in vacuum; test charge is small and positive."
+   "Electrostatic field; charge moved quasi-statically with negligible change in kinetic energy.",
+   "External agent's force is opposite the electric force during a slow displacement."
   ],
   "notes": [
-   "Standard textbook relation; SI units unless noted."
+   "Sign convention: W_ext is work done by the external agent against E, so W_ext = q Delta V = -q integral_A^B E . dr.",
+   "The integral is path-independent for an electrostatic field."
   ],
   "alternate_forms": [],
   "constants": [],

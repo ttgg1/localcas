@@ -551,18 +551,30 @@ static EXAMPLES: LazyLock<Vec<ExampleEntry>> = LazyLock::new(|| {
         ex(
             "hep-two-body-momentum",
             "Two-body decay momentum",
-            "Final-state momentum p = sqrt(lambda(s,m1^2,m2^2))/(2 sqrt(s)) for sqrt(s)=10, m1=1, m2=2.",
-            "sqrt((10^2 - (1 + 2)^2)*(10^2 - (1 - 2)^2))/(2*sqrt(10))",
+            "Final-state momentum p = sqrt(lambda(s,m1^2,m2^2))/(2 sqrt(s)) = sqrt((s-(m1+m2)^2)(s-(m1-m2)^2))/(2 sqrt(s)) for sqrt(s)=10, m1=1, m2=2; the denominator uses sqrt(s)=10 and evaluates to about 4.746 GeV.",
+            "sqrt((10^2 - (1 + 2)^2)*(10^2 - (1 - 2)^2))/(2*10)",
             Physics,
-            &["physics", "particle physics", "graduate", "hep", "decay kinematics"],
+            &[
+                "physics",
+                "particle physics",
+                "graduate",
+                "hep",
+                "decay kinematics",
+            ],
         ),
         ex(
             "hep-two-body-width",
             "Two-body decay width arithmetic",
-            "Evaluate Gamma = |p| |M|^2/(8 pi M^2) with p=1.5, M=5, |M|^2=12 in natural units.",
-            "sqrt(2.5^2 - 1^2)/(8*pi*5^2)*12",
+            "Evaluate Gamma = |p| |M|^2/(8 pi M^2) with |p|=1.5 GeV, M=5 GeV, |M|^2=12 in natural units; evaluates to about 0.02865 GeV.",
+            "1.5/(8*pi*5^2)*12",
             Physics,
-            &["physics", "particle physics", "graduate", "qft", "decay width"],
+            &[
+                "physics",
+                "particle physics",
+                "graduate",
+                "qft",
+                "decay width",
+            ],
         ),
         ex(
             "hep-mandelstam-sum",
@@ -921,5 +933,47 @@ mod tests {
                 "missing example `{input}`"
             );
         }
+    }
+
+    #[test]
+    fn hep_decay_examples_match_formulas_and_numeric_expectations() {
+        use std::f64::consts::PI;
+        let example = |id: &str| {
+            all_examples()
+                .iter()
+                .find(|entry| entry.id == id)
+                .unwrap_or_else(|| panic!("missing example {id}"))
+        };
+
+        let momentum_entry = example("hep-two-body-momentum");
+        assert_eq!(
+            momentum_entry.input,
+            "sqrt((10^2 - (1 + 2)^2)*(10^2 - (1 - 2)^2))/(2*10)"
+        );
+        assert!(
+            !momentum_entry.input.contains("2*sqrt(10)"),
+            "denominator must use sqrt(s)=10, not a nested square root"
+        );
+        let s = 10.0_f64.powi(2);
+        let m1 = 1.0_f64;
+        let m2 = 2.0_f64;
+        let p = ((s - (m1 + m2).powi(2)) * (s - (m1 - m2).powi(2))).sqrt() / (2.0 * s.sqrt());
+        assert!((p - 4.745_787_605_866_912).abs() < 1e-9, "p={p}");
+        assert!(
+            ((p - 4.745_787).abs() < 1e-5),
+            "two-body momentum should be ~4.746 GeV, got {p}"
+        );
+
+        let width_entry = example("hep-two-body-width");
+        assert_eq!(width_entry.input, "1.5/(8*pi*5^2)*12");
+        let gamma = 1.5 * 12.0 / (8.0 * PI * 5.0_f64.powi(2));
+        assert!(
+            (gamma - 0.028_647_889_756_541_16).abs() < 1e-12,
+            "width={gamma}"
+        );
+        assert!(
+            (gamma - 0.028_647_89).abs() < 1e-8,
+            "two-body width should be ~0.02865 GeV, got {gamma}"
+        );
     }
 }

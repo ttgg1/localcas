@@ -1618,14 +1618,17 @@ mod tests {
             Some(saved_id.as_str())
         );
 
-        // Delete removes only the custom formula.
+        // Delete removes only the custom formula and prunes stale favorite/recent ids.
         let mut reloaded = BrowserState::new(config);
         assert!(reloaded.delete_formula(&saved_id));
         assert!(reloaded.lookup_formula(&saved_id).is_none());
         assert!(reloaded.selected_formula_id.is_none());
-        assert!(BrowserState::new(dir.path())
-            .lookup_formula(&saved_id)
-            .is_none());
+        assert!(!reloaded.store.favorites.contains(&saved_id));
+        assert!(!reloaded.store.recent.contains(&saved_id));
+        let final_state = BrowserState::new(dir.path());
+        assert!(final_state.lookup_formula(&saved_id).is_none());
+        assert!(!final_state.store.favorites.contains(&saved_id));
+        assert!(!final_state.store.recent.contains(&saved_id));
     }
 
     #[test]

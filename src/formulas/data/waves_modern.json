@@ -1513,8 +1513,8 @@
    "interference & diffraction"
   ],
   "level": "Intermediate",
-  "latex": "2 n t = m\\lambda",
-  "description": "Constructive interference condition for a thin film with one reflection phase flip; adjust m for other phase cases.",
+  "latex": "2 n t = \\left(m + \\frac{1}{2}\\right)\\lambda",
+  "description": "Constructive thin-film reflection condition when exactly one of the two reflections has a phase flip (for example a film in air), at normal incidence.",
   "variables": [
    {
     "symbol": "n",
@@ -1528,7 +1528,7 @@
    },
    {
     "symbol": "m",
-    "meaning": "integer order",
+    "meaning": "non-negative integer order",
     "units": "dimensionless"
    },
    {
@@ -1538,12 +1538,15 @@
    }
   ],
   "assumptions": [
-   "Normal incidence; coherent monochromatic light."
+   "Normal incidence; coherent monochromatic light; film in air so one reflection has a phase flip (e.g. n_air < n_film > n_air)."
   ],
   "notes": [
-   "For a film in air with two phase flips use (m + 1/2) lambda for constructive reflection."
+   "With one reflection phase flip, constructive reflection requires 2 n t = (m + 1/2) lambda and destructive reflection requires 2 n t = m lambda.",
+   "With two reflection phase flips (for example a low-index film between higher-index media), constructive reflection requires 2 n t = m lambda."
   ],
-  "alternate_forms": [],
+  "alternate_forms": [
+   "2 n t = m\\lambda \\quad \\text{(constructive with two reflection phase flips)}"
+  ],
   "constants": [],
   "friendly_example": null,
   "sage_equivalent": null

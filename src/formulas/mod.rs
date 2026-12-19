@@ -544,7 +544,162 @@ mod tests {
             if let Some(sage) = &formula.sage_equivalent {
                 assert!(!sage.trim().is_empty(), "{} blank sage", formula.id);
             }
+            for alternative in &formula.alternate_forms {
+                assert!(
+                    !alternative.trim().is_empty(),
+                    "{} has a blank alternate form",
+                    formula.id
+                );
+                assert!(
+                    crate::render::validate_latex(alternative).is_ok(),
+                    "{} alternate form has invalid LaTeX: {alternative}",
+                    formula.id
+                );
+            }
         }
+    }
+
+    #[test]
+    fn graduate_formulas_document_units_metric_and_sign_conventions() {
+        let mut graduate_count = 0usize;
+        let mut graduate_with_alternates = 0usize;
+        for formula in builtin_formulas() {
+            let convention_text = formula
+                .assumptions
+                .iter()
+                .chain(formula.notes.iter())
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase();
+            let generic_note = formula
+                .notes
+                .iter()
+                .any(|note| note == "Standard textbook relation; SI units unless noted.");
+            let has_gev_units = formula
+                .variables
+                .iter()
+                .any(|variable| variable.units.to_lowercase().contains("gev"));
+            let documents_natural = convention_text.contains("natural units")
+                && (convention_text.contains("hbar = c = 1")
+                    || convention_text.contains("ℏ = c = 1"));
+            let documents_si = convention_text.contains("si units");
+
+            if formula.subject == GRADUATE_SUBJECT {
+                graduate_count += 1;
+                assert!(
+                    !generic_note,
+                    "{} still carries the generic SI template note",
+                    formula.id
+                );
+                assert!(
+                    documents_natural || documents_si,
+                    "{} must document natural units (hbar = c = 1) or SI units in assumptions/notes",
+                    formula.id
+                );
+                assert!(
+                    !formula.assumptions.is_empty() && !formula.notes.is_empty(),
+                    "{} must have per-entry assumptions and notes",
+                    formula.id
+                );
+                if matches!(
+                    formula.topic.as_str(),
+                    "Standard Model" | "QED" | "QCD" | "QFT"
+                ) {
+                    assert!(
+                        documents_natural && convention_text.contains("metric"),
+                        "{} must state natural units and metric conventions",
+                        formula.id
+                    );
+                }
+                if formula.topic == "Accelerator Physics" {
+                    assert!(
+                        documents_si,
+                        "{} accelerator entry must state SI conventions",
+                        formula.id
+                    );
+                }
+                if !formula.alternate_forms.is_empty() {
+                    graduate_with_alternates += 1;
+                }
+            }
+
+            if has_gev_units {
+                assert!(
+                    convention_text.contains("gev"),
+                    "{} has GeV variables but does not explain GeV conventions",
+                    formula.id
+                );
+                assert!(
+                    documents_natural || documents_si,
+                    "{} has GeV variables without an explicit natural-units or SI convention statement",
+                    formula.id
+                );
+            }
+        }
+        assert!(graduate_count >= 70, "graduate formulas: {graduate_count}");
+        assert!(
+            graduate_with_alternates >= 8,
+            "expected at least 8 graduate entries with documented alternate forms, found {graduate_with_alternates}"
+        );
+    }
+
+    #[test]
+    fn corrected_formula_and_convention_invariants_hold() {
+        let get = |id: &str| {
+            builtin_formulas()
+                .iter()
+                .find(|formula| formula.id == id)
+                .unwrap_or_else(|| panic!("missing formula {id}"))
+        };
+
+        // Deep inelastic scattering longitudinal term has coefficient -y^2/2.
+        let dis = get("hep-qcd-dis-cross-section");
+        assert!(
+            dis.latex.contains(r"- \frac{y^{2}}{2}F_{L}"),
+            "unexpected DIS latex: {}",
+            dis.latex
+        );
+        assert!(!dis.latex.contains(r"- y^{2}F_{L}"));
+
+        // Thin-film constructive reflection with one phase flip.
+        let thin_film = get("wav-thin-film");
+        assert!(thin_film.latex.contains(r"m + \frac{1}{2}"));
+        assert!(thin_film.assumptions[0].contains("one reflection"));
+        assert!(thin_film.notes.iter().any(|note| {
+            note.contains("two reflection phase flips") && note.contains("2 n t = m lambda")
+        }));
+        assert!(thin_film
+            .alternate_forms
+            .iter()
+            .any(|form| form.contains(r"2 n t = m\lambda")));
+
+        // External work sign convention is consistent with the potential integral.
+        let potential = get("em-potential-work");
+        assert!(potential
+            .latex
+            .contains(r"\Delta V = \frac{W_{\mathrm{ext}}}{q}"));
+        assert!(!potential.latex.contains(r"-\frac{W_{\mathrm{ext}}}{q}"));
+        assert!(potential
+            .latex
+            .contains(r"-\int_{A}^{B} \vec{E}\cdot d\vec{r}"));
+
+        // Kepler third-law example uses a physically sensible GM value.
+        let kepler = get("mech-kepler-third");
+        let example = kepler
+            .friendly_example
+            .as_deref()
+            .expect("kepler friendly example");
+        assert!(example.contains("3.986"), "example: {example}");
+        assert!(!example.contains("9.81"));
+
+        // Inclined normal-force duplicate removed in favour of a distinct Newton's-law entry.
+        assert!(builtin_formulas()
+            .iter()
+            .all(|formula| formula.id != "mech-newton-friction-normal"));
+        let apparent_weight = get("mech-newton-apparent-weight");
+        assert!(apparent_weight.latex.contains(r"g + a"));
+        assert!(apparent_weight.friendly_example.is_some());
     }
 
     #[test]
@@ -630,6 +785,20 @@ mod tests {
                     );
                 }
                 Err(error) => failures.push(format!("{}: {error} [{}]", formula.id, formula.latex)),
+            }
+            for alternative in &formula.alternate_forms {
+                match rasterize_latex(alternative, &style) {
+                    Ok(image) => {
+                        assert!(
+                            image.width > 0 && image.height > 0,
+                            "{} alternate",
+                            formula.id
+                        );
+                    }
+                    Err(error) => {
+                        failures.push(format!("{} alternate: {error} [{alternative}]", formula.id))
+                    }
+                }
             }
         }
         assert!(

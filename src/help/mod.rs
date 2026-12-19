@@ -575,14 +575,15 @@ mod tests {
                 (1..=4).contains(&e.syntax.len()),
                 "{key} needs 1-4 syntax forms"
             );
-            let max_examples = if *key == "vectors" {
-                9
-            } else if *key == "quick_start" || *key == "complex" {
-                7
-            } else if *key == "ode" {
-                6
-            } else {
-                5
+            let max_examples = match *key {
+                "vectors" => 9,
+                "quick_start" | "complex" => 7,
+                "ode" => 6,
+                "int" | "constants" | "functions" | "matrices" | "numerics" | "pde"
+                | "transforms" => 5,
+                "derivative" | "limit" | "sum" | "prod" | "solve" | "simplify" | "factor"
+                | "expand" | "approx" | "plot" | "assignment" | "raw_sage" => 4,
+                _ => 3,
             };
             assert!(
                 (1..=max_examples).contains(&e.examples.len()),

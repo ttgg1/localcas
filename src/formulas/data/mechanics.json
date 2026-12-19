@@ -480,24 +480,24 @@
   "sage_equivalent": null
  },
  {
-  "id": "mech-newton-friction-normal",
-  "title": "Normal force on a horizontal surface",
+  "id": "mech-newton-apparent-weight",
+  "title": "Apparent weight in a vertically accelerating frame",
   "subject": "Mechanics",
   "topic": "Newton's Laws",
   "tags": [
-   "normal",
-   "force",
-   "horizontal",
-   "surface",
+   "newton",
+   "apparent weight",
+   "normal force",
+   "accelerating frame",
    "newton's laws"
   ],
   "level": "Introductory",
-  "latex": "N = m g \\cos\\theta",
-  "description": "Normal reaction on a body on a surface inclined at angle theta to the horizontal, or theta=0 on level ground.",
+  "latex": "N = m\\left(g + a\\right)",
+  "description": "Apparent normal force (scale reading) on a mass in a frame accelerating upward with acceleration a in a uniform downward gravitational field.",
   "variables": [
    {
     "symbol": "N",
-    "meaning": "normal force",
+    "meaning": "apparent normal force or scale reading",
     "units": "N"
    },
    {
@@ -507,24 +507,26 @@
    },
    {
     "symbol": "g",
-    "meaning": "gravitational acceleration",
+    "meaning": "gravitational acceleration magnitude",
     "units": "m/s^2"
    },
    {
-    "symbol": "theta",
-    "meaning": "surface inclination angle",
-    "units": "rad"
+    "symbol": "a",
+    "meaning": "upward acceleration of the frame",
+    "units": "m/s^2"
    }
   ],
   "assumptions": [
-   "Inertial reference frame and classical mechanics."
+   "Frame accelerates vertically upward with acceleration a in an inertial reference frame.",
+   "Uniform downward gravitational field of magnitude g; no other vertical forces."
   ],
   "notes": [
-   "Standard textbook relation; SI units unless noted."
+   "For a frame accelerating downward, substitute a negative value; N = 0 corresponds to free fall.",
+   "SI units (N, kg, m/s^2)."
   ],
   "alternate_forms": [],
   "constants": [],
-  "friendly_example": null,
+  "friendly_example": "5*(9.81 + 2)",
   "sage_equivalent": null
  },
  {
@@ -3234,11 +3236,12 @@
    "Spherically symmetric mass distribution and Newtonian gravity."
   ],
   "notes": [
-   "Standard textbook relation; SI units unless noted."
+   "Friendly example evaluates the orbital period for a geostationary radius a = 4.2164e7 m using GM_Earth = 3.986e14 m^3/s^2 (about 8.64e4 s).",
+   "SI units (s, m, kg); G*M has units m^3/s^2."
   ],
   "alternate_forms": [],
   "constants": [],
-  "friendly_example": "4*pi^2*3^3/(9.81)",
+  "friendly_example": "sqrt(4*pi^2*(4.2164*10^7)^3/(3.986*10^14))",
   "sage_equivalent": "4*pi^2*a^3/(G*M)"
  },
  {

@@ -274,9 +274,23 @@ impl FormulaStore {
             .filter(|formula| formula.id != id)
             .cloned()
             .collect();
+        let mut new_favorites = self.favorites.clone();
+        let favorites_changed = new_favorites.remove(id);
+        let mut new_recent = self.recent.clone();
+        let recent_len = new_recent.len();
+        new_recent.retain(|recent_id| recent_id != id);
+        let recent_changed = new_recent.len() != recent_len;
         save_custom_list(dir, &candidate)
             .map_err(|error| format!("Could not save custom formulas: {error}"))?;
+        if favorites_changed || recent_changed {
+            if let Err(error) = save_meta_values(dir, &new_favorites, &new_recent) {
+                let _ = save_custom_list(dir, &self.custom);
+                return Err(format!("Could not save formula metadata: {error}"));
+            }
+        }
         self.custom = candidate;
+        self.favorites = new_favorites;
+        self.recent = new_recent;
         Ok(())
     }
 
@@ -648,6 +662,40 @@ mod tests {
             file_before
         );
         assert!(store.delete_custom(&dir, &created.id).is_ok());
+    }
+
+    #[test]
+    fn deleting_custom_formula_prunes_favorites_and_recent() {
+        let root = TestDir::new("prune-meta");
+        let dir = root.path().join("config");
+        let mut store = FormulaStore::load(&dir);
+        let first = store
+            .create_custom(&dir, valid_formula("", "First to delete"))
+            .unwrap();
+        let second = store
+            .create_custom(&dir, valid_formula("", "Second to keep"))
+            .unwrap();
+        store.toggle_favorite_persist(&dir, &first.id).unwrap();
+        store.toggle_favorite_persist(&dir, &second.id).unwrap();
+        store.record_recent_persist(&dir, &first.id).unwrap();
+        store.record_recent_persist(&dir, &second.id).unwrap();
+        store.record_recent_persist(&dir, &first.id).unwrap();
+        assert_eq!(
+            store.recent.first().map(String::as_str),
+            Some(first.id.as_str())
+        );
+
+        store.delete_custom(&dir, &first.id).unwrap();
+        assert!(!store.favorites.contains(&first.id));
+        assert!(!store.recent.iter().any(|id| id == &first.id));
+        assert!(store.favorites.contains(&second.id));
+        assert_eq!(store.recent, vec![second.id.clone()]);
+
+        let reloaded = FormulaStore::load(&dir);
+        assert!(!reloaded.favorites.contains(&first.id));
+        assert!(reloaded.favorites.contains(&second.id));
+        assert_eq!(reloaded.recent, vec![second.id.clone()]);
+        assert_eq!(reloaded.custom, vec![second]);
     }
 
     #[test]
