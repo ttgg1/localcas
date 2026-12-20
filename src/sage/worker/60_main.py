@@ -33,6 +33,10 @@ def main():
                 response = _handle_eval(request)
                 response["id"] = request_id
                 _write_response(response)
+            elif request_type == "constants":
+                response = _localcas_physical_constants_catalog()
+                response["id"] = request_id
+                _write_response(response)
             else:
                 raise ValueError("unknown request type: %r" % (request_type,))
         except BaseException as exc:

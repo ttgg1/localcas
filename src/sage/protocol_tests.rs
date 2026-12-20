@@ -1,5 +1,5 @@
 use crate::app::scheme::{plot_style, scheme_by_id};
-use crate::sage::protocol::{EvalKind, Request, Response};
+use crate::sage::protocol::{ConstantEntry, EvalKind, Request, Response};
 
 #[test]
 fn protocol_json_shapes_roundtrip() {
@@ -73,5 +73,105 @@ fn protocol_json_shapes_roundtrip() {
         (EvalKind::Raw, r#""raw""#),
     ] {
         assert_eq!(serde_json::to_string(&kind).unwrap(), json);
+    }
+}
+
+#[test]
+fn constants_protocol_json_shapes_roundtrip_and_pin_optional_error() {
+    let request = Request::Constants { id: 7 };
+    assert_eq!(
+        serde_json::to_string(&request).unwrap(),
+        r#"{"type":"constants","id":7}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<Request>(r#"{"type":"constants","id":7}"#).unwrap(),
+        request
+    );
+
+    let available = Response::Constants {
+        id: 7,
+        ok: true,
+        available: true,
+        codata: Some("CODATA 2022".into()),
+        entries: vec![ConstantEntry {
+            name: "speed_of_light_in_vacuum".into(),
+            title: "speed of light in vacuum".into(),
+            aliases: vec!["c".into(), "speed_of_light".into()],
+            scipy_key: "speed of light in vacuum".into(),
+            value: "299792458.0".into(),
+            unit: "m s^-1".into(),
+            uncertainty: "0.0".into(),
+            relative_uncertainty: "0.0".into(),
+        }],
+        error: None,
+    };
+    let available_json = r#"{"type":"constants","id":7,"ok":true,"available":true,"codata":"CODATA 2022","entries":[{"name":"speed_of_light_in_vacuum","title":"speed of light in vacuum","aliases":["c","speed_of_light"],"scipy_key":"speed of light in vacuum","value":"299792458.0","unit":"m s^-1","uncertainty":"0.0","relative_uncertainty":"0.0"}],"error":null}"#;
+    assert_eq!(serde_json::to_string(&available).unwrap(), available_json);
+    assert_eq!(
+        serde_json::from_str::<Response>(available_json).unwrap(),
+        available
+    );
+
+    let unavailable = Response::Constants {
+        id: 8,
+        ok: true,
+        available: false,
+        codata: None,
+        entries: vec![],
+        error: Some(crate::sage::protocol::ErrorInfo {
+            kind: "ImportError".into(),
+            message: "SciPy is not available in the configured Sage Python; physical constants are unavailable.".into(),
+        }),
+    };
+    let unavailable_json = r#"{"type":"constants","id":8,"ok":true,"available":false,"codata":null,"entries":[],"error":{"kind":"ImportError","message":"SciPy is not available in the configured Sage Python; physical constants are unavailable."}}"#;
+    assert_eq!(
+        serde_json::to_string(&unavailable).unwrap(),
+        unavailable_json
+    );
+    assert_eq!(
+        serde_json::from_str::<Response>(unavailable_json).unwrap(),
+        unavailable
+    );
+
+    // Optional/default error parses as None and omitted list fields default.
+    let defaulted: Response = serde_json::from_str(
+        r#"{"type":"constants","id":9,"ok":true,"available":false,"codata":null,"entries":[]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        defaulted,
+        Response::Constants {
+            id: 9,
+            ok: true,
+            available: false,
+            codata: None,
+            entries: vec![],
+            error: None,
+        }
+    );
+    let defaulted_entry: Response = serde_json::from_str(
+        r#"{"type":"constants","id":10,"ok":false,"available":false,"entries":[{"name":"x_y","title":"X Y","scipy_key":"X Y","value":"1.0"}]}"#,
+    )
+    .unwrap();
+    match defaulted_entry {
+        Response::Constants {
+            ok,
+            available,
+            codata,
+            entries,
+            error,
+            ..
+        } => {
+            assert!(!ok);
+            assert!(!available);
+            assert_eq!(codata, None);
+            assert_eq!(error, None);
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0].aliases, Vec::<String>::new());
+            assert_eq!(entries[0].unit, "");
+            assert_eq!(entries[0].uncertainty, "");
+            assert_eq!(entries[0].relative_uncertainty, "");
+        }
+        other => panic!("expected constants response, got {other:?}"),
     }
 }

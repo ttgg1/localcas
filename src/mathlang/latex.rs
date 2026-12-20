@@ -575,6 +575,11 @@ fn ident_to_latex(name: &str) -> String {
     }
 }
 
+/// Typeset an identifier exactly like expression LaTeX previews do.
+pub fn identifier_latex(name: &str) -> String {
+    ident_to_latex(name)
+}
+
 fn constant_symbol(name: &str) -> Option<&'static str> {
     match name {
         "pi" => Some("\\pi"),

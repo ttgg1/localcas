@@ -501,3 +501,232 @@ fn physical_constant_errors_and_missing_scipy_are_friendly_and_survive() {
     let pong = hidden.send(&Request::Ping { id: 12103 });
     assert!(matches!(pong, Response::Pong { id: 12103, .. }));
 }
+
+fn is_physical_slug(name: &str) -> bool {
+    let mut segments = name.split('_');
+    let Some(first) = segments.next() else {
+        return false;
+    };
+    if first.is_empty()
+        || !first
+            .chars()
+            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
+    {
+        return false;
+    }
+    let mut saw_separator = false;
+    for segment in segments {
+        saw_separator = true;
+        if segment.is_empty()
+            || !segment
+                .chars()
+                .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
+        {
+            return false;
+        }
+    }
+    saw_separator
+}
+
+#[test]
+fn constants_catalog_reports_real_runtime_scipy_metadata() {
+    let mut worker = Worker::spawn();
+    let response = worker.send(&Request::Constants { id: 13000 });
+    let (id, ok, available, codata, entries, error) = match response {
+        Response::Constants {
+            id,
+            ok,
+            available,
+            codata,
+            entries,
+            error,
+        } => (id, ok, available, codata, entries, error),
+        other => panic!("expected constants response, got {other:?}"),
+    };
+    assert_eq!(id, 13000);
+    assert!(ok, "constants catalog request should succeed");
+    assert!(
+        available,
+        "real SciPy should be available in this environment"
+    );
+    assert_eq!(codata.as_deref(), Some("CODATA 2022"));
+    assert!(
+        error.is_none(),
+        "available catalog must have no error: {error:?}"
+    );
+    assert_eq!(entries.len(), 445, "SciPy physical_constants entry count");
+
+    let mut names = std::collections::HashSet::new();
+    let mut titles = std::collections::HashSet::new();
+    let mut alias_counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for entry in &entries {
+        assert!(is_physical_slug(&entry.name), "bad slug {:?}", entry.name);
+        assert!(
+            names.insert(entry.name.as_str()),
+            "duplicate slug {:?}",
+            entry.name
+        );
+        assert!(
+            !entry.title.is_empty() && titles.insert(entry.title.as_str()),
+            "bad/duplicate title {:?}",
+            entry.title
+        );
+        assert_eq!(entry.scipy_key, entry.title);
+        assert!(
+            entry.value.parse::<f64>().is_ok(),
+            "value not numeric for {:?}: {:?}",
+            entry.title,
+            entry.value
+        );
+        assert!(
+            entry.uncertainty.parse::<f64>().is_ok(),
+            "uncertainty not numeric for {:?}: {:?}",
+            entry.title,
+            entry.uncertainty
+        );
+        assert!(
+            entry.relative_uncertainty.parse::<f64>().is_ok(),
+            "relative uncertainty not numeric for {:?}: {:?}",
+            entry.title,
+            entry.relative_uncertainty
+        );
+        for alias in &entry.aliases {
+            *alias_counts.entry(alias.as_str()).or_default() += 1;
+        }
+    }
+    assert_eq!(names.len(), 445);
+    for window in entries.windows(2) {
+        assert!(
+            window[0].title <= window[1].title,
+            "entries must be sorted by title: {:?} then {:?}",
+            window[0].title,
+            window[1].title
+        );
+    }
+
+    let light = entries
+        .iter()
+        .find(|entry| entry.title == "speed of light in vacuum")
+        .expect("speed of light entry");
+    assert_eq!(light.name, "speed_of_light_in_vacuum");
+    assert_eq!(light.value, "299792458.0");
+    assert_eq!(light.unit, "m s^-1");
+    assert_eq!(light.uncertainty, "0.0");
+    assert_eq!(light.relative_uncertainty, "0.0");
+    assert_eq!(light.aliases, vec!["c", "speed_of_light"]);
+
+    let electron = entries
+        .iter()
+        .find(|entry| entry.title == "electron mass")
+        .expect("electron mass entry");
+    assert_eq!(electron.name, "electron_mass");
+    assert!(electron.value.parse::<f64>().unwrap() > 0.0);
+    assert!(!electron.unit.is_empty());
+    assert!(electron.uncertainty.parse::<f64>().unwrap() >= 0.0);
+    assert!(electron.relative_uncertainty.parse::<f64>().unwrap() > 0.0);
+    assert_eq!(electron.aliases, vec!["m_e", "electron_mass"]);
+
+    // Every named alias from the Task 43 metadata table is attached exactly
+    // once and to an existing `#name`-resolvable SciPy key.
+    for alias in ALIASES {
+        assert_eq!(
+            alias_counts.get(alias).copied().unwrap_or(0),
+            1,
+            "alias #{alias} should be attached to exactly one catalog entry"
+        );
+    }
+
+    // Resolver check covers every runtime slug and every named alias.
+    let validator = r#"
+import sys
+mod = sys.modules['__main__']
+table = mod._localcas_scipy_constants()[1]
+resolved = 0
+for key, (value, unit, uncertainty) in table.items():
+    slug = mod._localcas_physical_constant_slug(key)
+    resolved_key, resolved_value, _unit, _uncertainty = (
+        mod._localcas_physical_constant_resolve(slug, table)
+    )
+    assert resolved_key == key
+    assert resolved_value == float(value)
+    resolved += 1
+for alias in mod._PHYSICAL_CONSTANT_ALIASES:
+    resolved_key, _value, _unit, _uncertainty = (
+        mod._localcas_physical_constant_resolve(alias, table)
+    )
+    assert resolved_key in table
+    resolved += 1
+print("RESOLVED", resolved)
+"#;
+    let resolved = expect_result(worker.eval(13001, EvalKind::Raw, validator));
+    assert!(
+        resolved.ok,
+        "resolver validation failed: {:?}",
+        resolved.error
+    );
+    let expected_resolved = 445 + ALIASES.len();
+    assert!(
+        resolved
+            .stdout
+            .contains(&format!("RESOLVED {expected_resolved}")),
+        "expected {expected_resolved} slugs + aliases resolved, stdout was {:?}",
+        resolved.stdout
+    );
+}
+
+#[test]
+fn constants_catalog_missing_scipy_is_unavailable_and_worker_survives() {
+    let mut hidden = spawn_worker_with_env(&[("LOCALCAS_TEST_HIDE_SCIPY", "1")]);
+    let response = hidden.send(&Request::Constants { id: 13100 });
+    match response {
+        Response::Constants {
+            id,
+            ok,
+            available,
+            codata,
+            entries,
+            error,
+        } => {
+            assert_eq!(id, 13100);
+            assert!(ok, "unavailable catalog is still a successful request");
+            assert!(!available);
+            assert_eq!(codata, None);
+            assert!(entries.is_empty());
+            let error = error.expect("unavailable catalog must carry a reason");
+            assert_eq!(error.kind, "ImportError");
+            assert_eq!(
+                error.message,
+                "SciPy is not available in the configured Sage Python; physical constants are unavailable."
+            );
+        }
+        other => panic!("expected constants response, got {other:?}"),
+    }
+
+    // Missing SciPy does not break catalog re-requests or Sage constants.
+    let again = hidden.send(&Request::Constants { id: 13101 });
+    match again {
+        Response::Constants {
+            id,
+            ok,
+            available,
+            error,
+            ..
+        } => {
+            assert_eq!(id, 13101);
+            assert!(ok);
+            assert!(!available);
+            assert_eq!(error.expect("reason on repeat").kind, "ImportError");
+        }
+        other => panic!("expected constants response, got {other:?}"),
+    }
+    let sage =
+        expect_result(hidden.eval(13102, EvalKind::Expression, &friendly_code("golden_ratio")));
+    assert!(
+        sage.ok,
+        "Sage constants broken when SciPy is hidden: {:?}",
+        sage.error
+    );
+    assert_eq!(sage.text.as_deref(), Some("golden_ratio"));
+    let pong = hidden.send(&Request::Ping { id: 13103 });
+    assert!(matches!(pong, Response::Pong { id: 13103, .. }));
+}

@@ -417,6 +417,8 @@ impl LocalCasApp {
                 BridgeEvent::ReplayWarning { message } => {
                     self.replay_warning = Some(message);
                 }
+                // Task 45 wires the constants catalog event into the app/browser.
+                BridgeEvent::ConstantsLoaded { .. } => {}
             }
         }
         if terminal_outcome {

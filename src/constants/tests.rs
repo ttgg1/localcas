@@ -1,0 +1,429 @@
+use super::*;
+use crate::sage::protocol::{ConstantEntry, ErrorInfo, Request, Response};
+
+const UNAVAILABLE_MESSAGE: &str =
+    "SciPy is not available in the configured Sage Python; physical constants are unavailable.";
+
+#[allow(clippy::too_many_arguments)]
+fn wire_entry(
+    name: &str,
+    title: &str,
+    aliases: &[&str],
+    key: &str,
+    value: &str,
+    unit: &str,
+    uncertainty: &str,
+    relative: &str,
+) -> ConstantEntry {
+    ConstantEntry {
+        name: name.into(),
+        title: title.into(),
+        aliases: aliases.iter().map(|s| (*s).to_string()).collect(),
+        scipy_key: key.into(),
+        value: value.into(),
+        unit: unit.into(),
+        uncertainty: uncertainty.into(),
+        relative_uncertainty: relative.into(),
+    }
+}
+
+fn fixture_scipy_entries() -> Vec<ConstantEntry> {
+    vec![
+        wire_entry(
+            "speed_of_light_in_vacuum",
+            "speed of light in vacuum",
+            &["c", "speed_of_light"],
+            "speed of light in vacuum",
+            "299792458.0",
+            "m s^-1",
+            "0.0",
+            "0.0",
+        ),
+        wire_entry(
+            "electron_mass",
+            "electron mass",
+            &["m_e", "electron_mass"],
+            "electron mass",
+            "9.1093837139e-31",
+            "kg",
+            "2.8e-40",
+            "3.0737534919376406e-10",
+        ),
+        wire_entry(
+            "220_lattice_spacing_of_silicon",
+            "220 lattice spacing of silicon",
+            &[],
+            "220 lattice spacing of silicon",
+            "1.920155716e-10",
+            "m",
+            "3.2e-18",
+            "1.6666666666666667e-8",
+        ),
+        wire_entry(
+            "fine_structure_constant",
+            "fine-structure constant",
+            &["alpha", "fine_structure"],
+            "fine-structure constant",
+            "0.0072973525643",
+            "",
+            "1.1e-12",
+            "1.5e-10",
+        ),
+    ]
+}
+
+#[test]
+fn static_sage_catalog_has_complete_unique_entries_and_pinned_previews() {
+    let entries = ConstantsCatalog::static_sage_entries();
+    assert_eq!(entries.len(), 12);
+    let expected = [
+        ("sage:pi", "pi", "pi", "\\pi", "pi"),
+        ("sage:e", "e", "e", "e", "e"),
+        ("sage:i", "i", "i", "\\mathrm{i}", "I"),
+        (
+            "sage:golden_ratio",
+            "golden_ratio",
+            "golden_ratio",
+            "\\phi",
+            "golden_ratio",
+        ),
+        (
+            "sage:euler_gamma",
+            "euler_gamma",
+            "euler_gamma",
+            "\\gamma_E",
+            "euler_gamma",
+        ),
+        ("sage:catalan", "catalan", "catalan", "G", "catalan"),
+        ("sage:log2", "log2", "log2", "\\log(2)", "log2"),
+        ("sage:khinchin", "khinchin", "khinchin", "K_0", "khinchin"),
+        ("sage:glaisher", "glaisher", "glaisher", "A", "glaisher"),
+        (
+            "sage:twinprime",
+            "twinprime",
+            "twinprime",
+            "C_2",
+            "twinprime",
+        ),
+        ("sage:mertens", "mertens", "mertens", "B_1", "mertens"),
+        ("sage:inf", "inf", "inf", "\\infty", "oo"),
+    ];
+    let mut ids = std::collections::HashSet::new();
+    for (entry, (id, name, insert, latex, sage)) in entries.iter().zip(expected) {
+        assert_eq!(entry.id, id);
+        assert_eq!(entry.source, ConstantSource::Sage);
+        assert_eq!(entry.category, ConstantCategory::Mathematical);
+        assert_eq!(entry.name, name);
+        assert_eq!(entry.insert, insert);
+        assert_eq!(entry.latex, latex);
+        assert_eq!(entry.sage, sage);
+        assert!(ids.insert(entry.id.clone()), "duplicate id {}", entry.id);
+        assert!(!entry.title.is_empty(), "{} missing title", entry.id);
+        assert!(
+            !entry.description.is_empty(),
+            "{} missing description",
+            entry.id
+        );
+        assert!(!entry.value.is_empty(), "{} missing value text", entry.id);
+        assert!(entry.python.is_none());
+        assert!(entry.units.is_none());
+        assert!(entry.uncertainty.is_none());
+        assert!(entry.relative_uncertainty.is_none());
+        assert!(entry.codata.is_none());
+        assert!(entry.scipy_key.is_none());
+        // Every static insert expression must compile as friendly notation.
+        let compiled = crate::mathlang::compile(&entry.insert)
+            .unwrap_or_else(|err| panic!("{} insert does not compile: {err:?}", entry.id));
+        assert!(!compiled.sage_code.is_empty());
+    }
+    assert_eq!(ids.len(), 12);
+    let imaginary = entries.iter().find(|entry| entry.name == "i").unwrap();
+    assert_eq!(imaginary.aliases, vec!["I"]);
+    let infinity = entries.iter().find(|entry| entry.name == "inf").unwrap();
+    assert_eq!(infinity.aliases, vec!["oo", "infinity"]);
+}
+
+#[test]
+fn unavailable_fixture_converts_to_ok_catalog_with_sage_entries_only() {
+    let response = Response::Constants {
+        id: 1,
+        ok: true,
+        available: false,
+        codata: None,
+        entries: vec![],
+        error: Some(ErrorInfo {
+            kind: "ImportError".into(),
+            message: UNAVAILABLE_MESSAGE.into(),
+        }),
+    };
+    let catalog = ConstantsCatalog::from_response(response).expect("unavailable is Ok");
+    assert!(!catalog.available);
+    assert_eq!(catalog.codata, None);
+    assert_eq!(catalog.error.as_deref(), Some(UNAVAILABLE_MESSAGE));
+    assert_eq!(catalog.entries.len(), 12);
+    assert_eq!(catalog.sage_entries().count(), 12);
+    assert_eq!(catalog.scipy_entries().count(), 0);
+    assert!(catalog.get("scipy:speed_of_light_in_vacuum").is_none());
+    assert!(catalog.get("sage:golden_ratio").is_some());
+}
+
+#[test]
+fn available_fixture_maps_scipy_entries_to_typed_catalog() {
+    let response = Response::Constants {
+        id: 2,
+        ok: true,
+        available: true,
+        codata: Some("CODATA 2022".into()),
+        entries: fixture_scipy_entries(),
+        error: None,
+    };
+    let catalog = ConstantsCatalog::from_response(response).expect("available fixture converts");
+    assert!(catalog.available);
+    assert_eq!(catalog.codata.as_deref(), Some("CODATA 2022"));
+    assert_eq!(catalog.error, None);
+    assert_eq!(catalog.entries.len(), 16);
+    assert_eq!(catalog.sage_entries().count(), 12);
+    assert_eq!(catalog.scipy_entries().count(), 4);
+
+    let light = catalog
+        .get("scipy:speed_of_light_in_vacuum")
+        .expect("light entry present");
+    assert_eq!(light.source, ConstantSource::SciPy);
+    assert_eq!(light.category, ConstantCategory::Physical);
+    assert_eq!(light.name, "speed_of_light_in_vacuum");
+    assert_eq!(light.insert, "#speed_of_light_in_vacuum");
+    assert_eq!(light.title, "speed of light in vacuum");
+    assert_eq!(
+        light.latex, "\\#speed_{of_light_in_vacuum}",
+        "LaTeX preview is \\# plus identifier typesetting"
+    );
+    assert_eq!(
+        light.sage,
+        "__localcas_physical_constant__('speed_of_light_in_vacuum')"
+    );
+    assert_eq!(light.python.as_deref(), Some("scipy.constants.c"));
+    assert_eq!(light.value, "299792458.0");
+    assert_eq!(light.units.as_deref(), Some("m s^-1"));
+    assert_eq!(light.uncertainty.as_deref(), Some("0.0"));
+    assert_eq!(light.relative_uncertainty.as_deref(), Some("0.0"));
+    assert_eq!(light.codata.as_deref(), Some("CODATA 2022"));
+    assert_eq!(light.scipy_key.as_deref(), Some("speed of light in vacuum"));
+    assert_eq!(light.aliases, vec!["c", "speed_of_light"]);
+    assert!(!light.description.is_empty());
+
+    let electron = catalog.get("scipy:electron_mass").unwrap();
+    assert_eq!(electron.python.as_deref(), Some("scipy.constants.m_e"));
+    assert_eq!(electron.latex, "\\#electron_{mass}");
+
+    let silicon = catalog.get("scipy:220_lattice_spacing_of_silicon").unwrap();
+    assert_eq!(
+        silicon.python.as_deref(),
+        Some("scipy.constants.physical_constants['220 lattice spacing of silicon']")
+    );
+    assert_eq!(silicon.latex, "\\#220_{lattice_spacing_of_silicon}");
+
+    let alpha = catalog.get("scipy:fine_structure_constant").unwrap();
+    assert_eq!(alpha.units, None, "empty SciPy units become dimensionless");
+    assert_eq!(alpha.python.as_deref(), Some("scipy.constants.alpha"));
+    assert_eq!(alpha.latex, "\\#fine_{structure_constant}");
+}
+
+#[test]
+fn conversion_rejects_malformed_or_failed_constants_responses() {
+    let wrong_variant = Response::Result {
+        id: 3,
+        ok: true,
+        latex: None,
+        text: None,
+        stdout: String::new(),
+        stderr: String::new(),
+        image_path: None,
+        error: None,
+    };
+    let err = ConstantsCatalog::from_response(wrong_variant).unwrap_err();
+    assert!(err.contains("constants"), "{err}");
+
+    let failed = Response::Constants {
+        id: 4,
+        ok: false,
+        available: false,
+        codata: None,
+        entries: vec![],
+        error: Some(ErrorInfo {
+            kind: "RuntimeError".into(),
+            message: "builder exploded".into(),
+        }),
+    };
+    let err = ConstantsCatalog::from_response(failed).unwrap_err();
+    assert!(
+        err.contains("RuntimeError") && err.contains("builder exploded"),
+        "{err}"
+    );
+
+    let failed_without_detail = Response::Constants {
+        id: 5,
+        ok: false,
+        available: false,
+        codata: None,
+        entries: vec![],
+        error: None,
+    };
+    let err = ConstantsCatalog::from_response(failed_without_detail).unwrap_err();
+    assert!(err.contains("constants"), "{err}");
+
+    let missing_codata = Response::Constants {
+        id: 6,
+        ok: true,
+        available: true,
+        codata: None,
+        entries: fixture_scipy_entries(),
+        error: None,
+    };
+    let err = ConstantsCatalog::from_response(missing_codata).unwrap_err();
+    assert!(err.contains("CODATA"), "{err}");
+
+    let mut entries = fixture_scipy_entries();
+    entries[0].name.clear();
+    let malformed_entry = Response::Constants {
+        id: 7,
+        ok: true,
+        available: true,
+        codata: Some("CODATA 2022".into()),
+        entries,
+        error: None,
+    };
+    let err = ConstantsCatalog::from_response(malformed_entry).unwrap_err();
+    assert!(err.contains("malformed"), "{err}");
+
+    let mut duplicate_entries = fixture_scipy_entries();
+    duplicate_entries.push(duplicate_entries[0].clone());
+    let duplicate = Response::Constants {
+        id: 8,
+        ok: true,
+        available: true,
+        codata: Some("CODATA 2022".into()),
+        entries: duplicate_entries,
+        error: None,
+    };
+    let err = ConstantsCatalog::from_response(duplicate).unwrap_err();
+    assert!(err.contains("duplicate"), "{err}");
+}
+
+#[test]
+fn filter_and_search_cover_sources_categories_units_and_fields() {
+    let response = Response::Constants {
+        id: 9,
+        ok: true,
+        available: true,
+        codata: Some("CODATA 2022".into()),
+        entries: fixture_scipy_entries(),
+        error: None,
+    };
+    let catalog = ConstantsCatalog::from_response(response).unwrap();
+
+    let sage_only = catalog.filter(&CatalogFilter {
+        source: Some(ConstantSource::Sage),
+        ..Default::default()
+    });
+    assert_eq!(sage_only.len(), 12);
+    assert!(sage_only
+        .iter()
+        .all(|entry| entry.source == ConstantSource::Sage));
+
+    let scipy_only = catalog.filter(&CatalogFilter {
+        source: Some(ConstantSource::SciPy),
+        ..Default::default()
+    });
+    assert_eq!(scipy_only.len(), 4);
+
+    let physical = catalog.filter(&CatalogFilter {
+        category: Some(ConstantCategory::Physical),
+        ..Default::default()
+    });
+    assert_eq!(physical.len(), 4);
+
+    let mathematical = catalog.filter(&CatalogFilter {
+        category: Some(ConstantCategory::Mathematical),
+        ..Default::default()
+    });
+    assert_eq!(mathematical.len(), 12);
+
+    let per_second = catalog.filter(&CatalogFilter {
+        unit: "s^-1".into(),
+        ..Default::default()
+    });
+    assert_eq!(per_second.len(), 1);
+    assert_eq!(per_second[0].id, "scipy:speed_of_light_in_vacuum");
+
+    let kilogram = catalog.filter(&CatalogFilter {
+        unit: "KG".into(),
+        ..Default::default()
+    });
+    assert_eq!(kilogram.len(), 1);
+    assert_eq!(kilogram[0].id, "scipy:electron_mass");
+
+    // Search matches name, alias, title, description, units, and value.
+    let by_name = catalog.search("golden_ratio");
+    assert_eq!(by_name.len(), 1);
+    assert_eq!(by_name[0].id, "sage:golden_ratio");
+
+    let by_alias = catalog.filter(&CatalogFilter {
+        query: "speed_of_light".into(),
+        ..Default::default()
+    });
+    assert_eq!(by_alias.len(), 1);
+    assert_eq!(by_alias[0].id, "scipy:speed_of_light_in_vacuum");
+
+    let by_hash_alias = catalog.search("#m_e");
+    assert_eq!(by_hash_alias.len(), 0);
+    let by_alias_m_e = catalog.search("m_e");
+    assert_eq!(by_alias_m_e.len(), 1);
+    assert_eq!(by_alias_m_e[0].id, "scipy:electron_mass");
+
+    let by_title = catalog.search("SPEED OF LIGHT");
+    assert_eq!(by_title.len(), 1);
+
+    let by_units = catalog.search("m s^-1");
+    assert_eq!(by_units.len(), 1);
+
+    let by_value = catalog.search("299792458");
+    assert_eq!(by_value.len(), 1);
+
+    let by_description = catalog.search("circumference");
+    assert_eq!(by_description.len(), 1);
+    assert_eq!(by_description[0].id, "sage:pi");
+
+    let combined = catalog.filter(&CatalogFilter {
+        source: Some(ConstantSource::SciPy),
+        category: Some(ConstantCategory::Physical),
+        unit: "kg".into(),
+        query: "electron".into(),
+    });
+    assert_eq!(combined.len(), 1);
+    assert_eq!(combined[0].id, "scipy:electron_mass");
+
+    let none = catalog.filter(&CatalogFilter {
+        source: Some(ConstantSource::SciPy),
+        query: "golden".into(),
+        ..Default::default()
+    });
+    assert!(none.is_empty());
+}
+
+#[test]
+fn catalog_roundtrips_request_shape_used_by_conversion_test() {
+    // Keep the request shape visible to catalog unit tests without coupling
+    // the pure model to supervisor internals.
+    let serialized = serde_json::to_string(&Request::Constants { id: 11 }).unwrap();
+    assert_eq!(serialized, r#"{"type":"constants","id":11}"#);
+}
+
+#[test]
+fn static_source_and_category_labels_are_stable() {
+    assert_eq!(ConstantSource::Sage.as_str(), "Sage");
+    assert_eq!(ConstantSource::SciPy.as_str(), "SciPy");
+    assert_eq!(ConstantCategory::Mathematical.as_str(), "Mathematical");
+    assert_eq!(ConstantCategory::Physical.as_str(), "Physical");
+    assert_eq!(ConstantSource::Sage.to_string(), "Sage");
+    assert_eq!(ConstantCategory::Physical.to_string(), "Physical");
+}

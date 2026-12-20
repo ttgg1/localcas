@@ -107,3 +107,84 @@ def _localcas_physical_constant__(name):
     _key, value, _unit, _uncertainty = _localcas_physical_constant_resolve(name)
     return _sage_SR(value)
 
+
+_LOCALCAS_CONSTANTS_UNAVAILABLE_MESSAGE = (
+    "SciPy is not available in the configured Sage Python; "
+    "physical constants are unavailable."
+)
+
+
+def _localcas_physical_constant_aliases_by_key():
+    by_key = {}
+    for alias, key in _PHYSICAL_CONSTANT_ALIASES.items():
+        by_key.setdefault(key, []).append(alias)
+    return by_key
+
+
+def _localcas_constants_unavailable_response():
+    return {
+        "type": "constants",
+        "id": 0,
+        "ok": True,
+        "available": False,
+        "codata": None,
+        "entries": [],
+        "error": {
+            "kind": "ImportError",
+            "message": _LOCALCAS_CONSTANTS_UNAVAILABLE_MESSAGE,
+        },
+    }
+
+
+def _localcas_physical_constants_catalog():
+    try:
+        module = _localcas_import_scipy_constants()
+        table = module.physical_constants
+    except Exception:
+        return _localcas_constants_unavailable_response()
+    try:
+        codata = module._codata._current_codata
+        if not isinstance(codata, str) or not codata.strip():
+            raise ValueError("SciPy did not report a CODATA provenance version")
+        aliases_by_key = _localcas_physical_constant_aliases_by_key()
+        for key in aliases_by_key:
+            if key not in table:
+                raise ValueError(
+                    "SciPy physical_constants is missing key %r referenced "
+                    "by a named constant alias" % key
+                )
+        entries = []
+        for key in sorted(table):
+            value, unit, uncertainty = table[key]
+            entries.append(
+                {
+                    "name": _localcas_physical_constant_slug(key),
+                    "title": key,
+                    "aliases": list(aliases_by_key.get(key, ())),
+                    "scipy_key": key,
+                    "value": repr(float(value)),
+                    "unit": str(unit),
+                    "uncertainty": repr(float(uncertainty)),
+                    "relative_uncertainty": repr(float(module.precision(key))),
+                }
+            )
+        return {
+            "type": "constants",
+            "id": 0,
+            "ok": True,
+            "available": True,
+            "codata": codata,
+            "entries": entries,
+            "error": None,
+        }
+    except Exception as exc:
+        return {
+            "type": "constants",
+            "id": 0,
+            "ok": False,
+            "available": False,
+            "codata": None,
+            "entries": [],
+            "error": {"kind": type(exc).__name__, "message": str(exc)},
+        }
+

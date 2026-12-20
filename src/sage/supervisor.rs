@@ -8,14 +8,17 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::app::scheme::PlotStyle;
+use crate::constants::ConstantsCatalog;
 
 use super::interpreter::{discover_interpreter, spawn_worker, Interpreter};
-use super::protocol::{ErrorInfo, EvalKind, Request, Response};
+use super::protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
-/// Request id used only for supervisor-internal requests (handshake and replay).
-/// User-visible requests always complete or are cancelled before a replay starts,
-/// so this id can never collide with an in-flight user request.
+/// Request id used only for supervisor-internal requests (handshake, replay,
+/// and the constants catalog). User-visible requests always complete or are
+/// cancelled before a replay starts, so this id can never collide with an
+/// in-flight user request; constants responses are matched by variant and
+/// worker generation independently of user evals.
 const INTERNAL_ID: u64 = u64::MAX;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +68,12 @@ pub enum BridgeEvent {
     ReplayWarning {
         message: String,
     },
+    /// Runtime physical constants catalog loaded (or failed to load) for a
+    /// worker generation. `Ok` may still be an unavailable catalog carrying
+    /// the friendly missing-SciPy reason.
+    ConstantsLoaded {
+        outcome: Result<ConstantsCatalog, String>,
+    },
 }
 
 pub struct BridgeHandle {
@@ -108,6 +117,13 @@ impl BridgeHandle {
         let _ = self.commands.send(Message::Cancel(id));
     }
 
+    /// Request a fresh runtime constants catalog. A disconnected/disabled
+    /// handle is a no-op; concurrent refresh requests coalesce in the
+    /// supervisor.
+    pub fn refresh_constants(&self) {
+        let _ = self.commands.send(Message::RefreshConstants);
+    }
+
     pub fn shutdown(&self) {
         let _ = self.commands.send(Message::Shutdown);
         let handle = self.thread.lock().ok().and_then(|mut guard| guard.take());
@@ -143,6 +159,7 @@ impl Drop for BridgeHandle {
 enum Message {
     Submit(EvalRequest),
     Cancel(u64),
+    RefreshConstants,
     Shutdown,
     WorkerResponse { generation: u64, response: Response },
     WorkerClosed { generation: u64, reason: String },
@@ -207,6 +224,8 @@ struct Supervisor {
     running: Option<EvalRequest>,
     replay_log: Vec<ReplayEntry>,
     sage_version: Option<String>,
+    constants_in_flight: bool,
+    constants_auto_generation: Option<u64>,
 }
 
 impl Supervisor {
@@ -233,6 +252,8 @@ impl Supervisor {
             running: None,
             replay_log: Vec::new(),
             sage_version: None,
+            constants_in_flight: false,
+            constants_auto_generation: None,
         }
     }
 
@@ -275,6 +296,7 @@ impl Supervisor {
                 Message::Shutdown => break,
                 Message::Submit(request) => self.on_submit(request),
                 Message::Cancel(id) => self.on_cancel(id),
+                Message::RefreshConstants => self.on_refresh_constants(),
                 Message::WorkerResponse {
                     generation,
                     response,
@@ -421,6 +443,7 @@ impl Supervisor {
     }
 
     fn kill_worker(&mut self) {
+        self.constants_in_flight = false;
         let _ = self.worker.take();
     }
 
@@ -469,6 +492,48 @@ impl Supervisor {
         }
     }
 
+    fn on_refresh_constants(&mut self) {
+        // Explicit refresh re-fetches immediately when ready; requests while a
+        // fetch is already pending/in flight (or before the generation becomes
+        // ready, where the automatic fetch will run) coalesce into that fetch.
+        if matches!(&self.phase, Phase::Ready) && !self.constants_in_flight {
+            self.maybe_request_constants(true);
+        }
+    }
+
+    /// Issue a constants request if requested explicitly, or automatically
+    /// once for the current worker generation. An in-flight or already
+    /// completed automatic fetch for a generation is never duplicated.
+    fn maybe_request_constants(&mut self, force: bool) {
+        if self.constants_in_flight {
+            return;
+        }
+        let generation = self.generation;
+        if !force && self.constants_auto_generation == Some(generation) {
+            return;
+        }
+        let message = Request::Constants { id: INTERNAL_ID };
+        let sent = match self.worker.as_mut() {
+            Some(worker) => write_request(&mut worker.stdin, &message),
+            None => Err("worker is not running".to_string()),
+        };
+        match sent {
+            Ok(()) => {
+                self.constants_in_flight = true;
+                self.constants_auto_generation = Some(generation);
+            }
+            Err(err) => {
+                let message = format!(
+                    "could not load the physical constants catalog: failed to send request: {err}"
+                );
+                self.emit(BridgeEvent::ConstantsLoaded {
+                    outcome: Err(message.clone()),
+                });
+                self.handle_ready_worker_failure(message);
+            }
+        }
+    }
+
     fn pump_queue(&mut self) {
         if !matches!(&self.phase, Phase::Ready) || self.running.is_some() {
             return;
@@ -503,6 +568,14 @@ impl Supervisor {
     }
 
     fn handle_ready_worker_failure(&mut self, reason: String) {
+        if self.constants_in_flight {
+            self.constants_in_flight = false;
+            self.emit(BridgeEvent::ConstantsLoaded {
+                outcome: Err(format!(
+                    "could not load the physical constants catalog: {reason}"
+                )),
+            });
+        }
         if let Some(request) = self.running.take() {
             self.emit(BridgeEvent::Completed {
                 id: request.id,
@@ -542,12 +615,24 @@ impl Supervisor {
                         self.emit(BridgeEvent::Status(BridgeStatus::Ready {
                             version: sage_version,
                         }));
-                        self.pump_queue();
+                        self.maybe_request_constants(false);
+                        if matches!(&self.phase, Phase::Ready) {
+                            self.pump_queue();
+                        }
                     }
                 }
                 Response::Result { .. } => {
                     let message =
                         "protocol error: unexpected result during worker handshake".to_string();
+                    self.phase = Phase::Idle;
+                    self.kill_worker();
+                    self.emit(BridgeEvent::Status(BridgeStatus::Error(message.clone())));
+                    self.fail_queued_requests(&message);
+                }
+                Response::Constants { .. } => {
+                    let message =
+                        "protocol error: unexpected constants response during worker handshake"
+                            .to_string();
                     self.phase = Phase::Idle;
                     self.kill_worker();
                     self.emit(BridgeEvent::Status(BridgeStatus::Error(message.clone())));
@@ -566,6 +651,18 @@ impl Supervisor {
     }
 
     fn on_ready_response(&mut self, response: Response) {
+        if let Response::Constants {
+            id,
+            ok,
+            available,
+            codata,
+            entries,
+            error,
+        } = response
+        {
+            self.on_ready_constants_response(id, ok, available, codata, entries, error);
+            return;
+        }
         let Some(request) = self.running.clone() else {
             self.handle_ready_worker_failure(
                 "protocol error: worker response while no request is running".to_string(),
@@ -633,6 +730,59 @@ impl Supervisor {
                 self.handle_ready_worker_failure(
                     "protocol error: unexpected pong while waiting for a result".to_string(),
                 );
+            }
+            Response::Constants { .. } => unreachable!("handled before result matching"),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn on_ready_constants_response(
+        &mut self,
+        id: u64,
+        ok: bool,
+        available: bool,
+        codata: Option<String>,
+        entries: Vec<ConstantEntry>,
+        error: Option<ErrorInfo>,
+    ) {
+        if !self.constants_in_flight {
+            self.handle_ready_worker_failure(
+                "protocol error: unexpected constants response while no constants request is in flight"
+                    .to_string(),
+            );
+            return;
+        }
+        if id != INTERNAL_ID {
+            self.constants_in_flight = false;
+            let message = format!(
+                "protocol error: constants response id {id} did not match internal request id {INTERNAL_ID}"
+            );
+            self.emit(BridgeEvent::ConstantsLoaded {
+                outcome: Err(message.clone()),
+            });
+            self.handle_ready_worker_failure(message);
+            return;
+        }
+        self.constants_in_flight = false;
+        let response = Response::Constants {
+            id,
+            ok,
+            available,
+            codata,
+            entries,
+            error,
+        };
+        match ConstantsCatalog::from_response(response) {
+            Ok(catalog) => {
+                self.emit(BridgeEvent::ConstantsLoaded {
+                    outcome: Ok(catalog),
+                });
+            }
+            Err(message) => {
+                self.emit(BridgeEvent::ConstantsLoaded {
+                    outcome: Err(message.clone()),
+                });
+                self.handle_ready_worker_failure(message);
             }
         }
     }
@@ -734,6 +884,12 @@ impl Supervisor {
                     entry.describe()
                 ));
             }
+            Response::Constants { .. } => {
+                self.fail_replay(format!(
+                    "protocol error: unexpected constants response while replaying {}",
+                    entry.describe()
+                ));
+            }
         }
     }
 
@@ -741,7 +897,10 @@ impl Supervisor {
         self.phase = Phase::Ready;
         let version = self.sage_version.clone().unwrap_or_default();
         self.emit(BridgeEvent::Status(BridgeStatus::Ready { version }));
-        self.pump_queue();
+        self.maybe_request_constants(false);
+        if matches!(&self.phase, Phase::Ready) {
+            self.pump_queue();
+        }
     }
 
     fn fail_replay(&mut self, reason: String) {
@@ -797,3 +956,7 @@ fn write_request(stdin: &mut ChildStdin, request: &Request) -> Result<(), String
     writeln!(stdin, "{line}").map_err(|err| err.to_string())?;
     stdin.flush().map_err(|err| err.to_string())
 }
+
+#[cfg(test)]
+#[path = "supervisor_tests.rs"]
+mod tests;
