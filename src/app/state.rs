@@ -18,6 +18,18 @@ pub enum LayoutMode {
     Desk,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ExportFormat {
+    #[default]
+    Pdf,
+    Typst,
+    Latex,
+}
+
+fn default_export_format() -> ExportFormat {
+    ExportFormat::Pdf
+}
+
 fn default_color_scheme_id() -> String {
     crate::app::scheme::default_scheme().id.to_string()
 }
@@ -36,6 +48,14 @@ pub struct Settings {
     pub pandoc: Option<String>,
     #[serde(default)]
     pub tour_completed: bool,
+    #[serde(default = "default_export_format")]
+    pub export_format: ExportFormat,
+    #[serde(default)]
+    pub export_typst_template: Option<String>,
+    #[serde(default)]
+    pub export_latex_preamble: Option<String>,
+    #[serde(default)]
+    pub export_clean: bool,
 }
 
 impl Default for Settings {
@@ -46,6 +66,10 @@ impl Default for Settings {
             sage_python: None,
             pandoc: None,
             tour_completed: false,
+            export_format: ExportFormat::Pdf,
+            export_typst_template: None,
+            export_latex_preamble: None,
+            export_clean: false,
         }
     }
 }

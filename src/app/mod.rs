@@ -2,6 +2,7 @@ mod branding;
 mod browser;
 mod chrome;
 mod desk;
+mod export;
 pub mod help_panel;
 pub mod input;
 mod paths;
@@ -27,6 +28,11 @@ pub use browser::{BrowserAction, BrowserState, BrowserTab, FormulaEditor};
 #[cfg(test)]
 use chrome::HEADER_MARK_SIZE;
 pub use chrome::{status_detail, status_text};
+pub use export::{
+    has_exportable_history, resolve_downloads_dir, resolve_latex_preamble, resolve_typst_template,
+    ExportManager, ExportOutputConfig, ExportRequest, BUNDLED_TYPST_TEMPLATE,
+    DEFAULT_LATEX_PREAMBLE, DEFAULT_TYPST_PROGRAM, TYPST_TEMPLATE_MARKER,
+};
 pub use help_panel::{
     build_completion_state, context_key_for, current_word, insert_template, replace_completion,
     session_var_names, CompletionState, HelpActions, HelpContext,
@@ -34,6 +40,7 @@ pub use help_panel::{
 pub use input::recall_history;
 pub use paths::{cache_dir, config_dir, data_dir};
 use scheme::{all_schemes, apply_visuals, math_style, plot_style, scheme_by_id, ColorScheme};
+pub use state::ExportFormat;
 pub use state::{
     load_history, load_settings, outcome_from_result, outcome_from_result_with_background,
     save_history, save_settings, selected_entry, HistoryEntry, LayoutMode, Outcome, Session,
@@ -94,7 +101,14 @@ pub struct LocalCasApp {
     pub settings_scheme: String,
     pub settings_sage_python: String,
     pub settings_pandoc: String,
+    pub settings_export_format: ExportFormat,
+    pub settings_export_typst_template: String,
+    pub settings_export_latex_preamble: String,
+    pub settings_export_clean: bool,
     pub settings_error: Option<String>,
+    pub export: ExportManager,
+    pub export_output: ExportOutputConfig,
+    pub config_dir: PathBuf,
     pub session: Session,
     pub input: String,
     pub diagnostics: Vec<Diagnostic>,
@@ -133,6 +147,13 @@ impl LocalCasApp {
         let settings_scheme = settings.color_scheme.clone();
         let settings_sage_python = settings.sage_python.clone().unwrap_or_default();
         let settings_pandoc = settings.pandoc.clone().unwrap_or_default();
+        let settings_export_format = settings.export_format;
+        let settings_export_typst_template =
+            settings.export_typst_template.clone().unwrap_or_default();
+        let settings_export_latex_preamble =
+            settings.export_latex_preamble.clone().unwrap_or_default();
+        let settings_export_clean = settings.export_clean;
+        let export_output = ExportOutputConfig::from_env();
         let session = Session::new(load_history(&data_dir()));
         let plot_dir = cache_dir().join("plots");
         let _ = std::fs::create_dir_all(&plot_dir);
@@ -148,7 +169,7 @@ impl LocalCasApp {
         let bridge = BridgeHandle::spawn(settings.sage_python.clone(), plot_dir.clone(), notify);
         let mut typst = TypstManager::new();
         typst.set_pandoc(settings.pandoc.clone());
-        let mut browser = BrowserState::new(config_dir);
+        let mut browser = BrowserState::new(config_dir.clone());
         browser.set_pandoc(settings.pandoc.clone());
         let logo_texture = branding::load_logo_texture(&cc.egui_ctx).ok();
         let header_mark_texture = branding::load_header_mark_texture(&cc.egui_ctx).ok();
@@ -167,7 +188,14 @@ impl LocalCasApp {
             settings_scheme,
             settings_sage_python,
             settings_pandoc,
+            settings_export_format,
+            settings_export_typst_template,
+            settings_export_latex_preamble,
+            settings_export_clean,
             settings_error: None,
+            export: ExportManager::new(),
+            export_output,
+            config_dir,
             session,
             input: String::new(),
             diagnostics: Vec::new(),
@@ -205,6 +233,18 @@ impl LocalCasApp {
             tour_completed: true,
             ..Default::default()
         };
+        let settings_export_format = settings.export_format;
+        let settings_export_clean = settings.export_clean;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let test_export_dir = std::env::temp_dir().join(format!(
+            "localcas-app-test-export-{}-{}",
+            std::process::id(),
+            nanos
+        ));
+        let test_config_dir = test_export_dir.join("config");
         let initial_scheme = scheme_by_id(&settings.color_scheme);
         apply_visuals(ctx, &initial_scheme);
         let mut renderer = MathRenderer::new(ctx);
@@ -216,7 +256,18 @@ impl LocalCasApp {
             settings_scheme: initial_scheme.id.to_string(),
             settings_sage_python: String::new(),
             settings_pandoc: String::new(),
+            settings_export_format,
+            settings_export_typst_template: String::new(),
+            settings_export_latex_preamble: String::new(),
+            settings_export_clean,
             settings_error: None,
+            export: ExportManager::new(),
+            export_output: ExportOutputConfig {
+                downloads_dir: Some(test_export_dir.join("downloads")),
+                fallback_dir: test_export_dir.join("data"),
+                timestamp_override: Some(4242),
+            },
+            config_dir: test_config_dir.clone(),
             session: Session::new(Vec::new()),
             input: String::new(),
             diagnostics: Vec::new(),
@@ -240,7 +291,7 @@ impl LocalCasApp {
             help_explicit_narrow: false,
             focus_input: true,
             replay_warning: None,
-            browser: BrowserState::new(PathBuf::from("/nonexistent/localcas-test-config")),
+            browser: BrowserState::new(test_config_dir),
             tour: tour::TourState::default(),
             tour_layout: LayoutMode::Rail,
             tour_targets: HashMap::new(),
@@ -265,12 +316,22 @@ impl LocalCasApp {
     }
 
     fn save_tour_completed(&mut self) {
-        match tour::persist_tour_completed(&mut self.settings, &config_dir()) {
+        let config_dir = self.config_dir.clone();
+        match tour::persist_tour_completed(&mut self.settings, &config_dir) {
             Ok(()) => self.settings_error = None,
             Err(err) => {
                 self.settings_error = Some(format!("Could not save settings: {err}"));
             }
         }
+    }
+
+    pub(super) fn start_export(&mut self, ctx: &egui::Context) {
+        if !has_exportable_history(&self.session.entries) || self.export.is_running() {
+            return;
+        }
+        let request =
+            ExportRequest::from_settings(&self.session, &self.settings, self.export_output.clone());
+        self.export.start(ctx, request);
     }
 
     fn toggle_help(&mut self, available_width: f32) {
@@ -369,6 +430,18 @@ impl LocalCasApp {
         self.settings_scheme = self.settings.color_scheme.clone();
         self.settings_sage_python = self.settings.sage_python.clone().unwrap_or_default();
         self.settings_pandoc = self.settings.pandoc.clone().unwrap_or_default();
+        self.settings_export_format = self.settings.export_format;
+        self.settings_export_typst_template = self
+            .settings
+            .export_typst_template
+            .clone()
+            .unwrap_or_default();
+        self.settings_export_latex_preamble = self
+            .settings
+            .export_latex_preamble
+            .clone()
+            .unwrap_or_default();
+        self.settings_export_clean = self.settings.export_clean;
         self.settings_open = true;
     }
 
@@ -378,6 +451,18 @@ impl LocalCasApp {
         self.settings_scheme = self.settings.color_scheme.clone();
         self.settings_sage_python = self.settings.sage_python.clone().unwrap_or_default();
         self.settings_pandoc = self.settings.pandoc.clone().unwrap_or_default();
+        self.settings_export_format = self.settings.export_format;
+        self.settings_export_typst_template = self
+            .settings
+            .export_typst_template
+            .clone()
+            .unwrap_or_default();
+        self.settings_export_latex_preamble = self
+            .settings
+            .export_latex_preamble
+            .clone()
+            .unwrap_or_default();
+        self.settings_export_clean = self.settings.export_clean;
         self.focus_input = true;
     }
 
@@ -390,7 +475,7 @@ impl LocalCasApp {
     }
 
     fn persist_settings(&mut self) {
-        match save_settings(&config_dir(), &self.settings) {
+        match save_settings(&self.config_dir, &self.settings) {
             Ok(()) => self.settings_error = None,
             Err(err) => {
                 self.settings_error = Some(format!("Could not save settings: {err}"));
@@ -403,6 +488,7 @@ impl eframe::App for LocalCasApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_bridge_events();
         self.typst.poll(ui.ctx());
+        self.export.poll();
 
         let ctx = ui.ctx().clone();
         let active_scheme = self.active_scheme();

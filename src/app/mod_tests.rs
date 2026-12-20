@@ -1,4 +1,6 @@
 use super::*;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 #[test]
 fn status_text_matches_bridge_states() {
@@ -379,4 +381,456 @@ fn guided_tour_button_replays_from_first_step_without_changing_help_state() {
     assert!(app.tour.active, "Guided tour button should start the tour");
     assert_eq!(app.tour.step, 0);
     assert!(app.help_open, "replaying the tour must preserve help state");
+}
+
+fn chrome_texts(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+) -> Vec<(String, egui::Rect)> {
+    let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
+        let available_width = ui.ctx().content_rect().width();
+        app.chrome_ui(ui, available_width);
+    });
+    let texts = rendered_texts(&output);
+    output.drop_without_applying_deltas();
+    texts
+}
+
+fn terminal_entry(id: u64) -> HistoryEntry {
+    HistoryEntry {
+        id,
+        input: "2 + 5".to_string(),
+        latex: Some("2 + 5".to_string()),
+        sage_display: "2 + 5".to_string(),
+        kind: crate::mathlang::CalculationKind::Expression,
+        outcome: Outcome::Value {
+            latex: Some("7".to_string()),
+            text: "7".to_string(),
+            stdout: String::new(),
+        },
+        created_at_secs: id,
+    }
+}
+
+fn pending_entry(id: u64) -> HistoryEntry {
+    HistoryEntry {
+        outcome: Outcome::Pending,
+        ..terminal_entry(id)
+    }
+}
+
+fn test_output_dir(name: &str) -> PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!(
+        "localcas-app-export-test-{}-{}-{}",
+        std::process::id(),
+        name,
+        nanos
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn header_has_single_export_button_in_both_layouts() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        app.settings.layout = layout;
+        app.help_open = false;
+        let texts = chrome_texts(&ctx, &mut app, egui::vec2(1100.0, 760.0));
+        let export_count = texts.iter().filter(|(text, _)| text == "Export").count();
+        assert_eq!(
+            export_count,
+            1,
+            "{layout:?} layout must show exactly one Export button; texts: {:?}",
+            texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn export_button_is_disabled_without_terminal_history() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let size = egui::vec2(1100.0, 760.0);
+    for entries in [Vec::new(), vec![pending_entry(1)]] {
+        app.session = Session::new(entries);
+        let texts = render_header(&ctx, &mut app, size, vec![]);
+        let pos = texts
+            .iter()
+            .find(|(text, _)| text == "Export")
+            .map(|(_, rect)| rect.center())
+            .expect("Export button");
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_header(&ctx, &mut app, size, events);
+        }
+        assert!(!app.export.is_running());
+        assert!(app.export.last_result().is_none());
+    }
+}
+
+#[test]
+fn export_click_runs_in_background_and_reports_saved_path_without_mutating_session() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let dir = test_output_dir("success");
+    let downloads = dir.join("downloads");
+    let fallback = dir.join("data");
+    app.export_output = ExportOutputConfig {
+        downloads_dir: Some(downloads.clone()),
+        fallback_dir: fallback,
+        timestamp_override: Some(4242),
+    };
+    app.settings.export_format = ExportFormat::Latex;
+    app.session = Session::new(vec![terminal_entry(1)]);
+    app.session.select(Some(1));
+    app.input = "keep me".to_string();
+    let snapshot = app.session.clone();
+
+    let size = egui::vec2(1100.0, 760.0);
+    let texts = render_header(&ctx, &mut app, size, vec![]);
+    let pos = texts
+        .iter()
+        .find(|(text, _)| text == "Export")
+        .map(|(_, rect)| rect.center())
+        .expect("Export button");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_header(&ctx, &mut app, size, events);
+    }
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        app.export.poll();
+        if !app.export.is_running() && app.export.last_result().is_some() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "export did not finish");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let expected = downloads.join("localcas-history-4242.tex");
+    assert!(expected.exists());
+    app.help_open = false;
+    let texts = chrome_texts(&ctx, &mut app, size);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Exported to"), "header notice missing: {all}");
+    assert!(
+        all.contains(expected.to_str().unwrap()),
+        "saved path missing: {all}"
+    );
+    assert_eq!(app.session.entries, snapshot.entries);
+    assert_eq!(app.session.selected, snapshot.selected);
+    assert_eq!(app.input, "keep me");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn export_busy_state_blocks_second_export_and_cancel_recovers() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let dir = test_output_dir("busy");
+    app.export_output = ExportOutputConfig {
+        downloads_dir: Some(dir.join("downloads")),
+        fallback_dir: dir.join("data"),
+        timestamp_override: Some(4243),
+    };
+    app.settings.export_format = ExportFormat::Typst;
+    let hanging = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/hanging-pandoc")
+        .to_string_lossy()
+        .into_owned();
+    app.settings.pandoc = Some(hanging);
+    app.session = Session::new(vec![terminal_entry(1)]);
+
+    let size = egui::vec2(1100.0, 760.0);
+    let texts = render_header(&ctx, &mut app, size, vec![]);
+    let pos = texts
+        .iter()
+        .find(|(text, _)| text == "Export")
+        .map(|(_, rect)| rect.center())
+        .expect("Export button");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_header(&ctx, &mut app, size, events);
+    }
+    assert!(app.export.is_running());
+    let texts = render_header(&ctx, &mut app, size, vec![]);
+    assert!(
+        texts.iter().any(|(text, _)| text == "Exporting…"),
+        "busy label missing: {:?}",
+        texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+    );
+    assert!(!texts.iter().any(|(text, _)| text == "Export"));
+    let requests =
+        ExportRequest::from_settings(&app.session, &app.settings, app.export_output.clone());
+    assert!(
+        !app.export.start(&ctx, requests),
+        "concurrent export rejected"
+    );
+
+    app.export.cancel();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        app.export.poll();
+        if !app.export.is_running() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "cancel did not stop export");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn export_failure_is_reported_inline_in_shared_header() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let dir = test_output_dir("failure");
+    app.export_output = ExportOutputConfig {
+        downloads_dir: Some(dir.join("downloads")),
+        fallback_dir: dir.join("data"),
+        timestamp_override: Some(4244),
+    };
+    app.settings.export_format = ExportFormat::Typst;
+    app.settings.pandoc = Some("/nonexistent/localcas-pandoc".to_string());
+    app.session = Session::new(vec![terminal_entry(1)]);
+    let snapshot = app.session.clone();
+
+    let size = egui::vec2(1100.0, 760.0);
+    let texts = render_header(&ctx, &mut app, size, vec![]);
+    let pos = texts
+        .iter()
+        .find(|(text, _)| text == "Export")
+        .map(|(_, rect)| rect.center())
+        .expect("Export button");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_header(&ctx, &mut app, size, events);
+    }
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        app.export.poll();
+        if !app.export.is_running() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "failed export did not finish");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let texts = chrome_texts(&ctx, &mut app, size);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Export failed"), "error missing: {all}");
+    assert!(all.contains("pandoc"), "underlying error missing: {all}");
+    assert_eq!(app.session.entries, snapshot.entries);
+    assert!(
+        !dir.join("downloads").exists()
+            || std::fs::read_dir(dir.join("downloads"))
+                .unwrap()
+                .next()
+                .is_none()
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn settings_dialog_renders_export_fields_and_cancel_restores_drafts() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.settings_open = true;
+    let size = egui::vec2(1000.0, 1000.0);
+    let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    for needle in [
+        "Export format",
+        "PDF",
+        "Typst",
+        "LaTeX",
+        "Typst template",
+        "LaTeX preamble",
+        "Clean export (typeset only)",
+        "LOCALCAS_HISTORY_BODY",
+        "template text. Leave blank",
+        "preamble prefix. Leave blank",
+        "does not invoke a compiler",
+    ] {
+        assert!(all.contains(needle), "settings missing {needle:?}: {all}");
+    }
+    assert!(
+        !all.contains("text.  ") && !all.contains("prefix.  "),
+        "settings explanation contains collapsed-looking long gaps: {all}"
+    );
+
+    let typst_pos = texts
+        .iter()
+        .find(|(text, _)| text == "Typst")
+        .map(|(_, rect)| rect.center())
+        .expect("Typst radio");
+    for events in click_positions(egui::PointerButton::Primary, typst_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(app.settings_export_format, ExportFormat::Typst);
+
+    let clean_pos = {
+        let texts = render(&mut app, vec![]);
+        let _ = render(&mut app, vec![]);
+        let texts2 = render(&mut app, vec![]);
+        let _ = texts;
+        texts2
+            .iter()
+            .find(|(text, _)| text == "Clean export (typeset only)")
+            .map(|(_, rect)| rect.center())
+            .expect("Clean export checkbox")
+    };
+    for events in click_positions(egui::PointerButton::Primary, clean_pos) {
+        let _ = render(&mut app, events);
+    }
+    let _ = render(&mut app, vec![]);
+    assert!(app.settings_export_clean, "checkbox should update draft");
+
+    let cancel_pos = {
+        let texts = render(&mut app, vec![]);
+        texts
+            .iter()
+            .find(|(text, _)| text == "Cancel")
+            .map(|(_, rect)| rect.center())
+            .expect("Cancel button")
+    };
+    for events in click_positions(egui::PointerButton::Primary, cancel_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert!(!app.settings_open);
+    assert_eq!(app.settings.export_format, ExportFormat::Pdf);
+    assert!(!app.settings.export_clean);
+    assert_eq!(app.settings_export_format, ExportFormat::Pdf);
+    assert!(!app.settings_export_clean);
+}
+
+#[test]
+fn settings_modal_keeps_save_cancel_reachable_and_save_persists_export_fields() {
+    for size in [egui::vec2(1100.0, 760.0), egui::vec2(720.0, 520.0)] {
+        let ctx = egui::Context::default();
+        let dir = test_output_dir("settings-save");
+        let config = dir.join("config");
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.config_dir = config.clone();
+        app.settings_open = true;
+        let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+            let output = ctx.run_ui(raw_input(size, events), |ui| {
+                app.settings_dialog_ui(ui.ctx());
+            });
+            let texts = rendered_texts(&output);
+            output.drop_without_applying_deltas();
+            texts
+        };
+        let _ = render(&mut app, vec![]);
+        let texts = render(&mut app, vec![]);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        let find_rect = |label: &str| {
+            texts
+                .iter()
+                .find(|(text, _)| text == label)
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "missing {label:?} at {size:?}; texts: {:?}",
+                        texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+                    )
+                })
+        };
+        let save_rect = find_rect("Save");
+        let cancel_rect = find_rect("Cancel");
+        for (label, rect) in [("Save", save_rect), ("Cancel", cancel_rect)] {
+            assert!(
+                rect.width() > 1.0
+                    && rect.height() > 1.0
+                    && rect.min.x >= screen.min.x - 0.5
+                    && rect.min.y >= screen.min.y - 0.5
+                    && rect.max.x <= screen.max.x + 0.5
+                    && rect.max.y <= screen.max.y + 0.5,
+                "{label} not reachable at {size:?}: rect {rect:?}, screen {screen:?}"
+            );
+        }
+
+        // Cancel is clickable and does not persist drafts/file.
+        for events in click_positions(egui::PointerButton::Primary, cancel_rect.center()) {
+            let _ = render(&mut app, events);
+        }
+        assert!(!app.settings_open, "Cancel click failed at {size:?}");
+        assert!(!config.join("settings.json").exists());
+
+        // Set drafts and click Save; all export fields must persist to settings.json.
+        app.settings_open = true;
+        let template = "// SAVE_TEMPLATE\n// LOCALCAS_HISTORY_BODY";
+        let preamble = "\\documentclass{article}\n% SAVE_PREAMBLE";
+        app.settings_export_format = ExportFormat::Typst;
+        app.settings_export_typst_template = template.to_string();
+        app.settings_export_latex_preamble = preamble.to_string();
+        app.settings_export_clean = true;
+        let _ = render(&mut app, vec![]);
+        let texts = render(&mut app, vec![]);
+        let save_pos = texts
+            .iter()
+            .find(|(text, _)| text == "Save")
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| {
+                panic!(
+                    "Save button missing at {size:?}; texts: {:?}",
+                    texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+                )
+            });
+        for events in click_positions(egui::PointerButton::Primary, save_pos) {
+            let _ = render(&mut app, events);
+        }
+        assert!(!app.settings_open, "Save click failed at {size:?}");
+        assert_eq!(app.settings.export_format, ExportFormat::Typst);
+        assert_eq!(
+            app.settings.export_typst_template.as_deref(),
+            Some(template)
+        );
+        assert_eq!(
+            app.settings.export_latex_preamble.as_deref(),
+            Some(preamble)
+        );
+        assert!(app.settings.export_clean);
+
+        let settings_path = config.join("settings.json");
+        assert!(
+            settings_path.is_file(),
+            "settings.json not written at {size:?}"
+        );
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert_eq!(saved["export_format"], "Typst");
+        assert_eq!(saved["export_typst_template"], template);
+        assert_eq!(saved["export_latex_preamble"], preamble);
+        assert_eq!(saved["export_clean"], true);
+        let loaded = load_settings(&config);
+        assert_eq!(loaded.export_format, ExportFormat::Typst);
+        assert_eq!(loaded.export_typst_template.as_deref(), Some(template));
+        assert_eq!(loaded.export_latex_preamble.as_deref(), Some(preamble));
+        assert!(loaded.export_clean);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -341,6 +341,7 @@ fn first_run_eligibility_and_persistence_helpers() {
         sage_python: Some("/usr/bin/python".to_string()),
         pandoc: Some("/usr/bin/pandoc".to_string()),
         tour_completed: false,
+        ..Settings::default()
     };
     persist_tour_completed(&mut settings, &config).unwrap();
     assert!(settings.tour_completed);
