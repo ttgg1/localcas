@@ -214,6 +214,7 @@ fn history_row(
             .max_rect(rect.shrink2(egui::vec2(8.0, 4.0)))
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
+    child.style_mut().interaction.selectable_labels = false;
     result_card::status_dot(&mut child, &entry.outcome, scheme);
     let label = egui::Label::new(egui::RichText::new(row_text).monospace().color(text_color))
         .truncate()
