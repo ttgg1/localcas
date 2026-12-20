@@ -132,6 +132,36 @@ fn sage_lowering_targets_stay_within_shared_reserved_names() {
         "__localcas_rect__",
         "__localcas_multinomial__",
         "__localcas_gamma__",
+        "__localcas_dist_normal__",
+        "__localcas_dist_normal_cdf__",
+        "__localcas_dist_normal_mean__",
+        "__localcas_dist_normal_variance__",
+        "__localcas_dist_normal_stddev__",
+        "__localcas_dist_binomial__",
+        "__localcas_dist_binomial_cdf__",
+        "__localcas_dist_binomial_mean__",
+        "__localcas_dist_binomial_variance__",
+        "__localcas_dist_binomial_stddev__",
+        "__localcas_dist_poisson__",
+        "__localcas_dist_poisson_cdf__",
+        "__localcas_dist_poisson_mean__",
+        "__localcas_dist_poisson_variance__",
+        "__localcas_dist_poisson_stddev__",
+        "__localcas_dist_exponential__",
+        "__localcas_dist_exponential_cdf__",
+        "__localcas_dist_exponential_mean__",
+        "__localcas_dist_exponential_variance__",
+        "__localcas_dist_exponential_stddev__",
+        "__localcas_dist_uniform__",
+        "__localcas_dist_uniform_cdf__",
+        "__localcas_dist_uniform_mean__",
+        "__localcas_dist_uniform_variance__",
+        "__localcas_dist_uniform_stddev__",
+        "__localcas_dist_geometric__",
+        "__localcas_dist_geometric_cdf__",
+        "__localcas_dist_geometric_mean__",
+        "__localcas_dist_geometric_variance__",
+        "__localcas_dist_geometric_stddev__",
         "binomial",
         "factorial",
         "falling_factorial",
@@ -793,5 +823,136 @@ fn sage_lowers_combinatorics_and_factorial_forms() {
             panic!("{input}: expected assignment");
         };
         assert_eq!(expr_to_sage(&value), expected, "{input}");
+    }
+}
+
+#[test]
+fn sage_lowers_probability_distribution_helpers_and_preserves_binom() {
+    for (input, expected) in [
+        (
+            "normal(0, sigma, x)",
+            "__localcas_dist_normal__(0, sigma, x)",
+        ),
+        (
+            "gaussian(0, sigma, x)",
+            "__localcas_dist_normal__(0, sigma, x)",
+        ),
+        (
+            "normal_cdf(0, 1, x)",
+            "__localcas_dist_normal_cdf__(0, 1, x)",
+        ),
+        (
+            "normal_mean(mu, sigma)",
+            "__localcas_dist_normal_mean__(mu, sigma)",
+        ),
+        (
+            "normal_variance(mu, sigma)",
+            "__localcas_dist_normal_variance__(mu, sigma)",
+        ),
+        (
+            "normal_stddev(mu, sigma)",
+            "__localcas_dist_normal_stddev__(mu, sigma)",
+        ),
+        (
+            "binomial(10, 1/2, 5)",
+            "__localcas_dist_binomial__(10, 1/2, 5)",
+        ),
+        (
+            "binomial_cdf(10, 1/2, 5)",
+            "__localcas_dist_binomial_cdf__(10, 1/2, 5)",
+        ),
+        (
+            "binomial_mean(n, p)",
+            "__localcas_dist_binomial_mean__(n, p)",
+        ),
+        (
+            "binomial_variance(n, p)",
+            "__localcas_dist_binomial_variance__(n, p)",
+        ),
+        (
+            "binomial_stddev(n, p)",
+            "__localcas_dist_binomial_stddev__(n, p)",
+        ),
+        ("poisson(2, 3)", "__localcas_dist_poisson__(2, 3)"),
+        (
+            "poisson(lambda, k)",
+            "__localcas_dist_poisson__(SR.symbol('lambda'), k)",
+        ),
+        (
+            "poisson(λ, k)",
+            "__localcas_dist_poisson__(SR.symbol('lambda'), k)",
+        ),
+        (
+            "poisson_cdf(λ, k)",
+            "__localcas_dist_poisson_cdf__(SR.symbol('lambda'), k)",
+        ),
+        (
+            "poisson_mean(λ)",
+            "__localcas_dist_poisson_mean__(SR.symbol('lambda'))",
+        ),
+        (
+            "poisson_variance(lambda)",
+            "__localcas_dist_poisson_variance__(SR.symbol('lambda'))",
+        ),
+        (
+            "poisson_stddev(lambda)",
+            "__localcas_dist_poisson_stddev__(SR.symbol('lambda'))",
+        ),
+        (
+            "exponential(λ, x)",
+            "__localcas_dist_exponential__(SR.symbol('lambda'), x)",
+        ),
+        (
+            "exponential_cdf(lambda, x)",
+            "__localcas_dist_exponential_cdf__(SR.symbol('lambda'), x)",
+        ),
+        (
+            "exponential_mean(lambda)",
+            "__localcas_dist_exponential_mean__(SR.symbol('lambda'))",
+        ),
+        (
+            "exponential_variance(λ)",
+            "__localcas_dist_exponential_variance__(SR.symbol('lambda'))",
+        ),
+        (
+            "exponential_stddev(lambda)",
+            "__localcas_dist_exponential_stddev__(SR.symbol('lambda'))",
+        ),
+        ("uniform(a, b, x)", "__localcas_dist_uniform__(a, b, x)"),
+        (
+            "uniform_cdf(a, b, x)",
+            "__localcas_dist_uniform_cdf__(a, b, x)",
+        ),
+        ("uniform_mean(a, b)", "__localcas_dist_uniform_mean__(a, b)"),
+        (
+            "uniform_variance(a, b)",
+            "__localcas_dist_uniform_variance__(a, b)",
+        ),
+        (
+            "uniform_stddev(a, b)",
+            "__localcas_dist_uniform_stddev__(a, b)",
+        ),
+        ("geometric(p, k)", "__localcas_dist_geometric__(p, k)"),
+        (
+            "geometric_cdf(p, k)",
+            "__localcas_dist_geometric_cdf__(p, k)",
+        ),
+        ("geometric_mean(p)", "__localcas_dist_geometric_mean__(p)"),
+        (
+            "geometric_variance(p)",
+            "__localcas_dist_geometric_variance__(p)",
+        ),
+        (
+            "geometric_stddev(p)",
+            "__localcas_dist_geometric_stddev__(p)",
+        ),
+        (
+            "normal(0, 1, x) + binomial(10, 1/2, 5)",
+            "__localcas_dist_normal__(0, 1, x)+__localcas_dist_binomial__(10, 1/2, 5)",
+        ),
+        ("binom(n, k)", "binomial(n, k)"),
+        ("choose(n, k)", "binomial(n, k)"),
+    ] {
+        assert_eq!(sage(input), expected, "{input}");
     }
 }

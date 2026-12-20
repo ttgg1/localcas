@@ -259,3 +259,89 @@ fn hep_decay_examples_match_formulas_and_numeric_expectations() {
         "two-body width should be ~0.02865 GeV, got {gamma}"
     );
 }
+
+#[test]
+fn catalog_covers_probability_distribution_examples() {
+    let examples = all_examples();
+    for (id, input, category) in [
+        ("normal-pdf", "normal(0, 1, x)", ExampleCategory::Algebra),
+        (
+            "gaussian-alias",
+            "gaussian(0, sigma, 0)",
+            ExampleCategory::Algebra,
+        ),
+        (
+            "binomial-pmf",
+            "binomial(10, 1/2, 5)",
+            ExampleCategory::Algebra,
+        ),
+        ("poisson-pmf", "poisson(2, 3)", ExampleCategory::Algebra),
+        (
+            "normal-cdf",
+            "normal_cdf(0, 1, x)",
+            ExampleCategory::Algebra,
+        ),
+        (
+            "normal-mean",
+            "normal_mean(0, sigma)",
+            ExampleCategory::Algebra,
+        ),
+        (
+            "exponential-pdf",
+            "exponential(2, x)",
+            ExampleCategory::Algebra,
+        ),
+        ("uniform-pdf", "uniform(0, 2, 1)", ExampleCategory::Algebra),
+        (
+            "geometric-pmf",
+            "geometric(1/2, 3)",
+            ExampleCategory::Algebra,
+        ),
+        (
+            "binomial-cdf",
+            "binomial_cdf(10, 1/2, 5)",
+            ExampleCategory::Algebra,
+        ),
+        (
+            "physics-boltzmann-factor",
+            "exponential(1/(k*T), E)",
+            ExampleCategory::Physics,
+        ),
+    ] {
+        let entry = examples
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap_or_else(|| panic!("missing distribution example {id}"));
+        assert_eq!(entry.input, input, "{id}");
+        assert_eq!(entry.category, category, "{id}");
+        let compiled = crate::mathlang::compile(entry.input).unwrap_or_else(|diags| {
+            panic!("distribution example {id} failed to compile: {diags:?}")
+        });
+        assert!(!compiled.sage_code.trim().is_empty(), "{id}");
+        assert!(compiled.latex.is_some(), "{id}");
+    }
+    let inputs: Vec<&str> = examples.iter().map(|entry| entry.input).collect();
+    for needle in [
+        "normal(",
+        "gaussian(",
+        "binomial(",
+        "poisson(",
+        "exponential(",
+        "uniform(",
+        "geometric(",
+        "normal_cdf(",
+        "binomial_cdf(",
+        "normal_mean(",
+        "exponential(1/(k*T), E)",
+    ] {
+        assert!(
+            inputs.iter().any(|input| input.contains(needle)),
+            "examples catalog missing distribution coverage for `{needle}`"
+        );
+    }
+    let search = filter_examples("distribution probability", None);
+    assert!(
+        search.iter().any(|entry| entry.id == "normal-pdf"),
+        "distribution search should find normal-pdf"
+    );
+}

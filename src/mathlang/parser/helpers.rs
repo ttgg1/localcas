@@ -91,21 +91,59 @@ pub(super) fn validate_scalar_arguments(
     Ok(())
 }
 
-pub(super) fn is_scalar_argument_call(name: &str) -> bool {
+pub(super) fn is_distribution_function(name: &str) -> bool {
     matches!(
         name,
-        "polar"
-            | "rect"
-            | "binom"
-            | "choose"
-            | "factorial"
-            | "multinomial"
-            | "perm"
-            | "arrangements"
-            | "falling_factorial"
-            | "rising_factorial"
-            | "gamma"
+        "normal"
+            | "gaussian"
+            | "normal_cdf"
+            | "normal_mean"
+            | "normal_variance"
+            | "normal_stddev"
+            | "binomial"
+            | "binomial_cdf"
+            | "binomial_mean"
+            | "binomial_variance"
+            | "binomial_stddev"
+            | "poisson"
+            | "poisson_cdf"
+            | "poisson_mean"
+            | "poisson_variance"
+            | "poisson_stddev"
+            | "exponential"
+            | "exponential_cdf"
+            | "exponential_mean"
+            | "exponential_variance"
+            | "exponential_stddev"
+            | "uniform"
+            | "uniform_cdf"
+            | "uniform_mean"
+            | "uniform_variance"
+            | "uniform_stddev"
+            | "geometric"
+            | "geometric_cdf"
+            | "geometric_mean"
+            | "geometric_variance"
+            | "geometric_stddev"
     )
+}
+
+pub(super) fn is_scalar_argument_call(name: &str) -> bool {
+    is_distribution_function(name)
+        || matches!(
+            name,
+            "polar"
+                | "rect"
+                | "binom"
+                | "choose"
+                | "factorial"
+                | "multinomial"
+                | "perm"
+                | "arrangements"
+                | "falling_factorial"
+                | "rising_factorial"
+                | "gamma"
+        )
 }
 pub(super) fn differential_var(token: &Token) -> Option<String> {
     let TokenKind::Ident(normalized) = &token.kind else {
@@ -346,7 +384,203 @@ pub(super) fn command_arity(name: &str) -> Option<CommandArity> {
             expected: "1 argument",
             signature: "charpoly(M)",
         }),
+        "normal" => Some(CommandArity {
+            min: 3,
+            max: 3,
+            expected: "3 arguments",
+            signature: "normal(mu, sigma, x)",
+        }),
+        "gaussian" => Some(CommandArity {
+            min: 3,
+            max: 3,
+            expected: "3 arguments",
+            signature: "gaussian(mu, sigma, x)",
+        }),
+        "normal_cdf" => Some(CommandArity {
+            min: 3,
+            max: 3,
+            expected: "3 arguments",
+            signature: "normal_cdf(mu, sigma, x)",
+        }),
+        "normal_mean" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "normal_mean(mu, sigma)",
+        }),
+        "normal_variance" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "normal_variance(mu, sigma)",
+        }),
+        "normal_stddev" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "normal_stddev(mu, sigma)",
+        }),
+        "binomial" => Some(CommandArity {
+            min: 3,
+            max: 3,
+            expected: "3 arguments",
+            signature: "binomial(n, p, k)",
+        }),
+        "binomial_cdf" => Some(CommandArity {
+            min: 3,
+            max: 3,
+            expected: "3 arguments",
+            signature: "binomial_cdf(n, p, k)",
+        }),
+        "binomial_mean" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "binomial_mean(n, p)",
+        }),
+        "binomial_variance" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "binomial_variance(n, p)",
+        }),
+        "binomial_stddev" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "binomial_stddev(n, p)",
+        }),
+        "poisson" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "poisson(lambda, k)",
+        }),
+        "poisson_cdf" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "poisson_cdf(lambda, k)",
+        }),
+        "poisson_mean" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "poisson_mean(lambda)",
+        }),
+        "poisson_variance" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "poisson_variance(lambda)",
+        }),
+        "poisson_stddev" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "poisson_stddev(lambda)",
+        }),
+        "exponential" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "exponential(lambda, x)",
+        }),
+        "exponential_cdf" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "exponential_cdf(lambda, x)",
+        }),
+        "exponential_mean" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "exponential_mean(lambda)",
+        }),
+        "exponential_variance" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "exponential_variance(lambda)",
+        }),
+        "exponential_stddev" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "exponential_stddev(lambda)",
+        }),
+        "uniform" => Some(CommandArity {
+            min: 3,
+            max: 3,
+            expected: "3 arguments",
+            signature: "uniform(a, b, x)",
+        }),
+        "uniform_cdf" => Some(CommandArity {
+            min: 3,
+            max: 3,
+            expected: "3 arguments",
+            signature: "uniform_cdf(a, b, x)",
+        }),
+        "uniform_mean" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "uniform_mean(a, b)",
+        }),
+        "uniform_variance" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "uniform_variance(a, b)",
+        }),
+        "uniform_stddev" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "uniform_stddev(a, b)",
+        }),
+        "geometric" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "geometric(p, k)",
+        }),
+        "geometric_cdf" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "geometric_cdf(p, k)",
+        }),
+        "geometric_mean" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "geometric_mean(p)",
+        }),
+        "geometric_variance" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "geometric_variance(p)",
+        }),
+        "geometric_stddev" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "geometric_stddev(p)",
+        }),
         _ => None,
+    }
+}
+
+pub(super) fn arity_hint(name: &str, signature: &str) -> String {
+    if name == "binomial" {
+        format!(
+            "write `{signature}` for the probability mass; for binomial coefficients use `binom(n, k)` or `choose(n, k)`"
+        )
+    } else {
+        format!("write `{signature}`")
     }
 }
 
@@ -359,7 +593,7 @@ pub(super) fn arity_diagnostic(
     Diagnostic {
         span,
         message: format!("`{name}` expects {}, found {found}", arity.expected),
-        hint: Some(format!("write `{}`", arity.signature)),
+        hint: Some(arity_hint(name, arity.signature)),
     }
 }
 

@@ -579,3 +579,44 @@ fn latex_renders_combinatorics_and_factorial_previews() {
         assert_eq!(tex(input), expected, "{input}");
     }
 }
+
+#[test]
+fn latex_renders_probability_distribution_previews() {
+    for (input, expected) in [
+        (
+            "normal(0, 1, x)",
+            r"\operatorname{normal}\left(0,\ 1,\ x\right)",
+        ),
+        (
+            "gaussian(mu, sigma, x)",
+            r"\operatorname{gaussian}\left(\mu,\ \sigma,\ x\right)",
+        ),
+        (
+            "normal_cdf(0, 1, x)",
+            r"\operatorname{normal_cdf}\left(0,\ 1,\ x\right)",
+        ),
+        (
+            "binomial(10, 1/2, 5)",
+            r"\operatorname{binomial}\left(10,\ \frac{1}{2},\ 5\right)",
+        ),
+        (
+            "poisson(λ, k)",
+            r"\operatorname{poisson}\left(\lambda,\ k\right)",
+        ),
+        (
+            "normal_mean(0, sigma)",
+            r"\operatorname{normal_mean}\left(0,\ \sigma\right)",
+        ),
+        (
+            "uniform(a, b, x)",
+            r"\operatorname{uniform}\left(a,\ b,\ x\right)",
+        ),
+        (
+            "geometric(p, k)",
+            r"\operatorname{geometric}\left(p,\ k\right)",
+        ),
+    ] {
+        assert_eq!(tex(input), expected, "{input}");
+    }
+    assert!(calculation_to_latex(&parse("normal(0, 1, x)").unwrap()).is_some());
+}

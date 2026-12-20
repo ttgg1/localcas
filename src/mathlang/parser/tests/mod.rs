@@ -7,6 +7,7 @@ mod calculus;
 mod combinatorics;
 mod complex;
 mod core;
+mod distributions;
 mod numerics;
 mod ode;
 mod pde;

@@ -454,6 +454,45 @@ fn call_to_sage(name: &str, args: &[Expr], ctx: SageCtx<'_>) -> String {
         "rising_factorial" => format!("rising_factorial({})", join_args(args)),
         "multinomial" => format!("__localcas_multinomial__({})", join_args(args)),
         "gamma" => format!("__localcas_gamma__({})", join_args(args)),
+        "normal" | "gaussian" => format!("__localcas_dist_normal__({})", join_args(args)),
+        "normal_cdf" => format!("__localcas_dist_normal_cdf__({})", join_args(args)),
+        "normal_mean" => format!("__localcas_dist_normal_mean__({})", join_args(args)),
+        "normal_variance" => format!("__localcas_dist_normal_variance__({})", join_args(args)),
+        "normal_stddev" => format!("__localcas_dist_normal_stddev__({})", join_args(args)),
+        "binomial" => format!("__localcas_dist_binomial__({})", join_args(args)),
+        "binomial_cdf" => format!("__localcas_dist_binomial_cdf__({})", join_args(args)),
+        "binomial_mean" => format!("__localcas_dist_binomial_mean__({})", join_args(args)),
+        "binomial_variance" => format!("__localcas_dist_binomial_variance__({})", join_args(args)),
+        "binomial_stddev" => format!("__localcas_dist_binomial_stddev__({})", join_args(args)),
+        "poisson" => format!("__localcas_dist_poisson__({})", join_args(args)),
+        "poisson_cdf" => format!("__localcas_dist_poisson_cdf__({})", join_args(args)),
+        "poisson_mean" => format!("__localcas_dist_poisson_mean__({})", join_args(args)),
+        "poisson_variance" => format!("__localcas_dist_poisson_variance__({})", join_args(args)),
+        "poisson_stddev" => format!("__localcas_dist_poisson_stddev__({})", join_args(args)),
+        "exponential" => format!("__localcas_dist_exponential__({})", join_args(args)),
+        "exponential_cdf" => format!("__localcas_dist_exponential_cdf__({})", join_args(args)),
+        "exponential_mean" => format!("__localcas_dist_exponential_mean__({})", join_args(args)),
+        "exponential_variance" => {
+            format!(
+                "__localcas_dist_exponential_variance__({})",
+                join_args(args)
+            )
+        }
+        "exponential_stddev" => {
+            format!("__localcas_dist_exponential_stddev__({})", join_args(args))
+        }
+        "uniform" => format!("__localcas_dist_uniform__({})", join_args(args)),
+        "uniform_cdf" => format!("__localcas_dist_uniform_cdf__({})", join_args(args)),
+        "uniform_mean" => format!("__localcas_dist_uniform_mean__({})", join_args(args)),
+        "uniform_variance" => format!("__localcas_dist_uniform_variance__({})", join_args(args)),
+        "uniform_stddev" => format!("__localcas_dist_uniform_stddev__({})", join_args(args)),
+        "geometric" => format!("__localcas_dist_geometric__({})", join_args(args)),
+        "geometric_cdf" => format!("__localcas_dist_geometric_cdf__({})", join_args(args)),
+        "geometric_mean" => format!("__localcas_dist_geometric_mean__({})", join_args(args)),
+        "geometric_variance" => {
+            format!("__localcas_dist_geometric_variance__({})", join_args(args))
+        }
+        "geometric_stddev" => format!("__localcas_dist_geometric_stddev__({})", join_args(args)),
         _ => {
             let mapped = match name {
                 "ln" => "log",

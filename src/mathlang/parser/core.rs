@@ -445,7 +445,7 @@ impl Parser {
                         "too many arguments to `{name}`: expects {}, found {count}",
                         arity.expected
                     ),
-                    hint: Some(format!("write `{}`", arity.signature)),
+                    hint: Some(arity_hint(&name, arity.signature)),
                 });
             }
         }

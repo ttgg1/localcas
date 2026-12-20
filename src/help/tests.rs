@@ -27,6 +27,7 @@ const REQUIRED_KEYS: &[&str] = &[
     "pde",
     "transforms",
     "combinatorics",
+    "distributions",
 ];
 
 #[test]
@@ -44,6 +45,7 @@ fn registry_covers_all_constructs() {
         );
         let max_examples = match *key {
             "vectors" => 9,
+            "distributions" => 12,
             "quick_start" | "complex" => 7,
             "ode" => 6,
             "int" | "constants" | "functions" | "matrices" | "numerics" | "pde" | "transforms"
@@ -1548,4 +1550,261 @@ fn readme_documents_pde_shortcut_and_first_order_limit() {
             "README missing PDE documentation needle {needle:?}"
         );
     }
+}
+
+#[test]
+fn distributions_help_entry_context_and_completions() {
+    let entry = entry("distributions").expect("distributions help entry");
+    assert_eq!(entry.title, "Probability distributions");
+    assert_eq!(entry.category, "Statistics");
+    assert!(
+        (1..=4).contains(&entry.syntax.len()),
+        "distributions syntax lines: {}",
+        entry.syntax.len()
+    );
+    assert!(!entry.examples.is_empty());
+    assert!(entry.examples.len() <= 12);
+    let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+    assert_eq!(
+        examples,
+        vec![
+            "normal(0, 1, x)",
+            "gaussian(0, sigma, 0)",
+            "binomial(10, 1/2, 5)",
+            "poisson(2, 3)",
+            "exponential(2, x)",
+            "uniform(0, 2, 1)",
+            "geometric(1/2, 3)",
+            "binomial_cdf(10, 1/2, 5)",
+            "normal_cdf(0, 1, 0)",
+            "normal_mean(0, sigma)",
+            "normal_variance(0, sigma)",
+            "normal_stddev(0, sigma)",
+        ]
+    );
+    assert!(
+        examples.iter().all(|input| !input.contains('+')),
+        "distributions examples should each be a single call: {examples:?}"
+    );
+    for needle in [
+        "normal(",
+        "gaussian(",
+        "binomial(",
+        "poisson(",
+        "exponential(",
+        "uniform(",
+        "geometric(",
+        "binomial_cdf(",
+        "normal_cdf(",
+        "_mean(",
+        "_variance(",
+        "_stddev(",
+    ] {
+        assert!(
+            examples.iter().any(|input| input.contains(needle)),
+            "distributions examples missing `{needle}`: {examples:?}"
+        );
+    }
+    for example in entry.examples {
+        let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+            panic!(
+                "distributions example {:?} failed: {diags:?}",
+                example.input
+            )
+        });
+        assert!(!compiled.sage_code.trim().is_empty());
+        assert!(compiled.latex.is_some());
+    }
+    let compiled = crate::mathlang::compile("binomial(10, 1/2, 5)").unwrap();
+    assert_eq!(compiled.sage_code, "__localcas_dist_binomial__(10, 1/2, 5)");
+    assert_eq!(
+        compiled.latex.as_deref(),
+        Some(r"\operatorname{binomial}\left(10,\ \frac{1}{2},\ 5\right)")
+    );
+
+    for needle in [
+        "normal",
+        "exp(-((x-mu)^2)/(2*sigma^2))",
+        "erf",
+        "binomial(n,k)",
+        "p^k",
+        "factorial(k)",
+        "exp(-lambda*x)",
+        "1/(b-a)",
+        "(a+b)/2",
+        "(b-a)^2/12",
+        "p*(1-p)^(k-1)",
+        "1-(1-p)^k",
+        "(1-p)/p^2",
+        "sqrt(1-p)/p",
+    ] {
+        assert!(
+            entry.sage_equivalent.contains(needle),
+            "distributions sage equivalent missing {needle:?}: {}",
+            entry.sage_equivalent
+        );
+    }
+    let note = entry.note.expect("distributions note");
+    for needle in [
+        "scalar",
+        "PDF",
+        "PMF",
+        "gaussian",
+        "alias",
+        "normal_*",
+        "gaussian_*",
+        "binomial(n, p, k)",
+        "binom",
+        "choose",
+        "Piecewise",
+        "support",
+        "x >= 0",
+        "a <= x <= b",
+        "k >= 1",
+        "k >= 0",
+        "CDF",
+        "finite sum",
+        "sum",
+        "nonnegative integer",
+        "symbolic",
+        "lambda",
+        "λ",
+        "exact",
+        "approx",
+        "plots",
+        "sampling",
+        "rvs",
+        "deferred",
+        "friendly",
+    ] {
+        assert!(note.contains(needle), "note missing {needle:?}: {note}");
+    }
+
+    let all_names = [
+        "normal",
+        "gaussian",
+        "normal_cdf",
+        "normal_mean",
+        "normal_variance",
+        "normal_stddev",
+        "binomial",
+        "binomial_cdf",
+        "binomial_mean",
+        "binomial_variance",
+        "binomial_stddev",
+        "poisson",
+        "poisson_cdf",
+        "poisson_mean",
+        "poisson_variance",
+        "poisson_stddev",
+        "exponential",
+        "exponential_cdf",
+        "exponential_mean",
+        "exponential_variance",
+        "exponential_stddev",
+        "uniform",
+        "uniform_cdf",
+        "uniform_mean",
+        "uniform_variance",
+        "uniform_stddev",
+        "geometric",
+        "geometric_cdf",
+        "geometric_mean",
+        "geometric_variance",
+        "geometric_stddev",
+    ];
+    for name in all_names {
+        assert_eq!(context_key(name, 0), "distributions", "context for {name}");
+        assert_eq!(
+            context_key(&format!("2 * {name}(0)"), 4),
+            "distributions",
+            "context inside expression for {name}"
+        );
+    }
+    assert_eq!(context_key("normal(0, 1, x)", 4), "distributions");
+    assert_eq!(context_key("poisson(λ, k)", 0), "distributions");
+    assert_eq!(context_key("binom(5, 2)", 0), "combinatorics");
+    assert_eq!(context_key("choose(5, 2)", 0), "combinatorics");
+    assert_eq!(context_key("sin(x)", 0), "functions");
+    assert_eq!(context_key("x^2", 0), "quick_start");
+
+    for (prefix, expected) in [
+        ("norm", "normal"),
+        ("norm", "normal_cdf"),
+        ("norm", "normal_mean"),
+        ("norm", "normal_variance"),
+        ("norm", "normal_stddev"),
+        ("gau", "gaussian"),
+        ("binom", "binomial"),
+        ("binom", "binomial_cdf"),
+        ("pois", "poisson"),
+        ("expo", "exponential"),
+        ("unif", "uniform"),
+        ("geom", "geometric"),
+    ] {
+        let c = completions(prefix, &[]);
+        assert!(
+            c.iter().any(|x| x.text == expected && !x.detail.is_empty()),
+            "missing completion {expected} for prefix {prefix}"
+        );
+    }
+    let all = completions("", &[]);
+    for name in all_names {
+        assert!(
+            all.iter().any(|x| x.text == name && !x.detail.is_empty()),
+            "missing completion {name}"
+        );
+    }
+}
+
+#[test]
+fn readme_documents_probability_distributions() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "Probability distributions",
+        "Statistics",
+        "normal(0, 1, x)",
+        "gaussian(0, sigma, 0)",
+        "binomial(10, 1/2, 5)",
+        "63/256",
+        "poisson(2, 3)",
+        "4/3*e^(-2)",
+        "normal_cdf(0, 1, 0)",
+        "binomial_cdf(10, 1/2, 5)",
+        "319/512",
+        "exponential(2, x)",
+        "uniform(0, 2, 1)",
+        "geometric(1/2, 3)",
+        "normal_*",
+        "gaussian_*",
+        "support",
+        "x >= 0",
+        "a <= x <= b",
+        "k >= 1",
+        "k >= 0",
+        "Piecewise",
+        "finite sum",
+        "symbolic Sage sum",
+        "nonnegative integer",
+        "binom(n, k)",
+        "choose(n, k)",
+        "binomial(n, p, k)",
+        "lambda",
+        "λ",
+        "sampling",
+        "rvs",
+        "deferred",
+        "scalar",
+        "exact",
+        "approx",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing probability distributions needle {needle:?}"
+        );
+    }
+    assert!(
+        !readme.contains("probability distributions are not implemented"),
+        "README still has stale distribution note"
+    );
 }
