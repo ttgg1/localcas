@@ -202,6 +202,16 @@ fn reserved_constant_declarations_do_not_compile() {
         "__localcas_inverse_laplace__ = const",
         "__localcas_fourier__ = const",
         "__localcas_inverse_fourier__ = const",
+        "golden_ratio = const",
+        "euler_gamma = const",
+        "catalan = const",
+        "log2 = const",
+        "khinchin = const",
+        "glaisher = const",
+        "twinprime = const",
+        "mertens = const",
+        "infinity = const",
+        "__localcas_physical_constant__ = const",
     ] {
         let err = compile(input).unwrap_err();
         assert!(!err.is_empty(), "{input} should not compile");
@@ -836,4 +846,101 @@ fn compiles_combinatorics_acceptance_examples() {
         assert_eq!(err.len(), 1, "{bad}: {err:?}");
         assert!(err[0].span.end > err[0].span.start, "{bad}");
     }
+}
+
+#[test]
+fn compiles_builtin_and_physical_constant_expressions() {
+    for (input, latex, sage_code) in [
+        ("golden_ratio", r"\phi", "golden_ratio"),
+        ("euler_gamma", r"\gamma_E", "euler_gamma"),
+        ("catalan", "G", "catalan"),
+        ("log2", r"\log(2)", "log2"),
+        ("khinchin", r"K_0", "khinchin"),
+        ("glaisher", "A", "glaisher"),
+        ("twinprime", r"C_2", "twinprime"),
+        ("mertens", r"B_1", "mertens"),
+        ("infinity", r"\infty", "oo"),
+        ("-infinity", r"-\infty", "-oo"),
+        (
+            "approx(golden_ratio, 12)",
+            r"\operatorname{approx}\left(\phi,\ 12\right)",
+            "N(golden_ratio, digits=12)",
+        ),
+        ("#c", r"\#c", "__localcas_physical_constant__('c')"),
+        (
+            "#hbar * #c",
+            r"\#hbar \cdot \#c",
+            "__localcas_physical_constant__('hbar')*__localcas_physical_constant__('c')",
+        ),
+        (
+            "#e / #m_e",
+            r"\frac{\#e}{\#m_{e}}",
+            "__localcas_physical_constant__('e')/__localcas_physical_constant__('m_e')",
+        ),
+        (
+            "2 #hbar",
+            r"2 \#hbar",
+            "2*__localcas_physical_constant__('hbar')",
+        ),
+        ("#c^2", r"\#c^{2}", "__localcas_physical_constant__('c')**2"),
+        ("#k_B", r"\#k_{B}", "__localcas_physical_constant__('k_B')"),
+        (
+            "#epsilon_0",
+            r"\#\epsilon_{0}",
+            "__localcas_physical_constant__('epsilon_0')",
+        ),
+    ] {
+        let compiled = code(input);
+        assert_eq!(compiled.latex.as_deref(), Some(latex), "{input}");
+        assert_eq!(compiled.sage_code, sage_code, "{input}");
+        assert_eq!(compiled.sage_display, sage_code, "{input}");
+        assert_eq!(compiled.kind, CalculationKind::Expression, "{input}");
+    }
+
+    // `phi = const` continues to coexist with built-in `golden_ratio`.
+    let phi = code("phi = const");
+    assert_eq!(phi.latex.as_deref(), Some(r"\phi = \mathrm{const}"));
+    assert_eq!(phi.sage_code, "var('phi')");
+    let combined = code("phi + golden_ratio");
+    assert_eq!(combined.sage_code, "phi+golden_ratio");
+    assert_eq!(combined.latex.as_deref(), Some(r"\phi + \phi"));
+    assert_eq!(code("phi = golden_ratio").sage_code, "golden_ratio");
+    assert_eq!(code("gamma = 2").sage_code, "2");
+}
+
+#[test]
+fn rejects_physical_constant_targets_and_reserved_constants_at_compile() {
+    for (input, needles) in [
+        (
+            "golden_ratio = 5",
+            &["built-in or reserved", "assignment"][..],
+        ),
+        (
+            "golden_ratio = const",
+            &["built-in or reserved", "constant"][..],
+        ),
+        ("infinity = 5", &["built-in or reserved", "assignment"][..]),
+        ("#c = 5", &["#c", "assignment target"][..]),
+        ("#c = const", &["#c", "declared as a constant"][..]),
+        ("# c", &["#", "no whitespace"][..]),
+        ("#foo", &["#foo", "unknown physical constant"][..]),
+        ("#i", &["#i", "bare `i`"][..]),
+    ] {
+        let err = compile(input).unwrap_err();
+        assert_eq!(err.len(), 1, "{input}: {err:?}");
+        for needle in needles {
+            assert!(
+                err[0].message.contains(needle),
+                "{input}: expected {needle:?} in {:?}",
+                err[0].message
+            );
+        }
+    }
+    assert!(compile("phi = const").is_ok());
+    assert!(compile("gamma = const").is_ok());
+    assert!(compile("phi = 2").is_ok());
+    let raw = compile("sage: #c").unwrap();
+    assert_eq!(raw.kind, CalculationKind::RawSage);
+    assert_eq!(raw.sage_code, "#c");
+    assert_eq!(raw.latex, None);
 }

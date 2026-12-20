@@ -602,6 +602,9 @@ impl Parser {
         role: &str,
         hint: &str,
     ) -> ParseResult<String> {
+        if let Some(diagnostic) = self.physical_constant_role_diagnostic(role) {
+            return Err(diagnostic);
+        }
         match self.advance() {
             Some(Token {
                 kind: TokenKind::Ident(name),

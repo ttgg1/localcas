@@ -2,6 +2,8 @@
 mod combinatorics;
 #[path = "worker_protocol/complex.rs"]
 mod complex;
+#[path = "worker_protocol/constants.rs"]
+mod constants;
 #[path = "worker_protocol/core.rs"]
 mod core;
 #[path = "worker_protocol/distributions.rs"]

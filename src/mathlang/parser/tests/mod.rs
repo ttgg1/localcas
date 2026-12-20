@@ -6,6 +6,7 @@ use crate::mathlang::diagnostics::Span;
 mod calculus;
 mod combinatorics;
 mod complex;
+mod constants;
 mod core;
 mod distributions;
 mod numerics;

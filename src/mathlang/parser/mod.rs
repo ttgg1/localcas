@@ -4,11 +4,12 @@ use crate::mathlang::lexer::{lex, Token, TokenKind};
 use crate::mathlang::names::{is_imaginary_unit_name, is_reserved_constant_name};
 
 use self::helpers::{
-    imaginary_unit_assignment_diagnostic, imaginary_unit_binding_diagnostic,
-    imaginary_unit_constant_diagnostic, leftover_diagnostic,
+    imaginary_unit_assignment_diagnostic, imaginary_unit_constant_diagnostic, leftover_diagnostic,
+    physical_constant_binding_diagnostic, reserved_binding_diagnostic,
 };
 use self::ode::has_top_level_ode_syntax;
 use self::pde::{has_top_level_pde_equation, single_equals_pde_diagnostic};
+use crate::mathlang::names::{is_physical_constant_alias, is_physical_constant_slug};
 
 mod calculus;
 mod core;
@@ -49,6 +50,37 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
             message: "empty input".to_string(),
             hint: None,
         }]);
+    }
+
+    if let Some((label, span, next_index)) = leading_physical_constant_target(&tokens) {
+        if matches!(
+            tokens.get(next_index).map(|token| &token.kind),
+            Some(TokenKind::Equals)
+        ) {
+            let is_constant_declaration = tokens.len() == next_index + 2
+                && matches!(
+                    tokens.get(next_index + 1).map(|token| &token.kind),
+                    Some(TokenKind::Ident(name)) if name == "const"
+                );
+            if is_constant_declaration {
+                return Err(vec![Diagnostic {
+                    span,
+                    message: format!(
+                        "physical constant expression `{label}` cannot be declared as a constant"
+                    ),
+                    hint: Some("choose another constant name, e.g. `phi = const`".to_string()),
+                }]);
+            }
+            return Err(vec![Diagnostic {
+                span,
+                message: format!(
+                    "physical constant expression `{label}` cannot be used as an assignment target"
+                ),
+                hint: Some(format!(
+                    "assign to a plain variable name, or use `{label}` directly in an expression"
+                )),
+            }]);
+        }
     }
 
     let constant_declaration = match tokens.as_slice() {
@@ -227,18 +259,83 @@ impl Parser {
     pub(super) fn eof_span(&self) -> Span {
         Span::new(self.input_len, self.input_len)
     }
+
+    pub(super) fn physical_constant_role_diagnostic(&self, role: &str) -> Option<Diagnostic> {
+        let hash = self.peek()?;
+        if !matches!(hash.kind, TokenKind::Hash) {
+            return None;
+        }
+        let start = hash.span.start;
+        let mut end = hash.span.end;
+        let mut label = "#".to_string();
+        if let Some(next) = self.peek_at(1) {
+            if next.span.start == hash.span.end {
+                if let TokenKind::Ident(name) = &next.kind {
+                    label = format!("#{name}");
+                    end = next.span.end;
+                }
+            }
+        }
+        Some(physical_constant_binding_diagnostic(
+            &label,
+            Span::new(start, end),
+            role,
+        ))
+    }
+}
+
+/// Inspect a leading `#name` physical-constant atom for illegal assignment or
+/// `const` declaration target diagnostics. Returns the label, atom span, and
+/// the token index immediately after the atom.
+fn leading_physical_constant_target(tokens: &[Token]) -> Option<(String, Span, usize)> {
+    let hash = tokens.first()?;
+    if !matches!(hash.kind, TokenKind::Hash) {
+        return None;
+    }
+    let next = tokens.get(1)?;
+    if next.span.start != hash.span.end {
+        return None;
+    }
+    let (name, end, next_index) = match &next.kind {
+        TokenKind::Ident(name) if next.lexeme.is_ascii() => (name.clone(), next.span.end, 2usize),
+        TokenKind::Number(digits) if digits.chars().all(|ch| ch.is_ascii_digit()) => {
+            let suffix = tokens.get(2)?;
+            if suffix.span.start != next.span.end || !suffix.lexeme.starts_with('_') {
+                return None;
+            }
+            let TokenKind::Ident(suffix_name) = &suffix.kind else {
+                return None;
+            };
+            if !suffix.lexeme.is_ascii() {
+                return None;
+            }
+            (format!("{digits}{suffix_name}"), suffix.span.end, 3usize)
+        }
+        _ => return None,
+    };
+    if !(is_physical_constant_alias(&name) || is_physical_constant_slug(&name)) {
+        return None;
+    }
+    Some((
+        format!("#{name}"),
+        Span::new(hash.span.start, end),
+        next_index,
+    ))
 }
 
 impl Parser {
     pub(super) fn expect_binding_ident(&mut self, what: &str, role: &str) -> ParseResult<String> {
+        if let Some(diagnostic) = self.physical_constant_role_diagnostic(role) {
+            return Err(diagnostic);
+        }
         match self.advance() {
             Some(Token {
                 kind: TokenKind::Ident(name),
                 span,
                 ..
             }) => {
-                if is_imaginary_unit_name(&name) {
-                    Err(imaginary_unit_binding_diagnostic(&name, span, role))
+                if let Some(diagnostic) = reserved_binding_diagnostic(&name, span, role) {
+                    Err(diagnostic)
                 } else {
                     Ok(name)
                 }

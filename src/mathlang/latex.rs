@@ -56,6 +56,7 @@ fn expr_to_latex_ctx(expr: &Expr, ctx: LatexCtx<'_>) -> String {
             Some(dependent) => pde_ident_to_latex(name, dependent),
             None => ident_to_latex(name),
         },
+        Expr::PhysicalConstant { name, .. } => format!("\\#{}", ident_to_latex(name)),
         Expr::Unary { op, expr, .. } => {
             let inner = maybe_paren(expr, PREC_UNARY, ctx);
             match op {
@@ -442,6 +443,7 @@ fn precedence(expr: &Expr) -> u8 {
         Expr::Equation { .. } => 0,
         Expr::Number { .. }
         | Expr::Ident { .. }
+        | Expr::PhysicalConstant { .. }
         | Expr::Call { .. }
         | Expr::Factorial { .. }
         | Expr::Integral { .. }
@@ -560,6 +562,9 @@ fn function_command(name: &str) -> Option<&'static str> {
 }
 
 fn ident_to_latex(name: &str) -> String {
+    if let Some(symbol) = constant_symbol(name) {
+        return symbol.to_string();
+    }
     if let Some((base, subscript)) = name.split_once('_') {
         let base_tex = symbol_command(base).map_or_else(|| base.to_string(), str::to_string);
         let sub_tex =
@@ -567,6 +572,23 @@ fn ident_to_latex(name: &str) -> String {
         format!("{base_tex}_{{{sub_tex}}}")
     } else {
         symbol_command(name).map_or_else(|| name.to_string(), str::to_string)
+    }
+}
+
+fn constant_symbol(name: &str) -> Option<&'static str> {
+    match name {
+        "pi" => Some("\\pi"),
+        "golden_ratio" => Some("\\phi"),
+        "euler_gamma" => Some("\\gamma_E"),
+        "catalan" => Some("G"),
+        "log2" => Some("\\log(2)"),
+        "khinchin" => Some("K_0"),
+        "glaisher" => Some("A"),
+        "twinprime" => Some("C_2"),
+        "mertens" => Some("B_1"),
+        "inf" | "oo" | "infinity" => Some("\\infty"),
+        "i" | "I" => Some("\\mathrm{i}"),
+        _ => None,
     }
 }
 

@@ -22,6 +22,7 @@ pub enum TokenKind {
     Equals,
     DoubleEquals,
     Prime,
+    Hash,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,6 +107,7 @@ pub fn lex(input: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
             '!' => Some(TokenKind::Bang),
             '=' => Some(TokenKind::Equals),
             '\'' => Some(TokenKind::Prime),
+            '#' => Some(TokenKind::Hash),
             c if c.is_ascii_digit() => {
                 let (next_i, lexeme) = scan_number(input, &chars, i);
                 tokens.push(Token {

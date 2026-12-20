@@ -102,7 +102,8 @@ impl Parser {
                 }
                 Some(TokenKind::Number(_))
                 | Some(TokenKind::Ident(_))
-                | Some(TokenKind::LParen) => BinaryOp::ImplicitMul,
+                | Some(TokenKind::LParen)
+                | Some(TokenKind::Hash) => BinaryOp::ImplicitMul,
                 _ => break,
             };
             let rhs = self.parse_unary()?;
@@ -276,6 +277,7 @@ impl Parser {
                 }
             }
             TokenKind::Prime => Err(malformed_prime_diagnostic(token.span)),
+            TokenKind::Hash => self.parse_physical_constant(token.span.start),
             TokenKind::Bang => Err(Diagnostic {
                 span: token.span,
                 message: "`!` is a postfix factorial operator and cannot be used as a prefix"
@@ -375,6 +377,177 @@ impl Parser {
         }
     }
 
+    pub(super) fn parse_physical_constant(&mut self, start: usize) -> ParseResult<Expr> {
+        let hash_end = start + 1;
+        let Some(next) = self.peek().cloned() else {
+            return Err(Diagnostic {
+                span: Span::new(start, hash_end),
+                message: "`#` must be immediately followed by a physical constant name, e.g. `#c`"
+                    .to_string(),
+                hint: Some(
+                    "write a SciPy physical constant such as `#c`, `#hbar`, or `#m_e`".to_string(),
+                ),
+            });
+        };
+
+        if matches!(next.kind, TokenKind::Hash) {
+            self.advance();
+            return Err(Diagnostic {
+                span: Span::new(start, next.span.end),
+                message:
+                    "malformed physical constant: `#` must be followed by a name, not another `#`"
+                        .to_string(),
+                hint: Some("write a single `#` before the constant name, e.g. `#c`".to_string()),
+            });
+        }
+
+        if next.span.start != hash_end {
+            self.advance();
+            let message = if matches!(next.kind, TokenKind::Ident(_)) {
+                "`#` must be immediately followed by a physical constant name with no whitespace"
+                    .to_string()
+            } else {
+                format!(
+                    "malformed physical constant: expected an ASCII name immediately after `#`, found `{}`",
+                    next.lexeme
+                )
+            };
+            let hint = if matches!(next.kind, TokenKind::Ident(_)) {
+                format!("remove the space and write `#{}`, e.g. `#c`", next.lexeme)
+            } else {
+                "write a physical constant name such as `#c`, `#hbar`, or `#m_e`".to_string()
+            };
+            return Err(Diagnostic {
+                span: Span::new(start, next.span.end),
+                message,
+                hint: Some(hint),
+            });
+        }
+
+        let (name, end) = match &next.kind {
+            TokenKind::Ident(name) => {
+                self.advance();
+                if !next.lexeme.is_ascii() {
+                    return Err(Diagnostic {
+                        span: Span::new(start, next.span.end),
+                        message: format!(
+                            "physical constant names must be ASCII; found `{}`",
+                            next.lexeme
+                        ),
+                        hint: Some("use ASCII SciPy names such as `#c` or `#m_e`".to_string()),
+                    });
+                }
+                (name.clone(), next.span.end)
+            }
+            TokenKind::Number(digits) if digits.chars().all(|ch| ch.is_ascii_digit()) => {
+                let suffix = self.peek_at(1).cloned();
+                let Some(suffix) = suffix else {
+                    self.advance();
+                    return Err(Diagnostic {
+                        span: Span::new(start, next.span.end),
+                        message: format!(
+                            "malformed physical constant: expected an ASCII name immediately after `#`, found `{}`",
+                            next.lexeme
+                        ),
+                        hint: Some(
+                            "write a physical constant name such as `#c`, `#hbar`, or `#m_e`"
+                                .to_string(),
+                        ),
+                    });
+                };
+                let TokenKind::Ident(suffix_name) = &suffix.kind else {
+                    self.advance();
+                    return Err(Diagnostic {
+                        span: Span::new(start, next.span.end),
+                        message: format!(
+                            "malformed physical constant: expected an ASCII name immediately after `#`, found `{}`",
+                            next.lexeme
+                        ),
+                        hint: Some(
+                            "write a physical constant name such as `#c`, `#hbar`, or `#m_e`"
+                                .to_string(),
+                        ),
+                    });
+                };
+                if suffix.span.start != next.span.end || !suffix.lexeme.starts_with('_') {
+                    self.advance();
+                    return Err(Diagnostic {
+                        span: Span::new(start, next.span.end),
+                        message: format!(
+                            "malformed physical constant: expected an ASCII name immediately after `#`, found `{}`",
+                            next.lexeme
+                        ),
+                        hint: Some(
+                            "write a physical constant name such as `#c`, `#hbar`, or `#m_e`"
+                                .to_string(),
+                        ),
+                    });
+                }
+                let combined_lexeme = format!("{}{}", next.lexeme, suffix.lexeme);
+                self.advance();
+                self.advance();
+                if !combined_lexeme.is_ascii() {
+                    return Err(Diagnostic {
+                        span: Span::new(start, suffix.span.end),
+                        message: format!(
+                            "physical constant names must be ASCII; found `{}`",
+                            combined_lexeme
+                        ),
+                        hint: Some("use ASCII SciPy names such as `#c` or `#m_e`".to_string()),
+                    });
+                }
+                (format!("{digits}{suffix_name}"), suffix.span.end)
+            }
+            _ => {
+                self.advance();
+                return Err(Diagnostic {
+                    span: Span::new(start, next.span.end),
+                    message: format!(
+                        "malformed physical constant: expected an ASCII name immediately after `#`, found `{}`",
+                        next.lexeme
+                    ),
+                    hint: Some(
+                        "write a physical constant name such as `#c`, `#hbar`, or `#m_e`"
+                            .to_string(),
+                    ),
+                });
+            }
+        };
+
+        let span = Span::new(start, end);
+        if name == "i" || name == "I" {
+            return Err(Diagnostic {
+                span,
+                message: format!(
+                    "`#{name}` is not a physical constant; use bare `{name}` for the imaginary unit"
+                ),
+                hint: Some(format!("write `{name}` without `#` for the imaginary unit")),
+            });
+        }
+        if is_physical_constant_alias(&name) || is_physical_constant_slug(&name) {
+            return Ok(Expr::PhysicalConstant { name, span });
+        }
+        if name.contains('_') {
+            return Err(Diagnostic {
+                span,
+                message: format!(
+                    "malformed physical constant name `#{name}`; slugs use lowercase ASCII letters, digits, and single underscores"
+                ),
+                hint: Some(
+                    "write a lowercase normalized SciPy key such as `#electron_mass`".to_string(),
+                ),
+            });
+        }
+        Err(Diagnostic {
+            span,
+            message: format!("unknown physical constant name `#{name}`"),
+            hint: Some(
+                "use a supported alias such as `#c`, `#hbar`, or `#m_e`; names are case-sensitive"
+                    .to_string(),
+            ),
+        })
+    }
+
     pub(super) fn parse_call(&mut self, name: String, start: usize) -> ParseResult<Expr> {
         let open = self
             .advance()
@@ -459,29 +632,7 @@ impl Parser {
         }
         if name == "solve" {
             if let Some(arg) = args.get(1) {
-                match arg {
-                    Expr::Ident { name: var, span } if is_imaginary_unit_name(var) => {
-                        return Err(imaginary_unit_binding_diagnostic(
-                            var,
-                            *span,
-                            "a solve variable",
-                        ));
-                    }
-                    Expr::Vector { items, .. } => {
-                        for item in items {
-                            if let Expr::Ident { name: var, span } = item {
-                                if is_imaginary_unit_name(var) {
-                                    return Err(imaginary_unit_binding_diagnostic(
-                                        var,
-                                        *span,
-                                        "a solve variable",
-                                    ));
-                                }
-                            }
-                        }
-                    }
-                    _ => {}
-                }
+                validate_solve_variable(arg)?;
             }
         }
         if name == "solve"

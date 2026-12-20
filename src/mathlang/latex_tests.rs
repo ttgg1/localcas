@@ -656,3 +656,54 @@ fn latex_renders_probability_distribution_previews() {
     }
     assert!(calculation_to_latex(&parse("normal(0, 1, x)").unwrap()).is_some());
 }
+
+#[test]
+fn latex_renders_builtin_sage_constants_with_pinned_symbols() {
+    for (input, expected) in [
+        ("pi", r"\pi"),
+        ("π", r"\pi"),
+        ("e", "e"),
+        ("golden_ratio", r"\phi"),
+        ("euler_gamma", r"\gamma_E"),
+        ("catalan", "G"),
+        ("log2", r"\log(2)"),
+        ("khinchin", r"K_0"),
+        ("glaisher", "A"),
+        ("twinprime", r"C_2"),
+        ("mertens", r"B_1"),
+        ("inf", r"\infty"),
+        ("∞", r"\infty"),
+        ("oo", r"\infty"),
+        ("infinity", r"\infty"),
+        ("-infinity", r"-\infty"),
+        ("i", r"\mathrm{i}"),
+        ("I", r"\mathrm{i}"),
+        ("phi", r"\phi"),
+        ("gamma", r"\gamma"),
+        ("GoldenRatio", "GoldenRatio"),
+        ("NaN", "NaN"),
+        ("phi = const", r"\phi = \mathrm{const}"),
+    ] {
+        assert_eq!(tex(input), expected, "{input}");
+    }
+}
+
+#[test]
+fn latex_renders_physical_constant_atoms() {
+    for (input, expected) in [
+        ("#c", r"\#c"),
+        ("#m_e", r"\#m_{e}"),
+        ("#epsilon_0", r"\#\epsilon_{0}"),
+        ("#N_A", r"\#N_{A}"),
+        ("#Planck", r"\#Planck"),
+        ("#hbar * #c", r"\#hbar \cdot \#c"),
+        ("2 #hbar", r"2 \#hbar"),
+        ("#c^2", r"\#c^{2}"),
+        ("#e / #m_e", r"\frac{\#e}{\#m_{e}}"),
+        ("-#c", r"-\#c"),
+        ("sqrt(#c)", r"\sqrt{\#c}"),
+        ("x = #c", r"x = \#c"),
+    ] {
+        assert_eq!(tex(input), expected, "{input}");
+    }
+}

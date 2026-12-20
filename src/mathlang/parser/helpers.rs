@@ -766,6 +766,7 @@ pub(super) fn collect_free_variables(expr: &Expr, variables: &mut Vec<(String, S
                 add_free_variable(variables, name, *span);
             }
         }
+        Expr::PhysicalConstant { .. } => {}
         Expr::Unary { expr, .. } => collect_free_variables(expr, variables),
         Expr::Binary { lhs, rhs, .. } => {
             collect_free_variables(lhs, variables);
@@ -952,6 +953,69 @@ pub(super) fn collect_free_variables(expr: &Expr, variables: &mut Vec<(String, S
     }
 }
 
+pub(super) fn reserved_binding_diagnostic(
+    name: &str,
+    span: Span,
+    role: &str,
+) -> Option<Diagnostic> {
+    if is_imaginary_unit_name(name) {
+        return Some(imaginary_unit_binding_diagnostic(name, span, role));
+    }
+    if is_reserved_constant_name(name) {
+        let hint = if name.starts_with("__") {
+            "names starting with `__` are reserved for internal use; choose another variable name, e.g. `x`"
+        } else {
+            "choose another variable name, e.g. `x`"
+        };
+        return Some(Diagnostic {
+            span,
+            message: format!(
+                "`{name}` is a built-in or reserved name and cannot be used as {role}"
+            ),
+            hint: Some(hint.to_string()),
+        });
+    }
+    None
+}
+
+pub(super) fn physical_constant_binding_diagnostic(
+    label: &str,
+    span: Span,
+    role: &str,
+) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: format!("physical constant expression `{label}` cannot be used as {role}"),
+        hint: Some(format!(
+            "write a plain variable name or choose another variable for {role}"
+        )),
+    }
+}
+
+pub(super) fn validate_solve_variable(arg: &Expr) -> ParseResult<()> {
+    match arg {
+        Expr::Ident { name, span } => {
+            if let Some(diagnostic) = reserved_binding_diagnostic(name, *span, "a solve variable") {
+                Err(diagnostic)
+            } else {
+                Ok(())
+            }
+        }
+        Expr::PhysicalConstant { name, span } => Err(physical_constant_binding_diagnostic(
+            &format!("#{name}"),
+            *span,
+            "a solve variable",
+        )),
+        Expr::Vector { items, .. } => {
+            for item in items {
+                validate_solve_variable(item)?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
 pub(super) fn imaginary_unit_binding_diagnostic(name: &str, span: Span, role: &str) -> Diagnostic {
     Diagnostic {
         span,
@@ -1064,6 +1128,7 @@ pub(super) fn set_span(expr: &mut Expr, span: Span) {
     match expr {
         Expr::Number { span: s, .. }
         | Expr::Ident { span: s, .. }
+        | Expr::PhysicalConstant { span: s, .. }
         | Expr::Unary { span: s, .. }
         | Expr::Binary { span: s, .. }
         | Expr::Call { span: s, .. }

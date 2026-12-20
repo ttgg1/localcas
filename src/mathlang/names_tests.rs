@@ -185,6 +185,14 @@ fn worker_friendly_names_stay_within_shared_reserved_vocabulary() {
         "factorial",
         "falling_factorial",
         "rising_factorial",
+        "golden_ratio",
+        "euler_gamma",
+        "catalan",
+        "log2",
+        "khinchin",
+        "glaisher",
+        "twinprime",
+        "mertens",
     ] {
         assert!(
             names.contains(&expected),
@@ -414,6 +422,183 @@ fn statmech_worker_helpers_registered_and_bounded() {
         assert!(
             !source.contains(&format!("\"{name}\":")),
             "worker must not register deferred helper `{name}`"
+        );
+    }
+}
+
+#[test]
+fn builtin_sage_constants_reserved_and_ordinary_names_preserved() {
+    for name in [
+        "golden_ratio",
+        "euler_gamma",
+        "catalan",
+        "log2",
+        "khinchin",
+        "glaisher",
+        "twinprime",
+        "mertens",
+        "infinity",
+    ] {
+        assert!(FRIENDLY_CONSTANTS.contains(&name), "{name}");
+        assert!(is_reserved_constant_name(name), "{name}");
+    }
+    for name in [
+        "phi",
+        "gamma",
+        "GoldenRatio",
+        "NaN",
+        "golden",
+        "c",
+        "h",
+        "G",
+        "g",
+        "k",
+        "R",
+        "m_e",
+        "m_p",
+        "m_n",
+        "u",
+        "sigma",
+        "alpha",
+        "eV",
+        "Planck",
+        "N_A",
+        "Wien",
+        "Rydberg",
+        "Boltzmann",
+        "Avogadro",
+        "electron_mass",
+        "proton_mass",
+        "neutron_mass",
+        "atomic_mass",
+    ] {
+        assert!(
+            !is_reserved_constant_name(name),
+            "`{name}` must stay an ordinary variable name"
+        );
+    }
+    assert!(is_reserved_constant_name("e"));
+    assert!(is_reserved_constant_name("pi"));
+    assert!(is_reserved_constant_name("inf"));
+    assert!(is_reserved_constant_name("oo"));
+    assert!(is_reserved_constant_name("i"));
+    assert!(is_reserved_constant_name("I"));
+}
+
+#[test]
+fn physical_constant_alias_table_and_slug_normalization_are_exact() {
+    let expected = [
+        "c",
+        "speed_of_light",
+        "mu_0",
+        "epsilon_0",
+        "h",
+        "Planck",
+        "hbar",
+        "G",
+        "gravitational_constant",
+        "g",
+        "e",
+        "elementary_charge",
+        "eV",
+        "electron_volt",
+        "R",
+        "gas_constant",
+        "alpha",
+        "fine_structure",
+        "N_A",
+        "Avogadro",
+        "k",
+        "Boltzmann",
+        "k_B",
+        "sigma",
+        "Stefan_Boltzmann",
+        "Wien",
+        "Rydberg",
+        "m_e",
+        "electron_mass",
+        "m_p",
+        "proton_mass",
+        "m_n",
+        "neutron_mass",
+        "u",
+        "atomic_mass",
+    ];
+    assert_eq!(PHYSICAL_CONSTANT_ALIASES, expected);
+    let mut seen = std::collections::HashSet::new();
+    for name in PHYSICAL_CONSTANT_ALIASES {
+        assert!(seen.insert(*name), "duplicate alias {name}");
+        assert!(is_physical_constant_alias(name), "{name}");
+    }
+    for name in ["golden", "phi", "golden_ratio", "NaN", "GoldenRatio", "k_b"] {
+        assert!(!is_physical_constant_alias(name), "{name}");
+    }
+    for name in [
+        "electron_mass",
+        "speed_of_light_in_vacuum",
+        "foo_bar",
+        "foo_bar_baz",
+        "foo_1",
+        "220_lattice_spacing_of_silicon",
+        "1_2",
+    ] {
+        assert!(is_physical_constant_slug(name), "{name}");
+    }
+    for name in [
+        "c", "foo", "_foo", "foo_", "foo__bar", "Foo_bar", "foo_Bar", "foo-bar", "foo bar", "1",
+    ] {
+        assert!(!is_physical_constant_slug(name), "{name}");
+    }
+}
+
+#[test]
+fn worker_constant_aliases_and_friendly_names_match_rust_vocabulary() {
+    let source = crate::sage::interpreter::WORKER_SCRIPT;
+    let start = source
+        .find("_PHYSICAL_CONSTANT_ALIASES = {")
+        .expect("worker must define physical constant alias metadata");
+    let rest = &source[start..];
+    let end = rest
+        .find("\n}")
+        .expect("worker alias table must close with `}`");
+    let block = &rest[..end];
+    let mut aliases = Vec::new();
+    for line in block.lines() {
+        let line = line.trim();
+        if let Some(after_quote) = line.strip_prefix('"') {
+            if let Some((name, _)) = after_quote.split_once('"') {
+                aliases.push(name.to_string());
+            }
+        }
+    }
+    aliases.sort();
+    let mut expected: Vec<String> = PHYSICAL_CONSTANT_ALIASES
+        .iter()
+        .map(|name| (*name).to_string())
+        .collect();
+    expected.sort();
+    assert_eq!(aliases, expected);
+    for helper in [
+        "_localcas_physical_constant__",
+        "_localcas_physical_constant",
+        "_localcas_physical_constant_slug",
+        "physical_constants",
+    ] {
+        assert!(source.contains(helper), "worker missing {helper}");
+    }
+    for name in [
+        "golden_ratio",
+        "euler_gamma",
+        "catalan",
+        "log2",
+        "khinchin",
+        "glaisher",
+        "twinprime",
+        "mertens",
+    ] {
+        assert!(
+            source.contains(&format!("\"{name}\",")),
+            "worker friendly names missing {name}"
         );
     }
 }

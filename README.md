@@ -314,6 +314,8 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)` | `plot(sin(x), (x, -5, 5))` |
 | **Assignment** | `a = 5` then `a^2` | `a = 5` |
 | **Symbolic constant** | `phi = const`, then `d/dx (phi x^2)`, `int phi x dx` | `phi = var('phi')` |
+| **Built-in Sage constants** | `pi`/`π`, `e`, `golden_ratio` → `\phi`, `euler_gamma` → `\gamma_E`, `catalan` → `G`, `log2` → `\log(2)`, `khinchin` → `K_0`, `glaisher` → `A`, `twinprime` → `C_2`, `mertens` → `B_1`, `inf`/`oo`/`infinity`/`∞` → `\infty`; `approx(golden_ratio, 12)` → `1.61803398875` | `pi`, `e`, `golden_ratio`, `euler_gamma`, `catalan`, `log2`, `khinchin`, `glaisher`, `twinprime`, `mertens`, `oo`, `N(golden_ratio, digits=12)` |
+| **Physical constants (`#name`)** | `#c` → `299792458.0`, `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`, `#speed_of_light`, `#speed_of_light_in_vacuum`; bare `e`, `c`, `h`, `G`, `k`, `R`, `m_e` keep their existing meanings | `__localcas_physical_constant__('c')` resolved at runtime via `scipy.constants` |
 | **Vectors & vector calculus** | `[1, 2, 3]`, `[x, y, z]`, `[phi, 0, 1]`; dot `[1,2,3]*[x,y,z]` or `dot([1,2,3], [x,y,z])`; cross `[x,y,z] x [1,2,3]` (or `×`) or `cross(u, v)`; `norm([1,2,3])`; `grad(x^2*y + z^3, [x,y,z])`, `div([x^2*y, y*z, z^2], [x,y,z])`, `curl([x^2*y, y*z, z^2], [x,y,z])`, `laplacian(x^2*y + z^3, [x,y,z])` | `vector([...])`, `.dot_product(v)`, `.cross_product(v)`, `.norm()`, `.gradient(coords)`, `.div(coords)`, `.curl(coords)`, `sum(diff(f, v, 2) for v in coords)` |
 | **Matrices & linear systems** | `[[1, 2], [3, 4]]`, `[[x, y], [1, phi]]`; `det([[1,2],[3,4]])`, `transpose(M)`, `inverse(M)`, `rank(M)`, `trace(M)`, `rref(M)`, `eigenvalues(M)`, `eigenvectors(M)`, `charpoly(M)`; `solve([x + y = 3, x - y = 1], [x, y])` | `matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)` |
 | **Complex numbers & phasors** | `(1 + 2i) * (3 - i)`, `2i`, `abs(3 + 4i)`, `exp(i*pi)`, `arg(i)`, `conjugate(3 + 4i)`, `conj`, `real_part`/`re`, `imag_part`/`im`; `polar(2, pi/3)`, `rect(2, pi/3)` | `(1+2*I)*(3-I)`, `abs(3+4*I)`, `exp(I*pi)`, `arg(I)`, `conjugate(3+4*I)`, `real_part(3+4*I)`, `imag_part(3+4*I)`, `2*exp(I*pi/3)`, `2*cos(pi/3) + I*2*sin(pi/3)` |
@@ -334,10 +336,60 @@ Details worth knowing:
   `phi = const`. Symbolic constants stay symbolic in results instead of
   becoming values, including through `d/dx`, `int`, and `lim`; for
   example `d/dx (phi x^2)` keeps `phi`. Built-in names (`pi`, `e`, `inf`,
-  function and command names) and reserved `__` worker names can't be
-  declared as constants or used as ordinary assignment targets (e.g.
+  `golden_ratio`, function and command names) and reserved `__` worker names
+  can't be declared as constants or used as ordinary assignment targets (e.g.
   `matrix = 5` is rejected). Redeclaring a constant is harmless, and a later
   `name = <expression>` assignment replaces it with a value.
+- **Built-in Sage constants**: friendly notation recognizes the exact Sage
+  symbolic constants `pi`/`π`, `e`, `golden_ratio` (`\phi` preview),
+  `euler_gamma` (`\gamma_E`), `catalan` (`G`), `log2` (`\log(2)`),
+  `khinchin` (`K_0`), `glaisher` (`A`), `twinprime` (`C_2`), `mertens`
+  (`B_1`), `inf`/`oo`/`infinity`/`∞` (`\infty`, with unary minus for
+  `-infinity`), and imaginary `i`/`I`. They are copied from Sage's own
+  namespace and evaluated exactly/symbolically through Sage (no hardcoded
+  numeric approximations in Rust); use `approx(golden_ratio, 12)` →
+  `1.61803398875` or `approx(const, digits)` for decimals. They work with
+  `diff`/`d/dx`, `int`, `lim`, `simplify`, `solve`, `taylor`, plots, and
+  session replay. `phi` is **not** reserved: `phi = const` (and Greek `φ`) is
+  an ordinary user symbolic constant that coexists with `golden_ratio`.
+  Built-in constants (including `golden_ratio`, `euler_gamma`, `catalan`,
+  `log2`, `khinchin`, `glaisher`, `twinprime`, `mertens`, `infinity`) cannot be
+  assigned, declared with `name = const`, or used as binding variables in
+  integrals, derivatives, limits, sums/products, taylor, plot, solve, numerical
+  methods, ODEs, PDEs, or transforms; `i`/`I` keep their imaginary-unit
+  diagnostics. There are no uppercase Sage class aliases (`GoldenRatio`),
+  no `NaN`, and no `golden`/`phi` aliases; use raw `sage:` as the escape hatch.
+- **Physical constants (`#name`)**: prefix a SciPy physical constant with `#`
+  to keep it distinct from ordinary variables: `#c` → `299792458.0`,
+  `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`. Supported names are the
+  exact SciPy aliases `c`/`speed_of_light`, `mu_0`, `epsilon_0`, `h`/`Planck`,
+  `hbar`, `G`/`gravitational_constant`, `g`, `e`/`elementary_charge`,
+  `eV`/`electron_volt`, `R`/`gas_constant`, `alpha`/`fine_structure`,
+  `N_A`/`Avogadro`, `k`/`Boltzmann`/`k_B`, `sigma`/`Stefan_Boltzmann`, `Wien`,
+  `Rydberg`, `m_e`/`electron_mass`, `m_p`/`proton_mass`,
+  `m_n`/`neutron_mass`, and `u`/`atomic_mass`, or case-sensitive lowercase
+  normalized slugs of any `scipy.constants.physical_constants` key (runs of
+  non-`[a-z0-9]` become `_`; e.g. `#speed_of_light_in_vacuum`,
+  `#electron_mass`). `#` is a single-atom prefix, not a comment or operator,
+  and must immediately precede an ASCII name with no whitespace (`#c` works,
+  `# c` is malformed); `#` alone, `##`, non-ASCII names, uppercase/malformed
+  slugs, unknown simple names, and `#i`/`#I` (use bare `i`/`I`) get positioned
+  parser diagnostics, and unknown `#foo_bar` slugs give a friendly worker
+  error naming the constant. **Collision table**: bare `c`, `h`, `G`, `k`,
+  `R`, `m_e`, `m_p`, `m_n`, `u`, `alpha`, `sigma`, `eV`, `Planck`, `N_A`,
+  `Wien`, `Rydberg`, etc. remain ordinary variables/parameters; bare `e` is
+  Euler's number (`#e` is elementary charge); bare `i`/`I` are the imaginary
+  unit; bare `pi`/`π` remain pi; physical constants always require `#`.
+  Physical constants are **approximate** runtime floats resolved by the worker
+  lazily from the installed `scipy.constants` database (with its units,
+  uncertainties, and CODATA provenance; exact mathematical constants remain
+  bare/Sage). Values/arithmetic, `approx`, calculus, plots, session replay,
+  and Copy Sage work; the constants are also available in the runtime SciPy
+  constants catalog (no numeric SciPy values or physical-constant tables are
+  hardcoded in Rust/JSON). `#` syntax is `case-sensitive` and no sampling/rvs
+  helpers are provided. If SciPy is missing, `#name` evaluation gives a
+  friendly error and the worker survives while Sage constants remain usable;
+  raw `sage:` code is untouched.
 - **Taylor series**: syntax is `taylor(expr)`, `taylor(expr, x=a)`, or
   `taylor(expr, x=a, n)`. Defaults are `a=0` (Maclaurin) and `n=3`; terms
   through degree `n` are returned as a truncated polynomial (no `O(...)`

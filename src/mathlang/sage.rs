@@ -39,6 +39,9 @@ fn expr_to_sage_ctx(expr: &Expr, ctx: SageCtx<'_>) -> String {
             SageCtx::Pde(dependent) => pde_ident_to_sage(name, dependent),
             _ => ident_to_sage(name),
         },
+        Expr::PhysicalConstant { name, .. } => {
+            format!("__localcas_physical_constant__('{name}')")
+        }
         Expr::Unary { op, expr, .. } => {
             let inner = maybe_paren(expr, PREC_UNARY, ctx);
             match op {
@@ -365,6 +368,7 @@ fn precedence(expr: &Expr) -> u8 {
         Expr::Equation { .. } => 0,
         Expr::Number { .. }
         | Expr::Ident { .. }
+        | Expr::PhysicalConstant { .. }
         | Expr::Call { .. }
         | Expr::Factorial { .. }
         | Expr::Integral { .. }
@@ -521,7 +525,7 @@ fn join_args(args: &[Expr], ctx: SageCtx<'_>) -> String {
 
 fn ident_to_sage(name: &str) -> String {
     match name {
-        "inf" => "oo".to_string(),
+        "inf" | "infinity" => "oo".to_string(),
         "i" | "I" => "I".to_string(),
         "lambda" => "SR.symbol('lambda')".to_string(),
         _ => name.to_string(),

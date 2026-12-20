@@ -590,10 +590,15 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
     },
     HelpEntry {
         key: "constants",
-        title: "Symbolic constants",
+        title: "Constants",
         category: "Algebra",
-        summary: "Declare a symbolic constant that stays symbolic through differentiation, integration, and limits.",
-        syntax: &["<name> = const"],
+        summary: "Use built-in Sage math constants, declare symbolic constants with name = const, and evaluate SciPy physical constants with #name.",
+        syntax: &[
+            "<name> = const",
+            "<built-in constant>",
+            "#<physical_constant>",
+            "#<alias> or #<scipy_slug>",
+        ],
         examples: &[
             HelpExample { input: "phi = const" },
             HelpExample {
@@ -604,12 +609,21 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
                 input: "taylor(sin(phi x), x=0, 3)",
             },
             HelpExample {
-                input: "lim x->0 sin(phi x)/x",
+                input: "golden_ratio",
             },
+            HelpExample {
+                input: "approx(golden_ratio, 12)",
+            },
+            HelpExample {
+                input: "euler_gamma",
+            },
+            HelpExample { input: "#c" },
+            HelpExample { input: "#hbar * #c" },
+            HelpExample { input: "#e / #m_e" },
         ],
-        sage_equivalent: "phi = var('phi')",
+        sage_equivalent: "phi = var('phi'); golden_ratio; infinity = oo; #c = __localcas_physical_constant__('c')",
         note: Some(
-            "Symbolic constants stay symbolic in results instead of becoming numbers. Built-in names such as `pi`, `e`, `inf`, and function or command names remain built-in and cannot be declared or used as ordinary assignment targets. Redeclaring a constant is harmless; a later `name = <expression>` assignment replaces it with a value.",
+            r#"Symbolic constants declared with `name = const` (for example `phi = const`) stay symbolic through differentiation, integration, limits, Taylor expansions, and results instead of becoming values. `phi` is an ordinary variable, so `phi = const` coexists with the built-in Sage constant `golden_ratio`; built-in names (`pi`, `e`, `golden_ratio`, functions, commands) cannot be assigned or declared as constants. Built-in Sage constants are evaluated exactly/symbolically by Sage itself (no hardcoded approximations in localcas): `pi` -> \pi, `e`, `golden_ratio` -> \phi, `euler_gamma` -> \gamma_E, `catalan` -> G, `log2` -> \log(2), `khinchin` -> K_0, `glaisher` -> A, `twinprime` -> C_2, `mertens` -> B_1, `inf`/`oo`/`infinity`/`∞` -> \infty, plus imaginary `i`/`I`. Use `approx(const, digits)` for decimal approximations, e.g. `approx(golden_ratio, 12)`. `#name` physical constants come from SciPy `scipy.constants` and are always approximate runtime floats (exact mathematical constants remain bare/Sage). The `#` is required and is not a comment or general operator: it must be immediately followed by an ASCII name with no whitespace (`#c` works, `# c` is malformed). Collision table (collisions with ordinary variables): bare `c`, `h`, `G`, `k`, `R`, `m_e`, `alpha`, `sigma`, `u`, `eV`, `Planck`, `N_A`, etc. stay ordinary variables/parameters; bare `e` is Euler's number, not elementary charge (`#e` is elementary charge); bare `i`/`I` are the imaginary unit and `#i`/`#I` are rejected (use bare i/I); bare `pi`/`π` remain pi. Named aliases are `#c`/`#speed_of_light`, `#mu_0`, `#epsilon_0`, `#h`/`#Planck`, `#hbar`, `#G`/`#gravitational_constant`, `#g`, `#e`/`#elementary_charge`, `#eV`/`#electron_volt`, `#R`/`#gas_constant`, `#alpha`/`#fine_structure`, `#N_A`/`#Avogadro`, `#k`/`#Boltzmann`/`#k_B`, `#sigma`/`#Stefan_Boltzmann`, `#Wien`, `#Rydberg`, `#m_e`/`#electron_mass`, `#m_p`/`#proton_mass`, `#m_n`/`#neutron_mass`, `#u`/`#atomic_mass`; other names are case-sensitive lowercase normalized slugs of SciPy `physical_constants` keys (single underscores), such as `#electron_mass` or `#speed_of_light_in_vacuum`. Slugs with no underscore are rejected at parse time; unknown `#foo_bar` slugs give a friendly worker error naming the constant. No uppercase aliases such as `#GoldenRatio`, no `NaN`, and no sampling/rvs helpers are provided (use raw `sage:` as the escape hatch). The Constants catalog in the Examples & Formulas browser lists Sage constants and runtime SciPy constants with values, units, uncertainty/precision, and CODATA provenance; SciPy values come from the installed SciPy runtime catalog. If SciPy is missing, `#name` evaluation gives a friendly error and the worker survives while Sage constants remain usable; unknown names and malformed `#` forms also produce friendly diagnostics and the worker stays alive."#,
         ),
     },
     HelpEntry {
@@ -993,8 +1007,18 @@ pub(super) static FUNCTIONS: &[(&str, &str)] = &[
         "Function partition(levels, T) (partition function Z)",
     ),
     ("pi", "Constant pi"),
-    ("e", "Constant e"),
+    ("e", "Constant e (Euler's number)"),
     ("inf", "Constant infinity (Sage oo)"),
+    ("oo", "Constant oo (Sage infinity)"),
+    ("infinity", "Constant infinity (Sage oo)"),
+    ("golden_ratio", "Constant golden_ratio (golden ratio φ)"),
+    ("euler_gamma", "Constant euler_gamma (Euler-Mascheroni γ_E)"),
+    ("catalan", "Constant catalan (Catalan's constant G)"),
+    ("log2", "Constant log2 (natural log of 2)"),
+    ("khinchin", "Constant khinchin (Khinchin's constant K_0)"),
+    ("glaisher", "Constant glaisher (Glaisher-Kinkelin A)"),
+    ("twinprime", "Constant twinprime (twin prime constant C_2)"),
+    ("mertens", "Constant mertens (Meissel-Mertens B_1)"),
     ("i", "Constant i (imaginary unit)"),
     ("I", "Constant I (imaginary unit)"),
 ];

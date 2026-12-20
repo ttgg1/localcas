@@ -36,6 +36,7 @@ def _friendly_namespace():
         "__localcas_rect__": _localcas_rect,
         "__localcas_multinomial__": _localcas_multinomial,
         "__localcas_gamma__": _localcas_gamma,
+        "__localcas_physical_constant__": _localcas_physical_constant__,
     }
     for dist_name, dist_helper in _LOCALCAS_DISTRIBUTION_HELPERS.items():
         ns["__localcas_dist_%s__" % dist_name] = dist_helper

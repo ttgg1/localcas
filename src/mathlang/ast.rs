@@ -72,6 +72,10 @@ pub enum Expr {
         name: String,
         span: Span,
     },
+    PhysicalConstant {
+        name: String,
+        span: Span,
+    },
     Unary {
         op: UnaryOp,
         expr: Box<Expr>,
@@ -212,6 +216,7 @@ impl Expr {
         match self {
             Expr::Number { span, .. }
             | Expr::Ident { span, .. }
+            | Expr::PhysicalConstant { span, .. }
             | Expr::Unary { span, .. }
             | Expr::Binary { span, .. }
             | Expr::Call { span, .. }
