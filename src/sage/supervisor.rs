@@ -121,6 +121,17 @@ impl BridgeHandle {
     pub fn events(&self) -> &Receiver<BridgeEvent> {
         &self.events
     }
+
+    #[cfg(test)]
+    pub fn disconnected() -> Self {
+        let (commands, _command_rx) = mpsc::channel();
+        let (_event_tx, events) = mpsc::channel();
+        Self {
+            commands,
+            events,
+            thread: Mutex::new(None),
+        }
+    }
 }
 
 impl Drop for BridgeHandle {

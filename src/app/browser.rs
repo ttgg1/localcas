@@ -501,19 +501,30 @@ fn example_row(ui: &mut egui::Ui, entry: &ExampleEntry, height: f32) -> bool {
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
         child.set_clip_rect(rect.intersect(ui.clip_rect()));
+        child.style_mut().interaction.selectable_labels = false;
         child.set_width((width - 20.0).max(1.0));
         child.horizontal(|ui| {
-            ui.label(egui::RichText::new(entry.title).strong());
-            ui.weak(format!(
-                "{} · {}",
-                entry.category.label(),
-                entry.tags.join(", ")
-            ));
+            ui.add(egui::Label::new(egui::RichText::new(entry.title).strong()).selectable(false));
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(format!(
+                        "{} · {}",
+                        entry.category.label(),
+                        entry.tags.join(", ")
+                    ))
+                    .weak(),
+                )
+                .selectable(false),
+            );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.weak("Load →");
+                ui.add(egui::Label::new(egui::RichText::new("Load →").weak()).selectable(false));
             });
         });
-        child.add(egui::Label::new(egui::RichText::new(entry.description).small()).wrap());
+        child.add(
+            egui::Label::new(egui::RichText::new(entry.description).small())
+                .wrap()
+                .selectable(false),
+        );
         child.add(
             egui::Label::new(egui::RichText::new(entry.input).monospace())
                 .truncate()
@@ -552,21 +563,27 @@ fn formula_row(
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
         child.set_clip_rect(rect.intersect(ui.clip_rect()));
+        child.style_mut().interaction.selectable_labels = false;
         child.set_width((width - 16.0).max(1.0));
         child.horizontal(|ui| {
             if favorite {
-                ui.label("★");
+                ui.add(egui::Label::new("★").selectable(false));
             }
-            ui.add(egui::Label::new(egui::RichText::new(&formula.title).strong()).truncate());
+            ui.add(
+                egui::Label::new(egui::RichText::new(&formula.title).strong())
+                    .truncate()
+                    .selectable(false),
+            );
             if custom {
-                ui.weak("custom");
+                ui.add(egui::Label::new(egui::RichText::new("custom").weak()).selectable(false));
             }
         });
         child.add(
             egui::Label::new(
                 egui::RichText::new(format!("{} · {}", formula.subject, formula.topic)).small(),
             )
-            .truncate(),
+            .truncate()
+            .selectable(false),
         );
     }
     response
@@ -1887,5 +1904,324 @@ mod tests {
             },
         );
         assert_eq!(status.as_deref(), Some(TYPST_CONVERTING_STATUS));
+    }
+
+    fn collect_text_shapes(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+        match shape {
+            egui::Shape::Text(text) => {
+                out.push((text.galley.text().to_string(), text.visual_bounding_rect()));
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_text_shapes(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn rendered_texts(output: &egui::FullOutput) -> Vec<(String, egui::Rect)> {
+        let mut out = Vec::new();
+        for clipped in &output.shapes {
+            collect_text_shapes(&clipped.shape, &mut out);
+        }
+        out
+    }
+
+    fn row_test_input(events: Vec<egui::Event>) -> egui::RawInput {
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 600.0),
+            )),
+            events,
+            ..Default::default()
+        }
+    }
+
+    fn label_selection_active(ctx: &egui::Context) -> bool {
+        ctx.plugin::<egui::text_selection::LabelSelectionState>()
+            .lock()
+            .has_selection()
+    }
+
+    fn run_row_frame(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        mut render: impl FnMut(&mut egui::Ui) -> bool,
+    ) -> (bool, Vec<(String, egui::Rect)>, bool) {
+        let mut clicked = false;
+        let output = ctx.run_ui(row_test_input(events), |ui| {
+            ui.set_width(700.0);
+            clicked |= render(ui);
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        let selecting = label_selection_active(ctx);
+        (clicked, texts, selecting)
+    }
+
+    fn assert_row_text_click_works(
+        ctx: &egui::Context,
+        text: &str,
+        mut render: impl FnMut(&mut egui::Ui) -> bool,
+    ) {
+        let (_, texts, _) = run_row_frame(ctx, vec![], &mut render);
+        let rect = texts
+            .iter()
+            .find(|(rendered, _)| rendered == text)
+            .unwrap_or_else(|| {
+                panic!(
+                    "row text {text:?} was not rendered; got {:?}",
+                    texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                )
+            })
+            .1;
+        let pos = rect.center();
+        let mut clicked = false;
+        let mut selecting = false;
+        for events in [
+            vec![egui::Event::PointerMoved(pos)],
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            vec![],
+        ] {
+            let (frame_clicked, _, frame_selecting) = run_row_frame(ctx, events, &mut render);
+            clicked |= frame_clicked;
+            selecting |= frame_selecting;
+        }
+        assert!(
+            clicked,
+            "clicking directly on row text {text:?} must report a row click"
+        );
+        assert!(
+            !selecting,
+            "clicking directly on row text {text:?} must not start label text selection"
+        );
+    }
+
+    #[test]
+    fn example_row_accepts_clicks_on_all_text_without_label_selection() {
+        let entry = &examples::all_examples()[0];
+        let targets = [
+            entry.title.to_string(),
+            format!("{} · {}", entry.category.label(), entry.tags.join(", ")),
+            entry.description.to_string(),
+            entry.input.to_string(),
+            "Load →".to_string(),
+        ];
+        for target in targets {
+            let ctx = egui::Context::default();
+            assert_row_text_click_works(&ctx, &target, |ui| {
+                example_row(ui, entry, EXAMPLE_ROW_HEIGHT)
+            });
+        }
+    }
+
+    #[test]
+    fn formula_row_accepts_clicks_on_all_text_without_label_selection() {
+        let formula = formulas::builtin_formulas()
+            .iter()
+            .find(|formula| formula.id == "mech-kinematics-v")
+            .expect("builtin formula present");
+        let targets = [
+            "★".to_string(),
+            formula.title.clone(),
+            "custom".to_string(),
+            format!("{} · {}", formula.subject, formula.topic),
+        ];
+        for target in targets {
+            let ctx = egui::Context::default();
+            assert_row_text_click_works(&ctx, &target, |ui| {
+                formula_row(ui, formula, false, true, true, FORMULA_ROW_HEIGHT)
+            });
+        }
+    }
+
+    fn browser_test_input(events: Vec<egui::Event>) -> egui::RawInput {
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 800.0),
+            )),
+            events,
+            ..Default::default()
+        }
+    }
+
+    fn click_events(pos: egui::Pos2) -> [Vec<egui::Event>; 4] {
+        [
+            vec![egui::Event::PointerMoved(pos)],
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            vec![],
+        ]
+    }
+
+    #[test]
+    fn browser_window_row_text_clicks_load_example_and_select_formula() {
+        let scheme = crate::app::scheme::scheme_by_id("dark_laboratory");
+        let style = crate::app::scheme::math_style(&scheme, 1.0);
+
+        // Clicking the example row title loads the example and closes the browser.
+        {
+            let dir = TestDir::new("row-click-example");
+            let ctx = egui::Context::default();
+            let mut renderer = MathRenderer::new(&ctx);
+            let mut state = BrowserState::new(dir.path());
+            let entry = &examples::all_examples()[0];
+            state.open_examples();
+            state.example_query = "mixed arithmetic".to_string();
+            let mut run = |state: &mut BrowserState, events| {
+                let mut action = BrowserAction::default();
+                let output = ctx.run_ui(browser_test_input(events), |ui| {
+                    action = browser_window_ui(ui.ctx(), state, &mut renderer, &style);
+                });
+                let texts = rendered_texts(&output);
+                output.drop_without_applying_deltas();
+                (texts, action)
+            };
+            // The window's first frame is an invisible sizing pass.
+            let _ = run(&mut state, vec![]);
+            let (texts, _) = run(&mut state, vec![]);
+            let pos = texts
+                .iter()
+                .find(|(text, _)| text == entry.title)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "example row title rendered; got {:?}",
+                        texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                    )
+                })
+                .1
+                .center();
+            let mut load_input = None;
+            let mut close = false;
+            let mut selecting = false;
+            for events in click_events(pos) {
+                let (_, action) = run(&mut state, events);
+                load_input = load_input.or(action.load_input);
+                close |= action.close;
+                selecting |= label_selection_active(&ctx);
+            }
+            assert_eq!(load_input.as_deref(), Some(entry.input));
+            assert!(close, "clicking example row text must close the browser");
+            assert!(!selecting, "example row text click must not select text");
+        }
+
+        // Clicking the formula row title selects that formula.
+        {
+            let dir = TestDir::new("row-click-formula");
+            let ctx = egui::Context::default();
+            let mut renderer = MathRenderer::new(&ctx);
+            let mut state = BrowserState::new(dir.path());
+            let formula = formulas::builtin_formulas()
+                .iter()
+                .find(|formula| formula.id == "mech-kinematics-v")
+                .expect("builtin formula present");
+            state.open_formulas();
+            state.formula_query = "Velocity as time derivative".to_string();
+            let mut run = |state: &mut BrowserState, events| {
+                let output = ctx.run_ui(browser_test_input(events), |ui| {
+                    let _ = browser_window_ui(ui.ctx(), state, &mut renderer, &style);
+                });
+                let texts = rendered_texts(&output);
+                output.drop_without_applying_deltas();
+                texts
+            };
+            // The window's first frame is an invisible sizing pass.
+            let _ = run(&mut state, vec![]);
+            let texts = run(&mut state, vec![]);
+            let pos = texts
+                .iter()
+                .find(|(text, _)| text == &formula.title)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "formula row title rendered; got {:?}",
+                        texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                    )
+                })
+                .1
+                .center();
+            for events in click_events(pos) {
+                let _ = run(&mut state, events);
+                assert!(
+                    !label_selection_active(&ctx),
+                    "formula row text click must not select text"
+                );
+            }
+            assert_eq!(
+                state.selected_formula_id.as_deref(),
+                Some(formula.id.as_str())
+            );
+        }
+    }
+
+    #[test]
+    fn formula_detail_prose_remains_selectable() {
+        let dir = TestDir::new("detail-prose");
+        let ctx = egui::Context::default();
+        let scheme = crate::app::scheme::scheme_by_id("dark_laboratory");
+        let style = crate::app::scheme::math_style(&scheme, 1.0);
+        let mut renderer = MathRenderer::new(&ctx);
+        let mut state = BrowserState::new(dir.path());
+        state.open_formulas();
+        state.select_formula("mech-kinematics-v");
+        let description = state
+            .lookup_formula("mech-kinematics-v")
+            .expect("builtin formula present")
+            .description
+            .clone();
+        let mut action = BrowserAction::default();
+        let mut run = |events| {
+            let output = ctx.run_ui(row_test_input(events), |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("browser-formula-detail-test")
+                    .show(ui, |ui| {
+                        formula_detail_ui(ui, &mut state, &mut renderer, &style, &mut action);
+                    });
+            });
+            let texts = rendered_texts(&output);
+            output.drop_without_applying_deltas();
+            texts
+        };
+        let texts = run(vec![]);
+        let rect = texts
+            .iter()
+            .find(|(text, _)| text == &description)
+            .expect("formula description is rendered in detail prose")
+            .1;
+        let pos = rect.center();
+        run(vec![egui::Event::PointerMoved(pos)]);
+        run(vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+        assert!(
+            label_selection_active(&ctx),
+            "ordinary formula detail prose must remain selectable"
+        );
     }
 }

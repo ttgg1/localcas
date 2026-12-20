@@ -56,14 +56,7 @@ impl LocalCasApp {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.heading("Calculator desk");
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("?").on_hover_text("Toggle help (F1)").clicked() {
-                            self.toggle_help(ui.ctx().content_rect().width());
-                        }
-                    });
-                });
+                ui.heading("Calculator desk");
                 ui.add_space(10.0);
 
                 self.sync_compiled_input();
@@ -221,6 +214,7 @@ fn history_row(
             .max_rect(rect.shrink2(egui::vec2(8.0, 4.0)))
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
+    child.style_mut().interaction.selectable_labels = false;
     result_card::status_dot(&mut child, &entry.outcome, scheme);
     let label = egui::Label::new(egui::RichText::new(row_text).monospace().color(text_color))
         .truncate()
