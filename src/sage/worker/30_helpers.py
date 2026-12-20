@@ -1,6 +1,6 @@
 def _localcas_variables(value):
     try:
-        return tuple(value.variables())
+        return _localcas_filter_unit_variables(value.variables())
     except (AttributeError, TypeError):
         return ()
 
@@ -194,7 +194,7 @@ def _localcas_matrix_add_sub(lhs, rhs, op):
     lhs_is_matrix = isinstance(lhs, _SageMatrix)
     rhs_is_matrix = isinstance(rhs, _SageMatrix)
     if not (lhs_is_matrix or rhs_is_matrix):
-        return lhs + rhs if op == "add" else lhs - rhs
+        return _localcas_unit_add_sub(lhs, rhs, op)
     verb = "add" if op == "add" else "subtract"
     if not (lhs_is_matrix and rhs_is_matrix):
         other = rhs if lhs_is_matrix else lhs

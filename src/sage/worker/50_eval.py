@@ -37,6 +37,9 @@ def _friendly_namespace():
         "__localcas_multinomial__": _localcas_multinomial,
         "__localcas_gamma__": _localcas_gamma,
         "__localcas_physical_constant__": _localcas_physical_constant__,
+        "__localcas_quantity__": __localcas_quantity__,
+        "__localcas_unit__": __localcas_unit__,
+        "__localcas_convert__": __localcas_convert__,
     }
     for dist_name, dist_helper in _LOCALCAS_DISTRIBUTION_HELPERS.items():
         ns["__localcas_dist_%s__" % dist_name] = dist_helper
@@ -49,6 +52,9 @@ def _friendly_namespace():
     for name in _FRIENDLY_SAGE_NAMES:
         if name in _NS:
             ns[name] = _NS[name]
+    for name, wrapper in _LOCALCAS_UNIT_MATH_WRAPPERS.items():
+        if name not in _USER_NAMES:
+            ns[name] = wrapper
     for name in _SCALAR_COMBINATORICS_SAGE_NAMES:
         if name in _NS:
             ns[name] = _localcas_scalar_callable(name, _NS[name])
@@ -394,6 +400,9 @@ def _format_value(value):
         except Exception:
             text_value = None
     else:
+        unit_formatted = _localcas_format_unit_value(value)
+        if unit_formatted is not None:
+            return unit_formatted
         try:
             rendered = _sage_latex(value)
             if rendered is not None:

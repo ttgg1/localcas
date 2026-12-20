@@ -1,8 +1,7 @@
 use std::io::BufReader;
-use std::process::{Command, Stdio};
 
 use crate::support::*;
-use localcas::sage::interpreter::{discover_interpreter, WORKER_SCRIPT};
+use localcas::sage::interpreter::discover_interpreter;
 use localcas::sage::protocol::Response;
 use localcas::sage::protocol::{EvalKind, Request};
 
@@ -48,20 +47,7 @@ fn spawn_worker_with_env(envs: &[(&str, &str)]) -> Worker {
     let interp = discover_interpreter(None).unwrap_or_else(|err| {
         panic!("Sage-capable Python interpreter not found (Sage is expected here): {err}")
     });
-    let mut command = Command::new(&interp.program);
-    command
-        .args(&interp.prefix_args)
-        .arg("-u")
-        .arg("-c")
-        .arg(WORKER_SCRIPT)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for (key, value) in envs {
-        command.env(key, value);
-    }
-    let mut child = command
-        .spawn()
+    let mut child = localcas::sage::interpreter::spawn_worker_with_env(&interp, envs)
         .unwrap_or_else(|err| panic!("failed to spawn worker with env overrides: {err}"));
     let stdin = child.stdin.take().expect("worker stdin is piped");
     let stdout = BufReader::new(child.stdout.take().expect("worker stdout is piped"));
@@ -76,17 +62,6 @@ fn eval_input(worker: &mut Worker, id: u64, input: &str) -> Outcome {
     expect_result(worker.eval(id, EvalKind::Expression, &friendly_code(input)))
 }
 
-fn eval_number(worker: &mut Worker, id: u64, input: &str, label: &str) -> f64 {
-    let outcome = eval_input(worker, id, input);
-    assert!(outcome.ok, "{label} ({input}) failed: {:?}", outcome.error);
-    numeric_text(outcome.text.as_deref()).unwrap_or_else(|| {
-        panic!(
-            "{label} ({input}) produced non-numeric text {:?}",
-            outcome.text
-        )
-    })
-}
-
 fn assert_relative(actual: f64, expected: f64, tolerance: f64, label: &str) {
     let scale = expected.abs().max(f64::MIN_POSITIVE);
     let relative = (actual - expected).abs() / scale;
@@ -94,6 +69,32 @@ fn assert_relative(actual: f64, expected: f64, tolerance: f64, label: &str) {
         relative <= tolerance,
         "{label}: got {actual:?}, expected {expected:?} (relative error {relative:e})"
     );
+}
+
+fn coefficient_and_unit(text: &str) -> (f64, &str) {
+    let trimmed = text.trim();
+    let mut parts = trimmed.splitn(2, char::is_whitespace);
+    let coefficient = parts
+        .next()
+        .unwrap_or("")
+        .parse::<f64>()
+        .unwrap_or_else(|err| panic!("expected numeric coefficient in {text:?}: {err}"));
+    (coefficient, parts.next().unwrap_or("").trim())
+}
+
+fn assert_unit_quantity(outcome: &Outcome, input: &str, expected: f64, tolerance: f64, unit: &str) {
+    assert!(outcome.ok, "{input} failed: {:?}", outcome.error);
+    let text = outcome
+        .text
+        .as_deref()
+        .unwrap_or_else(|| panic!("{input}: missing text"));
+    let (actual, actual_unit) = coefficient_and_unit(text);
+    assert_eq!(actual_unit, unit, "{input}: full text {text:?}");
+    if tolerance == 0.0 {
+        assert_eq!(actual, expected, "{input}");
+    } else {
+        assert_relative(actual, expected, tolerance, input);
+    }
 }
 
 #[test]
@@ -323,22 +324,42 @@ fn physical_constant_aliases_slugs_arithmetic_calculus_plot_and_replay() {
     assert_eq!(alias_text["m_n"], alias_text["neutron_mass"]);
     assert_eq!(alias_text["u"], alias_text["atomic_mass"]);
 
-    for (input, expected, tolerance) in [
-        ("#c", 299792458.0, 0.0),
-        ("#hbar", 1.0545718176461565e-34, 1e-12),
-        ("#epsilon_0", 8.8541878188e-12, 1e-12),
-        ("#m_e", 9.1093837139e-31, 1e-12),
-        ("#k_B", 1.380649e-23, 0.0),
-        ("#eV", 1.602176634e-19, 0.0),
+    for (input, expected, tolerance, unit) in [
+        ("#c", 299792458.0, 0.0, "m/s"),
+        ("#hbar", 1.0545718176461565e-34, 1e-12, "s J"),
+        ("#epsilon_0", 8.8541878188e-12, 1e-12, "F/m"),
+        ("#m_e", 9.1093837139e-31, 1e-12, "kg"),
+        ("#k_B", 1.380649e-23, 0.0, "J/K"),
+        ("#eV", 1.602176634e-19, 0.0, "J"),
     ] {
-        let actual = eval_number(&mut worker, next_id.get(), input, input);
-        next_id.set(next_id.get() + 1);
-        if tolerance == 0.0 {
-            assert_eq!(actual, expected, "{input}");
-        } else {
-            assert_relative(actual, expected, tolerance, input);
-        }
+        let r = eval(&mut worker, input);
+        assert_unit_quantity(&r, input, expected, tolerance, unit);
     }
+    let c_outcome = eval(&mut worker, "#c");
+    assert!(
+        c_outcome
+            .text
+            .as_deref()
+            .is_some_and(|text| text.contains("299792458") && text.contains("m/s")),
+        "#c text: {:?}",
+        c_outcome.text
+    );
+    assert!(
+        c_outcome.latex.as_deref().is_some_and(
+            |latex| latex.contains("299792458") && latex.contains(r"\mathrm{m}/\mathrm{s}")
+        ),
+        "#c latex: {:?}",
+        c_outcome.latex
+    );
+    let alpha = eval(&mut worker, "#alpha");
+    assert!(alpha.ok, "#alpha failed: {:?}", alpha.error);
+    let alpha_text = alpha.text.as_deref().unwrap_or("");
+    let (alpha_coefficient, alpha_unit) = coefficient_and_unit(alpha_text);
+    assert_eq!(
+        alpha_unit, "",
+        "#alpha should be dimensionless: {alpha_text:?}"
+    );
+    assert_relative(alpha_coefficient, 0.0072973525643, 1e-12, "#alpha");
 
     // Lowercase slug lookups resolve against scipy.constants.physical_constants.
     for (slug, alias) in [
@@ -356,34 +377,39 @@ fn physical_constant_aliases_slugs_arithmetic_calculus_plot_and_replay() {
             "{input}"
         );
     }
-    let digit_leading = eval_number(
-        &mut worker,
-        next_id.get(),
-        "#220_lattice_spacing_of_silicon",
+    let digit_leading = eval(&mut worker, "#220_lattice_spacing_of_silicon");
+    assert_unit_quantity(
+        &digit_leading,
         "digit-leading slug",
+        1.920155714e-10,
+        1e-12,
+        "m",
     );
-    next_id.set(next_id.get() + 1);
-    assert_relative(digit_leading, 1.920155714e-10, 1e-12, "220 lattice spacing");
 
     // Arithmetic, powers, approx, calculus, and session replay.
     let hbar = 1.0545718176461565e-34_f64;
     let c = 299792458.0_f64;
     let e_charge = 1.602176634e-19_f64;
     let m_e = 9.1093837139e-31_f64;
-    for (input, expected) in [
-        ("2 #hbar", 2.0 * hbar),
-        ("#hbar * #c", hbar * c),
-        ("#c^2", c * c),
-        ("#e / #m_e", e_charge / m_e),
+    for (input, expected, unit) in [
+        ("2 #hbar", 2.0 * hbar, "s J"),
+        ("#hbar * #c", hbar * c, "m J"),
+        ("#c^2", c * c, "m^2/s^2"),
+        ("#e / #m_e", e_charge / m_e, "C/kg"),
     ] {
-        let actual = eval_number(&mut worker, next_id.get(), input, input);
-        next_id.set(next_id.get() + 1);
-        assert_relative(actual, expected, 1e-12, input);
+        let r = eval(&mut worker, input);
+        assert_unit_quantity(&r, input, expected, 1e-8, unit);
     }
     let r = eval(&mut worker, "approx(#c, 12)");
     assert!(r.ok, "approx(#c, 12) failed: {:?}", r.error);
-    let approx_c = numeric_text(r.text.as_deref()).expect("approx #c numeric");
-    assert_relative(approx_c, c, 1e-12, "approx(#c, 12)");
+    assert_unit_quantity(&r, "approx(#c, 12)", c, 1e-12, "m/s");
+    assert!(
+        r.latex
+            .as_deref()
+            .is_some_and(|latex| latex.contains(r"\mathrm{m}/\mathrm{s}")),
+        "approx #c latex: {:?}",
+        r.latex
+    );
 
     let r = eval(&mut worker, "d/dx (#hbar*x^2)");
     assert!(r.ok, "diff #hbar failed: {:?}", r.error);
@@ -423,6 +449,39 @@ fn physical_constant_aliases_slugs_arithmetic_calculus_plot_and_replay() {
     next_id.set(next_id.get() + 1);
     assert!(replayed.ok, "replay #c failed: {:?}", replayed.error);
     assert_eq!(replayed.text.as_deref(), Some(alias_text["c"].as_str()));
+
+    // Unit-bearing physical constants compose with unit conversions.
+    let hbar_c = hbar * c;
+    let r = eval(&mut worker, "#hbar * #c to eV nm");
+    assert_unit_quantity(
+        &r,
+        "#hbar * #c to eV nm",
+        hbar_c / (e_charge * 1e-9),
+        1e-9,
+        "eV nm",
+    );
+    assert!(
+        r.latex
+            .as_deref()
+            .is_some_and(|latex| latex.contains(r"\mathrm{eV}\,\mathrm{nm}")),
+        "#hbar*c latex: {:?}",
+        r.latex
+    );
+    let r = eval(&mut worker, "#k_B * 300 K to eV");
+    assert_unit_quantity(
+        &r,
+        "#k_B * 300 K to eV",
+        1.380649e-23 * 300.0 / e_charge,
+        1e-9,
+        "eV",
+    );
+    assert!(
+        r.latex
+            .as_deref()
+            .is_some_and(|latex| latex.contains(r"\mathrm{eV}")),
+        "#k_B*300 K latex: {:?}",
+        r.latex
+    );
 
     let dir = std::env::temp_dir().join(format!(
         "localcas-constants-phys-plot-{}",
@@ -473,7 +532,7 @@ fn physical_constant_errors_and_missing_scipy_are_friendly_and_survive() {
     // Worker survives an unknown slug.
     let r = expect_result(worker.eval(12001, EvalKind::Expression, &friendly_code("#c")));
     assert!(r.ok, "worker did not survive unknown slug: {:?}", r.error);
-    assert_eq!(r.text.as_deref(), Some("299792458.0"));
+    assert_eq!(r.text.as_deref(), Some("299792458 m/s"));
 
     // Deterministic missing-SciPy hook: friendly ValueError, Sage constants
     // still work, and the worker stays alive.

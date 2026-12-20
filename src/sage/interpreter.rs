@@ -1,4 +1,7 @@
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_WORKER_SCRIPT_ID: AtomicU64 = AtomicU64::new(0);
 
 pub const WORKER_SCRIPT: &str = concat!(
     include_str!("worker/00_prelude.py"),
@@ -7,6 +10,7 @@ pub const WORKER_SCRIPT: &str = concat!(
     include_str!("worker/25_distributions.py"),
     include_str!("worker/27_statistics.py"),
     include_str!("worker/28_constants.py"),
+    include_str!("worker/29_units.py"),
     include_str!("worker/30_helpers.py"),
     include_str!("worker/40_special.py"),
     include_str!("worker/50_eval.py"),
@@ -87,14 +91,39 @@ fn probe(interp: &Interpreter) -> Result<(), String> {
 
 /// Spawn the long-lived Python worker with piped stdio.
 pub fn spawn_worker(interp: &Interpreter) -> Result<Child, String> {
-    Command::new(&interp.program)
+    spawn_worker_with_env(interp, &[])
+}
+
+/// Spawn the long-lived Python worker with optional environment overrides.
+///
+/// The embedded worker script is written to a temporary file instead of being
+/// passed via `-c`, because the combined script can exceed Linux's per-argument
+/// size limit. The worker removes its own script file as soon as it starts.
+pub fn spawn_worker_with_env(interp: &Interpreter, envs: &[(&str, &str)]) -> Result<Child, String> {
+    let script_path = std::env::temp_dir().join(format!(
+        "localcas-worker-{}-{}.py",
+        std::process::id(),
+        NEXT_WORKER_SCRIPT_ID.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&script_path, WORKER_SCRIPT).map_err(|err| {
+        format!(
+            "failed to write worker script {}: {err}",
+            script_path.display()
+        )
+    })?;
+    let mut command = Command::new(&interp.program);
+    command
         .args(&interp.prefix_args)
         .arg("-u")
-        .arg("-c")
-        .arg(WORKER_SCRIPT)
+        .arg(&script_path)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|err| format!("failed to spawn worker with {}: {err}", interp.program))
+        .stderr(Stdio::piped());
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    command.spawn().map_err(|err| {
+        let _ = std::fs::remove_file(&script_path);
+        format!("failed to spawn worker with {}: {err}", interp.program)
+    })
 }

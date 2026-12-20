@@ -5,7 +5,7 @@ def _localcas_solve_auto(equation):
     produce a friendly diagnostic instead of Sage's parametric `r1` output.
     """
     try:
-        variables = tuple(equation.variables())
+        variables = _localcas_filter_unit_variables(equation.variables())
     except Exception:
         variables = ()
     if len(variables) != 1:
@@ -74,7 +74,7 @@ def _localcas_taylor_auto(expr):
     produce a friendly diagnostic instead of an arbitrary expansion variable.
     """
     try:
-        variables = tuple(expr.variables())
+        variables = _localcas_filter_unit_variables(expr.variables())
     except Exception:
         variables = ()
     if len(variables) != 1:
@@ -234,6 +234,8 @@ def _localcas_numeric_free_variables(value):
         except (AttributeError, TypeError):
             source_variables = ()
         for variable in source_variables:
+            if _localcas_is_unit_variable(variable):
+                continue
             if all(str(variable) != str(existing) for existing in variables):
                 variables.append(variable)
     return variables

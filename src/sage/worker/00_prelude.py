@@ -10,8 +10,20 @@ import io
 import json
 import keyword
 import operator
+import os
 import re
 import sys
+
+# When launched from a temporary script file (see interpreter.rs), unlink it
+# after Python has read and compiled it so worker spawns leave no files behind.
+_worker_file = globals().get("__file__")
+if isinstance(_worker_file, str) and os.path.basename(_worker_file).startswith(
+    "localcas-worker-"
+):
+    try:
+        os.remove(_worker_file)
+    except OSError:
+        pass
 
 _PROTO_OUT = sys.__stdout__
 

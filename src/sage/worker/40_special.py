@@ -41,6 +41,8 @@ def _localcas_equation_variables(equations):
         except Exception:
             equation_variables = []
         for variable in equation_variables:
+            if _localcas_is_unit_variable(variable):
+                continue
             if all(str(variable) != str(existing) for existing in variables):
                 variables.append(variable)
     return variables

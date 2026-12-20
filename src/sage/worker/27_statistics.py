@@ -109,7 +109,7 @@ def _localcas_statmech_scalar(value, helper, name):
 def _localcas_statmech_positive(value, helper, name, label):
     scalar = _localcas_statmech_scalar(value, helper, name)
     try:
-        variables = tuple(scalar.variables())
+        variables = _localcas_filter_unit_variables(scalar.variables())
     except Exception:
         variables = ()
     if variables:
