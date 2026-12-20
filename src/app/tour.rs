@@ -789,6 +789,19 @@ mod tests {
     }
 
     #[test]
+    fn tour_step_text_has_no_question_mark_help_instructions() {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            for step in steps_for_layout(layout) {
+                assert!(
+                    !step.title.contains('?') && !step.body.contains('?'),
+                    "{layout:?} tour step {} still references a `?` control",
+                    step.id
+                );
+            }
+        }
+    }
+
+    #[test]
     fn callout_geometry_prefers_below_above_clamps_and_centers_fallback() {
         let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 800.0));
         let card = egui::vec2(360.0, 200.0);

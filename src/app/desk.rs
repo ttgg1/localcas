@@ -56,14 +56,7 @@ impl LocalCasApp {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.heading("Calculator desk");
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("?").on_hover_text("Toggle help (F1)").clicked() {
-                            self.toggle_help(ui.ctx().content_rect().width());
-                        }
-                    });
-                });
+                ui.heading("Calculator desk");
                 ui.add_space(10.0);
 
                 self.sync_compiled_input();

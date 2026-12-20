@@ -42,6 +42,9 @@ pub type PlotTextures = HashMap<(PathBuf, [u8; 3]), Result<egui::TextureHandle, 
 /// user explicitly toggles it open (it remains toggleable at any width).
 pub const HELP_AUTO_COLLAPSE_WIDTH: f32 = 900.0;
 
+/// Logical size of the dedicated header brand mark beside the app title.
+const HEADER_MARK_SIZE: f32 = 26.0;
+
 pub fn help_panel_visible(
     help_open: bool,
     available_width: f32,
@@ -99,6 +102,7 @@ pub struct LocalCasApp {
     pub completion: Option<CompletionState>,
     pub pending_cursor: Option<usize>,
     pub logo_texture: Option<egui::TextureHandle>,
+    pub header_mark_texture: Option<egui::TextureHandle>,
     pub renderer: MathRenderer,
     pub render_generation: u64,
     pub last_scheme_id: String,
@@ -146,6 +150,7 @@ impl LocalCasApp {
         let mut browser = BrowserState::new(config_dir);
         browser.set_pandoc(settings.pandoc.clone());
         let logo_texture = branding::load_logo_texture(&cc.egui_ctx).ok();
+        let header_mark_texture = branding::load_header_mark_texture(&cc.egui_ctx).ok();
         let tour = if tour::should_auto_start(&settings) {
             let mut state = tour::TourState::default();
             state.start();
@@ -170,6 +175,7 @@ impl LocalCasApp {
             completion: None,
             pending_cursor: None,
             logo_texture,
+            header_mark_texture,
             renderer,
             render_generation: 1,
             last_scheme_id: initial_scheme.id.to_string(),
@@ -187,6 +193,55 @@ impl LocalCasApp {
             browser,
             tour,
             tour_layout: settings_layout,
+            tour_targets: HashMap::new(),
+            tour_callout_size: tour::default_callout_size(),
+        }
+    }
+
+    #[cfg(test)]
+    fn test_app(ctx: &egui::Context) -> Self {
+        let settings = Settings {
+            tour_completed: true,
+            ..Default::default()
+        };
+        let initial_scheme = scheme_by_id(&settings.color_scheme);
+        apply_visuals(ctx, &initial_scheme);
+        let mut renderer = MathRenderer::new(ctx);
+        renderer.set_generation(1);
+        Self {
+            settings,
+            settings_open: false,
+            settings_layout: LayoutMode::Rail,
+            settings_scheme: initial_scheme.id.to_string(),
+            settings_sage_python: String::new(),
+            settings_pandoc: String::new(),
+            settings_error: None,
+            session: Session::new(Vec::new()),
+            input: String::new(),
+            diagnostics: Vec::new(),
+            diagnostic_submitted: false,
+            compiled_input: None,
+            completion: None,
+            pending_cursor: None,
+            logo_texture: branding::load_logo_texture(ctx).ok(),
+            header_mark_texture: branding::load_header_mark_texture(ctx).ok(),
+            renderer,
+            render_generation: 1,
+            last_scheme_id: initial_scheme.id.to_string(),
+            bridge: BridgeHandle::disconnected(),
+            typst: TypstManager::new(),
+            status: BridgeStatus::Starting,
+            plot_textures: HashMap::new(),
+            plot_dir: PathBuf::from("/nonexistent/localcas-test-plots"),
+            pending_plot_backgrounds: HashMap::new(),
+            history_cursor: None,
+            help_open: true,
+            help_explicit_narrow: false,
+            focus_input: true,
+            replay_warning: None,
+            browser: BrowserState::new(PathBuf::from("/nonexistent/localcas-test-config")),
+            tour: tour::TourState::default(),
+            tour_layout: LayoutMode::Rail,
             tour_targets: HashMap::new(),
             tour_callout_size: tour::default_callout_size(),
         }
@@ -222,6 +277,37 @@ impl LocalCasApp {
             toggle_help_state(self.help_open, self.help_explicit_narrow, available_width);
         self.help_open = open;
         self.help_explicit_narrow = explicit;
+    }
+
+    /// Handle Esc/F1/Ctrl+,/Ctrl+Shift+L for the current input pass.
+    fn handle_global_shortcuts(&mut self, ctx: &egui::Context) -> f32 {
+        let available_width = ctx.content_rect().width();
+        if available_width >= HELP_AUTO_COLLAPSE_WIDTH {
+            self.help_explicit_narrow = false;
+        }
+        if tour::consume_escape(ctx, &mut self.tour) {
+            self.save_tour_completed();
+            ctx.request_repaint();
+        }
+        if ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F1)) {
+            self.toggle_help(available_width);
+        }
+        if !self.settings_open
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma))
+        {
+            self.open_settings(ctx);
+        }
+        if !self.settings_open
+            && ctx.input_mut(|input| {
+                input.consume_key(
+                    egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                    egui::Key::L,
+                )
+            })
+        {
+            self.toggle_layout();
+        }
+        available_width
     }
 
     /// Scheme currently applied to the UI: the settings draft while the
@@ -311,13 +397,58 @@ impl LocalCasApp {
         }
     }
 
+    fn header_brand_texture(&self) -> Option<&egui::TextureHandle> {
+        self.header_mark_texture
+            .as_ref()
+            .or(self.logo_texture.as_ref())
+    }
+
+    /// Render the shared header and the active layout (Rail or Desk) chrome.
+    fn chrome_ui(&mut self, ui: &mut egui::Ui, available_width: f32) {
+        self.tour_targets.clear();
+        egui::Panel::top("header").show(ui, |ui| self.header_ui(ui));
+
+        let show_help =
+            help_panel_visible(self.help_open, available_width, self.help_explicit_narrow);
+        match self.settings.layout {
+            LayoutMode::Rail => {
+                if show_help {
+                    egui::Panel::right("help_rail")
+                        .default_size(300.0)
+                        .min_size(220.0)
+                        .resizable(true)
+                        .show(ui, |ui| self.help_rail_ui(ui));
+                }
+                egui::CentralPanel::default().show(ui, |ui| self.rail_view(ui));
+            }
+            LayoutMode::Desk => {
+                egui::Panel::left("desk_history")
+                    .default_size(260.0)
+                    .min_size(180.0)
+                    .resizable(true)
+                    .show(ui, |ui| self.desk_history_ui(ui));
+                if show_help {
+                    egui::Panel::right("desk_help")
+                        .default_size(320.0)
+                        .min_size(220.0)
+                        .resizable(true)
+                        .show(ui, |ui| self.help_rail_ui(ui));
+                }
+                egui::CentralPanel::default().show(ui, |ui| self.desk_view(ui));
+            }
+        }
+    }
+
     fn header_ui(&mut self, ui: &mut egui::Ui) {
         let available_width = ui.ctx().content_rect().width();
         let mut settings_rect = None;
         let mut examples_rect = None;
         let header = ui.horizontal(|ui| {
-            if let Some(logo) = &self.logo_texture {
-                ui.add(egui::Image::from_texture(logo).fit_to_exact_size(egui::vec2(24.0, 24.0)));
+            if let Some(mark) = self.header_brand_texture() {
+                ui.add(
+                    egui::Image::from_texture(mark)
+                        .fit_to_exact_size(egui::vec2(HEADER_MARK_SIZE, HEADER_MARK_SIZE)),
+                );
                 ui.add_space(2.0);
             }
             ui.label(egui::RichText::new("localcas").strong().size(18.0));
@@ -353,9 +484,6 @@ impl LocalCasApp {
                     .on_hover_text("Toggle help (F1)")
                     .clicked()
                 {
-                    self.toggle_help(available_width);
-                }
-                if ui.button("?").on_hover_text("Toggle help (F1)").clicked() {
                     self.toggle_help(available_width);
                 }
             });
@@ -537,66 +665,10 @@ impl eframe::App for LocalCasApp {
         self.renderer.poll(&ctx);
         apply_visuals(&ctx, &active_scheme);
 
-        let available_width = ui.ctx().content_rect().width();
-        if available_width >= HELP_AUTO_COLLAPSE_WIDTH {
-            self.help_explicit_narrow = false;
-        }
-        if tour::consume_escape(&ctx, &mut self.tour) {
-            self.save_tour_completed();
-            ctx.request_repaint();
-        }
-        if ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F1)) {
-            self.toggle_help(available_width);
-        }
-        if !self.settings_open
-            && ui.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::Comma))
-        {
-            self.open_settings(&ctx);
-        }
-        if !self.settings_open
-            && ui.input_mut(|input| {
-                input.consume_key(
-                    egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
-                    egui::Key::L,
-                )
-            })
-        {
-            self.toggle_layout();
-        }
+        let available_width = self.handle_global_shortcuts(&ctx);
 
         self.sync_tour_layout();
-        self.tour_targets.clear();
-        egui::Panel::top("header").show(ui, |ui| self.header_ui(ui));
-
-        let show_help =
-            help_panel_visible(self.help_open, available_width, self.help_explicit_narrow);
-        match self.settings.layout {
-            LayoutMode::Rail => {
-                if show_help {
-                    egui::Panel::right("help_rail")
-                        .default_size(300.0)
-                        .min_size(220.0)
-                        .resizable(true)
-                        .show(ui, |ui| self.help_rail_ui(ui));
-                }
-                egui::CentralPanel::default().show(ui, |ui| self.rail_view(ui));
-            }
-            LayoutMode::Desk => {
-                egui::Panel::left("desk_history")
-                    .default_size(260.0)
-                    .min_size(180.0)
-                    .resizable(true)
-                    .show(ui, |ui| self.desk_history_ui(ui));
-                if show_help {
-                    egui::Panel::right("desk_help")
-                        .default_size(320.0)
-                        .min_size(220.0)
-                        .resizable(true)
-                        .show(ui, |ui| self.help_rail_ui(ui));
-                }
-                egui::CentralPanel::default().show(ui, |ui| self.desk_view(ui));
-            }
-        }
+        self.chrome_ui(ui, available_width);
 
         let browser_style = math_style(&active_scheme, ctx.pixels_per_point());
         let browser_action =
@@ -738,5 +810,335 @@ mod tests {
         assert_eq!(toggle_help_state(true, false, 1100.0), (false, false));
         // Wide + closed: toggle opens.
         assert_eq!(toggle_help_state(false, false, 1100.0), (true, false));
+    }
+
+    fn raw_input(size: egui::Vec2, events: Vec<egui::Event>) -> egui::RawInput {
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            events,
+            ..Default::default()
+        }
+    }
+
+    fn collect_text_shapes(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+        match shape {
+            egui::Shape::Text(text) => {
+                out.push((text.galley.text().to_string(), text.visual_bounding_rect()));
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_text_shapes(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn rendered_texts(output: &egui::FullOutput) -> Vec<(String, egui::Rect)> {
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect_text_shapes(&clipped.shape, &mut texts);
+        }
+        texts
+    }
+
+    fn render_header(
+        ctx: &egui::Context,
+        app: &mut LocalCasApp,
+        size: egui::Vec2,
+        events: Vec<egui::Event>,
+    ) -> Vec<(String, egui::Rect)> {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            egui::Panel::top("header").show(ui, |ui| app.header_ui(ui));
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    }
+
+    fn render_desk(
+        ctx: &egui::Context,
+        app: &mut LocalCasApp,
+        size: egui::Vec2,
+        events: Vec<egui::Event>,
+    ) -> Vec<(String, egui::Rect)> {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| app.desk_view(ui));
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    }
+
+    fn render_help_rail(
+        ctx: &egui::Context,
+        app: &mut LocalCasApp,
+        size: egui::Vec2,
+        events: Vec<egui::Event>,
+    ) -> Vec<(String, egui::Rect)> {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            egui::Panel::right("test_help_rail")
+                .default_size(320.0)
+                .show(ui, |ui| app.help_rail_ui(ui));
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    }
+
+    fn click_positions(press: egui::PointerButton, pos: egui::Pos2) -> [Vec<egui::Event>; 4] {
+        [
+            vec![egui::Event::PointerMoved(pos)],
+            vec![egui::Event::PointerButton {
+                pos,
+                button: press,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            vec![egui::Event::PointerButton {
+                pos,
+                button: press,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            vec![],
+        ]
+    }
+
+    #[test]
+    fn header_has_one_help_button_no_question_mark_and_f1_tooltip() {
+        let ctx = egui::Context::default();
+        ctx.all_styles_mut(|style| {
+            style.interaction.tooltip_delay = 0.0;
+            style.interaction.show_tooltips_only_when_still = false;
+        });
+        let mut app = LocalCasApp::test_app(&ctx);
+        let size = egui::vec2(1100.0, 760.0);
+        let texts = render_header(&ctx, &mut app, size, vec![]);
+        let help_texts: Vec<_> = texts.iter().filter(|(text, _)| text == "Help").collect();
+        assert_eq!(
+            help_texts.len(),
+            1,
+            "header must show exactly one Help button"
+        );
+        assert!(
+            !texts.iter().any(|(text, _)| text.trim() == "?"),
+            "header must not show a duplicate `?` button"
+        );
+
+        // Hover the Help button and verify its tooltip mentions F1.
+        let help_pos = help_texts[0].1.center();
+        let mut tooltip_texts = Vec::new();
+        for _ in 0..3 {
+            let texts = render_header(
+                &ctx,
+                &mut app,
+                size,
+                vec![egui::Event::PointerMoved(help_pos)],
+            );
+            tooltip_texts.extend(texts.into_iter().map(|(text, _)| text));
+        }
+        assert!(
+            tooltip_texts
+                .iter()
+                .any(|text| text.contains("F1") && text.to_ascii_lowercase().contains("help")),
+            "Help tooltip must mention F1; saw {tooltip_texts:?}"
+        );
+    }
+
+    #[test]
+    fn desk_heading_has_no_duplicate_question_mark_button() {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        let texts = render_desk(&ctx, &mut app, egui::vec2(1100.0, 760.0), vec![]);
+        assert!(
+            texts.iter().any(|(text, _)| text == "Calculator desk"),
+            "desk heading should render"
+        );
+        assert!(
+            !texts.iter().any(|(text, _)| text.trim() == "?"),
+            "desk heading must not show a duplicate `?` button"
+        );
+    }
+
+    #[test]
+    fn header_help_button_toggles_help_state() {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        let size = egui::vec2(1100.0, 760.0);
+        assert!(app.help_open);
+
+        for expected_open in [false, true] {
+            let texts = render_header(&ctx, &mut app, size, vec![]);
+            let pos = texts
+                .iter()
+                .find(|(text, _)| text == "Help")
+                .map(|(_, rect)| rect.center())
+                .expect("Help button");
+            for events in click_positions(egui::PointerButton::Primary, pos) {
+                let _ = render_header(&ctx, &mut app, size, events);
+            }
+            assert_eq!(app.help_open, expected_open);
+        }
+    }
+
+    #[test]
+    fn f1_toggles_help_state() {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        let size = egui::vec2(1100.0, 760.0);
+        assert!(app.help_open);
+
+        for expected_open in [false, true] {
+            let output = ctx.run_ui(
+                raw_input(
+                    size,
+                    vec![egui::Event::Key {
+                        key: egui::Key::F1,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                ),
+                |ui| {
+                    app.handle_global_shortcuts(ui.ctx());
+                },
+            );
+            output.drop_without_applying_deltas();
+            assert_eq!(app.help_open, expected_open);
+        }
+    }
+
+    fn collect_image_meshes(shape: &egui::Shape, out: &mut Vec<(egui::TextureId, egui::Rect)>) {
+        match shape {
+            egui::Shape::Mesh(mesh) => {
+                let mut rect = egui::Rect::NOTHING;
+                for vertex in &mesh.vertices {
+                    rect.extend_with(vertex.pos);
+                }
+                if !rect.is_negative() && rect.is_finite() {
+                    out.push((mesh.texture_id, rect));
+                }
+            }
+            egui::Shape::Rect(rect) => {
+                if let Some(brush) = &rect.brush {
+                    if brush.uv != egui::Rect::ZERO {
+                        out.push((brush.fill_texture_id, rect.rect));
+                    }
+                }
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    collect_image_meshes(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn rendered_image_meshes(output: &egui::FullOutput) -> Vec<(egui::TextureId, egui::Rect)> {
+        let mut meshes = Vec::new();
+        for clipped in &output.shapes {
+            collect_image_meshes(&clipped.shape, &mut meshes);
+        }
+        meshes
+    }
+
+    #[test]
+    fn header_draws_dedicated_mark_texture_at_26_logical_px() {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        let mark = app
+            .header_mark_texture
+            .as_ref()
+            .expect("test app should load the header mark texture");
+        let mark_id = mark.id();
+        let expected_resolution = branding::header_mark_color_image()
+            .expect("header mark color image")
+            .resolution();
+        assert_eq!(mark.resolution(), expected_resolution);
+        assert_eq!(expected_resolution, [128, 128]);
+        assert!(
+            (24.0..=28.0).contains(&HEADER_MARK_SIZE),
+            "header mark size {HEADER_MARK_SIZE} must be 24-28 logical px"
+        );
+
+        let size = egui::vec2(1100.0, 760.0);
+        let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            egui::Panel::top("header").show(ui, |ui| app.header_ui(ui));
+        });
+        let meshes = rendered_image_meshes(&output);
+        output.drop_without_applying_deltas();
+        let (_, mark_rect) = meshes
+            .iter()
+            .find(|(texture_id, _)| *texture_id == mark_id)
+            .unwrap_or_else(|| {
+                panic!(
+                    "header must draw the dedicated mark texture {mark_id:?}; rendered meshes: {meshes:?}"
+                )
+            });
+        assert!((mark_rect.width() - HEADER_MARK_SIZE).abs() < 0.01);
+        assert!((mark_rect.height() - HEADER_MARK_SIZE).abs() < 0.01);
+    }
+
+    #[test]
+    fn header_mark_falls_back_to_logo_then_nothing() {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.header_mark_texture = None;
+        app.logo_texture = Some(branding::load_logo_texture(&ctx).expect("logo texture"));
+        assert_eq!(
+            app.header_brand_texture()
+                .expect("fallback logo texture")
+                .resolution(),
+            [256, 256]
+        );
+        app.logo_texture = None;
+        assert!(app.header_brand_texture().is_none());
+    }
+
+    #[test]
+    fn rail_desk_narrow_and_scheme_layouts_render_without_panicking() {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        for scheme_id in ["dark_laboratory", "white_paper"] {
+            let scheme = scheme_by_id(scheme_id);
+            apply_visuals(&ctx, &scheme);
+            for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+                app.settings.layout = layout;
+                for size in [egui::vec2(1100.0, 760.0), egui::vec2(720.0, 520.0)] {
+                    app.help_open = true;
+                    app.help_explicit_narrow = false;
+                    app.tour_targets.clear();
+                    let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
+                        let available_width = ui.ctx().content_rect().width();
+                        app.chrome_ui(ui, available_width);
+                    });
+                    output.drop_without_applying_deltas();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn guided_tour_button_replays_from_first_step_without_changing_help_state() {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        let size = egui::vec2(1100.0, 760.0);
+        app.help_open = true;
+
+        let texts = render_help_rail(&ctx, &mut app, size, vec![]);
+        let pos = texts
+            .iter()
+            .find(|(text, _)| text == "Guided tour")
+            .map(|(_, rect)| rect.center())
+            .expect("Guided tour button in shared help panel");
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_help_rail(&ctx, &mut app, size, events);
+        }
+        assert!(app.tour.active, "Guided tour button should start the tour");
+        assert_eq!(app.tour.step, 0);
+        assert!(app.help_open, "replaying the tour must preserve help state");
     }
 }

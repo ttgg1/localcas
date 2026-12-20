@@ -741,7 +741,7 @@ and clamps the step index safely; changing color scheme re-themes the callout.
 | `Esc` | Dismiss the guided tour if active (persists completion); otherwise dismiss the completion popup if open, otherwise clear input |
 | `Up` / `Down` | Recall previous/next history input |
 | `Tab` (or `Shift+Tab`) | Open/cycle the completion popup; accept the selected completion (a sole candidate is accepted immediately) |
-| `F1` or the `?` button | Toggle the help panel (collapses automatically on narrow windows; still toggleable) |
+| `F1` or the **Help** button | Toggle the help panel (collapses automatically on narrow windows; still toggleable) |
 | `Ctrl+,` or the **Settings** button | Open Settings |
 | `Ctrl+Shift+L` | Switch layout (REPL + help rail / Calculator desk) |
 
