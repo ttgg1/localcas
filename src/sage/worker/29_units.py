@@ -896,7 +896,258 @@ def _localcas_filter_unit_variables(variables):
     )
 
 
+def _localcas_scalar_is_zero(scalar):
+    if isinstance(scalar, bool):
+        return False
+    try:
+        comparison = scalar == 0
+    except Exception:
+        return False
+    if isinstance(comparison, bool):
+        return comparison
+    try:
+        return bool(comparison)
+    except Exception:
+        return False
+
+
+def _localcas_units_have_affine(units):
+    return any(
+        _localcas_unit_metadata(uid)["affine"] is not None
+        for uid in units
+    )
+
+
+class _LocalcasZeroQuantity:
+    """Scalar-zero quantity carrying unit exponents.
+
+    Sage simplifies `0 * unit_symbol` to `0`, so zeros are represented
+    explicitly to preserve dimension information through conversion/addition.
+    """
+
+    def __init__(self, units):
+        self.units = {
+            uid: Fraction(exponent)
+            for uid, exponent in units.items()
+            if exponent
+        }
+
+    def _zero_with_units(self, units):
+        if not units:
+            return _sage_QQ(0)
+        return _LocalcasZeroQuantity(units)
+
+    @staticmethod
+    def _other_units_and_scalar(other):
+        if isinstance(other, _LocalcasZeroQuantity):
+            return _sage_QQ(0), dict(other.units)
+        if isinstance(other, _LocalcasAffineQuantity):
+            return _sage_QQ(0), {"K": Fraction(1)}
+        kind = _localcas_numeric_kind(other)
+        if kind is not None:
+            raise ValueError(
+                "unit arithmetic expects scalar operands, got %s." % kind
+            )
+        if _localcas_contains_unit_variables(other):
+            scalar, units = _localcas_decompose_units(other)
+            return scalar, units
+        return other, {}
+
+    def __mul__(self, other):
+        _other_scalar, other_units = self._other_units_and_scalar(other)
+        return self._zero_with_units(
+            _localcas_units_map_add(self.units, other_units, 1)
+        )
+
+    def __rmul__(self, other):
+        return self.__mul__(other)
+
+    def __truediv__(self, other):
+        if isinstance(other, _LocalcasZeroQuantity):
+            raise ValueError("division by a zero quantity is not defined.")
+        if isinstance(other, _LocalcasAffineQuantity):
+            other_scalar = other.kelvin()
+            other_units = {"K": Fraction(1)}
+        else:
+            kind = _localcas_numeric_kind(other)
+            if kind is not None:
+                raise ValueError(
+                    "unit arithmetic expects scalar operands, got %s." % kind
+                )
+            if _localcas_contains_unit_variables(other):
+                other_scalar, other_units = _localcas_decompose_units(other)
+            else:
+                other_scalar, other_units = other, {}
+        if _localcas_scalar_is_zero(other_scalar):
+            raise ValueError("division by a zero quantity is not defined.")
+        return self._zero_with_units(
+            _localcas_units_map_add(self.units, other_units, -1)
+        )
+
+    def __rtruediv__(self, other):
+        raise ValueError("division by a zero quantity is not defined.")
+
+    def __pow__(self, exponent):
+        if isinstance(exponent, (_LocalcasZeroQuantity, _LocalcasAffineQuantity)):
+            raise ValueError("unit exponents must be rational numbers")
+        if _localcas_contains_unit_variables(exponent):
+            raise ValueError("unit exponents must be rational numbers")
+        exponent_qq = _localcas_rational_exponent(exponent)
+        if exponent_qq == 0:
+            return _sage_QQ(1)
+        if exponent_qq < 0:
+            raise ValueError(
+                "cannot raise a zero quantity to a negative power."
+            )
+        exponent_fraction = Fraction(
+            int(exponent_qq.numerator()), int(exponent_qq.denominator())
+        )
+        return self._zero_with_units(
+            {
+                uid: power * exponent_fraction
+                for uid, power in self.units.items()
+                if power * exponent_fraction
+            }
+        )
+
+    def __neg__(self):
+        return _LocalcasZeroQuantity(self.units)
+
+    def __add__(self, other):
+        return _localcas_unit_add_sub(self, other, "add")
+
+    def __radd__(self, other):
+        return _localcas_unit_add_sub(other, self, "add")
+
+    def __sub__(self, other):
+        return _localcas_unit_add_sub(self, other, "sub")
+
+    def __rsub__(self, other):
+        return _localcas_unit_add_sub(other, self, "sub")
+
+    def __str__(self):
+        return _localcas_format_units_quantity_text(
+            _sage_QQ(0), self.units
+        )[1]
+
+    __repr__ = __str__
+
+
+class _LocalcasAffineQuantity:
+    """Absolute temperature conversion result in an affine display unit.
+
+    Stores the value in the requested display unit (°C/°F) and normalizes to
+    Kelvin for multiplication, division, powers, addition, and conversion.
+    """
+
+    def __init__(self, scalar, uid):
+        metadata = _localcas_unit_metadata(uid)
+        if metadata is None or metadata["affine"] is None:
+            raise ValueError("unknown affine temperature unit `%s`" % uid)
+        self.scalar = scalar
+        self.uid = uid
+
+    def kelvin(self):
+        scale, offset = _localcas_unit_metadata(self.uid)["affine"]
+        return self.scalar * scale + offset
+
+    @staticmethod
+    def _other_units_and_scalar(other):
+        if isinstance(other, _LocalcasAffineQuantity):
+            return other.kelvin(), {"K": Fraction(1)}
+        if isinstance(other, _LocalcasZeroQuantity):
+            return _sage_QQ(0), dict(other.units)
+        kind = _localcas_numeric_kind(other)
+        if kind is not None:
+            raise ValueError(
+                "unit arithmetic expects scalar operands, got %s." % kind
+            )
+        if _localcas_contains_unit_variables(other):
+            scalar, units = _localcas_decompose_units(other)
+            return scalar, units
+        return other, {}
+
+    def __mul__(self, other):
+        other_scalar, other_units = self._other_units_and_scalar(other)
+        result_scalar = self.kelvin() * other_scalar
+        result_units = _localcas_units_map_add(
+            {"K": Fraction(1)}, other_units, 1
+        )
+        return _localcas_attach_units(result_scalar, result_units)
+
+    def __rmul__(self, other):
+        return self.__mul__(other)
+
+    def __truediv__(self, other):
+        other_scalar, other_units = self._other_units_and_scalar(other)
+        if _localcas_scalar_is_zero(other_scalar):
+            raise ValueError("division by zero in unit arithmetic.")
+        result_scalar = self.kelvin() / other_scalar
+        result_units = _localcas_units_map_add(
+            {"K": Fraction(1)}, other_units, -1
+        )
+        return _localcas_attach_units(result_scalar, result_units)
+
+    def __rtruediv__(self, other):
+        other_scalar, other_units = self._other_units_and_scalar(other)
+        base = self.kelvin()
+        if _localcas_scalar_is_zero(base):
+            raise ValueError("division by a zero temperature quantity.")
+        result_scalar = other_scalar / base
+        result_units = _localcas_units_map_add(
+            other_units, {"K": Fraction(1)}, -1
+        )
+        return _localcas_attach_units(result_scalar, result_units)
+
+    def __pow__(self, exponent):
+        if isinstance(exponent, (_LocalcasZeroQuantity, _LocalcasAffineQuantity)):
+            raise ValueError("unit exponents must be rational numbers")
+        if _localcas_contains_unit_variables(exponent):
+            raise ValueError("unit exponents must be rational numbers")
+        exponent_qq = _localcas_rational_exponent(exponent)
+        exponent_fraction = Fraction(
+            int(exponent_qq.numerator()), int(exponent_qq.denominator())
+        )
+        if not exponent_fraction:
+            return _sage_QQ(1)
+        base = self.kelvin()
+        if exponent_fraction < 0 and _localcas_scalar_is_zero(base):
+            raise ValueError(
+                "cannot raise a zero temperature quantity to a negative power."
+            )
+        scalar = _sage_SR(base) ** exponent_qq
+        return _localcas_attach_units(scalar, {"K": exponent_fraction})
+
+    def __neg__(self):
+        return _localcas_attach_units(
+            -self.kelvin(), {"K": Fraction(1)}
+        )
+
+    def __add__(self, other):
+        return _localcas_unit_add_sub(self, other, "add")
+
+    def __radd__(self, other):
+        return _localcas_unit_add_sub(other, self, "add")
+
+    def __sub__(self, other):
+        return _localcas_unit_add_sub(self, other, "sub")
+
+    def __rsub__(self, other):
+        return _localcas_unit_add_sub(other, self, "sub")
+
+    def __str__(self):
+        return _localcas_format_units_quantity_text(
+            self.scalar, {self.uid: Fraction(1)}
+        )[1]
+
+    __repr__ = __str__
+
+
 def _localcas_contains_unit_variables(value):
+    if isinstance(
+        value, (_LocalcasZeroQuantity, _LocalcasAffineQuantity)
+    ):
+        return True
     try:
         variables = value.variables()
     except (AttributeError, TypeError):
@@ -1033,6 +1284,10 @@ def _localcas_rational_exponent(expr):
 
 
 def _localcas_decompose_units(expr):
+    if isinstance(expr, _LocalcasZeroQuantity):
+        return _sage_QQ(0), dict(expr.units)
+    if isinstance(expr, _LocalcasAffineQuantity):
+        return expr.scalar, {expr.uid: Fraction(1)}
     if not _localcas_contains_unit_variables(expr):
         return expr, {}
     if isinstance(expr, (_SageVector, _SageMatrix, list, tuple)):
@@ -1071,16 +1326,36 @@ def _localcas_decompose_units(expr):
         units = {}
         for operand in operands:
             operand_scalar, operand_units = _localcas_decompose_units(operand)
+            if _localcas_units_have_affine(operand_units):
+                raise ValueError(
+                    "affine temperature units cannot be multiplied or "
+                    "divided; convert to kelvin first."
+                )
             scalar = scalar * operand_scalar
             units = _localcas_units_map_add(units, operand_units, 1)
+        if _localcas_units_have_affine(units):
+            raise ValueError(
+                "compound units containing affine temperature units are "
+                "rejected; convert to kelvin first."
+            )
         return scalar, units
     if opname == "neg":
         scalar, units = _localcas_decompose_units(operands[0])
+        if _localcas_units_have_affine(units):
+            raise ValueError(
+                "affine temperature units cannot be negated; convert to "
+                "kelvin first."
+            )
         return -scalar, units
     if opname == "pow":
         base_scalar, base_units = _localcas_decompose_units(operands[0])
         exponent_qq = _localcas_rational_exponent(operands[1])
         exponent = Fraction(int(exponent_qq.numerator()), int(exponent_qq.denominator()))
+        if base_units and _localcas_units_have_affine(base_units):
+            raise ValueError(
+                "affine temperature units cannot be raised to a power; "
+                "convert to kelvin first."
+            )
         if base_units:
             scalar = _sage_SR(base_scalar) ** exponent_qq
             units = {
@@ -1088,6 +1363,11 @@ def _localcas_decompose_units(expr):
                 for uid, power in base_units.items()
                 if power * exponent
             }
+            if _localcas_units_have_affine(units):
+                raise ValueError(
+                    "compound units containing affine temperature units are "
+                    "rejected; convert to kelvin first."
+                )
             return scalar, units
         return _sage_SR(base_scalar) ** exponent_qq, {}
     raise ValueError(
@@ -1116,6 +1396,11 @@ def _localcas_unit_monomial(units):
 def _localcas_attach_units(scalar, units):
     if not units:
         return scalar
+    affine_id = _localcas_validate_affine_units(units, "a quantity")
+    if affine_id is not None:
+        return _LocalcasAffineQuantity(scalar, affine_id)
+    if _localcas_scalar_is_zero(scalar):
+        return _LocalcasZeroQuantity(units)
     return scalar * _localcas_unit_monomial(units)
 
 
@@ -1251,7 +1536,7 @@ def __localcas_convert__(expr, target):
     if affine_id is not None:
         scale, offset = _localcas_unit_metadata(affine_id)["affine"]
         coefficient = (source_base - offset) / scale
-        return _localcas_attach_units(coefficient, {affine_id: Fraction(1)})
+        return _LocalcasAffineQuantity(coefficient, affine_id)
     target_factor = _localcas_units_base_factor(target_units)
     coefficient = source_base / target_factor
     return _localcas_attach_units(coefficient, target_units)
@@ -1535,14 +1820,124 @@ def _localcas_format_units_quantity_text(scalar, units):
 
 
 def _localcas_format_unit_value(value):
+    if isinstance(value, _LocalcasAffineQuantity):
+        return _localcas_format_units_quantity_text(
+            value.scalar, {value.uid: Fraction(1)}
+        )
     if isinstance(value, (_SageVector, _SageMatrix, list, tuple)):
         return None
     if not _localcas_contains_unit_variables(value):
         return None
     scalar, units = _localcas_decompose_units(value)
+    if _localcas_units_have_affine(units):
+        raise ValueError(
+            "compound units containing affine temperature units are "
+            "rejected; convert to kelvin first."
+        )
     if not units:
         return None
     return _localcas_format_units_quantity_text(scalar, units)
+
+
+def _localcas_is_equation(value):
+    try:
+        return value.operator() == operator.eq
+    except Exception:
+        return False
+
+
+def _localcas_value_has_unit_material(value):
+    if isinstance(
+        value, (_LocalcasZeroQuantity, _LocalcasAffineQuantity)
+    ):
+        return True
+    if _localcas_contains_unit_variables(value):
+        return True
+    if _localcas_is_equation(value):
+        return _localcas_value_has_unit_material(
+            value.lhs()
+        ) or _localcas_value_has_unit_material(value.rhs())
+    if isinstance(value, (list, tuple)) or type(value).__name__ == "Sequence_generic":
+        try:
+            return any(
+                _localcas_value_has_unit_material(item) for item in value
+            )
+        except Exception:
+            return False
+    return False
+
+
+def _localcas_format_expression_text(value):
+    formatted = _localcas_format_unit_value(value)
+    if formatted is not None:
+        return formatted[1]
+    try:
+        return str(value)
+    except Exception:
+        return None
+
+
+def _localcas_format_expression_latex(value):
+    formatted = _localcas_format_unit_value(value)
+    if formatted is not None:
+        return formatted[0]
+    try:
+        rendered = _sage_latex(value)
+    except Exception:
+        return None
+    return str(rendered) if rendered is not None else None
+
+
+def _localcas_format_equation_text(equation):
+    return "%s = %s" % (
+        _localcas_format_expression_text(equation.lhs()),
+        _localcas_format_expression_text(equation.rhs()),
+    )
+
+
+def _localcas_format_equation_latex(equation):
+    return "%s = %s" % (
+        _localcas_format_expression_latex(equation.lhs()),
+        _localcas_format_expression_latex(equation.rhs()),
+    )
+
+
+def _localcas_format_unit_equation_value(value):
+    if not _localcas_value_has_unit_material(value):
+        return None
+    if _localcas_is_equation(value):
+        return (
+            _localcas_format_equation_latex(value),
+            _localcas_format_equation_text(value),
+        )
+    if isinstance(value, (list, tuple)) or type(value).__name__ == "Sequence_generic":
+        try:
+            items = list(value)
+        except Exception:
+            return None
+        if not items:
+            return None
+        latex_items = []
+        text_items = []
+        for item in items:
+            if _localcas_is_equation(item):
+                latex_items.append(_localcas_format_equation_latex(item))
+                text_items.append(_localcas_format_equation_text(item))
+            else:
+                formatted = _localcas_format_unit_value(item)
+                if formatted is not None:
+                    latex_items.append(formatted[0])
+                    text_items.append(formatted[1])
+                else:
+                    latex_items.append(
+                        _localcas_format_expression_latex(item)
+                    )
+                    text_items.append(_localcas_format_expression_text(item))
+        return (
+            "\\left[" + ", ".join(latex_items) + "\\right]",
+            "[" + ", ".join(text_items) + "]",
+        )
+    return None
 
 
 def _localcas_dimensionless_argument(value, call):

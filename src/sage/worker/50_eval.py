@@ -400,6 +400,9 @@ def _format_value(value):
         except Exception:
             text_value = None
     else:
+        equation_formatted = _localcas_format_unit_equation_value(value)
+        if equation_formatted is not None:
+            return equation_formatted
         unit_formatted = _localcas_format_unit_value(value)
         if unit_formatted is not None:
             return unit_formatted

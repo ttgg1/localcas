@@ -657,6 +657,123 @@ fn worker_unit_catalog_matches_rust_and_parses_all_scipy_units() {
 }
 
 #[test]
+fn zero_valued_linear_quantities_preserve_units() {
+    let mut s = Session::new(28000);
+
+    assert_exact(&mut s, "0 m", "0 m", r"0\,\mathrm{m}");
+    assert_exact(&mut s, "0 m to ft", "0 ft", r"0\,\mathrm{ft}");
+    assert_exact(&mut s, "0 m + 5 m", "5 m", r"5\,\mathrm{m}");
+    assert_exact(&mut s, "5 m - 5 m", "0 m", r"0\,\mathrm{m}");
+    assert_exact(&mut s, "0 m to base", "0 m", r"0\,\mathrm{m}");
+    assert_exact(&mut s, "0 m * 2 s", "0 m s", r"0\,\mathrm{m}\,\mathrm{s}");
+    assert_exact(&mut s, "2 s * 0 m", "0 m s", r"0\,\mathrm{m}\,\mathrm{s}");
+    assert_exact(&mut s, "0 m / 2 s", "0 m/s", r"0\,\mathrm{m}/\mathrm{s}");
+    assert_exact(&mut s, "(0 m)^2", "0 m^2", r"0\,\mathrm{m}^{2}");
+    assert_exact(
+        &mut s,
+        "0 K to °C",
+        "-273.15 degC",
+        r"-273.15\,{}^\circ\mathrm{C}",
+    );
+    let r = s.eval("0 m + 2 s");
+    let message = assert_value_error(&r, "0 m + 2 s").to_lowercase();
+    assert!(
+        message.contains("dimension") && message.contains("length") && message.contains("time"),
+        "0 m + 2 s error: {message:?}"
+    );
+    assert_exact(&mut s, "2 + 2", "4", "4");
+}
+
+#[test]
+fn affine_conversion_results_normalize_and_reject_compounds() {
+    let mut s = Session::new(29000);
+
+    let assignment = s.assign("tf = 25 °C to °F", "tf");
+    assert!(
+        assignment.ok,
+        "tf = 25 °C to °F failed: {:?}",
+        assignment.error
+    );
+    assert_eq!(assignment.text.as_deref(), Some("77 degF"));
+    assert_exact(&mut s, "tf", "77 degF", r"77\,{}^\circ\mathrm{F}");
+
+    // Arithmetic normalizes the affine display quantity back to Kelvin.
+    assert_exact(&mut s, "tf * 2", "596.3 K", r"596.3\,\mathrm{K}");
+    assert_exact(&mut s, "2 * tf", "596.3 K", r"596.3\,\mathrm{K}");
+    assert_exact(&mut s, "tf / 2", "149.075 K", r"149.075\,\mathrm{K}");
+    assert_exact(
+        &mut s,
+        "tf^2",
+        "88893.4225 K^2",
+        r"88893.4225\,\mathrm{K}^{2}",
+    );
+    assert_exact(
+        &mut s,
+        "tf * unit(m)",
+        "298.15 m K",
+        r"298.15\,\mathrm{m}\,\mathrm{K}",
+    );
+    assert_exact(&mut s, "tf + 5 K", "303.15 K", r"303.15\,\mathrm{K}");
+    assert_exact(&mut s, "tf to °C", "25 degC", r"25\,{}^\circ\mathrm{C}");
+
+    // Raw compound affine monomials are rejected rather than formatted.
+    for raw_code in [
+        "SR.var('__localcas_unit_degF__', domain='positive') * SR.var('__localcas_unit_m__', domain='positive')",
+        "SR.var('__localcas_unit_degF__', domain='positive')**2",
+    ] {
+        let raw = s.eval_raw(raw_code);
+        let message = assert_value_error(&raw, raw_code).to_lowercase();
+        assert!(
+            message.contains("affine") || message.contains("temperature"),
+            "compound affine error: {message:?}"
+        );
+        assert_exact(&mut s, "2 + 2", "4", "4");
+    }
+}
+
+#[test]
+fn solve_results_with_units_do_not_leak_internal_symbols() {
+    let mut s = Session::new(29500);
+
+    let r = s.eval("solve(#c*x = 1, x)");
+    assert!(r.ok, "solve(#c*x = 1, x) failed: {:?}", r.error);
+    let text = r.text.as_deref().unwrap_or("");
+    let latex = r.latex.as_deref().unwrap_or("");
+    assert!(
+        !text.contains("__localcas_unit_") && !latex.contains("__localcas_unit_"),
+        "solve output leaked internal unit symbols: text={text:?} latex={latex:?}"
+    );
+    assert!(text.contains("x ="), "solve text: {text:?}");
+    assert!(latex.contains("x ="), "solve latex: {latex:?}");
+    assert!(
+        text.contains("s/m") || text.contains("s / m"),
+        "solve text should carry units: {text:?}"
+    );
+    assert!(
+        latex.contains(r"\mathrm{s}/\mathrm{m}"),
+        "solve latex should carry units: {latex:?}"
+    );
+
+    let system = s.eval("solve([x * unit(m) = 5 J], [x])");
+    assert!(system.ok, "unit system solve failed: {:?}", system.error);
+    let system_text = system.text.as_deref().unwrap_or("");
+    let system_latex = system.latex.as_deref().unwrap_or("");
+    assert!(
+        !system_text.contains("__localcas_unit_") && !system_latex.contains("__localcas_unit_"),
+        "system solve leaked internal symbols: {system_text:?} / {system_latex:?}"
+    );
+    assert!(
+        system_text.contains("x ="),
+        "system solve text: {system_text:?}"
+    );
+    assert!(
+        system_latex.contains(r"\mathrm{J}/\mathrm{m}"),
+        "system solve latex should carry units: {system_latex:?}"
+    );
+    assert_exact(&mut s, "2 + 2", "4", "4");
+}
+
+#[test]
 fn conversion_helper_handles_symbolic_coefficients_and_ignores_raw_sage_units() {
     let mut s = Session::new(27000);
 

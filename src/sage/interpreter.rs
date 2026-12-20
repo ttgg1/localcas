@@ -1,7 +1,7 @@
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 
-static NEXT_WORKER_SCRIPT_ID: AtomicU64 = AtomicU64::new(0);
+const WORKER_SCRIPT_CHUNK_BYTES: usize = 60 * 1024;
+const WORKER_BOOTSTRAP: &str = "import sys; _a=sys.argv[1:]; sys.argv=sys.argv[:1]; exec(compile(\"\".join(_a), \"<localcas-worker>\", \"exec\"))";
 
 pub const WORKER_SCRIPT: &str = concat!(
     include_str!("worker/00_prelude.py"),
@@ -96,34 +96,68 @@ pub fn spawn_worker(interp: &Interpreter) -> Result<Child, String> {
 
 /// Spawn the long-lived Python worker with optional environment overrides.
 ///
-/// The embedded worker script is written to a temporary file instead of being
-/// passed via `-c`, because the combined script can exceed Linux's per-argument
-/// size limit. The worker removes its own script file as soon as it starts.
+/// The embedded worker script is passed as UTF-8-safe `argv` chunks after a
+/// small Python bootstrap so the combined script does not hit Linux's
+/// per-argument limit and no temporary script file is created.
 pub fn spawn_worker_with_env(interp: &Interpreter, envs: &[(&str, &str)]) -> Result<Child, String> {
-    let script_path = std::env::temp_dir().join(format!(
-        "localcas-worker-{}-{}.py",
-        std::process::id(),
-        NEXT_WORKER_SCRIPT_ID.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::write(&script_path, WORKER_SCRIPT).map_err(|err| {
-        format!(
-            "failed to write worker script {}: {err}",
-            script_path.display()
-        )
-    })?;
     let mut command = Command::new(&interp.program);
     command
         .args(&interp.prefix_args)
         .arg("-u")
-        .arg(&script_path)
+        .arg("-c")
+        .arg(WORKER_BOOTSTRAP);
+    for chunk in worker_script_chunks() {
+        command.arg(chunk);
+    }
+    command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     for (key, value) in envs {
         command.env(key, value);
     }
-    command.spawn().map_err(|err| {
-        let _ = std::fs::remove_file(&script_path);
-        format!("failed to spawn worker with {}: {err}", interp.program)
-    })
+    command
+        .spawn()
+        .map_err(|err| format!("failed to spawn worker with {}: {err}", interp.program))
+}
+
+fn worker_script_chunks() -> Vec<&'static str> {
+    let mut chunks = Vec::new();
+    let mut start = 0;
+    while start < WORKER_SCRIPT.len() {
+        let mut end = (start + WORKER_SCRIPT_CHUNK_BYTES).min(WORKER_SCRIPT.len());
+        while end > start && !WORKER_SCRIPT.is_char_boundary(end) {
+            end -= 1;
+        }
+        chunks.push(&WORKER_SCRIPT[start..end]);
+        start = end;
+    }
+    chunks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn worker_script_chunks_are_bounded_utf8_safe_and_reassemble() {
+        let chunks = worker_script_chunks();
+        assert!(
+            chunks.len() >= 3,
+            "worker script should require multiple argv chunks"
+        );
+        for chunk in &chunks {
+            assert!(!chunk.is_empty());
+            assert!(
+                chunk.len() <= WORKER_SCRIPT_CHUNK_BYTES,
+                "chunk exceeds limit: {}",
+                chunk.len()
+            );
+        }
+        assert_eq!(chunks.concat(), WORKER_SCRIPT);
+        assert!(
+            WORKER_SCRIPT.len() > 2 * WORKER_SCRIPT_CHUNK_BYTES,
+            "combined worker script should exceed two chunks"
+        );
+    }
 }

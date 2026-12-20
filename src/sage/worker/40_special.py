@@ -13,7 +13,11 @@ class _LocalcasSolutions:
 
     def __str__(self):
         rendered = [
-            ", ".join("%s = %s" % (variable, value) for variable, value in pairs)
+            ", ".join(
+                "%s = %s"
+                % (variable, _localcas_format_expression_text(value))
+                for variable, value in pairs
+            )
             for pairs in self.solutions
         ]
         if len(rendered) == 1:
@@ -23,7 +27,11 @@ class _LocalcasSolutions:
     def to_latex(self):
         rendered = [
             ",\\ ".join(
-                "%s = %s" % (_sage_latex(variable), _sage_latex(value))
+                "%s = %s"
+                % (
+                    _sage_latex(variable),
+                    _localcas_format_expression_latex(value),
+                )
                 for variable, value in pairs
             )
             for pairs in self.solutions

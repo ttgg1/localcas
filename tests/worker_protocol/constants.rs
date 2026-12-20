@@ -432,6 +432,16 @@ fn physical_constant_aliases_slugs_arithmetic_calculus_plot_and_replay() {
         "{:?}",
         r.latex
     );
+    assert!(
+        !r.latex
+            .as_deref()
+            .unwrap_or("")
+            .contains("__localcas_unit_")
+            && !r.text.as_deref().unwrap_or("").contains("__localcas_unit_"),
+        "solve #c leaked internal unit symbols: {:?} / {:?}",
+        r.latex,
+        r.text
+    );
     let r = eval(&mut worker, "simplify(#c/#c)");
     assert!(r.ok, "simplify #c failed: {:?}", r.error);
     let ratio = numeric_text(r.text.as_deref()).expect("simplify #c/#c numeric");
