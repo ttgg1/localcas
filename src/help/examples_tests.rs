@@ -345,3 +345,87 @@ fn catalog_covers_probability_distribution_examples() {
         "distribution search should find normal-pdf"
     );
 }
+
+#[test]
+fn catalog_covers_statistics_and_statmech_examples() {
+    let examples = all_examples();
+    for (id, input, category) in [
+        (
+            "statmech-mean",
+            "mean([1, 2, 3, 4])",
+            ExampleCategory::Algebra,
+        ),
+        (
+            "statmech-variance",
+            "variance([1, 2, 3, 4])",
+            ExampleCategory::Algebra,
+        ),
+        (
+            "statmech-stddev",
+            "stddev([1, 2, 3, 4])",
+            ExampleCategory::Algebra,
+        ),
+        (
+            "statmech-boltzmann",
+            "boltzmann(E, T)",
+            ExampleCategory::Physics,
+        ),
+        (
+            "statmech-fermi-dirac",
+            "fermi_dirac(0, 0, T)",
+            ExampleCategory::Physics,
+        ),
+        (
+            "statmech-bose-einstein",
+            "bose_einstein(E, mu, T)",
+            ExampleCategory::Physics,
+        ),
+        (
+            "statmech-maxwell-boltzmann",
+            "maxwell_boltzmann(1, 1, v)",
+            ExampleCategory::Physics,
+        ),
+        (
+            "statmech-partition",
+            "partition([[0, 1], [1, 3]], T)",
+            ExampleCategory::Physics,
+        ),
+    ] {
+        let entry = examples
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap_or_else(|| panic!("missing statmech example {id}"));
+        assert_eq!(entry.input, input, "{id}");
+        assert_eq!(entry.category, category, "{id}");
+        let compiled = crate::mathlang::compile(entry.input)
+            .unwrap_or_else(|diags| panic!("statmech example {id} failed to compile: {diags:?}"));
+        assert!(!compiled.sage_code.trim().is_empty(), "{id}");
+        assert!(compiled.latex.is_some(), "{id}");
+    }
+    let inputs: Vec<&str> = examples.iter().map(|entry| entry.input).collect();
+    for needle in [
+        "mean(",
+        "variance(",
+        "stddev(",
+        "boltzmann(",
+        "fermi_dirac(",
+        "bose_einstein(",
+        "maxwell_boltzmann(",
+        "partition([[",
+    ] {
+        assert!(
+            inputs.iter().any(|input| input.contains(needle)),
+            "examples catalog missing statistics/statmech coverage for `{needle}`"
+        );
+    }
+    let search = filter_examples("statistics", None);
+    assert!(
+        search.iter().any(|entry| entry.id == "statmech-mean"),
+        "statistics search should find statmech-mean"
+    );
+    let search = filter_examples("statistical mechanics", None);
+    assert!(
+        search.iter().any(|entry| entry.id == "statmech-partition"),
+        "statistical mechanics search should find statmech-partition"
+    );
+}

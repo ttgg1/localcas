@@ -471,6 +471,8 @@ pub(super) fn construct_key(normalized: &str) -> Option<&'static str> {
         | "geometric_mean"
         | "geometric_variance"
         | "geometric_stddev" => Some("distributions"),
+        "mean" | "variance" | "stddev" | "boltzmann" | "fermi_dirac" | "bose_einstein"
+        | "maxwell_boltzmann" | "partition" => Some("statmech"),
         _ => None,
     }
 }

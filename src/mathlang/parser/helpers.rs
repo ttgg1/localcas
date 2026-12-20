@@ -128,8 +128,16 @@ pub(super) fn is_distribution_function(name: &str) -> bool {
     )
 }
 
+pub(super) fn is_statmech_scalar_function(name: &str) -> bool {
+    matches!(
+        name,
+        "boltzmann" | "fermi_dirac" | "bose_einstein" | "maxwell_boltzmann"
+    )
+}
+
 pub(super) fn is_scalar_argument_call(name: &str) -> bool {
     is_distribution_function(name)
+        || is_statmech_scalar_function(name)
         || matches!(
             name,
             "polar"
@@ -144,6 +152,62 @@ pub(super) fn is_scalar_argument_call(name: &str) -> bool {
                 | "rising_factorial"
                 | "gamma"
         )
+}
+
+pub(super) fn validate_partition_arguments(args: &[Expr], signature: &str) -> ParseResult<()> {
+    let Some(levels) = args.first() else {
+        return Ok(());
+    };
+    let hint = "write levels as `[energy, degeneracy]` rows, e.g. `partition([[0, 1], [1, 3]], T)`";
+    let Expr::Matrix { rows, span } = levels else {
+        let found = match levels {
+            Expr::Number { .. } | Expr::Ident { .. } => "not a bracket matrix literal",
+            _ => non_scalar_argument_kind(levels).unwrap_or("not a bracket matrix literal"),
+        };
+        return Err(Diagnostic {
+            span: levels.span(),
+            message: format!(
+                "`partition` expects levels as a bracket matrix literal `[[E_i, g_i], ...]`, but argument 1 is {found}"
+            ),
+            hint: Some(hint.to_string()),
+        });
+    };
+    if rows.is_empty() {
+        return Err(Diagnostic {
+            span: *span,
+            message: "`partition` expects levels to have at least one `[energy, degeneracy]` row"
+                .to_string(),
+            hint: Some(hint.to_string()),
+        });
+    }
+    for (row_index, row) in rows.iter().enumerate() {
+        if row.len() != 2 {
+            let row_span = match (row.first(), row.last()) {
+                (Some(first), Some(last)) => Span::new(first.span().start, last.span().end),
+                _ => *span,
+            };
+            let word = if row.len() == 1 { "entry" } else { "entries" };
+            return Err(Diagnostic {
+                span: row_span,
+                message: format!(
+                    "`partition` expects each levels row `[energy, degeneracy]` to have exactly 2 entries, but row {} has {} {word}",
+                    row_index + 1,
+                    row.len()
+                ),
+                hint: Some(
+                    "write each row as `[energy, degeneracy]`, e.g. `partition([[0, 1], [1, 3]], T)`"
+                        .to_string(),
+                ),
+            });
+        }
+    }
+    if let Some(temperature) = args.get(1) {
+        if let Some(diagnostic) = scalar_argument_diagnostic("partition", 1, temperature, signature)
+        {
+            return Err(diagnostic);
+        }
+    }
+    Ok(())
 }
 pub(super) fn differential_var(token: &Token) -> Option<String> {
     let TokenKind::Ident(normalized) = &token.kind else {
@@ -569,6 +633,54 @@ pub(super) fn command_arity(name: &str) -> Option<CommandArity> {
             max: 1,
             expected: "1 argument",
             signature: "geometric_stddev(p)",
+        }),
+        "mean" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "mean(v)",
+        }),
+        "variance" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "variance(v)",
+        }),
+        "stddev" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "stddev(v)",
+        }),
+        "boltzmann" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "boltzmann(E, T)",
+        }),
+        "fermi_dirac" => Some(CommandArity {
+            min: 3,
+            max: 3,
+            expected: "3 arguments",
+            signature: "fermi_dirac(E, mu, T)",
+        }),
+        "bose_einstein" => Some(CommandArity {
+            min: 3,
+            max: 3,
+            expected: "3 arguments",
+            signature: "bose_einstein(E, mu, T)",
+        }),
+        "maxwell_boltzmann" => Some(CommandArity {
+            min: 3,
+            max: 3,
+            expected: "3 arguments",
+            signature: "maxwell_boltzmann(m, T, v)",
+        }),
+        "partition" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "partition(levels, T)",
         }),
         _ => None,
     }

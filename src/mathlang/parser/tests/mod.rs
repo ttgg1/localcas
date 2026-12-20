@@ -11,6 +11,7 @@ mod distributions;
 mod numerics;
 mod ode;
 mod pde;
+mod statmech;
 mod transforms;
 mod vectors_matrices;
 

@@ -5,6 +5,7 @@ pub const WORKER_SCRIPT: &str = concat!(
     include_str!("worker/10_names.py"),
     include_str!("worker/20_validation.py"),
     include_str!("worker/25_distributions.py"),
+    include_str!("worker/27_statistics.py"),
     include_str!("worker/30_helpers.py"),
     include_str!("worker/40_special.py"),
     include_str!("worker/50_eval.py"),

@@ -28,6 +28,7 @@ const REQUIRED_KEYS: &[&str] = &[
     "transforms",
     "combinatorics",
     "distributions",
+    "statmech",
 ];
 
 #[test]
@@ -45,7 +46,7 @@ fn registry_covers_all_constructs() {
         );
         let max_examples = match *key {
             "vectors" => 9,
-            "distributions" => 12,
+            "distributions" | "statmech" => 12,
             "quick_start" | "complex" => 7,
             "ode" => 6,
             "int" | "constants" | "functions" | "matrices" | "numerics" | "pde" | "transforms"
@@ -1807,4 +1808,245 @@ fn readme_documents_probability_distributions() {
         !readme.contains("probability distributions are not implemented"),
         "README still has stale distribution note"
     );
+}
+
+#[test]
+fn statmech_help_entry_context_and_completions() {
+    let entry = entry("statmech").expect("statmech help entry");
+    assert_eq!(entry.title, "Statistics and statistical mechanics");
+    assert_eq!(entry.category, "Statistics");
+    assert!(
+        (1..=4).contains(&entry.syntax.len()),
+        "statmech syntax lines: {}",
+        entry.syntax.len()
+    );
+    let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+    assert!(examples.len() <= 12, "statmech examples: {examples:?}");
+    assert_eq!(
+        examples,
+        vec![
+            "mean([1, 2, 3, 4])",
+            "variance([1, 2, 3, 4])",
+            "stddev([1, 2, 3, 4])",
+            "mean([x, y, z])",
+            "boltzmann(E, T)",
+            "fermi_dirac(0, 0, T)",
+            "bose_einstein(E, mu, T)",
+            "maxwell_boltzmann(m, T, v)",
+            "partition([[0, 1], [1, 3]], T)",
+            "T^2*d/dT ln(partition([[0, 1], [1, 3]], T))",
+            "phi = const",
+            "mean([phi, 1])",
+        ]
+    );
+    for needle in [
+        "mean(",
+        "variance(",
+        "stddev(",
+        "boltzmann(",
+        "fermi_dirac(",
+        "bose_einstein(",
+        "maxwell_boltzmann(",
+        "partition(",
+        "d/dT",
+        "= const",
+        "phi",
+    ] {
+        assert!(
+            examples.iter().any(|input| input.contains(needle)),
+            "statmech examples missing `{needle}`: {examples:?}"
+        );
+    }
+    for example in entry.examples {
+        let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+            panic!(
+                "statmech example {:?} failed to compile: {diags:?}",
+                example.input
+            )
+        });
+        assert!(!compiled.sage_code.trim().is_empty(), "{:?}", example.input);
+        assert!(
+            compiled.latex.is_some(),
+            "{:?} missing latex",
+            example.input
+        );
+    }
+    let compiled = crate::mathlang::compile("mean([1, 2, 3, 4])").unwrap();
+    assert_eq!(
+        compiled.sage_code,
+        "__localcas_stats_mean__(vector([1, 2, 3, 4]))"
+    );
+    assert_eq!(
+        compiled.latex.as_deref(),
+        Some(r"\operatorname{mean}\left(\begin{pmatrix} 1 \\ 2 \\ 3 \\ 4 \end{pmatrix}\right)")
+    );
+
+    for needle in [
+        "mean",
+        "variance",
+        "stddev",
+        "1/n",
+        "population",
+        "boltzmann",
+        "exp(-E/T)",
+        "fermi_dirac",
+        "exp((E-mu)/T)",
+        "bose_einstein",
+        "maxwell_boltzmann",
+        "sqrt(2/pi)",
+        "(m/T)^(3/2)",
+        "partition",
+        "[energy, degeneracy]",
+        "sum",
+        "g_i",
+        "exp(-E_i/T)",
+        "k_B",
+        "T^2",
+        "ln Z",
+        "d/dT",
+    ] {
+        assert!(
+            entry.sage_equivalent.contains(needle),
+            "statmech sage equivalent missing {needle:?}: {}",
+            entry.sage_equivalent
+        );
+    }
+    let note = entry.note.expect("statmech note");
+    for needle in [
+        "scalar",
+        "mean",
+        "variance",
+        "stddev",
+        "population",
+        "1/n",
+        "exact",
+        "symbolic",
+        "k_B = 1",
+        "energy scale",
+        "boltzmann",
+        "fermi_dirac",
+        "bose_einstein",
+        "E > mu",
+        "maxwell_boltzmann",
+        "m > 0",
+        "T > 0",
+        "partition",
+        "[energy, degeneracy]",
+        "at least one",
+        "T <= 0",
+        "friendly",
+        "worker survives",
+        "approx",
+        "plot",
+        "symbolic constants",
+        "phi = const",
+        "maxwell_speed",
+        "mean_energy",
+        "expectation",
+        "no distribution objects",
+        "canonical average energy",
+        "T^2",
+        "d/dT",
+        "ln Z",
+    ] {
+        assert!(
+            note.contains(needle),
+            "statmech note missing {needle:?}: {note}"
+        );
+    }
+
+    let all_names = [
+        "mean",
+        "variance",
+        "stddev",
+        "boltzmann",
+        "fermi_dirac",
+        "bose_einstein",
+        "maxwell_boltzmann",
+        "partition",
+    ];
+    for name in all_names {
+        assert_eq!(context_key(name, 0), "statmech", "context for {name}");
+        assert_eq!(
+            context_key(&format!("2 * {name}(1)"), 4),
+            "statmech",
+            "context inside expression for {name}"
+        );
+    }
+    assert_eq!(context_key("boltzmann(ε, τ)", 0), "statmech");
+    assert_eq!(context_key("partition([[0, 1]], T)", 0), "statmech");
+    assert_eq!(context_key("binom(5, 2)", 0), "combinatorics");
+
+    for (prefix, expected) in [
+        ("mea", "mean"),
+        ("var", "variance"),
+        ("std", "stddev"),
+        ("boltz", "boltzmann"),
+        ("fermi", "fermi_dirac"),
+        ("bose", "bose_einstein"),
+        ("maxwell", "maxwell_boltzmann"),
+        ("part", "partition"),
+    ] {
+        let c = completions(prefix, &[]);
+        assert!(
+            c.iter().any(|x| x.text == expected && !x.detail.is_empty()),
+            "missing completion {expected} for prefix {prefix}"
+        );
+    }
+    let all = completions("", &[]);
+    for name in all_names {
+        assert!(
+            all.iter().any(|x| x.text == name && !x.detail.is_empty()),
+            "missing completion {name}"
+        );
+    }
+}
+
+#[test]
+fn readme_documents_statistics_and_statmech() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "Statistics and statistical mechanics",
+        "Statistics",
+        "mean([1, 2, 3, 4])",
+        "5/2",
+        "variance([1, 2, 3, 4])",
+        "5/4",
+        "stddev([1, 2, 3, 4])",
+        "sqrt(5)/2",
+        "population variance",
+        "1/n",
+        "boltzmann(E, T)",
+        "exp(-E/T)",
+        "fermi_dirac(0, 0, T)",
+        "1/2",
+        "bose_einstein(E, mu, T)",
+        "E > mu",
+        "maxwell_boltzmann(m, T, v)",
+        "m > 0",
+        "T > 0",
+        "sqrt(2/pi)",
+        "partition([[0, 1], [1, 3]], T)",
+        "1 + 3*exp(-1/T)",
+        "T^2",
+        "d/dT",
+        "ln Z",
+        "k_B = 1",
+        "energy scale",
+        "scalar",
+        "friendly",
+        "approx",
+        "plot",
+        "phi = const",
+        "maxwell_speed",
+        "mean_energy",
+        "expectation",
+        "deferred",
+        "distribution objects",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing statistics/statmech needle {needle:?}"
+        );
+    }
 }

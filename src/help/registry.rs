@@ -471,6 +471,60 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ),
     },
     HelpEntry {
+        key: "statmech",
+        title: "Statistics and statistical mechanics",
+        category: "Statistics",
+        summary: "Compute list statistics and statistical-mechanics factors, speed distributions, and partition functions.",
+        syntax: &[
+            "mean(v), variance(v), stddev(v)  (population variance 1/n)",
+            "boltzmann(E, T), fermi_dirac(E, mu, T), bose_einstein(E, mu, T)",
+            "maxwell_boltzmann(m, T, v)  (m > 0, T > 0)",
+            "partition(levels, T)  (levels = [[E_1, g_1], ...], T > 0)",
+        ],
+        examples: &[
+            HelpExample {
+                input: "mean([1, 2, 3, 4])",
+            },
+            HelpExample {
+                input: "variance([1, 2, 3, 4])",
+            },
+            HelpExample {
+                input: "stddev([1, 2, 3, 4])",
+            },
+            HelpExample {
+                input: "mean([x, y, z])",
+            },
+            HelpExample {
+                input: "boltzmann(E, T)",
+            },
+            HelpExample {
+                input: "fermi_dirac(0, 0, T)",
+            },
+            HelpExample {
+                input: "bose_einstein(E, mu, T)",
+            },
+            HelpExample {
+                input: "maxwell_boltzmann(m, T, v)",
+            },
+            HelpExample {
+                input: "partition([[0, 1], [1, 3]], T)",
+            },
+            HelpExample {
+                input: "T^2*d/dT ln(partition([[0, 1], [1, 3]], T))",
+            },
+            HelpExample {
+                input: "phi = const",
+            },
+            HelpExample {
+                input: "mean([phi, 1])",
+            },
+        ],
+        sage_equivalent: "mean(v) = (1/n)*sum_i v_i, population variance = (1/n)*sum_i (v_i - mean)^2, stddev = sqrt(variance); boltzmann exp(-E/T); fermi_dirac 1/(exp((E-mu)/T)+1); bose_einstein 1/(exp((E-mu)/T)-1) (E > mu); maxwell_boltzmann sqrt(2/pi)*(m/T)^(3/2)*v^2*exp(-m*v^2/(2*T)) (m > 0, T > 0); partition levels rows [energy, degeneracy]: sum_i g_i*exp(-E_i/T); k_B = 1 convention, T = k_B*T_physical; canonical average energy U = T^2*d/dT ln Z",
+        note: Some(
+            "Statistics helpers `mean(v)`, `variance(v)`, and `stddev(v)` take one vector/list argument of scalar values and use the population convention 1/n: exact rationals and symbolic expressions stay exact/symbolic, and non-vector, empty, matrix, string, or non-scalar entries give friendly worker ValueErrors while the worker survives (no distribution objects; distribution families keep their own mean/variance/stddev companions). Statistical-mechanics helpers use the k_B = 1 energy scale convention where T denotes k_B * T_physical (no k_B constant is added): `boltzmann(E, T) = exp(-E/T)`, `fermi_dirac(E, mu, T) = 1/(exp((E-mu)/T)+1)`, `bose_einstein(E, mu, T) = 1/(exp((E-mu)/T)-1)` with support E > mu, `maxwell_boltzmann(m, T, v) = sqrt(2/pi)*(m/T)^(3/2)*v^2*exp(-m*v^2/(2*T))` with m > 0 and T > 0, and `partition(levels, T)` where levels is a bracket matrix literal of [energy, degeneracy] rows (at least one row, exactly two columns) summing to Z(T) = sum_i g_i*exp(-E_i/T). All arguments are scalar except the partition levels matrix, which is structurally validated in the parser; runtime non-scalars, malformed partition shapes, and concrete T <= 0 (or mass m <= 0 for maxwell_boltzmann) give friendly ValueError messages and the worker survives, while symbolic T/m stay symbolic. symbolic constants such as phi = const remain symbolic, and approx/N and plot compose with returned expressions. Sampling, maxwell_speed, mean_energy, and expectation are deferred in v1. The canonical average energy relation in this convention is U = T^2 * d/dT ln Z, e.g. T^2*d/dT ln(partition([[0, 1], [1, 3]], T)).",
+        ),
+    },
+    HelpEntry {
         key: "complex",
         title: "Complex numbers & phasors",
         category: "Algebra",
@@ -915,6 +969,29 @@ pub(super) static FUNCTIONS: &[(&str, &str)] = &[
     ("geometric_mean", "Function geometric_mean(p)"),
     ("geometric_variance", "Function geometric_variance(p)"),
     ("geometric_stddev", "Function geometric_stddev(p)"),
+    ("mean", "Function mean(v) (list arithmetic mean)"),
+    (
+        "variance",
+        "Function variance(v) (population variance, 1/n)",
+    ),
+    (
+        "stddev",
+        "Function stddev(v) (population standard deviation, 1/n)",
+    ),
+    (
+        "boltzmann",
+        "Function boltzmann(E, T) (Boltzmann factor exp(-E/T))",
+    ),
+    ("fermi_dirac", "Function fermi_dirac(E, mu, T)"),
+    ("bose_einstein", "Function bose_einstein(E, mu, T)"),
+    (
+        "maxwell_boltzmann",
+        "Function maxwell_boltzmann(m, T, v) (speed PDF)",
+    ),
+    (
+        "partition",
+        "Function partition(levels, T) (partition function Z)",
+    ),
     ("pi", "Constant pi"),
     ("e", "Constant e"),
     ("inf", "Constant infinity (Sage oo)"),

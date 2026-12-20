@@ -287,6 +287,36 @@ fn distribution_names_reserved_and_aliases_bounded() {
 }
 
 #[test]
+fn statistics_and_statmech_names_reserved_and_bounded() {
+    for name in [
+        "mean",
+        "variance",
+        "stddev",
+        "boltzmann",
+        "fermi_dirac",
+        "bose_einstein",
+        "maxwell_boltzmann",
+        "partition",
+    ] {
+        assert!(
+            FRIENDLY_FUNCTIONS.contains(&name),
+            "`{name}` missing from FRIENDLY_FUNCTIONS"
+        );
+        assert!(is_reserved_constant_name(name), "`{name}` must be reserved");
+    }
+    for name in ["maxwell_speed", "mean_energy", "expectation"] {
+        assert!(
+            !FRIENDLY_FUNCTIONS.contains(&name),
+            "`{name}` must not be a friendly function in v1"
+        );
+        assert!(
+            !is_reserved_constant_name(name),
+            "`{name}` should stay unreserved in v1"
+        );
+    }
+}
+
+#[test]
 fn distribution_worker_helpers_registered_and_bounded() {
     let source = crate::sage::interpreter::WORKER_SCRIPT;
     for helper in [
@@ -339,4 +369,51 @@ fn distribution_worker_helpers_registered_and_bounded() {
         !source.contains("\"gaussian\":"),
         "worker must lower gaussian to the normal helper"
     );
+}
+
+#[test]
+fn statmech_worker_helpers_registered_and_bounded() {
+    let source = crate::sage::interpreter::WORKER_SCRIPT;
+    for helper in ["mean", "variance", "stddev"] {
+        let target = format!("__localcas_stats_{helper}__");
+        assert!(
+            is_reserved_constant_name(&target),
+            "`{target}` must be reserved"
+        );
+        assert!(
+            source.contains(&format!("\"{helper}\":")),
+            "worker statistics helper registry missing `{helper}`"
+        );
+    }
+    for helper in [
+        "boltzmann",
+        "fermi_dirac",
+        "bose_einstein",
+        "maxwell_boltzmann",
+        "partition",
+    ] {
+        let target = format!("__localcas_statmech_{helper}__");
+        assert!(
+            is_reserved_constant_name(&target),
+            "`{target}` must be reserved"
+        );
+        assert!(
+            source.contains(&format!("\"{helper}\":")),
+            "worker statmech helper registry missing `{helper}`"
+        );
+    }
+    assert!(
+        source.contains("\"__localcas_stats_%s__\""),
+        "worker must register statistics helpers dynamically"
+    );
+    assert!(
+        source.contains("\"__localcas_statmech_%s__\""),
+        "worker must register statmech helpers dynamically"
+    );
+    for name in ["maxwell_speed", "mean_energy", "expectation"] {
+        assert!(
+            !source.contains(&format!("\"{name}\":")),
+            "worker must not register deferred helper `{name}`"
+        );
+    }
 }

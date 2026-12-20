@@ -493,6 +493,12 @@ fn call_to_sage(name: &str, args: &[Expr], ctx: SageCtx<'_>) -> String {
             format!("__localcas_dist_geometric_variance__({})", join_args(args))
         }
         "geometric_stddev" => format!("__localcas_dist_geometric_stddev__({})", join_args(args)),
+        "mean" | "variance" | "stddev" => {
+            format!("__localcas_stats_{name}__({})", join_args(args))
+        }
+        "boltzmann" | "fermi_dirac" | "bose_einstein" | "maxwell_boltzmann" | "partition" => {
+            format!("__localcas_statmech_{name}__({})", join_args(args))
+        }
         _ => {
             let mapped = match name {
                 "ln" => "log",
