@@ -1,0 +1,15 @@
+//! Named app color schemes and scheme-driven plot styling.
+
+mod definitions;
+mod styling;
+
+pub use definitions::{
+    all_schemes, default_scheme, scheme_by_id, ColorScheme, PlotPalette, PlotStyle, UiPalette,
+};
+pub use styling::{
+    apply_visuals, color32, math_style, plot_style, scale_percent_for_dpr, selection_text_color,
+    status_colors, StatusColors,
+};
+
+#[cfg(test)]
+mod tests;

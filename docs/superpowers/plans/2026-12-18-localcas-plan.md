@@ -1210,3 +1210,83 @@ Run each and require pass/clean: `cargo fmt --all -- --check`, `cargo clippy --a
 - [ ] **Step 2: Implement lexer/AST/parser/LaTeX/Sage lowering → GREEN.** Add tokens/variant/matches/grammar/validation/diagnostics/previews/lowering/reserved targets; run `cargo test mathlang` → GREEN (existing parser/latex/sage/ODE/PDE/transform/vector/matrix/complex/numerics tests stay green).
 - [ ] **Step 3: Failing worker/help/examples/docs tests, implement → GREEN.** Add real-Sage worker protocol tests for all acceptance examples, symbolic/negative/exact generalized binomial, error/friendly/survival/Greek-gamma cases; add help entry/context/completions/examples/drift tests and README updates; implement worker helpers/friendly names/help registry/examples; run `CARGO_BUILD_JOBS=$(nproc) cargo test` → GREEN.
 - [ ] **Step 4: Full checks + optional UI smoke + commit.** Run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `CARGO_BUILD_JOBS=$(nproc) cargo test`; optionally smoke preview/results/help in the app with isolated XDG dirs (state honestly if display automation is unavailable). Commit `feat(mathlang): add combinatorics, factorials, and binomial shortcuts`.
+
+---
+
+### Task 34: Refactor mathlang modules, keep tests separate, split worker protocol tests
+
+**Files:**
+- Modify/move: `src/mathlang/lexer.rs`, `src/mathlang/names.rs`, `src/mathlang/latex.rs`, `src/mathlang/sage.rs`, `src/mathlang/mod.rs`, `src/mathlang/parser.rs` (becomes `src/mathlang/parser/mod.rs` plus submodules), `src/help/registry.rs`/`src/sage/worker.py` only if a drift-test path changes (should not), `tests/worker_protocol.rs` (becomes harness plus `tests/worker_protocol/*.rs`)
+- Create: `src/mathlang/lexer_tests.rs`, `src/mathlang/names_tests.rs`, `src/mathlang/latex_tests.rs`, `src/mathlang/sage_tests.rs`, `src/mathlang/mod_tests.rs` (or equivalent sibling test files), `src/mathlang/parser/mod.rs` + production submodules (core expressions/calls, calculus, ode, pde, numerics, transforms, literals, helpers/diagnostics), `src/mathlang/parser/tests.rs` + domain test files, `tests/worker_protocol/support.rs` + feature test modules
+- Docs: design spec §Source repository structure, plan Tasks 34–37 (already committed)
+
+**Interfaces / constraints:**
+- Pure organization refactor: preserve public APIs (`mathlang::compile`, `parse`, AST/lowering/Latex functions, diagnostic types/messages/spans), all test assertions and test names/counts, warning-free output, and no new dependencies. No behavior/grammar/preview/worker changes.
+- Extract every inline `#[cfg(test)] mod tests` out of these mathlang production files into sibling files included under `#[cfg(test)]`; split the ~5.2k-line parser tests into domain test files grouped under `parser/tests/` (or `parser/tests.rs` + child modules) so no single test file is dominated by unrelated features.
+- Split parser production code into focused modules by responsibility (core expressions/precedence/calls; calculus constructs; ODE; PDE; numerics; transforms; literals/vectors/matrices/groups; shared arity/diagnostic/free-variable/validation helpers). Keep `parser/mod.rs` as the public entrypoint and shared `Parser` core; child modules may hold `impl Parser` blocks but cross-module methods/helpers must have appropriate `pub(super)`/`pub(in crate::mathlang::parser)` visibility. Avoid moving logic—motion + visibility only.
+- Split `tests/worker_protocol.rs` into a thin harness (`mod support; mod ...;`) with feature-focused modules under `tests/worker_protocol/` and one shared support module for worker startup/protocol helpers; preserve every test and helper behavior; keep one integration target and all 36 worker tests.
+- Do not split data tables mechanically or alter help/registry file paths unless necessary.
+
+- [ ] **Step 1: Baseline + extract mathlang tests.** Record current test counts/`cargo test` baseline; extract lexer/names/latex/sage/mod tests to sibling test files via `#[cfg(test)] #[path = "..."] mod tests;` (or module directory equivalents), keeping assertions identical. Run `cargo test mathlang` → GREEN.
+- [ ] **Step 2: Split parser production code.** Move parser code into `parser/mod.rs` + focused submodules with `pub(super)`/`pub(in ...)` visibility; keep public entrypoint/API paths unchanged; run `cargo test mathlang` → GREEN and check `cargo clippy --all-targets -- -D warnings` for visibility/dead-code issues.
+- [ ] **Step 3: Split parser tests + worker_protocol tests.** Move parser tests into domain files without losing assertions; split `tests/worker_protocol.rs` into harness + `tests/worker_protocol/support.rs` + feature modules; run `cargo test --test worker_protocol` and `cargo test mathlang` → GREEN with same test counts.
+- [ ] **Step 4: Full verification + commit.** Run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `CARGO_BUILD_JOBS=$(nproc) cargo test`; confirm no behavior/test loss. Commit `refactor(mathlang): split parser modules and separate tests`.
+
+---
+
+### Task 35: Refactor help, formulas, and render modules with separate tests
+
+**Files:**
+- Modify/move: `src/help/mod.rs` (split context/query into `src/help/context.rs`), `src/help/registry.rs` (keep entries data, split vocabulary/lookup helpers if useful), `src/help/examples.rs` (extract tests), `src/formulas/mod.rs` (split model/catalog/search modules), `src/formulas/store.rs` (extract tests; optional validation/persistence seam), `src/render/mod.rs` (split renderer/resources/PNG helpers)
+- Create: `src/help/tests.rs`, `src/help/examples_tests.rs`, `src/formulas/model.rs`, `src/formulas/catalog.rs`, `src/formulas/search.rs`, `src/formulas/tests.rs`, `src/formulas/store_tests.rs`, `src/render/*` submodules + `src/render/tests.rs` (names may vary if a cleaner responsibility split is found)
+- Docs: spec/plan (already committed)
+
+**Interfaces / constraints:**
+- Pure organization refactor: preserve public types/functions/reexports and all behavior/assertions/test names/counts; no new dependencies; data tables (registry entries, examples catalog, formula JSON) may stay compact data files, but logic and tests are separated from data.
+- `help`: `help/mod.rs` exposes types/reexports/context API; move query/scanning/context/completion helpers into focused module(s); split `registry.rs` vocabulary/context metadata/lookup from the entry table where it yields clear responsibility without duplicating data; extract all tests to sibling test files.
+- `formulas`: `formulas/mod.rs` re-exports public API; split model/types, embedded catalog/loading and subject/topic/coverage helpers, and search/filter/favorite/recent pure helpers into named modules; split `store.rs` tests to a sibling file and separate validation from persistence if clean; all existing paths (`formulas::{...}`, `formulas::store::{...}`) remain valid.
+- `render`: split async renderer/request/state/resources from LaTeX→PNG helper code along clear seams; keep `render::MathRenderer`/public entrypoints unchanged; tests move to `render/tests.rs`.
+- Do not change help text/examples/formula data, registry keys, or rendering results.
+
+- [ ] **Step 1: Extract help/formulas/render tests.** Move inline tests to sibling test files preserving assertions and names; run `cargo test help formulas render` → GREEN.
+- [ ] **Step 2: Split production modules.** Create focused help/context, formula model/catalog/search, and render resource/renderer/PNG modules with re-exports keeping existing paths; run targeted tests + clippy → GREEN.
+- [ ] **Step 3: Full verification + commit.** Confirm data tables/text/results unchanged and all test counts preserved; run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `CARGO_BUILD_JOBS=$(nproc) cargo test`. Commit `refactor(help-formulas): split modules and separate tests`.
+
+---
+
+### Task 36: Refactor app modules and separate UI tests
+
+**Files:**
+- Modify/move: `src/app/mod.rs` (extract shared chrome/header/settings/status UI helpers into a child module where clean; extract tests), `src/app/browser.rs` (becomes `src/app/browser/mod.rs` + state/actions, examples, formulas/editor modules + tests), `src/app/tour.rs` (becomes `src/app/tour/mod.rs` + overlay module + tests), `src/app/scheme.rs` (becomes `src/app/scheme/mod.rs` + definitions/styling modules + tests), `src/app/state.rs`, `input.rs`, `help_panel.rs`, `result_card.rs`, `typst.rs`, `branding.rs`, `rail.rs`, `desk.rs` (tests separate; desk has no tests), `paths.rs`
+- Create: `src/app/browser/{mod.rs,state.rs,examples.rs,formulas.rs,tests.rs}` (or equivalent clean split), `src/app/tour/{mod.rs,overlay.rs,tests.rs}`, `src/app/scheme/{mod.rs,... ,tests.rs}`, `src/app/*_tests.rs` / `tests.rs` files, optional `src/app/chrome.rs`
+- Docs: spec/plan (already committed)
+
+**Interfaces / constraints:**
+- Pure organization refactor: preserve every public/crate-visible path used elsewhere (`app::browser::*`, `app::tour::*`, `app::scheme::*`, etc. re-exported at their old module paths), UI layout/text/tooltip behavior, tour steps/targets, browser tests, settings/history formats, and test names/counts; no new dependencies; warning-free output.
+- `browser`: split pure state/actions/editor draft logic from examples-tab/row rendering and formulas-tab/detail/editor/preview UI; tests split by state/render/click interaction; preserve row click/non-selectable-label behavior and all render/interaction tests.
+- `tour`: split pure state/steps/geometry/persistence helpers from overlay drawing/target capture; tests separate; preserve tour step content/targets/overlay behavior.
+- `scheme`: split scheme definitions/data from style/color derivation helpers; tests separate; preserve scheme names/visuals.
+- `app/mod.rs` production: keep app struct, `eframe::App` update, panel visibility/help logic, bridge polling/actions; move non-trivial header/chrome/status/settings dialog rendering into a focused module if this can be done without changing behaviors/visibility semantics; extract all inline tests to sibling test files. Every other app production file with inline tests gets its tests moved to a sibling test file. `desk.rs`/`preview.rs` stay as they are (no tests) unless trivial.
+- Do not alter UI text, tour content, browser data, or rendering behavior.
+
+- [ ] **Step 1: Extract app inline tests.** Move tests from all app files with `#[cfg(test)] mod tests` into sibling test files via `#[path]` or directory test modules; preserve assertions/names; run `cargo test app` → GREEN.
+- [ ] **Step 2: Split browser/tour/scheme (and chrome seam if clean).** Create module directories with focused files and re-exports; keep public paths and behavior identical; run targeted tests + `cargo test app` + clippy → GREEN.
+- [ ] **Step 3: Full verification + commit.** Run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `CARGO_BUILD_JOBS=$(nproc) cargo test`; confirm egui/browser click/tour/scheme tests preserved and all counts unchanged. Commit `refactor(app): split browser, tour, and scheme modules and separate tests`.
+
+---
+
+### Task 37: Split embedded Sage worker source into ordered readable parts
+
+**Files:**
+- Create: `src/sage/worker/` ordered Python source part files (e.g. `00_prelude.py`, `10_protocol.py`, `20_validation.py`, `30_helpers.py`, `40_eval.py`, `50_main.py`; exact names/boundaries chosen to match logical sections), preserving exact execution text when concatenated
+- Modify: `src/sage/interpreter.rs` (`WORKER_SCRIPT` built by compile-time `concat!(include_str!(...), ...)` of parts in order instead of `include_str!("worker.py")`), remove/replace `src/sage/worker.py`, any references in `src/mathlang/names.rs` drift test or packaging/tests to use `WORKER_SCRIPT`/assembled parts, docs/plan if needed
+- Docs: spec/plan (already committed)
+
+**Interfaces / constraints:**
+- The Python program executed by the worker must be byte-for-byte equivalent in order/content to the previous `worker.py` (no logic/formatting/comment changes beyond file-boundary splits; ensure trailing newlines/indentation keep exact concatenation). `sage::interpreter::WORKER_SCRIPT` remains `&'static str`/same pub API and all worker/sage bridge tests unchanged.
+- Split along top-level section boundaries into readable named parts (imports/prelude, protocol JSON I/O, validation/names, helper functions, evaluation/special constructs, worker main loop); avoid splitting inside functions/classes. If a single-file target is required anywhere, update references to the assembled script.
+- Search all references to `worker.py` (Rust includes, tests, scripts/docs) and update them; no runtime file-path dependency changes for installed binaries.
+
+- [ ] **Step 1: Baseline concatenation check.** Record current `worker.py` checksum/test behavior and identify safe top-level split boundaries/section map; note all references to `worker.py` via `rg`.
+- [ ] **Step 2: Split Python parts + update embedding.** Create ordered part files and compile-time concatenation in `interpreter.rs`; update drift tests/references to use assembled `WORKER_SCRIPT`; verify concatenation matches prior script byte-for-byte (e.g. temp diff before deleting old file) and run `cargo test --test worker_protocol` + `cargo test sage_bridge` → GREEN.
+- [ ] **Step 3: Full verification + docs/README check + commit.** Run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `CARGO_BUILD_JOBS=$(nproc) cargo test`; confirm all test counts preserved and no stale `worker.py` references remain outside intended docs. Commit `refactor(sage): split worker source into ordered parts`.

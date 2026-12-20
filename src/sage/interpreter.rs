@@ -1,6 +1,14 @@
 use std::process::{Child, Command, Stdio};
 
-pub const WORKER_SCRIPT: &str = include_str!("worker.py");
+pub const WORKER_SCRIPT: &str = concat!(
+    include_str!("worker/00_prelude.py"),
+    include_str!("worker/10_names.py"),
+    include_str!("worker/20_validation.py"),
+    include_str!("worker/30_helpers.py"),
+    include_str!("worker/40_special.py"),
+    include_str!("worker/50_eval.py"),
+    include_str!("worker/60_main.py"),
+);
 
 const SAGE_PROBE: &str = "import sage.all; from sage.repl.preparse import preparse";
 
