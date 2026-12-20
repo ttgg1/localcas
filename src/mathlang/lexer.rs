@@ -15,6 +15,8 @@ pub enum TokenKind {
     RBracket,
     Cross,
     Comma,
+    Semicolon,
+    Bang,
     DotDot,
     Arrow,
     Equals,
@@ -100,6 +102,8 @@ pub fn lex(input: &str) -> Result<Vec<Token>, Vec<Diagnostic>> {
             ']' => Some(TokenKind::RBracket),
             '×' => Some(TokenKind::Cross),
             ',' => Some(TokenKind::Comma),
+            ';' => Some(TokenKind::Semicolon),
+            '!' => Some(TokenKind::Bang),
             '=' => Some(TokenKind::Equals),
             '\'' => Some(TokenKind::Prime),
             c if c.is_ascii_digit() => {
@@ -353,10 +357,42 @@ mod tests {
         );
         assert_eq!(toks[1].span, Span::new(1, 2));
         assert_eq!(toks[3].span, Span::new(4, 6));
-        // Factorial `!` is not a prime token.
-        let err = lex("y!").unwrap_err();
-        assert_eq!(err[0].span, Span::new(1, 2));
-        assert_eq!(err[0].message, "unexpected character `!`");
+        // Factorial `!` is a postfix token, not a prime token.
+        let toks = lex("y!").unwrap();
+        assert_eq!(
+            toks.iter().map(|t| t.kind.clone()).collect::<Vec<_>>(),
+            vec![TokenKind::Ident("y".into()), TokenKind::Bang]
+        );
+        assert_eq!(toks[1].span, Span::new(1, 2));
+        assert_eq!(toks[1].lexeme, "!");
+    }
+
+    #[test]
+    fn lexes_factorial_and_binomial_semicolon_tokens() {
+        let toks = lex("(n; k)!").unwrap();
+        assert_eq!(
+            toks.iter().map(|t| t.kind.clone()).collect::<Vec<_>>(),
+            vec![
+                TokenKind::LParen,
+                TokenKind::Ident("n".into()),
+                TokenKind::Semicolon,
+                TokenKind::Ident("k".into()),
+                TokenKind::RParen,
+                TokenKind::Bang,
+            ]
+        );
+        let semicolon = toks
+            .iter()
+            .find(|t| t.kind == TokenKind::Semicolon)
+            .expect("semicolon token");
+        assert_eq!(semicolon.span, Span::new(2, 3));
+        assert_eq!(semicolon.lexeme, ";");
+        let bang = toks
+            .iter()
+            .find(|t| t.kind == TokenKind::Bang)
+            .expect("bang token");
+        assert_eq!(bang.span, Span::new(6, 7));
+        assert_eq!(bang.lexeme, "!");
     }
 
     #[test]

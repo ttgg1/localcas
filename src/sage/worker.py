@@ -28,8 +28,10 @@ try:
     from sage.all import QQ as _sage_QQ
     from sage.all import diff as _sage_diff
     from sage.all import find_root as _sage_find_root
+    from sage.all import gamma as _sage_gamma
     from sage.all import latex as _sage_latex
     from sage.all import matrix as _sage_matrix
+    from sage.all import multinomial as _sage_multinomial
     from sage.all import numerical_integral as _sage_numerical_integral
     from sage.all import solve as _sage_solve
     from sage.all import var as _sage_var
@@ -91,6 +93,10 @@ _FRIENDLY_SAGE_NAMES = frozenset(
         "real_part",
         "imag_part",
         "arg",
+        "binomial",
+        "factorial",
+        "falling_factorial",
+        "rising_factorial",
     }
 )
 # Names introduced by user assignments (friendly or raw) or auto-created
@@ -227,6 +233,69 @@ def _localcas_numerics_operand(value, call, position, allow_equation=False):
         "%s expects a scalar expression for %s, got %s."
         % (call, position, kind)
     )
+
+
+def _localcas_gamma(*args):
+    """Call Sage's gamma function with friendly arity/type validation."""
+    if len(args) != 1:
+        raise ValueError("gamma(x) expects 1 argument, got %d." % len(args))
+    value = args[0]
+    kind = _localcas_numeric_kind(value)
+    if kind is not None:
+        raise ValueError("gamma(x) expects a scalar argument, got %s." % kind)
+    try:
+        return _sage_gamma(value)
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "gamma(x) could not evaluate this argument: %s. Check that it is a "
+            "valid scalar argument." % detail
+        ) from exc
+
+
+def _localcas_multinomial(*parts):
+    """Call Sage's multinomial with friendly validation and error messages."""
+    if len(parts) < 2:
+        raise ValueError(
+            "multinomial(...) expects at least 2 parts, got %d." % len(parts)
+        )
+    for index, part in enumerate(parts, start=1):
+        kind = _localcas_numeric_kind(part)
+        if kind is not None:
+            raise ValueError(
+                "multinomial(...) expects scalar parts, but part %d is %s."
+                % (index, kind)
+            )
+    try:
+        return _sage_multinomial(*parts)
+    except TypeError as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "multinomial(...) could not evaluate these parts: %s. Use numeric "
+            "parts (nonnegative integers); for two symbolic parts use binomial "
+            "binom(n, k) for a binomial coefficient." % detail
+        ) from exc
+    except Exception as exc:
+        detail = str(exc) or type(exc).__name__
+        raise ValueError(
+            "multinomial(...) could not evaluate these parts: %s. Use numeric "
+            "parts (nonnegative integers)." % detail
+        ) from exc
+
+
+def _localcas_scalar_callable(name, function):
+    """Wrap a Sage combinatorics callable to reject runtime non-scalars."""
+
+    def call(*args):
+        for value in args:
+            kind = _localcas_numeric_kind(value)
+            if kind is not None:
+                raise ValueError(
+                    "%s(...) expects scalar arguments, got %s." % (name, kind)
+                )
+        return function(*args)
+
+    return call
 
 
 def _localcas_var_declaration_names(code):
@@ -1878,12 +1947,22 @@ def _friendly_namespace():
         "__localcas_charpoly__": _localcas_charpoly,
         "__localcas_polar__": _localcas_polar,
         "__localcas_rect__": _localcas_rect,
+        "__localcas_multinomial__": _localcas_multinomial,
+        "__localcas_gamma__": _localcas_gamma,
     }
     for name, symbol in _ode_marker_symbols().items():
         ns[name] = symbol
     for name in _FRIENDLY_SAGE_NAMES:
         if name in _NS:
             ns[name] = _NS[name]
+    for name in (
+        "binomial",
+        "factorial",
+        "falling_factorial",
+        "rising_factorial",
+    ):
+        if name in _NS:
+            ns[name] = _localcas_scalar_callable(name, _NS[name])
     ns["matrix"] = _localcas_matrix
     ns["SR"] = _sage_SR
     ns["conjugate"] = _localcas_conjugate
@@ -2131,6 +2210,30 @@ def _matrix_text(value):
 
 def _friendly_exception(exc):
     message = str(exc)
+    if isinstance(exc, TypeError) and "cannot coerce arguments" in message:
+        lowered = message.lower()
+        if "ambient free module" in lowered or "free module" in lowered:
+            kind = "a vector"
+        elif "matrixspace" in lowered or "matrix" in lowered:
+            kind = "a matrix"
+        elif "list" in lowered:
+            kind = "a list"
+        else:
+            kind = "a non-scalar value"
+        return ValueError(
+            "this operation expects scalar arguments, got %s; factorial and "
+            "combinatorics helpers accept scalar values." % kind
+        )
+    if isinstance(exc, AttributeError) and (
+        "FreeModule" in message
+        or "MatrixSpace" in message
+        or "free module" in message.lower()
+    ):
+        kind = "a matrix" if "matrix" in message.lower() else "a vector"
+        return ValueError(
+            "this operation expects scalar arguments, got %s; factorial and "
+            "combinatorics helpers accept scalar values." % kind
+        )
     if isinstance(exc, NotImplementedError) and not message.strip():
         return ValueError(
             "this operation is not supported for these operands; for vectors "

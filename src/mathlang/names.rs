@@ -37,6 +37,14 @@ pub const FRIENDLY_FUNCTIONS: &[&str] = &[
     "arg",
     "polar",
     "rect",
+    "binom",
+    "choose",
+    "factorial",
+    "multinomial",
+    "perm",
+    "arrangements",
+    "falling_factorial",
+    "rising_factorial",
 ];
 
 /// Friendly constant names, plus the Sage/worker name `oo` for infinity and the
@@ -133,6 +141,7 @@ pub const WORKER_TARGETS: &[&str] = &[
     "real_part",
     "imag_part",
     "arg",
+    "binomial",
 ];
 
 /// Whether `name` is a built-in, reserved friendly construct/function, worker
@@ -189,6 +198,25 @@ mod tests {
         assert!(is_reserved_constant_name("__localcas_solve_one__"));
         assert!(is_reserved_constant_name("__localcas_polar__"));
         assert!(is_reserved_constant_name("__localcas_rect__"));
+        for name in [
+            "binom",
+            "choose",
+            "factorial",
+            "multinomial",
+            "perm",
+            "arrangements",
+            "falling_factorial",
+            "rising_factorial",
+            "binomial",
+            "__localcas_multinomial__",
+            "__localcas_gamma__",
+        ] {
+            assert!(is_reserved_constant_name(name), "`{name}` must be reserved");
+        }
+        assert!(
+            !is_reserved_constant_name("gamma"),
+            "`gamma` must stay usable as an ordinary Greek variable"
+        );
         assert!(is_reserved_constant_name("nint"));
         assert!(is_reserved_constant_name("find_root"));
         assert!(is_reserved_constant_name("nsolve"));
@@ -308,6 +336,10 @@ mod tests {
             "real_part",
             "imag_part",
             "arg",
+            "binomial",
+            "factorial",
+            "falling_factorial",
+            "rising_factorial",
         ] {
             assert!(
                 names.contains(&expected),
@@ -321,6 +353,9 @@ mod tests {
         assert!(is_reserved_constant_name("__localcas_sub__"));
         assert!(is_reserved_constant_name("__localcas_polar__"));
         assert!(is_reserved_constant_name("__localcas_rect__"));
+        assert!(is_reserved_constant_name("__localcas_multinomial__"));
+        assert!(is_reserved_constant_name("__localcas_gamma__"));
+        assert!(!is_reserved_constant_name("gamma"));
         assert!(is_reserved_constant_name("__localcas_ode__"));
         assert!(is_reserved_constant_name("__localcas_ode_y0__"));
         assert!(is_reserved_constant_name("ode"));

@@ -65,6 +65,7 @@ fn expr_to_latex_ctx(expr: &Expr, ctx: LatexCtx<'_>) -> String {
         }
         Expr::Binary { op, lhs, rhs, .. } => binary_to_latex(*op, lhs, rhs, ctx),
         Expr::Call { name, args, .. } => call_to_latex(name, args, ctx),
+        Expr::Factorial { expr, .. } => factorial_to_latex(expr, ctx),
         Expr::Equation { lhs, rhs, .. } => {
             format!(
                 "{} = {}",
@@ -442,6 +443,7 @@ fn precedence(expr: &Expr) -> u8 {
         Expr::Number { .. }
         | Expr::Ident { .. }
         | Expr::Call { .. }
+        | Expr::Factorial { .. }
         | Expr::Integral { .. }
         | Expr::Derivative { .. }
         | Expr::Limit { .. }
@@ -483,11 +485,53 @@ fn call_to_latex(name: &str, args: &[Expr], ctx: LatexCtx<'_>) -> String {
         "abs" if args.len() == 1 => {
             format!("\\left|{}\\right|", expr_to_latex_ctx(&args[0], ctx))
         }
+        "binom" | "choose" if args.len() == 2 => format!(
+            "\\binom{{{}}}{{{}}}",
+            binomial_arg_to_latex(&args[0], ctx),
+            binomial_arg_to_latex(&args[1], ctx)
+        ),
+        "factorial" if args.len() == 1 => factorial_to_latex(&args[0], ctx),
         _ => match function_command(name) {
             Some(command) => format!("{command}\\left({}\\right)", joined_args()),
             None => format!("\\operatorname{{{}}}\\left({}\\right)", name, joined_args()),
         },
     }
+}
+
+fn factorial_to_latex(operand: &Expr, ctx: LatexCtx<'_>) -> String {
+    let nested_factorial = matches!(operand, Expr::Factorial { .. })
+        || matches!(
+            operand,
+            Expr::Call { name, .. } if name == "factorial"
+        );
+    if nested_factorial {
+        return format!("{}!", wrap(expr_to_latex_ctx(operand, ctx)));
+    }
+    format!("{}!", maybe_paren(operand, PREC_ATOM, ctx))
+}
+
+fn binomial_arg_to_latex(expr: &Expr, ctx: LatexCtx<'_>) -> String {
+    if let Expr::Binary {
+        op: BinaryOp::Div,
+        lhs,
+        rhs,
+        ..
+    } = expr
+    {
+        if let Expr::Unary {
+            op: UnaryOp::Neg,
+            expr: numerator,
+            ..
+        } = &**lhs
+        {
+            return format!(
+                "-\\frac{{{}}}{{{}}}",
+                expr_to_latex_ctx(numerator, ctx),
+                expr_to_latex_ctx(rhs, ctx)
+            );
+        }
+    }
+    expr_to_latex_ctx(expr, ctx)
 }
 
 fn function_command(name: &str) -> Option<&'static str> {
@@ -1090,5 +1134,52 @@ mod tests {
             tex("F = laplace(exp(-a*t), t, s)"),
             r"F = \mathcal{L}_{t \to s}\left\{\exp\left(-a \cdot t\right)\right\}"
         );
+    }
+
+    #[test]
+    fn latex_renders_combinatorics_and_factorial_previews() {
+        for (input, expected) in [
+            ("binom(n, k)", r"\binom{n}{k}"),
+            ("choose(n, k)", r"\binom{n}{k}"),
+            ("(n; k)", r"\binom{n}{k}"),
+            ("(n + 1; 2)", r"\binom{n + 1}{2}"),
+            ("(5; 2 + 1)", r"\binom{5}{2 + 1}"),
+            ("((1+2); 3)", r"\binom{1 + 2}{3}"),
+            ("binom(n + 1, k - 1)", r"\binom{n + 1}{k - 1}"),
+            ("binom(x^2, 2)", r"\binom{x^{2}}{2}"),
+            ("binom(-1/2, k)", r"\binom{-\frac{1}{2}}{k}"),
+            ("factorial(n)", "n!"),
+            ("n!", "n!"),
+            ("n !", "n!"),
+            ("5!", "5!"),
+            ("(n + 1)!", r"\left(n + 1\right)!"),
+            ("factorial(n + 1)", r"\left(n + 1\right)!"),
+            ("(-n)!", r"\left(-n\right)!"),
+            ("factorial(-n)", r"\left(-n\right)!"),
+            ("n!^2", r"n!^{2}"),
+            ("(n!)!", r"\left(n!\right)!"),
+            ("factorial(factorial(n))", r"\left(n!\right)!"),
+            ("2n!", "2 n!"),
+            ("-n!", "-n!"),
+            ("(n; k)!", r"\binom{n}{k}!"),
+            ("perm(5, 2)", r"\operatorname{perm}\left(5,\ 2\right)"),
+            (
+                "arrangements(5, 2)",
+                r"\operatorname{arrangements}\left(5,\ 2\right)",
+            ),
+            (
+                "rising_factorial(5, 2)",
+                r"\operatorname{rising_factorial}\left(5,\ 2\right)",
+            ),
+            (
+                "multinomial(3, 1, 2)",
+                r"\operatorname{multinomial}\left(3,\ 1,\ 2\right)",
+            ),
+            ("gamma(5)", r"\operatorname{gamma}\left(5\right)"),
+            ("f = 5!", "f = 5!"),
+            ("a = binom(5, 2)", r"a = \binom{5}{2}"),
+        ] {
+            assert_eq!(tex(input), expected, "{input}");
+        }
     }
 }

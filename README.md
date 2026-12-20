@@ -214,6 +214,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Sum / product** | `sum 1/n^2, n=1..inf`, `prod n, n=1..5` | `sum(1/n**2, n, 1, oo)`, `product(n, n, 1, 5)` |
 | **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4)`, `solve(x^2 = 4, x)` | `solve(x**2-5*x+6==0, x)` |
 | **Algebra** | `simplify(x + x)`, `factor(x^2 - 1)`, `expand((x+1)^2)` | `simplify(x+x)`, `factor(x**2-1)`, `expand((x+1)**2)` |
+| **Combinatorics and factorials** | `binom(5, 2)` → `10`, `choose(5, 2)`, `(5; 2)` → `10`, `5!` → `120`, `n!`, `multinomial(3, 1, 2)` → `60`, `perm(5, 2)` → `20`, `arrangements(5, 2)`, `falling_factorial(5, 2)`, `rising_factorial(5, 2)`, `gamma(5)` → `24` | `binomial(5, 2)`, `factorial(5)`, `multinomial(3, 1, 2)`, `falling_factorial(5, 2)`, `rising_factorial(5, 2)`, `gamma(5)` |
 | **Numeric approximation** | `approx(pi)`, `approx(pi, 10)` | `N(pi, digits=10)` |
 | **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)` | `plot(sin(x), (x, -5, 5))` |
 | **Assignment** | `a = 5` then `a^2` | `a = 5` |
@@ -292,7 +293,8 @@ Details worth knowing:
   name: `y'` is the first derivative with respect to the default independent
   variable `x`, `y''` is second order, and `y'(t)`/`y''(t)` name an explicit
   independent variable `t`. Prime is distinct from factorial `!`
-  (factorials are not implemented). A top-level differential equation with
+  (postfix factorial is supported; see Combinatorics and factorials). A
+  top-level differential equation with
   `==` auto-solves: `y' == k*y` → `y(x) = C1*e^(k*x)`,
   `y' == k*y, y(0) == y0` → `y(x) = y0*e^(k*x)` (literal
   `y(0) == 1` gives `e^(k*x)`), `y'(t) == -lambda*y(t)` solves with respect
@@ -386,6 +388,31 @@ Details worth knowing:
   `sage:` remains the escape hatch. This first cut covers basic
   SymPy-evaluable scalar forms; general piecewise, distributional, or
   assumption-dependent forms may be unsupported.
+- **Combinatorics and factorials**: `binom(n, k)` and `choose(n, k)` are
+  aliases for Sage `binomial(n, k)`, and `(n; k)` is the parenthesized
+  binomial shortcut requiring exactly two comma-free expressions separated by
+  one `;` (whitespace-insensitive, nested expressions allowed, e.g.
+  `(n + 1; 2)` and `(5; 2 + 1)`); ordinary `(expr)` is unchanged. The
+  generalized and negative binomial coefficients stay exact: `binom(-3, 2)` → `6`,
+  `binom(5, -1)` → `0`, and `binom(-1/2, k)` remains an exact rational
+  symbolic coefficient without float contamination. `factorial(n)` and
+  postfix `n!` compute factorials (`5!` → `120`, `0!` → `1`); postfix `!`
+  binds tighter than `^` (precedence: `-n!` is `-(n!)`, `2n!` is `2*(n!)`,
+  `n!^2` is `(n!)^2`, and `(n!)!` is allowed). Prefix or lone `!` and double
+  factorial `n!!` are rejected with positioned diagnostics; double factorial is
+  out of scope for this cut (use `(n!)!` or `factorial(n)*factorial(n-1)`).
+  `multinomial(k1, k2, ...)` takes comma-separated numeric parts (at least
+  two) and matches Sage `multinomial`; symbolic or invalid parts give a
+  friendly worker error suggesting numeric parts or `binom(n, k)` for two
+  symbolic parts. `perm(n, k)` and `arrangements(n, k)` alias
+  `falling_factorial(n, k)` (`perm(5, 2)` → `20`); `falling_factorial`,
+  `rising_factorial`, and `gamma` are also available, e.g. `gamma(5)` → `24`
+  and `gamma(1/2)` → `sqrt(pi)`. `gamma(x)` calls Sage's gamma function
+  internally, while Greek `γ` normalizes to `gamma` and remains an ordinary
+  variable (`γ = 2`, `gamma*x`) that does not collide with the helper.
+  Combinatorics helpers reject vectors, matrices, lists, and equations with
+  positioned parser diagnostics; runtime non-scalars give friendly worker
+  errors. Double factorial and Stirling numbers are out of scope.
 - **Bounds and limit targets** (leading integral bounds and limit targets)
   must be a bound atom: a number, identifier/constant, signed atom, or a
   parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).
@@ -517,7 +544,8 @@ feature: arithmetic and implicit multiplication, functions/constants,
 assignment, symbolic constants, integrals, derivatives, limits, sums and
 products, Taylor expansions, `nint`/`find_root`/`nsolve`, ODEs, PDEs, Laplace
 and Fourier transforms, vectors/vector calculus, matrices/eigen/systems,
-complex numbers/phasors, plots, raw `sage:` input, plus graduate particle and
+complex numbers/phasors, combinatorics and factorials, plots, raw `sage:`
+input, plus graduate particle and
 high-energy physics worked examples (relativistic kinematics, invariant mass,
 two-body decay momentum/width, Mandelstam relations, luminosity/event-rate,
 Higgs vev, QCD running coupling, Pauli trace identities, Compton shift,
