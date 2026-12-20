@@ -2,6 +2,10 @@
 
 Native Rust/egui calculator front end for the local SageMath installation. See `docs/superpowers/specs/2026-12-18-localcas-design.md` for the approved design and `docs/superpowers/plans/2026-12-18-localcas-plan.md` for the implementation plan.
 
+## License
+
+`localcas` is public-release software licensed under `GPL-3.0-or-later`. The full unmodified GNU GPL v3 text is in the repository-root `LICENSE` file, and Cargo/PKGBUILD/README metadata declare the same SPDX identifier. By contributing, you agree that your contributions are licensed under `GPL-3.0-or-later`.
+
 ## Agent skills
 
 ### Issue tracker

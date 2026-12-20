@@ -967,21 +967,23 @@ Fast routine development checks (do not launch real Sage):
 
 ```sh
 cargo build
+cargo test
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
-cargo test
 ```
 
 `cargo test` includes unit tests for the parser/LaTeX/Sage lowering, renderer,
 help registry, and app state, plus the fast `cli_version` and `install_script`
 integration tests. The real-Sage integration targets (`worker_protocol` and
 `sage_bridge`) are gated behind the `sage-tests` feature because Sage
-interpreter startup dominates test runtime. Run the full suite before
-commit/merge/PR:
+interpreter startup dominates test runtime.
+
+Full suite (required before commit/merge/PR):
 
 ```sh
-cargo clippy --all-targets --features sage-tests -- -D warnings
 CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests
+cargo fmt --all -- --check
+cargo clippy --all-targets --features sage-tests -- -D warnings
 ```
 
 Targeted real-Sage runs:
@@ -994,17 +996,19 @@ cargo test --test sage_bridge --features sage-tests
 Those integration tests require Sage: if no Sage-capable Python interpreter is
 found they fail with a clear message rather than being skipped.
 
-Installer and packaging scripts have their own shell tests (the packaging test
-needs `makepkg` on an Arch-family system):
+Installer and packaging scripts also have standalone shell tests (the packaging
+test needs `makepkg` on an Arch-family system):
 
 ```sh
 sh scripts/test-install.sh
 sh scripts/test-pkgbuild.sh
 ```
 
-The fast `cargo test` suite runs `scripts/test-install.sh` as well. Formatting
-is checked with `cargo fmt --all -- --check`. The full pre-commit/merge checks
-are the fast suite plus clippy and the real-Sage tests above.
+`cargo test` already runs `scripts/test-install.sh` through the
+`install_script` target, so run it standalone when iterating on the installer
+rather than as a second gate. `scripts/test-pkgbuild.sh` is not part of
+`cargo test`; run it as a standalone targeted check when changing `PKGBUILD`
+or packaging.
 
 ## Contributing and reporting issues
 
@@ -1020,12 +1024,16 @@ Issues and pull requests are welcome on GitHub:
   input if possible. Check whether the raw `sage:` escape hatch already covers
   it.
 - **Pull requests**: keep changes focused, add or update tests where behavior
-  changes, and run the fast checks (`cargo fmt --all -- --check`,
-  `cargo clippy --all-targets -- -D warnings`, `cargo test`,
-  `sh scripts/test-install.sh`, `sh scripts/test-pkgbuild.sh`) plus the
-  real-Sage suite when touching Sage behavior. Do not include secrets,
-  credentials, or unrelated generated files.
-- Contributions are accepted under the project's GPL-3.0-or-later license.
+  changes, and follow the [Testing and development](#testing-and-development)
+  workflow: run the fast routine checks while developing, then the full suite
+  before commit/merge/PR (`CARGO_BUILD_JOBS=$(nproc) cargo test --features
+  sage-tests`, `cargo fmt --all -- --check`,
+  `cargo clippy --all-targets --features sage-tests -- -D warnings`). Use the
+  standalone shell checks as targeted checks when changing the installer or
+  packaging. Do not include secrets, credentials, or unrelated generated files.
+- Contributions are accepted under the project's GPL-3.0-or-later license; by
+  submitting a pull request you agree your contribution is licensed under the
+  same terms (see [`LICENSE`](LICENSE)).
 
 ## License
 

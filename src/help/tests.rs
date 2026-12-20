@@ -2060,11 +2060,15 @@ fn readme_documents_public_release_license_and_install_paths() {
         "${XDG_DATA_HOME:-$HOME/.local/share}/licenses/localcas/LICENSE",
         "/usr/share/licenses/localcas/LICENSE",
         "Contributing and reporting issues",
-        "WITHOUT\nANY WARRANTY",
     ] {
         assert!(
             readme.contains(needle),
             "README missing public release/license needle {needle:?}"
         );
     }
+    let readme_normalized = readme.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        readme_normalized.contains("WITHOUT ANY WARRANTY"),
+        "README missing GPL warranty disclaimer"
+    );
 }

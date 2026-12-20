@@ -331,7 +331,7 @@ mkdir -p "$install_dir" "$desktop_dir" "$icon_dir" "$license_dir" ||
 tmp_bin="$install_dir/.localcas.tmp.$$"
 tmp_desktop="$desktop_dir/.localcas.desktop.tmp.$$"
 tmp_icon="$icon_dir/.localcas.svg.tmp.$$"
-tmp_license="$license_dir/.localcas-LICENSE.tmp.$$"
+tmp_license="$license_dir/.localcas.license.tmp.$$"
 cp "$src" "$tmp_bin" ||
   die "could not copy localcas into $install_dir"
 cp "$tmpdir/localcas.desktop" "$tmp_desktop" ||
