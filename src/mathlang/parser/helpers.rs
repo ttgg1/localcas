@@ -1,0 +1,750 @@
+use super::ParseResult;
+use crate::mathlang::ast::*;
+use crate::mathlang::diagnostics::{Diagnostic, Span};
+use crate::mathlang::lexer::{Token, TokenKind};
+use crate::mathlang::names::*;
+
+pub(super) fn leftover_diagnostic(token: &Token) -> Diagnostic {
+    if matches!(token.kind, TokenKind::Equals) {
+        Diagnostic {
+            span: token.span,
+            message: "unexpected `=`: equations are only allowed inside solve(...), nsolve(...), find_root(...), and ode(...)".to_string(),
+            hint: Some("use solve(equation, variable), nsolve(equation, x=guess), find_root(equation, x=a..b), or ode(equation, y, x) to work with an equation".to_string()),
+        }
+    } else if matches!(token.kind, TokenKind::Prime) {
+        malformed_prime_diagnostic(token.span)
+    } else if matches!(token.kind, TokenKind::DoubleEquals) {
+        Diagnostic {
+            span: token.span,
+            message:
+                "unexpected `==`; ODE shorthand must be a top-level equation such as `y' == k*y`"
+                    .to_string(),
+            hint: Some(
+                "write the ODE equation at the top level, or use ode(equation, y, x)".to_string(),
+            ),
+        }
+    } else if matches!(token.kind, TokenKind::Semicolon) {
+        unexpected_semicolon_diagnostic(token.span)
+    } else {
+        Diagnostic {
+            span: token.span,
+            message: format!("unexpected token `{}`", token.lexeme),
+            hint: None,
+        }
+    }
+}
+
+pub(super) fn unexpected_semicolon_diagnostic(span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message:
+            "unexpected `;`: semicolons are only allowed inside a binomial coefficient `(n; k)`"
+                .to_string(),
+        hint: Some(
+            "write a binomial coefficient such as `(5; 2)` or use `binom(n, k)`".to_string(),
+        ),
+    }
+}
+
+pub(super) fn binomial_missing_after_diagnostic(span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: "binomial shortcut `(n; k)` requires an expression after `;`".to_string(),
+        hint: Some("write e.g. `(5; 2)` or use `binom(n, k)`".to_string()),
+    }
+}
+
+pub(super) fn binomial_comma_free_diagnostic(span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: "binomial shortcut `(n; k)` requires comma-free sides".to_string(),
+        hint: Some("remove top-level commas inside `(n; k)` or use `binom(...)`".to_string()),
+    }
+}
+
+pub(super) fn scalar_argument_diagnostic(
+    name: &str,
+    index: usize,
+    arg: &Expr,
+    signature: &str,
+) -> Option<Diagnostic> {
+    non_scalar_argument_kind(arg).map(|kind| Diagnostic {
+        span: arg.span(),
+        message: format!(
+            "`{name}` expects scalar arguments, but argument {} is {kind}",
+            index + 1
+        ),
+        hint: Some(format!("write `{signature}` with scalar arguments")),
+    })
+}
+
+pub(super) fn validate_scalar_arguments(
+    name: &str,
+    args: &[Expr],
+    signature: &str,
+) -> ParseResult<()> {
+    for (index, arg) in args.iter().enumerate() {
+        if let Some(diagnostic) = scalar_argument_diagnostic(name, index, arg, signature) {
+            return Err(diagnostic);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn is_scalar_argument_call(name: &str) -> bool {
+    matches!(
+        name,
+        "polar"
+            | "rect"
+            | "binom"
+            | "choose"
+            | "factorial"
+            | "multinomial"
+            | "perm"
+            | "arrangements"
+            | "falling_factorial"
+            | "rising_factorial"
+            | "gamma"
+    )
+}
+pub(super) fn differential_var(token: &Token) -> Option<String> {
+    let TokenKind::Ident(normalized) = &token.kind else {
+        return None;
+    };
+    let rest = token.lexeme.strip_prefix('d')?;
+    let mut chars = rest.chars();
+    let ch = chars.next()?;
+    if chars.next().is_some() {
+        return None;
+    }
+    if !(ch.is_ascii_alphabetic() || matches!(ch, 'α'..='ω')) {
+        return None;
+    }
+    normalized.strip_prefix('d').map(str::to_string)
+}
+
+pub(super) fn is_differential(token: &Token) -> bool {
+    differential_var(token).is_some()
+}
+#[derive(Clone, Copy)]
+pub(super) struct CommandArity {
+    pub(super) min: usize,
+    pub(super) max: usize,
+    pub(super) expected: &'static str,
+    pub(super) signature: &'static str,
+}
+
+pub(super) fn command_arity(name: &str) -> Option<CommandArity> {
+    match name {
+        "abs" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "abs(x)",
+        }),
+        "conjugate" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "conjugate(z)",
+        }),
+        "conj" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "conj(z)",
+        }),
+        "real_part" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "real_part(z)",
+        }),
+        "re" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "re(z)",
+        }),
+        "imag_part" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "imag_part(z)",
+        }),
+        "im" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "im(z)",
+        }),
+        "arg" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "arg(z)",
+        }),
+        "polar" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "polar(r, theta)",
+        }),
+        "rect" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "rect(r, theta)",
+        }),
+        "binom" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "binom(n, k)",
+        }),
+        "choose" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "choose(n, k)",
+        }),
+        "factorial" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "factorial(n)",
+        }),
+        "multinomial" => Some(CommandArity {
+            min: 2,
+            max: usize::MAX,
+            expected: "at least 2 arguments",
+            signature: "multinomial(k1, k2, ...)",
+        }),
+        "perm" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "perm(n, k)",
+        }),
+        "arrangements" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "arrangements(n, k)",
+        }),
+        "falling_factorial" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "falling_factorial(n, k)",
+        }),
+        "rising_factorial" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "rising_factorial(n, k)",
+        }),
+        "gamma" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "gamma(x)",
+        }),
+        "dot" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "dot(u, v)",
+        }),
+        "cross" => Some(CommandArity {
+            min: 2,
+            max: 2,
+            expected: "2 arguments",
+            signature: "cross(u, v)",
+        }),
+        "norm" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "norm(u)",
+        }),
+        "grad" => Some(CommandArity {
+            min: 1,
+            max: 2,
+            expected: "1 or 2 arguments",
+            signature: "grad(f, [x, y, z])",
+        }),
+        "div" => Some(CommandArity {
+            min: 1,
+            max: 2,
+            expected: "1 or 2 arguments",
+            signature: "div(F, [x, y, z])",
+        }),
+        "curl" => Some(CommandArity {
+            min: 1,
+            max: 2,
+            expected: "1 or 2 arguments",
+            signature: "curl(F, [x, y, z])",
+        }),
+        "laplacian" => Some(CommandArity {
+            min: 1,
+            max: 2,
+            expected: "1 or 2 arguments",
+            signature: "laplacian(f, [x, y, z])",
+        }),
+        "det" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "det(M)",
+        }),
+        "transpose" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "transpose(M)",
+        }),
+        "inverse" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "inverse(M)",
+        }),
+        "rank" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "rank(M)",
+        }),
+        "trace" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "trace(M)",
+        }),
+        "rref" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "rref(M)",
+        }),
+        "eigenvalues" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "eigenvalues(M)",
+        }),
+        "eigenvectors" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "eigenvectors(M)",
+        }),
+        "charpoly" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "charpoly(M)",
+        }),
+        _ => None,
+    }
+}
+
+pub(super) fn arity_diagnostic(
+    name: &str,
+    arity: CommandArity,
+    found: usize,
+    span: Span,
+) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: format!("`{name}` expects {}, found {found}", arity.expected),
+        hint: Some(format!("write `{}`", arity.signature)),
+    }
+}
+
+pub(super) fn imaginary_unit_assignment_diagnostic(name: &str, span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: format!(
+            "`{name}` is the imaginary unit and cannot be used as an assignment target"
+        ),
+        hint: Some(format!(
+            "choose another variable name such as `j`, or use raw `sage: var('{name}')` to create a literal symbolic variable named `{name}`"
+        )),
+    }
+}
+
+pub(super) fn imaginary_unit_constant_diagnostic(name: &str, span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: format!("`{name}` is the imaginary unit and cannot be declared as a constant"),
+        hint: Some(format!(
+            "choose another constant name such as `phi`, or use raw `sage: var('{name}')` to create a literal symbolic variable named `{name}`"
+        )),
+    }
+}
+
+pub(super) fn expression_free_variables(expr: &Expr) -> Vec<(String, Span)> {
+    let mut variables = Vec::new();
+    collect_free_variables(expr, &mut variables);
+    variables.sort_by(|(left, _), (right, _)| left.cmp(right));
+    variables
+}
+
+pub(super) fn add_free_variable(variables: &mut Vec<(String, Span)>, name: &str, span: Span) {
+    if variables.iter().all(|(existing, _)| existing != name) {
+        variables.push((name.to_string(), span));
+    }
+}
+
+pub(super) fn collect_scoped_free_variables(
+    expr: &Expr,
+    bound: &str,
+    variables: &mut Vec<(String, Span)>,
+) {
+    let mut inner = Vec::new();
+    collect_free_variables(expr, &mut inner);
+    for (name, span) in inner {
+        if name != bound {
+            add_free_variable(variables, &name, span);
+        }
+    }
+}
+
+pub(super) fn collect_free_variables(expr: &Expr, variables: &mut Vec<(String, Span)>) {
+    match expr {
+        Expr::Number { .. } => {}
+        Expr::Ident { name, span } => {
+            if is_imaginary_unit_name(name) || !is_reserved_constant_name(name) {
+                add_free_variable(variables, name, *span);
+            }
+        }
+        Expr::Unary { expr, .. } => collect_free_variables(expr, variables),
+        Expr::Binary { lhs, rhs, .. } => {
+            collect_free_variables(lhs, variables);
+            collect_free_variables(rhs, variables);
+        }
+        Expr::Call { args, .. } => {
+            for arg in args {
+                collect_free_variables(arg, variables);
+            }
+        }
+        Expr::Factorial { expr, .. } => collect_free_variables(expr, variables),
+        Expr::Equation { lhs, rhs, .. } => {
+            collect_free_variables(lhs, variables);
+            collect_free_variables(rhs, variables);
+        }
+        Expr::Integral {
+            integrand,
+            var,
+            lower,
+            upper,
+            ..
+        } => {
+            collect_scoped_free_variables(integrand, var, variables);
+            if let Some(lower) = lower {
+                collect_free_variables(lower, variables);
+            }
+            if let Some(upper) = upper {
+                collect_free_variables(upper, variables);
+            }
+        }
+        Expr::Derivative { var, expr, .. } => {
+            collect_scoped_free_variables(expr, var, variables);
+        }
+        Expr::Limit {
+            var, target, expr, ..
+        } => {
+            collect_free_variables(target, variables);
+            collect_scoped_free_variables(expr, var, variables);
+        }
+        Expr::SumProduct {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => {
+            collect_free_variables(lower, variables);
+            collect_free_variables(upper, variables);
+            collect_scoped_free_variables(expr, var, variables);
+        }
+        Expr::Plot {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => {
+            collect_scoped_free_variables(expr, var, variables);
+            if let Some(lower) = lower {
+                collect_free_variables(lower, variables);
+            }
+            if let Some(upper) = upper {
+                collect_free_variables(upper, variables);
+            }
+        }
+        Expr::Taylor {
+            expr, var, point, ..
+        } => {
+            if let Some(var) = var {
+                collect_scoped_free_variables(expr, var, variables);
+            } else {
+                collect_free_variables(expr, variables);
+            }
+            if let Some(point) = point {
+                collect_free_variables(point, variables);
+            }
+        }
+        Expr::NInt {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        }
+        | Expr::FindRoot {
+            expr,
+            var,
+            lower,
+            upper,
+            ..
+        } => {
+            collect_scoped_free_variables(expr, var, variables);
+            collect_free_variables(lower, variables);
+            collect_free_variables(upper, variables);
+        }
+        Expr::NSolve {
+            equation,
+            var,
+            guess,
+            ..
+        } => {
+            collect_scoped_free_variables(equation, var, variables);
+            collect_free_variables(guess, variables);
+        }
+        Expr::Vector { items, .. } => {
+            for item in items {
+                collect_free_variables(item, variables);
+            }
+        }
+        Expr::Matrix { rows, .. } => {
+            for row in rows {
+                for entry in row {
+                    collect_free_variables(entry, variables);
+                }
+            }
+        }
+        Expr::EquationList { equations, .. } => {
+            for equation in equations {
+                collect_free_variables(equation, variables);
+            }
+        }
+        Expr::Prime {
+            name, arg, span, ..
+        } => {
+            if is_imaginary_unit_name(name) || !is_reserved_constant_name(name) {
+                add_free_variable(variables, name, *span);
+            }
+            if let Some(arg) = arg {
+                collect_free_variables(arg, variables);
+            }
+        }
+        Expr::Ode {
+            equation,
+            dependent,
+            independent,
+            initial_conditions,
+            ..
+        } => {
+            let mut inner = Vec::new();
+            collect_free_variables(equation, &mut inner);
+            for (name, span) in inner {
+                if name != *dependent && name != *independent {
+                    add_free_variable(variables, &name, span);
+                }
+            }
+            for ic in initial_conditions {
+                let mut ic_vars = Vec::new();
+                collect_free_variables(&ic.point, &mut ic_vars);
+                collect_free_variables(&ic.value, &mut ic_vars);
+                for (name, span) in ic_vars {
+                    if name != *dependent && name != *independent {
+                        add_free_variable(variables, &name, span);
+                    }
+                }
+            }
+        }
+        Expr::Pde {
+            equation,
+            dependent,
+            independent,
+            ..
+        } => {
+            let mut inner = Vec::new();
+            collect_free_variables(equation, &mut inner);
+            for (name, span) in inner {
+                let is_dependent = name == *dependent
+                    || split_pde_suffix_identifier(&name)
+                        .is_some_and(|(base, _)| base == dependent);
+                if !is_dependent && !independent.contains(&name) {
+                    add_free_variable(variables, &name, span);
+                }
+            }
+        }
+        Expr::Transform {
+            expr,
+            source,
+            target,
+            span,
+            ..
+        } => {
+            collect_scoped_free_variables(expr, source, variables);
+            add_free_variable(variables, target, *span);
+        }
+    }
+}
+
+pub(super) fn imaginary_unit_binding_diagnostic(name: &str, span: Span, role: &str) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: format!("`{name}` is the imaginary unit and cannot be used as {role}"),
+        hint: Some(format!(
+            "choose another variable name such as `j`, or use raw `sage: var('{name}')` to create a literal symbolic variable named `{name}`"
+        )),
+    }
+}
+
+pub(super) fn cross_misuse(token: &Token) -> Diagnostic {
+    Diagnostic {
+        span: token.span,
+        message: "the cross-product shortcut requires a vector literal on both sides; use `*` for scalar multiplication or `cross(u, v)` for vector variables".to_string(),
+        hint: Some("write `[1, 2, 3] x [4, 5, 6]` for a cross product".to_string()),
+    }
+}
+
+pub(super) fn vector_scalar_arithmetic(
+    op: BinaryOp,
+    span: Span,
+    lhs_is_vector: bool,
+) -> Diagnostic {
+    let message = match op {
+        BinaryOp::Add => "cannot add a vector and a scalar".to_string(),
+        BinaryOp::Sub if lhs_is_vector => "cannot subtract a scalar from a vector".to_string(),
+        BinaryOp::Sub => "cannot subtract a vector from a scalar".to_string(),
+        _ => unreachable!("only addition and subtraction reach this diagnostic"),
+    };
+    Diagnostic {
+        span,
+        message,
+        hint: Some(
+            "write a vector on both sides, e.g. `[1, 2, 3] + [4, 5, 6]`, or use `*` for scalar multiplication"
+                .to_string(),
+        ),
+    }
+}
+
+pub(super) fn is_matrix_shaped(expr: &Expr) -> bool {
+    match expr {
+        Expr::Matrix { .. } => true,
+        Expr::Unary { expr, .. } => is_matrix_shaped(expr),
+        Expr::Binary { op, lhs, rhs, .. } => match op {
+            BinaryOp::Add | BinaryOp::Sub => is_matrix_shaped(lhs) || is_matrix_shaped(rhs),
+            BinaryOp::Mul | BinaryOp::ImplicitMul => {
+                (is_matrix_shaped(lhs) && !is_vector_valued(rhs))
+                    || (is_matrix_shaped(rhs) && !is_vector_valued(lhs))
+            }
+            BinaryOp::Div => is_matrix_shaped(lhs) && !is_vector_valued(rhs),
+            BinaryOp::Pow => is_matrix_shaped(lhs),
+            BinaryOp::Cross => false,
+        },
+        Expr::Call { name, .. } => {
+            matches!(name.as_str(), "matrix" | "transpose" | "inverse" | "rref")
+        }
+        _ => false,
+    }
+}
+
+pub(super) fn is_opaque_operand(expr: &Expr) -> bool {
+    match expr {
+        Expr::Ident { .. } => true,
+        Expr::Unary { expr, .. } => is_opaque_operand(expr),
+        Expr::Binary { op, lhs, rhs, .. } => match op {
+            BinaryOp::Cross => false,
+            _ => is_opaque_operand(lhs) || is_opaque_operand(rhs),
+        },
+        _ => false,
+    }
+}
+
+pub(super) fn is_vector_valued(expr: &Expr) -> bool {
+    match expr {
+        Expr::Vector { .. } => true,
+        Expr::Unary { expr, .. } => is_vector_valued(expr),
+        Expr::Binary { op, lhs, rhs, .. } => match op {
+            BinaryOp::Cross => true,
+            BinaryOp::Add | BinaryOp::Sub => is_vector_valued(lhs) && is_vector_valued(rhs),
+            BinaryOp::Mul | BinaryOp::ImplicitMul => is_vector_valued(lhs) != is_vector_valued(rhs),
+            BinaryOp::Div => is_vector_valued(lhs) && !is_vector_valued(rhs),
+            BinaryOp::Pow => false,
+        },
+        Expr::Call { name, .. } => matches!(name.as_str(), "cross" | "grad" | "curl"),
+        _ => false,
+    }
+}
+
+pub(super) fn non_scalar_argument_kind(expr: &Expr) -> Option<&'static str> {
+    if matches!(expr, Expr::Vector { .. }) || is_vector_valued(expr) {
+        Some("a vector")
+    } else if matches!(expr, Expr::Matrix { .. }) || is_matrix_shaped(expr) {
+        Some("a matrix")
+    } else if matches!(expr, Expr::Equation { .. } | Expr::EquationList { .. }) {
+        Some("an equation")
+    } else {
+        None
+    }
+}
+
+pub(super) fn factorial_operand_diagnostic(expr: &Expr, span: Span) -> Option<Diagnostic> {
+    non_scalar_argument_kind(expr).map(|kind| Diagnostic {
+        span,
+        message: format!("factorial expects a scalar expression, but the operand is {kind}"),
+        hint: Some("apply `!` to a scalar expression such as `5!` or `n!`".to_string()),
+    })
+}
+
+pub(super) fn set_span(expr: &mut Expr, span: Span) {
+    match expr {
+        Expr::Number { span: s, .. }
+        | Expr::Ident { span: s, .. }
+        | Expr::Unary { span: s, .. }
+        | Expr::Binary { span: s, .. }
+        | Expr::Call { span: s, .. }
+        | Expr::Factorial { span: s, .. }
+        | Expr::Equation { span: s, .. }
+        | Expr::Integral { span: s, .. }
+        | Expr::Derivative { span: s, .. }
+        | Expr::Limit { span: s, .. }
+        | Expr::SumProduct { span: s, .. }
+        | Expr::Plot { span: s, .. }
+        | Expr::Taylor { span: s, .. }
+        | Expr::NInt { span: s, .. }
+        | Expr::FindRoot { span: s, .. }
+        | Expr::NSolve { span: s, .. }
+        | Expr::Vector { span: s, .. }
+        | Expr::Matrix { span: s, .. }
+        | Expr::EquationList { span: s, .. }
+        | Expr::Prime { span: s, .. }
+        | Expr::Ode { span: s, .. }
+        | Expr::Pde { span: s, .. }
+        | Expr::Transform { span: s, .. } => *s = span,
+    }
+}
+pub(super) fn malformed_prime_diagnostic(span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: "malformed prime: `'` must follow a variable name, e.g. `y'`".to_string(),
+        hint: Some("write a derivative such as `y'` or `y''`".to_string()),
+    }
+}
