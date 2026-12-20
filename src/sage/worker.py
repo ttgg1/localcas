@@ -48,6 +48,14 @@ finally:
 _NS = {}
 exec("from sage.all import *", _NS)
 
+# Combinatorics Sage calls wrapped to reject runtime non-scalars.
+_SCALAR_COMBINATORICS_SAGE_NAMES = (
+    "binomial",
+    "factorial",
+    "falling_factorial",
+    "rising_factorial",
+)
+
 # Names from sage.all that friendly lowering may call or use as constants.
 # Other star-imported names (e.g. `n`, `i`, `r`, `beta`) must not shadow
 # friendly free variables, which become symbolic `var(...)`s on demand.
@@ -93,10 +101,7 @@ _FRIENDLY_SAGE_NAMES = frozenset(
         "real_part",
         "imag_part",
         "arg",
-        "binomial",
-        "factorial",
-        "falling_factorial",
-        "rising_factorial",
+        *_SCALAR_COMBINATORICS_SAGE_NAMES,
     }
 )
 # Names introduced by user assignments (friendly or raw) or auto-created
@@ -281,6 +286,13 @@ def _localcas_multinomial(*parts):
             "multinomial(...) could not evaluate these parts: %s. Use numeric "
             "parts (nonnegative integers)." % detail
         ) from exc
+
+
+def _localcas_scalar_argument_error(kind):
+    return ValueError(
+        "this operation expects scalar arguments, got %s; factorial and "
+        "combinatorics helpers accept scalar values." % kind
+    )
 
 
 def _localcas_scalar_callable(name, function):
@@ -1955,12 +1967,7 @@ def _friendly_namespace():
     for name in _FRIENDLY_SAGE_NAMES:
         if name in _NS:
             ns[name] = _NS[name]
-    for name in (
-        "binomial",
-        "factorial",
-        "falling_factorial",
-        "rising_factorial",
-    ):
+    for name in _SCALAR_COMBINATORICS_SAGE_NAMES:
         if name in _NS:
             ns[name] = _localcas_scalar_callable(name, _NS[name])
     ns["matrix"] = _localcas_matrix
@@ -2220,20 +2227,14 @@ def _friendly_exception(exc):
             kind = "a list"
         else:
             kind = "a non-scalar value"
-        return ValueError(
-            "this operation expects scalar arguments, got %s; factorial and "
-            "combinatorics helpers accept scalar values." % kind
-        )
+        return _localcas_scalar_argument_error(kind)
     if isinstance(exc, AttributeError) and (
         "FreeModule" in message
         or "MatrixSpace" in message
         or "free module" in message.lower()
     ):
         kind = "a matrix" if "matrix" in message.lower() else "a vector"
-        return ValueError(
-            "this operation expects scalar arguments, got %s; factorial and "
-            "combinatorics helpers accept scalar values." % kind
-        )
+        return _localcas_scalar_argument_error(kind)
     if isinstance(exc, NotImplementedError) and not message.strip():
         return ValueError(
             "this operation is not supported for these operands; for vectors "

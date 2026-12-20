@@ -264,15 +264,7 @@ fn leftover_diagnostic(token: &Token) -> Diagnostic {
             ),
         }
     } else if matches!(token.kind, TokenKind::Semicolon) {
-        Diagnostic {
-            span: token.span,
-            message:
-                "unexpected `;`: semicolons are only allowed inside a binomial coefficient `(n; k)`"
-                    .to_string(),
-            hint: Some(
-                "write a binomial coefficient such as `(5; 2)` or use `binom(n, k)`".to_string(),
-            ),
-        }
+        unexpected_semicolon_diagnostic(token.span)
     } else {
         Diagnostic {
             span: token.span,
@@ -280,6 +272,76 @@ fn leftover_diagnostic(token: &Token) -> Diagnostic {
             hint: None,
         }
     }
+}
+
+fn unexpected_semicolon_diagnostic(span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message:
+            "unexpected `;`: semicolons are only allowed inside a binomial coefficient `(n; k)`"
+                .to_string(),
+        hint: Some(
+            "write a binomial coefficient such as `(5; 2)` or use `binom(n, k)`".to_string(),
+        ),
+    }
+}
+
+fn binomial_missing_after_diagnostic(span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: "binomial shortcut `(n; k)` requires an expression after `;`".to_string(),
+        hint: Some("write e.g. `(5; 2)` or use `binom(n, k)`".to_string()),
+    }
+}
+
+fn binomial_comma_free_diagnostic(span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: "binomial shortcut `(n; k)` requires comma-free sides".to_string(),
+        hint: Some("remove top-level commas inside `(n; k)` or use `binom(...)`".to_string()),
+    }
+}
+
+fn scalar_argument_diagnostic(
+    name: &str,
+    index: usize,
+    arg: &Expr,
+    signature: &str,
+) -> Option<Diagnostic> {
+    non_scalar_argument_kind(arg).map(|kind| Diagnostic {
+        span: arg.span(),
+        message: format!(
+            "`{name}` expects scalar arguments, but argument {} is {kind}",
+            index + 1
+        ),
+        hint: Some(format!("write `{signature}` with scalar arguments")),
+    })
+}
+
+fn validate_scalar_arguments(name: &str, args: &[Expr], signature: &str) -> ParseResult<()> {
+    for (index, arg) in args.iter().enumerate() {
+        if let Some(diagnostic) = scalar_argument_diagnostic(name, index, arg, signature) {
+            return Err(diagnostic);
+        }
+    }
+    Ok(())
+}
+
+fn is_scalar_argument_call(name: &str) -> bool {
+    matches!(
+        name,
+        "polar"
+            | "rect"
+            | "binom"
+            | "choose"
+            | "factorial"
+            | "multinomial"
+            | "perm"
+            | "arrangements"
+            | "falling_factorial"
+            | "rising_factorial"
+            | "gamma"
+    )
 }
 
 fn pde_leftover_diagnostic(token: &Token) -> Diagnostic {
@@ -638,15 +700,7 @@ impl Parser {
                     .to_string(),
                 hint: Some("write factorial after an expression, e.g. `5!` or `n!`".to_string()),
             }),
-            TokenKind::Semicolon => Err(Diagnostic {
-                span: token.span,
-                message:
-                    "unexpected `;`: semicolons are only allowed inside a binomial coefficient `(n; k)`"
-                        .to_string(),
-                hint: Some(
-                    "write a binomial coefficient such as `(5; 2)` or use `binom(n, k)`".to_string(),
-                ),
-            }),
+            TokenKind::Semicolon => Err(unexpected_semicolon_diagnostic(token.span)),
             TokenKind::LParen => self.parse_group(token.span),
             TokenKind::LBracket => self.parse_bracket_literal(token),
             _ => Err(Diagnostic {
@@ -1699,16 +1753,7 @@ impl Parser {
                     let span = token.span;
                     let lexeme = token.lexeme.clone();
                     if matches!(token.kind, TokenKind::Semicolon) {
-                        return Err(Diagnostic {
-                            span,
-                            message:
-                                "unexpected `;`: semicolons are only allowed inside a binomial coefficient `(n; k)`"
-                                    .to_string(),
-                            hint: Some(
-                                "write a binomial coefficient such as `(5; 2)` or use `binom(n, k)`"
-                                    .to_string(),
-                            ),
-                        });
+                        return Err(unexpected_semicolon_diagnostic(span));
                     }
                     let hint = if matches!(token.kind, TokenKind::Equals) {
                         Some("use solve(equation, variable), nsolve(equation, x=guess), find_root(equation, x=a..b), or ode(equation, y, x) to work with an equation".to_string())
@@ -1746,39 +1791,9 @@ impl Parser {
                 });
             }
         }
-        if matches!(
-            name.as_str(),
-            "polar"
-                | "rect"
-                | "binom"
-                | "choose"
-                | "factorial"
-                | "multinomial"
-                | "perm"
-                | "arrangements"
-                | "falling_factorial"
-                | "rising_factorial"
-                | "gamma"
-        ) {
-            let signature =
-                arity
-                    .map(|arity| arity.signature)
-                    .unwrap_or_else(|| match name.as_str() {
-                        "polar" => "polar(r, theta)",
-                        "rect" => "rect(r, theta)",
-                        _ => "binom(n, k)",
-                    });
-            for (index, arg) in args.iter().enumerate() {
-                if let Some(kind) = non_scalar_argument_kind(arg) {
-                    return Err(Diagnostic {
-                        span: arg.span(),
-                        message: format!(
-                            "`{name}` expects scalar arguments, but argument {} is {kind}",
-                            index + 1
-                        ),
-                        hint: Some(format!("write `{signature}` with scalar arguments")),
-                    });
-                }
+        if let Some(arity) = arity {
+            if is_scalar_argument_call(&name) {
+                validate_scalar_arguments(&name, &args, arity.signature)?;
             }
         }
         if name == "solve" {
@@ -3475,21 +3490,10 @@ impl Parser {
                 let semicolon = self.advance().expect("peeked `;`");
                 match self.peek() {
                     None => return Err(self.unclosed_paren(open_span)),
-                    Some(token) if matches!(token.kind, TokenKind::RParen) => {
-                        return Err(Diagnostic {
-                            span: semicolon.span,
-                            message: "binomial shortcut `(n; k)` requires an expression after `;`"
-                                .to_string(),
-                            hint: Some("write e.g. `(5; 2)` or use `binom(n, k)`".to_string()),
-                        });
-                    }
-                    Some(token) if matches!(token.kind, TokenKind::Semicolon) => {
-                        return Err(Diagnostic {
-                            span: semicolon.span,
-                            message: "binomial shortcut `(n; k)` requires an expression after `;`"
-                                .to_string(),
-                            hint: Some("write e.g. `(5; 2)` or use `binom(n, k)`".to_string()),
-                        });
+                    Some(token)
+                        if matches!(token.kind, TokenKind::RParen | TokenKind::Semicolon) =>
+                    {
+                        return Err(binomial_missing_after_diagnostic(semicolon.span));
                     }
                     Some(_) => {}
                 }
@@ -3503,23 +3507,11 @@ impl Parser {
                     Some(token) if matches!(token.kind, TokenKind::RParen) => {
                         let close_span = token.span;
                         self.advance();
-                        for (index, arg) in [&inner, &rhs].iter().enumerate() {
-                            if let Some(kind) = non_scalar_argument_kind(arg) {
-                                return Err(Diagnostic {
-                                    span: arg.span(),
-                                    message: format!(
-                                        "`binom` expects scalar arguments, but argument {} is {kind}",
-                                        index + 1
-                                    ),
-                                    hint: Some(
-                                        "write `binom(n, k)` with scalar arguments".to_string(),
-                                    ),
-                                });
-                            }
-                        }
+                        let args = vec![inner, rhs];
+                        validate_scalar_arguments("binom", &args, "binom(n, k)")?;
                         Ok(Expr::Call {
                             name: "binom".to_string(),
-                            args: vec![inner, rhs],
+                            args,
                             span: Span::new(open_span.start, close_span.end),
                         })
                     }
@@ -3532,14 +3524,9 @@ impl Parser {
                             "remove the extra `;` and use one semicolon, e.g. `(n; k)`".to_string(),
                         ),
                     }),
-                    Some(token) if matches!(token.kind, TokenKind::Comma) => Err(Diagnostic {
-                        span: token.span,
-                        message: "binomial shortcut `(n; k)` requires comma-free sides".to_string(),
-                        hint: Some(
-                            "remove top-level commas inside `(n; k)` or use `binom(...)`"
-                                .to_string(),
-                        ),
-                    }),
+                    Some(token) if matches!(token.kind, TokenKind::Comma) => {
+                        Err(binomial_comma_free_diagnostic(token.span))
+                    }
                     Some(token) => Err(Diagnostic {
                         span: token.span,
                         message: format!(
@@ -3562,14 +3549,7 @@ impl Parser {
             }
             Some(token) if matches!(token.kind, TokenKind::Comma) => {
                 if self.group_has_top_level_semicolon() {
-                    Err(Diagnostic {
-                        span: token.span,
-                        message: "binomial shortcut `(n; k)` requires comma-free sides".to_string(),
-                        hint: Some(
-                            "remove top-level commas inside `(n; k)` or use `binom(...)`"
-                                .to_string(),
-                        ),
-                    })
+                    Err(binomial_comma_free_diagnostic(token.span))
                 } else {
                     Err(Diagnostic {
                         span: token.span,

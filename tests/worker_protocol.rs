@@ -3703,14 +3703,6 @@ fn combinatorics_errors_greek_gamma_and_worker_survival() {
         ("rising_factorial(M, 2)", &["scalar", "matrix"][..]),
     ] {
         let r = eval_input(&mut worker, input, true);
-        if input == "rising_factorial(M, 2)" {
-            // Sage evaluates rising_factorial elementwise on matrices; only
-            // assert it does not crash the worker if it succeeds.
-            if r.ok {
-                assert!(r.latex.is_some(), "{input}: expected a result");
-                continue;
-            }
-        }
         assert!(!r.ok, "{input} should fail with a friendly error");
         let err = r.error.expect("missing non-scalar error");
         assert_eq!(err.kind, "ValueError", "{input}: {err:?}");

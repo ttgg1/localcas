@@ -511,6 +511,9 @@ fn factorial_to_latex(operand: &Expr, ctx: LatexCtx<'_>) -> String {
 }
 
 fn binomial_arg_to_latex(expr: &Expr, ctx: LatexCtx<'_>) -> String {
+    // Pinned preview wants `\binom{-\frac{1}{2}}{k}` for negative rational
+    // binomial arguments; generic division would render `\frac{-1}{2}`, so
+    // hoist a leading unary minus in the numerator.
     if let Expr::Binary {
         op: BinaryOp::Div,
         lhs,

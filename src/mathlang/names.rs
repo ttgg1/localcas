@@ -289,22 +289,27 @@ mod tests {
     #[test]
     fn worker_friendly_names_stay_within_shared_reserved_vocabulary() {
         let source = include_str!("../sage/worker.py");
-        let start = source
-            .find("_FRIENDLY_SAGE_NAMES = frozenset(")
-            .expect("worker must define _FRIENDLY_SAGE_NAMES");
-        let rest = &source[start..];
-        let end = rest
-            .find("\n)")
-            .expect("worker _FRIENDLY_SAGE_NAMES must close with `)`");
-        let block = &rest[..end];
         let mut names = Vec::new();
-        for line in block.lines() {
-            let line = line.trim();
-            if let Some(name) = line
-                .strip_prefix('"')
-                .and_then(|line| line.strip_suffix("\","))
-            {
-                names.push(name);
+        for marker in [
+            "_SCALAR_COMBINATORICS_SAGE_NAMES = (",
+            "_FRIENDLY_SAGE_NAMES = frozenset(",
+        ] {
+            let start = source
+                .find(marker)
+                .unwrap_or_else(|| panic!("worker must define {marker}"));
+            let rest = &source[start..];
+            let end = rest
+                .find("\n)")
+                .unwrap_or_else(|| panic!("worker {marker} must close with `)`"));
+            let block = &rest[..end];
+            for line in block.lines() {
+                let line = line.trim();
+                if let Some(name) = line
+                    .strip_prefix('"')
+                    .and_then(|line| line.strip_suffix("\","))
+                {
+                    names.push(name);
+                }
             }
         }
         assert!(!names.is_empty(), "failed to parse worker friendly names");
