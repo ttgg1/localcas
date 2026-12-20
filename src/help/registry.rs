@@ -244,7 +244,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "sympy.dsolve(Eq(Function('y')(x).diff(x), k*Function('y')(x)), Function('y')(x)); Sage desolve reference: desolve(diff(y(x), x) == k*y(x), y(x))",
         note: Some(
-            "Prime notation is a postfix derivative on the dependent name: `y'` is the first derivative with respect to the default independent variable `x`, `y''` is second order, and `y'(t)`/`y''(t)` name an explicit independent variable `t`. The prime is distinct from factorial `!` (factorials are not implemented). At the top level, a differential equation with `==` auto-solves: `y' == k*y`, `y'(t) == -lambda*y(t)`, `y'' + omega^2 y == 0`; optional comma-separated initial conditions also use `==`, e.g. `y' == k*y, y(0) == 1` or `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0`. Initial conditions are `y(point) == value` or `y'(point) == value`; when supplied, their count and derivative orders must match the ODE order (one for first order, `y` and `y'` for second order). The explicit form `ode(equation, y, x)` accepts the equation with `=` or `==` (do not mix the two) and optional initial conditions such as `ode(y' = k*y, y, x, y(0) = 1)`; use it for disambiguation and embedded use. Supported scope is first-order linear ODEs and linear constant-coefficient second-order ODEs, homogeneous or with simple forcing; higher-order equations, systems, nonlinear equations, malformed primes, conflicting independent variables, and reserved or imaginary bindings (`i`/`I`) are rejected with friendly diagnostics. Algebraic equations with `==` but no derivative receive a diagnostic that algebra `==` auto-solve is not available yet (use solve(...)). Non-dependent symbols such as `k`, `omega`, and `lambda`, and declared symbolic constants such as `phi = const`, remain symbolic parameters. Localcas solves ODEs with SymPy's `dsolve` because Sage 10.10's `desolve` is brittle for unconstrained second-order parameters; for reference, the equivalent Sage command is `desolve(diff(y(x), x) == k*y(x), y(x))`. General solutions keep arbitrary constants (`C1`, `C2`) and harmonic families may display in exponential or trigonometric form; with initial conditions results simplify, e.g. `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0` gives `y(x) = cos(omega*x)`.",
+            "Prime notation is a postfix derivative on the dependent name: `y'` is the first derivative with respect to the default independent variable `x`, `y''` is second order, and `y'(t)`/`y''(t)` name an explicit independent variable `t`. The prime is distinct from factorial `!` (postfix factorial is supported; see Combinatorics and factorials). At the top level, a differential equation with `==` auto-solves: `y' == k*y`, `y'(t) == -lambda*y(t)`, `y'' + omega^2 y == 0`; optional comma-separated initial conditions also use `==`, e.g. `y' == k*y, y(0) == 1` or `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0`. Initial conditions are `y(point) == value` or `y'(point) == value`; when supplied, their count and derivative orders must match the ODE order (one for first order, `y` and `y'` for second order). The explicit form `ode(equation, y, x)` accepts the equation with `=` or `==` (do not mix the two) and optional initial conditions such as `ode(y' = k*y, y, x, y(0) = 1)`; use it for disambiguation and embedded use. Supported scope is first-order linear ODEs and linear constant-coefficient second-order ODEs, homogeneous or with simple forcing; higher-order equations, systems, nonlinear equations, malformed primes, conflicting independent variables, and reserved or imaginary bindings (`i`/`I`) are rejected with friendly diagnostics. Algebraic equations with `==` but no derivative receive a diagnostic that algebra `==` auto-solve is not available yet (use solve(...)). Non-dependent symbols such as `k`, `omega`, and `lambda`, and declared symbolic constants such as `phi = const`, remain symbolic parameters. Localcas solves ODEs with SymPy's `dsolve` because Sage 10.10's `desolve` is brittle for unconstrained second-order parameters; for reference, the equivalent Sage command is `desolve(diff(y(x), x) == k*y(x), y(x))`. General solutions keep arbitrary constants (`C1`, `C2`) and harmonic families may display in exponential or trigonometric form; with initial conditions results simplify, e.g. `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0` gives `y(x) = cos(omega*x)`.",
         ),
     },
     HelpEntry {
@@ -389,6 +389,33 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         sage_equivalent: "matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)",
         note: Some(
             "Matrix literals use double brackets: `[[1, 2], [3, 4]]`. Every row must be non-empty, bracket-delimited, and the same length, and entries must be scalar expressions (nested vectors, matrices, and matrix-valued commands are rejected). Matrix `+`/`-` is elementwise only between matrices with the same shape; mixing a matrix with a scalar or vector gives a friendly error, and scalar scaling works on either side (`2*M`, `M*2`). `*` is shape-aware via Sage: matrix × vector yields a vector, matrix × matrix is matrix multiplication, while vector × vector remains the dot product. Integer division and rational entries stay exact, while decimal literals stay approximate. `det`, `inverse`, `trace`, `eigenvalues`, `eigenvectors`, and `charpoly` require square matrices; `inverse` also requires a nonsingular matrix, while `transpose`, `rank`, and `rref` accept rectangular matrices. Mismatched shapes and wrong types give friendly errors. `det`, `transpose`, `inverse`, `rank`, `trace`, `rref`, `eigenvalues`, `eigenvectors`, and `charpoly` are function calls; `div(...)` is divergence and unrelated to determinants or division (`/` remains division). Solve linear systems with a list of equations and a list of variables, e.g. `solve([x + y = 3, x - y = 1], [x, y])`, returning assignments such as `x = 2, y = 1`. Single equations use `solve(equation, variable)` with one variable and reject vector variable lists. When a system contains symbolic parameters or constants, pass the variable list explicitly; omitting it infers variables from all free symbols in the equations (including constants). Symbolic parameters/constants otherwise stay symbolic. Inconsistent, underdetermined, or malformed systems give friendly errors; consistent redundant overdetermined equations are accepted.",
+        ),
+    },
+    HelpEntry {
+        key: "combinatorics",
+        title: "Combinatorics and factorials",
+        category: "Algebra",
+        summary: "Compute binomial coefficients, factorials, multinomials, falling/rising factorials, and gamma values with friendly aliases.",
+        syntax: &[
+            "binom(n, k), choose(n, k), (n; k)",
+            "factorial(n), n!",
+            "multinomial(k1, k2, ...)",
+            "perm(n, k), arrangements(n, k), falling_factorial(n, k), rising_factorial(n, k), gamma(x)",
+        ],
+        examples: &[
+            HelpExample {
+                input: "binom(5, 2)",
+            },
+            HelpExample { input: "(5; 2)" },
+            HelpExample { input: "5!" },
+            HelpExample {
+                input: "multinomial(3, 1, 2)",
+            },
+            HelpExample { input: "perm(5, 2)" },
+        ],
+        sage_equivalent: "binomial(n, k), factorial(n), multinomial(k1, k2, ...), falling_factorial(n, k), rising_factorial(n, k), gamma(x)",
+        note: Some(
+            "Combinatorics helpers accept scalar arguments and reject structure literals (vectors, matrices, lists, equations) with positioned diagnostics; runtime non-scalars give friendly worker errors. `binom(n, k)` and `choose(n, k)` are aliases for Sage `binomial(n, k)`, and `(n; k)` is the parenthesized binomial shortcut: exactly two comma-free expressions separated by one `;`, whitespace-insensitive, with nested expressions allowed, e.g. `(n + 1; 2)` and `(5; 2 + 1)`; ordinary `(expr)` is unchanged. The generalized and negative binomial coefficients stay exact: `binom(-3, 2)` gives `6`, `binom(5, -1)` gives `0`, and `binom(-1/2, k)` remains an exact rational symbolic coefficient (no float contamination) and previews as `\\binom{-\\frac{1}{2}}{k}`. Factorial precedence: postfix `!` binds tighter than `^`, so `-n!` is `-(n!)`, `2n!` is `2*(n!)`, `n!^2` is `(n!)^2`, and `(n!)!` is allowed. Prefix or lone `!` and double factorial `n!!` are rejected with positioned diagnostics; double factorial is out of scope for this cut (use `(n!)!` or `factorial(n)*factorial(n-1)`). `multinomial(k1, k2, ...)` takes comma-separated parts (at least two) and matches Sage `multinomial`; symbolic/invalid parts give a friendly worker error suggesting numeric parts or `binom(n, k)` for two symbolic parts. `perm(n, k)` and `arrangements(n, k)` alias `falling_factorial(n, k)`; `falling_factorial`, `rising_factorial`, and `gamma` are also available. `gamma(x)` calls Sage's gamma function internally; `gamma` itself is not reserved because Greek `γ` normalizes to the identifier `gamma`, so `γ = 2` and `gamma*x` remain ordinary variables and do not collide with the `gamma(...)` helper. Stirling numbers and double factorial are out of scope for this cut.",
         ),
     },
     HelpEntry {
@@ -781,6 +808,21 @@ pub(super) static FUNCTIONS: &[(&str, &str)] = &[
     ("arg", "Function arg(z)"),
     ("polar", "Function polar(r, theta)"),
     ("rect", "Function rect(r, theta)"),
+    ("binom", "Function binom(n, k) (Sage binomial)"),
+    ("choose", "Function choose(n, k) (alias of binom)"),
+    ("factorial", "Function factorial(n) or postfix n!"),
+    ("multinomial", "Function multinomial(k1, k2, ...)"),
+    ("perm", "Function perm(n, k) (falling factorial)"),
+    (
+        "arrangements",
+        "Function arrangements(n, k) (alias of perm)",
+    ),
+    ("falling_factorial", "Function falling_factorial(n, k)"),
+    ("rising_factorial", "Function rising_factorial(n, k)"),
+    (
+        "gamma",
+        "Function gamma(x) (Sage gamma; Greek γ stays a variable)",
+    ),
     ("pi", "Constant pi"),
     ("e", "Constant e"),
     ("inf", "Constant infinity (Sage oo)"),

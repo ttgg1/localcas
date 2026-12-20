@@ -48,6 +48,7 @@ fn expr_to_sage_ctx(expr: &Expr, ctx: SageCtx<'_>) -> String {
         }
         Expr::Binary { op, lhs, rhs, .. } => binary_to_sage(*op, lhs, rhs, ctx),
         Expr::Call { name, args, .. } => call_to_sage(name, args, ctx),
+        Expr::Factorial { expr, .. } => format!("factorial({})", expr_to_sage_ctx(expr, ctx)),
         Expr::Equation { lhs, rhs, .. } => {
             format!(
                 "{}=={}",
@@ -365,6 +366,7 @@ fn precedence(expr: &Expr) -> u8 {
         Expr::Number { .. }
         | Expr::Ident { .. }
         | Expr::Call { .. }
+        | Expr::Factorial { .. }
         | Expr::Integral { .. }
         | Expr::Derivative { .. }
         | Expr::Limit { .. }
@@ -444,6 +446,14 @@ fn call_to_sage(name: &str, args: &[Expr], ctx: SageCtx<'_>) -> String {
         "arg" => format!("arg({})", join_args(args)),
         "polar" => format!("__localcas_polar__({})", join_args(args)),
         "rect" => format!("__localcas_rect__({})", join_args(args)),
+        "binom" | "choose" => format!("binomial({})", join_args(args)),
+        "factorial" => format!("factorial({})", join_args(args)),
+        "perm" | "arrangements" | "falling_factorial" => {
+            format!("falling_factorial({})", join_args(args))
+        }
+        "rising_factorial" => format!("rising_factorial({})", join_args(args)),
+        "multinomial" => format!("__localcas_multinomial__({})", join_args(args)),
+        "gamma" => format!("__localcas_gamma__({})", join_args(args)),
         _ => {
             let mapped = match name {
                 "ln" => "log",
@@ -607,6 +617,12 @@ mod tests {
             "__localcas_laplacian__",
             "__localcas_polar__",
             "__localcas_rect__",
+            "__localcas_multinomial__",
+            "__localcas_gamma__",
+            "binomial",
+            "factorial",
+            "falling_factorial",
+            "rising_factorial",
             "__localcas_nint__",
             "__localcas_find_root__",
             "__localcas_nsolve__",
@@ -1225,6 +1241,45 @@ mod tests {
             ),
         ] {
             assert_eq!(sage(input), expected, "{input}");
+        }
+    }
+
+    #[test]
+    fn sage_lowers_combinatorics_and_factorial_forms() {
+        for (input, expected) in [
+            ("binom(n,k)", "binomial(n, k)"),
+            ("choose(n, k)", "binomial(n, k)"),
+            ("(n;k)", "binomial(n, k)"),
+            ("(5; 2 + 1)", "binomial(5, 2+1)"),
+            ("binom(-1/2,k)", "binomial(-1/2, k)"),
+            ("choose(n + 1, k - 1)", "binomial(n+1, k-1)"),
+            ("factorial(n)", "factorial(n)"),
+            ("n!", "factorial(n)"),
+            ("n !", "factorial(n)"),
+            ("(n+1)!", "factorial(n+1)"),
+            ("(n + 1)!", "factorial(n+1)"),
+            ("(-n)!", "factorial(-n)"),
+            ("(n!)!", "factorial(factorial(n))"),
+            ("n!^2", "factorial(n)**2"),
+            ("2n!", "2*factorial(n)"),
+            ("-n!", "-factorial(n)"),
+            ("perm(5,2)", "falling_factorial(5, 2)"),
+            ("arrangements(5,2)", "falling_factorial(5, 2)"),
+            ("falling_factorial(5,2)", "falling_factorial(5, 2)"),
+            ("rising_factorial(5,2)", "rising_factorial(5, 2)"),
+            ("multinomial(3,1,2)", "__localcas_multinomial__(3, 1, 2)"),
+            ("gamma(5)", "__localcas_gamma__(5)"),
+            ("gamma(1/2)", "__localcas_gamma__(1/2)"),
+            ("1 + 2*binom(5,2)", "1+2*binomial(5, 2)"),
+            ("gamma*x", "gamma*x"),
+        ] {
+            assert_eq!(sage(input), expected, "{input}");
+        }
+        for (input, expected) in [("a = 5!", "factorial(5)"), ("a = (5; 2)", "binomial(5, 2)")] {
+            let Calculation::Assignment { value, .. } = parse(input).unwrap() else {
+                panic!("{input}: expected assignment");
+            };
+            assert_eq!(expr_to_sage(&value), expected, "{input}");
         }
     }
 }

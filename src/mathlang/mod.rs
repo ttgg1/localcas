@@ -796,4 +796,125 @@ mod tests {
             assert!(err[0].span.end > err[0].span.start, "{bad}");
         }
     }
+
+    #[test]
+    fn compiles_combinatorics_acceptance_examples() {
+        for (input, latex, sage_code) in [
+            ("binom(5, 2)", r"\binom{5}{2}", "binomial(5, 2)"),
+            ("choose(5, 2)", r"\binom{5}{2}", "binomial(5, 2)"),
+            ("(5; 2)", r"\binom{5}{2}", "binomial(5, 2)"),
+            ("binom(n, k)", r"\binom{n}{k}", "binomial(n, k)"),
+            (
+                "binom(-1/2, k)",
+                r"\binom{-\frac{1}{2}}{k}",
+                "binomial(-1/2, k)",
+            ),
+            ("n!", "n!", "factorial(n)"),
+            ("5!", "5!", "factorial(5)"),
+            ("factorial(5)", "5!", "factorial(5)"),
+            ("(n + 1)!", r"\left(n + 1\right)!", "factorial(n+1)"),
+            ("n!^2", r"n!^{2}", "factorial(n)**2"),
+            ("(n!)!", r"\left(n!\right)!", "factorial(factorial(n))"),
+            (
+                "multinomial(3, 1, 2)",
+                r"\operatorname{multinomial}\left(3,\ 1,\ 2\right)",
+                "__localcas_multinomial__(3, 1, 2)",
+            ),
+            (
+                "gamma(5)",
+                r"\operatorname{gamma}\left(5\right)",
+                "__localcas_gamma__(5)",
+            ),
+            (
+                "gamma(1/2)",
+                r"\operatorname{gamma}\left(\frac{1}{2}\right)",
+                "__localcas_gamma__(1/2)",
+            ),
+            (
+                "perm(5, 2)",
+                r"\operatorname{perm}\left(5,\ 2\right)",
+                "falling_factorial(5, 2)",
+            ),
+            (
+                "arrangements(5, 2)",
+                r"\operatorname{arrangements}\left(5,\ 2\right)",
+                "falling_factorial(5, 2)",
+            ),
+            (
+                "falling_factorial(5, 2)",
+                r"\operatorname{falling_factorial}\left(5,\ 2\right)",
+                "falling_factorial(5, 2)",
+            ),
+            (
+                "rising_factorial(5, 2)",
+                r"\operatorname{rising_factorial}\left(5,\ 2\right)",
+                "rising_factorial(5, 2)",
+            ),
+            (
+                "1 + 2*binom(5, 2)",
+                r"1 + 2 \cdot \binom{5}{2}",
+                "1+2*binomial(5, 2)",
+            ),
+        ] {
+            let compiled = code(input);
+            assert_eq!(compiled.input, input);
+            assert_eq!(compiled.latex.as_deref(), Some(latex), "{input}");
+            assert_eq!(compiled.sage_code, sage_code, "{input}");
+            assert_eq!(compiled.sage_display, sage_code, "{input}");
+            assert_eq!(compiled.kind, CalculationKind::Expression, "{input}");
+        }
+
+        let assigned = code("a = 5!");
+        assert_eq!(assigned.latex.as_deref(), Some("a = 5!"));
+        assert_eq!(assigned.sage_code, "factorial(5)");
+        assert_eq!(assigned.sage_display, "a = factorial(5)");
+        assert_eq!(
+            assigned.kind,
+            CalculationKind::Assignment { name: "a".into() }
+        );
+
+        let greek = code("γ = 2");
+        assert_eq!(greek.input, "γ = 2");
+        assert_eq!(greek.latex.as_deref(), Some(r"\gamma = 2"));
+        assert_eq!(greek.sage_code, "2");
+        assert_eq!(greek.sage_display, "gamma = 2");
+        assert_eq!(
+            greek.kind,
+            CalculationKind::Assignment {
+                name: "gamma".into()
+            }
+        );
+        let gamma_mul = code("gamma*x");
+        assert_eq!(gamma_mul.latex.as_deref(), Some(r"\gamma \cdot x"));
+        assert_eq!(gamma_mul.sage_code, "gamma*x");
+
+        for bad in [
+            "!x",
+            "!",
+            "n!!",
+            "[1,2]!",
+            "[[1,2],[3,4]]!",
+            "(;2)",
+            "(1;)",
+            "(1;2;3)",
+            "(1,2;3)",
+            "1;2",
+            "(1;2",
+            "binom(5)",
+            "binom(5, 2, 1)",
+            "factorial(1, 2)",
+            "multinomial(5)",
+            "perm(5)",
+            "arrangements(5)",
+            "falling_factorial(5)",
+            "rising_factorial(5)",
+            "gamma(1, 2)",
+            "binom([1, 2], 2)",
+            "factorial([1, 2])",
+        ] {
+            let err = compile(bad).unwrap_err();
+            assert_eq!(err.len(), 1, "{bad}: {err:?}");
+            assert!(err[0].span.end > err[0].span.start, "{bad}");
+        }
+    }
 }

@@ -471,6 +471,8 @@ fn construct_key(normalized: &str) -> Option<&'static str> {
         | "eigenvectors" | "charpoly" => Some("matrices"),
         "conjugate" | "conj" | "real_part" | "re" | "imag_part" | "im" | "arg" | "polar"
         | "rect" | "i" | "I" => Some("complex"),
+        "binom" | "choose" | "factorial" | "multinomial" | "perm" | "arrangements"
+        | "falling_factorial" | "rising_factorial" | "gamma" => Some("combinatorics"),
         _ => None,
     }
 }
@@ -560,6 +562,7 @@ mod tests {
         "ode",
         "pde",
         "transforms",
+        "combinatorics",
     ];
 
     #[test]
@@ -580,7 +583,7 @@ mod tests {
                 "quick_start" | "complex" => 7,
                 "ode" => 6,
                 "int" | "constants" | "functions" | "matrices" | "numerics" | "pde"
-                | "transforms" => 5,
+                | "transforms" | "combinatorics" => 5,
                 "derivative" | "limit" | "sum" | "prod" | "solve" | "simplify" | "factor"
                 | "expand" | "approx" | "plot" | "assignment" | "raw_sage" => 4,
                 _ => 3,
@@ -863,6 +866,16 @@ mod tests {
             .chain(registry::COMMANDS.iter().map(|(name, _)| *name))
             .collect();
         for (name, detail) in registry::FUNCTIONS {
+            if *name == "gamma" {
+                // Greek γ normalizes to `gamma`; the call helper is internal,
+                // so `gamma` must stay an ordinary variable name for context
+                // and completion only.
+                assert!(
+                    !names::is_reserved_constant_name("gamma"),
+                    "help function `gamma` must stay unreserved"
+                );
+                continue;
+            }
             assert!(
                 names::is_reserved_constant_name(name),
                 "help function `{name}` ({detail}) is missing from the reserved vocabulary"
@@ -1508,6 +1521,10 @@ mod tests {
         ] {
             assert!(note.contains(needle), "note missing {needle:?}: {note}");
         }
+        assert!(
+            !note.contains("factorials are not implemented"),
+            "ode note still has stale factorial text: {note}"
+        );
 
         for (input, cursor) in [
             ("y' == k*y", 0),
@@ -1790,6 +1807,187 @@ mod tests {
                 "missing completion {name}"
             );
         }
+    }
+
+    #[test]
+    fn combinatorics_help_entry_context_and_completions() {
+        let entry = entry("combinatorics").expect("combinatorics help entry");
+        assert_eq!(entry.title, "Combinatorics and factorials");
+        assert_eq!(entry.category, "Algebra");
+        assert_eq!(
+            entry.syntax,
+            &[
+                "binom(n, k), choose(n, k), (n; k)",
+                "factorial(n), n!",
+                "multinomial(k1, k2, ...)",
+                "perm(n, k), arrangements(n, k), falling_factorial(n, k), rising_factorial(n, k), gamma(x)",
+            ]
+        );
+        let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+        assert_eq!(
+            examples,
+            vec![
+                "binom(5, 2)",
+                "(5; 2)",
+                "5!",
+                "multinomial(3, 1, 2)",
+                "perm(5, 2)",
+            ]
+        );
+        for (example, (latex, sage_code)) in entry.examples.iter().zip([
+            (r"\binom{5}{2}", "binomial(5, 2)"),
+            (r"\binom{5}{2}", "binomial(5, 2)"),
+            ("5!", "factorial(5)"),
+            (
+                r"\operatorname{multinomial}\left(3,\ 1,\ 2\right)",
+                "__localcas_multinomial__(3, 1, 2)",
+            ),
+            (
+                r"\operatorname{perm}\left(5,\ 2\right)",
+                "falling_factorial(5, 2)",
+            ),
+        ]) {
+            let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+                panic!(
+                    "combinatorics example {:?} failed: {diags:?}",
+                    example.input
+                )
+            });
+            assert_eq!(
+                compiled.latex.as_deref(),
+                Some(latex),
+                "{:?}",
+                example.input
+            );
+            assert_eq!(compiled.sage_code, sage_code, "{:?}", example.input);
+        }
+        for needle in [
+            "binomial",
+            "factorial",
+            "multinomial",
+            "falling_factorial",
+            "rising_factorial",
+            "gamma",
+        ] {
+            assert!(
+                entry.sage_equivalent.contains(needle),
+                "sage equivalent missing {needle:?}: {}",
+                entry.sage_equivalent
+            );
+        }
+        let note = entry.note.expect("combinatorics note");
+        for needle in [
+            "precedence",
+            "binds tighter",
+            "generalized",
+            "exact",
+            "symbolic",
+            "multinomial",
+            "numeric",
+            "gamma",
+            "Greek",
+            "γ",
+            "double factorial",
+            "out of scope",
+            "binom",
+            "choose",
+            "(n; k)",
+            "perm",
+            "arrangements",
+            "factorial",
+        ] {
+            assert!(note.contains(needle), "note missing {needle:?}: {note}");
+        }
+
+        for (input, cursor) in [
+            ("binom(5, 2)", 0),
+            ("binom(5, 2)", 2),
+            ("choose(5, 2)", 0),
+            ("factorial(5)", 0),
+            ("multinomial(3, 1, 2)", 0),
+            ("perm(5, 2)", 0),
+            ("arrangements(5, 2)", 0),
+            ("falling_factorial(5, 2)", 0),
+            ("rising_factorial(5, 2)", 0),
+            ("gamma(5)", 0),
+            ("γ(5)", 0),
+            ("2 * binom(5, 2)", 4),
+        ] {
+            assert_eq!(
+                context_key(input, cursor),
+                "combinatorics",
+                "{input} at {cursor}"
+            );
+        }
+        assert_eq!(context_key("sin(x)", 0), "functions");
+        assert_eq!(context_key("x^2", 0), "quick_start");
+
+        for (prefix, expected) in [
+            ("bi", "binom"),
+            ("cho", "choose"),
+            ("fact", "factorial"),
+            ("mult", "multinomial"),
+            ("perm", "perm"),
+            ("arr", "arrangements"),
+            ("fall", "falling_factorial"),
+            ("rising", "rising_factorial"),
+            ("gam", "gamma"),
+        ] {
+            let c = completions(prefix, &[]);
+            assert!(
+                c.iter().any(|x| x.text == expected && !x.detail.is_empty()),
+                "missing completion {expected} for prefix {prefix}"
+            );
+        }
+        let all = completions("", &[]);
+        for name in [
+            "binom",
+            "choose",
+            "factorial",
+            "multinomial",
+            "perm",
+            "arrangements",
+            "falling_factorial",
+            "rising_factorial",
+            "gamma",
+        ] {
+            assert!(
+                all.iter().any(|x| x.text == name && !x.detail.is_empty()),
+                "missing completion {name}"
+            );
+        }
+    }
+
+    #[test]
+    fn readme_documents_combinatorics_and_factorials() {
+        let readme = include_str!("../../README.md");
+        for needle in [
+            "Combinatorics and factorials",
+            "binom(5, 2)",
+            "(5; 2)",
+            "5!",
+            "multinomial(3, 1, 2)",
+            "perm(5, 2)",
+            "falling_factorial",
+            "rising_factorial",
+            "gamma",
+            "double factorial",
+            "out of scope",
+            "generalized",
+            "exact",
+            "binds tighter than",
+            "precedence",
+            "γ",
+        ] {
+            assert!(
+                readme.contains(needle),
+                "README missing combinatorics needle {needle:?}"
+            );
+        }
+        assert!(
+            !readme.contains("factorials are not implemented"),
+            "README still has stale factorial note"
+        );
     }
 
     #[test]

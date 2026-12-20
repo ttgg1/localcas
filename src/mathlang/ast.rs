@@ -88,6 +88,10 @@ pub enum Expr {
         args: Vec<Expr>,
         span: Span,
     },
+    Factorial {
+        expr: Box<Expr>,
+        span: Span,
+    },
     Equation {
         lhs: Box<Expr>,
         rhs: Box<Expr>,
@@ -211,6 +215,7 @@ impl Expr {
             | Expr::Unary { span, .. }
             | Expr::Binary { span, .. }
             | Expr::Call { span, .. }
+            | Expr::Factorial { span, .. }
             | Expr::Equation { span, .. }
             | Expr::Integral { span, .. }
             | Expr::Derivative { span, .. }

@@ -443,6 +443,54 @@ static EXAMPLES: LazyLock<Vec<ExampleEntry>> = LazyLock::new(|| {
             Algebra,
             &["matrix", "charpoly"],
         ),
+        ex(
+            "binomial-coefficient",
+            "Binomial coefficient",
+            "Compute 5 choose 2 with binom(n, k).",
+            "binom(5, 2)",
+            Algebra,
+            &["combinatorics", "binomial", "binomial coefficient"],
+        ),
+        ex(
+            "binomial-shortcut",
+            "Binomial coefficient shortcut",
+            "Use the (n; k) shortcut for binomial coefficients.",
+            "(5; 2)",
+            Algebra,
+            &["combinatorics", "binomial", "shorthand"],
+        ),
+        ex(
+            "factorial-postfix",
+            "Factorial",
+            "Compute 5! with postfix factorial.",
+            "5!",
+            Algebra,
+            &["combinatorics", "factorial"],
+        ),
+        ex(
+            "multinomial-parts",
+            "Multinomial coefficient",
+            "Count arrangements of 3, 1, and 2 objects.",
+            "multinomial(3, 1, 2)",
+            Algebra,
+            &["combinatorics", "multinomial"],
+        ),
+        ex(
+            "falling-factorial",
+            "Falling factorial",
+            "Compute the falling factorial 5*4 via perm(5, 2).",
+            "perm(5, 2)",
+            Algebra,
+            &["combinatorics", "falling factorial", "permutation"],
+        ),
+        ex(
+            "gamma-function",
+            "Gamma function",
+            "Evaluate the gamma function at 5 (4! = 24).",
+            "gamma(5)",
+            Algebra,
+            &["combinatorics", "gamma", "special function"],
+        ),
         // Physics (including graduate particle/HEP worked examples)
         ex(
             "physics-kinematics",
@@ -885,6 +933,38 @@ mod tests {
                     .any(|entry| entry.tags.iter().any(|tag| tag == needle)
                         || entry.title.to_lowercase().contains(needle)),
                 "graduate examples missing HEP coverage `{needle}`"
+            );
+        }
+    }
+
+    #[test]
+    fn catalog_covers_combinatorics_and_factorial_examples() {
+        let examples = all_examples();
+        for (id, input) in [
+            ("binomial-coefficient", "binom(5, 2)"),
+            ("binomial-shortcut", "(5; 2)"),
+            ("factorial-postfix", "5!"),
+            ("multinomial-parts", "multinomial(3, 1, 2)"),
+            ("falling-factorial", "perm(5, 2)"),
+            ("gamma-function", "gamma(5)"),
+        ] {
+            let entry = examples
+                .iter()
+                .find(|entry| entry.id == id)
+                .unwrap_or_else(|| panic!("missing combinatorics example {id}"));
+            assert_eq!(entry.input, input, "{id}");
+            assert_eq!(entry.category, ExampleCategory::Algebra, "{id}");
+            let compiled = crate::mathlang::compile(entry.input).unwrap_or_else(|diags| {
+                panic!("combinatorics example {id} failed to compile: {diags:?}")
+            });
+            assert!(!compiled.sage_code.trim().is_empty(), "{id}");
+            assert!(compiled.latex.is_some(), "{id}");
+        }
+        let inputs: Vec<&str> = examples.iter().map(|entry| entry.input).collect();
+        for needle in ["binom(", "(5; 2)", "5!", "multinomial(", "perm(", "gamma("] {
+            assert!(
+                inputs.iter().any(|input| input.contains(needle)),
+                "examples catalog missing combinatorics coverage for `{needle}`"
             );
         }
     }
