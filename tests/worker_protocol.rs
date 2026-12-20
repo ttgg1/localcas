@@ -26,5 +26,7 @@ mod statmech;
 mod support;
 #[path = "worker_protocol/transforms.rs"]
 mod transforms;
+#[path = "worker_protocol/units.rs"]
+mod units;
 #[path = "worker_protocol/vectors.rs"]
 mod vectors;

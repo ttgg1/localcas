@@ -178,7 +178,10 @@ pub(super) fn collect_ode_refs(
         }
         Expr::Pde { equation, .. } => collect_ode_refs(equation, dep, primes, calls),
         Expr::Transform { expr, .. } => collect_ode_refs(expr, dep, primes, calls),
-        Expr::Number { .. }
+        Expr::Quantity { value, .. } => collect_ode_refs(value, dep, primes, calls),
+        Expr::Conversion { expr, .. } => collect_ode_refs(expr, dep, primes, calls),
+        Expr::UnitQuantity { .. }
+        | Expr::Number { .. }
         | Expr::Ident { .. }
         | Expr::PhysicalConstant { .. }
         | Expr::Ode { .. } => {}
@@ -247,7 +250,10 @@ pub(super) fn find_dependent_usage(expr: &Expr, dep: &str) -> Option<Span> {
             .iter()
             .find_map(|equation| find_dependent_usage(equation, dep)),
         Expr::Transform { expr, .. } => find_dependent_usage(expr, dep),
-        Expr::Number { .. }
+        Expr::Quantity { value, .. } => find_dependent_usage(value, dep),
+        Expr::Conversion { expr, .. } => find_dependent_usage(expr, dep),
+        Expr::UnitQuantity { .. }
+        | Expr::Number { .. }
         | Expr::Ident { .. }
         | Expr::PhysicalConstant { .. }
         | Expr::Ode { .. }
@@ -328,6 +334,9 @@ pub(super) fn find_internal_ode_identifier(expr: &Expr) -> Option<(String, Span)
         }),
         Expr::Pde { equation, .. } => find_internal_ode_identifier(equation),
         Expr::Transform { expr, .. } => find_internal_ode_identifier(expr),
+        Expr::Quantity { value, .. } => find_internal_ode_identifier(value),
+        Expr::Conversion { expr, .. } => find_internal_ode_identifier(expr),
+        Expr::UnitQuantity { .. } => None,
     }
 }
 

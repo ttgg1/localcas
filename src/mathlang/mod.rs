@@ -10,6 +10,7 @@ pub mod lexer;
 pub mod names;
 pub mod parser;
 pub mod sage;
+pub mod units;
 
 pub use ast::CalculationKind;
 pub use sage::expr_to_sage;

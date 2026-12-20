@@ -950,6 +950,9 @@ pub(super) fn collect_free_variables(expr: &Expr, variables: &mut Vec<(String, S
             collect_scoped_free_variables(expr, source, variables);
             add_free_variable(variables, target, *span);
         }
+        Expr::Quantity { value, .. } => collect_free_variables(value, variables),
+        Expr::UnitQuantity { .. } => {}
+        Expr::Conversion { expr, .. } => collect_free_variables(expr, variables),
     }
 }
 
@@ -1072,6 +1075,9 @@ pub(super) fn is_matrix_shaped(expr: &Expr) -> bool {
         Expr::Call { name, .. } => {
             matches!(name.as_str(), "matrix" | "transpose" | "inverse" | "rref")
         }
+        Expr::Quantity { value, .. } => is_matrix_shaped(value),
+        Expr::Conversion { expr, .. } => is_matrix_shaped(expr),
+        Expr::UnitQuantity { .. } => false,
         _ => false,
     }
 }
@@ -1084,6 +1090,7 @@ pub(super) fn is_opaque_operand(expr: &Expr) -> bool {
             BinaryOp::Cross => false,
             _ => is_opaque_operand(lhs) || is_opaque_operand(rhs),
         },
+        Expr::Conversion { expr, .. } => is_opaque_operand(expr),
         _ => false,
     }
 }
@@ -1100,6 +1107,9 @@ pub(super) fn is_vector_valued(expr: &Expr) -> bool {
             BinaryOp::Pow => false,
         },
         Expr::Call { name, .. } => matches!(name.as_str(), "cross" | "grad" | "curl"),
+        Expr::Quantity { value, .. } => is_vector_valued(value),
+        Expr::Conversion { expr, .. } => is_vector_valued(expr),
+        Expr::UnitQuantity { .. } => false,
         _ => false,
     }
 }
@@ -1149,7 +1159,10 @@ pub(super) fn set_span(expr: &mut Expr, span: Span) {
         | Expr::Prime { span: s, .. }
         | Expr::Ode { span: s, .. }
         | Expr::Pde { span: s, .. }
-        | Expr::Transform { span: s, .. } => *s = span,
+        | Expr::Transform { span: s, .. }
+        | Expr::Quantity { span: s, .. }
+        | Expr::UnitQuantity { span: s, .. }
+        | Expr::Conversion { span: s, .. } => *s = span,
     }
 }
 pub(super) fn malformed_prime_diagnostic(span: Span) -> Diagnostic {

@@ -1,4 +1,4 @@
-use crate::mathlang::ast::{BinaryOp, Calculation, Expr, SumKind, UnaryOp};
+use crate::mathlang::ast::{BinaryOp, Calculation, ConversionTarget, Expr, SumKind, UnaryOp};
 use crate::mathlang::names::{split_pde_suffix_identifier, PDE_VARIABLES};
 
 const PREC_ADD: u8 = 1;
@@ -325,6 +325,17 @@ fn expr_to_latex_ctx(expr: &Expr, ctx: LatexCtx<'_>) -> String {
                 }
             }
         }
+        Expr::Quantity { value, unit, .. } => {
+            format!("{}\\,{}", expr_to_latex_ctx(value, ctx), unit.latex())
+        }
+        Expr::UnitQuantity { unit, .. } => unit.latex(),
+        Expr::Conversion { expr, target, .. } => {
+            let target_tex = match target {
+                ConversionTarget::Units(unit) => unit.latex(),
+                ConversionTarget::Base => "\\mathrm{base}".to_string(),
+            };
+            format!("{} \\to {}", expr_to_latex_ctx(expr, ctx), target_tex)
+        }
     }
 }
 
@@ -440,7 +451,8 @@ fn precedence(expr: &Expr) -> u8 {
             BinaryOp::Pow => PREC_POW,
         },
         Expr::Unary { .. } => PREC_UNARY,
-        Expr::Equation { .. } => 0,
+        Expr::Quantity { .. } => PREC_MUL,
+        Expr::Equation { .. } | Expr::Conversion { .. } => 0,
         Expr::Number { .. }
         | Expr::Ident { .. }
         | Expr::PhysicalConstant { .. }
@@ -461,7 +473,8 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::Prime { .. }
         | Expr::Ode { .. }
         | Expr::Pde { .. }
-        | Expr::Transform { .. } => PREC_ATOM,
+        | Expr::Transform { .. }
+        | Expr::UnitQuantity { .. } => PREC_ATOM,
     }
 }
 

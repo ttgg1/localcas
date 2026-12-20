@@ -51,6 +51,29 @@ fn normalizes_sum_product_and_greek_identifiers() {
 }
 
 #[test]
+fn lexes_unicode_unit_symbols_without_breaking_greek_normalization() {
+    let toks = lex("Ω Å °C °F ° µm μm μ").unwrap();
+    assert_eq!(toks[0].kind, TokenKind::Ident("ohm".into()));
+    assert_eq!(toks[0].lexeme, "Ω");
+    assert_eq!(toks[1].kind, TokenKind::Ident("angstrom".into()));
+    assert_eq!(toks[1].lexeme, "Å");
+    assert_eq!(toks[2].kind, TokenKind::Ident("degC".into()));
+    assert_eq!(toks[2].lexeme, "°C");
+    assert_eq!(toks[3].kind, TokenKind::Ident("degF".into()));
+    assert_eq!(toks[3].lexeme, "°F");
+    assert_eq!(toks[4].kind, TokenKind::Ident("deg".into()));
+    assert_eq!(toks[4].lexeme, "°");
+    assert_eq!(toks[5].kind, TokenKind::Ident("mum".into()));
+    assert_eq!(toks[5].lexeme, "µm");
+    assert_eq!(toks[6].kind, TokenKind::Ident("mum".into()));
+    assert_eq!(toks[6].lexeme, "μm");
+    // Greek μ normalization is preserved for ordinary variables.
+    assert_eq!(toks[7].kind, TokenKind::Ident("mu".into()));
+    assert_eq!(toks[7].lexeme, "μ");
+    assert_eq!(toks[7].span.start, "Ω Å °C °F ° µm μm ".len());
+}
+
+#[test]
 fn lexes_brackets_and_unicode_cross() {
     let toks = lex("[1, 2] × [3]").unwrap();
     let kinds: Vec<_> = toks.iter().map(|t| t.kind.clone()).collect();

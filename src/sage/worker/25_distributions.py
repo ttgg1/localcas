@@ -14,6 +14,8 @@ def _localcas_dist_free_names(values):
         except Exception:
             variables = ()
         for variable in variables:
+            if _localcas_is_unit_variable(variable):
+                continue
             names.add(str(variable))
     return names
 

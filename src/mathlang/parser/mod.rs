@@ -19,6 +19,7 @@ mod numerics;
 mod ode;
 mod pde;
 mod transforms;
+mod units;
 
 #[cfg(test)]
 mod tests;
@@ -184,7 +185,9 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
         parser
             .advance()
             .expect("assignment check guarantees equals token");
-        let value = parser.parse_expr().map_err(|diagnostic| vec![diagnostic])?;
+        let value = parser
+            .parse_expr_with_conversion()
+            .map_err(|diagnostic| vec![diagnostic])?;
         if let Some(token) = parser.peek() {
             return Err(vec![leftover_diagnostic(token)]);
         }
@@ -211,7 +214,9 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
         return Ok(Calculation::Expression(expr));
     }
 
-    let expr = parser.parse_expr().map_err(|diagnostic| vec![diagnostic])?;
+    let expr = parser
+        .parse_expr_with_conversion()
+        .map_err(|diagnostic| vec![diagnostic])?;
 
     if let Some(token) = parser.peek() {
         return Err(vec![leftover_diagnostic(token)]);

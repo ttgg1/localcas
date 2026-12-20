@@ -212,6 +212,11 @@ fn reserved_constant_declarations_do_not_compile() {
         "mertens = const",
         "infinity = const",
         "__localcas_physical_constant__ = const",
+        "unit = const",
+        "unit = 5",
+        "__localcas_quantity__ = const",
+        "__localcas_unit__ = const",
+        "__localcas_convert__ = const",
     ] {
         let err = compile(input).unwrap_err();
         assert!(!err.is_empty(), "{input} should not compile");
@@ -222,6 +227,66 @@ fn reserved_constant_declarations_do_not_compile() {
         );
     }
     assert!(compile("phi = const").is_ok());
+}
+
+#[test]
+fn compiles_unit_quantities_conversions_and_latex_previews() {
+    let q = code("5 m");
+    assert_eq!(q.sage_code, "__localcas_quantity__(5, 'm')");
+    assert_eq!(q.sage_display, "__localcas_quantity__(5, 'm')");
+    assert_eq!(q.latex.as_deref(), Some(r"5\,\mathrm{m}"));
+    assert_eq!(q.kind, CalculationKind::Expression);
+
+    let c = code("5 m to ft");
+    assert_eq!(
+        c.sage_code,
+        "__localcas_convert__(__localcas_quantity__(5, 'm'), 'ft')"
+    );
+    assert_eq!(c.latex.as_deref(), Some(r"5\,\mathrm{m} \to \mathrm{ft}"));
+
+    let a = code("d = 5 m to ft");
+    assert_eq!(
+        a.sage_code,
+        "__localcas_convert__(__localcas_quantity__(5, 'm'), 'ft')"
+    );
+    assert_eq!(
+        a.sage_display,
+        "d = __localcas_convert__(__localcas_quantity__(5, 'm'), 'ft')"
+    );
+    assert_eq!(
+        a.latex.as_deref(),
+        Some(r"d = 5\,\mathrm{m} \to \mathrm{ft}")
+    );
+    assert_eq!(a.kind, CalculationKind::Assignment { name: "d".into() });
+
+    let u = code("phi * unit(m)");
+    assert_eq!(u.sage_code, "phi*__localcas_unit__('m')");
+    assert_eq!(u.latex.as_deref(), Some(r"\phi \cdot \mathrm{m}"));
+
+    let m = code("#hbar * #c to eV nm");
+    assert_eq!(
+        m.sage_code,
+        "__localcas_convert__(__localcas_physical_constant__('hbar')*__localcas_physical_constant__('c'), 'eV nm')"
+    );
+    assert_eq!(
+        m.latex.as_deref(),
+        Some(r"\#hbar \cdot \#c \to \mathrm{eV}\,\mathrm{nm}")
+    );
+
+    // `to` remains an ordinary variable name outside conversion context.
+    let to_var = code("to = 5");
+    assert_eq!(to_var.sage_code, "5");
+    assert_eq!(
+        to_var.kind,
+        CalculationKind::Assignment { name: "to".into() }
+    );
+    assert_eq!(code("to + 1").sage_code, "to+1");
+    assert_eq!(code("to(2)").sage_code, "to(2)");
+    assert_eq!(code("to = const").sage_code, "var('to')");
+
+    // Collision rule: explicit `*` keeps `m` a variable.
+    assert_eq!(code("5*m").sage_code, "5*m");
+    assert_eq!(code("5*m").latex.as_deref(), Some(r"5 \cdot m"));
 }
 
 #[test]

@@ -1,5 +1,6 @@
-use crate::mathlang::ast::{BinaryOp, Expr, SumKind, UnaryOp};
+use crate::mathlang::ast::{BinaryOp, ConversionTarget, Expr, SumKind, UnaryOp};
 use crate::mathlang::names::{pde_marker_name, split_pde_suffix_identifier};
+use crate::mathlang::units::UnitExpr;
 
 const PREC_ADD: u8 = 1;
 const PREC_MUL: u8 = 2;
@@ -280,7 +281,42 @@ fn expr_to_sage_ctx(expr: &Expr, ctx: SageCtx<'_>) -> String {
             source,
             target
         ),
+        Expr::Quantity { value, unit, .. } => format!(
+            "__localcas_quantity__({}, {})",
+            expr_to_sage_ctx(value, ctx),
+            quoted_unit(unit)
+        ),
+        Expr::UnitQuantity { unit, .. } => {
+            format!("__localcas_unit__({})", quoted_unit(unit))
+        }
+        Expr::Conversion { expr, target, .. } => {
+            let target = match target {
+                ConversionTarget::Units(unit) => quoted_unit(unit),
+                ConversionTarget::Base => "'base'".to_string(),
+            };
+            format!(
+                "__localcas_convert__({}, {})",
+                expr_to_sage_ctx(expr, ctx),
+                target
+            )
+        }
     }
+}
+
+fn quoted_unit(unit: &UnitExpr) -> String {
+    let canonical = unit.canonical_string();
+    let mut quoted = String::with_capacity(canonical.len() + 2);
+    quoted.push('\'');
+    for ch in canonical.chars() {
+        match ch {
+            '\\' => quoted.push_str("\\\\"),
+            '\'' => quoted.push_str("\\'"),
+            ch if ch.is_ascii_graphic() || ch == ' ' => quoted.push(ch),
+            _ => {}
+        }
+    }
+    quoted.push('\'');
+    quoted
 }
 
 fn pde_ident_to_sage(name: &str, dependent: &str) -> String {
@@ -365,7 +401,7 @@ fn precedence(expr: &Expr) -> u8 {
             BinaryOp::Pow => PREC_POW,
         },
         Expr::Unary { .. } => PREC_UNARY,
-        Expr::Equation { .. } => 0,
+        Expr::Equation { .. } | Expr::Conversion { .. } => 0,
         Expr::Number { .. }
         | Expr::Ident { .. }
         | Expr::PhysicalConstant { .. }
@@ -386,7 +422,9 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::Prime { .. }
         | Expr::Ode { .. }
         | Expr::Pde { .. }
-        | Expr::Transform { .. } => PREC_ATOM,
+        | Expr::Transform { .. }
+        | Expr::Quantity { .. }
+        | Expr::UnitQuantity { .. } => PREC_ATOM,
     }
 }
 

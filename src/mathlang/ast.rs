@@ -1,4 +1,5 @@
 use crate::mathlang::diagnostics::Span;
+use crate::mathlang::units::UnitExpr;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,6 +202,26 @@ pub enum Expr {
         target: String,
         span: Span,
     },
+    Quantity {
+        value: Box<Expr>,
+        unit: UnitExpr,
+        span: Span,
+    },
+    UnitQuantity {
+        unit: UnitExpr,
+        span: Span,
+    },
+    Conversion {
+        expr: Box<Expr>,
+        target: ConversionTarget,
+        span: Span,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConversionTarget {
+    Units(UnitExpr),
+    Base,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -237,7 +258,10 @@ impl Expr {
             | Expr::Prime { span, .. }
             | Expr::Ode { span, .. }
             | Expr::Pde { span, .. }
-            | Expr::Transform { span, .. } => *span,
+            | Expr::Transform { span, .. }
+            | Expr::Quantity { span, .. }
+            | Expr::UnitQuantity { span, .. }
+            | Expr::Conversion { span, .. } => *span,
         }
     }
 }

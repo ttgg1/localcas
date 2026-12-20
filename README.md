@@ -25,8 +25,9 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
 - **Friendly math input with live preview**: integrals, derivatives, limits,
   Taylor series, numerical methods, ODEs and first-order PDEs, Laplace/Fourier
   transforms, sums/products, solve, algebra, combinatorics and factorials,
-  probability distributions, vectors and vector calculus, matrices and linear
-  systems, complex numbers and phasors, plots, assignments, symbolic constants,
+  probability distributions, statistics and statistical mechanics, units and
+  conversions, vectors and vector calculus, matrices and linear systems,
+  complex numbers and phasors, plots, assignments, symbolic constants,
   and a raw `sage:` escape hatch.
 - **Local SageMath engine**: calculations run in your installed SageMath
   process in a persistent session, with cancellation and worker recovery that
@@ -36,11 +37,11 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
 - **Typeset results and contextual help**: RaTeX-rendered LaTeX previews and
   results, diagnostics, a cursor-aware help panel, template chips, clickable
   examples, and a guided first-run tour.
-- **Examples & Formulas browser**: curated friendly examples, 500+
-  independently written standard physics and math formulas, and a Constants
-  catalog of static Sage mathematical constants plus runtime SciPy physical
-  constants, with search, filters, favorites, recent items, and user-added
-  custom formulas.
+- **Examples & Formulas browser**: curated friendly examples (including units
+  and conversions), 500+ independently written standard physics and math
+  formulas, and a Constants catalog of static Sage mathematical constants plus
+  runtime SciPy physical constants, with search, filters, favorites, recent
+  items, and user-added custom formulas.
 - **Calculation history export**: one shared-header **Export** button in both
   layouts for the current session history — as PDF (default, rendered through
   Typst), Typst, or LaTeX — with Settings-controlled format, optional Typst
@@ -317,7 +318,8 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Assignment** | `a = 5` then `a^2` | `a = 5` |
 | **Symbolic constant** | `phi = const`, then `d/dx (phi x^2)`, `int phi x dx` | `phi = var('phi')` |
 | **Built-in Sage constants** | `pi`/`π`, `e`, `golden_ratio` → `\phi`, `euler_gamma` → `\gamma_E`, `catalan` → `G`, `log2` → `\log(2)`, `khinchin` → `K_0`, `glaisher` → `A`, `twinprime` → `C_2`, `mertens` → `B_1`, `inf`/`oo`/`infinity`/`∞` → `\infty`; `approx(golden_ratio, 12)` → `1.61803398875` | `pi`, `e`, `golden_ratio`, `euler_gamma`, `catalan`, `log2`, `khinchin`, `glaisher`, `twinprime`, `mertens`, `oo`, `N(golden_ratio, digits=12)` |
-| **Physical constants (`#name`)** | `#c` → `299792458.0`, `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`, `#speed_of_light`, `#speed_of_light_in_vacuum`; bare `e`, `c`, `h`, `G`, `k`, `R`, `m_e` keep their existing meanings | `__localcas_physical_constant__('c')` resolved at runtime via `scipy.constants` |
+| **Physical constants (`#name`)** | `#c` → `299792458 m/s`, `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`, `#speed_of_light`, `#speed_of_light_in_vacuum`; bare `e`, `c`, `h`, `G`, `k`, `R`, `m_e` keep their existing meanings | `__localcas_physical_constant__('c')` resolved at runtime via `scipy.constants` |
+| **Units & conversions** | `5 m to ft` → `16.40419948 ft`, `50 mph -> km/h` → `80.4672 km/h`, `5 ft + 2 in to m` → `1.5748 m`, `9.81 m/s^2 * 2 kg to N` → `19.62 N`, `1 eV to J` → `1.602176634e-19 J`, `25 °C to °F` → `77 degF`, `1 kWh to MJ` → `3.6 MJ`, `sqrt(9 m^2)` → `3 m`, `sin(90 deg)` → `1`, `#hbar * #c to eV nm`, `#k_B * 300 K to eV`, `phi * unit(m)`, `unit(m)`, `2 eV to base` | `__localcas_quantity__(5, 'm')`, `__localcas_unit__('m')`, `__localcas_convert__(__localcas_quantity__(5, 'm'), 'ft')`, `'base'` target for `to base` |
 | **Vectors & vector calculus** | `[1, 2, 3]`, `[x, y, z]`, `[phi, 0, 1]`; dot `[1,2,3]*[x,y,z]` or `dot([1,2,3], [x,y,z])`; cross `[x,y,z] x [1,2,3]` (or `×`) or `cross(u, v)`; `norm([1,2,3])`; `grad(x^2*y + z^3, [x,y,z])`, `div([x^2*y, y*z, z^2], [x,y,z])`, `curl([x^2*y, y*z, z^2], [x,y,z])`, `laplacian(x^2*y + z^3, [x,y,z])` | `vector([...])`, `.dot_product(v)`, `.cross_product(v)`, `.norm()`, `.gradient(coords)`, `.div(coords)`, `.curl(coords)`, `sum(diff(f, v, 2) for v in coords)` |
 | **Matrices & linear systems** | `[[1, 2], [3, 4]]`, `[[x, y], [1, phi]]`; `det([[1,2],[3,4]])`, `transpose(M)`, `inverse(M)`, `rank(M)`, `trace(M)`, `rref(M)`, `eigenvalues(M)`, `eigenvectors(M)`, `charpoly(M)`; `solve([x + y = 3, x - y = 1], [x, y])` | `matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)` |
 | **Complex numbers & phasors** | `(1 + 2i) * (3 - i)`, `2i`, `abs(3 + 4i)`, `exp(i*pi)`, `arg(i)`, `conjugate(3 + 4i)`, `conj`, `real_part`/`re`, `imag_part`/`im`; `polar(2, pi/3)`, `rect(2, pi/3)` | `(1+2*I)*(3-I)`, `abs(3+4*I)`, `exp(I*pi)`, `arg(I)`, `conjugate(3+4*I)`, `real_part(3+4*I)`, `imag_part(3+4*I)`, `2*exp(I*pi/3)`, `2*cos(pi/3) + I*2*sin(pi/3)` |
@@ -362,7 +364,7 @@ Details worth knowing:
   diagnostics. There are no uppercase Sage class aliases (`GoldenRatio`),
   no `NaN`, and no `golden`/`phi` aliases; use raw `sage:` as the escape hatch.
 - **Physical constants (`#name`)**: prefix a SciPy physical constant with `#`
-  to keep it distinct from ordinary variables: `#c` → `299792458.0`,
+  to keep it distinct from ordinary variables: `#c` → `299792458 m/s`,
   `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`. Supported names are the
   exact SciPy aliases `c`/`speed_of_light`, `mu_0`, `epsilon_0`, `h`/`Planck`,
   `hbar`, `G`/`gravitational_constant`, `g`, `e`/`elementary_charge`,
@@ -385,13 +387,77 @@ Details worth knowing:
   Physical constants are **approximate** runtime floats resolved by the worker
   lazily from the installed `scipy.constants` database (with its units,
   uncertainties, and CODATA provenance; exact mathematical constants remain
-  bare/Sage). Values/arithmetic, `approx`, calculus, plots, session replay,
-  and Copy Sage work; the constants are also available in the runtime SciPy
-  constants catalog (no numeric SciPy values or physical-constant tables are
-  hardcoded in Rust/JSON). `#` syntax is `case-sensitive` and no sampling/rvs
-  helpers are provided. If SciPy is missing, `#name` evaluation gives a
-  friendly error and the worker survives while Sage constants remain usable;
-  raw `sage:` code is untouched.
+  bare/Sage). Unit-bearing `#name` constants carry their SciPy units (`#c` is
+  `m/s`, `#hbar` is `s J`, `#k_B` is `J/K`) so they compose with friendly unit
+  conversions such as `#hbar * #c to eV nm` and `#k_B * 300 K to eV`;
+  dimensionless constants remain ordinary scalars. Values/arithmetic,
+  `approx`, calculus, plots, session replay, and Copy Sage work; the constants
+  are also available in the runtime SciPy constants catalog (no numeric SciPy
+  values or physical-constant tables are hardcoded in Rust/JSON). `#` syntax
+  is `case-sensitive` and no sampling/rvs helpers are provided. If SciPy is
+  missing, `#name` evaluation gives a friendly error and the worker survives
+  while Sage constants remain usable; raw `sage:` code is untouched.
+- **Units and conversions**: numeric literals followed by a unit expression
+  are quantities (`5 m`, `5m`, `9.81 m/s^2`, `100 km/h`), evaluated against an
+  offline exact-factor catalog. **Collision rule**: bare identifiers keep
+  their ordinary variable/constant meaning (`m`, `s`, `G`, `phi`, etc.;
+  `i`/`I` remain imaginary units), and a unit is recognized only after a
+  numeric literal, inside a conversion target, or inside the explicit
+  `unit(...)` escape — so `5 m` is five meters while `5*m` multiplies by
+  variable `m`, `x m` stays implicit variable multiplication, and `unit(m)` is
+  the quantity 1 m (`2 * unit(m)` and `phi * unit(m)` stay symbolic while
+  carrying units). Unit expressions support implicit or `*` multiplication,
+  `/`, parentheses (`J/(kg K)`), integer or rational powers (`m^2`, `s^-1`,
+  `m^(1/2)`), and attached exponent shorthands (`m2`, `s-1`) whose exponent
+  must be adjacent to its unit with no whitespace (`m 2` and `5 m 2` are not
+  exponent shorthand); whitespace between unit factors, operators, and
+  parentheses is otherwise ignored. Immediate SI prefixes (`km`, `mm`, `cm`,
+  `µm`/`μm`/`um`, `nm`,
+  `MeV`, `GeV`, `kPa`, `ns`, `kWh`, `kcal`, ...), plural/long aliases
+  (`meters`, `feet`, `seconds`, ...), and common non-SI/physics units are
+  included: SI base and derived units plus `min`, `h`, `day`, `L`, `t`, `ft`,
+  `in`, `yd`, `mi`, `lb`, `eV` family, `Å`/`angstrom`, `fm`, `barn`,
+  `u`/`amu`, `au`, `ly`, `pc`, `bar`, `atm`, `torr`/`mmHg`, `cal`/`kcal`,
+  `erg`, `dyn`, `G`/`gauss`, `Mx`, `Oe`, `deg`/`rad`/`arcmin`/`arcsec`, `sr`,
+  `rpm`, `mph`, and `kWh`. Unicode symbols are accepted (`Ω`/`ohm`, `Å`,
+  `µ`/`μ` micro prefixes, `°`, `°C`, `°F`). Conversions use `to` or `->` at
+  the end of an expression (`5 m to ft`, `50 mph -> km/h`); the target may be
+  a unit expression, `base` (SI base units), or `optimal` (`to optimal` is
+  deferred / not implemented yet and reports a positioned friendly diagnostic
+  suggesting `to base` or an explicit unit). Conversion and arithmetic require
+  matching dimensions: incompatible dimensions (`5 m to s`), incompatible
+  arithmetic (`5 m + 2 s`), malformed or unknown units, and non-scalar
+  quantities give positioned parser diagnostics or friendly worker errors
+  while the worker survives. Base dimensions are length, mass, time, current,
+  temperature, amount, and luminous intensity; angles (`rad`, `deg`, `°`) are
+  dimensionless factors (`sin(90 deg)` gives `1`), trig accepts
+  dimensionless/angle arguments, and `exp`/`log`/`ln` and other transcendentals
+  require dimensionless arguments. `sqrt` and powers carry dimensions
+  (`sqrt(9 m^2)` gives `3 m`; rational exponents are supported). Affine
+  Celsius/Fahrenheit literals convert to Kelvin internally for arithmetic
+  (`25 °C` is `298.15 K`); conversions to/from `°C`/`°F` apply the affine
+  offset (`25 °C to °F` gives `77 degF`), and compound units containing affine
+  temperature units are rejected. Results without an explicit `to` display SI
+  base units after addition/dimension normalization by default; explicit
+  conversions display the requested target unit. Results render with units in
+  text using ASCII canonical ids (`16.40419948 ft`, `1.602176634e-19 J`,
+  `77 degF`) and in LaTeX (`16.40419948\,\mathrm{ft}`,
+  `\mathrm{m}/\mathrm{s}^{2}`, `77\,{}^\circ\mathrm{F}`, `\Omega`), using
+  exact terminating decimals where possible, scientific notation for extreme
+  magnitudes, and 10 significant digits for repeating rational conversions;
+  `approx`/`N` preserve units while approximating the numeric coefficient.
+  Symbolic Sage constants compose with units, and `#name` physical constants
+  carry runtime SciPy unit metadata (`#c` is `m/s`, `#hbar` is `s J`, `#k_B`
+  is `J/K`) so `#hbar * #c to eV nm` and `#k_B * 300 K to eV` work;
+  dimensionless `#name` constants stay ordinary scalars. Copy Sage lowers
+  quantities/conversions to the internal `__localcas_quantity__`,
+  `__localcas_unit__`, and `__localcas_convert__` helpers, while raw `sage:`
+  is untouched. Provenance is offline with no network: the exact-factor unit
+  catalog uses exact SI definitions and defined conversion factors (for
+  example `1 in = 0.0254 m`, `1 eV = 1.602176634e-19 J`, `1 kWh = 3.6 MJ`,
+  `0 °C = 273.15 K`), while `#name` physical constants are approximate runtime
+  values with CODATA provenance from the installed SciPy `scipy.constants`
+  database.
 - **Taylor series**: syntax is `taylor(expr)`, `taylor(expr, x=a)`, or
   `taylor(expr, x=a, n)`. Defaults are `a=0` (Maclaurin) and `n=3`; terms
   through degree `n` are returned as a truncated polynomial (no `O(...)`
@@ -746,7 +812,9 @@ runs.
 
 The Examples tab is a curated catalog covering every implemented friendly
 feature: arithmetic and implicit multiplication, functions/constants,
-assignment, symbolic constants, integrals, derivatives, limits, sums and
+assignment, symbolic constants, units and conversions (length, speed, force,
+energy, affine temperature, physical-constant composition, area square roots,
+angles, and the `unit(...)` escape), integrals, derivatives, limits, sums and
 products, Taylor expansions, `nint`/`find_root`/`nsolve`, ODEs, PDEs, Laplace
 and Fourier transforms, vectors/vector calculus, matrices/eigen/systems,
 complex numbers/phasors, combinatorics and factorials, probability

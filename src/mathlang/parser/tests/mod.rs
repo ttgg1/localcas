@@ -14,6 +14,7 @@ mod ode;
 mod pde;
 mod statmech;
 mod transforms;
+mod units;
 mod vectors_matrices;
 
 fn expr(s: &str) -> Expr {

@@ -89,6 +89,8 @@ fn context_key_for_handles_empty_sage_and_cursor() {
     assert_eq!(context_key_for("  sage: factor(x^2 - 1)", None), "raw_sage");
     assert_eq!(context_key_for("sin(x)", Some(1)), "functions");
     assert_eq!(context_key_for("x + 1", Some(2)), "quick_start");
+    assert_eq!(context_key_for("5 m to ft", Some(9)), "units");
+    assert_eq!(context_key_for("phi * unit(m)", Some(6)), "units");
 }
 
 #[test]

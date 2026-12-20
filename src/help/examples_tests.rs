@@ -96,6 +96,12 @@ fn catalog_covers_implemented_features_and_graduate_hep_examples() {
         "eigenvalues(",
         "polar(",
         "rect(",
+        "5 m to ft",
+        "50 mph -> km/h",
+        "25 °C to °F",
+        "sqrt(9 m^2)",
+        "sin(90 deg)",
+        "phi * unit(m)",
         "x^",
         "[[",
         "[",
@@ -494,4 +500,98 @@ fn catalog_covers_symbolic_and_physical_constants_examples() {
     let compiled = crate::mathlang::compile(physical.input).unwrap();
     assert_eq!(compiled.latex.as_deref(), Some(r"\#c"));
     assert_eq!(compiled.sage_code, "__localcas_physical_constant__('c')");
+}
+
+#[test]
+fn catalog_covers_units_and_conversion_examples() {
+    let examples = all_examples();
+    for (id, input, category) in [
+        ("unit-length-ft", "5 m to ft", ExampleCategory::Physics),
+        ("unit-speed-mph", "50 mph -> km/h", ExampleCategory::Physics),
+        (
+            "unit-feet-inches",
+            "5 ft + 2 in to m",
+            ExampleCategory::Physics,
+        ),
+        (
+            "unit-force-newton",
+            "9.81 m/s^2 * 2 kg to N",
+            ExampleCategory::Physics,
+        ),
+        ("unit-energy-ev", "1 eV to J", ExampleCategory::Physics),
+        (
+            "unit-temperature-f",
+            "25 °C to °F",
+            ExampleCategory::Physics,
+        ),
+        ("unit-energy-kwh", "1 kWh to MJ", ExampleCategory::Physics),
+        (
+            "unit-physical-hbar-c",
+            "#hbar * #c to eV nm",
+            ExampleCategory::Physics,
+        ),
+        (
+            "unit-physical-kbt",
+            "#k_B * 300 K to eV",
+            ExampleCategory::Physics,
+        ),
+        ("unit-area-sqrt", "sqrt(9 m^2)", ExampleCategory::Algebra),
+        ("unit-angle-sin", "sin(90 deg)", ExampleCategory::Algebra),
+        (
+            "unit-symbolic-escape",
+            "phi * unit(m)",
+            ExampleCategory::Algebra,
+        ),
+    ] {
+        let entry = examples
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap_or_else(|| panic!("missing units example {id}"));
+        assert_eq!(entry.input, input, "{id}");
+        assert_eq!(entry.category, category, "{id}");
+        assert!(!entry.title.trim().is_empty(), "{id}");
+        assert!(!entry.description.trim().is_empty(), "{id}");
+        assert!(!entry.tags.is_empty(), "{id}");
+        assert!(
+            entry.tags.iter().any(|tag| tag == "units"),
+            "{id} should be tagged units"
+        );
+        let compiled = crate::mathlang::compile(entry.input)
+            .unwrap_or_else(|diags| panic!("units example {id} failed to compile: {diags:?}"));
+        assert!(!compiled.sage_code.trim().is_empty(), "{id}");
+        assert!(compiled.latex.is_some(), "{id}");
+    }
+    let inputs: Vec<&str> = examples.iter().map(|entry| entry.input).collect();
+    for needle in [
+        "5 m to ft",
+        "50 mph -> km/h",
+        "5 ft + 2 in to m",
+        "9.81 m/s^2 * 2 kg to N",
+        "1 eV to J",
+        "25 °C to °F",
+        "1 kWh to MJ",
+        "sqrt(9 m^2)",
+        "sin(90 deg)",
+        "#hbar * #c to eV nm",
+        "#k_B * 300 K to eV",
+        "phi * unit(m)",
+    ] {
+        assert!(
+            inputs.iter().any(|input| input.contains(needle)),
+            "examples catalog missing units coverage for `{needle}`"
+        );
+    }
+    let search = filter_examples("units", None);
+    assert!(
+        search.len() >= 12,
+        "units search should find the curated units examples, found {}",
+        search.len()
+    );
+    let conversion_search = filter_examples("units conversion", None);
+    assert!(
+        conversion_search
+            .iter()
+            .any(|entry| entry.id == "unit-length-ft"),
+        "unit conversion search should find unit-length-ft"
+    );
 }

@@ -245,6 +245,9 @@ pub(super) fn collect_pde_occurrences(expr: &Expr, occurrences: &mut Vec<PdeOccu
         Expr::PhysicalConstant { .. } => {}
         Expr::Ode { .. } | Expr::Pde { .. } => {}
         Expr::Transform { expr, .. } => collect_pde_occurrences(expr, occurrences),
+        Expr::Quantity { value, .. } => collect_pde_occurrences(value, occurrences),
+        Expr::Conversion { expr, .. } => collect_pde_occurrences(expr, occurrences),
+        Expr::UnitQuantity { .. } => {}
     }
 }
 

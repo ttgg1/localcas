@@ -104,8 +104,15 @@ def _localcas_physical_constant_resolve(name, table=None):
 def _localcas_physical_constant__(name):
     if not isinstance(name, str):
         raise ValueError("physical constant name must be a string")
-    _key, value, _unit, _uncertainty = _localcas_physical_constant_resolve(name)
-    return _sage_SR(value)
+    _key, value, unit, _uncertainty = _localcas_physical_constant_resolve(name)
+    unit_text = unit.strip() if isinstance(unit, str) else ""
+    if not unit_text:
+        return _sage_SR(value)
+    exact = _localcas_exact_from_float(value)
+    units = _localcas_parse_unit_expr(unit_text)
+    if not units:
+        return _sage_SR(value)
+    return _localcas_attach_units(exact, units)
 
 
 _LOCALCAS_CONSTANTS_UNAVAILABLE_MESSAGE = (

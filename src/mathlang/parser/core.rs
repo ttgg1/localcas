@@ -56,6 +56,11 @@ impl Parser {
             {
                 break;
             }
+            if matches!(self.peek_kind(), Some(TokenKind::Ident(name)) if name == "to")
+                && self.to_stops_implicit_mul(&lhs)
+            {
+                break;
+            }
 
             if let Some(cross_token) = self.cross_candidate() {
                 let next_is_lbracket = matches!(self.peek_kind_at(1), Some(TokenKind::LBracket));
@@ -222,10 +227,21 @@ impl Parser {
         };
 
         match token.kind {
-            TokenKind::Number(value) => Ok(Expr::Number {
-                value,
-                span: token.span,
-            }),
+            TokenKind::Number(value) => {
+                let number = Expr::Number {
+                    value,
+                    span: token.span,
+                };
+                if let Some((unit, unit_span)) = self.parse_quantity_unit_suffix()? {
+                    Ok(Expr::Quantity {
+                        value: Box::new(number),
+                        unit,
+                        span: Span::new(token.span.start, unit_span.end),
+                    })
+                } else {
+                    Ok(number)
+                }
+            }
             TokenKind::Ident(name) => {
                 if matches!(self.peek_kind(), Some(TokenKind::Prime)) {
                     return self.parse_prime_suffix(name, token.span);
@@ -259,6 +275,8 @@ impl Parser {
                     self.parse_nsolve(token.span.start)
                 } else if name == "ode" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
                     self.parse_ode(token.span.start)
+                } else if name == "unit" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
+                    self.parse_unit_call(token.span.start)
                 } else if matches!(self.peek_kind(), Some(TokenKind::LParen))
                     && TransformKind::from_command_name(&name).is_some()
                 {

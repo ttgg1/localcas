@@ -1,5 +1,8 @@
 use std::process::{Child, Command, Stdio};
 
+const WORKER_SCRIPT_CHUNK_BYTES: usize = 60 * 1024;
+const WORKER_BOOTSTRAP: &str = "import sys; _a=sys.argv[1:]; sys.argv=sys.argv[:1]; exec(compile(\"\".join(_a), \"<localcas-worker>\", \"exec\"))";
+
 pub const WORKER_SCRIPT: &str = concat!(
     include_str!("worker/00_prelude.py"),
     include_str!("worker/10_names.py"),
@@ -7,6 +10,9 @@ pub const WORKER_SCRIPT: &str = concat!(
     include_str!("worker/25_distributions.py"),
     include_str!("worker/27_statistics.py"),
     include_str!("worker/28_constants.py"),
+    include_str!("worker/29_units_catalog.py"),
+    include_str!("worker/29_units_engine.py"),
+    include_str!("worker/29_units_format.py"),
     include_str!("worker/30_helpers.py"),
     include_str!("worker/40_special.py"),
     include_str!("worker/50_eval.py"),
@@ -87,14 +93,50 @@ fn probe(interp: &Interpreter) -> Result<(), String> {
 
 /// Spawn the long-lived Python worker with piped stdio.
 pub fn spawn_worker(interp: &Interpreter) -> Result<Child, String> {
-    Command::new(&interp.program)
+    spawn_worker_with_env(interp, &[])
+}
+
+/// Spawn the long-lived Python worker with optional environment overrides.
+///
+/// The embedded worker script is passed as UTF-8-safe `argv` chunks after a
+/// small Python bootstrap so the combined script does not hit Linux's
+/// per-argument limit and no temporary script file is created.
+pub fn spawn_worker_with_env(interp: &Interpreter, envs: &[(&str, &str)]) -> Result<Child, String> {
+    let mut command = Command::new(&interp.program);
+    command
         .args(&interp.prefix_args)
         .arg("-u")
         .arg("-c")
-        .arg(WORKER_SCRIPT)
+        .arg(WORKER_BOOTSTRAP);
+    for chunk in worker_script_chunks() {
+        command.arg(chunk);
+    }
+    command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    command
         .spawn()
         .map_err(|err| format!("failed to spawn worker with {}: {err}", interp.program))
 }
+
+fn worker_script_chunks() -> Vec<&'static str> {
+    let mut chunks = Vec::new();
+    let mut start = 0;
+    while start < WORKER_SCRIPT.len() {
+        let mut end = (start + WORKER_SCRIPT_CHUNK_BYTES).min(WORKER_SCRIPT.len());
+        while end > start && !WORKER_SCRIPT.is_char_boundary(end) {
+            end -= 1;
+        }
+        chunks.push(&WORKER_SCRIPT[start..end]);
+        start = end;
+    }
+    chunks
+}
+
+#[cfg(test)]
+#[path = "interpreter_tests.rs"]
+mod tests;
