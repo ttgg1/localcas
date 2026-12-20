@@ -2,6 +2,29 @@
 name = "localcas"
 version = "0.1.0"
 edition = "2021"
+autotests = false
+
+[features]
+default = []
+sage-tests = []
+
+[[test]]
+name = "cli_version"
+path = "tests/cli_version.rs"
+
+[[test]]
+name = "install_script"
+path = "tests/install_script.rs"
+
+[[test]]
+name = "worker_protocol"
+path = "tests/worker_protocol.rs"
+required-features = ["sage-tests"]
+
+[[test]]
+name = "sage_bridge"
+path = "tests/sage_bridge.rs"
+required-features = ["sage-tests"]
 
 [dependencies]
 eframe = "0.38"

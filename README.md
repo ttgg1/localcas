@@ -863,6 +863,8 @@ The Sage variable namespace starts fresh on each launch; history persists.
 
 ## Testing and development
 
+Fast routine development checks (do not launch real Sage):
+
 ```sh
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
@@ -870,10 +872,26 @@ cargo test
 ```
 
 `cargo test` includes unit tests for the parser/LaTeX/Sage lowering, renderer,
-help registry, and app state, plus integration tests against the real local
-Sage installation. Those integration tests require Sage: if no Sage-capable
-Python interpreter is found they fail with a clear message rather than being
-skipped.
+help registry, and app state, plus the fast `cli_version` and `install_script`
+integration tests. The real-Sage integration targets (`worker_protocol` and
+`sage_bridge`) are gated behind the `sage-tests` feature because Sage
+interpreter startup dominates test runtime. Run the full suite before
+commit/merge/PR:
+
+```sh
+cargo clippy --all-targets --features sage-tests -- -D warnings
+CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests
+```
+
+Targeted real-Sage runs:
+
+```sh
+cargo test --test worker_protocol --features sage-tests
+cargo test --test sage_bridge --features sage-tests
+```
+
+Those integration tests require Sage: if no Sage-capable Python interpreter is
+found they fail with a clear message rather than being skipped.
 
 Installer and packaging scripts have their own shell tests (the packaging test
 needs `makepkg` on an Arch-family system):

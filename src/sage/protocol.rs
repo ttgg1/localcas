@@ -69,3 +69,7 @@ pub enum Response {
         error: Option<ErrorInfo>,
     },
 }
+
+#[cfg(test)]
+#[path = "protocol_tests.rs"]
+mod tests;

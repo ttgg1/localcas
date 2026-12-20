@@ -339,6 +339,12 @@ fn styled_plot_roundtrip_follows_requested_style_and_legacy_default_works() {
     let light = plot_style(&scheme_by_id("white_paper"));
     assert_ne!(dark.background, light.background);
     assert_ne!(dark.curve, light.curve);
+    for (name, style) in [("dark", dark), ("light", light)] {
+        assert!(
+            style.curve[0] != style.curve[1] || style.curve[1] != style.curve[2],
+            "{name} curve should be colored, not grayscale"
+        );
+    }
 
     let dark_path = h.plot_dir.join("styled-dark.png");
     h.submit(EvalRequest {
@@ -357,6 +363,10 @@ fn styled_plot_roundtrip_follows_requested_style_and_legacy_default_works() {
         Some(dark_path.to_string_lossy().as_ref())
     );
     let dark_img = decode_png(&dark_path).expect("styled dark plot decodes");
+    assert!(
+        dark_img.rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255),
+        "worker must composite the plot onto its background"
+    );
     assert!(dark_img
         .rgba
         .as_chunks::<4>()
@@ -379,7 +389,17 @@ fn styled_plot_roundtrip_follows_requested_style_and_legacy_default_works() {
     expect_started(&mut h, 31);
     let result = expect_completed(&mut h, 31).expect("styled light plot should complete Ok");
     assert!(result.ok, "styled light plot failed: {:?}", result.error);
+    assert_eq!(
+        result.image_path.as_deref(),
+        Some(light_path.to_string_lossy().as_ref())
+    );
     let light_img = decode_png(&light_path).expect("styled light plot decodes");
+    assert!(light_img
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|p| p[3] == 255));
     assert!(light_img
         .rgba
         .as_chunks::<4>()
