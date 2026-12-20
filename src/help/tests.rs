@@ -2050,3 +2050,25 @@ fn readme_documents_statistics_and_statmech() {
         );
     }
 }
+
+#[test]
+fn readme_documents_public_release_license_and_install_paths() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "GPL-3.0-or-later",
+        "[`LICENSE`](LICENSE)",
+        "${XDG_DATA_HOME:-$HOME/.local/share}/licenses/localcas/LICENSE",
+        "/usr/share/licenses/localcas/LICENSE",
+        "Contributing and reporting issues",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing public release/license needle {needle:?}"
+        );
+    }
+    let readme_normalized = readme.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        readme_normalized.contains("WITHOUT ANY WARRANTY"),
+        "README missing GPL warranty disclaimer"
+    );
+}

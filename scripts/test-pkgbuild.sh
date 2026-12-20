@@ -8,6 +8,7 @@ repo_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
 pkgbuild="$repo_root/PKGBUILD"
 desktop_template="$repo_root/packaging/localcas.desktop.in"
 icon_src="$repo_root/packaging/localcas.svg"
+license_src="$repo_root/LICENSE"
 
 fail() {
   printf 'FAIL: %s\n' "$*" >&2
@@ -18,8 +19,11 @@ fail() {
 [ -f "$desktop_template" ] ||
   fail "missing desktop entry template: $desktop_template"
 [ -f "$icon_src" ] || fail "missing icon asset: $icon_src"
+[ -f "$license_src" ] || fail "missing license file: $license_src"
 
 bash -n "$pkgbuild" || fail "bash -n PKGBUILD failed"
+grep -qxF "license=('GPL-3.0-or-later')" "$pkgbuild" ||
+  fail "PKGBUILD does not declare license=('GPL-3.0-or-later')"
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/localcas-pkgbuild-test.XXXXXX")
 cleanup() {
@@ -63,6 +67,7 @@ printf '%s\n' '#!/bin/sh' 'echo fake-localcas-package-harness' \
 chmod 755 "$srcdir/localcas"
 cp "$desktop_template" "$srcdir/localcas.desktop.in"
 cp "$icon_src" "$srcdir/localcas.svg"
+cp "$license_src" "$srcdir/LICENSE"
 
 bash -c '
   set -euo pipefail
@@ -99,6 +104,16 @@ icon_mode=$(stat -c '%a' "$installed_icon") ||
 [ "$icon_mode" = "644" ] ||
   fail "icon mode is $icon_mode, expected 644"
 
+installed_license="$pkgdir/usr/share/licenses/localcas/LICENSE"
+[ -f "$installed_license" ] ||
+  fail "package() did not create $installed_license"
+cmp -s "$srcdir/LICENSE" "$installed_license" ||
+  fail "installed license content differs from srcdir/LICENSE"
+license_mode=$(stat -c '%a' "$installed_license") ||
+  fail "could not stat $installed_license"
+[ "$license_mode" = "644" ] ||
+  fail "license mode is $license_mode, expected 644"
+
 # 2. Run a real makepkg build in a temporary copy against a fake file://
 #    release tarball (non-root, skipping dependency checks as appropriate).
 asset="localcas-x86_64-unknown-linux-gnu.tar.gz"
@@ -110,8 +125,9 @@ printf '%s\n' '#!/bin/sh' 'echo fake-localcas-makepkg' \
 chmod 755 "$archive_src/localcas"
 cp "$desktop_template" "$archive_src/localcas.desktop.in"
 cp "$icon_src" "$archive_src/localcas.svg"
+cp "$license_src" "$archive_src/LICENSE"
 tar -czf "$release/$asset" -C "$archive_src" \
-  localcas localcas.desktop.in localcas.svg
+  localcas localcas.desktop.in localcas.svg LICENSE
 
 builddir="$work/makepkg"
 mkdir -p "$builddir"
@@ -149,6 +165,9 @@ printf '%s\n' "$listing" | grep -qx 'usr/share/applications/localcas.desktop' ||
 printf '%s\n' "$listing" |
   grep -qx 'usr/share/icons/hicolor/scalable/apps/localcas.svg' ||
   fail "built package does not contain usr/share/icons/hicolor/scalable/apps/localcas.svg"
+printf '%s\n' "$listing" |
+  grep -qx 'usr/share/licenses/localcas/LICENSE' ||
+  fail "built package does not contain usr/share/licenses/localcas/LICENSE"
 
 extract_dir="$work/extracted"
 mkdir -p "$extract_dir"
@@ -161,8 +180,15 @@ else
 fi
 assert_desktop_contents \
   "$extract_dir/usr/share/applications/localcas.desktop"
+extracted_license="$extract_dir/usr/share/licenses/localcas/LICENSE"
+[ -f "$extracted_license" ] ||
+  fail "built package did not extract usr/share/licenses/localcas/LICENSE"
+cmp -s "$license_src" "$extracted_license" ||
+  fail "built package license content differs from repository LICENSE"
 grep -qx 'pkgname = localcas' "$extract_dir/.PKGINFO" ||
   fail "built package metadata does not declare pkgname = localcas"
+grep -qx 'license = GPL-3.0-or-later' "$extract_dir/.PKGINFO" ||
+  fail "built package metadata does not declare license = GPL-3.0-or-later"
 
 # 3. namcap is informational only and never fails the test script.
 if command -v namcap >/dev/null 2>&1; then

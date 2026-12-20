@@ -3,16 +3,18 @@
 #
 # Installs the prebuilt release binary to ${PREFIX:-$HOME/.local/bin}/localcas,
 # the desktop entry to
-# ${XDG_DATA_HOME:-$HOME/.local/share}/applications/localcas.desktop, and the
+# ${XDG_DATA_HOME:-$HOME/.local/share}/applications/localcas.desktop, the
 # icon to
-# ${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/localcas.svg
+# ${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/localcas.svg,
+# and the license to
+# ${XDG_DATA_HOME:-$HOME/.local/share}/licenses/localcas/LICENSE
 # without requiring root. The SHA-256 checksum is verified before extracting,
 # and any failure exits non-zero without installing anything.
 #
 # Environment variables:
 #   PREFIX                    Install prefix (default: $HOME/.local/bin).
-#   XDG_DATA_HOME             Data directory for the desktop entry and icon
-#                             (default: $HOME/.local/share).
+#   XDG_DATA_HOME             Data directory for the desktop entry, icon, and
+#                             license (default: $HOME/.local/share).
 #   LOCALCAS_RELEASE_BASE_URL Release asset base URL. When set, both
 #                             localcas-x86_64-unknown-linux-gnu.tar.gz and
 #                             SHA256SUMS are downloaded unauthenticated from
@@ -72,9 +74,11 @@ tmpdir=""
 tmp_bin=""
 tmp_desktop=""
 tmp_icon=""
+tmp_license=""
 installed_bin=""
 installed_desktop=""
 installed_icon=""
+installed_license=""
 success=0
 cleanup() {
   if [ -n "${tmpdir:-}" ]; then
@@ -89,6 +93,9 @@ cleanup() {
   if [ -n "${tmp_icon:-}" ] && [ -e "$tmp_icon" ]; then
     rm -f "$tmp_icon"
   fi
+  if [ -n "${tmp_license:-}" ] && [ -e "$tmp_license" ]; then
+    rm -f "$tmp_license"
+  fi
   if [ "$success" != 1 ]; then
     if [ -n "${installed_bin:-}" ] && [ -e "$installed_bin" ]; then
       rm -f "$installed_bin"
@@ -98,6 +105,9 @@ cleanup() {
     fi
     if [ -n "${installed_icon:-}" ] && [ -e "$installed_icon" ]; then
       rm -f "$installed_icon"
+    fi
+    if [ -n "${installed_license:-}" ] && [ -e "$installed_license" ]; then
+      rm -f "$installed_license"
     fi
   fi
 }
@@ -233,12 +243,15 @@ tar -xzf "$tmpdir/$ASSET" -C "$tmpdir/extract" ||
 src="$tmpdir/extract/localcas"
 desktop_src="$tmpdir/extract/localcas.desktop.in"
 icon_src="$tmpdir/extract/localcas.svg"
+license_src="$tmpdir/extract/LICENSE"
 [ -f "$src" ] ||
   die "archive $ASSET does not contain localcas at its root"
 [ -f "$desktop_src" ] ||
   die "archive $ASSET does not contain desktop entry template localcas.desktop.in at its root"
 [ -f "$icon_src" ] ||
   die "archive $ASSET does not contain icon localcas.svg at its root"
+[ -f "$license_src" ] ||
+  die "archive $ASSET does not contain license file LICENSE at its root"
 
 # Format an absolute path as a Desktop Entry Exec argument. Quoting/escaping
 # follows the freedesktop Desktop Entry spec: quote when the path contains
@@ -302,8 +315,10 @@ render_desktop() {
 bin_dest="$install_dir/localcas"
 desktop_dir="$data_home/applications"
 icon_dir="$data_home/icons/hicolor/scalable/apps"
+license_dir="$data_home/licenses/localcas"
 desktop_dest="$desktop_dir/localcas.desktop"
 icon_dest="$icon_dir/localcas.svg"
+license_dest="$license_dir/LICENSE"
 
 exec_arg=$(desktop_exec_arg "$bin_dest") ||
   die "could not format desktop Exec path"
@@ -311,23 +326,28 @@ render_desktop "$desktop_src" "$exec_arg" "$tmpdir/localcas.desktop"
 
 # Stage every file before moving any into place so a failed copy/chmod leaves
 # the destination directories untouched.
-mkdir -p "$install_dir" "$desktop_dir" "$icon_dir" ||
+mkdir -p "$install_dir" "$desktop_dir" "$icon_dir" "$license_dir" ||
   die "could not create installation directories"
 tmp_bin="$install_dir/.localcas.tmp.$$"
 tmp_desktop="$desktop_dir/.localcas.desktop.tmp.$$"
 tmp_icon="$icon_dir/.localcas.svg.tmp.$$"
+tmp_license="$license_dir/.localcas.license.tmp.$$"
 cp "$src" "$tmp_bin" ||
   die "could not copy localcas into $install_dir"
 cp "$tmpdir/localcas.desktop" "$tmp_desktop" ||
   die "could not stage desktop entry in $desktop_dir"
 cp "$icon_src" "$tmp_icon" ||
   die "could not stage icon in $icon_dir"
+cp "$license_src" "$tmp_license" ||
+  die "could not stage license in $license_dir"
 chmod 755 "$tmp_bin" ||
   die "could not make $tmp_bin executable"
 chmod 644 "$tmp_desktop" ||
   die "could not set permissions on $tmp_desktop"
 chmod 644 "$tmp_icon" ||
   die "could not set permissions on $tmp_icon"
+chmod 644 "$tmp_license" ||
+  die "could not set permissions on $tmp_license"
 
 mv -f "$tmp_bin" "$bin_dest" ||
   die "could not install $bin_dest"
@@ -341,6 +361,10 @@ mv -f "$tmp_icon" "$icon_dest" ||
   die "could not install $icon_dest"
 installed_icon=$icon_dest
 tmp_icon=""
+mv -f "$tmp_license" "$license_dest" ||
+  die "could not install $license_dest"
+installed_license=$license_dest
+tmp_license=""
 success=1
 
 # Refresh desktop/icon caches when the tools are present; best-effort only.
@@ -355,6 +379,7 @@ fi
 printf 'localcas installed to %s\n' "$bin_dest"
 printf 'desktop entry installed to %s\n' "$desktop_dest"
 printf 'icon installed to %s\n' "$icon_dest"
+printf 'license installed to %s\n' "$license_dest"
 case ":${PATH:-}:" in
   *":$install_dir:"*) ;;
   *)

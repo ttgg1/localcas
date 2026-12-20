@@ -2,6 +2,10 @@
 
 Native Rust/egui calculator front end for the local SageMath installation. See `docs/superpowers/specs/2026-12-18-localcas-design.md` for the approved design and `docs/superpowers/plans/2026-12-18-localcas-plan.md` for the implementation plan.
 
+## License
+
+`localcas` is public-release software licensed under `GPL-3.0-or-later`. The full unmodified GNU GPL v3 text is in the repository-root `LICENSE` file, and Cargo/PKGBUILD/README metadata declare the same SPDX identifier. By contributing, you agree that your contributions are licensed under `GPL-3.0-or-later`.
+
 ## Agent skills
 
 ### Issue tracker
@@ -40,7 +44,7 @@ Targeted real-Sage runs:
 
 ## Execution pipeline
 
-Orchestrator (main session) coordinates implementer and reviewer subagents, using `opencode-go/deepseek-v4.1-flash-fast` (DeepSeek V4.1 Flash 1214 Fast) for subagents per user direction; non-fast `opencode-go/deepseek-v4.1-flash` is also permitted. Implementers work ticket-by-ticket following the plan; reviewers check each task and then the whole branch using the `code-review` skill (Standards + Spec). Commit and push to the private `ttgg1/localcas` repo as work progresses.
+Orchestrator (main session) coordinates implementer and reviewer subagents, using the non-fast model `opencode-go/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1214) for all pipeline subagents per user direction. Implementers work ticket-by-ticket following the plan; reviewers check each task and then the whole branch using the `code-review` skill (Standards + Spec). Commit and push to the `ttgg1/localcas` repo as work progresses.
 
 ## Context-efficient workflow
 

@@ -4,6 +4,12 @@
 
 # localcas
 
+**Friendly calculator math, typeset live and computed locally by SageMath.**
+
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
+[![Release: nightly](https://img.shields.io/badge/release-nightly-blue.svg)](https://github.com/ttgg1/localcas/releases/tag/nightly)
+[![Repository: ttgg1/localcas](https://img.shields.io/badge/repository-ttgg1%2Flocalcas-181717.svg)](https://github.com/ttgg1/localcas)
+
 `localcas` is a native desktop calculator front end for a local
 [SageMath](https://www.sagemath.org/) installation. You type friendly,
 calculator-style math (such as `int x^2 sin(x) dx` or
@@ -12,11 +18,62 @@ press Enter to evaluate it with Sage in a persistent session. Sage remains the
 source of truth for every calculation; `localcas` handles input, live preview,
 typeset results, and contextual help.
 
-Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com/ttgg1/localcas/releases>
+Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com/ttgg1/localcas/releases> · License: [GPL-3.0-or-later](LICENSE)
+
+## Features
+
+- **Friendly math input with live preview**: integrals, derivatives, limits,
+  Taylor series, numerical methods, ODEs and first-order PDEs, Laplace/Fourier
+  transforms, sums/products, solve, algebra, combinatorics and factorials,
+  probability distributions, vectors and vector calculus, matrices and linear
+  systems, complex numbers and phasors, plots, assignments, symbolic constants,
+  and a raw `sage:` escape hatch.
+- **Local SageMath engine**: calculations run in your installed SageMath
+  process in a persistent session, with cancellation and worker recovery that
+  replay prior assignments. No network connection is needed at runtime.
+- **Typeset results and contextual help**: RaTeX-rendered LaTeX previews and
+  results, diagnostics, a cursor-aware help panel, template chips, clickable
+  examples, and a guided first-run tour.
+- **Examples & Formulas browser**: curated friendly examples plus 500+
+  independently written standard physics and math formulas, with search,
+  favorites, recent items, and user-added custom formulas.
+- **Two layouts and polished desktop integration**: REPL + help rail and
+  Calculator desk layouts, curated color schemes, copy as LaTeX/Typst/Sage,
+  keyboard shortcuts, persistent history/settings, desktop entry, and SVG icon.
+
+## Project status
+
+`localcas` is in early development (version 0.1.0). Prebuilt **Linux x86_64**
+binaries are published as a rolling `nightly` pre-release at
+<https://github.com/ttgg1/localcas/releases/tag/nightly>, rebuilt nightly and
+on every push to `main`. Other platforms are not packaged in v1. The runtime
+prerequisites below still apply: the binary includes its helper code and fonts,
+but you need a local SageMath installation and a Sage-capable Python
+interpreter.
+
+## Contents
+
+- [Features](#features)
+- [Project status](#project-status)
+- [Prerequisites](#prerequisites)
+- [Install](#install)
+  - [Quick install](#quick-install)
+  - [Install script (from a clone)](#install-script-from-a-clone)
+  - [Arch Linux / pacman (`PKGBUILD`)](#arch-linux--pacman-pkgbuild)
+  - [Manual download](#manual-download)
+  - [From source](#from-source)
+  - [Uninstall](#uninstall)
+- [Run from source](#run-from-source)
+- [Notation cheat-sheet](#notation-cheat-sheet)
+- [Examples & Formulas browser](#examples--formulas-browser)
+- [Layouts, help, and shortcuts](#layouts-help-and-shortcuts)
+- [Testing and development](#testing-and-development)
+- [Contributing and reporting issues](#contributing-and-reporting-issues)
+- [License](#license)
 
 ## Prerequisites
 
-- **Rust** (stable toolchain with Cargo).
+- **Rust** (stable toolchain with Cargo) only for building from source.
 - **Linux x86_64** for the prebuilt release binaries: only Linux x86_64
   binaries are packaged in v1, and `scripts/install.sh` refuses other
   operating systems and architectures (e.g. ARM Linux). From-source builds
@@ -60,24 +117,25 @@ curl -fsSL https://raw.githubusercontent.com/ttgg1/localcas/main/scripts/install
 ```
 
 This downloads the rolling `nightly` Linux x86_64 release from GitHub,
-verifies its checksum, and installs the binary, desktop entry, and icon
-without root.
+verifies its checksum, and installs the binary, desktop entry, icon, and
+license without root.
 
 ### Install script (from a clone)
 
 ```sh
 git clone https://github.com/ttgg1/localcas.git
 cd localcas
-sh scripts/install.sh    # installs binary + desktop entry + icon (no root needed)
+sh scripts/install.sh    # installs binary + desktop entry + icon + license (no root needed)
 ```
 
 `scripts/install.sh` downloads the `nightly` release assets
 (`localcas-x86_64-unknown-linux-gnu.tar.gz` and `SHA256SUMS`), verifies the
 SHA-256 checksum before extracting, refuses non-Linux hosts and non-x86_64
 architectures (e.g. ARM Linux), requires the archive to contain the binary
-`localcas`, desktop template `localcas.desktop.in`, and icon `localcas.svg`,
-and exits non-zero without installing anything on failure (missing asset,
-checksum mismatch, download failure, or missing desktop/icon file).
+`localcas`, desktop template `localcas.desktop.in`, icon `localcas.svg`, and
+license `LICENSE`, and exits non-zero without installing anything on failure
+(missing asset, checksum mismatch, download failure, or missing
+desktop/icon/license file).
 
 On success it installs, without root:
 
@@ -89,20 +147,24 @@ On success it installs, without root:
   characters) so the launcher works even when `~/.local/bin` is not on `PATH`;
 - the icon to
   `${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/localcas.svg`
-  (mode 644).
+  (mode 644);
+- the license to
+  `${XDG_DATA_HOME:-$HOME/.local/share}/licenses/localcas/LICENSE` (mode 644).
 
 With the default locations, **localcas** appears in your desktop application
 menu after installation; launch it from there, or run `localcas` /
-`~/.local/bin/localcas`. When available, the installer refreshes the desktop
-and icon caches with `update-desktop-database` and `gtk-update-icon-cache`
-(best-effort only).
+`~/.local/bin/localcas`. The installer prints the installed binary, desktop
+entry, icon, and license paths. When available, the installer refreshes the
+desktop and icon caches with `update-desktop-database` and
+`gtk-update-icon-cache` (best-effort only).
 
-- When `LOCALCAS_RELEASE_BASE_URL` is unset, the script uses an authenticated
-  `gh` CLI if available, otherwise `GH_TOKEN` or `GITHUB_TOKEN` if set, and
-  otherwise downloads directly from the public GitHub release URL with curl
-  or wget (no authentication is required).
+- When `LOCALCAS_RELEASE_BASE_URL` is unset, downloads come from the public
+  GitHub release URL. The script uses an authenticated `gh` CLI if available,
+  otherwise `GH_TOKEN` or `GITHUB_TOKEN` if set, and otherwise downloads
+  directly with curl or wget (no authentication is required).
 - Set `PREFIX` to change the binary's install directory and `XDG_DATA_HOME` to
-  change the data directory that holds the desktop entry and icon, e.g.
+  change the data directory that holds the desktop entry, icon, and license,
+  e.g.
   `PREFIX="$HOME/bin" XDG_DATA_HOME="$HOME/.local/share" sh scripts/install.sh`.
   When `XDG_DATA_HOME` is unset or empty, the script uses
   `$HOME/.local/share`. Both paths may contain spaces.
@@ -118,10 +180,11 @@ The repository-root `PKGBUILD` packages the prebuilt nightly tarball (runtime
 dependencies: `glibc`, `gcc-libs`, `sagemath`). The built package installs the
 binary as `/usr/bin/localcas`, the desktop entry as
 `/usr/share/applications/localcas.desktop` (with `Exec=/usr/bin/localcas`),
-and the icon as
-`/usr/share/icons/hicolor/scalable/apps/localcas.svg`, so the launcher appears
-in your application menu. From a clone of the repository, build and install
-the package (`makepkg` downloads the nightly tarball from the public release
+the icon as
+`/usr/share/icons/hicolor/scalable/apps/localcas.svg`, and the license as
+`/usr/share/licenses/localcas/LICENSE`, so the launcher appears in your
+application menu. From a clone of the repository, build and install the
+package (`makepkg` downloads the nightly tarball from the public release
 URL):
 
 ```sh
@@ -137,9 +200,10 @@ releases will pin checksums.
 
 ### Manual download
 
-The release tarball extracts `localcas`, `localcas.desktop.in`, and
-`localcas.svg` at its root. After verifying the checksum, install all three
-(or at least the binary):
+The release tarball extracts `localcas`, `localcas.desktop.in`,
+`localcas.svg`, and `LICENSE` at its root. After verifying the checksum,
+install them all (or at least the binary, keeping `LICENSE` alongside it when
+redistributing):
 
 ```sh
 curl -fLO https://github.com/ttgg1/localcas/releases/download/nightly/localcas-x86_64-unknown-linux-gnu.tar.gz
@@ -148,12 +212,14 @@ sha256sum -c SHA256SUMS
 tar -xzf localcas-x86_64-unknown-linux-gnu.tar.gz
 install -Dm755 localcas "$HOME/.local/bin/localcas"
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
-install -d "$data_home/applications" "$data_home/icons/hicolor/scalable/apps"
+install -d "$data_home/applications" \
+  "$data_home/icons/hicolor/scalable/apps" "$data_home/licenses/localcas"
 sed "s|@EXEC@|\"$HOME/.local/bin/localcas\"|g" localcas.desktop.in \
   > "$data_home/applications/localcas.desktop"
 chmod 644 "$data_home/applications/localcas.desktop"
 install -Dm644 localcas.svg \
   "$data_home/icons/hicolor/scalable/apps/localcas.svg"
+install -Dm644 LICENSE "$data_home/licenses/localcas/LICENSE"
 ```
 
 If you install the binary elsewhere, adjust the desktop entry's `Exec=` path
@@ -169,8 +235,10 @@ cargo build --release --locked
 ```
 
 `cargo install` installs only the binary (by default to `~/.cargo/bin/localcas`);
-it does not install the desktop entry or icon. Use `scripts/install.sh` or the
-manual steps above if you want an application-menu launcher.
+it does not install the desktop entry, icon, or license. Use
+`scripts/install.sh` or the manual steps above if you want an
+application-menu launcher and the installed license copy; the repository-root
+`LICENSE` is the project's full GPL-3.0-or-later license text.
 
 Run `localcas --version` (or `-V`) to print the installed version without
 opening a window (works headless).
@@ -181,6 +249,7 @@ opening a window (works headless).
 rm -f "${PREFIX:-$HOME/.local/bin}/localcas"
 rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/localcas.desktop"
 rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/localcas.svg"
+rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/licenses/localcas/LICENSE"
 ```
 
 For the Arch package use `pacman -R localcas`. You can refresh desktop/icon
@@ -898,21 +967,23 @@ Fast routine development checks (do not launch real Sage):
 
 ```sh
 cargo build
+cargo test
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
-cargo test
 ```
 
 `cargo test` includes unit tests for the parser/LaTeX/Sage lowering, renderer,
 help registry, and app state, plus the fast `cli_version` and `install_script`
 integration tests. The real-Sage integration targets (`worker_protocol` and
 `sage_bridge`) are gated behind the `sage-tests` feature because Sage
-interpreter startup dominates test runtime. Run the full suite before
-commit/merge/PR:
+interpreter startup dominates test runtime.
+
+Full suite (required before commit/merge/PR):
 
 ```sh
-cargo clippy --all-targets --features sage-tests -- -D warnings
 CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests
+cargo fmt --all -- --check
+cargo clippy --all-targets --features sage-tests -- -D warnings
 ```
 
 Targeted real-Sage runs:
@@ -925,10 +996,64 @@ cargo test --test sage_bridge --features sage-tests
 Those integration tests require Sage: if no Sage-capable Python interpreter is
 found they fail with a clear message rather than being skipped.
 
-Installer and packaging scripts have their own shell tests (the packaging test
-needs `makepkg` on an Arch-family system):
+Installer and packaging scripts also have standalone shell tests (the packaging
+test needs `makepkg` on an Arch-family system):
 
 ```sh
 sh scripts/test-install.sh
 sh scripts/test-pkgbuild.sh
 ```
+
+`cargo test` already runs `scripts/test-install.sh` through the
+`install_script` target, so run it standalone when iterating on the installer
+rather than as a second gate. `scripts/test-pkgbuild.sh` is not part of
+`cargo test`; run it as a standalone targeted check when changing `PKGBUILD`
+or packaging.
+
+## Contributing and reporting issues
+
+Issues and pull requests are welcome on GitHub:
+<https://github.com/ttgg1/localcas/issues>.
+
+- **Reporting a bug**: include the input (or example/formula), what you
+  expected, what happened instead, your OS and architecture, the localcas
+  version (`localcas --version`), and your Sage version (shown in the header
+  status pill or `sage --version`). For UI issues, mention the layout and color
+  scheme when relevant.
+- **Feature requests**: describe the math or workflow you want and an example
+  input if possible. Check whether the raw `sage:` escape hatch already covers
+  it.
+- **Pull requests**: keep changes focused, add or update tests where behavior
+  changes, and follow the [Testing and development](#testing-and-development)
+  workflow: run the fast routine checks while developing, then the full suite
+  before commit/merge/PR (`CARGO_BUILD_JOBS=$(nproc) cargo test --features
+  sage-tests`, `cargo fmt --all -- --check`,
+  `cargo clippy --all-targets --features sage-tests -- -D warnings`). Use the
+  standalone shell checks as targeted checks when changing the installer or
+  packaging. Do not include secrets, credentials, or unrelated generated files.
+- Contributions are accepted under the project's GPL-3.0-or-later license; by
+  submitting a pull request you agree your contribution is licensed under the
+  same terms (see [`LICENSE`](LICENSE)).
+
+## License
+
+Copyright (C) 2026 localcas contributors.
+
+`localcas` is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+`localcas` is distributed in the hope that it will be useful, but **WITHOUT
+ANY WARRANTY**; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+details.
+
+You should have received a copy of the GNU General Public License along with
+`localcas` (in the repository-root [`LICENSE`](LICENSE) file, installed by
+`scripts/install.sh` to
+`${XDG_DATA_HOME:-$HOME/.local/share}/licenses/localcas/LICENSE`, and by the
+Arch package to `/usr/share/licenses/localcas/LICENSE`). If not, see
+<https://www.gnu.org/licenses/>.
+
+SPDX license identifier: `GPL-3.0-or-later`.
