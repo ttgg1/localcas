@@ -163,7 +163,7 @@ static RAIL_STEPS: [TourStep; 8] = [
         id: "rail-help-templates",
         target: TourTarget::HelpPanel,
         title: "Contextual help, examples, and templates",
-        body: "The help rail follows the construct under your cursor with contextual help, clickable examples that load without running, and templates that insert snippets with the cursor in the first blank. Browse examples and Formula collection open the browser.",
+        body: "The help rail follows the construct under your cursor with contextual help, clickable examples that load without running, and templates that insert snippets with the cursor in the first blank. Browse examples, Formula collection, and Constants catalog open the browser.",
         demo_input: None,
     },
     TourStep {
@@ -177,7 +177,7 @@ static RAIL_STEPS: [TourStep; 8] = [
         id: "rail-settings-browser",
         target: TourTarget::SettingsButton,
         title: "Settings and the Examples browser",
-        body: "Settings switches between the REPL + help rail and Calculator desk layouts, changes the color scheme, sets Sage Python or Pandoc overrides, and configures history export (PDF/Typst/LaTeX, template/preamble, Clean export). The header Examples button opens the Examples and formula browser.",
+        body: "Settings switches between the REPL + help rail and Calculator desk layouts, changes the color scheme, sets Sage Python or Pandoc overrides, and configures history export (PDF/Typst/LaTeX, template/preamble, Clean export). The header Examples button opens the Examples and formula browser, including the Constants catalog.",
         demo_input: None,
     },
     TourStep {
@@ -222,7 +222,7 @@ static DESK_STEPS: [TourStep; 8] = [
         id: "desk-help-templates",
         target: TourTarget::DeskTemplates,
         title: "Templates, contextual help, and examples",
-        body: "Template chips insert common constructs with the cursor in the first blank. The right-hand help drawer (F1) provides contextual help, clickable examples, and collections that open the Examples and formula browser.",
+        body: "Template chips insert common constructs with the cursor in the first blank. The right-hand help drawer (F1) provides contextual help, clickable examples, and collections that open the Examples and formula browser, including the Constants catalog.",
         demo_input: None,
     },
     TourStep {
@@ -236,7 +236,7 @@ static DESK_STEPS: [TourStep; 8] = [
         id: "desk-settings-browser",
         target: TourTarget::SettingsButton,
         title: "Settings and the Examples browser",
-        body: "Settings switches between the Calculator desk and REPL + help rail layouts, changes the color scheme, sets Sage Python or Pandoc overrides, and configures history export (PDF/Typst/LaTeX, template/preamble, Clean export). The header Examples button opens the Examples and formula browser.",
+        body: "Settings switches between the Calculator desk and REPL + help rail layouts, changes the color scheme, sets Sage Python or Pandoc overrides, and configures history export (PDF/Typst/LaTeX, template/preamble, Clean export). The header Examples button opens the Examples and formula browser, including the Constants catalog.",
         demo_input: None,
     },
     TourStep {

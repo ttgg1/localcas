@@ -36,9 +36,11 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
 - **Typeset results and contextual help**: RaTeX-rendered LaTeX previews and
   results, diagnostics, a cursor-aware help panel, template chips, clickable
   examples, and a guided first-run tour.
-- **Examples & Formulas browser**: curated friendly examples plus 500+
-  independently written standard physics and math formulas, with search,
-  favorites, recent items, and user-added custom formulas.
+- **Examples & Formulas browser**: curated friendly examples, 500+
+  independently written standard physics and math formulas, and a Constants
+  catalog of static Sage mathematical constants plus runtime SciPy physical
+  constants, with search, filters, favorites, recent items, and user-added
+  custom formulas.
 - **Calculation history export**: one shared-header **Export** button in both
   layouts for the current session history — as PDF (default, rendered through
   Typst), Typst, or LaTeX — with Settings-controlled format, optional Typst
@@ -731,12 +733,14 @@ Details worth knowing:
 
 ## Examples & Formulas browser
 
-Open the non-modal, resizable **Examples & Formulas** window from the header
+Open the non-modal, resizable **Examples & Formulas** window (titled
+**Examples, Formulas & Constants**) from the header
 **Examples** button (available in both the REPL + help rail and Calculator desk
-layouts) or from the help panel buttons **Browse examples** and **Formula
-collection**. The window is color-scheme aware, does not block calculations or
-the Sage bridge, and its filters/selection survive closing the window, layout
-switches, and scheme changes while the app runs.
+layouts) or from the Help panel buttons **Browse examples**, **Formula
+collection**, and **Constants catalog**. The window is color-scheme aware,
+does not block calculations or the Sage bridge, and its filters/selection
+survive closing the window, layout switches, and scheme changes while the app
+runs.
 
 ### Examples tab
 
@@ -869,6 +873,55 @@ formulas, preserves the id on edits, persists, and selects the saved formula;
 Cancel discards edits. Custom formulas merge read-only with the built-ins in
 browse/search/detail.
 
+### Constants tab
+
+The third **Constants** tab is the **Constants catalog** (also opened directly
+from the header Examples button and from the Help panel **Constants catalog**
+button in both Rail and Desk layouts). It always lists the 12 **static Sage**
+mathematical constants
+(`pi`, `e`, imaginary unit `i`, `golden_ratio`, `euler_gamma`, `catalan`,
+`log2`, `khinchin`, `glaisher`, `twinprime`, `mertens`, and `inf` with
+`oo`/`infinity` aliases) with canonical insert name, title, LaTeX symbol,
+description/caveat, exact symbolic definition and approximation/value,
+aliases, and notes. When loaded, it adds the **SciPy** physical constants from
+the runtime catalog: title, `#slug` insert name, aliases, runtime value, units
+(or dimensionless), uncertainty and relative precision, CODATA provenance,
+SciPy key, and Python equivalent. **No SciPy numeric values or
+physical-constant tables are hardcoded in Rust/JSON** and the app makes
+**no network** access: the worker builds the catalog at runtime from the
+installed `scipy.constants` (see the Physical constants (`#name`) notes above).
+Exact mathematical constants stay static Sage values; physical constants are
+approximate runtime floats.
+
+The tab provides **search** (matching name/alias/title/description/units/value
+and related fields), a source filter with **All**, **Sage**, and **SciPy**, a
+**category** filter (`Mathematical`/`Physical`), and a unit text filter, plus a
+**Refresh** button. The list is **virtualized** for fast scrolling; each row
+shows the insert expression, title, source, category, and units/dimensionless
+status. Selecting a row opens the detail pane with all fields, aliases,
+provenance/caveats, and a live non-blocking async **RaTeX** preview that is
+scheme-aware and **stale-generation** safe (switching selection or color scheme
+never applies an old preview). Long names, titles, units, and aliases wrap or
+truncate without panicking in narrow windows. Detail action buttons are **Copy name**, **Copy value**, **Copy units**,
+**Copy LaTeX**, **Copy Sage**, **Copy Python**, and **Insert into input**.
+The copy buttons copy the name (`golden_ratio` / `#c`), value/expression,
+units (disabled when dimensionless), LaTeX, Sage, and Python equivalent
+(`scipy.constants.<attr>` or a `scipy.constants.physical_constants['<key>']`
+lookup) using the clipboard. **Insert into input** loads the expression
+(`golden_ratio`, `#inf`, `#c`, etc.) into the input editor, focuses it, closes
+the browser, and **does not auto-run** — press Enter to evaluate; like the
+Examples tab this replaces the current input text.
+
+Status states cover **Loading** physical constants (static Sage entries are
+usable immediately), a missing SciPy **unavailable** warning with the friendly
+reason and a **Retry** action while Sage entries remain usable, transport or
+protocol **errors** with a friendly message and **Retry**, and an explicit
+**Refresh** action for manual reload. SciPy catalog cache lifetime follows the
+**worker generation**: on worker restart the runtime SciPy entries are cleared
+and re-requested automatically when the new worker becomes ready, while the
+**static Sage** constants remain listed and usable offline. A Retry/Refresh
+after an unavailable/error state re-attempts loading when the bridge recovers.
+
 ### Persistence and coverage caveats
 
 - `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formulas as a
@@ -922,8 +975,9 @@ pending work, and help state.
 The help panel shows the construct currently under the cursor (or Quick Start
 when the input is empty): meaning, syntax forms, the equivalent Sage command,
 clickable examples (they load into the input without running), **Browse
-examples** and **Formula collection** buttons that open the Examples &
-Formulas browser, and template chips that insert a snippet with the cursor in
+examples**, **Formula collection**, and **Constants catalog** buttons that open
+the Examples & Formulas browser (the Constants catalog button opens the
+Constants tab), and template chips that insert a snippet with the cursor in
 the first blank. It also has a **Guided tour** button to replay the tour.
 
 ### Guided tour (first-run onboarding)
@@ -936,7 +990,7 @@ preview, Enter/Tab completion (the completion popup is Tab-only), results and
 **Copy LaTeX** / **Copy Typst** / **Copy Sage**, contextual help and clickable
 examples and templates, session variables and symbolic constants (`a = 5`,
 `phi = const`), Settings (layout switch, color schemes, Sage/Pandoc overrides)
-and the Examples/formulas browser, and plots/raw Sage. The callout shows
+and the Examples/formulas/constants browser, and plots/raw Sage. The callout shows
 progress (for example `2 / 8`) and **Back** / **Next** / **Skip** / **Finish**
 controls; **Finish** appears on the last step, and **Esc** dismisses the tour
 first (before clearing input or a completion popup).

@@ -179,6 +179,7 @@ fn layout_steps_cover_required_topics_and_have_unique_ids() {
             "pandoc",
             "examples",
             "formula browser",
+            "constants catalog",
             "plots",
             "raw sage",
             "sage:",

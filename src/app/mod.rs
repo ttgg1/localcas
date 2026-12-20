@@ -24,7 +24,10 @@ use crate::render::MathRenderer;
 use crate::sage::{BridgeEvent, BridgeHandle, BridgeStatus};
 use typst::TypstManager;
 
-pub use browser::{BrowserAction, BrowserState, BrowserTab, FormulaEditor};
+pub use browser::{
+    BrowserAction, BrowserState, BrowserTab, ConstantCopyPayloads, ConstantsLoadState,
+    FormulaEditor,
+};
 #[cfg(test)]
 use chrome::HEADER_MARK_SIZE;
 pub use chrome::{status_detail, status_text};
@@ -387,7 +390,18 @@ impl LocalCasApp {
         let mut terminal_outcome = false;
         while let Ok(event) = self.bridge.events().try_recv() {
             match event {
-                BridgeEvent::Status(status) => self.status = status,
+                BridgeEvent::Status(status) => {
+                    match &status {
+                        BridgeStatus::Starting | BridgeStatus::Restarting => {
+                            self.browser.reset_constants_for_restart();
+                        }
+                        BridgeStatus::Error(message) => {
+                            self.browser.set_constants_bridge_error(message.clone());
+                        }
+                        BridgeStatus::Ready { .. } => {}
+                    }
+                    self.status = status;
+                }
                 // Started carries no status payload; the entry stays Pending
                 // until a Completed/Cancelled event arrives.
                 BridgeEvent::Started { .. } => {}
@@ -417,12 +431,25 @@ impl LocalCasApp {
                 BridgeEvent::ReplayWarning { message } => {
                     self.replay_warning = Some(message);
                 }
-                // Task 45 wires the constants catalog event into the app/browser.
-                BridgeEvent::ConstantsLoaded { .. } => {}
+                BridgeEvent::ConstantsLoaded { outcome } => {
+                    self.browser.set_constants_outcome(outcome);
+                }
             }
         }
         if terminal_outcome {
             let _ = save_history(&data_dir(), &self.session.history_for_save());
+        }
+    }
+
+    pub(super) fn apply_browser_action(&mut self, action: BrowserAction) {
+        if action.refresh_constants {
+            self.bridge.refresh_constants();
+        }
+        if let Some(input) = action.load_input {
+            self.apply_example(&input);
+            self.browser.open = false;
+        } else if action.close {
+            self.browser.open = false;
         }
     }
 
@@ -510,12 +537,7 @@ impl eframe::App for LocalCasApp {
         let browser_style = math_style(&active_scheme, ctx.pixels_per_point());
         let browser_action =
             browser::browser_window_ui(&ctx, &mut self.browser, &mut self.renderer, &browser_style);
-        if let Some(input) = browser_action.load_input {
-            self.apply_example(&input);
-            self.browser.open = false;
-        } else if browser_action.close {
-            self.browser.open = false;
-        }
+        self.apply_browser_action(browser_action);
 
         self.settings_dialog_ui(&ctx);
 

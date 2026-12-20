@@ -1,6 +1,8 @@
 use super::*;
+use crate::constants::{CatalogConstant, ConstantCategory, ConstantSource, ConstantsCatalog};
+use crate::sage::protocol::{ConstantEntry, ErrorInfo, Response};
 use std::fs;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 struct TestDir(PathBuf);
 
@@ -319,6 +321,7 @@ fn formula_insert_actions_are_pure_and_use_new_or_sage_input() {
         BrowserAction {
             load_input: Some("1/2*9.81*3^2".to_string()),
             close: true,
+            refresh_constants: false,
         }
     );
     let sage_only = Formula {
@@ -334,6 +337,7 @@ fn formula_insert_actions_are_pure_and_use_new_or_sage_input() {
         BrowserAction {
             load_input: Some("sage: factor(x**2 - 1)".to_string()),
             close: true,
+            refresh_constants: false,
         }
     );
     let no_insert = Formula::default();
@@ -345,6 +349,7 @@ fn formula_insert_actions_are_pure_and_use_new_or_sage_input() {
         BrowserAction {
             load_input: Some(example.input.to_string()),
             close: true,
+            refresh_constants: false,
         }
     );
 }
@@ -711,4 +716,770 @@ fn formula_detail_prose_remains_selectable() {
         label_selection_active(&ctx),
         "ordinary formula detail prose must remain selectable"
     );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fixture_wire_entry(
+    name: &str,
+    title: &str,
+    aliases: &[&str],
+    key: &str,
+    value: &str,
+    unit: &str,
+    uncertainty: &str,
+    relative: &str,
+) -> ConstantEntry {
+    ConstantEntry {
+        name: name.into(),
+        title: title.into(),
+        aliases: aliases.iter().map(|s| (*s).to_string()).collect(),
+        scipy_key: key.into(),
+        value: value.into(),
+        unit: unit.into(),
+        uncertainty: uncertainty.into(),
+        relative_uncertainty: relative.into(),
+    }
+}
+
+fn fixture_constants_catalog() -> ConstantsCatalog {
+    let response = Response::Constants {
+        id: 1,
+        ok: true,
+        available: true,
+        codata: Some("CODATA 2022".into()),
+        entries: vec![
+            fixture_wire_entry(
+                "speed_of_light_in_vacuum",
+                "speed of light in vacuum",
+                &["c", "speed_of_light"],
+                "speed of light in vacuum",
+                "299792458.0",
+                "m s^-1",
+                "0.0",
+                "0.0",
+            ),
+            fixture_wire_entry(
+                "electron_mass",
+                "electron mass",
+                &["m_e", "electron_mass"],
+                "electron mass",
+                "9.1093837139e-31",
+                "kg",
+                "2.8e-40",
+                "3.0737534919376406e-10",
+            ),
+            fixture_wire_entry(
+                "fine_structure_constant",
+                "fine-structure constant",
+                &["alpha", "fine_structure"],
+                "fine-structure constant",
+                "0.0072973525643",
+                "",
+                "1.1e-12",
+                "1.5e-10",
+            ),
+        ],
+        error: None,
+    };
+    ConstantsCatalog::from_response(response).expect("fixture catalog converts")
+}
+
+fn fixture_unavailable_catalog() -> ConstantsCatalog {
+    let response = Response::Constants {
+        id: 2,
+        ok: true,
+        available: false,
+        codata: None,
+        entries: vec![],
+        error: Some(ErrorInfo {
+            kind: "ImportError".into(),
+            message:
+                "SciPy is not available in the configured Sage Python; physical constants are unavailable."
+                    .into(),
+        }),
+    };
+    ConstantsCatalog::from_response(response).expect("unavailable catalog converts")
+}
+
+#[test]
+fn constants_catalog_state_filters_search_selects_copy_and_insert_actions() {
+    let dir = TestDir::new("constants-state");
+    let mut state = BrowserState::new(dir.path());
+    assert_eq!(state.constants_status, ConstantsLoadState::Loading);
+    assert_eq!(state.constants_catalog.sage_entries().count(), 12);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+    state.open_constants();
+    assert!(state.open);
+    assert_eq!(state.tab, BrowserTab::Constants);
+
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(state.constants_catalog.entries.len(), 15);
+    assert_eq!(state.constants_catalog.sage_entries().count(), 12);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 3);
+
+    state.refresh_constants_cache();
+    assert_eq!(state.constants_entries.len(), 15);
+
+    state.constants_source = Some(ConstantSource::SciPy);
+    state.refresh_constants_cache();
+    assert_eq!(state.constants_entries.len(), 3);
+    assert!(state
+        .constants_entries
+        .iter()
+        .all(|id| id.starts_with("scipy:")));
+    state.constants_source = Some(ConstantSource::Sage);
+    state.refresh_constants_cache();
+    assert_eq!(state.constants_entries.len(), 12);
+    state.constants_source = None;
+
+    state.constants_category = Some(ConstantCategory::Physical);
+    state.refresh_constants_cache();
+    assert_eq!(state.constants_entries.len(), 3);
+    state.constants_category = Some(ConstantCategory::Mathematical);
+    state.refresh_constants_cache();
+    assert_eq!(state.constants_entries.len(), 12);
+    state.constants_category = None;
+
+    state.constants_unit = "KG".into();
+    state.refresh_constants_cache();
+    assert_eq!(state.constants_entries, vec!["scipy:electron_mass"]);
+    state.constants_unit.clear();
+
+    state.constants_query = "m_e".into();
+    state.refresh_constants_cache();
+    assert!(state
+        .constants_entries
+        .iter()
+        .any(|id| id == "scipy:electron_mass"));
+    state.constants_query = "SPEED OF LIGHT".into();
+    state.refresh_constants_cache();
+    assert_eq!(
+        state.constants_entries,
+        vec!["scipy:speed_of_light_in_vacuum"]
+    );
+    state.constants_query = "299792458".into();
+    state.refresh_constants_cache();
+    assert_eq!(
+        state.constants_entries,
+        vec!["scipy:speed_of_light_in_vacuum"]
+    );
+    state.constants_query.clear();
+    state.refresh_constants_cache();
+
+    assert!(state.select_constant("scipy:electron_mass"));
+    assert_eq!(
+        state.selected_constant().map(|c| c.id.as_str()),
+        Some("scipy:electron_mass")
+    );
+    assert!(!state.select_constant("scipy:does_not_exist"));
+
+    let golden = state
+        .lookup_constant("sage:golden_ratio")
+        .expect("static golden ratio")
+        .clone();
+    assert_eq!(
+        insert_constant_action(&golden).load_input.as_deref(),
+        Some("golden_ratio")
+    );
+    assert!(insert_constant_action(&golden).close);
+    assert!(!insert_constant_action(&golden).refresh_constants);
+    assert_eq!(
+        insert_constant_action(&golden).load_input.as_deref(),
+        Some(golden.insert.as_str())
+    );
+    let golden_copy = constant_copy_payloads(&golden);
+    assert_eq!(golden_copy.name, "golden_ratio");
+    assert_eq!(golden_copy.value, golden.value);
+    assert_eq!(golden_copy.units, None);
+    assert_eq!(golden_copy.latex, r"\phi");
+    assert_eq!(golden_copy.sage, "golden_ratio");
+    assert_eq!(golden_copy.python, None);
+
+    let light = state
+        .lookup_constant("scipy:speed_of_light_in_vacuum")
+        .expect("speed of light")
+        .clone();
+    assert_eq!(
+        insert_constant_action(&light).load_input.as_deref(),
+        Some("#speed_of_light_in_vacuum")
+    );
+    let light_copy = constant_copy_payloads(&light);
+    assert_eq!(light_copy.name, "#speed_of_light_in_vacuum");
+    assert_eq!(light_copy.value, "299792458.0");
+    assert_eq!(light_copy.units.as_deref(), Some("m s^-1"));
+    assert_eq!(light_copy.latex, r"\#speed_{of_light_in_vacuum}");
+    assert_eq!(
+        light_copy.sage,
+        "__localcas_physical_constant__('speed_of_light_in_vacuum')"
+    );
+    assert_eq!(light_copy.python.as_deref(), Some("scipy.constants.c"));
+
+    let fine = state
+        .lookup_constant("scipy:fine_structure_constant")
+        .expect("fine structure")
+        .clone();
+    let fine_copy = constant_copy_payloads(&fine);
+    assert_eq!(fine_copy.units, None, "dimensionless SciPy constant");
+    assert_eq!(fine_copy.python.as_deref(), Some("scipy.constants.alpha"));
+
+    let inf = state
+        .lookup_constant("sage:inf")
+        .expect("infinity entry")
+        .clone();
+    assert_eq!(
+        insert_constant_action(&inf).load_input.as_deref(),
+        Some("inf")
+    );
+}
+
+#[test]
+fn constants_catalog_unavailable_error_reload_and_selection_lifecycle() {
+    let dir = TestDir::new("constants-lifecycle");
+    let mut state = BrowserState::new(dir.path());
+    state.open_constants();
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert!(state.select_constant("scipy:electron_mass"));
+    state.mark_constants_refreshing();
+    assert_eq!(state.constants_status, ConstantsLoadState::Loading);
+    assert_eq!(
+        state.constants_catalog.scipy_entries().count(),
+        3,
+        "manual refresh keeps the current entries visible until the new result arrives"
+    );
+
+    // Bridge restart clears SciPy entries and a SciPy selection while Sage
+    // entries stay available.
+    state.reset_constants_for_restart();
+    assert_eq!(state.constants_status, ConstantsLoadState::Loading);
+    assert_eq!(state.constants_catalog.sage_entries().count(), 12);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+    assert!(state.selected_constant_id.is_none());
+
+    // A Sage selection survives a restart/reset.
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert!(state.select_constant("sage:golden_ratio"));
+    state.reset_constants_for_restart();
+    assert_eq!(
+        state.selected_constant_id.as_deref(),
+        Some("sage:golden_ratio")
+    );
+
+    // Missing SciPy is a successful unavailable outcome with Sage still usable.
+    state.set_constants_outcome(Ok(fixture_unavailable_catalog()));
+    match &state.constants_status {
+        ConstantsLoadState::Unavailable(message) => {
+            assert!(message.contains("SciPy is not available"), "{message}");
+        }
+        other => panic!("expected unavailable state, got {other:?}"),
+    }
+    assert_eq!(state.constants_catalog.sage_entries().count(), 12);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+    assert!(!state.select_constant("scipy:electron_mass"));
+    assert!(state.select_constant("sage:catalan"));
+
+    // Transport/protocol errors keep static Sage entries and a Sage selection.
+    state.set_constants_outcome(Err("transport failed".into()));
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Error("transport failed".into())
+    );
+    assert_eq!(state.constants_catalog.sage_entries().count(), 12);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+    assert_eq!(state.selected_constant_id.as_deref(), Some("sage:catalan"));
+
+    state.set_constants_bridge_error("worker failed".into());
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Error("worker failed".into())
+    );
+    assert_eq!(state.constants_catalog.sage_entries().count(), 12);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+    assert_eq!(state.selected_constant_id.as_deref(), Some("sage:catalan"));
+
+    // Filter/selection state survives closing and reopening the browser.
+    state.constants_query = "pi".into();
+    state.constants_source = Some(ConstantSource::Sage);
+    state.constants_unit = "m".into();
+    state.open_constants();
+    state.open_examples();
+    state.open_constants();
+    assert_eq!(state.constants_query, "pi");
+    assert_eq!(state.constants_source, Some(ConstantSource::Sage));
+    assert_eq!(state.constants_unit, "m");
+    assert_eq!(state.selected_constant_id.as_deref(), Some("sage:catalan"));
+}
+
+#[test]
+fn constant_row_accepts_clicks_on_all_text_without_label_selection() {
+    let golden = ConstantsCatalog::static_sage_entries()
+        .into_iter()
+        .find(|constant| constant.name == "golden_ratio")
+        .expect("golden ratio entry");
+    for target in [
+        "golden_ratio".to_string(),
+        "Golden ratio".to_string(),
+        "Sage · Mathematical".to_string(),
+    ] {
+        let ctx = egui::Context::default();
+        assert_row_text_click_works(&ctx, &target, |ui| {
+            constant_row(ui, &golden, false, CONSTANT_ROW_HEIGHT)
+        });
+    }
+
+    let catalog = fixture_constants_catalog();
+    let electron = catalog.get("scipy:electron_mass").expect("electron entry");
+    for target in [
+        "#electron_mass".to_string(),
+        "electron mass".to_string(),
+        "SciPy · Physical · kg".to_string(),
+    ] {
+        let ctx = egui::Context::default();
+        assert_row_text_click_works(&ctx, &target, |ui| {
+            constant_row(ui, electron, true, CONSTANT_ROW_HEIGHT)
+        });
+    }
+}
+
+fn constants_browser_input(size: egui::Vec2, events: Vec<egui::Event>) -> egui::RawInput {
+    egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+        events,
+        ..Default::default()
+    }
+}
+
+fn render_constants_browser(
+    ctx: &egui::Context,
+    state: &mut BrowserState,
+    renderer: &mut MathRenderer,
+    style: &crate::render::MathStyle,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> (Vec<(String, egui::Rect)>, BrowserAction, Vec<String>) {
+    let mut action = BrowserAction::default();
+    let output = ctx.run_ui(constants_browser_input(size, events), |ui| {
+        action = browser_window_ui(ui.ctx(), state, renderer, style);
+    });
+    let texts = rendered_texts(&output);
+    let copied: Vec<String> = output
+        .platform_output
+        .commands
+        .iter()
+        .filter_map(|command| match command {
+            egui::OutputCommand::CopyText(text) => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    output.drop_without_applying_deltas();
+    (texts, action, copied)
+}
+
+fn click_constants_browser_label(
+    ctx: &egui::Context,
+    state: &mut BrowserState,
+    renderer: &mut MathRenderer,
+    style: &crate::render::MathStyle,
+    size: egui::Vec2,
+    label: &str,
+) -> (Vec<(String, egui::Rect)>, BrowserAction, Vec<String>) {
+    let (texts, _, _) = render_constants_browser(ctx, state, renderer, style, size, vec![]);
+    let pos = texts
+        .iter()
+        .find(|(text, _)| text == label)
+        .map(|(_, rect)| rect.center())
+        .unwrap_or_else(|| {
+            panic!(
+                "missing constants browser label {label:?}; rendered: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            )
+        });
+    let mut combined = BrowserAction::default();
+    let mut copied = Vec::new();
+    let mut last_texts = texts;
+    for events in click_events(pos) {
+        let (texts, action, commands) =
+            render_constants_browser(ctx, state, renderer, style, size, events);
+        combined.refresh_constants |= action.refresh_constants;
+        combined.close |= action.close;
+        if combined.load_input.is_none() {
+            combined.load_input = action.load_input;
+        }
+        copied.extend(commands);
+        last_texts = texts;
+    }
+    (last_texts, combined, copied)
+}
+
+fn texts_contain(texts: &[(String, egui::Rect)], needle: &str) -> bool {
+    texts.iter().any(|(text, _)| text.contains(needle))
+}
+
+#[test]
+fn constants_tab_egui_renders_filters_detail_copy_and_insert() {
+    let dir = TestDir::new("constants-ui");
+    let ctx = egui::Context::default();
+    let scheme = crate::app::scheme::scheme_by_id("dark_laboratory");
+    let style = crate::app::scheme::math_style(&scheme, 1.0);
+    let mut renderer = MathRenderer::new(&ctx);
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    state.open_constants();
+    let size = egui::vec2(1280.0, 800.0);
+
+    // The window's first frames include an invisible sizing pass.
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    for label in ["Examples", "Formulas", "Constants"] {
+        assert!(
+            texts.iter().any(|(text, _)| text == label),
+            "tab {label:?} missing: {:?}",
+            texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+        );
+    }
+    assert!(texts_contain(&texts, "CODATA 2022"));
+    assert!(texts.iter().any(|(text, _)| text == "golden_ratio"));
+    assert!(texts_contain(&texts, "Sage · Mathematical"));
+
+    // Filter to SciPy entries through the UI source filter.
+    let (texts, action, _) =
+        click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "SciPy");
+    assert!(!action.close);
+    assert_eq!(state.constants_source, Some(ConstantSource::SciPy));
+    assert!(texts.iter().any(|(text, _)| text == "electron mass"));
+    assert!(texts_contain(&texts, "SciPy · Physical · kg"));
+    assert!(!texts.iter().any(|(text, _)| text == "Golden ratio"));
+
+    // Selecting a row shows its full detail pane.
+    let (texts, _, _) = click_constants_browser_label(
+        &ctx,
+        &mut state,
+        &mut renderer,
+        &style,
+        size,
+        "electron mass",
+    );
+    assert_eq!(
+        state.selected_constant_id.as_deref(),
+        Some("scipy:electron_mass")
+    );
+    for needle in [
+        "#electron_mass",
+        "electron mass",
+        "9.1093837139e-31",
+        "kg",
+        "2.8e-40",
+        "3.0737534919376406e-10",
+        "CODATA 2022",
+        "m_e, electron_mass",
+        "Copy name",
+        "Copy value",
+        "Copy units",
+        "Copy LaTeX",
+        "Copy Sage",
+        "Copy Python",
+        "Insert into input",
+    ] {
+        assert!(
+            texts_contain(&texts, needle),
+            "constants detail missing {needle:?}; texts: {:?}",
+            texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+        );
+    }
+
+    // Render the detail pane at full height to exercise the lower fields.
+    let mut detail_action = BrowserAction::default();
+    let output = ctx.run_ui(
+        constants_browser_input(egui::vec2(900.0, 1600.0), vec![]),
+        |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("constants-detail-tall-test")
+                .show(ui, |ui| {
+                    constant_detail_ui(ui, &mut state, &mut renderer, &style, &mut detail_action);
+                });
+        },
+    );
+    let detail_texts = rendered_texts(&output);
+    output.drop_without_applying_deltas();
+    for needle in [
+        "Value (runtime float)",
+        "Relative precision/uncertainty",
+        "3.0737534919376406e-10",
+        "CODATA provenance",
+        "Aliases",
+        "m_e, electron_mass",
+        "SciPy key",
+        "electron mass",
+        "Sage equivalent",
+        "__localcas_physical_constant__('electron_mass')",
+        "Python equivalent",
+        "scipy.constants.m_e",
+        "LaTeX",
+        r"\#electron_{mass}",
+    ] {
+        assert!(
+            texts_contain(&detail_texts, needle),
+            "constants tall detail missing {needle:?}; texts: {:?}",
+            detail_texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+        );
+    }
+
+    let (_, _, copied) =
+        click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "Copy name");
+    assert!(
+        copied.iter().any(|text| text == "#electron_mass"),
+        "{copied:?}"
+    );
+    assert_eq!(state.constants_message.as_deref(), Some("Copied name."));
+
+    let (_, _, copied) =
+        click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "Copy value");
+    assert!(
+        copied.iter().any(|text| text == "9.1093837139e-31"),
+        "{copied:?}"
+    );
+
+    let (_, _, copied) =
+        click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "Copy units");
+    assert!(copied.iter().any(|text| text == "kg"), "{copied:?}");
+
+    let (_, _, copied) =
+        click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "Copy LaTeX");
+    assert!(
+        copied.iter().any(|text| text == r"\#electron_{mass}"),
+        "{copied:?}"
+    );
+
+    let (_, _, copied) =
+        click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "Copy Sage");
+    assert!(
+        copied
+            .iter()
+            .any(|text| text == "__localcas_physical_constant__('electron_mass')"),
+        "{copied:?}"
+    );
+
+    let (_, _, copied) =
+        click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "Copy Python");
+    assert!(
+        copied.iter().any(|text| text == "scipy.constants.m_e"),
+        "{copied:?}"
+    );
+
+    let (_, action, _) = click_constants_browser_label(
+        &ctx,
+        &mut state,
+        &mut renderer,
+        &style,
+        size,
+        "Insert into input",
+    );
+    assert_eq!(action.load_input.as_deref(), Some("#electron_mass"));
+    assert!(action.close);
+    assert!(!action.refresh_constants);
+
+    // A static Sage constant detail renders without SciPy-only fields/actions.
+    // Insert closed the browser; reopen and switch the source filter to Sage.
+    state.open_constants();
+    state.constants_source = Some(ConstantSource::Sage);
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (_, _, _) = click_constants_browser_label(
+        &ctx,
+        &mut state,
+        &mut renderer,
+        &style,
+        size,
+        "Golden ratio",
+    );
+    assert_eq!(
+        state.selected_constant_id.as_deref(),
+        Some("sage:golden_ratio")
+    );
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    for needle in [
+        "golden_ratio",
+        "Golden ratio",
+        "Copy name",
+        "Copy units",
+        "Copy Python",
+    ] {
+        assert!(texts_contain(&texts, needle), "missing {needle:?}");
+    }
+    let mut detail_action = BrowserAction::default();
+    let output = ctx.run_ui(
+        constants_browser_input(egui::vec2(900.0, 1600.0), vec![]),
+        |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("constants-detail-sage-test")
+                .show(ui, |ui| {
+                    constant_detail_ui(ui, &mut state, &mut renderer, &style, &mut detail_action);
+                });
+        },
+    );
+    let detail_texts = rendered_texts(&output);
+    output.drop_without_applying_deltas();
+    for needle in [
+        "Exact value / approximation",
+        "Use golden_ratio; phi remains an ordinary variable name.",
+        "Sage equivalent",
+        "golden_ratio",
+        "LaTeX",
+        r"\phi",
+    ] {
+        assert!(
+            texts_contain(&detail_texts, needle),
+            "Sage constant detail missing {needle:?}"
+        );
+    }
+    let (_, action, _) = click_constants_browser_label(
+        &ctx,
+        &mut state,
+        &mut renderer,
+        &style,
+        size,
+        "Insert into input",
+    );
+    assert_eq!(action.load_input.as_deref(), Some("golden_ratio"));
+    assert!(action.close);
+}
+
+#[test]
+fn constants_tab_shows_loading_unavailable_error_states_and_retry_refresh() {
+    let dir = TestDir::new("constants-states");
+    let ctx = egui::Context::default();
+    let scheme = crate::app::scheme::scheme_by_id("dark_laboratory");
+    let style = crate::app::scheme::math_style(&scheme, 1.0);
+    let mut renderer = MathRenderer::new(&ctx);
+    let mut state = BrowserState::new(dir.path());
+    state.open_constants();
+    let size = egui::vec2(1280.0, 800.0);
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert!(texts_contain(&texts, "Loading physical constants"));
+    assert!(texts.iter().any(|(text, _)| text == "Golden ratio"));
+    assert!(texts.iter().any(|(text, _)| text == "Pi"));
+
+    state.set_constants_outcome(Ok(fixture_unavailable_catalog()));
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert!(texts_contain(&texts, "Physical constants unavailable"));
+    assert!(texts_contain(&texts, "SciPy is not available"));
+    assert!(texts_contain(
+        &texts,
+        "Sage mathematical constants remain available"
+    ));
+    assert!(texts.iter().any(|(text, _)| text == "Retry"));
+    assert!(texts.iter().any(|(text, _)| text == "Golden ratio"));
+    let (_, action, _) =
+        click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "Retry");
+    assert!(action.refresh_constants);
+    assert_eq!(state.constants_status, ConstantsLoadState::Loading);
+
+    state.set_constants_outcome(Err("transport failed without network".into()));
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert!(texts_contain(&texts, "Could not load physical constants"));
+    assert!(texts_contain(&texts, "transport failed without network"));
+    assert!(texts.iter().any(|(text, _)| text == "Retry"));
+    assert!(texts.iter().any(|(text, _)| text == "Golden ratio"));
+    let (_, action, _) =
+        click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "Retry");
+    assert!(action.refresh_constants);
+
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (_, action, _) =
+        click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "Refresh");
+    assert!(action.refresh_constants);
+    assert_eq!(state.constants_status, ConstantsLoadState::Loading);
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert!(texts_contain(&texts, "Refreshing physical constants"));
+    assert!(texts.iter().any(|(text, _)| text == "Golden ratio"));
+}
+
+#[test]
+fn constants_tab_handles_narrow_long_text_scheme_changes_and_async_preview() {
+    let dir = TestDir::new("constants-narrow");
+    let ctx = egui::Context::default();
+    let mut renderer = MathRenderer::new(&ctx);
+    renderer.set_generation(1);
+    let mut state = BrowserState::new(dir.path());
+    let mut catalog = fixture_constants_catalog();
+    let long_suffix = "very_long_constant_name_component_".repeat(12);
+    catalog.entries.push(CatalogConstant {
+        id: "scipy:very_long_test_constant".into(),
+        source: ConstantSource::SciPy,
+        category: ConstantCategory::Physical,
+        name: long_suffix.clone(),
+        title: "Very long constant title ".repeat(10),
+        description: "Long description text that must wrap without panicking. ".repeat(8),
+        insert: format!("#{long_suffix}"),
+        latex: r"\#long".into(),
+        sage: format!("__localcas_physical_constant__('{long_suffix}')"),
+        python: Some(format!(
+            "scipy.constants.physical_constants['{long_suffix}']"
+        )),
+        value: "1.2345678901234567e+100".into(),
+        units: Some("kg m^2 s^-3 A^-1 mol^-1 K^-1 cd sr ".repeat(6)),
+        uncertainty: Some("1e-200".into()),
+        relative_uncertainty: Some("1e-50".into()),
+        codata: Some("CODATA 2022".into()),
+        scipy_key: Some(long_suffix.clone()),
+        aliases: vec!["very_long_alias_".repeat(10)],
+        notes: Some("Long note text ".repeat(20)),
+    });
+    state.set_constants_outcome(Ok(catalog));
+    state.open_constants();
+    state.constants_source = Some(ConstantSource::SciPy);
+    state.select_constant("scipy:very_long_test_constant");
+
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        let scheme = crate::app::scheme::scheme_by_id(scheme_id);
+        let style = crate::app::scheme::math_style(&scheme, 1.0);
+        for size in [egui::vec2(1280.0, 800.0), egui::vec2(720.0, 440.0)] {
+            let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+            let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+        }
+    }
+
+    // Switching selection while a preview is in flight remains safe, and the
+    // selected preview eventually renders through the shared async renderer.
+    state.constants_source = None;
+    state.constants_query.clear();
+    state.select_constant("sage:golden_ratio");
+    let scheme = crate::app::scheme::scheme_by_id("dark_laboratory");
+    let style = crate::app::scheme::math_style(&scheme, 1.0);
+    let size = egui::vec2(1280.0, 800.0);
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    state.select_constant("sage:pi");
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        renderer.poll(&ctx);
+        let (texts, _, _) =
+            render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+        if !texts_contain(&texts, "Typesetting") {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "timed out waiting for the constants preview to finish"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(state.selected_constant_id.as_deref(), Some("sage:pi"));
+    let preview_style = crate::render::MathStyle {
+        font_size: 34,
+        ..style.clone()
+    };
+    assert!(matches!(
+        renderer.request(r"\pi", &preview_style),
+        crate::render::MathTextureState::Ready(_)
+    ));
 }

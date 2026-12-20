@@ -1,3 +1,5 @@
+#[path = "constants.rs"]
+mod constants_ui;
 #[path = "examples.rs"]
 mod examples_ui;
 #[path = "formulas.rs"]
@@ -7,7 +9,8 @@ mod state;
 use crate::render::{MathRenderer, MathStyle};
 
 pub use state::{
-    insert_formula_action, load_example_action, BrowserAction, BrowserState, BrowserTab,
+    constant_copy_payloads, insert_constant_action, insert_formula_action, load_example_action,
+    BrowserAction, BrowserState, BrowserTab, ConstantCopyPayloads, ConstantsLoadState,
     FormulaEditor,
 };
 
@@ -21,6 +24,7 @@ use crate::help::examples::{self, ExampleCategory};
 use std::path::PathBuf;
 #[cfg(test)]
 use {
+    constants_ui::{constant_detail_ui, constant_row},
     examples_ui::example_row,
     formulas_ui::{formula_detail_ui, formula_row, reconcile_typst_outcome},
 };
@@ -29,8 +33,9 @@ const FORMULA_TYPST_ID: u64 = 1;
 const TYPST_CONVERTING_STATUS: &str = "Converting formula to Typst…";
 const EXAMPLE_ROW_HEIGHT: f32 = 96.0;
 const FORMULA_ROW_HEIGHT: f32 = 52.0;
+const CONSTANT_ROW_HEIGHT: f32 = 68.0;
 
-/// Render the non-modal, resizable Examples & Formulas browser window.
+/// Render the non-modal, resizable Examples, Formulas & Constants browser.
 ///
 /// Pure state changes and actions are collected in [`BrowserAction`]; the
 /// caller applies input loading to the main editor after the frame.
@@ -48,7 +53,7 @@ pub fn browser_window_ui(
         formulas_ui::reconcile_typst_outcome(&mut state.status_message, &outcome);
     }
     let mut open = true;
-    egui::Window::new("Examples & Formulas")
+    egui::Window::new("Examples, Formulas & Constants")
         .id(egui::Id::unique("localcas-browser-window"))
         .open(&mut open)
         .resizable(true)
@@ -59,6 +64,7 @@ pub fn browser_window_ui(
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut state.tab, BrowserTab::Examples, "Examples");
                 ui.selectable_value(&mut state.tab, BrowserTab::Formulas, "Formulas");
+                ui.selectable_value(&mut state.tab, BrowserTab::Constants, "Constants");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if state.tab == BrowserTab::Formulas
                         && state.editor.is_none()
@@ -89,6 +95,9 @@ pub fn browser_window_ui(
                     } else {
                         formulas_ui::formula_tab_ui(ui, state, renderer, math_style, &mut action);
                     }
+                }
+                BrowserTab::Constants => {
+                    constants_ui::constants_tab_ui(ui, state, renderer, math_style, &mut action);
                 }
             }
         });

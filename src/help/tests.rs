@@ -237,6 +237,22 @@ fn symbolic_constants_help_entry_context_and_completions() {
         "#i",
         "SciPy",
         "catalog",
+        "Constants tab",
+        "Constants catalog",
+        "Help panel",
+        "units",
+        "dimensionless",
+        "relative precision",
+        "provenance",
+        "Copy name",
+        "Copy value",
+        "Copy units",
+        "Copy LaTeX",
+        "Copy Sage",
+        "Copy Python",
+        "Insert into input",
+        "Refresh",
+        "Retry",
         "missing",
         "worker survives",
         "NaN",
@@ -2344,4 +2360,50 @@ fn readme_documents_builtin_and_physical_constants() {
         !readme.contains("symbolic constants only support"),
         "README still has stale symbolic-constant note"
     );
+}
+
+#[test]
+fn readme_documents_constants_catalog_tab_and_browser_actions() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "Constants tab",
+        "Constants catalog",
+        "Examples, Formulas & Constants",
+        "header Examples",
+        "All",
+        "Sage",
+        "SciPy",
+        "category",
+        "unit",
+        "search",
+        "virtualized",
+        "RaTeX",
+        "stale-generation",
+        "Loading",
+        "unavailable",
+        "Retry",
+        "Refresh",
+        "CODATA",
+        "provenance",
+        "uncertainty",
+        "relative precision",
+        "dimensionless",
+        "Copy name",
+        "Copy value",
+        "Copy units",
+        "Copy LaTeX",
+        "Copy Sage",
+        "Copy Python",
+        "Insert into input",
+        "does **not** auto-run",
+        "missing SciPy",
+        "no network",
+        "worker generation",
+        "static Sage",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing constants catalog needle {needle:?}"
+        );
+    }
 }

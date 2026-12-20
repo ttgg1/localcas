@@ -148,6 +148,22 @@ impl BridgeHandle {
             thread: Mutex::new(None),
         }
     }
+
+    /// Test-only handle whose event channel can be driven directly by tests
+    /// exercising app-level bridge event polling.
+    #[cfg(test)]
+    pub fn test_channel() -> (Self, Sender<BridgeEvent>) {
+        let (commands, _command_rx) = mpsc::channel();
+        let (event_tx, events) = mpsc::channel();
+        (
+            Self {
+                commands,
+                events,
+                thread: Mutex::new(None),
+            },
+            event_tx,
+        )
+    }
 }
 
 impl Drop for BridgeHandle {
@@ -496,8 +512,21 @@ impl Supervisor {
         // Explicit refresh re-fetches immediately when ready; requests while a
         // fetch is already pending/in flight (or before the generation becomes
         // ready, where the automatic fetch will run) coalesce into that fetch.
-        if matches!(&self.phase, Phase::Ready) && !self.constants_in_flight {
-            self.maybe_request_constants(true);
+        // When the supervisor is idle after a handshake/replay failure, an
+        // explicit Retry/Refresh starts a new handshake generation so the
+        // automatic catalog fetch runs once the bridge recovers.
+        match &self.phase {
+            Phase::Ready => {
+                if !self.constants_in_flight {
+                    self.maybe_request_constants(true);
+                }
+            }
+            Phase::Idle => {
+                self.constants_in_flight = false;
+                self.emit(BridgeEvent::Status(BridgeStatus::Starting));
+                self.begin_handshake(!self.replay_log.is_empty());
+            }
+            Phase::Handshaking { .. } | Phase::Replaying { .. } => {}
         }
     }
 

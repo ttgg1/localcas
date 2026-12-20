@@ -834,3 +834,241 @@ fn settings_modal_keeps_save_cancel_reachable_and_save_persists_export_fields() 
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+fn constants_test_catalog() -> crate::constants::ConstantsCatalog {
+    use crate::sage::protocol::{ConstantEntry, Response};
+    let response = Response::Constants {
+        id: 1,
+        ok: true,
+        available: true,
+        codata: Some("CODATA 2022".into()),
+        entries: vec![ConstantEntry {
+            name: "speed_of_light_in_vacuum".into(),
+            title: "speed of light in vacuum".into(),
+            aliases: vec!["c".into(), "speed_of_light".into()],
+            scipy_key: "speed of light in vacuum".into(),
+            value: "299792458.0".into(),
+            unit: "m s^-1".into(),
+            uncertainty: "0.0".into(),
+            relative_uncertainty: "0.0".into(),
+        }],
+        error: None,
+    };
+    crate::constants::ConstantsCatalog::from_response(response).expect("fixture catalog")
+}
+
+fn render_chrome_frame(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> Vec<(String, egui::Rect)> {
+    let output = ctx.run_ui(raw_input(size, events), |ui| {
+        let available_width = ui.ctx().content_rect().width();
+        app.chrome_ui(ui, available_width);
+    });
+    let texts = rendered_texts(&output);
+    output.drop_without_applying_deltas();
+    texts
+}
+
+#[test]
+fn header_examples_tooltip_mentions_constants_and_opens_examples_tab() {
+    let ctx = egui::Context::default();
+    ctx.all_styles_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let mut app = LocalCasApp::test_app(&ctx);
+    let size = egui::vec2(1100.0, 760.0);
+    let texts = render_header(&ctx, &mut app, size, vec![]);
+    let examples_pos = texts
+        .iter()
+        .find(|(text, _)| text == "Examples")
+        .map(|(_, rect)| rect.center())
+        .expect("Examples button");
+    let mut tooltip_texts = Vec::new();
+    for _ in 0..3 {
+        let texts = render_header(
+            &ctx,
+            &mut app,
+            size,
+            vec![egui::Event::PointerMoved(examples_pos)],
+        );
+        tooltip_texts.extend(texts.into_iter().map(|(text, _)| text));
+    }
+    assert!(
+        tooltip_texts
+            .iter()
+            .any(|text| text.to_ascii_lowercase().contains("constants")),
+        "Examples tooltip must mention constants; saw {tooltip_texts:?}"
+    );
+    for events in click_positions(egui::PointerButton::Primary, examples_pos) {
+        let _ = render_header(&ctx, &mut app, size, events);
+    }
+    assert!(app.browser.open);
+    assert_eq!(app.browser.tab, BrowserTab::Examples);
+}
+
+#[test]
+fn help_constants_catalog_button_opens_constants_tab_in_rail_and_desk() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.settings.layout = layout;
+        app.help_open = true;
+        app.help_explicit_narrow = false;
+        let size = egui::vec2(1280.0, 2000.0);
+        let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+        let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+        let texts = render_chrome_frame(&ctx, &mut app, size, vec![]);
+        let pos = texts
+            .iter()
+            .find(|(text, _)| text == "Constants catalog")
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| {
+                panic!(
+                    "{layout:?} layout help panel missing Constants catalog button; texts: {:?}",
+                    texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                )
+            });
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_chrome_frame(&ctx, &mut app, size, events);
+        }
+        assert!(
+            app.browser.open,
+            "{layout:?} layout Constants catalog button must open the browser"
+        );
+        assert_eq!(
+            app.browser.tab,
+            BrowserTab::Constants,
+            "{layout:?} layout Constants catalog button must select the Constants tab"
+        );
+    }
+}
+
+#[test]
+fn bridge_constants_events_populate_browser_and_restart_clears_scipy_entries() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let (bridge, event_tx) = BridgeHandle::test_channel();
+    app.bridge = bridge;
+    assert_eq!(app.browser.constants_status, ConstantsLoadState::Loading);
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 12);
+
+    event_tx
+        .send(BridgeEvent::ConstantsLoaded {
+            outcome: Ok(constants_test_catalog()),
+        })
+        .unwrap();
+    app.poll_bridge_events();
+    assert_eq!(app.browser.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 12);
+    assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 1);
+    assert!(app
+        .browser
+        .select_constant("scipy:speed_of_light_in_vacuum"));
+
+    // Worker restart clears SciPy entries and SciPy selection; Sage remains.
+    event_tx
+        .send(BridgeEvent::Status(BridgeStatus::Restarting))
+        .unwrap();
+    app.poll_bridge_events();
+    assert_eq!(app.browser.constants_status, ConstantsLoadState::Loading);
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 12);
+    assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 0);
+    assert!(app.browser.selected_constant_id.is_none());
+
+    // The next generation's automatic load repopulates the physical catalog.
+    event_tx
+        .send(BridgeEvent::ConstantsLoaded {
+            outcome: Ok(constants_test_catalog()),
+        })
+        .unwrap();
+    app.poll_bridge_events();
+    assert_eq!(app.browser.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 1);
+
+    // A transport/protocol error keeps Sage entries but reports an error with
+    // a Retry state.
+    event_tx
+        .send(BridgeEvent::ConstantsLoaded {
+            outcome: Err("transport failed without network".into()),
+        })
+        .unwrap();
+    app.poll_bridge_events();
+    assert_eq!(
+        app.browser.constants_status,
+        ConstantsLoadState::Error("transport failed without network".into())
+    );
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 12);
+    assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 0);
+
+    // A bridge status error also surfaces in the constants state while Sage
+    // mathematical constants stay usable.
+    event_tx
+        .send(BridgeEvent::Status(BridgeStatus::Error(
+            "worker boom".into(),
+        )))
+        .unwrap();
+    app.poll_bridge_events();
+    assert_eq!(
+        app.browser.constants_status,
+        ConstantsLoadState::Error("worker boom".into())
+    );
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 12);
+    assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 0);
+
+    event_tx
+        .send(BridgeEvent::Status(BridgeStatus::Starting))
+        .unwrap();
+    app.poll_bridge_events();
+    assert_eq!(app.browser.constants_status, ConstantsLoadState::Loading);
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 12);
+}
+
+#[test]
+fn applying_browser_insert_action_loads_constant_without_running_or_auto_focus_loss() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.browser.open_constants();
+    app.input = "old draft".into();
+    app.focus_input = false;
+    app.pending_cursor = None;
+    app.apply_browser_action(BrowserAction {
+        load_input: Some("#c".into()),
+        close: true,
+        refresh_constants: false,
+    });
+    assert_eq!(app.input, "#c");
+    assert!(!app.browser.open);
+    assert!(app.session.entries.is_empty(), "Insert must not auto-run");
+    assert!(app.focus_input, "Insert must focus the input");
+    assert_eq!(app.pending_cursor, Some(2));
+    assert!(app.compiled_input.is_some());
+    assert!(app.diagnostics.is_empty());
+
+    app.browser.open_constants();
+    app.focus_input = false;
+    app.apply_browser_action(BrowserAction {
+        load_input: Some("golden_ratio".into()),
+        close: true,
+        refresh_constants: false,
+    });
+    assert_eq!(app.input, "golden_ratio");
+    assert!(!app.browser.open);
+    assert!(app.session.entries.is_empty(), "Insert must not auto-run");
+    assert!(app.focus_input);
+    assert_eq!(app.pending_cursor, Some("golden_ratio".len()));
+
+    // A refresh-only action preserves the open browser and input draft.
+    app.browser.open_constants();
+    app.input = "keep draft".into();
+    app.apply_browser_action(BrowserAction {
+        refresh_constants: true,
+        ..Default::default()
+    });
+    assert_eq!(app.input, "keep draft");
+    assert!(app.browser.open);
+    assert_eq!(app.browser.tab, BrowserTab::Constants);
+}
