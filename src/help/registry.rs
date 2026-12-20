@@ -623,7 +623,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "phi = var('phi'); pi; e; golden_ratio; euler_gamma; infinity = oo; physical constants are resolved from scipy.constants at runtime and shown in result/copy Sage",
         note: Some(
-            r#"Symbolic constants declared with `name = const` (for example `phi = const`) stay symbolic through differentiation, integration, limits, Taylor expansions, and results instead of becoming values. `phi` is an ordinary variable, so `phi = const` coexists with the built-in Sage constant `golden_ratio`; built-in names (`pi`, `e`, `golden_ratio`, functions, commands) cannot be assigned or declared as constants. Built-in Sage constants are evaluated exactly/symbolically by Sage itself (no hardcoded approximations in localcas): `pi` -> \pi, `e`, `golden_ratio` -> \phi, `euler_gamma` -> \gamma_E, `catalan` -> G, `log2` -> \log(2), `khinchin` -> K_0, `glaisher` -> A, `twinprime` -> C_2, `mertens` -> B_1, `inf`/`oo`/`infinity`/`∞` -> \infty, plus imaginary `i`/`I`. Use `approx(const, digits)` for decimal approximations, e.g. `approx(golden_ratio, 12)`. `#name` physical constants come from SciPy `scipy.constants` and are always approximate runtime floats (exact mathematical constants remain bare/Sage). The `#` is required and is not a comment or general operator: it must be immediately followed by an ASCII name with no whitespace (`#c` works, `# c` is malformed). Collision table (collisions with ordinary variables): bare `c`, `h`, `G`, `k`, `R`, `m_e`, `alpha`, `sigma`, `u`, `eV`, `Planck`, `N_A`, etc. stay ordinary variables/parameters; bare `e` is Euler's number, not elementary charge (`#e` is elementary charge); bare `i`/`I` are the imaginary unit and `#i`/`#I` are rejected (use bare i/I); bare `pi`/`π` remain pi. Named aliases are `#c`/`#speed_of_light`, `#mu_0`, `#epsilon_0`, `#h`/`#Planck`, `#hbar`, `#G`/`#gravitational_constant`, `#g`, `#e`/`#elementary_charge`, `#eV`/`#electron_volt`, `#R`/`#gas_constant`, `#alpha`/`#fine_structure`, `#N_A`/`#Avogadro`, `#k`/`#Boltzmann`/`#k_B`, `#sigma`/`#Stefan_Boltzmann`, `#Wien`, `#Rydberg`, `#m_e`/`#electron_mass`, `#m_p`/`#proton_mass`, `#m_n`/`#neutron_mass`, `#u`/`#atomic_mass`; other names are case-sensitive lowercase normalized slugs of SciPy `physical_constants` keys (single underscores), such as `#electron_mass` or `#speed_of_light_in_vacuum`. Slugs with no underscore are rejected at parse time; unknown `#foo_bar` slugs give a friendly worker error naming the constant. No uppercase aliases such as `#GoldenRatio`, no `NaN`, and no sampling/rvs helpers are provided (use raw `sage:` as the escape hatch). The Constants catalog in the Examples, Formulas & Constants browser (Constants tab, also opened from the Help panel Constants catalog button) lists static Sage mathematical constants and runtime SciPy physical constants with values, units or dimensionless status, uncertainty/relative precision, and CODATA provenance; SciPy values come from the installed SciPy runtime catalog. The Constants tab offers search, source/category/unit filters, a virtualized list, a live async RaTeX preview, Copy name, Copy value, Copy units, Copy LaTeX, Copy Sage, and Copy Python actions, Refresh/Retry states, and Insert into input (loads the expression into the input and focuses it without auto-running). The catalog loads automatically per worker generation; on restart SciPy entries are reloaded while static Sage entries remain usable; missing SciPy shows an unavailable warning with Retry. If SciPy is missing, `#name` evaluation gives a friendly error and the worker survives while Sage constants remain usable; unknown names and malformed `#` forms also produce friendly diagnostics and the worker stays alive."#,
+            r#"Symbolic constants declared with `name = const` (for example `phi = const`) stay symbolic through differentiation, integration, limits, Taylor expansions, and results instead of becoming values. `phi` is an ordinary variable, so `phi = const` coexists with the built-in Sage constant `golden_ratio`; built-in names (`pi`, `e`, `golden_ratio`, functions, commands) cannot be assigned or declared as constants. Built-in Sage constants are evaluated exactly/symbolically by Sage itself (no hardcoded approximations in localcas): `pi` -> \pi, `e`, `golden_ratio` -> \phi, `euler_gamma` -> \gamma_E, `catalan` -> G, `log2` -> \log(2), `khinchin` -> K_0, `glaisher` -> A, `twinprime` -> C_2, `mertens` -> B_1, `inf`/`oo`/`infinity`/`∞` -> \infty, plus imaginary `i`/`I`. Use `approx(const, digits)` for decimal approximations, e.g. `approx(golden_ratio, 12)`. `#name` physical constants come from SciPy `scipy.constants` and are always approximate runtime floats (exact mathematical constants remain bare/Sage). The `#` is required and is not a comment or general operator: it must be immediately followed by an ASCII name with no whitespace (`#c` works, `# c` is malformed). Collision table (collisions with ordinary variables): bare `c`, `h`, `G`, `k`, `R`, `m_e`, `alpha`, `sigma`, `u`, `eV`, `Planck`, `N_A`, etc. stay ordinary variables/parameters; bare `e` is Euler's number, not elementary charge (`#e` is elementary charge); bare `i`/`I` are the imaginary unit and `#i`/`#I` are rejected (use bare i/I); bare `pi`/`π` remain pi. Named aliases are `#c`/`#speed_of_light`, `#mu_0`, `#epsilon_0`, `#h`/`#Planck`, `#hbar`, `#G`/`#gravitational_constant`, `#g`, `#e`/`#elementary_charge`, `#eV`/`#electron_volt`, `#R`/`#gas_constant`, `#alpha`/`#fine_structure`, `#N_A`/`#Avogadro`, `#k`/`#Boltzmann`/`#k_B`, `#sigma`/`#Stefan_Boltzmann`, `#Wien`, `#Rydberg`, `#m_e`/`#electron_mass`, `#m_p`/`#proton_mass`, `#m_n`/`#neutron_mass`, `#u`/`#atomic_mass`; other names are case-sensitive lowercase normalized slugs of SciPy `physical_constants` keys (single underscores), such as `#electron_mass` or `#speed_of_light_in_vacuum`. Slugs with no underscore are rejected at parse time; unknown `#foo_bar` slugs give a friendly worker error naming the constant. No uppercase aliases such as `#GoldenRatio`, no `NaN`, and no sampling/rvs helpers are provided (use raw `sage:` as the escape hatch). The Constants catalog in the Examples, Formulas & Constants browser (Constants tab, also opened from the Help panel Constants catalog button) lists static Sage mathematical constants and runtime SciPy physical constants with values, units or dimensionless status, uncertainty/relative precision, and CODATA provenance; SciPy values come from the installed SciPy runtime catalog. The Constants tab offers search, source/category/unit filters, a virtualized list, a live async RaTeX preview, Copy name, Copy value, Copy units, Copy LaTeX, Copy Sage, and Copy Python actions, Refresh/Retry states, and Insert into input (loads the expression into the input and focuses it without auto-running). The catalog loads automatically per worker generation; on restart SciPy entries are reloaded while static Sage entries remain usable; missing SciPy shows an unavailable warning with Retry. If SciPy is missing, `#name` evaluation gives a friendly error and the worker survives while Sage constants remain usable; unknown names and malformed `#` forms also produce friendly diagnostics and the worker stays alive. Unit-bearing `#name` physical constants carry units from SciPy (`#c` is `m/s`, `#hbar` is `J s`, `#k_B` is `J/K`), so they compose with friendly unit conversions such as `#hbar * #c to eV nm` and `#k_B * 300 K to eV`; dimensionless constants remain ordinary scalars. See the Units and conversions entry for unit syntax and conversion rules."#,
         ),
     },
     HelpEntry {
@@ -785,6 +785,60 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         sage_equivalent: "sin(x), log(x), oo",
         note: Some(
             "Functions: sin, cos, tan, cot, sec, csc, asin/arcsin, acos/arccos, atan/arctan, sinh, cosh, tanh, ln/log, exp, sqrt, abs. Constants: pi/π, e, inf/∞. Precedence: `-x^2 = -(x^2)`, `2^3^2 = 2^(3^2)`, `1/2x = (1/2)*x`.",
+        ),
+    },
+    HelpEntry {
+        key: "units",
+        title: "Units and conversions",
+        category: "Physics",
+        summary: "Evaluate physical quantities with units, convert with `to`/`->`, and combine units with physical constants and symbolic expressions.",
+        syntax: &[
+            "<number> <unit expression>  (e.g. `5 m`, `9.81 m/s^2`, `100 km/h`)",
+            "expr to <unit>  or  expr -> <unit>  (`to base` for SI base units)",
+            "unit(<unit expression>)  (explicit unit quantity, e.g. `unit(m)`, `phi * unit(m)`)",
+            "m^2, m2, s^-1, m^(1/2), J/(kg K)  (powers, shorthand, groups, Unicode units)",
+        ],
+        examples: &[
+            HelpExample {
+                input: "5 m to ft",
+            },
+            HelpExample {
+                input: "50 mph -> km/h",
+            },
+            HelpExample {
+                input: "5 ft + 2 in to m",
+            },
+            HelpExample {
+                input: "9.81 m/s^2 * 2 kg to N",
+            },
+            HelpExample {
+                input: "1 eV to J",
+            },
+            HelpExample {
+                input: "25 °C to °F",
+            },
+            HelpExample {
+                input: "1 kWh to MJ",
+            },
+            HelpExample {
+                input: "sqrt(9 m^2)",
+            },
+            HelpExample {
+                input: "sin(90 deg)",
+            },
+            HelpExample {
+                input: "#hbar * #c to eV nm",
+            },
+            HelpExample {
+                input: "#k_B * 300 K to eV",
+            },
+            HelpExample {
+                input: "phi * unit(m)",
+            },
+        ],
+        sage_equivalent: "`5 m` lowers to `__localcas_quantity__(5, 'm')`; `unit(m)` lowers to `__localcas_unit__('m')`; `5 m to ft` lowers to `__localcas_convert__(__localcas_quantity__(5, 'm'), 'ft')`; `to base` lowers to target `'base'`; raw `sage:` is untouched.",
+        note: Some(
+            r#"Unit quantities and conversions are an offline first-class feature. The collision rule: bare identifiers keep their ordinary variable/constant meaning (`m`, `s`, `G`, `phi`, etc.; `i`/`I` remain imaginary units), and a unit is recognized only (a) as a suffix immediately after a numeric literal, (b) inside a conversion target, or (c) inside the explicit `unit(...)` escape. Thus `5 m` is five meters while `5*m` multiplies by variable `m`; `x m` stays implicit variable multiplication; `unit(m)` is the quantity 1 m, so `2 * unit(m)` and `phi * unit(m)` stay symbolic while carrying units. `to` is recognized as the conversion keyword only after a complete expression when followed by a unit target, `base`, or `optimal`; assignments and variable uses such as `to = 5` or `to(2)` are unaffected. Unit expressions support implicit or `*` multiplication, `/` division, parentheses (`J/(kg K)`), integer or rational powers (`m^2`, `s^-1`, `m^(1/2)`), exponent shorthands (`m2`, `s-1`), and whitespace-insensitive forms. Immediate SI prefixes (`km`, `mm`, `cm`, `µm`/`μm`/`um`, `nm`, `MeV`, `GeV`, `kPa`, `ns`, `kWh`, `kcal`, ...), plural/long aliases (`meters`, `feet`, `seconds`, ...), and common non-SI/physics units are included in the offline exact-factor catalog: SI base and derived units plus `min`, `h`, `day`, `L`, `t`, `ft`, `in`, `yd`, `mi`, `lb`, `eV` family, `Å`/`angstrom`, `fm`, `barn`, `u`/`amu`, `au`, `ly`, `pc`, `bar`, `atm`, `torr`/`mmHg`, `cal`/`kcal`, `erg`, `dyn`, `G`/`gauss`, `Mx`, `Oe`, `deg`/`rad`/`arcmin`/`arcsec`, `sr`, `rpm`, `mph`, and `kWh`. Unicode symbols are accepted: `Ω`/`ohm`, `Å`, `µ`/`μ` micro prefixes, `°`, `°C`, and `°F`. Conversions use `to` or `->` at the end of an expression (`5 m to ft`, `50 mph -> km/h`); the target is a unit expression, `base` (SI base units), or `optimal` (deferred: `to optimal` is not implemented yet and gives a positioned friendly diagnostic suggesting `to base` or an explicit unit). Conversion and arithmetic require matching dimensions: incompatible dimensions (`5 m to s`), incompatible arithmetic (`5 m + 2 s`), malformed or unknown units, and non-scalar quantities give positioned parser diagnostics or friendly worker errors while the worker survives. Base dimensions are length, mass, time, current, temperature, amount, and luminous intensity; angles (`rad`, `deg`, `°`) are dimensionless factors (`sin(90 deg)` gives 1), trig accepts dimensionless/angle arguments, and `exp`/`log`/`ln` and other transcendentals require dimensionless arguments. `sqrt` and powers carry dimensions (`sqrt(9 m^2)` gives 3 m; rational exponents are supported). Affine Celsius/Fahrenheit literals convert to Kelvin internally for arithmetic (`25 °C` is `298.15 K`); conversions to/from `°C`/`°F` apply the affine offset (`25 °C to °F` gives `77 degF`), and compound units containing affine temperature units are rejected. Results without an explicit `to` display SI base units after addition/dimension normalization by default; explicit conversions display the requested target unit. Results format in text with ASCII canonical unit ids and LaTeX with typeset units (for example `16.40419948 ft`, `1.602176634e-19 J`, `77 degF`, and `77\,{}^\circ\mathrm{F}`), using exact terminating decimals where possible, scientific notation for extreme magnitudes, and 10 significant digits for repeating rational conversions; `approx`/`N` preserve units while approximating the numeric coefficient. Symbolic Sage constants compose with units, and `#name` physical constants carry runtime SciPy unit metadata (`#c` is `m/s`, `#hbar` is `J s`, `#k_B` is `J/K`) so `#hbar * #c to eV nm` and `#k_B * 300 K to eV` work; dimensionless `#name` constants stay ordinary scalars. Composition and formatting follow the standard dimensional rules above. The copy Sage output lowers quantities/conversions to the internal `__localcas_quantity__`, `__localcas_unit__`, and `__localcas_convert__` helpers, while raw `sage:` is untouched. Provenance is offline with no network: the worker owns an exact-factor unit catalog using exact SI definitions and defined conversion factors (e.g. `1 in = 0.0254 m`, `1 eV = 1.602176634e-19 J`, `1 kWh = 3.6 MJ`, `0 °C = 273.15 K`), while `#name` physical constants are approximate runtime values with CODATA provenance from the installed SciPy `scipy.constants` database."#,
         ),
     },
 ];
@@ -1008,7 +1062,7 @@ pub(super) static FUNCTIONS: &[(&str, &str)] = &[
     ),
     (
         "unit",
-        "Function unit(unit) (explicit quantity unit, e.g. unit(m))",
+        "Function unit(unit) (explicit unit quantity, e.g. unit(m) is 1 m)",
     ),
     ("pi", "Constant pi"),
     ("e", "Constant e (Euler's number)"),
@@ -1025,6 +1079,51 @@ pub(super) static FUNCTIONS: &[(&str, &str)] = &[
     ("mertens", "Constant mertens (Meissel-Mertens B_1)"),
     ("i", "Constant i (imaginary unit)"),
     ("I", "Constant I (imaginary unit)"),
+];
+
+/// Common unit and conversion completions. These are insertion keywords rather
+/// than reserved function names, so they stay separate from `FUNCTIONS`.
+pub(super) static UNIT_KEYWORDS: &[(&str, &str)] = &[
+    ("to", "Unit conversion keyword (expr to <unit>, to base)"),
+    ("base", "SI base conversion target (to base)"),
+    ("m", "Unit meter (length)"),
+    ("kg", "Unit kilogram (mass)"),
+    ("s", "Unit second (time)"),
+    ("A", "Unit ampere (electric current)"),
+    ("K", "Unit kelvin (temperature)"),
+    ("mol", "Unit mole (amount)"),
+    ("cd", "Unit candela (luminous intensity)"),
+    ("N", "Unit newton (force)"),
+    ("J", "Unit joule (energy)"),
+    ("W", "Unit watt (power)"),
+    ("Pa", "Unit pascal (pressure)"),
+    ("Hz", "Unit hertz (frequency)"),
+    ("C", "Unit coulomb (electric charge)"),
+    ("V", "Unit volt (electric potential)"),
+    ("ohm", "Unit ohm (resistance)"),
+    ("km", "Unit kilometer (length)"),
+    ("cm", "Unit centimeter (length)"),
+    ("mm", "Unit millimeter (length)"),
+    ("um", "Unit micrometer (length)"),
+    ("nm", "Unit nanometer (length)"),
+    ("ft", "Unit foot (length)"),
+    ("in", "Unit inch (length)"),
+    ("mi", "Unit mile (length)"),
+    ("mph", "Unit miles per hour (speed)"),
+    ("min", "Unit minute (time)"),
+    ("h", "Unit hour (time)"),
+    ("day", "Unit day (time)"),
+    ("L", "Unit liter (volume)"),
+    ("eV", "Unit electronvolt (energy)"),
+    ("MeV", "Unit megaelectronvolt (energy)"),
+    ("GeV", "Unit gigaelectronvolt (energy)"),
+    ("kWh", "Unit kilowatt-hour (energy)"),
+    ("deg", "Unit degree (angle)"),
+    ("rad", "Unit radian (angle)"),
+    ("degC", "Unit degree Celsius (temperature, °C)"),
+    ("degF", "Unit degree Fahrenheit (temperature, °F)"),
+    ("Ω", "Unit ohm (Unicode Ω)"),
+    ("Å", "Unit angstrom (Unicode Å)"),
 ];
 
 pub fn all_entries() -> &'static [HelpEntry] {

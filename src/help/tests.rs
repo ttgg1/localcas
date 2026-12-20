@@ -29,6 +29,7 @@ const REQUIRED_KEYS: &[&str] = &[
     "combinatorics",
     "distributions",
     "statmech",
+    "units",
 ];
 
 #[test]
@@ -46,7 +47,7 @@ fn registry_covers_all_constructs() {
         );
         let max_examples = match *key {
             "vectors" => 9,
-            "distributions" | "statmech" => 12,
+            "distributions" | "statmech" | "units" => 12,
             "constants" => 10,
             "quick_start" | "complex" => 7,
             "ode" => 6,
@@ -2432,5 +2433,377 @@ fn readme_documents_constants_catalog_tab_and_browser_actions() {
     assert!(
         !readme.contains("#inf"),
         "README must not advertise `#inf` as a valid insert expression"
+    );
+}
+
+#[test]
+fn units_help_entry_context_and_completions() {
+    let entry = entry("units").expect("units help entry");
+    assert_eq!(entry.title, "Units and conversions");
+    assert_eq!(entry.category, "Physics");
+    assert!(
+        !entry.summary.trim().is_empty(),
+        "units summary must not be empty"
+    );
+    assert_eq!(
+        entry.syntax.len(),
+        4,
+        "units entry should use four syntax lines"
+    );
+    assert!(entry.syntax.iter().all(|line| !line.trim().is_empty()));
+
+    let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+    assert_eq!(
+        examples,
+        vec![
+            "5 m to ft",
+            "50 mph -> km/h",
+            "5 ft + 2 in to m",
+            "9.81 m/s^2 * 2 kg to N",
+            "1 eV to J",
+            "25 °C to °F",
+            "1 kWh to MJ",
+            "sqrt(9 m^2)",
+            "sin(90 deg)",
+            "#hbar * #c to eV nm",
+            "#k_B * 300 K to eV",
+            "phi * unit(m)",
+        ]
+    );
+    for example in entry.examples {
+        let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+            panic!(
+                "units example {:?} failed to compile: {diags:?}",
+                example.input
+            )
+        });
+        assert!(
+            !compiled.sage_code.trim().is_empty(),
+            "units example {:?} compiled to empty Sage",
+            example.input
+        );
+        assert!(
+            compiled.latex.is_some(),
+            "units example {:?} missing LaTeX preview",
+            example.input
+        );
+    }
+
+    for needle in [
+        "__localcas_quantity__",
+        "__localcas_unit__",
+        "__localcas_convert__",
+        "'m'",
+        "'ft'",
+        "'base'",
+        "unit(",
+    ] {
+        assert!(
+            entry.sage_equivalent.contains(needle),
+            "units Sage equivalent missing {needle:?}: {}",
+            entry.sage_equivalent
+        );
+    }
+
+    let note = entry.note.expect("units note");
+    for needle in [
+        "collision",
+        "5*m",
+        "5 m",
+        "unit(",
+        "phi * unit(m)",
+        "to",
+        "->",
+        "to base",
+        "to optimal",
+        "not implemented",
+        "base",
+        "SI base",
+        "prefixes",
+        "meters",
+        "feet",
+        "seconds",
+        "km",
+        "mm",
+        "cm",
+        "µm",
+        "um",
+        "nm",
+        "MeV",
+        "GeV",
+        "kPa",
+        "ns",
+        "kWh",
+        "min",
+        "h",
+        "day",
+        "L",
+        "ft",
+        "in",
+        "mph",
+        "eV",
+        "Å",
+        "fm",
+        "barn",
+        "amu",
+        "au",
+        "ly",
+        "pc",
+        "bar",
+        "atm",
+        "torr",
+        "mmHg",
+        "cal",
+        "kcal",
+        "erg",
+        "dyn",
+        "G",
+        "gauss",
+        "Mx",
+        "Oe",
+        "deg",
+        "rad",
+        "arcmin",
+        "arcsec",
+        "sr",
+        "rpm",
+        "J/(kg K)",
+        "m^2",
+        "s^-1",
+        "m^(1/2)",
+        "m2",
+        "s-1",
+        "whitespace",
+        "Ω",
+        "ohm",
+        "°",
+        "°C",
+        "°F",
+        "angle",
+        "dimensionless",
+        "affine",
+        "Kelvin",
+        "compound",
+        "sin(90 deg)",
+        "exp",
+        "log",
+        "sqrt(9 m^2)",
+        "default",
+        "SI base units",
+        "16.40419948",
+        "1.602176634e-19",
+        "77",
+        "LaTeX",
+        "scientific notation",
+        "10 significant digits",
+        "approx",
+        "N",
+        "incompatible",
+        "dimension",
+        "non-scalar",
+        "positioned",
+        "friendly",
+        "worker survives",
+        "Sage",
+        "constants",
+        "#name",
+        "#c",
+        "#hbar",
+        "#k_B",
+        "#hbar * #c to eV nm",
+        "#k_B * 300 K to eV",
+        "J s",
+        "J/K",
+        "CODATA",
+        "SciPy",
+        "offline",
+        "exact",
+        "no network",
+        "raw `sage:`",
+        "copy Sage",
+    ] {
+        assert!(
+            note.contains(needle),
+            "units note missing {needle:?}: {note}"
+        );
+    }
+
+    for (input, cursor) in [
+        ("unit", 0),
+        ("unit(m)", 0),
+        ("unit(m)", 4),
+        ("unit(m)", 5),
+        ("unit(m/s^2)", 7),
+        ("unit", 4),
+        ("phi * unit(m)", 0),
+        ("phi * unit(m)", 6),
+        ("phi * unit(m)", 10),
+        ("5 m", 0),
+        ("5 m", 2),
+        ("5 m", 3),
+        ("5m", 0),
+        ("9.81 m/s^2", 0),
+        ("9.81 m/s^2", 7),
+        ("5 m to ft", 0),
+        ("5 m to ft", 3),
+        ("5 m to ft", 5),
+        ("5 m to ft", 9),
+        ("5 m to base", 9),
+        ("5 m to optimal", 9),
+        ("50 mph -> km/h", 0),
+        ("50 mph -> km/h", 3),
+        ("50 mph -> km/h", 10),
+        ("50 mph -> km/h", 14),
+        ("5 ft + 2 in to m", 0),
+        ("5 ft + 2 in to m", 9),
+        ("5 ft + 2 in to m", 14),
+        ("25 °C to °F", 0),
+        ("25 °C to °F", 10),
+        ("sqrt(9 m^2)", 7),
+        ("sin(90 deg)", 4),
+        ("sin(90 deg)", 8),
+        ("#hbar * #c to eV nm", 11),
+        ("#hbar * #c to eV nm", 14),
+        ("#hbar * #c to eV nm", 18),
+        ("#k_B * 300 K to eV", 10),
+        ("5 m to", 5),
+        ("d = 5 m to ft", 4),
+        ("5 m * s", 5),
+        ("5 m * sec(x)", 3),
+    ] {
+        assert_eq!(context_key(input, cursor), "units", "{input} at {cursor}");
+    }
+    // Collisions and existing context behavior are preserved.
+    assert_eq!(context_key("5*m", 0), "quick_start");
+    assert_eq!(context_key("5*m", 2), "quick_start");
+    assert_eq!(context_key("m", 0), "quick_start");
+    assert_eq!(context_key("x m", 0), "quick_start");
+    assert_eq!(context_key("sin(90 deg)", 0), "functions");
+    assert_eq!(context_key("2 sec(x)", 4), "functions");
+    assert_eq!(context_key("2 min(1, 2)", 4), "quick_start");
+    assert_eq!(context_key("#hbar * #c to eV nm", 0), "constants");
+    assert_eq!(context_key("#hbar * #c to eV nm", 8), "constants");
+    assert_eq!(context_key("#c to m/s", 0), "constants");
+    assert_eq!(context_key("d = 5 m to ft", 0), "assignment");
+    assert_eq!(context_key("lim x->0 sin(x)/x", 1), "limit");
+    assert_eq!(context_key("d/dx (x^3 e^x)", 10), "constants");
+    assert_eq!(context_key("laplace(sin(x), t, s)", 9), "functions");
+    assert_eq!(context_key("x to y", 0), "quick_start");
+    assert_eq!(context_key("to = 5", 0), "assignment");
+
+    let completions_for_unit = completions("un", &[]);
+    assert!(completions_for_unit
+        .iter()
+        .any(|x| x.text == "unit" && !x.detail.is_empty()));
+    assert!(
+        completions("", &[])
+            .iter()
+            .any(|x| x.text == "unit" && !x.detail.is_empty()),
+        "unit completion missing"
+    );
+    for (prefix, expected) in [
+        ("to", "to"),
+        ("ba", "base"),
+        ("mp", "mph"),
+        ("de", "degC"),
+        ("k", "kg"),
+    ] {
+        let c = completions(prefix, &[]);
+        assert!(
+            c.iter().any(|x| x.text == expected && !x.detail.is_empty()),
+            "missing unit completion {expected} for prefix {prefix}"
+        );
+    }
+    let all = completions("", &[]);
+    for name in [
+        "unit", "to", "base", "m", "kg", "s", "N", "J", "W", "Pa", "Hz", "eV", "MeV", "GeV", "km",
+        "cm", "mm", "um", "nm", "ft", "in", "mi", "mph", "min", "h", "day", "L", "kWh", "deg",
+        "rad", "degC", "degF", "Ω", "Å",
+    ] {
+        assert!(
+            all.iter().any(|x| x.text == name && !x.detail.is_empty()),
+            "missing unit completion {name}"
+        );
+    }
+}
+
+#[test]
+fn readme_documents_units_and_conversions() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "Units & conversions",
+        "Units and conversions",
+        "5 m to ft",
+        "50 mph -> km/h",
+        "5 ft + 2 in to m",
+        "9.81 m/s^2 * 2 kg to N",
+        "1 eV to J",
+        "25 °C to °F",
+        "1 kWh to MJ",
+        "sqrt(9 m^2)",
+        "sin(90 deg)",
+        "#hbar * #c to eV nm",
+        "#k_B * 300 K to eV",
+        "phi * unit(m)",
+        "unit(m)",
+        "to base",
+        "to optimal",
+        "not implemented",
+        "collision",
+        "5*m",
+        "meters",
+        "feet",
+        "seconds",
+        "prefixes",
+        "km",
+        "µm",
+        "μm",
+        "Ω",
+        "ohm",
+        "Å",
+        "°C",
+        "°F",
+        "min",
+        "arcmin",
+        "arcsec",
+        "barn",
+        "mmHg",
+        "kWh",
+        "J/(kg K)",
+        "m^(1/2)",
+        "m2",
+        "s-1",
+        "affine",
+        "Kelvin",
+        "273.15 K",
+        "77 degF",
+        "16.40419948 ft",
+        "1.602176634e-19 J",
+        "10 significant digits",
+        "scientific notation",
+        "approx",
+        "incompatible",
+        "compound",
+        "worker survives",
+        "CODATA",
+        "SciPy",
+        "offline",
+        "no network",
+        "SI base",
+        "exact",
+        "__localcas_quantity__",
+        "__localcas_unit__",
+        "__localcas_convert__",
+        "units and conversions",
+        "Examples tab",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing units needle {needle:?}"
+        );
+    }
+    assert!(
+        !readme.contains("units and conversions are not implemented"),
+        "README still has stale units note"
     );
 }

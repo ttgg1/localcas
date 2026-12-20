@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 
 use super::{registry, Completion};
+use crate::mathlang::lexer::{lex, Token, TokenKind};
+use crate::mathlang::units::canonicalize_unit_spelling;
 
 /// Resolve which help entry best matches the input and cursor position.
 ///
@@ -59,6 +61,14 @@ pub fn completions(prefix: &str, session_vars: &[String]) -> Vec<Completion> {
         }
     }
     for &(text, detail) in registry::FUNCTIONS {
+        if text.starts_with(prefix) && seen.insert(text.to_string()) {
+            out.push(Completion {
+                text: text.to_string(),
+                detail,
+            });
+        }
+    }
+    for &(text, detail) in registry::UNIT_KEYWORDS {
         if text.starts_with(prefix) && seen.insert(text.to_string()) {
             out.push(Completion {
                 text: text.to_string(),
@@ -195,8 +205,130 @@ pub(super) fn scan_input(input: &str) -> ScanResult {
         i = end;
     }
 
+    result.constructs.extend(scan_unit_constructs(input));
     result.constructs.sort_by_key(|hit| (hit.start, hit.end));
     result
+}
+
+/// Detect explicit unit contexts without misclassifying bare identifiers:
+/// `unit(...)` calls, quantity suffixes after numeric literals, and `to`/`->`
+/// conversions whose target is a unit expression, `base`, or `optimal`.
+fn scan_unit_constructs(input: &str) -> Vec<ConstructHit> {
+    let Ok(tokens) = lex(input) else {
+        return Vec::new();
+    };
+    if tokens.is_empty() {
+        return Vec::new();
+    }
+
+    let mut hits = Vec::new();
+
+    // `unit(...)` call spans (through the matching close paren, or EOF while
+    // the call is still being typed).
+    for (index, token) in tokens.iter().enumerate() {
+        if matches!(&token.kind, TokenKind::Ident(name) if name == "unit")
+            && matches!(
+                tokens.get(index + 1).map(|next| &next.kind),
+                Some(TokenKind::LParen)
+            )
+        {
+            hits.push(ConstructHit {
+                start: token.span.start,
+                end: unit_call_end(&tokens, index + 1, input),
+                key: "units",
+            });
+        }
+    }
+
+    // Quantity suffixes: a numeric literal immediately followed by a known
+    // unit atom (excluding function-call lookahead such as `2 sec(x)`).
+    for index in 0..tokens.len().saturating_sub(1) {
+        if !matches!(tokens[index].kind, TokenKind::Number(_)) {
+            continue;
+        }
+        let unit_token = &tokens[index + 1];
+        if !matches!(unit_token.kind, TokenKind::Ident(_))
+            || !unit_lexeme_canonicalizes(&unit_token.lexeme)
+        {
+            continue;
+        }
+        if matches!(
+            tokens.get(index + 2).map(|next| &next.kind),
+            Some(TokenKind::LParen)
+        ) {
+            continue;
+        }
+        hits.push(ConstructHit {
+            start: tokens[index].span.start,
+            end: unit_token.span.end,
+            key: "units",
+        });
+    }
+
+    let starts_with_lim = tokens
+        .first()
+        .is_some_and(|token| matches!(&token.kind, TokenKind::Ident(name) if name == "lim"));
+    for (index, token) in tokens.iter().enumerate() {
+        let is_to = matches!(&token.kind, TokenKind::Ident(name) if name == "to");
+        let is_arrow = matches!(token.kind, TokenKind::Arrow);
+        if (!is_to && !is_arrow) || (is_arrow && starts_with_lim) {
+            continue;
+        }
+        if conversion_target_after(&tokens, index) {
+            hits.push(ConstructHit {
+                start: token.span.start,
+                end: input.len().saturating_add(1),
+                key: "units",
+            });
+        }
+    }
+
+    hits
+}
+
+fn unit_call_end(tokens: &[Token], open_index: usize, input: &str) -> usize {
+    let mut depth = 0usize;
+    for token in &tokens[open_index..] {
+        match token.kind {
+            TokenKind::LParen => depth += 1,
+            TokenKind::RParen => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return token.span.end;
+                }
+            }
+            _ => {}
+        }
+    }
+    input.len().saturating_add(1)
+}
+
+fn unit_lexeme_canonicalizes(lexeme: &str) -> bool {
+    if canonicalize_unit_spelling(lexeme).is_some() {
+        return true;
+    }
+    let base = lexeme.trim_end_matches(|ch: char| ch.is_ascii_digit());
+    base.len() < lexeme.len() && canonicalize_unit_spelling(base).is_some()
+}
+
+fn conversion_target_after(tokens: &[Token], keyword_index: usize) -> bool {
+    let mut target_index = keyword_index + 1;
+    while matches!(
+        tokens.get(target_index).map(|token| &token.kind),
+        Some(TokenKind::LParen)
+    ) {
+        target_index += 1;
+    }
+    let Some(target) = tokens.get(target_index) else {
+        return false;
+    };
+    if !matches!(target.kind, TokenKind::Ident(_)) {
+        return false;
+    }
+    if target.lexeme == "base" || target.lexeme == "optimal" {
+        return true;
+    }
+    unit_lexeme_canonicalizes(&target.lexeme)
 }
 
 pub(super) fn pde_equation_hit(input: &str) -> Option<ConstructHit> {
@@ -455,6 +587,7 @@ pub(super) fn construct_key(normalized: &str) -> Option<&'static str> {
         "nint" | "find_root" | "nsolve" => Some("numerics"),
         "ode" => Some("ode"),
         "pde" => Some("pde"),
+        "unit" => Some("units"),
         "laplace" | "inverse_laplace" | "fourier" | "inverse_fourier" => Some("transforms"),
         "dot" | "cross" | "norm" | "grad" | "div" | "curl" | "laplacian" => Some("vectors"),
         "det" | "transpose" | "inverse" | "rank" | "trace" | "rref" | "eigenvalues"
