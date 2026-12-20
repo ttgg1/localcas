@@ -371,3 +371,100 @@ fn distributions_errors_helpers_greek_lambda_and_worker_survival() {
     assert!(r.ok, "Greek lambda poisson cdf failed: {:?}", r.error);
     assert!(r.latex.as_deref().unwrap_or("").contains(r"\lambda"));
 }
+
+#[test]
+fn distributions_symbolic_cdfs_pick_fresh_dummy_and_wrap_backend_errors() {
+    let mut worker = Worker::spawn();
+    let mut next_id = 6500u64;
+    let mut eval_input = |worker: &mut Worker, input: &str, friendly: bool| {
+        let id = next_id;
+        next_id += 1;
+        let code = if friendly {
+            friendly_code(input)
+        } else {
+            input.to_string()
+        };
+        expect_result(worker.eval(id, EvalKind::Expression, &code))
+    };
+
+    // A symbolic upper bound named j must not collide with the summation dummy.
+    let r = eval_input(&mut worker, "binomial_cdf(10, 1/2, j)", true);
+    assert!(r.ok, "binomial_cdf(..., j) failed: {:?}", r.error);
+    assert_eq!(
+        r.text.as_deref(),
+        Some("1/1024*sum(binomial(10, j0), j0, 0, j)")
+    );
+    let latex = r.latex.as_deref().unwrap_or("");
+    assert!(latex.contains(r"\sum_{j_{0}=0}^{j}"), "{latex:?}");
+    assert!(latex.contains(r"\binom{10}{j_{0}}"), "{latex:?}");
+
+    // A rate parameter named j must not be captured by the summation dummy.
+    let r = eval_input(&mut worker, "poisson_cdf(j, k)", true);
+    assert!(r.ok, "poisson_cdf(j, k) failed: {:?}", r.error);
+    assert_eq!(
+        r.text.as_deref(),
+        Some("e^(-j)*sum(j^j0/factorial(j0), j0, 0, k)")
+    );
+    let latex = r.latex.as_deref().unwrap_or("");
+    assert!(latex.contains(r"\sum_{j_{0}=0}^{k}"), "{latex:?}");
+    assert!(latex.contains(r"j^{j_{0}}"), "{latex:?}");
+
+    // Skip both j and j0 when both appear in the arguments.
+    let r = eval_input(&mut worker, "poisson_cdf(j0, j)", true);
+    assert!(r.ok, "poisson_cdf(j0, j) failed: {:?}", r.error);
+    assert_eq!(
+        r.text.as_deref(),
+        Some("e^(-j0)*sum(j0^j1/factorial(j1), j1, 0, j)")
+    );
+
+    // With no j collision, the preferred dummy j is still used as before.
+    let r = eval_input(&mut worker, "binomial_cdf(10, p, k)", true);
+    assert!(r.ok, "binomial_cdf(10, p, k) failed: {:?}", r.error);
+    assert!(
+        r.text.as_deref().unwrap_or("").contains(", j, 0, k)"),
+        "{:?}",
+        r.text
+    );
+    let r = eval_input(&mut worker, "poisson_cdf(lambda, k)", true);
+    assert!(r.ok, "poisson_cdf(lambda, k) failed: {:?}", r.error);
+    assert_eq!(
+        r.text.as_deref(),
+        Some("e^(-lambda)*sum(lambda^j/factorial(j), j, 0, k)")
+    );
+
+    // Intentional validation messages stay friendly (not wrapped).
+    let r = eval_input(&mut worker, "poisson_cdf(2, -1)", true);
+    assert!(!r.ok, "poisson_cdf(2, -1) should fail");
+    let err = r.error.expect("missing CDF bound error");
+    assert_eq!(err.kind, "ValueError", "{err:?}");
+    assert!(err.message.contains("poisson_cdf"), "{:?}", err.message);
+    assert!(
+        err.message.contains("nonnegative integer"),
+        "{:?}",
+        err.message
+    );
+    assert!(
+        !err.message.contains("could not evaluate"),
+        "validation error should not be wrapped: {:?}",
+        err.message
+    );
+
+    // Unexpected backend ValueErrors are wrapped with the helper name.
+    let r = eval_input(&mut worker, "poisson(2, -1)", true);
+    assert!(!r.ok, "poisson(2, -1) should fail");
+    let err = r.error.expect("missing poisson backend error");
+    assert_eq!(err.kind, "ValueError", "{err:?}");
+    let message = err.message.to_lowercase();
+    assert!(message.contains("poisson"), "{:?}", err.message);
+    assert!(
+        message.contains("could not evaluate these arguments"),
+        "{:?}",
+        err.message
+    );
+    assert!(message.contains("factorial"), "{:?}", err.message);
+
+    // Worker survives both kinds of errors.
+    let r = eval_input(&mut worker, "2+2", false);
+    assert!(r.ok, "worker should survive: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some("4"));
+}

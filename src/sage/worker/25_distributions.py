@@ -1,5 +1,31 @@
+class _LocalcasDistributionValidationError(ValueError):
+    """Internal marker for intentional friendly distribution argument errors."""
+
+
 def _localcas_dist_sr(value):
     return _sage_SR(value)
+
+
+def _localcas_dist_free_names(values):
+    names = set()
+    for value in values:
+        try:
+            variables = value.variables()
+        except Exception:
+            variables = ()
+        for variable in variables:
+            names.add(str(variable))
+    return names
+
+
+def _localcas_dist_fresh_sum_symbol(*values):
+    used = _localcas_dist_free_names(values)
+    candidate = "j"
+    suffix = 0
+    while candidate in used:
+        candidate = "j%d" % suffix
+        suffix += 1
+    return _sage_SR.symbol(candidate)
 
 
 def _localcas_dist_discrete_bound(value, helper):
@@ -12,12 +38,12 @@ def _localcas_dist_discrete_bound(value, helper):
         return None
     if isinstance(value, (int, _sage_Integer)):
         if value < 0:
-            raise ValueError(
+            raise _LocalcasDistributionValidationError(
                 "%s expects k to be a nonnegative integer, got %s."
                 % (helper, value)
             )
         return int(value)
-    raise ValueError(
+    raise _LocalcasDistributionValidationError(
         "%s expects k to be a nonnegative integer, got %s." % (helper, value)
     )
 
@@ -59,7 +85,7 @@ def _localcas_dist_binomial_cdf(n, p, k):
     p_sr = _localcas_dist_sr(p)
     bound = _localcas_dist_discrete_bound(k, "binomial_cdf")
     if bound is None:
-        j = _sage_SR.symbol("j")
+        j = _localcas_dist_fresh_sum_symbol(n, p_sr, k)
         return _sage_sum(
             _sage_binomial(n, j) * p_sr**j * (1 - p_sr) ** (n - j),
             j,
@@ -95,7 +121,7 @@ def _localcas_dist_poisson_cdf(lam, k):
     lam_sr = _localcas_dist_sr(lam)
     bound = _localcas_dist_discrete_bound(k, "poisson_cdf")
     if bound is None:
-        j = _sage_SR.symbol("j")
+        j = _localcas_dist_fresh_sum_symbol(lam_sr, k)
         return _sage_sum(
             lam_sr**j * _sage_exp(-lam_sr) / _sage_factorial(j),
             j,
@@ -210,8 +236,8 @@ def _localcas_dist_make(helper, signatures, arg_names, compute):
                 )
         try:
             return compute(*args)
-        except ValueError:
-            raise
+        except _LocalcasDistributionValidationError as exc:
+            raise ValueError(str(exc)) from exc
         except Exception as exc:
             detail = str(exc) or type(exc).__name__
             raise ValueError(

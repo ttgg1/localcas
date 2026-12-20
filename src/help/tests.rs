@@ -45,7 +45,7 @@ fn registry_covers_all_constructs() {
         );
         let max_examples = match *key {
             "vectors" => 9,
-            "distributions" => 8,
+            "distributions" => 12,
             "quick_start" | "complex" => 7,
             "ode" => 6,
             "int" | "constants" | "functions" | "matrices" | "numerics" | "pde" | "transforms"
@@ -1563,8 +1563,29 @@ fn distributions_help_entry_context_and_completions() {
         entry.syntax.len()
     );
     assert!(!entry.examples.is_empty());
-    assert!(entry.examples.len() <= 8);
+    assert!(entry.examples.len() <= 12);
     let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+    assert_eq!(
+        examples,
+        vec![
+            "normal(0, 1, x)",
+            "gaussian(0, sigma, 0)",
+            "binomial(10, 1/2, 5)",
+            "poisson(2, 3)",
+            "exponential(2, x)",
+            "uniform(0, 2, 1)",
+            "geometric(1/2, 3)",
+            "binomial_cdf(10, 1/2, 5)",
+            "normal_cdf(0, 1, 0)",
+            "normal_mean(0, sigma)",
+            "normal_variance(0, sigma)",
+            "normal_stddev(0, sigma)",
+        ]
+    );
+    assert!(
+        examples.iter().all(|input| !input.contains('+')),
+        "distributions examples should each be a single call: {examples:?}"
+    );
     for needle in [
         "normal(",
         "gaussian(",
@@ -1573,7 +1594,8 @@ fn distributions_help_entry_context_and_completions() {
         "exponential(",
         "uniform(",
         "geometric(",
-        "_cdf(",
+        "binomial_cdf(",
+        "normal_cdf(",
         "_mean(",
         "_variance(",
         "_stddev(",

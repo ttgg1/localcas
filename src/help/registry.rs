@@ -450,7 +450,19 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
                 input: "geometric(1/2, 3)",
             },
             HelpExample {
-                input: "binomial_cdf(10, 1/2, 5) + normal_cdf(0, 1, 0) + normal_mean(0, 1) + normal_variance(0, 1) + normal_stddev(0, 1)",
+                input: "binomial_cdf(10, 1/2, 5)",
+            },
+            HelpExample {
+                input: "normal_cdf(0, 1, 0)",
+            },
+            HelpExample {
+                input: "normal_mean(0, sigma)",
+            },
+            HelpExample {
+                input: "normal_variance(0, sigma)",
+            },
+            HelpExample {
+                input: "normal_stddev(0, sigma)",
             },
         ],
         sage_equivalent: "normal PDF exp(-((x-mu)^2)/(2*sigma^2))/(sqrt(2*pi)*sigma), CDF (1+erf((x-mu)/(sqrt(2)*sigma)))/2, mean mu, variance sigma^2, stddev sigma; binomial PMF binomial(n,k)*p^k*(1-p)^(n-k), CDF sum(binomial(n,j)*p^j*(1-p)^(n-j), j, 0, k), mean n*p, variance n*p*(1-p), stddev sqrt(n*p*(1-p)); poisson PMF lambda^k*exp(-lambda)/factorial(k), CDF sum(lambda^j*exp(-lambda)/factorial(j), j, 0, k), mean lambda, variance lambda, stddev sqrt(lambda); exponential PDF lambda*exp(-lambda*x), CDF 1-exp(-lambda*x), mean 1/lambda, variance 1/lambda^2, stddev 1/lambda; uniform PDF 1/(b-a), CDF (x-a)/(b-a), mean (a+b)/2, variance (b-a)^2/12, stddev (b-a)/sqrt(12); geometric PMF p*(1-p)^(k-1), CDF 1-(1-p)^k, mean 1/p, variance (1-p)/p^2, stddev sqrt(1-p)/p",
