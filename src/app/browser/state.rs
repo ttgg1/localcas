@@ -1,0 +1,447 @@
+use std::path::PathBuf;
+
+use crate::app::typst::TypstManager;
+use crate::formulas::{
+    self, formula_insert_input, search_formulas, validate_formula, Formula, FormulaFilter,
+    FormulaStore, FormulaVariable, ValidationError,
+};
+use crate::help::examples::{self, ExampleCategory, ExampleEntry};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BrowserTab {
+    #[default]
+    Examples,
+    Formulas,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct BrowserAction {
+    pub load_input: Option<String>,
+    pub close: bool,
+}
+
+/// Action produced by clicking an example row: load its input and close.
+pub fn load_example_action(entry: &ExampleEntry) -> BrowserAction {
+    BrowserAction {
+        load_input: Some(entry.input.to_string()),
+        close: true,
+    }
+}
+
+/// Action produced by Insert for a formula: load the friendly example or
+/// `sage: <equivalent>` input and close; disabled (empty action) otherwise.
+pub fn insert_formula_action(formula: &Formula) -> BrowserAction {
+    match formula_insert_input(formula) {
+        Some(input) => BrowserAction {
+            load_input: Some(input),
+            close: true,
+        },
+        None => BrowserAction::default(),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormulaEditor {
+    pub editing_id: Option<String>,
+    pub title: String,
+    pub subject: String,
+    pub topic: String,
+    pub tags: String,
+    pub level: String,
+    pub latex: String,
+    pub description: String,
+    pub variables: Vec<FormulaVariable>,
+    pub assumptions: String,
+    pub notes: String,
+    pub alternate_forms: String,
+    pub constants: String,
+    pub friendly_example: String,
+    pub sage_equivalent: String,
+    pub errors: Vec<ValidationError>,
+    pub latex_check: Option<(String, Result<(), String>)>,
+}
+
+fn split_lines(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn split_tags(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|tag| !tag.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+impl FormulaEditor {
+    pub fn new(subject: String, topic: String) -> Self {
+        Self {
+            editing_id: None,
+            title: String::new(),
+            subject,
+            topic,
+            tags: String::new(),
+            level: "Introductory".to_string(),
+            latex: String::new(),
+            description: String::new(),
+            variables: Vec::new(),
+            assumptions: String::new(),
+            notes: String::new(),
+            alternate_forms: String::new(),
+            constants: String::new(),
+            friendly_example: String::new(),
+            sage_equivalent: String::new(),
+            errors: Vec::new(),
+            latex_check: None,
+        }
+    }
+
+    pub fn from_formula(formula: &Formula) -> Self {
+        Self {
+            editing_id: Some(formula.id.clone()),
+            title: formula.title.clone(),
+            subject: formula.subject.clone(),
+            topic: formula.topic.clone(),
+            tags: formula.tags.join(", "),
+            level: if formula.level.trim().is_empty() {
+                "Introductory".to_string()
+            } else {
+                formula.level.clone()
+            },
+            latex: formula.latex.clone(),
+            description: formula.description.clone(),
+            variables: formula.variables.clone(),
+            assumptions: formula.assumptions.join("\n"),
+            notes: formula.notes.join("\n"),
+            alternate_forms: formula.alternate_forms.join("\n"),
+            constants: formula.constants.join("\n"),
+            friendly_example: formula.friendly_example.clone().unwrap_or_default(),
+            sage_equivalent: formula.sage_equivalent.clone().unwrap_or_default(),
+            errors: Vec::new(),
+            latex_check: None,
+        }
+    }
+
+    pub fn to_formula(&self) -> Formula {
+        let variables: Vec<FormulaVariable> = self
+            .variables
+            .iter()
+            .filter(|var| {
+                !var.symbol.trim().is_empty()
+                    || !var.meaning.trim().is_empty()
+                    || !var.units.trim().is_empty()
+            })
+            .map(|var| FormulaVariable {
+                symbol: var.symbol.trim().to_string(),
+                meaning: var.meaning.trim().to_string(),
+                units: var.units.trim().to_string(),
+            })
+            .collect();
+        let friendly_example = self.friendly_example.trim();
+        let sage_equivalent = self.sage_equivalent.trim();
+        Formula {
+            id: self.editing_id.clone().unwrap_or_default(),
+            title: self.title.trim().to_string(),
+            subject: self.subject.trim().to_string(),
+            topic: self.topic.trim().to_string(),
+            tags: split_tags(&self.tags),
+            level: if self.level.trim().is_empty() {
+                "Introductory".to_string()
+            } else {
+                self.level.trim().to_string()
+            },
+            latex: self.latex.trim().to_string(),
+            description: self.description.trim().to_string(),
+            variables,
+            assumptions: split_lines(&self.assumptions),
+            notes: split_lines(&self.notes),
+            alternate_forms: split_lines(&self.alternate_forms),
+            constants: split_lines(&self.constants),
+            friendly_example: (!friendly_example.is_empty()).then(|| friendly_example.to_string()),
+            sage_equivalent: (!sage_equivalent.is_empty()).then(|| sage_equivalent.to_string()),
+        }
+    }
+
+    pub fn validate(&self) -> Vec<ValidationError> {
+        validate_formula(&self.to_formula())
+    }
+
+    pub fn refresh_latex_check(&mut self) {
+        let stale = self
+            .latex_check
+            .as_ref()
+            .is_none_or(|(text, _)| *text != self.latex);
+        if stale {
+            let result = if self.latex.trim().is_empty() {
+                Err("LaTeX formula is required.".to_string())
+            } else {
+                crate::render::validate_latex(&self.latex)
+                    .map_err(|error| format!("LaTeX formula is not valid: {error}"))
+            };
+            self.latex_check = Some((self.latex.clone(), result));
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FormulaCacheKey {
+    query: String,
+    subject: Option<String>,
+    topic: Option<String>,
+    level: Option<String>,
+    favorites_only: bool,
+    revision: u64,
+}
+
+pub struct BrowserState {
+    pub open: bool,
+    pub tab: BrowserTab,
+    pub example_query: String,
+    pub example_category: Option<ExampleCategory>,
+    pub formula_query: String,
+    pub subject_filter: Option<String>,
+    pub topic_filter: Option<String>,
+    pub level_filter: Option<String>,
+    pub favorites_only: bool,
+    pub selected_formula_id: Option<String>,
+    pub editor: Option<FormulaEditor>,
+    pub store: FormulaStore,
+    pub config_dir: PathBuf,
+    pub typst: TypstManager,
+    pub status_message: Option<String>,
+    pub(super) example_entries: Vec<usize>,
+    example_cache_key: Option<(String, Option<ExampleCategory>)>,
+    pub(super) formula_entries: Vec<String>,
+    formula_cache_key: Option<FormulaCacheKey>,
+    store_revision: u64,
+}
+
+impl BrowserState {
+    pub fn new(config_dir: PathBuf) -> Self {
+        let store = FormulaStore::load(&config_dir);
+        Self {
+            open: false,
+            tab: BrowserTab::Examples,
+            example_query: String::new(),
+            example_category: None,
+            formula_query: String::new(),
+            subject_filter: None,
+            topic_filter: None,
+            level_filter: None,
+            favorites_only: false,
+            selected_formula_id: None,
+            editor: None,
+            store,
+            config_dir,
+            typst: TypstManager::new(),
+            status_message: None,
+            example_entries: Vec::new(),
+            example_cache_key: None,
+            formula_entries: Vec::new(),
+            formula_cache_key: None,
+            store_revision: 0,
+        }
+    }
+
+    pub fn open_examples(&mut self) {
+        self.open = true;
+        self.tab = BrowserTab::Examples;
+    }
+
+    pub fn open_formulas(&mut self) {
+        self.open = true;
+        self.tab = BrowserTab::Formulas;
+    }
+
+    pub fn set_pandoc(&mut self, pandoc: Option<String>) {
+        self.typst.set_pandoc(pandoc);
+    }
+
+    fn all_formula_refs(&self) -> Vec<&Formula> {
+        let mut all: Vec<&Formula> = formulas::builtin_formulas().iter().collect();
+        all.extend(self.store.custom.iter());
+        all
+    }
+
+    pub fn lookup_formula(&self, id: &str) -> Option<&Formula> {
+        self.store.find(id)
+    }
+
+    pub fn is_custom(&self, id: &str) -> bool {
+        self.store.is_custom(id)
+    }
+
+    pub(super) fn refresh_example_cache(&mut self) {
+        let key = (self.example_query.clone(), self.example_category);
+        if self.example_cache_key.as_ref() == Some(&key) {
+            return;
+        }
+        let all = examples::all_examples();
+        self.example_entries =
+            examples::filter_examples(&self.example_query, self.example_category)
+                .into_iter()
+                .filter_map(|entry| all.iter().position(|candidate| candidate.id == entry.id))
+                .collect();
+        self.example_cache_key = Some(key);
+    }
+
+    pub(super) fn refresh_formula_cache(&mut self) {
+        let key = FormulaCacheKey {
+            query: self.formula_query.clone(),
+            subject: self.subject_filter.clone(),
+            topic: self.topic_filter.clone(),
+            level: self.level_filter.clone(),
+            favorites_only: self.favorites_only,
+            revision: self.store_revision,
+        };
+        if self.formula_cache_key.as_ref() == Some(&key) {
+            return;
+        }
+        let filter = FormulaFilter {
+            subject: self.subject_filter.clone(),
+            topic: self.topic_filter.clone(),
+            level: self.level_filter.clone(),
+            favorites_only: self.favorites_only,
+        };
+        let refs = self.all_formula_refs();
+        self.formula_entries =
+            search_formulas(refs, &self.formula_query, &filter, &self.store.favorites)
+                .into_iter()
+                .map(|formula| formula.id.clone())
+                .collect();
+        self.formula_cache_key = Some(key);
+    }
+
+    pub fn select_formula(&mut self, id: &str) -> bool {
+        if self.lookup_formula(id).is_none() {
+            return false;
+        }
+        self.selected_formula_id = Some(id.to_string());
+        self.status_message = None;
+        if let Err(error) = self.store.record_recent_persist(&self.config_dir, id) {
+            self.status_message = Some(error);
+        }
+        self.store_revision = self.store_revision.wrapping_add(1);
+        true
+    }
+
+    pub fn toggle_favorite(&mut self, id: &str) -> bool {
+        match self.store.toggle_favorite_persist(&self.config_dir, id) {
+            Ok(favorite) => {
+                self.status_message = Some(if favorite {
+                    "Added to favorites.".to_string()
+                } else {
+                    "Removed from favorites.".to_string()
+                });
+                self.store_revision = self.store_revision.wrapping_add(1);
+                favorite
+            }
+            Err(error) => {
+                self.status_message = Some(error);
+                false
+            }
+        }
+    }
+
+    pub fn begin_add_formula(&mut self) {
+        let subject = self
+            .subject_filter
+            .clone()
+            .filter(|subject| formulas::subjects().contains(&subject.as_str()))
+            .unwrap_or_else(|| formulas::subjects()[0].to_string());
+        let topic = self
+            .topic_filter
+            .clone()
+            .filter(|topic| formulas::topics_for_subject(&subject).contains(&topic.as_str()))
+            .or_else(|| {
+                formulas::topics_for_subject(&subject)
+                    .first()
+                    .map(|s| s.to_string())
+            })
+            .unwrap_or_default();
+        self.editor = Some(FormulaEditor::new(subject, topic));
+        self.status_message = None;
+    }
+
+    pub fn begin_edit_formula(&mut self, id: &str) {
+        if !self.store.is_custom(id) {
+            self.status_message =
+                Some("Built-in formulas are read-only and cannot be edited.".to_string());
+            return;
+        }
+        if let Some(formula) = self.lookup_formula(id).cloned() {
+            self.editor = Some(FormulaEditor::from_formula(&formula));
+            self.status_message = None;
+        }
+    }
+
+    pub fn cancel_editor(&mut self) {
+        self.editor = None;
+    }
+
+    pub fn save_editor(&mut self) -> bool {
+        let Some(editor) = self.editor.as_mut() else {
+            return false;
+        };
+        let formula = editor.to_formula();
+        let errors = validate_formula(&formula);
+        if !errors.is_empty() {
+            editor.errors = errors;
+            return false;
+        }
+        let is_edit = editor.editing_id.is_some();
+        let editor = self.editor.take().expect("editor checked above");
+        let result = if is_edit {
+            self.store.update_custom(&self.config_dir, formula)
+        } else {
+            self.store.create_custom(&self.config_dir, formula)
+        };
+        match result {
+            Ok(saved) => {
+                self.selected_formula_id = Some(saved.id.clone());
+                self.status_message = Some(if is_edit {
+                    format!("Updated formula \"{}\".", saved.title)
+                } else {
+                    format!("Added formula \"{}\".", saved.title)
+                });
+                self.store_revision = self.store_revision.wrapping_add(1);
+                self.tab = BrowserTab::Formulas;
+                true
+            }
+            Err(error) => {
+                let mut editor = editor;
+                editor.errors = vec![ValidationError {
+                    field: "save",
+                    message: format!("Could not save formula: {error}"),
+                }];
+                self.editor = Some(editor);
+                false
+            }
+        }
+    }
+
+    pub fn delete_formula(&mut self, id: &str) -> bool {
+        let title = self
+            .lookup_formula(id)
+            .map(|formula| formula.title.clone())
+            .unwrap_or_default();
+        match self.store.delete_custom(&self.config_dir, id) {
+            Ok(()) => {
+                if self.selected_formula_id.as_deref() == Some(id) {
+                    self.selected_formula_id = None;
+                }
+                self.status_message = Some(format!("Deleted formula \"{title}\"."));
+                self.store_revision = self.store_revision.wrapping_add(1);
+                true
+            }
+            Err(error) => {
+                self.status_message = Some(error);
+                false
+            }
+        }
+    }
+}
