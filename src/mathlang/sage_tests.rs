@@ -64,6 +64,110 @@ fn sage_calculus_and_constructs() {
 }
 
 #[test]
+fn sage_lowers_quantities_units_and_conversions() {
+    assert_eq!(sage("5 m"), "__localcas_quantity__(5, 'm')");
+    assert_eq!(sage("5m"), "__localcas_quantity__(5, 'm')");
+    assert_eq!(sage("9.81 m/s^2"), "__localcas_quantity__(9.81, 'm/s^2')");
+    assert_eq!(sage("100 km/h"), "__localcas_quantity__(100, 'km/h')");
+    assert_eq!(
+        sage("5 kg m^2/s^2"),
+        "__localcas_quantity__(5, 'kg m^2/s^2')"
+    );
+    assert_eq!(sage("unit(m)"), "__localcas_unit__('m')");
+    assert_eq!(sage("phi * unit(m)"), "phi*__localcas_unit__('m')");
+    assert_eq!(sage("2 * unit(m)"), "2*__localcas_unit__('m')");
+    assert_eq!(sage("2 pi unit(m)"), "2*pi*__localcas_unit__('m')");
+    assert_eq!(
+        sage("5 m to ft"),
+        "__localcas_convert__(__localcas_quantity__(5, 'm'), 'ft')"
+    );
+    assert_eq!(
+        sage("5 m -> ft"),
+        "__localcas_convert__(__localcas_quantity__(5, 'm'), 'ft')"
+    );
+    assert_eq!(
+        sage("5 ft + 2 in to m"),
+        "__localcas_convert__(__localcas_quantity__(5, 'ft')+__localcas_quantity__(2, 'in'), 'm')"
+    );
+    assert_eq!(
+        sage("50 mph -> km/h"),
+        "__localcas_convert__(__localcas_quantity__(50, 'mph'), 'km/h')"
+    );
+    assert_eq!(
+        sage("100 km/h -> m/s"),
+        "__localcas_convert__(__localcas_quantity__(100, 'km/h'), 'm/s')"
+    );
+    assert_eq!(
+        sage("25 °C to °F"),
+        "__localcas_convert__(__localcas_quantity__(25, 'degC'), 'degF')"
+    );
+    assert_eq!(
+        sage("#hbar * #c to eV nm"),
+        "__localcas_convert__(__localcas_physical_constant__('hbar')*__localcas_physical_constant__('c'), 'eV nm')"
+    );
+    assert_eq!(
+        sage("5 m to base"),
+        "__localcas_convert__(__localcas_quantity__(5, 'm'), 'base')"
+    );
+    assert_eq!(sage("1 µm"), "__localcas_quantity__(1, 'um')");
+    assert_eq!(sage("1 μm"), "__localcas_quantity__(1, 'um')");
+    assert_eq!(sage("1 um"), "__localcas_quantity__(1, 'um')");
+    assert_eq!(sage("1 Ω"), "__localcas_quantity__(1, 'ohm')");
+    assert_eq!(sage("1 Å"), "__localcas_quantity__(1, 'angstrom')");
+    assert_eq!(sage("1 °"), "__localcas_quantity__(1, 'deg')");
+    assert_eq!(sage("1 J/(kg K)"), "__localcas_quantity__(1, 'J/(kg K)')");
+    assert_eq!(sage("1 m s"), "__localcas_quantity__(1, 'm s')");
+    assert_eq!(sage("1 ms"), "__localcas_quantity__(1, 'ms')");
+    assert_eq!(sage("1 s-1"), "__localcas_quantity__(1, 's^-1')");
+    assert_eq!(sage("1 m2"), "__localcas_quantity__(1, 'm^2')");
+    assert_eq!(sage("5 m * s"), "__localcas_quantity__(5, 'm s')");
+    assert_eq!(
+        sage("2 kg * 3 m"),
+        "__localcas_quantity__(2, 'kg')*__localcas_quantity__(3, 'm')"
+    );
+    assert_eq!(sage("(5 m) * s"), "__localcas_quantity__(5, 'm')*s");
+    assert_eq!(sage("5*m"), "5*m");
+    assert_eq!(sage("5 m^2"), "__localcas_quantity__(5, 'm^2')");
+    assert_eq!(sage("5 meters"), "__localcas_quantity__(5, 'm')");
+    assert_eq!(sage("5 feet"), "__localcas_quantity__(5, 'ft')");
+    assert_eq!(sage("5 inches"), "__localcas_quantity__(5, 'in')");
+    assert_eq!(sage("5 seconds"), "__localcas_quantity__(5, 's')");
+    assert_eq!(sage("5 minutes"), "__localcas_quantity__(5, 'min')");
+    assert_eq!(sage("1 MeV"), "__localcas_quantity__(1, 'MeV')");
+    assert_eq!(sage("1 GeV"), "__localcas_quantity__(1, 'GeV')");
+    assert_eq!(sage("1 kPa"), "__localcas_quantity__(1, 'kPa')");
+    assert_eq!(sage("1 ns"), "__localcas_quantity__(1, 'ns')");
+    assert_eq!(sage("1 kWh"), "__localcas_quantity__(1, 'kWh')");
+    assert_eq!(sage("1 kcal"), "__localcas_quantity__(1, 'kcal')");
+    let Calculation::Assignment { name, value, .. } = parse("M = 5 m to ft").unwrap() else {
+        panic!("expected assignment");
+    };
+    assert_eq!(name, "M");
+    assert_eq!(
+        expr_to_sage(&value),
+        "__localcas_convert__(__localcas_quantity__(5, 'm'), 'ft')"
+    );
+}
+
+#[test]
+fn sage_unit_arguments_escape_unexpected_quotes_and_backslashes() {
+    use crate::mathlang::units::{UnitExponent, UnitExpr, UnitFactor};
+    let unit = UnitExpr::from_factors([UnitFactor::new("m'); x='", UnitExponent::from_int(1))]);
+    let expr = Expr::Quantity {
+        value: Box::new(Expr::Number {
+            value: "5".into(),
+            span: Span::new(0, 1),
+        }),
+        unit,
+        span: Span::new(0, 3),
+    };
+    assert_eq!(
+        expr_to_sage(&expr),
+        "__localcas_quantity__(5, 'm\\'); x=\\'')"
+    );
+}
+
+#[test]
 fn sage_lowering_targets_stay_within_shared_reserved_names() {
     use crate::mathlang::names::is_reserved_constant_name;
 
@@ -206,6 +310,10 @@ fn sage_lowering_targets_stay_within_shared_reserved_names() {
         "infinity",
         "oo",
         "__localcas_physical_constant__",
+        "__localcas_quantity__",
+        "__localcas_unit__",
+        "__localcas_convert__",
+        "unit",
     ] {
         assert!(
             is_reserved_constant_name(target),
@@ -1114,6 +1222,10 @@ fn sage_lowering_physical_constant_drift_guard_includes_new_targets() {
         "mertens",
         "infinity",
         "__localcas_physical_constant__",
+        "__localcas_quantity__",
+        "__localcas_unit__",
+        "__localcas_convert__",
+        "unit",
     ] {
         assert!(is_reserved_constant_name(target), "{target}");
     }

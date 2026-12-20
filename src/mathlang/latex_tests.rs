@@ -316,6 +316,59 @@ fn latex_renders_matrix_literals_and_commands() {
 }
 
 #[test]
+fn latex_renders_quantities_units_and_conversions() {
+    assert_eq!(tex("5 m"), r"5\,\mathrm{m}");
+    assert_eq!(tex("5m"), r"5\,\mathrm{m}");
+    assert_eq!(tex("9.81 m/s^2"), r"9.81\,\mathrm{m}/\mathrm{s}^{2}");
+    assert_eq!(tex("100 km/h"), r"100\,\mathrm{km}/\mathrm{h}");
+    assert_eq!(
+        tex("5 kg m^2/s^2"),
+        r"5\,\mathrm{kg}\,\mathrm{m}^{2}/\mathrm{s}^{2}"
+    );
+    assert_eq!(tex("unit(m)"), r"\mathrm{m}");
+    assert_eq!(
+        tex("unit(kg m/s^2)"),
+        r"\mathrm{kg}\,\mathrm{m}/\mathrm{s}^{2}"
+    );
+    assert_eq!(
+        tex("unit(J/(kg K))"),
+        r"\mathrm{J}/\left(\mathrm{kg}\,\mathrm{K}\right)"
+    );
+    assert_eq!(tex("5 m to ft"), r"5\,\mathrm{m} \to \mathrm{ft}");
+    assert_eq!(
+        tex("100 km/h -> m/s"),
+        r"100\,\mathrm{km}/\mathrm{h} \to \mathrm{m}/\mathrm{s}"
+    );
+    assert_eq!(tex("5 m to base"), r"5\,\mathrm{m} \to \mathrm{base}");
+    assert_eq!(
+        tex("#hbar * #c to eV nm"),
+        r"\#hbar \cdot \#c \to \mathrm{eV}\,\mathrm{nm}"
+    );
+    assert_eq!(
+        tex("25 °C to °F"),
+        r"25\,{}^\circ\mathrm{C} \to {}^\circ\mathrm{F}"
+    );
+    assert_eq!(tex("1 Ω"), r"1\,\Omega");
+    assert_eq!(tex("1 ohm"), r"1\,\Omega");
+    assert_eq!(tex("1 µm"), r"1\,\mu\mathrm{m}");
+    assert_eq!(tex("1 μm"), r"1\,\mu\mathrm{m}");
+    assert_eq!(tex("1 um"), r"1\,\mu\mathrm{m}");
+    assert_eq!(tex("1 Å"), r"1\,\mathring{\mathrm{A}}");
+    assert_eq!(tex("1 angstrom"), r"1\,\mathring{\mathrm{A}}");
+    assert_eq!(tex("1 °"), r"1\,{}^\circ");
+    assert_eq!(tex("1 deg"), r"1\,{}^\circ");
+    assert_eq!(tex("1 s^-1"), r"1\,\mathrm{s}^{-1}");
+    assert_eq!(tex("1 m^(1/2)"), r"1\,\mathrm{m}^{1/2}");
+    assert_eq!(tex("(5 m)^2"), r"\left(5\,\mathrm{m}\right)^{2}");
+    assert_eq!(tex("5*m"), r"5 \cdot m");
+    assert_eq!(tex("phi * unit(m)"), r"\phi \cdot \mathrm{m}");
+    assert_eq!(
+        calculation_to_latex(&parse("d = 5 m to ft").unwrap()).unwrap(),
+        r"d = 5\,\mathrm{m} \to \mathrm{ft}"
+    );
+}
+
+#[test]
 fn latex_renders_imaginary_unit_and_complex_helpers() {
     assert_eq!(tex("i"), r"\mathrm{i}");
     assert_eq!(tex("I"), r"\mathrm{i}");

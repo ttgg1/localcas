@@ -1006,6 +1006,10 @@ pub(super) static FUNCTIONS: &[(&str, &str)] = &[
         "partition",
         "Function partition(levels, T) (partition function Z)",
     ),
+    (
+        "unit",
+        "Function unit(unit) (explicit quantity unit, e.g. unit(m))",
+    ),
     ("pi", "Constant pi"),
     ("e", "Constant e (Euler's number)"),
     ("inf", "Constant infinity (Sage oo)"),

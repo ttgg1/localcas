@@ -83,6 +83,15 @@ fn reserved_vocabulary_is_complete_and_allows_ordinary_names() {
     assert!(is_imaginary_unit_name("I"));
     assert!(is_reserved_constant_name("i"));
     assert!(is_reserved_constant_name("I"));
+    assert!(is_reserved_constant_name("unit"));
+    assert!(FRIENDLY_FUNCTIONS.contains(&"unit"));
+    assert!(is_reserved_constant_name("__localcas_quantity__"));
+    assert!(is_reserved_constant_name("__localcas_unit__"));
+    assert!(is_reserved_constant_name("__localcas_convert__"));
+    assert!(
+        !is_reserved_constant_name("to"),
+        "`to` must stay contextual and usable as a variable name"
+    );
     assert!(is_reserved_constant_name("conjugate"));
     assert!(is_reserved_constant_name("conj"));
     assert!(is_reserved_constant_name("real_part"));
