@@ -12,6 +12,24 @@ pub struct ErrorInfo {
     pub message: String,
 }
 
+/// One runtime SciPy physical constant entry in the constants catalog wire
+/// response. All value/unit/uncertainty strings come from runtime SciPy calls.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConstantEntry {
+    pub name: String,
+    pub title: String,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    pub scipy_key: String,
+    pub value: String,
+    #[serde(default)]
+    pub unit: String,
+    #[serde(default)]
+    pub uncertainty: String,
+    #[serde(default)]
+    pub relative_uncertainty: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvalKind {
@@ -43,6 +61,9 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "is_false")]
         replay: bool,
     },
+    Constants {
+        id: u64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,6 +86,17 @@ pub enum Response {
         stderr: String,
         #[serde(default)]
         image_path: Option<String>,
+        #[serde(default)]
+        error: Option<ErrorInfo>,
+    },
+    Constants {
+        id: u64,
+        ok: bool,
+        available: bool,
+        #[serde(default)]
+        codata: Option<String>,
+        #[serde(default)]
+        entries: Vec<ConstantEntry>,
         #[serde(default)]
         error: Option<ErrorInfo>,
     },

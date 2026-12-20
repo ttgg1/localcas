@@ -224,6 +224,9 @@ impl Parser {
                     "write plain variable names such as `{command}(expr, t, s)`"
                 )),
             }),
+            Some(token) if matches!(token.kind, TokenKind::Hash) => Err(self
+                .physical_constant_role_diagnostic(&format!("the `{command}` {role} variable"))
+                .expect("peeked hash token")),
             Some(_) => {
                 let token = self.advance().expect("peeked token");
                 match token.kind {

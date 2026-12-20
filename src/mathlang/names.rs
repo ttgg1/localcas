@@ -86,9 +86,100 @@ pub const FRIENDLY_FUNCTIONS: &[&str] = &[
     "partition",
 ];
 
-/// Friendly constant names, plus the Sage/worker name `oo` for infinity and the
-/// imaginary unit names `i`/`I`.
-pub const FRIENDLY_CONSTANTS: &[&str] = &["pi", "e", "inf", "oo", "i", "I"];
+/// Friendly constant names, plus the Sage/worker names `oo`/`infinity` for
+/// infinity and the imaginary unit names `i`/`I`.
+pub const FRIENDLY_CONSTANTS: &[&str] = &[
+    "pi",
+    "e",
+    "inf",
+    "oo",
+    "infinity",
+    "golden_ratio",
+    "euler_gamma",
+    "catalan",
+    "log2",
+    "khinchin",
+    "glaisher",
+    "twinprime",
+    "mertens",
+    "i",
+    "I",
+];
+
+/// Exact named SciPy `scipy.constants` attribute/alias names accepted after
+/// `#`. Lowercase normalized slugs of `scipy.constants.physical_constants`
+/// keys are validated separately by `is_physical_constant_slug`.
+pub const PHYSICAL_CONSTANT_ALIASES: &[&str] = &[
+    "c",
+    "speed_of_light",
+    "mu_0",
+    "epsilon_0",
+    "h",
+    "Planck",
+    "hbar",
+    "G",
+    "gravitational_constant",
+    "g",
+    "e",
+    "elementary_charge",
+    "eV",
+    "electron_volt",
+    "R",
+    "gas_constant",
+    "alpha",
+    "fine_structure",
+    "N_A",
+    "Avogadro",
+    "k",
+    "Boltzmann",
+    "k_B",
+    "sigma",
+    "Stefan_Boltzmann",
+    "Wien",
+    "Rydberg",
+    "m_e",
+    "electron_mass",
+    "m_p",
+    "proton_mass",
+    "m_n",
+    "neutron_mass",
+    "u",
+    "atomic_mass",
+];
+
+/// Whether `name` is one of the exact named SciPy physical-constant aliases.
+pub fn is_physical_constant_alias(name: &str) -> bool {
+    PHYSICAL_CONSTANT_ALIASES.contains(&name)
+}
+
+/// Whether `name` is a lowercase normalized SciPy `physical_constants` slug:
+/// ASCII lowercase letters/digits in underscore-separated non-empty segments,
+/// with at least one underscore (`[a-z0-9]+(?:_[a-z0-9]+)+`).
+pub fn is_physical_constant_slug(name: &str) -> bool {
+    let mut segments = name.split('_');
+    let Some(first) = segments.next() else {
+        return false;
+    };
+    if first.is_empty()
+        || !first
+            .chars()
+            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
+    {
+        return false;
+    }
+    let mut saw_separator = false;
+    for segment in segments {
+        saw_separator = true;
+        if segment.is_empty()
+            || !segment
+                .chars()
+                .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
+        {
+            return false;
+        }
+    }
+    saw_separator
+}
 
 /// Whether `name` is the reserved friendly imaginary-unit name (`i` or `I`).
 pub fn is_imaginary_unit_name(name: &str) -> bool {

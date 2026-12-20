@@ -22,11 +22,16 @@ struct Harness {
 
 impl Harness {
     fn spawn() -> Self {
+        Self::spawn_with_python(None)
+    }
+
+    fn spawn_with_python(sage_python: Option<String>) -> Self {
         let n = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
         let plot_dir =
             std::env::temp_dir().join(format!("localcas-sage-bridge-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&plot_dir);
-        let bridge = BridgeHandle::spawn(None, plot_dir.clone(), Arc::new(|| {}));
+        let _ = std::fs::create_dir_all(&plot_dir);
+        let bridge = BridgeHandle::spawn(sage_python, plot_dir.clone(), Arc::new(|| {}));
         Self {
             bridge,
             plot_dir,
@@ -124,6 +129,33 @@ fn expect_ready(h: &mut Harness) -> String {
     }
 }
 
+fn expect_constants_loaded(
+    h: &mut Harness,
+) -> Result<localcas::constants::ConstantsCatalog, String> {
+    let event = h.wait_for("ConstantsLoaded", |e| {
+        matches!(e, BridgeEvent::ConstantsLoaded { .. })
+    });
+    match event {
+        BridgeEvent::ConstantsLoaded { outcome } => outcome,
+        _ => unreachable!(),
+    }
+}
+
+fn expect_ready_with_constants(h: &mut Harness) -> String {
+    let version = expect_ready(h);
+    let catalog = expect_constants_loaded(h).expect("constants catalog should load");
+    assert!(catalog.available, "real SciPy should be available");
+    version
+}
+
+fn without_constants(events: &[BridgeEvent]) -> Vec<BridgeEvent> {
+    events
+        .iter()
+        .filter(|event| !matches!(event, BridgeEvent::ConstantsLoaded { .. }))
+        .cloned()
+        .collect()
+}
+
 fn expect_started(h: &mut Harness, id: u64) {
     h.wait_for(
         &format!("Started id {id}"),
@@ -155,7 +187,7 @@ fn expect_completed(h: &mut Harness, id: u64) -> Result<BridgeResult, String> {
 #[test]
 fn evaluates_and_survives_protocol_errors() {
     let mut h = Harness::spawn();
-    let version = expect_ready(&mut h);
+    let version = expect_ready_with_constants(&mut h);
     assert!(!version.is_empty(), "Sage version must be non-empty");
 
     h.submit(eval_req(
@@ -186,7 +218,7 @@ fn evaluates_and_survives_protocol_errors() {
 #[test]
 fn cancel_running_replays_assignments_and_runs_queue_in_order() {
     let mut h = Harness::spawn();
-    expect_ready(&mut h);
+    expect_ready_with_constants(&mut h);
 
     h.submit(eval_req(1, EvalKind::Assignment, "5", Some("a")));
     expect_started(&mut h, 1);
@@ -233,7 +265,7 @@ fn cancel_running_replays_assignments_and_runs_queue_in_order() {
         .iter()
         .position(|e| matches!(e, BridgeEvent::Cancelled { id } if *id == 2))
         .expect("Cancelled id 2 must be logged");
-    let tail = &h.log[cancel_2 + 1..];
+    let tail = without_constants(&h.log[cancel_2 + 1..]);
     assert!(matches!(
         tail.first(),
         Some(BridgeEvent::Status(BridgeStatus::Restarting))
@@ -272,7 +304,7 @@ fn cancel_running_replays_assignments_and_runs_queue_in_order() {
 #[test]
 fn unexpected_worker_death_fails_running_request_restarts_and_continues_queue() {
     let mut h = Harness::spawn();
-    expect_ready(&mut h);
+    expect_ready_with_constants(&mut h);
 
     h.submit(eval_req(20, EvalKind::Assignment, "5", Some("a")));
     expect_started(&mut h, 20);
@@ -305,7 +337,7 @@ fn unexpected_worker_death_fails_running_request_restarts_and_continues_queue() 
         .iter()
         .position(|e| matches!(e, BridgeEvent::Completed { id, .. } if *id == 21))
         .expect("Completed id 21 must be logged");
-    let tail = &h.log[completed_21 + 1..];
+    let tail = without_constants(&h.log[completed_21 + 1..]);
     assert!(matches!(
         tail.first(),
         Some(BridgeEvent::Status(BridgeStatus::Error(_)))
@@ -333,7 +365,7 @@ fn unexpected_worker_death_fails_running_request_restarts_and_continues_queue() 
 #[test]
 fn styled_plot_roundtrip_follows_requested_style_and_legacy_default_works() {
     let mut h = Harness::spawn();
-    expect_ready(&mut h);
+    expect_ready_with_constants(&mut h);
 
     let dark = plot_style(&scheme_by_id("dark_laboratory"));
     let light = plot_style(&scheme_by_id("white_paper"));
@@ -440,7 +472,7 @@ fn styled_plot_roundtrip_follows_requested_style_and_legacy_default_works() {
 #[test]
 fn cancel_running_replays_raw_variables_and_functions() {
     let mut h = Harness::spawn();
-    expect_ready(&mut h);
+    expect_ready_with_constants(&mut h);
 
     // Raw successful runs define state that friendly assignments depend on.
     h.submit(eval_req(40, EvalKind::Raw, "rawvar = 2", None));
@@ -510,7 +542,7 @@ fn cancel_running_replays_raw_variables_and_functions() {
 #[test]
 fn cancel_running_replays_ode_assignment() {
     let mut h = Harness::spawn();
-    expect_ready(&mut h);
+    expect_ready_with_constants(&mut h);
 
     let compiled = localcas::mathlang::compile("a = ode(y' = k*y, y, x)")
         .expect("ODE assignment should compile");
@@ -560,7 +592,7 @@ fn cancel_running_replays_ode_assignment() {
 #[test]
 fn replay_failure_fails_queued_work_drops_poison_entry_and_recovers() {
     let mut h = Harness::spawn();
-    expect_ready(&mut h);
+    expect_ready_with_constants(&mut h);
 
     // This raw run succeeds once and is recorded for replay; replaying it will
     // fail with FileExistsError, simulating a non-replayable/lost state entry.
@@ -653,7 +685,7 @@ fn replay_failure_fails_queued_work_drops_poison_entry_and_recovers() {
 #[test]
 fn cancel_queued_only_drops_that_request() {
     let mut h = Harness::spawn();
-    expect_ready(&mut h);
+    expect_ready_with_constants(&mut h);
 
     h.submit(eval_req(
         10,
@@ -675,7 +707,7 @@ fn cancel_queued_only_drops_that_request() {
 
     h.cancel(10);
     expect_cancelled(&mut h, 10);
-    expect_ready(&mut h);
+    expect_ready_with_constants(&mut h);
 
     let stale = h.drain_for(Duration::from_millis(300));
     assert!(
@@ -697,4 +729,328 @@ fn cancel_queued_only_drops_that_request() {
         "cancelled requests must not complete: {:#?}",
         h.log
     );
+}
+
+fn write_fake_worker(dir: &std::path::Path, marker: &std::path::Path) -> PathBuf {
+    write_fake_worker_with_first_response(dir, marker, "not-json-constants-response")
+}
+
+fn write_fake_worker_with_first_response(
+    dir: &std::path::Path,
+    marker: &std::path::Path,
+    first_response: &str,
+) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let script = dir.join("fake-worker.sh");
+    let body = format!(
+        r#"#!/bin/sh
+if [ "$1" = "-c" ]; then
+  exit 0
+fi
+while IFS= read -r line; do
+  case "$line" in
+    *'"type":"ping"'*)
+      printf '%s\n' '{{"type":"pong","id":18446744073709551615,"sage_version":"10.10"}}'
+      ;;
+    *'"type":"constants"'*)
+      if [ ! -f '{marker}' ]; then
+        : > '{marker}'
+        printf '%s\n' '{first_response}'
+        exit 1
+      else
+        printf '%s\n' '{{"type":"constants","id":18446744073709551615,"ok":true,"available":false,"codata":null,"entries":[],"error":{{"kind":"ImportError","message":"SciPy is not available in the configured Sage Python; physical constants are unavailable."}}}}'
+      fi
+      ;;
+  esac
+done
+"#,
+        marker = marker.display(),
+        first_response = first_response
+    );
+    std::fs::write(&script, body).expect("write fake worker script");
+    let mut permissions = std::fs::metadata(&script).unwrap().permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&script, permissions).unwrap();
+    script
+}
+
+#[test]
+fn constants_catalog_loads_automatically_after_ready() {
+    let mut h = Harness::spawn();
+    let version = expect_ready(&mut h);
+    assert!(!version.is_empty());
+
+    let catalog = expect_constants_loaded(&mut h).expect("automatic catalog load should succeed");
+    assert!(catalog.available, "real SciPy should be available");
+    assert_eq!(catalog.codata.as_deref(), Some("CODATA 2022"));
+    assert_eq!(catalog.error, None);
+    assert_eq!(catalog.sage_entries().count(), 12);
+    assert_eq!(catalog.scipy_entries().count(), 445);
+    assert_eq!(catalog.entries.len(), 457);
+
+    let golden = catalog
+        .get("sage:golden_ratio")
+        .expect("static Sage golden ratio entry present");
+    assert_eq!(golden.insert, "golden_ratio");
+    assert_eq!(golden.latex, "\\phi");
+
+    let light = catalog
+        .get("scipy:speed_of_light_in_vacuum")
+        .expect("SciPy speed of light entry present");
+    assert_eq!(light.insert, "#speed_of_light_in_vacuum");
+    assert_eq!(light.title, "speed of light in vacuum");
+    assert_eq!(light.value, "299792458.0");
+    assert_eq!(light.units.as_deref(), Some("m s^-1"));
+    assert_eq!(light.uncertainty.as_deref(), Some("0.0"));
+    assert_eq!(light.relative_uncertainty.as_deref(), Some("0.0"));
+    assert_eq!(light.codata.as_deref(), Some("CODATA 2022"));
+    assert_eq!(light.python.as_deref(), Some("scipy.constants.c"));
+    assert!(light.aliases.contains(&"c".to_string()));
+    assert!(light.aliases.contains(&"speed_of_light".to_string()));
+
+    // The automatic catalog request must not disturb ordinary eval results or
+    // be requested more than once for this generation.
+    h.submit(eval_req(90, EvalKind::Expression, "2+2", None));
+    expect_started(&mut h, 90);
+    let result = expect_completed(&mut h, 90).expect("eval should still complete Ok");
+    assert!(result.ok, "2+2 failed: {:?}", result.error);
+    assert_eq!(result.latex.as_deref(), Some("4"));
+
+    let extra = h.drain_for(Duration::from_millis(200));
+    assert!(
+        !extra
+            .iter()
+            .any(|event| matches!(event, BridgeEvent::ConstantsLoaded { .. })),
+        "constants must auto-load only once per generation: {extra:#?}"
+    );
+    let loaded = h
+        .log
+        .iter()
+        .filter(|event| matches!(event, BridgeEvent::ConstantsLoaded { .. }))
+        .count();
+    assert_eq!(loaded, 1);
+}
+
+#[test]
+fn constants_refresh_refetches_and_coalesces_burst_requests() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+    let first = expect_constants_loaded(&mut h).expect("initial catalog load");
+    assert!(first.available);
+    assert_eq!(first.scipy_entries().count(), 445);
+
+    // Burst refreshes while the first refresh is in flight must coalesce into
+    // one follow-up fetch (no request storm).
+    h.bridge.refresh_constants();
+    h.bridge.refresh_constants();
+    h.bridge.refresh_constants();
+
+    let second = expect_constants_loaded(&mut h).expect("refresh should reload catalog");
+    assert!(second.available);
+    assert_eq!(second.codata.as_deref(), Some("CODATA 2022"));
+    assert_eq!(second.scipy_entries().count(), 445);
+
+    let extra = h.drain_for(Duration::from_millis(400));
+    assert!(
+        !extra
+            .iter()
+            .any(|event| matches!(event, BridgeEvent::ConstantsLoaded { .. })),
+        "coalesced refreshes must not emit extra catalogs: {extra:#?}"
+    );
+    let loaded = h
+        .log
+        .iter()
+        .filter(|event| matches!(event, BridgeEvent::ConstantsLoaded { .. }))
+        .count();
+    assert_eq!(loaded, 2, "expected initial + one coalesced refresh");
+}
+
+#[test]
+fn worker_restart_triggers_fresh_constants_load_per_generation() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+    let first = expect_constants_loaded(&mut h).expect("initial catalog");
+    assert!(first.available);
+    assert_eq!(first.scipy_entries().count(), 445);
+
+    h.submit(eval_req(95, EvalKind::Raw, "import os; os._exit(0)", None));
+    expect_started(&mut h, 95);
+    let outcome = expect_completed(&mut h, 95);
+    assert!(outcome.is_err(), "worker death should fail running eval");
+
+    let second = expect_constants_loaded(&mut h).expect("fresh catalog after restart");
+    assert!(
+        second.available,
+        "restarted worker should fetch a fresh catalog"
+    );
+    assert_eq!(second.codata.as_deref(), Some("CODATA 2022"));
+    assert_eq!(second.scipy_entries().count(), 445);
+    let events = h.log.iter().filter(|event| {
+        matches!(
+            event,
+            BridgeEvent::ConstantsLoaded {
+                outcome: Ok(catalog)
+            } if catalog.available
+        )
+    });
+    assert_eq!(events.count(), 2, "one fresh catalog per worker generation");
+}
+
+#[test]
+fn malformed_constants_response_is_friendly_error_and_restarts_worker() {
+    let plot_dir = std::env::temp_dir().join(format!(
+        "localcas-sage-bridge-malformed-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&plot_dir);
+    let _ = std::fs::create_dir_all(&plot_dir);
+    let marker = plot_dir.join("first-generation-marker");
+    let script = write_fake_worker(&plot_dir, &marker);
+    let mut h = Harness::spawn_with_python(Some(script.to_string_lossy().into_owned()));
+
+    let ready = expect_ready(&mut h);
+    assert_eq!(ready, "10.10");
+
+    let outcome = expect_constants_loaded(&mut h);
+    let message = outcome.expect_err("malformed response must be an Err outcome");
+    assert!(
+        message.contains("constants catalog"),
+        "friendly error should mention the constants catalog: {message:?}"
+    );
+    assert!(
+        message.contains("invalid worker response") || message.contains("not-json"),
+        "friendly error should include protocol failure detail: {message:?}"
+    );
+
+    // Existing protocol-error semantics: Error -> Restarting -> Ready, then a
+    // fresh catalog request on the new generation.
+    let error = h.wait_for("Status(Error)", |event| {
+        matches!(event, BridgeEvent::Status(BridgeStatus::Error(_)))
+    });
+    assert!(matches!(error, BridgeEvent::Status(BridgeStatus::Error(_))));
+    let _ = h.wait_for("Status(Restarting)", |event| {
+        matches!(event, BridgeEvent::Status(BridgeStatus::Restarting))
+    });
+    let second_ready = expect_ready(&mut h);
+    assert_eq!(second_ready, "10.10");
+    let recovered = expect_constants_loaded(&mut h).expect("second generation should load cleanly");
+    assert!(!recovered.available);
+    assert_eq!(recovered.codata, None);
+    assert_eq!(
+        recovered.error.as_deref(),
+        Some("SciPy is not available in the configured Sage Python; physical constants are unavailable.")
+    );
+    assert_eq!(recovered.sage_entries().count(), 12);
+    assert_eq!(recovered.scipy_entries().count(), 0);
+
+    let _ = std::fs::remove_dir_all(&plot_dir);
+}
+
+#[test]
+fn worker_error_constants_response_is_friendly_error_and_restarts_worker() {
+    let plot_dir = std::env::temp_dir().join(format!(
+        "localcas-sage-bridge-constants-error-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&plot_dir);
+    let _ = std::fs::create_dir_all(&plot_dir);
+    let marker = plot_dir.join("first-generation-marker");
+    let failed = r#"{"type":"constants","id":18446744073709551615,"ok":false,"available":false,"codata":null,"entries":[],"error":{"kind":"RuntimeError","message":"catalog builder failed"}}"#;
+    let script = write_fake_worker_with_first_response(&plot_dir, &marker, failed);
+    let mut h = Harness::spawn_with_python(Some(script.to_string_lossy().into_owned()));
+
+    let ready = expect_ready(&mut h);
+    assert_eq!(ready, "10.10");
+    let outcome = expect_constants_loaded(&mut h);
+    let message = outcome.expect_err("ok:false constants response must be Err");
+    assert!(
+        message.contains("RuntimeError") && message.contains("catalog builder failed"),
+        "friendly error should include worker error detail: {message:?}"
+    );
+
+    let _ = h.wait_for("Status(Error)", |event| {
+        matches!(event, BridgeEvent::Status(BridgeStatus::Error(_)))
+    });
+    let _ = h.wait_for("Status(Restarting)", |event| {
+        matches!(event, BridgeEvent::Status(BridgeStatus::Restarting))
+    });
+    let second_ready = expect_ready(&mut h);
+    assert_eq!(second_ready, "10.10");
+    let recovered = expect_constants_loaded(&mut h).expect("second generation should load cleanly");
+    assert!(!recovered.available);
+    assert_eq!(
+        recovered.error.as_deref(),
+        Some("SciPy is not available in the configured Sage Python; physical constants are unavailable.")
+    );
+
+    let _ = std::fs::remove_dir_all(&plot_dir);
+}
+
+#[test]
+fn constants_auto_load_coexists_with_eval_queue_cancel_and_replay() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+
+    h.submit(eval_req(100, EvalKind::Assignment, "5", Some("a")));
+    h.submit(eval_req(101, EvalKind::Expression, "a+2", None));
+    expect_started(&mut h, 100);
+    let assigned = expect_completed(&mut h, 100).expect("assignment should complete Ok");
+    assert!(assigned.ok, "a=5 failed: {:?}", assigned.error);
+    expect_started(&mut h, 101);
+    let evaluated = expect_completed(&mut h, 101).expect("queued eval should complete Ok");
+    assert!(evaluated.ok, "a+2 failed: {:?}", evaluated.error);
+    assert_eq!(evaluated.latex.as_deref(), Some("7"));
+
+    let initial_catalog = h
+        .log
+        .iter()
+        .find_map(|event| match event {
+            BridgeEvent::ConstantsLoaded {
+                outcome: Ok(catalog),
+            } => Some(catalog),
+            _ => None,
+        })
+        .expect("automatic catalog load must coexist with eval queue");
+    assert!(initial_catalog.available);
+    assert_eq!(initial_catalog.scipy_entries().count(), 445);
+
+    h.submit(eval_req(
+        102,
+        EvalKind::Raw,
+        "import time; time.sleep(30)",
+        None,
+    ));
+    expect_started(&mut h, 102);
+    h.submit(eval_req(103, EvalKind::Expression, "a+3", None));
+    h.cancel(102);
+    expect_cancelled(&mut h, 102);
+    expect_started(&mut h, 103);
+    let replayed = expect_completed(&mut h, 103).expect("replay queue should complete Ok");
+    assert!(replayed.ok, "a+3 after replay failed: {:?}", replayed.error);
+    assert_eq!(replayed.latex.as_deref(), Some("8"));
+
+    let catalogs: Vec<_> = h
+        .log
+        .iter()
+        .filter_map(|event| match event {
+            BridgeEvent::ConstantsLoaded {
+                outcome: Ok(catalog),
+            } => Some(catalog),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        catalogs.len(),
+        2,
+        "restart after cancel must request a fresh catalog for the new generation"
+    );
+    assert!(catalogs.iter().all(|catalog| catalog.available));
+    assert!(!h
+        .log
+        .iter()
+        .any(|event| matches!(event, BridgeEvent::Completed { id, .. } if *id == 102)));
+    assert!(!h
+        .log
+        .iter()
+        .any(|event| matches!(event, BridgeEvent::ReplayWarning { .. })));
 }

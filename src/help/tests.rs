@@ -47,9 +47,10 @@ fn registry_covers_all_constructs() {
         let max_examples = match *key {
             "vectors" => 9,
             "distributions" | "statmech" => 12,
+            "constants" => 10,
             "quick_start" | "complex" => 7,
             "ode" => 6,
-            "int" | "constants" | "functions" | "matrices" | "numerics" | "pde" | "transforms"
+            "int" | "functions" | "matrices" | "numerics" | "pde" | "transforms"
             | "combinatorics" => 5,
             "derivative" | "limit" | "sum" | "prod" | "solve" | "simplify" | "factor"
             | "expand" | "approx" | "plot" | "assignment" | "raw_sage" => 4,
@@ -129,7 +130,6 @@ fn help_registry_entries_offer_richer_example_sets() {
         "sum",
         "prod",
         "solve",
-        "constants",
         "simplify",
         "factor",
         "expand",
@@ -146,6 +146,12 @@ fn help_registry_entries_offer_richer_example_sets() {
             entry.examples.len()
         );
     }
+    let constants = entry("constants").expect("constants entry");
+    assert!(
+        (4..=10).contains(&constants.examples.len()),
+        "constants should have 4-10 examples, has {}",
+        constants.examples.len()
+    );
 }
 
 #[test]
@@ -173,29 +179,206 @@ fn templates_match_spec_and_order() {
 #[test]
 fn symbolic_constants_help_entry_context_and_completions() {
     let entry = entry("constants").expect("constants help entry");
-    assert_eq!(entry.title, "Symbolic constants");
+    assert_eq!(entry.title, "Constants");
     assert_eq!(entry.category, "Algebra");
-    assert_eq!(entry.syntax, &["<name> = const"]);
-    assert_eq!(entry.sage_equivalent, "phi = var('phi')");
-    assert_eq!(entry.examples.len(), 5);
+    assert_eq!(
+        entry.syntax,
+        &[
+            "<name> = const",
+            "<built-in constant>",
+            "#<physical_constant>",
+            "#<alias> or #<scipy_slug>",
+        ]
+    );
+    assert_eq!(
+        entry.sage_equivalent,
+        "phi = var('phi'); pi; e; golden_ratio; euler_gamma; infinity = oo; physical constants are resolved from scipy.constants at runtime and shown in result/copy Sage"
+    );
+    assert!(
+        !entry.sage_equivalent.contains("#c =") && !entry.sage_equivalent.trim_start().is_empty(),
+        "constants Sage equivalent must not use invalid `#c =` Sage assignment syntax: {}",
+        entry.sage_equivalent
+    );
+    for needle in [
+        "golden_ratio",
+        "euler_gamma",
+        "infinity = oo",
+        "scipy.constants",
+        "copy Sage",
+    ] {
+        assert!(
+            entry.sage_equivalent.contains(needle),
+            "constants Sage equivalent missing {needle:?}: {}",
+            entry.sage_equivalent
+        );
+    }
+    let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+    assert_eq!(
+        examples,
+        vec![
+            "phi = const",
+            "d/dx (phi x^2)",
+            "int phi x dx",
+            "taylor(sin(phi x), x=0, 3)",
+            "golden_ratio",
+            "approx(golden_ratio, 12)",
+            "euler_gamma",
+            "#c",
+            "#hbar * #c",
+            "#e / #m_e",
+        ]
+    );
     for example in entry.examples {
         let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
             panic!("constants example {:?} failed: {diags:?}", example.input)
         });
         assert!(!compiled.sage_code.trim().is_empty());
+        assert!(compiled.latex.is_some(), "{:?}", example.input);
     }
     let note = entry.note.expect("constants note");
-    assert!(note.contains("symbolic") || note.contains("Symbolic"));
-    assert!(note.contains("built-in"));
-    assert!(note.contains("value"));
+    for needle in [
+        "symbolic",
+        "Symbolic",
+        "built-in",
+        "value",
+        "phi = const",
+        "golden_ratio",
+        r"\phi",
+        r"\gamma_E",
+        "exact",
+        "approximate",
+        "collision",
+        "#c",
+        "#e",
+        "#m_e",
+        "#k_B",
+        "#i",
+        "SciPy",
+        "catalog",
+        "Constants tab",
+        "Constants catalog",
+        "Help panel",
+        "units",
+        "dimensionless",
+        "relative precision",
+        "provenance",
+        "Copy name",
+        "Copy value",
+        "Copy units",
+        "Copy LaTeX",
+        "Copy Sage",
+        "Copy Python",
+        "Insert into input",
+        "Refresh",
+        "Retry",
+        "missing",
+        "worker survives",
+        "NaN",
+        "uppercase",
+        "sampling",
+        "rvs",
+        "case-sensitive",
+        "whitespace",
+        "CODATA",
+    ] {
+        assert!(
+            note.contains(needle),
+            "constants note missing {needle:?}: {note}"
+        );
+    }
 
     assert_eq!(context_key("phi = const", 0), "constants");
     assert_eq!(context_key("phi = const", 5), "constants");
     assert_eq!(context_key("phi = const", 11), "constants");
     assert_eq!(context_key("φ = const", 0), "constants");
     assert_eq!(context_key("φ = const", 2), "constants");
+    for constant in [
+        "pi",
+        "e",
+        "inf",
+        "oo",
+        "infinity",
+        "golden_ratio",
+        "euler_gamma",
+        "catalan",
+        "log2",
+        "khinchin",
+        "glaisher",
+        "twinprime",
+        "mertens",
+    ] {
+        assert_eq!(context_key(constant, 0), "constants", "{constant}");
+        assert_eq!(
+            context_key(&format!("2*{constant}"), 2),
+            "constants",
+            "{constant}"
+        );
+    }
+    assert_eq!(context_key("π + x", 0), "constants");
+    for (input, cursor) in [
+        ("#c", 0),
+        ("#c", 1),
+        ("#m_e", 1),
+        ("#epsilon_0", 0),
+        ("2 #hbar", 2),
+        ("2 #hbar", 3),
+        ("#hbar * #c", 0),
+        ("#hbar * #c", 8),
+        ("#220_lattice_spacing_of_silicon", 1),
+    ] {
+        assert_eq!(
+            context_key(input, cursor),
+            "constants",
+            "{input} at {cursor}"
+        );
+    }
     assert_eq!(context_key("a = 5", 0), "assignment");
     assert_eq!(context_key("phi = 2", 0), "assignment");
+    assert_eq!(context_key("phi + 1", 0), "quick_start");
+    assert_eq!(context_key("gamma", 0), "combinatorics");
+
+    for (prefix, expected) in [
+        ("golden", &["golden_ratio"][..]),
+        ("euler", &["euler_gamma"][..]),
+        ("catal", &["catalan"][..]),
+        ("log2", &["log2"][..]),
+        ("khin", &["khinchin"][..]),
+        ("glais", &["glaisher"][..]),
+        ("twin", &["twinprime"][..]),
+        ("mert", &["mertens"][..]),
+        ("infi", &["infinity"][..]),
+        ("oo", &["oo"][..]),
+    ] {
+        let c = completions(prefix, &[]);
+        for name in expected {
+            assert!(
+                c.iter().any(|x| x.text == *name && !x.detail.is_empty()),
+                "missing completion {name} for prefix {prefix}"
+            );
+        }
+    }
+    let all = completions("", &[]);
+    for name in [
+        "pi",
+        "e",
+        "inf",
+        "oo",
+        "infinity",
+        "golden_ratio",
+        "euler_gamma",
+        "catalan",
+        "log2",
+        "khinchin",
+        "glaisher",
+        "twinprime",
+        "mertens",
+    ] {
+        assert!(
+            all.iter().any(|x| x.text == name && !x.detail.is_empty()),
+            "missing completion {name}"
+        );
+    }
+    assert!(!all.iter().any(|x| x.text.starts_with('#')), "{all:?}");
 }
 
 #[test]
@@ -214,7 +397,7 @@ fn context_follows_cursor_and_constructs() {
     assert_eq!(context_key("d/dx (x^3 e^x)", 0), "derivative");
     assert_eq!(context_key("d/dx (x^3 e^x)", 2), "derivative");
     assert_eq!(context_key("d/dx (x^3 e^x)", 3), "derivative");
-    assert_eq!(context_key("d/dx (x^3 e^x)", 10), "functions");
+    assert_eq!(context_key("d/dx (x^3 e^x)", 10), "constants");
     assert_eq!(context_key("lim x->0 sin(x)/x", 1), "limit");
     assert_eq!(context_key("sum 1/n^2, n=1..inf", 0), "sum");
     assert_eq!(context_key("Σ 1/n^2, n=1..inf", 0), "sum");
@@ -254,10 +437,10 @@ fn context_matches_word_boundaries_and_special_forms() {
 #[test]
 fn context_clamps_invalid_utf8_offsets_without_panicking() {
     let _ = context_key("π + x", 1); // inside multi-byte char: no panic
-    assert_eq!(context_key("π + x", 1), "quick_start");
-    assert_eq!(context_key("π + x", 0), "functions");
+    assert_eq!(context_key("π + x", 1), "constants");
+    assert_eq!(context_key("π + x", 0), "constants");
     let _ = context_key("π + x", 2);
-    assert_eq!(context_key("π + x", 999), "quick_start");
+    assert_eq!(context_key("π + x", 999), "constants");
     assert_eq!(context_key("int x^2 dx", 999), "int");
     assert_eq!(context_key("d/dθ x", 3), "derivative");
     let _ = context_key("d/dθ x", 4);
@@ -372,11 +555,18 @@ fn help_vocabulary_stays_within_shared_reserved_names() {
             "help context scanner is missing command `{name}`"
         );
     }
-    for name in ["pi", "e", "inf"] {
+    for name in names::FRIENDLY_CONSTANTS {
         assert!(
             help_names.contains(name),
             "help registry is missing constant `{name}`"
         );
+        if !matches!(*name, "i" | "I") {
+            assert_eq!(
+                construct_key(name),
+                Some("constants"),
+                "help context scanner is missing constant `{name}`"
+            );
+        }
     }
 }
 
@@ -2141,4 +2331,106 @@ fn quick_start_help_documents_export_controls() {
             "quick_start note missing export needle {needle:?}"
         );
     }
+}
+
+#[test]
+fn readme_documents_builtin_and_physical_constants() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "Built-in Sage constants",
+        "golden_ratio",
+        "euler_gamma",
+        "catalan",
+        "log2",
+        "khinchin",
+        "glaisher",
+        "twinprime",
+        "mertens",
+        "infinity",
+        r"\phi",
+        r"\gamma_E",
+        r"\log(2)",
+        "phi = const",
+        "approx(golden_ratio, 12)",
+        "#c",
+        "#hbar * #c",
+        "#e / #m_e",
+        "SciPy",
+        "scipy.constants",
+        "CODATA",
+        "physical constant",
+        "case-sensitive",
+        "approximate",
+        "no whitespace",
+        "missing",
+        "worker survives",
+        "Collision",
+        "NaN",
+        "uppercase",
+        "sampling",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing constants needle {needle:?}"
+        );
+    }
+    assert!(
+        !readme.contains("symbolic constants only support"),
+        "README still has stale symbolic-constant note"
+    );
+}
+
+#[test]
+fn readme_documents_constants_catalog_tab_and_browser_actions() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "Constants tab",
+        "Constants catalog",
+        "Examples, Formulas & Constants",
+        "header Examples",
+        "All",
+        "Sage",
+        "SciPy",
+        "category",
+        "unit",
+        "search",
+        "virtualized",
+        "RaTeX",
+        "stale-generation",
+        "Loading",
+        "unavailable",
+        "Retry",
+        "Refresh",
+        "CODATA",
+        "provenance",
+        "uncertainty",
+        "relative precision",
+        "dimensionless",
+        "Copy name",
+        "Copy value",
+        "Copy units",
+        "Copy LaTeX",
+        "Copy Sage",
+        "Copy Python",
+        "Insert into input",
+        "does **not** auto-run",
+        "missing SciPy",
+        "no network",
+        "worker generation",
+        "static Sage",
+        "third tab in the Examples, Formulas & Constants browser",
+        "opened directly from the Help panel",
+        "#speed_of_light_in_vacuum",
+        "`#c` remains a supported input/search alias",
+        "Infinity inserts bare `inf`",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing constants catalog needle {needle:?}"
+        );
+    }
+    assert!(
+        !readme.contains("#inf"),
+        "README must not advertise `#inf` as a valid insert expression"
+    );
 }

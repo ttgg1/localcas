@@ -38,6 +38,9 @@ impl LocalCasApp {
         if actions.open_formulas {
             self.browser.open_formulas();
         }
+        if actions.open_constants {
+            self.browser.open_constants();
+        }
         if actions.start_tour {
             self.start_tour(ui.ctx());
         }

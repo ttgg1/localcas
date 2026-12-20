@@ -1,6 +1,10 @@
 use std::path::PathBuf;
 
 use crate::app::typst::TypstManager;
+use crate::constants::{
+    CatalogConstant, CatalogFilter, ConstantCategory, ConstantSource, ConstantsCatalog,
+    UNAVAILABLE_SCIPY_MESSAGE,
+};
 use crate::formulas::{
     self, formula_insert_input, search_formulas, validate_formula, Formula, FormulaFilter,
     FormulaStore, FormulaVariable, ValidationError,
@@ -12,12 +16,14 @@ pub enum BrowserTab {
     #[default]
     Examples,
     Formulas,
+    Constants,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BrowserAction {
     pub load_input: Option<String>,
     pub close: bool,
+    pub refresh_constants: bool,
 }
 
 /// Action produced by clicking an example row: load its input and close.
@@ -25,6 +31,7 @@ pub fn load_example_action(entry: &ExampleEntry) -> BrowserAction {
     BrowserAction {
         load_input: Some(entry.input.to_string()),
         close: true,
+        refresh_constants: false,
     }
 }
 
@@ -35,8 +42,78 @@ pub fn insert_formula_action(formula: &Formula) -> BrowserAction {
         Some(input) => BrowserAction {
             load_input: Some(input),
             close: true,
+            refresh_constants: false,
         },
         None => BrowserAction::default(),
+    }
+}
+
+/// Action produced by Insert for a constant: load its canonical expression
+/// (`golden_ratio`, `#c`, etc.) into the input and close without running.
+pub fn insert_constant_action(constant: &CatalogConstant) -> BrowserAction {
+    let insert = constant.insert.trim();
+    if insert.is_empty() {
+        BrowserAction::default()
+    } else {
+        BrowserAction {
+            load_input: Some(insert.to_string()),
+            close: true,
+            refresh_constants: false,
+        }
+    }
+}
+
+/// Payloads copied from the Constants detail pane.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConstantCopyPayloads {
+    pub name: String,
+    pub value: String,
+    pub units: Option<String>,
+    pub latex: String,
+    pub sage: String,
+    pub python: Option<String>,
+}
+
+pub fn constant_copy_payloads(constant: &CatalogConstant) -> ConstantCopyPayloads {
+    ConstantCopyPayloads {
+        name: constant.insert.clone(),
+        value: constant.value.clone(),
+        units: constant
+            .units
+            .clone()
+            .filter(|units| !units.trim().is_empty()),
+        latex: constant.latex.clone(),
+        sage: constant.sage.clone(),
+        python: constant
+            .python
+            .clone()
+            .filter(|python| !python.trim().is_empty()),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConstantsLoadState {
+    Loading,
+    Ready,
+    Unavailable(String),
+    Error(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ConstantsCacheKey {
+    query: String,
+    source: Option<ConstantSource>,
+    category: Option<ConstantCategory>,
+    unit: String,
+    revision: u64,
+}
+
+fn static_sage_catalog() -> ConstantsCatalog {
+    ConstantsCatalog {
+        available: false,
+        codata: None,
+        entries: ConstantsCatalog::static_sage_entries(),
+        error: None,
     }
 }
 
@@ -213,11 +290,22 @@ pub struct BrowserState {
     pub config_dir: PathBuf,
     pub typst: TypstManager,
     pub status_message: Option<String>,
+    pub constants_query: String,
+    pub constants_source: Option<ConstantSource>,
+    pub constants_category: Option<ConstantCategory>,
+    pub constants_unit: String,
+    pub selected_constant_id: Option<String>,
+    pub constants_catalog: ConstantsCatalog,
+    pub constants_status: ConstantsLoadState,
+    pub constants_message: Option<String>,
     pub(super) example_entries: Vec<usize>,
     example_cache_key: Option<(String, Option<ExampleCategory>)>,
     pub(super) formula_entries: Vec<String>,
     formula_cache_key: Option<FormulaCacheKey>,
     store_revision: u64,
+    pub(super) constants_entries: Vec<String>,
+    constants_cache_key: Option<ConstantsCacheKey>,
+    constants_revision: u64,
 }
 
 impl BrowserState {
@@ -239,11 +327,22 @@ impl BrowserState {
             config_dir,
             typst: TypstManager::new(),
             status_message: None,
+            constants_query: String::new(),
+            constants_source: None,
+            constants_category: None,
+            constants_unit: String::new(),
+            selected_constant_id: None,
+            constants_catalog: static_sage_catalog(),
+            constants_status: ConstantsLoadState::Loading,
+            constants_message: None,
             example_entries: Vec::new(),
             example_cache_key: None,
             formula_entries: Vec::new(),
             formula_cache_key: None,
             store_revision: 0,
+            constants_entries: Vec::new(),
+            constants_cache_key: None,
+            constants_revision: 0,
         }
     }
 
@@ -255,6 +354,11 @@ impl BrowserState {
     pub fn open_formulas(&mut self) {
         self.open = true;
         self.tab = BrowserTab::Formulas;
+    }
+
+    pub fn open_constants(&mut self) {
+        self.open = true;
+        self.tab = BrowserTab::Constants;
     }
 
     pub fn set_pandoc(&mut self, pandoc: Option<String>) {
@@ -314,6 +418,122 @@ impl BrowserState {
                 .map(|formula| formula.id.clone())
                 .collect();
         self.formula_cache_key = Some(key);
+    }
+
+    pub(super) fn refresh_constants_cache(&mut self) {
+        let key = ConstantsCacheKey {
+            query: self.constants_query.clone(),
+            source: self.constants_source,
+            category: self.constants_category,
+            unit: self.constants_unit.clone(),
+            revision: self.constants_revision,
+        };
+        if self.constants_cache_key.as_ref() == Some(&key) {
+            return;
+        }
+        let filter = CatalogFilter {
+            source: self.constants_source,
+            category: self.constants_category,
+            unit: self.constants_unit.clone(),
+            query: self.constants_query.clone(),
+        };
+        self.constants_entries = self
+            .constants_catalog
+            .filter(&filter)
+            .into_iter()
+            .map(|constant| constant.id.clone())
+            .collect();
+        self.constants_cache_key = Some(key);
+    }
+
+    pub fn lookup_constant(&self, id: &str) -> Option<&CatalogConstant> {
+        self.constants_catalog.get(id)
+    }
+
+    pub fn selected_constant(&self) -> Option<&CatalogConstant> {
+        self.selected_constant_id
+            .as_deref()
+            .and_then(|id| self.lookup_constant(id))
+    }
+
+    pub fn select_constant(&mut self, id: &str) -> bool {
+        if self.lookup_constant(id).is_none() {
+            return false;
+        }
+        self.selected_constant_id = Some(id.to_string());
+        self.constants_message = None;
+        true
+    }
+
+    fn invalidate_constants_cache(&mut self) {
+        self.constants_revision = self.constants_revision.wrapping_add(1);
+        self.constants_cache_key = None;
+        if let Some(id) = &self.selected_constant_id {
+            if self.constants_catalog.get(id).is_none() {
+                self.selected_constant_id = None;
+                self.constants_message = None;
+            }
+        }
+    }
+
+    /// Apply a `BridgeEvent::ConstantsLoaded` outcome. Static Sage entries are
+    /// retained on errors; a successful unavailable catalog reports missing
+    /// SciPy while keeping Sage entries usable.
+    pub fn set_constants_outcome(&mut self, outcome: Result<ConstantsCatalog, String>) {
+        match outcome {
+            Ok(mut catalog) => {
+                if catalog.available {
+                    self.constants_status = ConstantsLoadState::Ready;
+                } else {
+                    let message = catalog
+                        .error
+                        .clone()
+                        .filter(|message| !message.trim().is_empty())
+                        .unwrap_or_else(|| UNAVAILABLE_SCIPY_MESSAGE.to_string());
+                    catalog.error = Some(message.clone());
+                    self.constants_status = ConstantsLoadState::Unavailable(message);
+                }
+                self.constants_catalog = catalog;
+            }
+            Err(message) => {
+                self.constants_catalog = ConstantsCatalog {
+                    available: false,
+                    codata: None,
+                    entries: ConstantsCatalog::static_sage_entries(),
+                    error: Some(message.clone()),
+                };
+                self.constants_status = ConstantsLoadState::Error(message);
+            }
+        }
+        self.invalidate_constants_cache();
+    }
+
+    /// Invalidate runtime SciPy entries when the bridge restarts while keeping
+    /// the static Sage constants available and marked as loading.
+    pub fn reset_constants_for_restart(&mut self) {
+        self.constants_catalog = static_sage_catalog();
+        self.constants_status = ConstantsLoadState::Loading;
+        self.invalidate_constants_cache();
+    }
+
+    /// Surface a bridge-level error (for example interpreter discovery or
+    /// worker crash) while keeping static Sage constants usable.
+    pub fn set_constants_bridge_error(&mut self, message: String) {
+        self.constants_catalog = ConstantsCatalog {
+            available: false,
+            codata: None,
+            entries: ConstantsCatalog::static_sage_entries(),
+            error: Some(message.clone()),
+        };
+        self.constants_status = ConstantsLoadState::Error(message);
+        self.invalidate_constants_cache();
+    }
+
+    /// Mark an explicit refresh as in flight while keeping any loaded entries
+    /// visible until the new catalog result arrives.
+    pub fn mark_constants_refreshing(&mut self) {
+        self.constants_status = ConstantsLoadState::Loading;
+        self.constants_message = None;
     }
 
     pub fn select_formula(&mut self, id: &str) -> bool {

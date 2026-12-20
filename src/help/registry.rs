@@ -27,7 +27,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "2*x + 3",
         note: Some(
-            "Implicit multiplication has the same precedence as * and / and is left-associative: 1/2x means (1/2)*x, and -x^2 means -(x^2). Open the Examples & Formulas browser (header Examples button or the help Collections buttons) for a curated examples catalog and a 500+ formula collection covering undergraduate physics, math toolbox, and graduate particle/high-energy physics (Standard Model, QED, QCD, QFT, accelerator physics, colliders). The shared header Export button exports calculation history as PDF, Typst, or LaTeX using the format and optional overrides in Settings. Custom Typst templates replace the bundled grape-suite-inspired (MIT) template and must include the // LOCALCAS_HISTORY_BODY marker line; a custom LaTeX preamble is prepended before \\begin{document}...\\end{document}. Exports need local pandoc for Typst/PDF and typst for PDF; optional pdflatex validates or compiles .tex output (LaTeX export does not invoke a compiler, so an invalid custom preamble fails only when you compile with pdflatex/TeX). Terminal entries are emitted oldest to newest: direct results use = while solve/equation/system/ODE/PDE/transform or relational results use \\Rightarrow; raw sage: input is escaped safely, and plots composite the stored image over its background (full mode shows a labelled placeholder if the image is missing). Enable Clean export (typeset only) in Settings to emit only typeset inputs/results and available plot images, omitting raw Sage code, raw/plain input text, stdout, text fallbacks, labels, errors, cancelled/pending entries, and missing-image placeholders. Exports save atomically under XDG_DOWNLOAD_DIR or ~/Downloads, and custom Typst templates importing packages may make typst use its package cache.",
+            "Implicit multiplication has the same precedence as * and / and is left-associative: 1/2x means (1/2)*x, and -x^2 means -(x^2). Open the Examples, Formulas & Constants browser (header Examples button or the help Collections buttons Browse examples, Formula collection, and Constants catalog) for a curated examples catalog, a 500+ formula collection covering undergraduate physics, math toolbox, and graduate particle/high-energy physics (Standard Model, QED, QCD, QFT, accelerator physics, colliders), and the Constants tab catalog of static Sage mathematical constants plus runtime SciPy physical constants. The shared header Export button exports calculation history as PDF, Typst, or LaTeX using the format and optional overrides in Settings. Custom Typst templates replace the bundled grape-suite-inspired (MIT) template and must include the // LOCALCAS_HISTORY_BODY marker line; a custom LaTeX preamble is prepended before \\begin{document}...\\end{document}. Exports need local pandoc for Typst/PDF and typst for PDF; optional pdflatex validates or compiles .tex output (LaTeX export does not invoke a compiler, so an invalid custom preamble fails only when you compile with pdflatex/TeX). Terminal entries are emitted oldest to newest: direct results use = while solve/equation/system/ODE/PDE/transform or relational results use \\Rightarrow; raw sage: input is escaped safely, and plots composite the stored image over its background (full mode shows a labelled placeholder if the image is missing). Enable Clean export (typeset only) in Settings to emit only typeset inputs/results and available plot images, omitting raw Sage code, raw/plain input text, stdout, text fallbacks, labels, errors, cancelled/pending entries, and missing-image placeholders. Exports save atomically under XDG_DOWNLOAD_DIR or ~/Downloads, and custom Typst templates importing packages may make typst use its package cache.",
         ),
     },
     HelpEntry {
@@ -590,10 +590,15 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
     },
     HelpEntry {
         key: "constants",
-        title: "Symbolic constants",
+        title: "Constants",
         category: "Algebra",
-        summary: "Declare a symbolic constant that stays symbolic through differentiation, integration, and limits.",
-        syntax: &["<name> = const"],
+        summary: "Use built-in Sage math constants, declare symbolic constants with name = const, and evaluate SciPy physical constants with #name.",
+        syntax: &[
+            "<name> = const",
+            "<built-in constant>",
+            "#<physical_constant>",
+            "#<alias> or #<scipy_slug>",
+        ],
         examples: &[
             HelpExample { input: "phi = const" },
             HelpExample {
@@ -604,12 +609,21 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
                 input: "taylor(sin(phi x), x=0, 3)",
             },
             HelpExample {
-                input: "lim x->0 sin(phi x)/x",
+                input: "golden_ratio",
             },
+            HelpExample {
+                input: "approx(golden_ratio, 12)",
+            },
+            HelpExample {
+                input: "euler_gamma",
+            },
+            HelpExample { input: "#c" },
+            HelpExample { input: "#hbar * #c" },
+            HelpExample { input: "#e / #m_e" },
         ],
-        sage_equivalent: "phi = var('phi')",
+        sage_equivalent: "phi = var('phi'); pi; e; golden_ratio; euler_gamma; infinity = oo; physical constants are resolved from scipy.constants at runtime and shown in result/copy Sage",
         note: Some(
-            "Symbolic constants stay symbolic in results instead of becoming numbers. Built-in names such as `pi`, `e`, `inf`, and function or command names remain built-in and cannot be declared or used as ordinary assignment targets. Redeclaring a constant is harmless; a later `name = <expression>` assignment replaces it with a value.",
+            r#"Symbolic constants declared with `name = const` (for example `phi = const`) stay symbolic through differentiation, integration, limits, Taylor expansions, and results instead of becoming values. `phi` is an ordinary variable, so `phi = const` coexists with the built-in Sage constant `golden_ratio`; built-in names (`pi`, `e`, `golden_ratio`, functions, commands) cannot be assigned or declared as constants. Built-in Sage constants are evaluated exactly/symbolically by Sage itself (no hardcoded approximations in localcas): `pi` -> \pi, `e`, `golden_ratio` -> \phi, `euler_gamma` -> \gamma_E, `catalan` -> G, `log2` -> \log(2), `khinchin` -> K_0, `glaisher` -> A, `twinprime` -> C_2, `mertens` -> B_1, `inf`/`oo`/`infinity`/`∞` -> \infty, plus imaginary `i`/`I`. Use `approx(const, digits)` for decimal approximations, e.g. `approx(golden_ratio, 12)`. `#name` physical constants come from SciPy `scipy.constants` and are always approximate runtime floats (exact mathematical constants remain bare/Sage). The `#` is required and is not a comment or general operator: it must be immediately followed by an ASCII name with no whitespace (`#c` works, `# c` is malformed). Collision table (collisions with ordinary variables): bare `c`, `h`, `G`, `k`, `R`, `m_e`, `alpha`, `sigma`, `u`, `eV`, `Planck`, `N_A`, etc. stay ordinary variables/parameters; bare `e` is Euler's number, not elementary charge (`#e` is elementary charge); bare `i`/`I` are the imaginary unit and `#i`/`#I` are rejected (use bare i/I); bare `pi`/`π` remain pi. Named aliases are `#c`/`#speed_of_light`, `#mu_0`, `#epsilon_0`, `#h`/`#Planck`, `#hbar`, `#G`/`#gravitational_constant`, `#g`, `#e`/`#elementary_charge`, `#eV`/`#electron_volt`, `#R`/`#gas_constant`, `#alpha`/`#fine_structure`, `#N_A`/`#Avogadro`, `#k`/`#Boltzmann`/`#k_B`, `#sigma`/`#Stefan_Boltzmann`, `#Wien`, `#Rydberg`, `#m_e`/`#electron_mass`, `#m_p`/`#proton_mass`, `#m_n`/`#neutron_mass`, `#u`/`#atomic_mass`; other names are case-sensitive lowercase normalized slugs of SciPy `physical_constants` keys (single underscores), such as `#electron_mass` or `#speed_of_light_in_vacuum`. Slugs with no underscore are rejected at parse time; unknown `#foo_bar` slugs give a friendly worker error naming the constant. No uppercase aliases such as `#GoldenRatio`, no `NaN`, and no sampling/rvs helpers are provided (use raw `sage:` as the escape hatch). The Constants catalog in the Examples, Formulas & Constants browser (Constants tab, also opened from the Help panel Constants catalog button) lists static Sage mathematical constants and runtime SciPy physical constants with values, units or dimensionless status, uncertainty/relative precision, and CODATA provenance; SciPy values come from the installed SciPy runtime catalog. The Constants tab offers search, source/category/unit filters, a virtualized list, a live async RaTeX preview, Copy name, Copy value, Copy units, Copy LaTeX, Copy Sage, and Copy Python actions, Refresh/Retry states, and Insert into input (loads the expression into the input and focuses it without auto-running). The catalog loads automatically per worker generation; on restart SciPy entries are reloaded while static Sage entries remain usable; missing SciPy shows an unavailable warning with Retry. If SciPy is missing, `#name` evaluation gives a friendly error and the worker survives while Sage constants remain usable; unknown names and malformed `#` forms also produce friendly diagnostics and the worker stays alive."#,
         ),
     },
     HelpEntry {
@@ -993,8 +1007,18 @@ pub(super) static FUNCTIONS: &[(&str, &str)] = &[
         "Function partition(levels, T) (partition function Z)",
     ),
     ("pi", "Constant pi"),
-    ("e", "Constant e"),
+    ("e", "Constant e (Euler's number)"),
     ("inf", "Constant infinity (Sage oo)"),
+    ("oo", "Constant oo (Sage infinity)"),
+    ("infinity", "Constant infinity (Sage oo)"),
+    ("golden_ratio", "Constant golden_ratio (golden ratio φ)"),
+    ("euler_gamma", "Constant euler_gamma (Euler-Mascheroni γ_E)"),
+    ("catalan", "Constant catalan (Catalan's constant G)"),
+    ("log2", "Constant log2 (natural log of 2)"),
+    ("khinchin", "Constant khinchin (Khinchin's constant K_0)"),
+    ("glaisher", "Constant glaisher (Glaisher-Kinkelin A)"),
+    ("twinprime", "Constant twinprime (twin prime constant C_2)"),
+    ("mertens", "Constant mertens (Meissel-Mertens B_1)"),
     ("i", "Constant i (imaginary unit)"),
     ("I", "Constant I (imaginary unit)"),
 ];

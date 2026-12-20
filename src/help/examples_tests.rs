@@ -429,3 +429,69 @@ fn catalog_covers_statistics_and_statmech_examples() {
         "statistical mechanics search should find statmech-partition"
     );
 }
+
+#[test]
+fn catalog_covers_symbolic_and_physical_constants_examples() {
+    let examples = all_examples();
+    for (id, input, category) in [
+        ("golden-ratio", "golden_ratio", ExampleCategory::Algebra),
+        (
+            "golden-ratio-approx",
+            "approx(golden_ratio, 12)",
+            ExampleCategory::Algebra,
+        ),
+        ("euler-gamma", "euler_gamma", ExampleCategory::Algebra),
+        ("physical-speed-of-light", "#c", ExampleCategory::Physics),
+        (
+            "physical-photon-hbar-c",
+            "#hbar * #c",
+            ExampleCategory::Physics,
+        ),
+        (
+            "physical-charge-mass-ratio",
+            "#e / #m_e",
+            ExampleCategory::Physics,
+        ),
+    ] {
+        let entry = examples
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap_or_else(|| panic!("missing constants example {id}"));
+        assert_eq!(entry.input, input, "{id}");
+        assert_eq!(entry.category, category, "{id}");
+        assert!(!entry.title.trim().is_empty(), "{id}");
+        assert!(!entry.description.trim().is_empty(), "{id}");
+        assert!(!entry.tags.is_empty(), "{id}");
+        let compiled = crate::mathlang::compile(entry.input)
+            .unwrap_or_else(|diags| panic!("constants example {id} failed to compile: {diags:?}"));
+        assert!(!compiled.sage_code.trim().is_empty(), "{id}");
+        assert!(compiled.latex.is_some(), "{id}");
+    }
+    let inputs: Vec<&str> = examples.iter().map(|entry| entry.input).collect();
+    for needle in [
+        "golden_ratio",
+        "approx(golden_ratio, 12)",
+        "euler_gamma",
+        "#c",
+        "#hbar * #c",
+        "#e / #m_e",
+    ] {
+        assert!(
+            inputs.iter().any(|input| input.contains(needle)),
+            "examples catalog missing constants coverage for `{needle}`"
+        );
+    }
+    let golden = examples
+        .iter()
+        .find(|entry| entry.id == "golden-ratio")
+        .unwrap();
+    let compiled = crate::mathlang::compile(golden.input).unwrap();
+    assert_eq!(compiled.latex.as_deref(), Some(r"\phi"));
+    let physical = examples
+        .iter()
+        .find(|entry| entry.id == "physical-speed-of-light")
+        .unwrap();
+    let compiled = crate::mathlang::compile(physical.input).unwrap();
+    assert_eq!(compiled.latex.as_deref(), Some(r"\#c"));
+    assert_eq!(compiled.sage_code, "__localcas_physical_constant__('c')");
+}

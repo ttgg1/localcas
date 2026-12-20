@@ -173,8 +173,8 @@ fn completion_keys_tab_cycles_accepts_and_escape_dismisses() {
     // Single candidate: Tab accepts the identical candidate directly.
     let mut completion = None;
     let action = route_completion_keys(
-        "inf",
-        3,
+        "oo",
+        2,
         &mut completion,
         CompletionKeys {
             tab: true,
@@ -185,8 +185,8 @@ fn completion_keys_tab_cycles_accepts_and_escape_dismisses() {
     assert_eq!(
         action,
         CompletionKeyAction::Accept {
-            input: "inf".to_string(),
-            cursor: 3
+            input: "oo".to_string(),
+            cursor: 2
         }
     );
     assert!(completion.is_none());

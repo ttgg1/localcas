@@ -112,6 +112,29 @@ pub(super) fn scan_input(input: &str) -> ScanResult {
 
     while i < input.len() {
         let ch = input[i..].chars().next().expect("index is within input");
+        if ch == '#' {
+            let start = i;
+            let mut end = i + 1;
+            while end < input.len() {
+                let next = input[end..].chars().next().expect("index is within input");
+                if next.is_ascii_alphanumeric() || next == '_' {
+                    end += next.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            if end > start + 1 {
+                result.constructs.push(ConstructHit {
+                    start,
+                    end,
+                    key: "constants",
+                });
+                i = end;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
         if !is_ident_start(ch) {
             i += ch.len_utf8();
             continue;
@@ -473,6 +496,8 @@ pub(super) fn construct_key(normalized: &str) -> Option<&'static str> {
         | "geometric_stddev" => Some("distributions"),
         "mean" | "variance" | "stddev" | "boltzmann" | "fermi_dirac" | "bose_einstein"
         | "maxwell_boltzmann" | "partition" => Some("statmech"),
+        "pi" | "e" | "inf" | "oo" | "infinity" | "golden_ratio" | "euler_gamma" | "catalan"
+        | "log2" | "khinchin" | "glaisher" | "twinprime" | "mertens" => Some("constants"),
         _ => None,
     }
 }

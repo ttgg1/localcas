@@ -178,7 +178,10 @@ pub(super) fn collect_ode_refs(
         }
         Expr::Pde { equation, .. } => collect_ode_refs(equation, dep, primes, calls),
         Expr::Transform { expr, .. } => collect_ode_refs(expr, dep, primes, calls),
-        Expr::Number { .. } | Expr::Ident { .. } | Expr::Ode { .. } => {}
+        Expr::Number { .. }
+        | Expr::Ident { .. }
+        | Expr::PhysicalConstant { .. }
+        | Expr::Ode { .. } => {}
     }
 }
 
@@ -244,7 +247,11 @@ pub(super) fn find_dependent_usage(expr: &Expr, dep: &str) -> Option<Span> {
             .iter()
             .find_map(|equation| find_dependent_usage(equation, dep)),
         Expr::Transform { expr, .. } => find_dependent_usage(expr, dep),
-        Expr::Number { .. } | Expr::Ident { .. } | Expr::Ode { .. } | Expr::Pde { .. } => None,
+        Expr::Number { .. }
+        | Expr::Ident { .. }
+        | Expr::PhysicalConstant { .. }
+        | Expr::Ode { .. }
+        | Expr::Pde { .. } => None,
     }
 }
 
@@ -254,7 +261,7 @@ pub(super) fn find_internal_ode_identifier(expr: &Expr) -> Option<(String, Span)
     }
 
     match expr {
-        Expr::Number { .. } => None,
+        Expr::Number { .. } | Expr::PhysicalConstant { .. } => None,
         Expr::Ident { name, span } => internal(name, *span),
         Expr::Unary { expr, .. } => find_internal_ode_identifier(expr),
         Expr::Factorial { expr, .. } => find_internal_ode_identifier(expr),
@@ -1069,6 +1076,10 @@ impl Parser {
         what: &str,
         example: &str,
     ) -> ParseResult<(String, Span)> {
+        if let Some(diagnostic) = self.physical_constant_role_diagnostic(&format!("an ODE {what}"))
+        {
+            return Err(diagnostic);
+        }
         match self.advance() {
             Some(Token {
                 kind: TokenKind::Ident(name),

@@ -139,3 +139,40 @@ fn reports_one_diagnostic_per_unknown_character_with_byte_spans() {
     assert_eq!(err[0].span, Span::new(3, 4));
     assert_eq!(err[2].span, Span::new(5, 6));
 }
+
+#[test]
+fn lexes_hash_tokens_for_physical_constants() {
+    let toks = lex("#c + #m_e * #Planck").unwrap();
+    let kinds: Vec<_> = toks.iter().map(|t| t.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            TokenKind::Hash,
+            TokenKind::Ident("c".into()),
+            TokenKind::Plus,
+            TokenKind::Hash,
+            TokenKind::Ident("m_e".into()),
+            TokenKind::Star,
+            TokenKind::Hash,
+            TokenKind::Ident("Planck".into()),
+        ]
+    );
+    assert_eq!(toks[0].lexeme, "#");
+    assert_eq!(toks[0].span, Span::new(0, 1));
+    assert_eq!(toks[1].span, Span::new(1, 2));
+    assert_eq!(toks[3].span, Span::new(5, 6));
+    assert_eq!(toks[4].span, Span::new(6, 9));
+
+    // `#` is not a comment or general operator; whitespace/double hashes are
+    // still tokenized so the parser can produce positioned diagnostics.
+    let toks = lex("# c ##").unwrap();
+    assert_eq!(
+        toks.iter().map(|t| t.kind.clone()).collect::<Vec<_>>(),
+        vec![
+            TokenKind::Hash,
+            TokenKind::Ident("c".into()),
+            TokenKind::Hash,
+            TokenKind::Hash,
+        ]
+    );
+}

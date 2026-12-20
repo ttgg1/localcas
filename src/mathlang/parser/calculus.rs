@@ -4,7 +4,6 @@ use super::Parser;
 use crate::mathlang::ast::*;
 use crate::mathlang::diagnostics::{Diagnostic, Span};
 use crate::mathlang::lexer::{Token, TokenKind};
-use crate::mathlang::names::*;
 
 impl Parser {
     pub(super) fn parse_plot(&mut self, start: usize) -> ParseResult<Expr> {
@@ -78,6 +77,11 @@ impl Parser {
                 self.advance();
 
                 let var_token = match self.peek().cloned() {
+                    Some(token) if matches!(token.kind, TokenKind::Hash) => {
+                        return Err(self
+                            .physical_constant_role_diagnostic("a taylor expansion variable")
+                            .expect("peeked hash token"));
+                    }
                     Some(token) if matches!(token.kind, TokenKind::Ident(_)) => {
                         self.advance();
                         token
@@ -127,12 +131,10 @@ impl Parser {
                     TokenKind::Ident(name) => name,
                     _ => unreachable!("checked identifier token above"),
                 };
-                if is_imaginary_unit_name(&var) {
-                    return Err(imaginary_unit_binding_diagnostic(
-                        &var,
-                        var_span,
-                        "a taylor expansion variable",
-                    ));
+                if let Some(diagnostic) =
+                    reserved_binding_diagnostic(&var, var_span, "a taylor expansion variable")
+                {
+                    return Err(diagnostic);
                 }
 
                 match self.peek_kind() {
@@ -382,12 +384,10 @@ impl Parser {
                 hint: Some("add a differential such as `dx`".to_string()),
             });
         };
-        if is_imaginary_unit_name(&var) {
-            return Err(imaginary_unit_binding_diagnostic(
-                &var,
-                diff_token.span,
-                "an integration variable",
-            ));
+        if let Some(diagnostic) =
+            reserved_binding_diagnostic(&var, diff_token.span, "an integration variable")
+        {
+            return Err(diagnostic);
         }
         self.advance();
 
@@ -399,6 +399,11 @@ impl Parser {
 
         if matches!(self.peek_kind(), Some(TokenKind::Comma)) {
             self.advance();
+            if matches!(self.peek_kind(), Some(TokenKind::Hash)) {
+                return Err(self
+                    .physical_constant_role_diagnostic("an integration variable")
+                    .expect("peeked hash token"));
+            }
             let var_token = match self.advance() {
                 Some(token) if matches!(token.kind, TokenKind::Ident(_)) => token,
                 Some(token) => {
@@ -420,12 +425,10 @@ impl Parser {
                 TokenKind::Ident(name) => name.clone(),
                 _ => unreachable!("checked identifier token above"),
             };
-            if is_imaginary_unit_name(&bound_var) {
-                return Err(imaginary_unit_binding_diagnostic(
-                    &bound_var,
-                    var_token.span,
-                    "an integration variable",
-                ));
+            if let Some(diagnostic) =
+                reserved_binding_diagnostic(&bound_var, var_token.span, "an integration variable")
+            {
+                return Err(diagnostic);
             }
             if bound_var != var {
                 return Err(Diagnostic {
@@ -456,15 +459,18 @@ impl Parser {
 
     pub(super) fn parse_derivative(&mut self, start: usize) -> ParseResult<Expr> {
         self.advance(); // `/`
+        if matches!(self.peek_kind(), Some(TokenKind::Hash)) {
+            return Err(self
+                .physical_constant_role_diagnostic("a derivative variable")
+                .expect("peeked hash token"));
+        }
         let var = match self.peek().cloned() {
             Some(token) => match differential_var(&token) {
                 Some(var) => {
-                    if is_imaginary_unit_name(&var) {
-                        return Err(imaginary_unit_binding_diagnostic(
-                            &var,
-                            token.span,
-                            "a derivative variable",
-                        ));
+                    if let Some(diagnostic) =
+                        reserved_binding_diagnostic(&var, token.span, "a derivative variable")
+                    {
+                        return Err(diagnostic);
                     }
                     self.advance();
                     var
@@ -570,6 +576,11 @@ impl Parser {
                     name,
                     span: token.span,
                 })
+            }
+            TokenKind::Hash => {
+                let start = token.span.start;
+                self.advance();
+                self.parse_physical_constant(start)
             }
             TokenKind::LParen => {
                 self.advance();

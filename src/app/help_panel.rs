@@ -31,6 +31,7 @@ pub struct HelpActions {
     pub insert_template: Option<&'static Template>,
     pub open_examples: bool,
     pub open_formulas: bool,
+    pub open_constants: bool,
     pub start_tour: bool,
 }
 
@@ -146,6 +147,15 @@ pub fn help_panel(
                     .clicked()
                 {
                     actions.open_formulas = true;
+                }
+                if ui
+                    .button("Constants catalog")
+                    .on_hover_text(
+                        "Browse Sage mathematical constants and SciPy physical constants",
+                    )
+                    .clicked()
+                {
+                    actions.open_constants = true;
                 }
             });
 

@@ -304,6 +304,7 @@ fn help_panel_renders_every_registry_entry_without_actions() {
             assert!(actions.insert_template.is_none());
             assert!(!actions.open_examples);
             assert!(!actions.open_formulas);
+            assert!(!actions.open_constants);
             assert!(!actions.start_tour);
         });
     }
@@ -338,12 +339,19 @@ fn help_panel_texts(
     actions: &mut HelpActions,
     events: Vec<egui::Event>,
 ) -> Vec<(String, egui::Rect)> {
+    help_panel_texts_sized(ctx, context, actions, egui::vec2(320.0, 700.0), events)
+}
+
+fn help_panel_texts_sized(
+    ctx: &egui::Context,
+    context: &HelpContext,
+    actions: &mut HelpActions,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> Vec<(String, egui::Rect)> {
     let output = ctx.run_ui(
         egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(320.0, 700.0),
-            )),
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
             events,
             ..Default::default()
         },
@@ -398,5 +406,50 @@ fn help_panel_offers_guided_tour_action_in_shared_panel() {
     assert!(
         actions.start_tour,
         "clicking Guided tour must report the start_tour action"
+    );
+}
+
+#[test]
+fn help_panel_offers_constants_catalog_action_next_to_collections() {
+    let ctx = egui::Context::default();
+    let context = HelpContext::new("quick_start");
+    let mut actions = HelpActions::default();
+    let size = egui::vec2(320.0, 2000.0);
+    let texts = help_panel_texts_sized(&ctx, &context, &mut actions, size, vec![]);
+    for label in ["Browse examples", "Formula collection", "Constants catalog"] {
+        assert!(
+            texts.iter().any(|(text, _)| text == label),
+            "help panel missing {label:?}; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+    }
+    let (_, constants_rect) = texts
+        .iter()
+        .find(|(text, _)| text == "Constants catalog")
+        .expect("Constants catalog button");
+    let pos = constants_rect.center();
+    for events in [
+        vec![egui::Event::PointerMoved(pos)],
+        vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![],
+    ] {
+        let mut frame_actions = HelpActions::default();
+        let _ = help_panel_texts_sized(&ctx, &context, &mut frame_actions, size, events);
+        actions.open_constants |= frame_actions.open_constants;
+    }
+    assert!(
+        actions.open_constants,
+        "clicking Constants catalog must report the open_constants action"
     );
 }

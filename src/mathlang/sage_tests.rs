@@ -195,6 +195,17 @@ fn sage_lowering_targets_stay_within_shared_reserved_names() {
         "inverse_laplace",
         "fourier",
         "inverse_fourier",
+        "golden_ratio",
+        "euler_gamma",
+        "catalan",
+        "log2",
+        "khinchin",
+        "glaisher",
+        "twinprime",
+        "mertens",
+        "infinity",
+        "oo",
+        "__localcas_physical_constant__",
     ] {
         assert!(
             is_reserved_constant_name(target),
@@ -1015,5 +1026,95 @@ fn sage_lowers_probability_distribution_helpers_and_preserves_binom() {
         ("choose(n, k)", "binomial(n, k)"),
     ] {
         assert_eq!(sage(input), expected, "{input}");
+    }
+}
+
+#[test]
+fn sage_lowers_builtin_symbolic_constants_and_infinity() {
+    for (input, expected) in [
+        ("pi", "pi"),
+        ("e", "e"),
+        ("golden_ratio", "golden_ratio"),
+        ("euler_gamma", "euler_gamma"),
+        ("catalan", "catalan"),
+        ("log2", "log2"),
+        ("khinchin", "khinchin"),
+        ("glaisher", "glaisher"),
+        ("twinprime", "twinprime"),
+        ("mertens", "mertens"),
+        ("inf", "oo"),
+        ("∞", "oo"),
+        ("oo", "oo"),
+        ("infinity", "oo"),
+        ("-infinity", "-oo"),
+        ("approx(golden_ratio, 12)", "N(golden_ratio, digits=12)"),
+        ("d/dx (golden_ratio x)", "diff(golden_ratio*x, x)"),
+        ("int euler_gamma dx", "integrate(euler_gamma, x)"),
+        ("lim x->catalan x", "limit(x, x=catalan)"),
+        ("phi", "phi"),
+        ("gamma", "gamma"),
+        ("GoldenRatio", "GoldenRatio"),
+        ("NaN", "NaN"),
+    ] {
+        assert_eq!(sage(input), expected, "{input}");
+    }
+}
+
+#[test]
+fn sage_lowers_physical_constants_to_worker_helper() {
+    for (input, expected) in [
+        ("#c", "__localcas_physical_constant__('c')"),
+        ("#m_e", "__localcas_physical_constant__('m_e')"),
+        ("#k_B", "__localcas_physical_constant__('k_B')"),
+        ("#Planck", "__localcas_physical_constant__('Planck')"),
+        (
+            "#hbar * #c",
+            "__localcas_physical_constant__('hbar')*__localcas_physical_constant__('c')",
+        ),
+        ("2 #hbar", "2*__localcas_physical_constant__('hbar')"),
+        ("#c^2", "__localcas_physical_constant__('c')**2"),
+        (
+            "#e / #m_e",
+            "__localcas_physical_constant__('e')/__localcas_physical_constant__('m_e')",
+        ),
+        ("-#c", "-__localcas_physical_constant__('c')"),
+        (
+            "approx(#c, 12)",
+            "N(__localcas_physical_constant__('c'), digits=12)",
+        ),
+        (
+            "#220_lattice_spacing_of_silicon",
+            "__localcas_physical_constant__('220_lattice_spacing_of_silicon')",
+        ),
+    ] {
+        assert_eq!(sage(input), expected, "{input}");
+    }
+
+    let direct = Expr::PhysicalConstant {
+        name: "epsilon_0".into(),
+        span: Span::new(0, 10),
+    };
+    assert_eq!(
+        expr_to_sage(&direct),
+        "__localcas_physical_constant__('epsilon_0')"
+    );
+}
+
+#[test]
+fn sage_lowering_physical_constant_drift_guard_includes_new_targets() {
+    use crate::mathlang::names::is_reserved_constant_name;
+    for target in [
+        "golden_ratio",
+        "euler_gamma",
+        "catalan",
+        "log2",
+        "khinchin",
+        "glaisher",
+        "twinprime",
+        "mertens",
+        "infinity",
+        "__localcas_physical_constant__",
+    ] {
+        assert!(is_reserved_constant_name(target), "{target}");
     }
 }
