@@ -16,8 +16,6 @@ mod numerics;
 mod ode;
 #[path = "worker_protocol/pde.rs"]
 mod pde;
-#[path = "worker_protocol/plots.rs"]
-mod plots;
 #[path = "worker_protocol/protocol.rs"]
 mod protocol;
 #[path = "worker_protocol/support.rs"]

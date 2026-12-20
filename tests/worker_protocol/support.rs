@@ -1,22 +1,8 @@
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout};
 
-use localcas::app::scheme::PlotStyle;
 use localcas::sage::interpreter::{discover_interpreter, spawn_worker};
 use localcas::sage::protocol::{ErrorInfo, EvalKind, Request, Response};
-pub fn has_exact_pixel(image: &localcas::render::DecodedImage, color: [u8; 3]) -> bool {
-    image.rgba.as_chunks::<4>().0.iter().any(|pixel| {
-        pixel[3] == 255 && pixel[0] == color[0] && pixel[1] == color[1] && pixel[2] == color[2]
-    })
-}
-pub fn all_pixels_opaque(image: &localcas::render::DecodedImage) -> bool {
-    image
-        .rgba
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .all(|pixel| pixel[3] == 255)
-}
 pub struct Worker {
     pub child: Child,
     pub stdin: ChildStdin,
@@ -105,24 +91,6 @@ pub fn expect_result(response: Response) -> Outcome {
         },
         other => panic!("expected Result, got {other:?}"),
     }
-}
-pub fn send_styled_plot(
-    worker: &mut Worker,
-    id: u64,
-    path: &std::path::Path,
-    style: PlotStyle,
-) -> Outcome {
-    let _ = std::fs::remove_file(path);
-    let response = worker.send(&Request::Eval {
-        id,
-        kind: EvalKind::Plot,
-        code: "plot(sin(x), (x, -5, 5))".into(),
-        name: None,
-        plot_path: Some(path.to_string_lossy().into_owned()),
-        plot_style: Some(style),
-        replay: false,
-    });
-    expect_result(response)
 }
 pub fn friendly_code(input: &str) -> String {
     localcas::mathlang::compile(input)

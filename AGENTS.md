@@ -18,10 +18,25 @@ Single-context layout: root `GLOSSARY.md` and `docs/adr/` when they exist. See `
 
 ## Build and test
 
+Fast default suite (routine development; does not launch real Sage):
+
 - `cargo build`
 - `cargo test`
 - `cargo fmt --all -- --check`
 - `cargo clippy --all-targets -- -D warnings`
+
+Full suite (real Sage integration tests; required before commit/merge/PR — Sage
+interpreter startup dominates test time, so the default `cargo test` gates the
+`worker_protocol` and `sage_bridge` targets behind the `sage-tests` feature):
+
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests`
+- `cargo fmt --all -- --check`
+- `cargo clippy --all-targets --features sage-tests -- -D warnings`
+
+Targeted real-Sage runs:
+
+- `cargo test --test worker_protocol --features sage-tests`
+- `cargo test --test sage_bridge --features sage-tests`
 
 ## Execution pipeline
 

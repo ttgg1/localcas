@@ -1326,3 +1326,52 @@ Run each and require pass/clean: `cargo fmt --all -- --check`, `cargo clippy --a
 - [ ] **Step 2: Implement parser/names/Sage lowering → GREEN.** Add all distribution function names/arities/scalar validation/tailored binomial hint/lowering aliases/reserved targets; run `cargo test mathlang` → GREEN preserving existing suites.
 - [ ] **Step 3: Failing worker + help/examples tests, implement → GREEN.** Add real-Sage worker tests in `tests/worker_protocol/distributions.rs` covering all acceptance/exact/symbolic/CDF sums/approx/plots/scalar errors/worker survival/Greek-lambda; add help registry/context/completions/examples/drift tests + README checks; implement worker closed-form helpers and friendly error handling (new ordered worker part or existing part as clean), help entry/functions/context/examples/README; run `CARGO_BUILD_JOBS=$(nproc) cargo test` → GREEN.
 - [ ] **Step 4: Full checks + optional UI smoke + commit.** Run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `CARGO_BUILD_JOBS=$(nproc) cargo test`; optionally smoke previews/results/help examples in the app with isolated XDG dirs (state honestly if display automation unavailable). Commit `feat(mathlang): add probability distributions and statistics helpers`.
+
+### Task 39: Fast development test loop with optional real-Sage integration tests
+
+- **Goal:** Speed up routine development testing by gating the expensive real-Sage integration targets behind an opt-in Cargo feature, removing one verified duplicate integration test, and moving the one pure protocol test into the fast default unit suite while preserving all meaningful coverage and documenting fast vs full commands.
+- **Files:**
+  - Modify: `Cargo.toml` (explicit `[[test]]` targets, `autotests = false`, `[features] default = []`, `sage-tests = []`)
+  - Modify: `AGENTS.md` (Build and test fast/full commands and rationale)
+  - Modify: `tests/worker_protocol.rs` (remove `plots` module declaration)
+  - Modify: `tests/worker_protocol/protocol.rs` (remove `protocol_json_shapes_roundtrip`; keep the Sage handshake test and adjust imports)
+  - Modify: `tests/worker_protocol/support.rs` (remove now-unused `send_styled_plot`, `has_exact_pixel`, `all_pixels_opaque` and any resulting unused imports; keep shared Worker/protocol helpers)
+  - Delete: `tests/worker_protocol/plots.rs` (redundant with the bridge styled plot round-trip test)
+  - Modify: `tests/sage_bridge.rs` (preserve the unique assertions from deleted `tests/worker_protocol/plots.rs`)
+  - Create: `src/sage/protocol_tests.rs`; modify `src/sage/protocol.rs` to include `#[cfg(test)] #[path = "protocol_tests.rs"] mod tests;`
+  - Audit: `tests/worker_protocol/**/*.rs` and `tests/sage_bridge.rs` for any Sage-free tests that should remain in the fast default suite (move to appropriate lib `*_tests.rs` only if truly Sage-free and coverage stays identical); otherwise keep gated targets unchanged.
+- **Interfaces/configuration:**
+  - `Cargo.toml`:
+    ```toml
+    [features]
+    default = []
+    sage-tests = []
+
+    [[test]]
+    name = "cli_version"
+    path = "tests/cli_version.rs"
+
+    [[test]]
+    name = "install_script"
+    path = "tests/install_script.rs"
+
+    [[test]]
+    name = "worker_protocol"
+    path = "tests/worker_protocol.rs"
+    required-features = ["sage-tests"]
+
+    [[test]]
+    name = "sage_bridge"
+    path = "tests/sage_bridge.rs"
+    required-features = ["sage-tests"]
+    ```
+    plus `autotests = false` under `[package]` (verify no other unregistered test targets exist under `tests/`).
+  - Fast default: `cargo test` (~1.3–1.5s warm; 308 tests = 306 lib + 1 cli_version + 1 install_script); must not launch real Sage.
+  - Full: `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests` (~13s warm; 353 tests = 306 lib + 1 cli_version + 1 install_script + 8 sage_bridge + 37 worker_protocol). Targeted real-Sage commands: `cargo test --test worker_protocol --features sage-tests`, `cargo test --test sage_bridge --features sage-tests`.
+  - `src/sage/protocol_tests.rs` contains the exact existing `protocol_json_shapes_roundtrip` assertions moved from integration tests, using crate-relative imports (`crate::app::scheme::{plot_style, scheme_by_id}`, `crate::sage::protocol::{...}`), so `cargo test --lib protocol_json_shapes_roundtrip` passes without Sage.
+  - Duplicate removal: bridge test `tests/sage_bridge.rs::styled_plot_roundtrip_follows_requested_style_and_legacy_default_works` remains the single styled/legacy plot pixel round-trip; deleting `tests/worker_protocol/plots.rs` must remove zero unique assertions.
+- **Steps:**
+  - [ ] **Step 1: Measure baseline and audit gated targets.** Record warm `cargo test` and per-target timings/counts before changes; verify `tests/worker_protocol/plots.rs` assertions are covered by the bridge styled plot test; inspect gated targets for any Sage-free tests.
+  - [ ] **Step 2: Add feature-gated Cargo test targets and move pure test → default GREEN.** Edit `Cargo.toml`; move `protocol_json_shapes_roundtrip` to `src/sage/protocol_tests.rs`; remove its copy from `tests/worker_protocol/protocol.rs`; delete `tests/worker_protocol/plots.rs` and its harness declaration; remove unused support helpers/imports. Verify `cargo test` passes ~308 tests without Sage, `cargo test --features sage-tests` passes ~353 tests against real Sage, targeted integration command works with `--features sage-tests`.
+  - [ ] **Step 3: Document workflow.** Update `AGENTS.md` Build and test bullets with fast default `cargo test`, full `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests`, full clippy `cargo clippy --all-targets --features sage-tests -- -D warnings`, fmt, rationale (Sage interpreter startup), and full-suite requirement before commit/merge/PR. Verify no other docs/commands contradict this (e.g. README/AGENTS execution pipeline); do not rewrite historical plan tasks.
+  - [ ] **Step 4: Full verification + report timings + commit.** Run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings` (check fast target set), `cargo clippy --all-targets --features sage-tests -- -D warnings`, `cargo test` (fast count/time), `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests` (full count/time); report before/after measured timings and exact test counts. Commit `chore: gate real-Sage integration tests behind sage-tests feature`.
