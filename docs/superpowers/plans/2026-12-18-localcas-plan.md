@@ -1337,6 +1337,7 @@ Run each and require pass/clean: `cargo fmt --all -- --check`, `cargo clippy --a
   - Modify: `tests/worker_protocol/protocol.rs` (remove `protocol_json_shapes_roundtrip`; keep the Sage handshake test and adjust imports)
   - Modify: `tests/worker_protocol/support.rs` (remove now-unused `send_styled_plot`, `has_exact_pixel`, `all_pixels_opaque` and any resulting unused imports; keep shared Worker/protocol helpers)
   - Delete: `tests/worker_protocol/plots.rs` (redundant with the bridge styled plot round-trip test)
+  - Modify: `tests/sage_bridge.rs` (preserve the unique assertions from deleted `tests/worker_protocol/plots.rs`)
   - Create: `src/sage/protocol_tests.rs`; modify `src/sage/protocol.rs` to include `#[cfg(test)] #[path = "protocol_tests.rs"] mod tests;`
   - Audit: `tests/worker_protocol/**/*.rs` and `tests/sage_bridge.rs` for any Sage-free tests that should remain in the fast default suite (move to appropriate lib `*_tests.rs` only if truly Sage-free and coverage stays identical); otherwise keep gated targets unchanged.
 - **Interfaces/configuration:**

@@ -866,6 +866,7 @@ The Sage variable namespace starts fresh on each launch; history persists.
 Fast routine development checks (do not launch real Sage):
 
 ```sh
+cargo build
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test

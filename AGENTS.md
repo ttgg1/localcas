@@ -30,6 +30,7 @@ interpreter startup dominates test time, so the default `cargo test` gates the
 `worker_protocol` and `sage_bridge` targets behind the `sage-tests` feature):
 
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests`
+- `cargo fmt --all -- --check`
 - `cargo clippy --all-targets --features sage-tests -- -D warnings`
 
 Targeted real-Sage runs:
