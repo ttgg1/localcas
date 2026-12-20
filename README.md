@@ -875,10 +875,7 @@ browse/search/detail.
 
 ### Constants tab
 
-The third **Constants** tab is the **Constants catalog** (also opened directly
-from the header Examples button and from the Help panel **Constants catalog**
-button in both Rail and Desk layouts). It always lists the 12 **static Sage**
-mathematical constants
+The third **Constants** tab is the **Constants catalog** — reachable as the third tab in the Examples, Formulas & Constants browser opened by the header Examples button, and opened directly from the Help panel **Constants catalog** button in both Rail and Desk layouts. It always lists the 12 **static Sage** mathematical constants
 (`pi`, `e`, imaginary unit `i`, `golden_ratio`, `euler_gamma`, `catalan`,
 `log2`, `khinchin`, `glaisher`, `twinprime`, `mertens`, and `inf` with
 `oo`/`infinity` aliases) with canonical insert name, title, LaTeX symbol,
@@ -904,13 +901,17 @@ scheme-aware and **stale-generation** safe (switching selection or color scheme
 never applies an old preview). Long names, titles, units, and aliases wrap or
 truncate without panicking in narrow windows. Detail action buttons are **Copy name**, **Copy value**, **Copy units**,
 **Copy LaTeX**, **Copy Sage**, **Copy Python**, and **Insert into input**.
-The copy buttons copy the name (`golden_ratio` / `#c`), value/expression,
+The copy buttons copy the canonical insert name (`golden_ratio` for Sage
+entries and the canonical `#slug` such as `#speed_of_light_in_vacuum` for
+SciPy entries; `#c` remains a supported input/search alias), value/expression,
 units (disabled when dimensionless), LaTeX, Sage, and Python equivalent
 (`scipy.constants.<attr>` or a `scipy.constants.physical_constants['<key>']`
 lookup) using the clipboard. **Insert into input** loads the expression
-(`golden_ratio`, `#inf`, `#c`, etc.) into the input editor, focuses it, closes
-the browser, and **does not auto-run** — press Enter to evaluate; like the
-Examples tab this replaces the current input text.
+(`golden_ratio`, `inf`, `#c`, `#speed_of_light_in_vacuum`, etc.) into the input
+editor, focuses it, closes the browser, and **does not auto-run** — press Enter
+to evaluate; like the Examples tab this replaces the current input text.
+Infinity inserts bare `inf` (not a `#` physical constant); `#name` is only for
+SciPy physical constants.
 
 Status states cover **Loading** physical constants (static Sage entries are
 usable immediately), a missing SciPy **unavailable** warning with the friendly

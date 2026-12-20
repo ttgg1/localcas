@@ -1321,7 +1321,8 @@ fn constants_tab_egui_renders_filters_detail_copy_and_insert() {
     let detail_texts = rendered_texts(&output);
     output.drop_without_applying_deltas();
     for needle in [
-        "Exact value / approximation",
+        "Approximation",
+        "Sage equivalent",
         "Use golden_ratio; phi remains an ordinary variable name.",
         "Sage equivalent",
         "golden_ratio",

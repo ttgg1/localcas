@@ -281,7 +281,7 @@ pub(super) fn constant_detail_ui(
     ui.add_space(8.0);
     detail_field(ui, "Name", &constant.insert, true);
     let value_label = match constant.source {
-        ConstantSource::Sage => "Exact value / approximation",
+        ConstantSource::Sage => "Approximation",
         ConstantSource::SciPy => "Value (runtime float)",
     };
     detail_field(ui, value_label, &constant.value, true);

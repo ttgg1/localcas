@@ -192,8 +192,26 @@ fn symbolic_constants_help_entry_context_and_completions() {
     );
     assert_eq!(
         entry.sage_equivalent,
-        "phi = var('phi'); golden_ratio; infinity = oo; #c = __localcas_physical_constant__('c')"
+        "phi = var('phi'); pi; e; golden_ratio; euler_gamma; infinity = oo; physical constants are resolved from scipy.constants at runtime and shown in result/copy Sage"
     );
+    assert!(
+        !entry.sage_equivalent.contains("#c =") && !entry.sage_equivalent.trim_start().is_empty(),
+        "constants Sage equivalent must not use invalid `#c =` Sage assignment syntax: {}",
+        entry.sage_equivalent
+    );
+    for needle in [
+        "golden_ratio",
+        "euler_gamma",
+        "infinity = oo",
+        "scipy.constants",
+        "copy Sage",
+    ] {
+        assert!(
+            entry.sage_equivalent.contains(needle),
+            "constants Sage equivalent missing {needle:?}: {}",
+            entry.sage_equivalent
+        );
+    }
     let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
     assert_eq!(
         examples,
@@ -2400,10 +2418,19 @@ fn readme_documents_constants_catalog_tab_and_browser_actions() {
         "no network",
         "worker generation",
         "static Sage",
+        "third tab in the Examples, Formulas & Constants browser",
+        "opened directly from the Help panel",
+        "#speed_of_light_in_vacuum",
+        "`#c` remains a supported input/search alias",
+        "Infinity inserts bare `inf`",
     ] {
         assert!(
             readme.contains(needle),
             "README missing constants catalog needle {needle:?}"
         );
     }
+    assert!(
+        !readme.contains("#inf"),
+        "README must not advertise `#inf` as a valid insert expression"
+    );
 }
