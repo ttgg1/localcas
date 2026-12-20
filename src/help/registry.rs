@@ -27,7 +27,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "2*x + 3",
         note: Some(
-            "Implicit multiplication has the same precedence as * and / and is left-associative: 1/2x means (1/2)*x, and -x^2 means -(x^2). Open the Examples & Formulas browser (header Examples button or the help Collections buttons) for a curated examples catalog and a 500+ formula collection covering undergraduate physics, math toolbox, and graduate particle/high-energy physics (Standard Model, QED, QCD, QFT, accelerator physics, colliders).",
+            "Implicit multiplication has the same precedence as * and / and is left-associative: 1/2x means (1/2)*x, and -x^2 means -(x^2). Open the Examples & Formulas browser (header Examples button or the help Collections buttons) for a curated examples catalog and a 500+ formula collection covering undergraduate physics, math toolbox, and graduate particle/high-energy physics (Standard Model, QED, QCD, QFT, accelerator physics, colliders). The shared header Export button exports calculation history as PDF, Typst, or LaTeX using the format and optional template/preamble in Settings; enable Clean export (typeset only) in Settings to omit raw Sage code, text fallbacks, stdout, errors, cancelled entries, and placeholders. Exports require local pandoc for Typst/PDF and typst for PDF, save atomically under XDG_DOWNLOAD_DIR or ~/Downloads, and the bundled template is grape-suite-inspired (MIT).",
         ),
     },
     HelpEntry {

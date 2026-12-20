@@ -37,6 +37,11 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
 - **Examples & Formulas browser**: curated friendly examples plus 500+
   independently written standard physics and math formulas, with search,
   favorites, recent items, and user-added custom formulas.
+- **Calculation history export**: one shared-header **Export** button in both
+  layouts for the current session history — as PDF (default, rendered through
+  Typst), Typst, or LaTeX — with Settings-controlled format, optional Typst
+  template/LaTeX preamble overrides, a bundled grape-suite-inspired template,
+  and a **Clean export (typeset only)** option.
 - **Two layouts and polished desktop integration**: REPL + help rail and
   Calculator desk layouts, curated color schemes, copy as LaTeX/Typst/Sage,
   keyboard shortcuts, persistent history/settings, desktop entry, and SVG icon.
@@ -67,6 +72,7 @@ interpreter.
 - [Notation cheat-sheet](#notation-cheat-sheet)
 - [Examples & Formulas browser](#examples--formulas-browser)
 - [Layouts, help, and shortcuts](#layouts-help-and-shortcuts)
+  - [Export calculation history](#export-calculation-history)
 - [Testing and development](#testing-and-development)
 - [Contributing and reporting issues](#contributing-and-reporting-issues)
 - [License](#license)
@@ -93,11 +99,17 @@ interpreter.
     `sage.all`. The override takes effect on the next launch. The header
     status pill shows the connection state (e.g. `● Sage 10.10`) or an error
     if no interpreter is found.
-- **Optional: `pandoc`** for the **Copy Typst** button (tested with pandoc
-  3.11). It calls `pandoc -f latex -t typst` locally to convert result LaTeX
-  to Typst math. By default it runs `pandoc` from `PATH`; open **Settings** and
-  set **Pandoc executable (Copy Typst)** to override the executable path
-  (leave blank to use `pandoc` on `PATH`).
+- **Optional: `pandoc`** for **Copy Typst** and Typst/PDF history export
+  (tested with pandoc 3.11). It calls `pandoc -f latex -t typst` locally to
+  convert result LaTeX to Typst math. By default it runs `pandoc` from `PATH`;
+  open **Settings** and set **Pandoc executable (Copy Typst)** to override the
+  executable path (leave blank to use `pandoc` on `PATH`).
+- **Optional: `typst`** for history **PDF** export (tested with Typst 0.15);
+  localcas runs `typst compile` locally on the generated Typst document. A
+  `typst` on `PATH` is used (no network access or package downloads).
+- **Optional: `pdflatex`** (TeX Live) for compiling LaTeX **`.tex`** export
+  files yourself or running the real-tool validation tests. LaTeX export
+  itself writes the `.tex` document without invoking an external tool.
 
 Sage itself is not bundled; the installed Sage must be present at runtime.
 
@@ -254,6 +266,11 @@ rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/licenses/localcas/LICENSE"
 
 For the Arch package use `pacman -R localcas`. You can refresh desktop/icon
 caches with `update-desktop-database` / `gtk-update-icon-cache` if desired.
+
+Uninstalling removes the application, desktop entry, icon, and license copy; it
+does **not** remove your exported calculation-history documents (or settings,
+history, and formulas) under your downloads/data/config directories. Exported
+documents are user documents and remain on disk until you delete them yourself.
 
 ## Run from source
 
@@ -937,6 +954,109 @@ pandoc executable invalidates cached finished conversions. **Copy LaTeX**,
 different pandoc executable, set **Pandoc executable (Copy Typst)** in
 **Settings**; leave it blank to use `pandoc` on `PATH`.
 
+### Export calculation history
+
+The shared header has a single **Export** button in both the REPL + help rail
+and Calculator desk layouts. It exports the current session history in the
+format selected in **Settings** — **PDF** (default), **Typst**, or **LaTeX**.
+The button is disabled when there are no completed (terminal) calculations or
+while an export is running; during export it shows **Exporting…** and only one
+export can run at a time. Export work runs in a background thread so the UI
+stays responsive, and exporting never changes history, selection, or input.
+When it finishes, the header shows either the full saved output path
+(`Exported to …`) or a clear inline error (`Export failed: …`) with a
+**Dismiss** button.
+
+**Settings** holds the export fields (saved in `settings.json` with defaults
+for legacy configs):
+
+- **Export format** — `PDF`, `Typst`, or `LaTeX` (`export_format`, default
+  `Pdf`).
+- **Typst template (PDF and Typst export)** — optional path to a readable
+  Typst template file or inline template text (`export_typst_template`). Leave
+  blank for the bundled template. Custom templates must contain the
+  interpolation marker line `// LOCALCAS_HISTORY_BODY`; the generated
+  calculation lines are inserted there, and a missing marker is a clear
+  template error.
+- **LaTeX preamble (LaTeX export)** — optional path to a readable LaTeX
+  preamble file or inline preamble prefix (`export_latex_preamble`). Leave
+  blank for the built-in standalone preamble (`amsmath`, `amssymb`,
+  `geometry`, `graphicx`, `lmodern`, title metadata). The generator appends
+  `\begin{document}` ... `\end{document}` around the generated body lines.
+- **Clean export (typeset only)** — checkbox (`export_clean`, default
+  `false`); see below.
+
+How the formats are produced (all local, with no network access):
+
+- **PDF** is rendered through the Typst backend: localcas converts the stored
+  LaTeX math to Typst with `pandoc -f latex -t typst` and runs `typst compile`
+  on the document produced from the bundled or custom Typst template. It
+  therefore needs `pandoc` and `typst` (with `pandoc` using the same
+  **Pandoc executable** setting as Copy Typst).
+- **Typst** (`.typ`) uses the same `pandoc` math conversion and the bundled or
+  custom Typst template. Plot images are copied into a sibling
+  `localcas-history-<UTC epoch seconds>-assets/` directory and referenced
+  relatively so the generated `.typ` stays self-contained and compiles offline.
+- **LaTeX** (`.tex`) writes a standalone document using the built-in or custom
+  preamble prefix; it needs no external tool. You can compile it locally with
+  `pdflatex` if desired.
+
+Missing `pandoc`/`typst`, invalid templates/preambles, pandoc conversion
+failures, or compiler errors produce friendly errors (including a summary of
+the tool's stderr) and leave no partial output file. External commands are
+bounded by timeouts and are killed/reaped on timeout or cancellation.
+
+**Bundled Typst template:** `packaging/export/localcas-history.typ` is
+embedded into the binary (`include_str!`). It is inspired by
+[grape-suite](https://github.com/piepert/grape-suite) (MIT License) and works
+offline with a stock Typst install (no external `#import "@preview/..."`
+packages): purple primary/accent header and footer rules, Atkinson
+Hyperlegible/Libertinus text font fallbacks with STIX Two Math, clean margins,
+the title `localcas — Calculation history`, and per-calculation lines. Custom
+templates replace it and must include `// LOCALCAS_HISTORY_BODY`.
+
+**Document content and relation rule:** each export includes terminal history
+entries in chronological order (oldest → newest), one calculation block per
+entry, skipping `Pending` entries. Typeset input and result come from the
+stored LaTeX (falling back to raw Sage display or readable text/stdout where
+relevant). Direct evaluation, assignments, and declarations use `=` (for
+example `2 + 5 = 7`); solve, equation, system, ODE, PDE, and transform
+outcomes — or results containing a relational `=` — use `\Rightarrow` (for
+example `x^2 = -1 \Rightarrow x = i`). Errors and cancelled calculations are
+readable: `<input> => error: <message>` and `<input> => cancelled`. Raw
+`sage:` input is escaped/verbatim safely in both LaTeX and Typst (no injection
+through `#`, `$`, `\`, `%`, or braces). Plot entries embed the stored image
+and its background (LaTeX `\includegraphics`, Typst `#image`); if the plot
+image is missing, non-clean export writes a labelled placeholder containing
+the entry text (`Plot unavailable: …`). Empty history never writes an output
+file (the Export button is disabled and the renderer returns a friendly error).
+
+**Clean export (`Clean export (typeset only)` / `export_clean: true`):** when
+enabled, PDF, Typst, and LaTeX export only typeset input/result mathematics
+and available plot images, keeping the same chronological order, relation
+rule, escaping, template, and preamble mechanics. It omits all raw Sage code,
+raw/plain input text, plain-text result fallbacks, stdout, Sage equivalents,
+labels/descriptions, error/cancelled text, and pending entries. Entries with no
+typeset content or available plot image — raw `sage:` inputs, text-only
+results, failed/cancelled calculations, and plots whose image file is missing
+— are omitted completely. A plot entry with an available image keeps its
+typeset input (when present) and includes the image; a missing-image plot is
+omitted rather than showing a placeholder. If clean mode leaves zero
+exportable blocks, export returns a friendly error and writes no output file,
+consistent with empty history. With the default (`export_clean: false`),
+the full export behavior above is unchanged.
+
+**Output location:** exports are saved atomically (temp file + rename) to
+`${XDG_DOWNLOAD_DIR:-$HOME/Downloads}/localcas-history-<UTC epoch seconds>.<ext>`
+(`.pdf`, `.typ`, or `.tex`), creating the directory if needed. Same-second
+collisions get a `-1`, `-2`, … suffix so unrelated files are never overwritten;
+if the downloads directory cannot be used, localcas falls back to its data
+directory (`$XDG_DATA_HOME/localcas`). The full saved path is shown in the
+header on success. To choose another output directory, set `XDG_DOWNLOAD_DIR`
+before launching localcas (for example
+`XDG_DOWNLOAD_DIR="$HOME/Documents/localcas-exports" localcas`). Exported
+documents remain after uninstalling localcas, as noted in **Uninstall**.
+
 ### Settings and persisted data
 
 Settings and history are stored as JSON under the standard XDG directories
@@ -946,8 +1066,12 @@ fallbacks):
 - `$XDG_CONFIG_HOME/localcas/settings.json` — layout, color scheme id
   (`color_scheme`, default `"dark_laboratory"`), optional Sage Python
   interpreter override, optional pandoc executable override for Copy Typst
-  (`pandoc`), and guided-tour onboarding state (`tour_completed`, default
-  `false`; missing in legacy files means `false`, so the tour auto-starts).
+  (`pandoc`), guided-tour onboarding state (`tour_completed`, default `false`;
+  missing in legacy files means `false`, so the tour auto-starts), and history
+  export settings: `export_format` (`Pdf` default, `Typst`, `Latex`),
+  `export_typst_template` (optional path or inline text), `export_latex_preamble`
+  (optional path or inline text), and `export_clean` (default `false`).
+  Missing export fields in legacy files use these defaults.
 - `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
   200 entries; pending calculations are not saved).
 - `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formula

@@ -177,7 +177,7 @@ static RAIL_STEPS: [TourStep; 8] = [
         id: "rail-settings-browser",
         target: TourTarget::SettingsButton,
         title: "Settings and the Examples browser",
-        body: "Settings switches between the REPL + help rail and Calculator desk layouts, changes the color scheme, and sets Sage Python or Pandoc overrides. The header Examples button opens the Examples and formula browser.",
+        body: "Settings switches between the REPL + help rail and Calculator desk layouts, changes the color scheme, sets Sage Python or Pandoc overrides, and configures history export (PDF/Typst/LaTeX, template/preamble, Clean export). The header Examples button opens the Examples and formula browser.",
         demo_input: None,
     },
     TourStep {
@@ -236,7 +236,7 @@ static DESK_STEPS: [TourStep; 8] = [
         id: "desk-settings-browser",
         target: TourTarget::SettingsButton,
         title: "Settings and the Examples browser",
-        body: "Settings switches between the Calculator desk and REPL + help rail layouts, changes the color scheme, and sets Sage Python or Pandoc overrides. The header Examples button opens the Examples and formula browser.",
+        body: "Settings switches between the Calculator desk and REPL + help rail layouts, changes the color scheme, sets Sage Python or Pandoc overrides, and configures history export (PDF/Typst/LaTeX, template/preamble, Clean export). The header Examples button opens the Examples and formula browser.",
         demo_input: None,
     },
     TourStep {

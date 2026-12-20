@@ -1,5 +1,6 @@
 use super::{
-    all_schemes, apply_visuals, help_panel_visible, scheme_by_id, tour, LayoutMode, LocalCasApp,
+    all_schemes, apply_visuals, has_exportable_history, help_panel_visible, scheme_by_id, tour,
+    ExportFormat, LayoutMode, LocalCasApp,
 };
 use crate::sage::BridgeStatus;
 
@@ -17,6 +18,9 @@ impl LocalCasApp {
     pub(super) fn chrome_ui(&mut self, ui: &mut egui::Ui, available_width: f32) {
         self.tour_targets.clear();
         egui::Panel::top("header").show(ui, |ui| self.header_ui(ui));
+        if self.export.last_result().is_some() {
+            egui::Panel::top("export_notice").show(ui, |ui| self.export_notice_ui(ui));
+        }
 
         let show_help =
             help_panel_visible(self.help_open, available_width, self.help_explicit_narrow);
@@ -50,6 +54,7 @@ impl LocalCasApp {
     }
 
     pub(super) fn header_ui(&mut self, ui: &mut egui::Ui) {
+        self.export.poll();
         let available_width = ui.ctx().content_rect().width();
         let mut settings_rect = None;
         let mut examples_rect = None;
@@ -89,6 +94,24 @@ impl LocalCasApp {
                 if response.clicked() {
                     self.browser.open_examples();
                 }
+                let export_busy = self.export.is_running();
+                let export_enabled = has_exportable_history(&self.session.entries) && !export_busy;
+                let export_label = if export_busy {
+                    "Exporting…"
+                } else {
+                    "Export"
+                };
+                let export_response = ui
+                    .add_enabled(export_enabled, egui::Button::new(export_label))
+                    .on_hover_text("Export calculation history to PDF, Typst, or LaTeX")
+                    .on_disabled_hover_text(if export_busy {
+                        "An export is already running…"
+                    } else {
+                        "No completed calculations to export"
+                    });
+                if export_response.clicked() {
+                    self.start_export(ui.ctx());
+                }
                 if ui
                     .button("Help")
                     .on_hover_text("Toggle help (F1)")
@@ -107,6 +130,38 @@ impl LocalCasApp {
         if let Some(rect) = examples_rect {
             self.tour_targets
                 .insert(tour::TourTarget::ExamplesButton, rect);
+        }
+    }
+
+    pub(super) fn export_notice_ui(&mut self, ui: &mut egui::Ui) {
+        self.export.poll();
+        if let Some(result) = self.export.last_result().cloned() {
+            let mut dismiss = false;
+            ui.horizontal_wrapped(|ui| {
+                match result {
+                    Ok(path) => {
+                        ui.colored_label(
+                            ui.visuals().hyperlink_color,
+                            format!("Exported to {}", path.display()),
+                        );
+                    }
+                    Err(message) => {
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(format!("Export failed: {message}"))
+                                    .color(ui.visuals().error_fg_color),
+                            )
+                            .wrap(),
+                        );
+                    }
+                }
+                if ui.small_button("Dismiss").clicked() {
+                    dismiss = true;
+                }
+            });
+            if dismiss {
+                self.export.dismiss();
+            }
         }
     }
 
@@ -202,6 +257,74 @@ impl LocalCasApp {
                     .desired_width(f32::INFINITY),
             );
 
+            ui.add_space(10.0);
+            ui.strong("Export format");
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut self.settings_export_format, ExportFormat::Pdf, "PDF");
+                ui.radio_value(
+                    &mut self.settings_export_format,
+                    ExportFormat::Typst,
+                    "Typst",
+                );
+                ui.radio_value(
+                    &mut self.settings_export_format,
+                    ExportFormat::Latex,
+                    "LaTeX",
+                );
+            });
+            ui.add_space(6.0);
+            ui.checkbox(
+                &mut self.settings_export_clean,
+                "Clean export (typeset only)",
+            );
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(
+                        "Omit raw Sage code, plain-text fallbacks, stdout, labels, errors, \
+                         cancelled entries, and missing-image placeholders. Only typeset \
+                         inputs/results and available plot images are exported.",
+                    )
+                    .weak(),
+                )
+                .wrap(),
+            );
+
+            ui.add_space(10.0);
+            ui.strong("Typst template (PDF and Typst export)");
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(
+                        "Optional path to a readable Typst template or inline template text.                          Leave blank for the bundled grape-suite-inspired template. Custom                          templates must include the // LOCALCAS_HISTORY_BODY marker line.",
+                    )
+                    .weak(),
+                )
+                .wrap(),
+            );
+            ui.add(
+                egui::TextEdit::multiline(&mut self.settings_export_typst_template)
+                    .desired_rows(2)
+                    .hint_text("Bundled template")
+                    .desired_width(f32::INFINITY),
+            );
+
+            ui.add_space(10.0);
+            ui.strong("LaTeX preamble (LaTeX export)");
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(
+                        "Optional path to a readable LaTeX preamble file or inline preamble                          prefix. Leave blank for the built-in standalone preamble.",
+                    )
+                    .weak(),
+                )
+                .wrap(),
+            );
+            ui.add(
+                egui::TextEdit::multiline(&mut self.settings_export_latex_preamble)
+                    .desired_rows(2)
+                    .hint_text("Built-in preamble")
+                    .desired_width(f32::INFINITY),
+            );
+
             if let Some(error) = &self.settings_error {
                 ui.add_space(6.0);
                 ui.colored_label(ui.visuals().error_fg_color, error.as_str());
@@ -243,6 +366,20 @@ impl LocalCasApp {
                 None
             } else {
                 Some(pandoc_path.to_string())
+            };
+            self.settings.export_format = self.settings_export_format;
+            self.settings.export_clean = self.settings_export_clean;
+            let export_template = self.settings_export_typst_template.trim();
+            self.settings.export_typst_template = if export_template.is_empty() {
+                None
+            } else {
+                Some(export_template.to_string())
+            };
+            let export_preamble = self.settings_export_latex_preamble.trim();
+            self.settings.export_latex_preamble = if export_preamble.is_empty() {
+                None
+            } else {
+                Some(export_preamble.to_string())
             };
             self.typst.set_pandoc(self.settings.pandoc.clone());
             self.browser.set_pandoc(self.settings.pandoc.clone());

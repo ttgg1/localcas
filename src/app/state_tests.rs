@@ -126,6 +126,10 @@ fn settings_roundtrip_defaults_and_corrupt() {
             sage_python: None,
             pandoc: None,
             tour_completed: false,
+            export_format: ExportFormat::Pdf,
+            export_typst_template: None,
+            export_latex_preamble: None,
+            export_clean: false,
         }
     );
     assert_eq!(load_settings(&missing), Settings::default());
@@ -137,6 +141,10 @@ fn settings_roundtrip_defaults_and_corrupt() {
         sage_python: Some("/usr/bin/python".to_string()),
         pandoc: None,
         tour_completed: false,
+        export_format: ExportFormat::Typst,
+        export_typst_template: Some("// custom".to_string()),
+        export_latex_preamble: Some("\\documentclass{article}".to_string()),
+        export_clean: true,
     };
     save_settings(&dir, &settings).unwrap();
     assert!(dir.join("settings.json").exists());
@@ -177,6 +185,10 @@ fn settings_color_scheme_defaults_roundtrip_and_unknown_fallback() {
         sage_python: None,
         pandoc: None,
         tour_completed: false,
+        export_format: ExportFormat::Pdf,
+        export_typst_template: None,
+        export_latex_preamble: None,
+        export_clean: false,
     };
     save_settings(&dir, &settings).unwrap();
     assert_eq!(load_settings(&dir), settings);
@@ -227,6 +239,10 @@ fn settings_pandoc_defaults_roundtrips_and_legacy_missing() {
         sage_python: Some("/usr/bin/python".to_string()),
         pandoc: Some("/usr/bin/pandoc".to_string()),
         tour_completed: false,
+        export_format: ExportFormat::Pdf,
+        export_typst_template: None,
+        export_latex_preamble: None,
+        export_clean: false,
     };
     save_settings(&dir, &with_override).unwrap();
     let saved_json = fs::read_to_string(dir.join("settings.json")).unwrap();
@@ -279,6 +295,10 @@ fn settings_tour_completed_defaults_legacy_and_roundtrip() {
         sage_python: None,
         pandoc: None,
         tour_completed: true,
+        export_format: ExportFormat::Pdf,
+        export_typst_template: None,
+        export_latex_preamble: None,
+        export_clean: false,
     };
     save_settings(&dir, &completed).unwrap();
     let saved: serde_json::Value =
@@ -294,6 +314,87 @@ fn settings_tour_completed_defaults_legacy_and_roundtrip() {
     };
     save_settings(&dir, &reset).unwrap();
     assert!(!load_settings(&dir).tour_completed);
+}
+
+#[test]
+fn settings_export_defaults_legacy_and_roundtrip() {
+    let defaults = Settings::default();
+    assert_eq!(defaults.export_format, ExportFormat::Pdf);
+    assert_eq!(defaults.export_typst_template, None);
+    assert_eq!(defaults.export_latex_preamble, None);
+    assert!(!defaults.export_clean);
+
+    let root = TestDir::new("export-settings");
+    let dir = root.path().join("dir");
+    fs::create_dir_all(&dir).unwrap();
+
+    // Legacy settings JSON without export fields migrates to PDF defaults.
+    fs::write(
+        dir.join("settings.json"),
+        r#"{"layout":"Desk","color_scheme":"nord","sage_python":null,"pandoc":null,"tour_completed":true}"#,
+    )
+    .unwrap();
+    let legacy = load_settings(&dir);
+    assert_eq!(legacy.layout, LayoutMode::Desk);
+    assert_eq!(legacy.color_scheme, "nord");
+    assert!(legacy.tour_completed);
+    assert_eq!(legacy.export_format, ExportFormat::Pdf);
+    assert_eq!(legacy.export_typst_template, None);
+    assert_eq!(legacy.export_latex_preamble, None);
+    assert!(!legacy.export_clean);
+
+    for (format, serialized) in [
+        (ExportFormat::Pdf, "Pdf"),
+        (ExportFormat::Typst, "Typst"),
+        (ExportFormat::Latex, "Latex"),
+    ] {
+        let settings = Settings {
+            layout: LayoutMode::Rail,
+            color_scheme: "dark_laboratory".to_string(),
+            sage_python: None,
+            pandoc: Some("/usr/bin/pandoc".to_string()),
+            tour_completed: true,
+            export_format: format,
+            export_typst_template: Some("// my template\n// LOCALCAS_HISTORY_BODY".to_string()),
+            export_latex_preamble: Some("\\documentclass{article}".to_string()),
+            export_clean: true,
+        };
+        save_settings(&dir, &settings).unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.join("settings.json")).unwrap()).unwrap();
+        assert_eq!(saved["export_format"], serialized);
+        assert_eq!(
+            saved["export_typst_template"],
+            "// my template\n// LOCALCAS_HISTORY_BODY"
+        );
+        assert_eq!(saved["export_latex_preamble"], "\\documentclass{article}");
+        assert_eq!(saved["export_clean"], true);
+        assert_eq!(load_settings(&dir), settings);
+        assert!(load_settings(&dir).export_clean);
+        assert_eq!(
+            load_settings(&dir).pandoc.as_deref(),
+            Some("/usr/bin/pandoc")
+        );
+    }
+
+    // Clearing export overrides writes null/absent fields and reloads as None.
+    let cleared = Settings {
+        export_typst_template: None,
+        export_latex_preamble: None,
+        ..Settings::default()
+    };
+    save_settings(&dir, &cleared).unwrap();
+    assert_eq!(load_settings(&dir).export_typst_template, None);
+    assert_eq!(load_settings(&dir).export_latex_preamble, None);
+    assert!(!load_settings(&dir).export_clean);
+
+    // Clean-export false round-trips too.
+    let clean_false = Settings {
+        export_clean: false,
+        ..Settings::default()
+    };
+    save_settings(&dir, &clean_false).unwrap();
+    assert!(!load_settings(&dir).export_clean);
 }
 
 #[test]

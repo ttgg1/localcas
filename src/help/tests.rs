@@ -2072,3 +2072,56 @@ fn readme_documents_public_release_license_and_install_paths() {
         "README missing GPL warranty disclaimer"
     );
 }
+
+#[test]
+fn readme_documents_history_export() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "Export",
+        "calculation history",
+        "PDF",
+        "Typst",
+        "LaTeX",
+        "export_format",
+        "export_typst_template",
+        "export_latex_preamble",
+        "export_clean",
+        "Clean export (typeset only)",
+        "LOCALCAS_HISTORY_BODY",
+        "grape-suite",
+        "MIT",
+        "pandoc",
+        "typst",
+        "pdflatex",
+        "XDG_DOWNLOAD_DIR",
+        "$HOME/Downloads",
+        "localcas-history-",
+        "atomic",
+        "\\Rightarrow",
+        "Plot unavailable",
+        "Uninstall",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing history export needle {needle:?}"
+        );
+    }
+}
+
+#[test]
+fn quick_start_help_documents_export_controls() {
+    let note = quick_start().note.expect("quick_start note");
+    for needle in [
+        "Export",
+        "PDF",
+        "Typst",
+        "LaTeX",
+        "Settings",
+        "Clean export",
+    ] {
+        assert!(
+            note.contains(needle),
+            "quick_start note missing export needle {needle:?}"
+        );
+    }
+}
