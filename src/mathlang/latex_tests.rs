@@ -84,6 +84,42 @@ fn latex_compiles_constants() {
 }
 
 #[test]
+fn latex_renders_statistics_and_statmech_previews() {
+    assert_eq!(
+        tex("mean([1, 2, 3, 4])"),
+        r"\operatorname{mean}\left(\begin{pmatrix} 1 \\ 2 \\ 3 \\ 4 \end{pmatrix}\right)"
+    );
+    assert_eq!(
+        tex("variance([x, y])"),
+        r"\operatorname{variance}\left(\begin{pmatrix} x \\ y \end{pmatrix}\right)"
+    );
+    assert_eq!(
+        tex("stddev([φ, 1])"),
+        r"\operatorname{stddev}\left(\begin{pmatrix} \phi \\ 1 \end{pmatrix}\right)"
+    );
+    assert_eq!(
+        tex("boltzmann(E, T)"),
+        r"\operatorname{boltzmann}\left(E,\ T\right)"
+    );
+    assert_eq!(
+        tex("fermi_dirac(0, 0, T)"),
+        r"\operatorname{fermi_dirac}\left(0,\ 0,\ T\right)"
+    );
+    assert_eq!(
+        tex("bose_einstein(ε, μ, τ)"),
+        r"\operatorname{bose_einstein}\left(\epsilon,\ \mu,\ \tau\right)"
+    );
+    assert_eq!(
+        tex("maxwell_boltzmann(m, T, v)"),
+        r"\operatorname{maxwell_boltzmann}\left(m,\ T,\ v\right)"
+    );
+    assert_eq!(
+        tex("partition([[0, 1], [1, 3]], T)"),
+        r"\operatorname{partition}\left(\begin{pmatrix} 0 & 1 \\ 1 & 3 \end{pmatrix},\ T\right)"
+    );
+}
+
+#[test]
 fn latex_misc_functions_and_precedence() {
     assert_eq!(tex("abs(x - 1)"), r"\left|x - 1\right|");
     assert_eq!(tex("asin(x)"), r"\arcsin\left(x\right)");

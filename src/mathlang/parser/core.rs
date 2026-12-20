@@ -453,6 +453,9 @@ impl Parser {
             if is_scalar_argument_call(&name) {
                 validate_scalar_arguments(&name, &args, arity.signature)?;
             }
+            if name == "partition" {
+                validate_partition_arguments(&args, arity.signature)?;
+            }
         }
         if name == "solve" {
             if let Some(arg) = args.get(1) {

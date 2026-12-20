@@ -76,6 +76,14 @@ pub const FRIENDLY_FUNCTIONS: &[&str] = &[
     "geometric_mean",
     "geometric_variance",
     "geometric_stddev",
+    "mean",
+    "variance",
+    "stddev",
+    "boltzmann",
+    "fermi_dirac",
+    "bose_einstein",
+    "maxwell_boltzmann",
+    "partition",
 ];
 
 /// Friendly constant names, plus the Sage/worker name `oo` for infinity and the

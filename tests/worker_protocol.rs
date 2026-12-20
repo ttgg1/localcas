@@ -18,6 +18,8 @@ mod ode;
 mod pde;
 #[path = "worker_protocol/protocol.rs"]
 mod protocol;
+#[path = "worker_protocol/statmech.rs"]
+mod statmech;
 #[path = "worker_protocol/support.rs"]
 mod support;
 #[path = "worker_protocol/transforms.rs"]

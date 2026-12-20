@@ -216,6 +216,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Algebra** | `simplify(x + x)`, `factor(x^2 - 1)`, `expand((x+1)^2)` | `simplify(x+x)`, `factor(x**2-1)`, `expand((x+1)**2)` |
 | **Combinatorics and factorials** | `binom(5, 2)` → `10`, `choose(5, 2)`, `(5; 2)` → `10`, `5!` → `120`, `n!`, `multinomial(3, 1, 2)` → `60`, `perm(5, 2)` → `20`, `arrangements(5, 2)`, `falling_factorial(5, 2)`, `rising_factorial(5, 2)`, `gamma(5)` → `24` | `binomial(5, 2)`, `factorial(5)`, `multinomial(3, 1, 2)`, `falling_factorial(5, 2)`, `rising_factorial(5, 2)`, `gamma(5)` |
 | **Probability distributions** | `normal(0, 1, x)`, `gaussian(0, sigma, 0)`, `binomial(10, 1/2, 5)` → `63/256`, `poisson(2, 3)` → `4/3*e^(-2)`, `exponential(2, x)`, `uniform(0, 2, 1)`, `geometric(1/2, 3)`; companions `normal_cdf(0, 1, 0)` → `1/2`, `binomial_cdf(10, 1/2, 5)` → `319/512`, `<family>_mean`, `<family>_variance`, `<family>_stddev` | closed-form Sage SR expressions; e.g. `normal` PDF `exp(-((x-mu)^2)/(2*sigma^2))/(sqrt(2*pi)*sigma)` and binomial CDF `sum(binomial(n,j)*p^j*(1-p)^(n-j), j, 0, k)` |
+| **Statistics and statistical mechanics** | `mean([1, 2, 3, 4])` → `5/2`, `variance([1, 2, 3, 4])` → `5/4`, `stddev([1, 2, 3, 4])` → `sqrt(5)/2`; `boltzmann(E, T)`, `fermi_dirac(0, 0, T)` → `1/2`, `bose_einstein(E, mu, T)` (support `E > mu`), `maxwell_boltzmann(m, T, v)` (`T > 0`, `m > 0`), `partition([[0, 1], [1, 3]], T)` → `1 + 3*exp(-1/T)` | `sum_i v_i/n` (population variance `1/n`), `exp(-E/T)`, `1/(exp((E-mu)/T)+1)`, `1/(exp((E-mu)/T)-1)`, `sqrt(2/pi)*(m/T)^(3/2)*v^2*exp(-m*v^2/(2*T))`, `sum_i g_i*exp(-E_i/T)` with `k_B = 1` energy-scale convention |
 | **Numeric approximation** | `approx(pi)`, `approx(pi, 10)` | `N(pi, digits=10)` |
 | **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)` | `plot(sin(x), (x, -5, 5))` |
 | **Assignment** | `a = 5` then `a^2` | `a = 5` |
@@ -438,6 +439,36 @@ Details worth knowing:
   returned expressions. All arguments are scalar (vectors, matrices, lists,
   and equations are rejected with positioned parser diagnostics or friendly
   worker errors, and the worker survives); sampling/`rvs` is deferred in v1.
+- **Statistics and statistical mechanics**: list statistics `mean(v)`,
+  `variance(v)`, and `stddev(v)` take one vector/list of scalar values and use
+  the population convention `1/n` (population variance divides by `n`), e.g.
+  `mean([1, 2, 3, 4])` → `5/2`, `variance([1, 2, 3, 4])` → `5/4`,
+  `stddev([1, 2, 3, 4])` → `sqrt(5)/2` (canonical display
+  `1/2*sqrt(5)`). Values may be exact rationals or symbolic expressions;
+  symbolic constants stay symbolic, and runtime non-vectors, empty lists,
+  matrices, strings, and non-scalar entries give friendly worker errors while
+  the worker survives. Statistical-mechanics helpers use the `k_B = 1`
+  energy scale convention: `T` denotes `k_B * T_physical` (no `k_B` constant is
+  added). `boltzmann(E, T)` = `exp(-E/T)`;
+  `fermi_dirac(E, mu, T)` = `1/(exp((E-mu)/T)+1)`;
+  `bose_einstein(E, mu, T)` = `1/(exp((E-mu)/T)-1)` with support `E > mu`;
+  `maxwell_boltzmann(m, T, v)` =
+  `sqrt(2/pi)*(m/T)^(3/2)*v^2*exp(-m*v^2/(2*T))` with `m > 0` and `T > 0`;
+  and `partition(levels, T)` accepts `levels` as a bracket matrix literal of
+  `[energy, degeneracy]` rows (at least one row, exactly two columns) and
+  returns `Z(T) = sum_i g_i*exp(-E_i/T)`, e.g.
+  `partition([[0, 1], [1, 3]], T)` → `1 + 3*exp(-1/T)`. All arguments are
+  scalar except the partition levels matrix; malformed partition shapes are
+  rejected with positioned parser diagnostics, and runtime non-scalars plus
+  concrete `T <= 0` (or mass `m <= 0` for Maxwell-Boltzmann) give friendly
+  worker errors while symbolic `T`/`m` stay symbolic and the worker survives.
+  Symbolic constants such as `phi = const` compose, and `approx`/`N` and
+  plots work on returned expressions (for example
+  `plot(maxwell_boltzmann(1, 1, v), v=0..3)`). There are no distribution
+  objects and no `mean_energy` or `expectation` helper; the canonical average
+  energy relation is `U = T^2 * d/dT ln Z` using existing differentiation, e.g.
+  `T^2*d/dT ln(partition([[0, 1], [1, 3]], T))`. `maxwell_speed`,
+  `mean_energy`, and `expectation` are deferred in v1.
 - **Bounds and limit targets** (leading integral bounds and limit targets)
   must be a bound atom: a number, identifier/constant, signed atom, or a
   parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).
@@ -570,7 +601,7 @@ assignment, symbolic constants, integrals, derivatives, limits, sums and
 products, Taylor expansions, `nint`/`find_root`/`nsolve`, ODEs, PDEs, Laplace
 and Fourier transforms, vectors/vector calculus, matrices/eigen/systems,
 complex numbers/phasors, combinatorics and factorials, probability
-distributions, plots, raw `sage:`
+distributions, statistics and statistical mechanics, plots, raw `sage:`
 input, plus graduate particle and
 high-energy physics worked examples (relativistic kinematics, invariant mass,
 two-body decay momentum/width, Mandelstam relations, luminosity/event-rate,

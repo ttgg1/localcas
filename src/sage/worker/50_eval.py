@@ -39,6 +39,10 @@ def _friendly_namespace():
     }
     for dist_name, dist_helper in _LOCALCAS_DISTRIBUTION_HELPERS.items():
         ns["__localcas_dist_%s__" % dist_name] = dist_helper
+    for stats_name, stats_helper in _LOCALCAS_STATISTICS_HELPERS.items():
+        ns["__localcas_stats_%s__" % stats_name] = stats_helper
+    for statmech_name, statmech_helper in _LOCALCAS_STATMECH_HELPERS.items():
+        ns["__localcas_statmech_%s__" % statmech_name] = statmech_helper
     for name, symbol in _ode_marker_symbols().items():
         ns[name] = symbol
     for name in _FRIENDLY_SAGE_NAMES:

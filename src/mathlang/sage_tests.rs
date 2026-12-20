@@ -162,6 +162,14 @@ fn sage_lowering_targets_stay_within_shared_reserved_names() {
         "__localcas_dist_geometric_mean__",
         "__localcas_dist_geometric_variance__",
         "__localcas_dist_geometric_stddev__",
+        "__localcas_stats_mean__",
+        "__localcas_stats_variance__",
+        "__localcas_stats_stddev__",
+        "__localcas_statmech_boltzmann__",
+        "__localcas_statmech_fermi_dirac__",
+        "__localcas_statmech_bose_einstein__",
+        "__localcas_statmech_maxwell_boltzmann__",
+        "__localcas_statmech_partition__",
         "binomial",
         "factorial",
         "falling_factorial",
@@ -823,6 +831,59 @@ fn sage_lowers_combinatorics_and_factorial_forms() {
             panic!("{input}: expected assignment");
         };
         assert_eq!(expr_to_sage(&value), expected, "{input}");
+    }
+}
+
+#[test]
+fn sage_lowers_statistics_and_statmech_helpers() {
+    for (input, expected) in [
+        (
+            "mean([1, 2, 3, 4])",
+            "__localcas_stats_mean__(vector([1, 2, 3, 4]))",
+        ),
+        (
+            "variance([x, y])",
+            "__localcas_stats_variance__(vector([x, y]))",
+        ),
+        (
+            "stddev([φ, 1])",
+            "__localcas_stats_stddev__(vector([phi, 1]))",
+        ),
+        ("boltzmann(E, T)", "__localcas_statmech_boltzmann__(E, T)"),
+        (
+            "fermi_dirac(0, 0, T)",
+            "__localcas_statmech_fermi_dirac__(0, 0, T)",
+        ),
+        (
+            "bose_einstein(ε, μ, τ)",
+            "__localcas_statmech_bose_einstein__(epsilon, mu, tau)",
+        ),
+        (
+            "maxwell_boltzmann(m, T, v)",
+            "__localcas_statmech_maxwell_boltzmann__(m, T, v)",
+        ),
+        (
+            "partition([[0, 1], [1, 3]], T)",
+            "__localcas_statmech_partition__(matrix(SR, [[0, 1], [1, 3]]), T)",
+        ),
+        (
+            "partition([[φ, 1]], τ)",
+            "__localcas_statmech_partition__(matrix(SR, [[phi, 1]]), tau)",
+        ),
+        (
+            "boltzmann(λ, λ)",
+            "__localcas_statmech_boltzmann__(SR.symbol('lambda'), SR.symbol('lambda'))",
+        ),
+        (
+            "mean([1, 2]) + boltzmann(E, T)",
+            "__localcas_stats_mean__(vector([1, 2]))+__localcas_statmech_boltzmann__(E, T)",
+        ),
+        (
+            "poisson(λ, k)",
+            "__localcas_dist_poisson__(SR.symbol('lambda'), k)",
+        ),
+    ] {
+        assert_eq!(sage(input), expected, "{input}");
     }
 }
 
