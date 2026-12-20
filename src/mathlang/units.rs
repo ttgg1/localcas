@@ -405,47 +405,32 @@ impl UnitExponent {
         self.numerator < 0
     }
 
-    pub fn negated(self) -> Self {
-        Self {
-            numerator: -self.numerator,
+    pub fn negated(self) -> Option<Self> {
+        Some(Self {
+            numerator: self.numerator.checked_neg()?,
             denominator: self.denominator,
-        }
+        })
     }
 
-    pub fn abs(self) -> Self {
-        Self {
-            numerator: self.numerator.abs(),
+    pub fn abs(self) -> Option<Self> {
+        Some(Self {
+            numerator: self.numerator.checked_abs()?,
             denominator: self.denominator,
-        }
+        })
     }
 
-    pub fn multiplied_by(self, other: Self) -> Self {
-        Self::new(
-            self.numerator
-                .checked_mul(other.numerator)
-                .expect("unit exponent overflow"),
-            self.denominator
-                .checked_mul(other.denominator)
-                .expect("unit exponent overflow"),
-        )
-        .expect("unit exponent denominators stay positive")
+    pub fn multiplied_by(self, other: Self) -> Option<Self> {
+        let numerator = self.numerator.checked_mul(other.numerator)?;
+        let denominator = self.denominator.checked_mul(other.denominator)?;
+        Self::new(numerator, denominator)
     }
 
-    pub fn added_to(self, other: Self) -> Self {
-        let left = self
-            .numerator
-            .checked_mul(other.denominator)
-            .expect("unit exponent overflow");
-        let right = other
-            .numerator
-            .checked_mul(self.denominator)
-            .expect("unit exponent overflow");
-        let numerator = left.checked_add(right).expect("unit exponent overflow");
-        let denominator = self
-            .denominator
-            .checked_mul(other.denominator)
-            .expect("unit exponent overflow");
-        Self::new(numerator, denominator).expect("unit exponent denominators stay positive")
+    pub fn added_to(self, other: Self) -> Option<Self> {
+        let left = self.numerator.checked_mul(other.denominator)?;
+        let right = other.numerator.checked_mul(self.denominator)?;
+        let numerator = left.checked_add(right)?;
+        let denominator = self.denominator.checked_mul(other.denominator)?;
+        Self::new(numerator, denominator)
     }
 }
 
@@ -488,19 +473,25 @@ impl UnitExpr {
     }
 
     pub fn single(id: impl Into<String>, exponent: UnitExponent) -> Self {
-        Self::from_factors([UnitFactor::new(id, exponent)])
+        let factors = if exponent.is_zero() {
+            Vec::new()
+        } else {
+            vec![UnitFactor::new(id, exponent)]
+        };
+        Self { factors }
     }
 
-    pub fn from_factors(factors: impl IntoIterator<Item = UnitFactor>) -> Self {
+    pub fn from_factors(factors: impl IntoIterator<Item = UnitFactor>) -> Option<Self> {
         let mut merged: BTreeMap<String, UnitExponent> = BTreeMap::new();
         for factor in factors {
             if factor.exponent.is_zero() {
                 continue;
             }
-            merged
-                .entry(factor.id)
-                .and_modify(|existing| *existing = existing.added_to(factor.exponent))
-                .or_insert(factor.exponent);
+            if let Some(existing) = merged.get_mut(&factor.id) {
+                *existing = existing.added_to(factor.exponent)?;
+            } else {
+                merged.insert(factor.id, factor.exponent);
+            }
         }
         let mut factors: Vec<UnitFactor> = merged
             .into_iter()
@@ -508,36 +499,37 @@ impl UnitExpr {
             .map(|(id, exponent)| UnitFactor::new(id, exponent))
             .collect();
         factors.sort_by(|left, right| canonical_cmp(&left.id, &right.id));
-        Self { factors }
+        Some(Self { factors })
     }
 
     pub fn is_empty(&self) -> bool {
         self.factors.is_empty()
     }
 
-    pub fn multiply(&self, other: &Self) -> Self {
+    pub fn multiply(&self, other: &Self) -> Option<Self> {
         Self::from_factors(self.factors.iter().chain(other.factors.iter()).cloned())
     }
 
-    pub fn divided_by(&self, other: &Self) -> Self {
-        Self::from_factors(
-            self.factors.iter().cloned().chain(
-                other
-                    .factors
-                    .iter()
-                    .cloned()
-                    .map(|factor| UnitFactor::new(factor.id, factor.exponent.negated())),
-            ),
-        )
+    pub fn divided_by(&self, other: &Self) -> Option<Self> {
+        let mut factors = self.factors.clone();
+        for factor in &other.factors {
+            factors.push(UnitFactor::new(
+                factor.id.clone(),
+                factor.exponent.negated()?,
+            ));
+        }
+        Self::from_factors(factors)
     }
 
-    pub fn pow(&self, exponent: UnitExponent) -> Self {
-        Self::from_factors(
-            self.factors
-                .iter()
-                .cloned()
-                .map(|factor| UnitFactor::new(factor.id, factor.exponent.multiplied_by(exponent))),
-        )
+    pub fn pow(&self, exponent: UnitExponent) -> Option<Self> {
+        let mut factors = Vec::with_capacity(self.factors.len());
+        for factor in &self.factors {
+            factors.push(UnitFactor::new(
+                factor.id.clone(),
+                factor.exponent.multiplied_by(exponent)?,
+            ));
+        }
+        Self::from_factors(factors)
     }
 
     /// Deterministic ASCII canonical string used by lowering.
@@ -563,7 +555,7 @@ impl UnitExpr {
         }
         let denominator = negative
             .iter()
-            .map(|factor| canonical_atom(&factor.id, factor.exponent.abs()))
+            .map(|factor| canonical_atom(&factor.id, denominator_exponent(factor.exponent)))
             .collect::<Vec<_>>()
             .join(" ");
         if negative.len() > 1 {
@@ -596,7 +588,7 @@ impl UnitExpr {
         }
         let denominator = negative
             .iter()
-            .map(|factor| latex_atom(&factor.id, factor.exponent.abs()))
+            .map(|factor| latex_atom(&factor.id, denominator_exponent(factor.exponent)))
             .collect::<Vec<_>>()
             .join("\\,");
         if negative.len() > 1 {
@@ -618,6 +610,13 @@ impl UnitExpr {
         }
         (positive, negative)
     }
+}
+
+fn denominator_exponent(exponent: UnitExponent) -> UnitExponent {
+    exponent.abs().unwrap_or(UnitExponent {
+        numerator: i64::MAX,
+        denominator: exponent.denominator,
+    })
 }
 
 fn canonical_atom(id: &str, exponent: UnitExponent) -> String {

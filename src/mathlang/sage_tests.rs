@@ -152,7 +152,8 @@ fn sage_lowers_quantities_units_and_conversions() {
 #[test]
 fn sage_unit_arguments_escape_unexpected_quotes_and_backslashes() {
     use crate::mathlang::units::{UnitExponent, UnitExpr, UnitFactor};
-    let unit = UnitExpr::from_factors([UnitFactor::new("m'); x='", UnitExponent::from_int(1))]);
+    let unit = UnitExpr::from_factors([UnitFactor::new("m'); x='", UnitExponent::from_int(1))])
+        .expect("valid unit exponent");
     let expr = Expr::Quantity {
         value: Box::new(Expr::Number {
             value: "5".into(),

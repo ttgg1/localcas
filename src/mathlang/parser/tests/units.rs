@@ -16,6 +16,7 @@ fn make_unit(factors: &[(&str, i64, i64)]) -> UnitExpr {
             UnitFactor::new(*id, exp(*numerator, *denominator))
         }),
     )
+    .expect("valid unit exponents")
 }
 
 #[test]
@@ -122,13 +123,48 @@ fn parses_quantities_with_canonical_unit_expressions_and_spans() {
     for (input, expected_value, expected_unit, span_end) in [
         ("5 m", "5", unit_expr("m"), 3),
         ("5m", "5", unit_expr("m"), 2),
-        ("5 m2", "5", unit_expr("m").pow(exp(2, 1)), 4),
-        ("5 m^2", "5", unit_expr("m").pow(exp(2, 1)), 5),
-        ("5 m ^ 2", "5", unit_expr("m").pow(exp(2, 1)), 7),
-        ("5 s-1", "5", unit_expr("s").pow(exp(-1, 1)), 5),
-        ("5 m^-1", "5", unit_expr("m").pow(exp(-1, 1)), 6),
-        ("5 m^(1/2)", "5", unit_expr("m").pow(exp(1, 2)), 9),
-        ("5 m^(-3/2)", "5", unit_expr("m").pow(exp(-3, 2)), 10),
+        (
+            "5 m2",
+            "5",
+            unit_expr("m").pow(exp(2, 1)).expect("valid unit power"),
+            4,
+        ),
+        (
+            "5 m^2",
+            "5",
+            unit_expr("m").pow(exp(2, 1)).expect("valid unit power"),
+            5,
+        ),
+        (
+            "5 m ^ 2",
+            "5",
+            unit_expr("m").pow(exp(2, 1)).expect("valid unit power"),
+            7,
+        ),
+        (
+            "5 s-1",
+            "5",
+            unit_expr("s").pow(exp(-1, 1)).expect("valid unit power"),
+            5,
+        ),
+        (
+            "5 m^-1",
+            "5",
+            unit_expr("m").pow(exp(-1, 1)).expect("valid unit power"),
+            6,
+        ),
+        (
+            "5 m^(1/2)",
+            "5",
+            unit_expr("m").pow(exp(1, 2)).expect("valid unit power"),
+            9,
+        ),
+        (
+            "5 m^(-3/2)",
+            "5",
+            unit_expr("m").pow(exp(-3, 2)).expect("valid unit power"),
+            10,
+        ),
         (
             "9.81 m/s^2",
             "9.81",
@@ -517,6 +553,121 @@ fn preserves_collisions_and_existing_arrow_syntax() {
     ));
     assert!(matches!(expr("lim x->(pi/2) sin(x)"), Expr::Limit { .. }));
     assert!(matches!(expr("y' == k*y"), Expr::Ode { .. }));
+}
+
+#[test]
+fn quantity_suffix_preserves_function_call_lookahead() {
+    let Expr::Binary {
+        op: BinaryOp::ImplicitMul,
+        lhs,
+        rhs,
+        ..
+    } = expr("2 sec(x)")
+    else {
+        panic!("expected `2 * sec(x)`, got {:?}", expr("2 sec(x)"));
+    };
+    assert!(matches!(*lhs, Expr::Number { .. }));
+    assert!(matches!(
+        *rhs,
+        Expr::Call { ref name, ref args, .. }
+            if name == "sec"
+                && args.len() == 1
+                && matches!(args[0], Expr::Ident { ref name, .. } if name == "x")
+    ));
+
+    let Expr::Binary {
+        op: BinaryOp::ImplicitMul,
+        lhs,
+        rhs,
+        ..
+    } = expr("2 min(1, 2)")
+    else {
+        panic!("expected `2 * min(1, 2)`, got {:?}", expr("2 min(1, 2)"));
+    };
+    assert!(matches!(*lhs, Expr::Number { .. }));
+    assert!(matches!(
+        *rhs,
+        Expr::Call { ref name, ref args, .. } if name == "min" && args.len() == 2
+    ));
+
+    let Expr::Binary {
+        op: BinaryOp::Mul,
+        lhs,
+        rhs,
+        ..
+    } = expr("5 m * sec(x)")
+    else {
+        panic!("expected `(5 m) * sec(x)`, got {:?}", expr("5 m * sec(x)"));
+    };
+    assert!(matches!(*lhs, Expr::Quantity { ref unit, .. } if *unit == unit_expr("m")));
+    assert!(matches!(
+        *rhs,
+        Expr::Call { ref name, .. } if name == "sec"
+    ));
+}
+
+#[test]
+fn parses_parenthesized_conversion_targets_with_symbolic_lhs() {
+    for (input, expected) in [
+        (
+            "#hbar * #c to (eV nm)",
+            make_unit(&[("eV", 1, 1), ("nm", 1, 1)]),
+        ),
+        (
+            "#hbar * #c -> (eV nm)",
+            make_unit(&[("eV", 1, 1), ("nm", 1, 1)]),
+        ),
+        ("x to (m/s)", make_unit(&[("m", 1, 1), ("s", -1, 1)])),
+        ("phi * unit(m) to (ft)", unit_expr("ft")),
+        ("x -> ((m/s))", make_unit(&[("m", 1, 1), ("s", -1, 1)])),
+    ] {
+        let parsed = expr(input);
+        match parsed {
+            Expr::Conversion { target, .. } => {
+                assert_eq!(
+                    target,
+                    ConversionTarget::Units(expected),
+                    "{input}: wrong target"
+                );
+            }
+            other => panic!("{input}: expected conversion, got {other:?}"),
+        }
+    }
+
+    assert_error(
+        "d/dx (5 m) to (foo)",
+        Span::new(15, 18),
+        "unknown unit `foo`",
+        Some("m"),
+    );
+}
+
+#[test]
+fn rejects_unit_exponent_overflow_with_positioned_diagnostics() {
+    assert_error(
+        "5 m^9223372036854775807 m",
+        Span::new(24, 25),
+        "unit exponent is too large",
+        Some("m^2"),
+    );
+    assert_error(
+        "5 m9223372036854775807^2",
+        Span::new(22, 24),
+        "unit exponent is too large",
+        Some("m^2"),
+    );
+    assert_error(
+        "5 m^(1/4000000000) m^(1/4000000000)",
+        Span::new(19, 35),
+        "unit exponent is too large",
+        Some("m^2"),
+    );
+    assert_error(
+        "unit((m^9223372036854775807)^2)",
+        Span::new(28, 30),
+        "unit exponent is too large",
+        Some("m^2"),
+    );
 }
 
 #[test]

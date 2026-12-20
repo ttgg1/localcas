@@ -192,30 +192,34 @@ fn canonical_unit_expression_formatting_is_deterministic() {
     assert_eq!(single("s", -1, 1).latex(), r"\mathrm{s}^{-1}");
     assert_eq!(single("m", 1, 2).latex(), r"\mathrm{m}^{1/2}");
 
-    let velocity = single("m", 1, 1).divided_by(&single("s", 2, 1));
+    let velocity = single("m", 1, 1).divided_by(&single("s", 2, 1)).unwrap();
     assert_eq!(velocity.canonical_string(), "m/s^2");
     assert_eq!(velocity.latex(), r"\mathrm{m}/\mathrm{s}^{2}");
 
     let force = single("kg", 1, 1)
         .multiply(&single("m", 1, 1))
-        .divided_by(&single("s", 2, 1));
+        .unwrap()
+        .divided_by(&single("s", 2, 1))
+        .unwrap();
     assert_eq!(force.canonical_string(), "kg m/s^2");
     assert_eq!(force.latex(), r"\mathrm{kg}\,\mathrm{m}/\mathrm{s}^{2}");
 
     let specific_heat = single("J", 1, 1)
         .divided_by(&single("kg", 1, 1))
-        .divided_by(&single("K", 1, 1));
+        .unwrap()
+        .divided_by(&single("K", 1, 1))
+        .unwrap();
     assert_eq!(specific_heat.canonical_string(), "J/(kg K)");
     assert_eq!(
         specific_heat.latex(),
         r"\mathrm{J}/\left(\mathrm{kg}\,\mathrm{K}\right)"
     );
 
-    let energy = single("eV", 1, 1).multiply(&single("nm", 1, 1));
+    let energy = single("eV", 1, 1).multiply(&single("nm", 1, 1)).unwrap();
     assert_eq!(energy.canonical_string(), "eV nm");
     assert_eq!(energy.latex(), r"\mathrm{eV}\,\mathrm{nm}");
 
-    let speed = single("km", 1, 1).divided_by(&single("h", 1, 1));
+    let speed = single("km", 1, 1).divided_by(&single("h", 1, 1)).unwrap();
     assert_eq!(speed.canonical_string(), "km/h");
     assert_eq!(speed.latex(), r"\mathrm{km}/\mathrm{h}");
 }
@@ -224,26 +228,61 @@ fn canonical_unit_expression_formatting_is_deterministic() {
 fn unit_algebra_reduces_rational_exponents_and_cancels_factors() {
     let m = UnitExpr::single("m", UnitExponent::from_int(1));
     let s = UnitExpr::single("s", UnitExponent::from_int(1));
-    let root = m.pow(UnitExponent::new(1, 2).unwrap());
+    let root = m.pow(UnitExponent::new(1, 2).unwrap()).unwrap();
     assert_eq!(root.factors[0].exponent, UnitExponent::new(1, 2).unwrap());
-    assert_eq!(root.pow(UnitExponent::from_int(2)), m);
-    assert_eq!(root.multiply(&root), m);
-    assert_eq!(m.divided_by(&m), UnitExpr::dimensionless());
+    assert_eq!(root.pow(UnitExponent::from_int(2)).unwrap(), m);
+    assert_eq!(root.multiply(&root).unwrap(), m);
+    assert_eq!(m.divided_by(&m).unwrap(), UnitExpr::dimensionless());
     assert_eq!(
         UnitExpr::from_factors([
             UnitFactor::new("m", UnitExponent::new(2, 4).unwrap()),
             UnitFactor::new("s", UnitExponent::from_int(1)),
             UnitFactor::new("s", UnitExponent::from_int(-1)),
-        ]),
+        ])
+        .unwrap(),
         UnitExpr::single("m", UnitExponent::new(1, 2).unwrap())
     );
-    let combined = m.multiply(&s).divided_by(&s);
+    let combined = m.multiply(&s).unwrap().divided_by(&s).unwrap();
     assert_eq!(combined, m);
     assert_eq!(
-        m.divided_by(&s).multiply(&s),
+        m.divided_by(&s).unwrap().multiply(&s).unwrap(),
         m,
         "division and multiplication cancel dimensions"
     );
+}
+
+#[test]
+fn unit_exponent_overflow_is_fallible_and_min_guards_do_not_panic() {
+    let max = UnitExponent::from_int(i64::MAX);
+    let min = UnitExponent::from_int(i64::MIN);
+    assert_eq!(min.negated(), None);
+    assert_eq!(min.abs(), None);
+    assert_eq!(max.multiplied_by(UnitExponent::from_int(2)), None);
+    let big = UnitExponent::new(1, 4_000_000_000).unwrap();
+    assert_eq!(big.added_to(big), None);
+
+    assert!(UnitExpr::from_factors([
+        UnitFactor::new("m", max),
+        UnitFactor::new("m", UnitExponent::from_int(1)),
+    ])
+    .is_none());
+    let m = UnitExpr::single("m", UnitExponent::from_int(1));
+    assert!(UnitExpr::single("m", UnitExponent::from_int(2))
+        .pow(max)
+        .is_none());
+    assert!(UnitExpr::single("m", max).multiply(&m).is_none());
+    assert!(UnitExpr::single("m", max)
+        .divided_by(&UnitExpr::single("m", UnitExponent::from_int(-1)))
+        .is_none());
+    assert_eq!(
+        m.pow(UnitExponent::from_int(2)).unwrap(),
+        m.multiply(&m).unwrap()
+    );
+
+    // Directly constructed `i64::MIN` exponents must not panic while formatting.
+    let extreme = UnitExpr::single("m", min);
+    assert!(!extreme.canonical_string().is_empty());
+    assert!(!extreme.latex().is_empty());
 }
 
 #[test]

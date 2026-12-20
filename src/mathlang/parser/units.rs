@@ -54,7 +54,9 @@ impl Parser {
                 TokenKind::Ident(_) => {
                     unit_token_base_is_known(&token.lexeme) || expr_mentions_units(lhs)
                 }
-                TokenKind::LParen => expr_mentions_units(lhs),
+                TokenKind::LParen => {
+                    self.parenthesized_target_starts_with_known_unit() || expr_mentions_units(lhs)
+                }
                 _ => false,
             },
         }
@@ -68,10 +70,32 @@ impl Parser {
                 TokenKind::Ident(_) => {
                     unit_token_base_is_known(&token.lexeme) || expr_mentions_units(lhs)
                 }
-                TokenKind::LParen => expr_mentions_units(lhs),
+                TokenKind::LParen => {
+                    self.parenthesized_target_starts_with_known_unit() || expr_mentions_units(lhs)
+                }
                 _ => false,
             },
         }
+    }
+
+    fn parenthesized_target_starts_with_known_unit(&self) -> bool {
+        let mut offset = 1usize;
+        if !matches!(self.peek_kind_at(offset), Some(TokenKind::LParen)) {
+            return false;
+        }
+        while matches!(self.peek_kind_at(offset), Some(TokenKind::LParen)) {
+            offset += 1;
+        }
+        match self.peek_kind_at(offset) {
+            Some(TokenKind::Ident(_)) => self
+                .peek_at(offset)
+                .is_some_and(|token| unit_token_base_is_known(&token.lexeme)),
+            _ => false,
+        }
+    }
+
+    fn unit_candidate_is_call(&self, offset: usize) -> bool {
+        matches!(self.peek_kind_at(offset + 1), Some(TokenKind::LParen))
     }
 
     fn parse_conversion(&mut self, expr: &Expr, keyword: &str) -> ParseResult<Expr> {
@@ -124,6 +148,9 @@ impl Parser {
             return Ok(None);
         };
         if !matches!(token.kind, TokenKind::Ident(_)) || !unit_token_base_is_known(&token.lexeme) {
+            return Ok(None);
+        }
+        if self.unit_candidate_is_call(0) {
             return Ok(None);
         }
         let (unit, span) = self.parse_unit_expression(UnitParseMode::QuantitySuffix)?;
@@ -208,17 +235,24 @@ impl Parser {
                         match self.peek_at(1) {
                             Some(next)
                                 if matches!(next.kind, TokenKind::Ident(_))
-                                    && unit_token_base_is_known(&next.lexeme) => {}
+                                    && unit_token_base_is_known(&next.lexeme)
+                                    && !self.unit_candidate_is_call(1) => {}
                             Some(next) if matches!(next.kind, TokenKind::LParen) => {
                                 let saved = self.pos;
                                 self.advance();
                                 match self.parse_unit_factor(UnitParseMode::QuantitySuffix) {
                                     Ok((rhs, rhs_span)) => {
-                                        lhs = if is_slash {
+                                        let combined = if is_slash {
                                             lhs.divided_by(&rhs)
                                         } else {
                                             lhs.multiply(&rhs)
                                         };
+                                        let Some(combined) = combined else {
+                                            return Err(unit_exponent_too_large_diagnostic(
+                                                rhs_span,
+                                            ));
+                                        };
+                                        lhs = combined;
                                         end = rhs_span.end;
                                         continue;
                                     }
@@ -233,26 +267,37 @@ impl Parser {
                     }
                     self.advance();
                     let (rhs, rhs_span) = self.parse_unit_factor(mode)?;
-                    lhs = if is_slash {
+                    let combined = if is_slash {
                         lhs.divided_by(&rhs)
                     } else {
                         lhs.multiply(&rhs)
                     };
+                    let Some(combined) = combined else {
+                        return Err(unit_exponent_too_large_diagnostic(rhs_span));
+                    };
+                    lhs = combined;
                     end = rhs_span.end;
                 }
                 TokenKind::Ident(_) => {
                     if mode == UnitParseMode::QuantitySuffix
-                        && !unit_token_base_is_known(&token.lexeme)
+                        && (!unit_token_base_is_known(&token.lexeme)
+                            || self.unit_candidate_is_call(0))
                     {
                         break;
                     }
                     let (rhs, rhs_span) = self.parse_unit_factor(mode)?;
-                    lhs = lhs.multiply(&rhs);
+                    let Some(combined) = lhs.multiply(&rhs) else {
+                        return Err(unit_exponent_too_large_diagnostic(rhs_span));
+                    };
+                    lhs = combined;
                     end = rhs_span.end;
                 }
                 TokenKind::LParen if mode == UnitParseMode::Strict => {
                     let (rhs, rhs_span) = self.parse_unit_factor(mode)?;
-                    lhs = lhs.multiply(&rhs);
+                    let Some(combined) = lhs.multiply(&rhs) else {
+                        return Err(unit_exponent_too_large_diagnostic(rhs_span));
+                    };
+                    lhs = combined;
                     end = rhs_span.end;
                 }
                 _ => break,
@@ -305,9 +350,15 @@ impl Parser {
                 }
 
                 if matches!(self.peek_kind(), Some(TokenKind::Caret)) {
-                    self.advance();
+                    let caret = self.advance().expect("peeked caret");
                     let (caret_exponent, caret_end) = self.parse_unit_caret_exponent()?;
-                    exponent = exponent.multiplied_by(caret_exponent);
+                    let Some(combined) = exponent.multiplied_by(caret_exponent) else {
+                        return Err(unit_exponent_too_large_diagnostic(Span::new(
+                            caret.span.start,
+                            caret_end,
+                        )));
+                    };
+                    exponent = combined;
                     end = caret_end;
                 }
 
@@ -345,9 +396,15 @@ impl Parser {
                 };
                 let mut end = close.span.end;
                 if matches!(self.peek_kind(), Some(TokenKind::Caret)) {
-                    self.advance();
+                    let caret = self.advance().expect("peeked caret");
                     let (exponent, caret_end) = self.parse_unit_caret_exponent()?;
-                    unit = unit.pow(exponent);
+                    let Some(powered) = unit.pow(exponent) else {
+                        return Err(unit_exponent_too_large_diagnostic(Span::new(
+                            caret.span.start,
+                            caret_end,
+                        )));
+                    };
+                    unit = powered;
                     end = caret_end;
                 }
                 Ok((unit, Span::new(open.span.start, end)))
@@ -506,12 +563,65 @@ impl Parser {
 fn expr_mentions_units(expr: &Expr) -> bool {
     match expr {
         Expr::Quantity { .. } | Expr::UnitQuantity { .. } | Expr::Conversion { .. } => true,
-        Expr::Unary { expr, .. } | Expr::Factorial { expr, .. } => expr_mentions_units(expr),
+        Expr::Number { .. } | Expr::Ident { .. } | Expr::PhysicalConstant { .. } => false,
+        Expr::Unary { expr, .. }
+        | Expr::Factorial { expr, .. }
+        | Expr::Derivative { expr, .. }
+        | Expr::Transform { expr, .. } => expr_mentions_units(expr),
         Expr::Binary { lhs, rhs, .. } | Expr::Equation { lhs, rhs, .. } => {
             expr_mentions_units(lhs) || expr_mentions_units(rhs)
         }
         Expr::Call { args, .. } => args.iter().any(expr_mentions_units),
-        _ => false,
+        Expr::Integral {
+            integrand,
+            lower,
+            upper,
+            ..
+        } => {
+            expr_mentions_units(integrand)
+                || lower.as_deref().is_some_and(expr_mentions_units)
+                || upper.as_deref().is_some_and(expr_mentions_units)
+        }
+        Expr::Limit { target, expr, .. } => {
+            expr_mentions_units(target) || expr_mentions_units(expr)
+        }
+        Expr::SumProduct {
+            expr, lower, upper, ..
+        } => expr_mentions_units(expr) || expr_mentions_units(lower) || expr_mentions_units(upper),
+        Expr::Plot {
+            expr, lower, upper, ..
+        } => {
+            expr_mentions_units(expr)
+                || lower.as_deref().is_some_and(expr_mentions_units)
+                || upper.as_deref().is_some_and(expr_mentions_units)
+        }
+        Expr::Taylor { expr, point, .. } => {
+            expr_mentions_units(expr) || point.as_deref().is_some_and(expr_mentions_units)
+        }
+        Expr::NInt {
+            expr, lower, upper, ..
+        }
+        | Expr::FindRoot {
+            expr, lower, upper, ..
+        } => expr_mentions_units(expr) || expr_mentions_units(lower) || expr_mentions_units(upper),
+        Expr::NSolve {
+            equation, guess, ..
+        } => expr_mentions_units(equation) || expr_mentions_units(guess),
+        Expr::Vector { items, .. } => items.iter().any(expr_mentions_units),
+        Expr::Matrix { rows, .. } => rows.iter().flatten().any(expr_mentions_units),
+        Expr::EquationList { equations, .. } => equations.iter().any(expr_mentions_units),
+        Expr::Prime { arg, .. } => arg.as_deref().is_some_and(expr_mentions_units),
+        Expr::Ode {
+            equation,
+            initial_conditions,
+            ..
+        } => {
+            expr_mentions_units(equation)
+                || initial_conditions
+                    .iter()
+                    .any(|ic| expr_mentions_units(&ic.point) || expr_mentions_units(&ic.value))
+        }
+        Expr::Pde { equation, .. } => expr_mentions_units(equation),
     }
 }
 
