@@ -225,3 +225,118 @@ fn worker_friendly_names_stay_within_shared_reserved_vocabulary() {
     assert_eq!(pde_marker_name("u", None), "__localcas_pde_u__");
     assert_eq!(pde_marker_name("u", Some("tx")), "__localcas_pde_u_tx__");
 }
+
+#[test]
+fn distribution_names_reserved_and_aliases_bounded() {
+    for name in [
+        "normal",
+        "gaussian",
+        "normal_cdf",
+        "normal_mean",
+        "normal_variance",
+        "normal_stddev",
+        "binomial",
+        "binomial_cdf",
+        "binomial_mean",
+        "binomial_variance",
+        "binomial_stddev",
+        "poisson",
+        "poisson_cdf",
+        "poisson_mean",
+        "poisson_variance",
+        "poisson_stddev",
+        "exponential",
+        "exponential_cdf",
+        "exponential_mean",
+        "exponential_variance",
+        "exponential_stddev",
+        "uniform",
+        "uniform_cdf",
+        "uniform_mean",
+        "uniform_variance",
+        "uniform_stddev",
+        "geometric",
+        "geometric_cdf",
+        "geometric_mean",
+        "geometric_variance",
+        "geometric_stddev",
+    ] {
+        assert!(
+            FRIENDLY_FUNCTIONS.contains(&name),
+            "`{name}` missing from FRIENDLY_FUNCTIONS"
+        );
+        assert!(is_reserved_constant_name(name), "`{name}` must be reserved");
+    }
+    for name in [
+        "gaussian_cdf",
+        "gaussian_mean",
+        "gaussian_variance",
+        "gaussian_stddev",
+        "sample",
+        "rvs",
+    ] {
+        assert!(
+            !FRIENDLY_FUNCTIONS.contains(&name),
+            "`{name}` must not be a friendly function in v1"
+        );
+        assert!(
+            !is_reserved_constant_name(name),
+            "`{name}` should stay unreserved in v1"
+        );
+    }
+}
+
+#[test]
+fn distribution_worker_helpers_registered_and_bounded() {
+    let source = crate::sage::interpreter::WORKER_SCRIPT;
+    for helper in [
+        "normal",
+        "normal_cdf",
+        "normal_mean",
+        "normal_variance",
+        "normal_stddev",
+        "binomial",
+        "binomial_cdf",
+        "binomial_mean",
+        "binomial_variance",
+        "binomial_stddev",
+        "poisson",
+        "poisson_cdf",
+        "poisson_mean",
+        "poisson_variance",
+        "poisson_stddev",
+        "exponential",
+        "exponential_cdf",
+        "exponential_mean",
+        "exponential_variance",
+        "exponential_stddev",
+        "uniform",
+        "uniform_cdf",
+        "uniform_mean",
+        "uniform_variance",
+        "uniform_stddev",
+        "geometric",
+        "geometric_cdf",
+        "geometric_mean",
+        "geometric_variance",
+        "geometric_stddev",
+    ] {
+        let target = format!("__localcas_dist_{helper}__");
+        assert!(
+            is_reserved_constant_name(&target),
+            "`{target}` must be reserved"
+        );
+        assert!(
+            source.contains(&format!("\"{helper}\":")),
+            "worker distribution helper registry missing `{helper}`"
+        );
+    }
+    assert!(
+        source.contains("\"__localcas_dist_%s__\""),
+        "worker must register distribution helpers dynamically"
+    );
+    assert!(
+        !source.contains("\"gaussian\":"),
+        "worker must lower gaussian to the normal helper"
+    );
+}

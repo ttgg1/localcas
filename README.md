@@ -215,6 +215,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4)`, `solve(x^2 = 4, x)` | `solve(x**2-5*x+6==0, x)` |
 | **Algebra** | `simplify(x + x)`, `factor(x^2 - 1)`, `expand((x+1)^2)` | `simplify(x+x)`, `factor(x**2-1)`, `expand((x+1)**2)` |
 | **Combinatorics and factorials** | `binom(5, 2)` → `10`, `choose(5, 2)`, `(5; 2)` → `10`, `5!` → `120`, `n!`, `multinomial(3, 1, 2)` → `60`, `perm(5, 2)` → `20`, `arrangements(5, 2)`, `falling_factorial(5, 2)`, `rising_factorial(5, 2)`, `gamma(5)` → `24` | `binomial(5, 2)`, `factorial(5)`, `multinomial(3, 1, 2)`, `falling_factorial(5, 2)`, `rising_factorial(5, 2)`, `gamma(5)` |
+| **Probability distributions** | `normal(0, 1, x)`, `gaussian(0, sigma, 0)`, `binomial(10, 1/2, 5)` → `63/256`, `poisson(2, 3)` → `4/3*e^(-2)`, `exponential(2, x)`, `uniform(0, 2, 1)`, `geometric(1/2, 3)`; companions `normal_cdf(0, 1, 0)` → `1/2`, `binomial_cdf(10, 1/2, 5)` → `319/512`, `<family>_mean`, `<family>_variance`, `<family>_stddev` | closed-form Sage SR expressions; e.g. `normal` PDF `exp(-((x-mu)^2)/(2*sigma^2))/(sqrt(2*pi)*sigma)` and binomial CDF `sum(binomial(n,j)*p^j*(1-p)^(n-j), j, 0, k)` |
 | **Numeric approximation** | `approx(pi)`, `approx(pi, 10)` | `N(pi, digits=10)` |
 | **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)` | `plot(sin(x), (x, -5, 5))` |
 | **Assignment** | `a = 5` then `a^2` | `a = 5` |
@@ -413,6 +414,30 @@ Details worth knowing:
   Combinatorics helpers reject vectors, matrices, lists, and equations with
   positioned parser diagnostics; runtime non-scalars give friendly worker
   errors. Double factorial and Stirling numbers are out of scope.
+- **Probability distributions**: direct scalar PDF/PMF helpers with companion
+  `<family>_cdf`, `<family>_mean`, `<family>_variance`, and `<family>_stddev`
+  functions (no distribution objects; help category Statistics). Families are
+  `normal` (also the `gaussian` PDF alias), `binomial`, `poisson`,
+  `exponential`, `uniform`, and `geometric`; `gaussian(mu, sigma, x)` has no
+  `gaussian_*` companions, so use `normal_*` for its CDF/statistics. Examples:
+  `normal(0, 1, x)`, `gaussian(0, sigma, 0)` → exact
+  `1/(sqrt(2*pi)*sigma)` (canonical Sage display `1/2*sqrt(2)/(sqrt(pi)*sigma)`),
+  `binomial(10, 1/2, 5)` → `63/256`, `poisson(2, 3)` → `4/3*e^(-2)`,
+  `normal_cdf(0, 1, 0)` → `1/2`, `binomial_cdf(10, 1/2, 5)` → `319/512`,
+  `exponential(2, x)`, `uniform(0, 2, 1)`, `geometric(1/2, 3)`, and
+  `normal_mean(0, sigma)`. `binomial(n, p, k)` is the 3-argument PMF, while
+  `binom(n, k)` and `choose(n, k)` remain 2-argument binomial coefficients
+  (wrong-arity `binomial` points to them). Closed forms are algebraic on their
+  documented support conventions without Piecewise truncation: exponential
+  support `x >= 0`, uniform support `a <= x <= b`, geometric support `k >= 1`,
+  and binomial/Poisson support `k >= 0`. Discrete CDFs use an exact finite sum
+  for concrete nonnegative integer `k` and a symbolic Sage sum for symbolic
+  `k`; concrete negative or non-integer `k` gives a friendly error. Parameters
+  may be symbolic, including `lambda`/Greek `λ` (lowered as the Sage symbol
+  `lambda`), exact rationals stay exact, and `approx`/`N` and plots work on
+  returned expressions. All arguments are scalar (vectors, matrices, lists,
+  and equations are rejected with positioned parser diagnostics or friendly
+  worker errors, and the worker survives); sampling/`rvs` is deferred in v1.
 - **Bounds and limit targets** (leading integral bounds and limit targets)
   must be a bound atom: a number, identifier/constant, signed atom, or a
   parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).
@@ -544,7 +569,8 @@ feature: arithmetic and implicit multiplication, functions/constants,
 assignment, symbolic constants, integrals, derivatives, limits, sums and
 products, Taylor expansions, `nint`/`find_root`/`nsolve`, ODEs, PDEs, Laplace
 and Fourier transforms, vectors/vector calculus, matrices/eigen/systems,
-complex numbers/phasors, combinatorics and factorials, plots, raw `sage:`
+complex numbers/phasors, combinatorics and factorials, probability
+distributions, plots, raw `sage:`
 input, plus graduate particle and
 high-energy physics worked examples (relativistic kinematics, invariant mass,
 two-body decay momentum/width, Mandelstam relations, luminosity/event-rate,

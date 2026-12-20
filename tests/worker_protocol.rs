@@ -4,6 +4,8 @@ mod combinatorics;
 mod complex;
 #[path = "worker_protocol/core.rs"]
 mod core;
+#[path = "worker_protocol/distributions.rs"]
+mod distributions;
 #[path = "worker_protocol/hep.rs"]
 mod hep;
 #[path = "worker_protocol/matrices.rs"]

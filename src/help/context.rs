@@ -440,6 +440,37 @@ pub(super) fn construct_key(normalized: &str) -> Option<&'static str> {
         | "rect" | "i" | "I" => Some("complex"),
         "binom" | "choose" | "factorial" | "multinomial" | "perm" | "arrangements"
         | "falling_factorial" | "rising_factorial" | "gamma" => Some("combinatorics"),
+        "normal"
+        | "gaussian"
+        | "normal_cdf"
+        | "normal_mean"
+        | "normal_variance"
+        | "normal_stddev"
+        | "binomial"
+        | "binomial_cdf"
+        | "binomial_mean"
+        | "binomial_variance"
+        | "binomial_stddev"
+        | "poisson"
+        | "poisson_cdf"
+        | "poisson_mean"
+        | "poisson_variance"
+        | "poisson_stddev"
+        | "exponential"
+        | "exponential_cdf"
+        | "exponential_mean"
+        | "exponential_variance"
+        | "exponential_stddev"
+        | "uniform"
+        | "uniform_cdf"
+        | "uniform_mean"
+        | "uniform_variance"
+        | "uniform_stddev"
+        | "geometric"
+        | "geometric_cdf"
+        | "geometric_mean"
+        | "geometric_variance"
+        | "geometric_stddev" => Some("distributions"),
         _ => None,
     }
 }

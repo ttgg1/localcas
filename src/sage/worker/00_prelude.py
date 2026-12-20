@@ -26,14 +26,22 @@ sys.stderr = _import_err
 try:
     from sage.all import SR as _sage_SR
     from sage.all import QQ as _sage_QQ
+    from sage.all import Integer as _sage_Integer
+    from sage.all import binomial as _sage_binomial
     from sage.all import diff as _sage_diff
+    from sage.all import erf as _sage_erf
+    from sage.all import exp as _sage_exp
+    from sage.all import factorial as _sage_factorial
     from sage.all import find_root as _sage_find_root
     from sage.all import gamma as _sage_gamma
     from sage.all import latex as _sage_latex
     from sage.all import matrix as _sage_matrix
     from sage.all import multinomial as _sage_multinomial
     from sage.all import numerical_integral as _sage_numerical_integral
+    from sage.all import pi as _sage_pi
     from sage.all import solve as _sage_solve
+    from sage.all import sqrt as _sage_sqrt
+    from sage.all import sum as _sage_sum
     from sage.all import var as _sage_var
     from sage.all import vector as _sage_vector
     from sage.modules.free_module_element import FreeModuleElement as _SageVector

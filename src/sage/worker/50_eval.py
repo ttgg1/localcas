@@ -37,6 +37,8 @@ def _friendly_namespace():
         "__localcas_multinomial__": _localcas_multinomial,
         "__localcas_gamma__": _localcas_gamma,
     }
+    for dist_name, dist_helper in _LOCALCAS_DISTRIBUTION_HELPERS.items():
+        ns["__localcas_dist_%s__" % dist_name] = dist_helper
     for name, symbol in _ode_marker_symbols().items():
         ns[name] = symbol
     for name in _FRIENDLY_SAGE_NAMES:
