@@ -69,6 +69,9 @@ pub fn completions(prefix: &str, session_vars: &[String]) -> Vec<Completion> {
         }
     }
     for &(text, detail) in registry::UNIT_KEYWORDS {
+        if session_vars.iter().any(|var| var == text) {
+            continue;
+        }
         if text.starts_with(prefix) && seen.insert(text.to_string()) {
             out.push(Completion {
                 text: text.to_string(),

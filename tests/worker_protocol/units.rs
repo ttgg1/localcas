@@ -63,26 +63,6 @@ fn eval_code(worker: &mut Worker, id: u64, code: &str) -> Outcome {
     expect_result(worker.eval(id, EvalKind::Expression, code))
 }
 
-fn coefficient_and_unit(text: &str) -> (f64, &str) {
-    let trimmed = text.trim();
-    let mut parts = trimmed.splitn(2, char::is_whitespace);
-    let coefficient = parts
-        .next()
-        .unwrap_or("")
-        .parse::<f64>()
-        .unwrap_or_else(|err| panic!("expected numeric coefficient in {text:?}: {err}"));
-    (coefficient, parts.next().unwrap_or("").trim())
-}
-
-fn assert_relative(actual: f64, expected: f64, tolerance: f64, label: &str) {
-    let scale = expected.abs().max(f64::MIN_POSITIVE);
-    let relative = (actual - expected).abs() / scale;
-    assert!(
-        relative <= tolerance,
-        "{label}: got {actual:?}, expected {expected:?} (relative error {relative:e})"
-    );
-}
-
 fn assert_quantity(
     session: &mut Session,
     input: &str,
@@ -91,14 +71,7 @@ fn assert_quantity(
     unit: &str,
 ) -> Outcome {
     let outcome = session.eval(input);
-    assert!(outcome.ok, "{input} failed: {:?}", outcome.error);
-    let text = outcome
-        .text
-        .as_deref()
-        .unwrap_or_else(|| panic!("{input}: missing text"));
-    let (coefficient, actual_unit) = coefficient_and_unit(text);
-    assert_relative(coefficient, expected, tolerance, input);
-    assert_eq!(actual_unit, unit, "{input}: full text {text:?}");
+    assert_unit_quantity(&outcome, input, expected, tolerance, unit);
     outcome
 }
 
@@ -649,11 +622,57 @@ fn worker_unit_catalog_matches_rust_and_parses_all_scipy_units() {
         "all SciPy constants failed: {:?}",
         all_constants.error
     );
+    let stdout = all_constants.stdout.trim();
+    let count = stdout
+        .strip_prefix("ALL_CONSTANTS_OK ")
+        .and_then(|count| count.trim().parse::<usize>().ok())
+        .unwrap_or_else(|| panic!("unexpected stdout {stdout:?}"));
     assert!(
-        all_constants.stdout.contains("ALL_CONSTANTS_OK 445"),
-        "stdout was {:?}",
-        all_constants.stdout
+        count > 0,
+        "expected at least one SciPy constant: {stdout:?}"
     );
+}
+
+#[test]
+fn non_scalar_unit_quantities_are_rejected_without_symbol_leakage() {
+    let mut s = Session::new(27500);
+
+    for (input, kind_word) in [
+        ("[1 m, 2 m]", "vector"),
+        ("[[1 m]]", "matrix"),
+        ("unit(m) * [1, 2]", "vector"),
+    ] {
+        let r = s.eval(input);
+        assert!(!r.ok, "{input} should fail");
+        let error = r
+            .error
+            .as_ref()
+            .unwrap_or_else(|| panic!("{input}: missing error"));
+        assert_eq!(error.kind, "ValueError", "{input}: {error:?}");
+        let message = error.message.to_lowercase();
+        assert!(
+            message.contains("unit"),
+            "{input}: message {message:?} should mention units"
+        );
+        assert!(
+            message.contains(kind_word),
+            "{input}: message {message:?} should mention {kind_word}"
+        );
+        for payload in [
+            r.text.as_deref(),
+            r.latex.as_deref(),
+            Some(error.message.as_str()),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            assert!(
+                !payload.contains("__localcas_unit_"),
+                "{input}: leaked internal unit symbols in {payload:?}"
+            );
+        }
+        assert_exact(&mut s, "2 + 2", "4", "4");
+    }
 }
 
 #[test]

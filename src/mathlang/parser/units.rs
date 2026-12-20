@@ -27,11 +27,11 @@ impl Parser {
             return Ok(expr);
         };
         match &next.kind {
-            TokenKind::Ident(name) if name == "to" && self.to_is_conversion_start(&expr) => {
+            TokenKind::Ident(name) if name == "to" && self.conversion_starts_after(&expr) => {
                 self.advance();
                 self.parse_conversion(&expr, "to")
             }
-            TokenKind::Arrow if self.arrow_is_conversion_start(&expr) => {
+            TokenKind::Arrow if self.conversion_starts_after(&expr) => {
                 self.advance();
                 self.parse_conversion(&expr, "->")
             }
@@ -43,26 +43,10 @@ impl Parser {
         if !matches!(self.peek_kind(), Some(TokenKind::Ident(name)) if name == "to") {
             return false;
         }
-        self.to_is_conversion_start(lhs)
+        self.conversion_starts_after(lhs)
     }
 
-    fn to_is_conversion_start(&self, lhs: &Expr) -> bool {
-        match self.peek_at(1) {
-            None => expr_mentions_units(lhs),
-            Some(token) => match &token.kind {
-                TokenKind::Ident(name) if name == "base" || name == "optimal" => true,
-                TokenKind::Ident(_) => {
-                    unit_token_base_is_known(&token.lexeme) || expr_mentions_units(lhs)
-                }
-                TokenKind::LParen => {
-                    self.parenthesized_target_starts_with_known_unit() || expr_mentions_units(lhs)
-                }
-                _ => false,
-            },
-        }
-    }
-
-    fn arrow_is_conversion_start(&self, lhs: &Expr) -> bool {
+    fn conversion_starts_after(&self, lhs: &Expr) -> bool {
         match self.peek_at(1) {
             None => expr_mentions_units(lhs),
             Some(token) => match &token.kind {
@@ -223,7 +207,7 @@ impl Parser {
     }
 
     fn parse_unit_expression(&mut self, mode: UnitParseMode) -> ParseResult<(UnitExpr, Span)> {
-        let (mut lhs, first_span) = self.parse_unit_factor(mode)?;
+        let (mut lhs, first_span) = self.parse_unit_factor()?;
         let start = first_span.start;
         let mut end = first_span.end;
 
@@ -240,7 +224,7 @@ impl Parser {
                             Some(next) if matches!(next.kind, TokenKind::LParen) => {
                                 let saved = self.pos;
                                 self.advance();
-                                match self.parse_unit_factor(UnitParseMode::QuantitySuffix) {
+                                match self.parse_unit_factor() {
                                     Ok((rhs, rhs_span)) => {
                                         let combined = if is_slash {
                                             lhs.divided_by(&rhs)
@@ -266,7 +250,7 @@ impl Parser {
                         }
                     }
                     self.advance();
-                    let (rhs, rhs_span) = self.parse_unit_factor(mode)?;
+                    let (rhs, rhs_span) = self.parse_unit_factor()?;
                     let combined = if is_slash {
                         lhs.divided_by(&rhs)
                     } else {
@@ -285,7 +269,7 @@ impl Parser {
                     {
                         break;
                     }
-                    let (rhs, rhs_span) = self.parse_unit_factor(mode)?;
+                    let (rhs, rhs_span) = self.parse_unit_factor()?;
                     let Some(combined) = lhs.multiply(&rhs) else {
                         return Err(unit_exponent_too_large_diagnostic(rhs_span));
                     };
@@ -293,7 +277,7 @@ impl Parser {
                     end = rhs_span.end;
                 }
                 TokenKind::LParen if mode == UnitParseMode::Strict => {
-                    let (rhs, rhs_span) = self.parse_unit_factor(mode)?;
+                    let (rhs, rhs_span) = self.parse_unit_factor()?;
                     let Some(combined) = lhs.multiply(&rhs) else {
                         return Err(unit_exponent_too_large_diagnostic(rhs_span));
                     };
@@ -307,7 +291,7 @@ impl Parser {
         Ok((lhs, Span::new(start, end)))
     }
 
-    fn parse_unit_factor(&mut self, _mode: UnitParseMode) -> ParseResult<(UnitExpr, Span)> {
+    fn parse_unit_factor(&mut self) -> ParseResult<(UnitExpr, Span)> {
         let Some(token) = self.peek().cloned() else {
             return Err(Diagnostic {
                 span: self.eof_span(),
@@ -334,7 +318,7 @@ impl Parser {
                 let mut end = token.span.end;
 
                 if shorthand.is_none() {
-                    if let Some((minus, number)) = self.adjacent_negative_shorthand(token.span) {
+                    if let Some(number) = self.adjacent_negative_shorthand(token.span) {
                         let TokenKind::Number(value) = &number.kind else {
                             unreachable!("adjacent_negative_shorthand requires a number token");
                         };
@@ -345,7 +329,6 @@ impl Parser {
                         self.advance();
                         exponent = UnitExponent::from_int(-magnitude);
                         end = number.span.end;
-                        let _ = minus;
                     }
                 }
 
@@ -413,7 +396,7 @@ impl Parser {
         }
     }
 
-    fn adjacent_negative_shorthand(&self, atom_span: Span) -> Option<(Token, Token)> {
+    fn adjacent_negative_shorthand(&self, atom_span: Span) -> Option<Token> {
         let minus = self.peek()?.clone();
         if !matches!(minus.kind, TokenKind::Minus) || minus.span.start != atom_span.end {
             return None;
@@ -428,7 +411,7 @@ impl Parser {
         if !value.chars().all(|ch| ch.is_ascii_digit()) {
             return None;
         }
-        Some((minus, number))
+        Some(number)
     }
 
     fn parse_unit_caret_exponent(&mut self) -> ParseResult<(UnitExponent, usize)> {
@@ -475,14 +458,14 @@ impl Parser {
             }
             TokenKind::LParen => {
                 let open = self.advance().expect("peeked `(`");
-                let (numerator, _) = self.parse_unit_parenthesized_integer(&open)?;
+                let (numerator, _) = self.parse_unit_parenthesized_integer()?;
                 let numerator = outer_sign
                     .checked_mul(numerator)
                     .ok_or_else(|| unit_exponent_too_large_diagnostic(token.span))?;
                 let denominator = if matches!(self.peek_kind(), Some(TokenKind::Slash)) {
                     self.advance();
                     let (denominator, denominator_span) =
-                        self.parse_unit_parenthesized_integer(&open)?;
+                        self.parse_unit_parenthesized_integer()?;
                     if denominator == 0 {
                         return Err(Diagnostic {
                             span: denominator_span,
@@ -519,7 +502,7 @@ impl Parser {
         }
     }
 
-    fn parse_unit_parenthesized_integer(&mut self, open: &Token) -> ParseResult<(i64, Span)> {
+    fn parse_unit_parenthesized_integer(&mut self) -> ParseResult<(i64, Span)> {
         let Some(first) = self.peek().cloned() else {
             return Err(Diagnostic {
                 span: self.eof_span(),
@@ -555,7 +538,6 @@ impl Parser {
             .ok_or_else(|| unit_exponent_too_large_diagnostic(token.span))?;
         self.advance();
         let span = token.span;
-        let _ = open;
         Ok((signed, span))
     }
 }

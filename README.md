@@ -388,7 +388,7 @@ Details worth knowing:
   lazily from the installed `scipy.constants` database (with its units,
   uncertainties, and CODATA provenance; exact mathematical constants remain
   bare/Sage). Unit-bearing `#name` constants carry their SciPy units (`#c` is
-  `m/s`, `#hbar` is `J s`, `#k_B` is `J/K`) so they compose with friendly unit
+  `m/s`, `#hbar` is `s J`, `#k_B` is `J/K`) so they compose with friendly unit
   conversions such as `#hbar * #c to eV nm` and `#k_B * 300 K to eV`;
   dimensionless constants remain ordinary scalars. Values/arithmetic,
   `approx`, calculus, plots, session replay, and Copy Sage work; the constants
@@ -408,8 +408,11 @@ Details worth knowing:
   the quantity 1 m (`2 * unit(m)` and `phi * unit(m)` stay symbolic while
   carrying units). Unit expressions support implicit or `*` multiplication,
   `/`, parentheses (`J/(kg K)`), integer or rational powers (`m^2`, `s^-1`,
-  `m^(1/2)`), exponent shorthands (`m2`, `s-1`), and whitespace-insensitive
-  forms. Immediate SI prefixes (`km`, `mm`, `cm`, `µm`/`μm`/`um`, `nm`,
+  `m^(1/2)`), and attached exponent shorthands (`m2`, `s-1`) whose exponent
+  must be adjacent to its unit with no whitespace (`m 2` and `5 m 2` are not
+  exponent shorthand); whitespace between unit factors, operators, and
+  parentheses is otherwise ignored. Immediate SI prefixes (`km`, `mm`, `cm`,
+  `µm`/`μm`/`um`, `nm`,
   `MeV`, `GeV`, `kPa`, `ns`, `kWh`, `kcal`, ...), plural/long aliases
   (`meters`, `feet`, `seconds`, ...), and common non-SI/physics units are
   included: SI base and derived units plus `min`, `h`, `day`, `L`, `t`, `ft`,
@@ -444,7 +447,7 @@ Details worth knowing:
   magnitudes, and 10 significant digits for repeating rational conversions;
   `approx`/`N` preserve units while approximating the numeric coefficient.
   Symbolic Sage constants compose with units, and `#name` physical constants
-  carry runtime SciPy unit metadata (`#c` is `m/s`, `#hbar` is `J s`, `#k_B`
+  carry runtime SciPy unit metadata (`#c` is `m/s`, `#hbar` is `s J`, `#k_B`
   is `J/K`) so `#hbar * #c to eV nm` and `#k_B * 300 K to eV` work;
   dimensionless `#name` constants stay ordinary scalars. Copy Sage lowers
   quantities/conversions to the internal `__localcas_quantity__`,

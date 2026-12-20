@@ -374,6 +374,8 @@ def _format_value(value):
     if isinstance(value, _LocalcasSolutions):
         return value.to_latex(), str(value)
 
+    _localcas_validate_non_scalar_unit_value(value)
+
     latex_value = None
     text_value = None
     if isinstance(value, _SageMatrix):

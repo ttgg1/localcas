@@ -889,6 +889,26 @@ fn completions_are_case_sensitive_and_prefix_only() {
 }
 
 #[test]
+fn session_variable_completions_are_not_shadowed_by_unit_keywords() {
+    for (prefix, var) in [("m", "m"), ("s", "s"), ("to", "to"), ("min", "min")] {
+        let c = completions(prefix, &[var.to_string()]);
+        let matches: Vec<_> = c.iter().filter(|candidate| candidate.text == var).collect();
+        assert_eq!(matches.len(), 1, "{var}: duplicate or missing completion");
+        assert_eq!(
+            matches[0].detail, "Session variable",
+            "{var} completion should not be shadowed by a unit keyword"
+        );
+    }
+
+    let c = completions("", &["m".into(), "to".into()]);
+    for var in ["m", "to"] {
+        let matches: Vec<_> = c.iter().filter(|candidate| candidate.text == var).collect();
+        assert_eq!(matches.len(), 1, "{var}: duplicate or missing completion");
+        assert_eq!(matches[0].detail, "Session variable", "{var}");
+    }
+}
+
+#[test]
 fn complex_help_entry_context_and_completions() {
     let entry = entry("complex").expect("complex help entry");
     assert_eq!(entry.title, "Complex numbers & phasors");
@@ -2573,6 +2593,8 @@ fn units_help_entry_context_and_completions() {
         "m^(1/2)",
         "m2",
         "s-1",
+        "adjacent",
+        "m 2",
         "whitespace",
         "Ω",
         "ohm",
@@ -2612,7 +2634,7 @@ fn units_help_entry_context_and_completions() {
         "#k_B",
         "#hbar * #c to eV nm",
         "#k_B * 300 K to eV",
-        "J s",
+        "s J",
         "J/K",
         "CODATA",
         "SciPy",
@@ -2773,6 +2795,8 @@ fn readme_documents_units_and_conversions() {
         "m^(1/2)",
         "m2",
         "s-1",
+        "adjacent",
+        "5 m 2",
         "affine",
         "Kelvin",
         "273.15 K",

@@ -119,3 +119,44 @@ pub fn assert_numeric(value: Option<&str>, expected: f64, tolerance: f64, label:
         value
     );
 }
+
+pub fn coefficient_and_unit(text: &str) -> (f64, &str) {
+    let trimmed = text.trim();
+    let mut parts = trimmed.splitn(2, char::is_whitespace);
+    let coefficient = parts
+        .next()
+        .unwrap_or("")
+        .parse::<f64>()
+        .unwrap_or_else(|err| panic!("expected numeric coefficient in {text:?}: {err}"));
+    (coefficient, parts.next().unwrap_or("").trim())
+}
+
+pub fn assert_relative(actual: f64, expected: f64, tolerance: f64, label: &str) {
+    let scale = expected.abs().max(f64::MIN_POSITIVE);
+    let relative = (actual - expected).abs() / scale;
+    assert!(
+        relative <= tolerance,
+        "{label}: got {actual:?}, expected {expected:?} (relative error {relative:e})"
+    );
+}
+
+pub fn assert_unit_quantity(
+    outcome: &Outcome,
+    input: &str,
+    expected: f64,
+    tolerance: f64,
+    unit: &str,
+) {
+    assert!(outcome.ok, "{input} failed: {:?}", outcome.error);
+    let text = outcome
+        .text
+        .as_deref()
+        .unwrap_or_else(|| panic!("{input}: missing text"));
+    let (actual, actual_unit) = coefficient_and_unit(text);
+    assert_eq!(actual_unit, unit, "{input}: full text {text:?}");
+    if tolerance == 0.0 {
+        assert_eq!(actual, expected, "{input}");
+    } else {
+        assert_relative(actual, expected, tolerance, input);
+    }
+}

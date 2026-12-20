@@ -10,7 +10,9 @@ pub const WORKER_SCRIPT: &str = concat!(
     include_str!("worker/25_distributions.py"),
     include_str!("worker/27_statistics.py"),
     include_str!("worker/28_constants.py"),
-    include_str!("worker/29_units.py"),
+    include_str!("worker/29_units_catalog.py"),
+    include_str!("worker/29_units_engine.py"),
+    include_str!("worker/29_units_format.py"),
     include_str!("worker/30_helpers.py"),
     include_str!("worker/40_special.py"),
     include_str!("worker/50_eval.py"),
@@ -136,28 +138,5 @@ fn worker_script_chunks() -> Vec<&'static str> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn worker_script_chunks_are_bounded_utf8_safe_and_reassemble() {
-        let chunks = worker_script_chunks();
-        assert!(
-            chunks.len() >= 3,
-            "worker script should require multiple argv chunks"
-        );
-        for chunk in &chunks {
-            assert!(!chunk.is_empty());
-            assert!(
-                chunk.len() <= WORKER_SCRIPT_CHUNK_BYTES,
-                "chunk exceeds limit: {}",
-                chunk.len()
-            );
-        }
-        assert_eq!(chunks.concat(), WORKER_SCRIPT);
-        assert!(
-            WORKER_SCRIPT.len() > 2 * WORKER_SCRIPT_CHUNK_BYTES,
-            "combined worker script should exceed two chunks"
-        );
-    }
-}
+#[path = "interpreter_tests.rs"]
+mod tests;
