@@ -128,7 +128,7 @@ fn reserved_vocabulary_is_complete_and_allows_ordinary_names() {
 
 #[test]
 fn worker_friendly_names_stay_within_shared_reserved_vocabulary() {
-    let source = include_str!("../sage/worker.py");
+    let source = crate::sage::interpreter::WORKER_SCRIPT;
     let mut names = Vec::new();
     for marker in [
         "_SCALAR_COMBINATORICS_SAGE_NAMES = (",

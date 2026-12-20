@@ -1,0 +1,586 @@
+def _friendly_namespace():
+    ns = {
+        "__builtins__": __builtins__,
+        "__localcas_solve_auto__": _localcas_solve_auto,
+        "__localcas_solve_one__": _localcas_solve_one,
+        "__localcas_ode__": _localcas_ode,
+        "__localcas_pde__": _localcas_pde,
+        "__localcas_laplace__": _localcas_laplace,
+        "__localcas_inverse_laplace__": _localcas_inverse_laplace,
+        "__localcas_fourier__": _localcas_fourier,
+        "__localcas_inverse_fourier__": _localcas_inverse_fourier,
+        "__localcas_add__": _localcas_add,
+        "__localcas_sub__": _localcas_sub,
+        "__localcas_taylor_auto__": _localcas_taylor_auto,
+        "__localcas_nint__": _localcas_nint,
+        "__localcas_find_root__": _localcas_find_root,
+        "__localcas_nsolve__": _localcas_nsolve,
+        "__localcas_dot__": _localcas_dot,
+        "__localcas_cross__": _localcas_cross,
+        "__localcas_norm__": _localcas_norm,
+        "__localcas_grad__": _localcas_grad,
+        "__localcas_div__": _localcas_div,
+        "__localcas_curl__": _localcas_curl,
+        "__localcas_laplacian__": _localcas_laplacian,
+        "__localcas_solve_system__": _localcas_solve_system,
+        "__localcas_det__": _localcas_det,
+        "__localcas_transpose__": _localcas_transpose,
+        "__localcas_inverse__": _localcas_inverse,
+        "__localcas_rank__": _localcas_rank,
+        "__localcas_trace__": _localcas_trace,
+        "__localcas_rref__": _localcas_rref,
+        "__localcas_eigenvalues__": _localcas_eigenvalues,
+        "__localcas_eigenvectors__": _localcas_eigenvectors,
+        "__localcas_charpoly__": _localcas_charpoly,
+        "__localcas_polar__": _localcas_polar,
+        "__localcas_rect__": _localcas_rect,
+        "__localcas_multinomial__": _localcas_multinomial,
+        "__localcas_gamma__": _localcas_gamma,
+    }
+    for name, symbol in _ode_marker_symbols().items():
+        ns[name] = symbol
+    for name in _FRIENDLY_SAGE_NAMES:
+        if name in _NS:
+            ns[name] = _NS[name]
+    for name in _SCALAR_COMBINATORICS_SAGE_NAMES:
+        if name in _NS:
+            ns[name] = _localcas_scalar_callable(name, _NS[name])
+    ns["matrix"] = _localcas_matrix
+    ns["SR"] = _sage_SR
+    ns["conjugate"] = _localcas_conjugate
+    ns["real_part"] = _localcas_real_part
+    ns["imag_part"] = _localcas_imag_part
+    ns["arg"] = _localcas_arg
+    for name in _USER_NAMES:
+        if name in _NS:
+            ns[name] = _NS[name]
+    return ns
+
+
+def _sync_friendly_namespace(ns):
+    for name, value in ns.items():
+        if name == "__builtins__":
+            continue
+        if name in _FRIENDLY_SAGE_NAMES and name not in _USER_NAMES:
+            continue
+        if name in _NS and _NS[name] is value:
+            continue
+        if name.startswith("__"):
+            continue
+        _NS[name] = value
+        _USER_NAMES.add(name)
+
+
+def _mark_raw_changes(before):
+    for name, value in _NS.items():
+        if name == "__builtins__" or name.startswith("__"):
+            continue
+        if name not in before or before[name] is not value:
+            _USER_NAMES.add(name)
+
+
+def _missing_name(exc):
+    if not isinstance(exc, NameError):
+        return None
+    match = _NAME_ERROR.search(str(exc))
+    if not match:
+        return None
+    name = match.group(1)
+    if not name.isidentifier():
+        return None
+    return name
+
+
+_LOCALCAS_ARITHMETIC_HELPERS = {
+    ast.Add: "__localcas_add__",
+    ast.Sub: "__localcas_sub__",
+}
+
+
+class _LocalcasArithmeticTransformer(ast.NodeTransformer):
+    """Validate matrix +/- operands before Sage's scalar diagonal shift."""
+
+    def visit_BinOp(self, node):
+        self.generic_visit(node)
+        helper = _LOCALCAS_ARITHMETIC_HELPERS.get(type(node.op))
+        if helper is None:
+            return node
+        call = ast.Call(
+            func=ast.Name(id=helper, ctx=ast.Load()),
+            args=[node.left, node.right],
+            keywords=[],
+        )
+        return ast.copy_location(call, node)
+
+
+def _compile_friendly(code):
+    """Preparse friendly code for exact rationals and wrap matrix arithmetic."""
+    prepared = _preparse(code)
+    tree = ast.parse(prepared, "<sage>", "eval")
+    tree = _LocalcasArithmeticTransformer().visit(tree)
+    ast.fix_missing_locations(tree)
+    return compile(tree, "<sage>", "eval")
+
+
+def _eval_with_autovar(code, ns):
+    compiled = _compile_friendly(code)
+    for _ in range(_MAX_AUTOVAR_RETRIES):
+        try:
+            return eval(compiled, ns)
+        except NameError as exc:
+            name = _missing_name(exc)
+            if name is None or name in ns:
+                raise
+            ns[name] = _sage_var(name)
+    return eval(compiled, ns)
+
+
+def _eval_strict(code, ns):
+    """Evaluate without creating symbolic variables on NameError."""
+    return eval(_compile_friendly(code), ns)
+
+
+_ODE_MARKER_NAMES = (
+    "__localcas_ode_y0__",
+    "__localcas_ode_y1__",
+    "__localcas_ode_y2__",
+)
+_ODE_MARKER_SYMBOLS = {}
+
+
+def _ode_marker_symbols():
+    if not _ODE_MARKER_SYMBOLS:
+        for name in _ODE_MARKER_NAMES:
+            _ODE_MARKER_SYMBOLS[name] = _sage_var(name)
+    return _ODE_MARKER_SYMBOLS
+
+
+def _eval_replay(code, ns):
+    """Evaluate replay code, resolving differential-equation markers and parameters.
+
+    ODE lowering references seeded `__localcas_ode_*__` markers plus free
+    symbols from the equation/ICs, which are symbolic parameters by design.
+    PDE lowering references `__localcas_pde_*__` markers, and transform
+    lowering references free parameter symbols; both are auto-created in replay
+    alongside free parameters. Other replay code stays strict and fails loudly
+    on missing names.
+    """
+    is_ode = "__localcas_ode__(" in code
+    is_pde = "__localcas_pde__(" in code
+    is_transform = any(
+        marker in code
+        for marker in (
+            "__localcas_laplace__(",
+            "__localcas_inverse_laplace__(",
+            "__localcas_fourier__(",
+            "__localcas_inverse_fourier__(",
+        )
+    )
+    if not is_ode and not is_pde and not is_transform:
+        return _eval_strict(code, ns)
+    compiled = _compile_friendly(code)
+    for _ in range(_MAX_AUTOVAR_RETRIES):
+        try:
+            return eval(compiled, ns)
+        except NameError as exc:
+            name = _missing_name(exc)
+            if name is None or name in ns:
+                raise
+            if name.startswith("__"):
+                is_pde_marker = (
+                    is_pde
+                    and name.startswith("__localcas_pde_")
+                    and name != "__localcas_pde__"
+                )
+                if not is_pde_marker:
+                    raise
+            ns[name] = _sage_var(name)
+    return eval(compiled, ns)
+
+
+def _compile_auto(code):
+    try:
+        return compile(code, "<sage>", "eval"), "eval"
+    except SyntaxError:
+        return compile(code, "<sage>", "exec"), "exec"
+
+
+def _run_auto_with_autovar(code, ns):
+    for _ in range(_MAX_AUTOVAR_RETRIES):
+        compiled, mode = _compile_auto(code)
+        try:
+            result = eval(compiled, ns)
+            return result if mode == "eval" else None
+        except NameError as exc:
+            name = _missing_name(exc)
+            if name is None or name in ns:
+                raise
+            ns[name] = _sage_var(name)
+    compiled, mode = _compile_auto(code)
+    result = eval(compiled, ns)
+    return result if mode == "eval" else None
+
+
+def _run_auto_strict(code, ns):
+    """Run code in strict namespace mode during replay (no autovars)."""
+    compiled, mode = _compile_auto(code)
+    result = eval(compiled, ns)
+    return result if mode == "eval" else None
+
+
+def _set_formatted_result(response, value):
+    if value is None:
+        # Statements such as `print(...)` or raw assignments return None;
+        # suppress the meaningless `\mathrm{None}` result while keeping stdout.
+        return
+    latex_value, text_value = _format_value(value)
+    response["latex"] = latex_value
+    response["text"] = text_value
+
+
+def _vector_latex(value):
+    try:
+        components = list(value)
+    except Exception:
+        return None
+    if not components:
+        return None
+    entries = []
+    for component in components:
+        try:
+            rendered = _sage_latex(component)
+        except Exception:
+            return None
+        if rendered is None:
+            return None
+        entries.append(str(rendered))
+    return "\\begin{pmatrix} " + " \\\\ ".join(entries) + " \\end{pmatrix}"
+
+
+def _matrix_latex(value):
+    try:
+        rows = value.rows()
+    except Exception:
+        return None
+    if not rows:
+        return None
+    rendered_rows = []
+    for row in rows:
+        entries = []
+        for entry in row:
+            try:
+                rendered = _sage_latex(entry)
+            except Exception:
+                return None
+            if rendered is None:
+                return None
+            entries.append(str(rendered))
+        rendered_rows.append(" & ".join(entries))
+    return "\\begin{pmatrix} " + " \\\\ ".join(rendered_rows) + " \\end{pmatrix}"
+
+
+def _matrix_text(value):
+    try:
+        rows = value.rows()
+    except Exception:
+        return str(value)
+    return "[" + ", ".join(
+        "[" + ", ".join(str(entry) for entry in row) + "]"
+        for row in rows
+    ) + "]"
+
+
+def _friendly_exception(exc):
+    message = str(exc)
+    if isinstance(exc, TypeError) and "cannot coerce arguments" in message:
+        lowered = message.lower()
+        if "ambient free module" in lowered or "free module" in lowered:
+            kind = "a vector"
+        elif "matrixspace" in lowered or "matrix" in lowered:
+            kind = "a matrix"
+        elif "list" in lowered:
+            kind = "a list"
+        else:
+            kind = "a non-scalar value"
+        return _localcas_scalar_argument_error(kind)
+    if isinstance(exc, AttributeError) and (
+        "FreeModule" in message
+        or "MatrixSpace" in message
+        or "free module" in message.lower()
+    ):
+        kind = "a matrix" if "matrix" in message.lower() else "a vector"
+        return _localcas_scalar_argument_error(kind)
+    if isinstance(exc, NotImplementedError) and not message.strip():
+        return ValueError(
+            "this operation is not supported for these operands; for vectors "
+            "use norm(u), dot(u, u), or extract components."
+        )
+    if isinstance(exc, TypeError):
+        if "MatrixSpace" in message or "matrix" in message.lower():
+            if "unsupported operand" in message:
+                if " for *:" in message or " for **:" in message:
+                    return ValueError(
+                        "matrix multiplication requires compatible shapes: "
+                        "the number of columns in the left matrix must match "
+                        "the rows of the right matrix, or the length of a "
+                        "vector operand. Use matrix +/- matrix for elementwise "
+                        "addition, or * for scaling."
+                    )
+                if " for +:" in message or " for -:" in message:
+                    return ValueError(
+                        "matrix addition and subtraction require matrices "
+                        "with the same shape (same number of rows and columns)."
+                    )
+                return ValueError(
+                    "this matrix operation is not supported for these "
+                    "operands; check that the shapes and types are compatible."
+                )
+        if "unsupported operand" in message and (
+            "Ambient free module" in message or "vector" in message.lower()
+        ):
+            return ValueError(
+                "cannot combine a vector and a scalar with `+`/`-`; use matching "
+                "vectors such as [1, 2, 3] + [4, 5, 6], or `*` for scalar multiplication."
+            )
+        if "unable to find a common ring for all elements" in message:
+            return ValueError(
+                "vector components must be scalar expressions; nested vectors are not supported."
+            )
+    return exc
+
+
+def _format_value(value):
+    if isinstance(value, _LocalcasOdeSolution):
+        return value.to_latex(), str(value)
+    if isinstance(value, _LocalcasPdeSolution):
+        return value.to_latex(), str(value)
+    if isinstance(value, _LocalcasEigenvalues):
+        return value.to_latex(), str(value)
+    if isinstance(value, _LocalcasEigenvectors):
+        return value.to_latex(), str(value)
+    if isinstance(value, _LocalcasSolutions):
+        return value.to_latex(), str(value)
+
+    latex_value = None
+    text_value = None
+    if isinstance(value, _SageMatrix):
+        latex_value = _matrix_latex(value)
+        if latex_value is None:
+            try:
+                rendered = _sage_latex(value)
+                if rendered is not None:
+                    latex_value = str(rendered)
+            except Exception:
+                latex_value = None
+        text_value = _matrix_text(value)
+    elif isinstance(value, _SageVector):
+        latex_value = _vector_latex(value)
+        if latex_value is None:
+            try:
+                rendered = _sage_latex(value)
+                if rendered is not None:
+                    latex_value = str(rendered)
+            except Exception:
+                latex_value = None
+        try:
+            text_value = str(value)
+        except Exception:
+            text_value = None
+    else:
+        try:
+            rendered = _sage_latex(value)
+            if rendered is not None:
+                latex_value = str(rendered)
+        except Exception:
+            latex_value = None
+        try:
+            text_value = str(value)
+        except Exception:
+            text_value = None
+
+    return latex_value, text_value
+
+
+def _plot_style_color(style, key):
+    value = style.get(key)
+    if (
+        not isinstance(value, (list, tuple))
+        or len(value) != 3
+        or any(
+            isinstance(channel, bool)
+            or not isinstance(channel, int)
+            or not 0 <= channel <= 255
+            for channel in value
+        )
+    ):
+        raise ValueError("plot_style.%s must be an RGB triple" % key)
+    return tuple(value)
+
+
+def _plot_style_width(style, key, default):
+    value = style.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        raise ValueError("plot_style.%s must be a positive number" % key)
+    return float(value)
+
+
+def _hex_color(rgb):
+    return "#%02x%02x%02x" % tuple(rgb)
+
+
+def _styled_plot_function(base_plot, style):
+    curve = _plot_style_color(style, "curve")
+    grid = _plot_style_color(style, "grid")
+    grid_width = _plot_style_width(style, "grid_width", 1)
+
+    def styled_plot(*args, **kwargs):
+        kwargs["color"] = _hex_color(curve)
+        kwargs.setdefault("frame", True)
+        kwargs.setdefault("gridlines", True)
+        kwargs["gridlinesstyle"] = {
+            "color": _hex_color(grid),
+            "linewidth": grid_width,
+        }
+        kwargs.setdefault("figsize", (6.0, 4.0))
+        kwargs.setdefault("dpi", 100)
+        return base_plot(*args, **kwargs)
+
+    return styled_plot
+
+
+def _apply_graphics_style(graphics, style):
+    background = _plot_style_color(style, "background")
+    axes = _plot_style_color(style, "axes")
+    axes_label = _plot_style_color(style, "axes_label")
+    tick_label = _plot_style_color(style, "tick_label")
+    axes_width = _plot_style_width(style, "axes_width", 2)
+    graphics.axes_color(_hex_color(axes))
+    graphics.axes_label_color(_hex_color(axes_label))
+    graphics.tick_label_color(_hex_color(tick_label))
+    graphics.axes_width(axes_width)
+    return background
+
+
+def _composite_plot_background(path, background):
+    try:
+        from PIL import Image
+    except Exception:
+        # Without Pillow the transparent PNG is left as-is; the app
+        # composites it onto the stored plot background.
+        return
+    image = Image.open(path).convert("RGBA")
+    surface = Image.new("RGB", image.size, tuple(background))
+    surface.paste(image, (0, 0), image)
+    surface.save(path, format="PNG")
+
+
+def _handle_eval(request):
+    kind = request.get("kind")
+    code = request.get("code")
+    name = request.get("name")
+    plot_path = request.get("plot_path")
+    plot_style = request.get("plot_style")
+    replay = request.get("replay") is True
+
+    out_buf = io.StringIO()
+    err_buf = io.StringIO()
+    saved_out = sys.stdout
+    saved_err = sys.stderr
+    sys.stdout = out_buf
+    sys.stderr = err_buf
+
+    response = {
+        "type": "result",
+        "id": request.get("id"),
+        "ok": True,
+        "latex": None,
+        "text": None,
+        "stdout": "",
+        "stderr": "",
+        "image_path": None,
+        "error": None,
+    }
+
+    try:
+        if not isinstance(code, str):
+            raise ValueError("eval request requires string 'code'")
+
+        if kind == "expression":
+            ns = _friendly_namespace()
+            value = _eval_replay(code, ns) if replay else _eval_with_autovar(code, ns)
+            _sync_friendly_namespace(ns)
+            _set_formatted_result(response, value)
+        elif kind == "assignment":
+            if not isinstance(name, str) or not name:
+                raise ValueError("assignment requires a non-empty 'name'")
+            ns = _friendly_namespace()
+            value = _eval_replay(code, ns) if replay else _eval_with_autovar(code, ns)
+            _sync_friendly_namespace(ns)
+            _NS[name] = value
+            _USER_NAMES.add(name)
+            declared = _localcas_var_declaration_names(code)
+            if name in declared and _localcas_symbolic_variable_matches(value, name):
+                _SYMBOLIC_CONSTANTS.add(name)
+            else:
+                _SYMBOLIC_CONSTANTS.discard(name)
+            _set_formatted_result(response, value)
+        elif kind == "raw":
+            prepared = _preparse(code)
+            before = dict(_NS)
+            try:
+                if replay:
+                    value = _run_auto_strict(prepared, _NS)
+                else:
+                    value = _run_auto_with_autovar(prepared, _NS)
+            finally:
+                _mark_raw_changes(before)
+            _localcas_record_var_declarations(code)
+            _localcas_prune_symbolic_constants()
+            _set_formatted_result(response, value)
+        elif kind == "plot":
+            if not isinstance(plot_path, str) or not plot_path:
+                raise ValueError("plot requires a non-empty 'plot_path'")
+            if plot_style is not None and not isinstance(plot_style, dict):
+                raise ValueError("plot_style must be an object")
+            ns = _friendly_namespace()
+            original_plot = ns.get("plot", _NS.get("plot"))
+            if plot_style is not None:
+                base_plot = ns.get("plot", _NS.get("plot"))
+                if not callable(base_plot):
+                    raise TypeError("plot is not callable")
+                ns["plot"] = _styled_plot_function(base_plot, plot_style)
+            try:
+                value = _eval_with_autovar(code, ns)
+            finally:
+                if original_plot is not None:
+                    ns["plot"] = original_plot
+                else:
+                    ns.pop("plot", None)
+            _sync_friendly_namespace(ns)
+            if not hasattr(value, "save"):
+                raise TypeError(
+                    "plot expression did not return a Sage graphics object"
+                )
+            if plot_style is None:
+                value.save(plot_path)
+            else:
+                background = _apply_graphics_style(value, plot_style)
+                value.save(plot_path, transparent=True)
+                _composite_plot_background(plot_path, background)
+            _set_formatted_result(response, value)
+            response["image_path"] = plot_path
+        else:
+            raise ValueError("unknown eval kind: %r" % (kind,))
+    except BaseException as exc:
+        response["ok"] = False
+        friendly = _friendly_exception(exc)
+        response["error"] = {"kind": type(friendly).__name__, "message": str(friendly)}
+    finally:
+        sys.stdout = saved_out
+        sys.stderr = saved_err
+
+    response["stdout"] = out_buf.getvalue()
+    response["stderr"] = err_buf.getvalue()
+    return response
+
+
