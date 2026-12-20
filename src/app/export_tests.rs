@@ -190,6 +190,20 @@ fn sample_entries_with_plot(plot_path: Option<PathBuf>) -> Vec<HistoryEntry> {
     entries
 }
 
+fn write_transparent_test_png(path: &Path) {
+    // Pixel 0 is fully transparent; pixel 1 is opaque red.
+    let rgba = vec![0, 0, 0, 0, 255, 0, 0, 255];
+    image::save_buffer_with_format(
+        path,
+        &rgba,
+        2,
+        1,
+        image::ColorType::Rgba8,
+        image::ImageFormat::Png,
+    )
+    .unwrap();
+}
+
 #[test]
 fn latex_relation_rule_covers_expressions_assignments_solves_odes_transforms_and_matrices() {
     let entries = vec![
@@ -1401,4 +1415,129 @@ fn real_clean_export_all_formats_omit_non_typeset_content_and_compile() {
     let pdf = fs::read(&pdf_path).unwrap();
     assert!(pdf.starts_with(b"%PDF"));
     assert!(pdf.len() > 500);
+}
+
+#[test]
+fn plot_export_composites_stored_background_across_formats_and_clean_modes() {
+    let dir = TestDir::new("plot-background");
+    let source = dir.path().join("transparent-source.png");
+    write_transparent_test_png(&source);
+    let background = [12u8, 34, 56];
+    let entries = vec![calc(
+        42,
+        "sage: plot(sin(x))",
+        None,
+        CalculationKind::RawSage,
+        Outcome::Plot {
+            image_path: source.clone(),
+            background,
+        },
+    )];
+    let check_composited = |path: &Path, context: &str| {
+        let bytes = fs::read(path)
+            .unwrap_or_else(|err| panic!("{context}: cannot read {}: {err}", path.display()));
+        let image = image::load_from_memory(&bytes)
+            .unwrap_or_else(|err| panic!("{context}: cannot decode exported PNG: {err}"))
+            .to_rgba8();
+        assert_eq!(image.dimensions(), (2, 1), "{context}");
+        assert_eq!(
+            image.get_pixel(0, 0).0,
+            [background[0], background[1], background[2], 255],
+            "{context}: transparent pixel must composite over stored background"
+        );
+        assert_eq!(
+            image.get_pixel(1, 0).0,
+            [255, 0, 0, 255],
+            "{context}: opaque pixel must be preserved"
+        );
+    };
+
+    let mut timestamp = 1700040000u64;
+    for clean in [false, true] {
+        for format in [ExportFormat::Latex, ExportFormat::Typst, ExportFormat::Pdf] {
+            let ts = timestamp;
+            timestamp += 1;
+            let root = dir.path().join(format!(
+                "{}-{}",
+                format!("{format:?}").to_lowercase(),
+                clean
+            ));
+            fs::create_dir_all(&root).unwrap();
+            let output = ExportOutputConfig {
+                downloads_dir: Some(root.join("downloads")),
+                fallback_dir: root.join("data"),
+                timestamp_override: Some(ts),
+            };
+            let mut req = request(format, entries.clone(), output);
+            req.clean = clean;
+            req.pandoc = Some("/nonexistent/localcas-pandoc-not-used".to_string());
+            let capture = root.join("captured-pdf-asset.png");
+            if matches!(format, ExportFormat::Pdf) {
+                let script_body = format!(
+                    "cp \"$3/assets/plot-42.png\" \"{}\" || exit 1\nprintf '%%PDF-1.7\\nfake\\n' > \"$5\"",
+                    capture.display()
+                );
+                req.typst_program = fake_pandoc(dir.path(), &script_body)
+                    .to_string_lossy()
+                    .into_owned();
+            }
+            let export_path = run_export(&req, None)
+                .unwrap_or_else(|err| panic!("{format:?} clean={clean} failed: {err}"));
+            let context = format!("{format:?} clean={clean}");
+
+            match format {
+                ExportFormat::Latex => {
+                    let tex = fs::read_to_string(&export_path).unwrap();
+                    assert!(tex.contains("\\includegraphics"), "{context}:\n{tex}");
+                    let start = tex.find("\\detokenize{").expect("detokenize path") + 12;
+                    let end = tex[start..].find('}').expect("end of path") + start;
+                    let asset_path = PathBuf::from(&tex[start..end]);
+                    assert!(
+                        asset_path
+                            .to_string_lossy()
+                            .ends_with(&format!("localcas-history-{ts}-assets/plot-42.png")),
+                        "{context}: unexpected asset path {}:\n{tex}",
+                        asset_path.display()
+                    );
+                    assert!(asset_path.is_file(), "{context}: missing asset");
+                    check_composited(&asset_path, &context);
+                    if clean {
+                        assert!(!tex.contains("sage:"), "{context}: leaked raw Sage");
+                    } else {
+                        assert!(tex.contains("sage:"), "{context}: missing raw Sage");
+                    }
+                }
+                ExportFormat::Typst => {
+                    let assets_path = root
+                        .join("downloads")
+                        .join(format!("localcas-history-{ts}-assets"))
+                        .join("plot-42.png");
+                    assert!(assets_path.is_file(), "{context}: missing staged asset");
+                    check_composited(&assets_path, &context);
+                    let typst = fs::read_to_string(&export_path).unwrap();
+                    assert!(
+                        typst.contains(&format!("localcas-history-{ts}-assets/plot-42.png")),
+                        "{context}: asset reference missing:\n{typst}"
+                    );
+                    if clean {
+                        assert!(!typst.contains("#raw("), "{context}: leaked raw Sage");
+                    } else {
+                        assert!(typst.contains("#raw("), "{context}: missing raw Sage");
+                    }
+                }
+                ExportFormat::Pdf => {
+                    assert!(capture.is_file(), "{context}: fake typst captured no asset");
+                    check_composited(&capture, &context);
+                    let pdf = fs::read(&export_path).unwrap();
+                    assert!(pdf.starts_with(b"%PDF"), "{context}: invalid fake PDF");
+                }
+            }
+        }
+    }
+
+    // The stored source PNG must remain untouched/transparent.
+    let original = image::load_from_memory(&fs::read(&source).unwrap())
+        .unwrap()
+        .to_rgba8();
+    assert_eq!(original.get_pixel(0, 0).0, [0, 0, 0, 0]);
 }

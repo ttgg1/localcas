@@ -994,12 +994,16 @@ How the formats are produced (all local, with no network access):
   therefore needs `pandoc` and `typst` (with `pandoc` using the same
   **Pandoc executable** setting as Copy Typst).
 - **Typst** (`.typ`) uses the same `pandoc` math conversion and the bundled or
-  custom Typst template. Plot images are copied into a sibling
-  `localcas-history-<UTC epoch seconds>-assets/` directory and referenced
+  custom Typst template. Plot images are composited over their stored plot
+  background, written as PNGs into a sibling
+  `localcas-history-<UTC epoch seconds>-assets/` directory, and referenced
   relatively so the generated `.typ` stays self-contained and compiles offline.
 - **LaTeX** (`.tex`) writes a standalone document using the built-in or custom
-  preamble prefix; it needs no external tool. You can compile it locally with
-  `pdflatex` if desired.
+  preamble prefix; it needs no external tool to write the `.tex`. Plot images
+  are composited over their stored plot background and written into a sibling
+  `localcas-history-<UTC epoch seconds>-assets/` directory, then referenced
+  with `\includegraphics` by absolute path. You can compile the `.tex` locally
+  with `pdflatex` if desired.
 
 Missing `pandoc`/`typst`, invalid templates/preambles, pandoc conversion
 failures, or compiler errors produce friendly errors (including a summary of
@@ -1025,16 +1029,22 @@ outcomes — or results containing a relational `=` — use `\Rightarrow` (for
 example `x^2 = -1 \Rightarrow x = i`). Errors and cancelled calculations are
 readable: `<input> => error: <message>` and `<input> => cancelled`. Raw
 `sage:` input is escaped/verbatim safely in both LaTeX and Typst (no injection
-through `#`, `$`, `\`, `%`, or braces). Plot entries embed the stored image
-and its background (LaTeX `\includegraphics`, Typst `#image`); if the plot
-image is missing, non-clean export writes a labelled placeholder containing
-the entry text (`Plot unavailable: …`). Empty history never writes an output
-file (the Export button is disabled and the renderer returns a friendly error).
+through `#`, `$`, `\`, `%`, or braces). Plot entries composite the stored PNG
+over its stored plot background (the background recorded with the plot outcome:
+transparent pixels take the background color, opaque pixels are preserved) and
+stage the resulting composited PNG as `plot-<id>.png` in the sibling
+`…-assets/` directory; LaTeX embeds it with `\includegraphics` and Typst with
+`#image` (PDF reuses the same composited PNG in its temporary build root). If
+the plot image is missing, non-clean export writes a labelled placeholder
+containing the entry text (`Plot unavailable: …`). Empty history never writes
+an output file (the Export button is disabled and the renderer returns a
+friendly error).
 
 **Clean export (`Clean export (typeset only)` / `export_clean: true`):** when
 enabled, PDF, Typst, and LaTeX export only typeset input/result mathematics
-and available plot images, keeping the same chronological order, relation
-rule, escaping, template, and preamble mechanics. It omits all raw Sage code,
+and available plot images (composited over their stored background in the same
+way as full export), keeping the same chronological order, relation rule,
+escaping, template, and preamble mechanics. It omits all raw Sage code,
 raw/plain input text, plain-text result fallbacks, stdout, Sage equivalents,
 labels/descriptions, error/cancelled text, and pending entries. Entries with no
 typeset content or available plot image — raw `sage:` inputs, text-only

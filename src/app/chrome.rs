@@ -173,156 +173,170 @@ impl LocalCasApp {
         let mut save = false;
         let mut cancel = false;
         let mut start_tour = false;
+        let max_scroll_height = (ctx.content_rect().height() - 170.0).max(120.0);
         let modal = egui::Modal::new(egui::Id::unique("localcas_settings")).show(ctx, |ui| {
             ui.set_width(380.0);
             ui.heading("Settings");
             ui.add_space(8.0);
+            ui.allocate_ui_with_layout(
+                egui::vec2(380.0, max_scroll_height),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("localcas_settings_scroll")
+                        .max_height(max_scroll_height)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
 
-            ui.strong("Layout");
-            ui.radio_value(
-                &mut self.settings_layout,
-                LayoutMode::Rail,
-                "REPL + help rail",
-            );
-            ui.radio_value(
-                &mut self.settings_layout,
-                LayoutMode::Desk,
-                "Calculator desk",
-            );
-
-            ui.add_space(10.0);
-            ui.strong("Color scheme");
-            egui::Grid::new("localcas_settings_color_scheme")
-                .num_columns(2)
-                .spacing([12.0, 4.0])
-                .show(ui, |ui| {
-                    let schemes = all_schemes();
-                    for (index, scheme) in schemes.iter().enumerate() {
+                        ui.strong("Layout");
                         ui.radio_value(
-                            &mut self.settings_scheme,
-                            scheme.id.to_string(),
-                            scheme.name,
+                            &mut self.settings_layout,
+                            LayoutMode::Rail,
+                            "REPL + help rail",
                         );
-                        if index % 2 == 1 {
-                            ui.end_row();
+                        ui.radio_value(
+                            &mut self.settings_layout,
+                            LayoutMode::Desk,
+                            "Calculator desk",
+                        );
+
+                        ui.add_space(10.0);
+                        ui.strong("Color scheme");
+                        egui::Grid::new("localcas_settings_color_scheme")
+                            .num_columns(2)
+                            .spacing([12.0, 4.0])
+                            .show(ui, |ui| {
+                                let schemes = all_schemes();
+                                for (index, scheme) in schemes.iter().enumerate() {
+                                    ui.radio_value(
+                                        &mut self.settings_scheme,
+                                        scheme.id.to_string(),
+                                        scheme.name,
+                                    );
+                                    if index % 2 == 1 {
+                                        ui.end_row();
+                                    }
+                                }
+                                if schemes.len() % 2 == 1 {
+                                    ui.end_row();
+                                }
+                            });
+
+                        ui.add_space(10.0);
+                        ui.strong("Sage Python interpreter");
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(
+                                    "Optional override for a Python that can import sage.all. \
+                                     Leave blank to auto-detect; takes effect on next launch.",
+                                )
+                                .weak(),
+                            )
+                            .wrap(),
+                        );
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.settings_sage_python)
+                                .hint_text("Auto-detect")
+                                .desired_width(f32::INFINITY),
+                        );
+                        if let BridgeStatus::Error(details) = &self.status {
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(details.as_str())
+                                        .small()
+                                        .color(ui.visuals().error_fg_color),
+                                )
+                                .wrap(),
+                            );
                         }
-                    }
-                    if schemes.len() % 2 == 1 {
-                        ui.end_row();
-                    }
-                });
 
-            ui.add_space(10.0);
-            ui.strong("Sage Python interpreter");
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(
-                        "Optional override for a Python that can import sage.all. \
-                         Leave blank to auto-detect; takes effect on next launch.",
-                    )
-                    .weak(),
-                )
-                .wrap(),
-            );
-            ui.add(
-                egui::TextEdit::singleline(&mut self.settings_sage_python)
-                    .hint_text("Auto-detect")
-                    .desired_width(f32::INFINITY),
-            );
-            if let BridgeStatus::Error(details) = &self.status {
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(details.as_str())
-                            .small()
-                            .color(ui.visuals().error_fg_color),
-                    )
-                    .wrap(),
-                );
-            }
+                        ui.add_space(10.0);
+                        ui.strong("Pandoc executable (Copy Typst)");
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(
+                                    "Optional override for the pandoc used by Copy Typst. Leave blank to use pandoc on PATH.",
+                                )
+                                .weak(),
+                            )
+                            .wrap(),
+                        );
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.settings_pandoc)
+                                .hint_text("pandoc")
+                                .desired_width(f32::INFINITY),
+                        );
 
-            ui.add_space(10.0);
-            ui.strong("Pandoc executable (Copy Typst)");
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(
-                        "Optional override for the pandoc used by Copy Typst. Leave blank to use pandoc on PATH.",
-                    )
-                    .weak(),
-                )
-                .wrap(),
-            );
-            ui.add(
-                egui::TextEdit::singleline(&mut self.settings_pandoc)
-                    .hint_text("pandoc")
-                    .desired_width(f32::INFINITY),
-            );
+                        ui.add_space(10.0);
+                        ui.strong("Export format");
+                        ui.horizontal(|ui| {
+                            ui.radio_value(&mut self.settings_export_format, ExportFormat::Pdf, "PDF");
+                            ui.radio_value(
+                                &mut self.settings_export_format,
+                                ExportFormat::Typst,
+                                "Typst",
+                            );
+                            ui.radio_value(
+                                &mut self.settings_export_format,
+                                ExportFormat::Latex,
+                                "LaTeX",
+                            );
+                        });
+                        ui.add_space(6.0);
+                        ui.checkbox(
+                            &mut self.settings_export_clean,
+                            "Clean export (typeset only)",
+                        );
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(
+                                    "Omit raw Sage code, plain-text fallbacks, stdout, labels, errors, \
+                                     cancelled entries, and missing-image placeholders. Only typeset \
+                                     inputs/results and available plot images are exported.",
+                                )
+                                .weak(),
+                            )
+                            .wrap(),
+                        );
 
-            ui.add_space(10.0);
-            ui.strong("Export format");
-            ui.horizontal(|ui| {
-                ui.radio_value(&mut self.settings_export_format, ExportFormat::Pdf, "PDF");
-                ui.radio_value(
-                    &mut self.settings_export_format,
-                    ExportFormat::Typst,
-                    "Typst",
-                );
-                ui.radio_value(
-                    &mut self.settings_export_format,
-                    ExportFormat::Latex,
-                    "LaTeX",
-                );
-            });
-            ui.add_space(6.0);
-            ui.checkbox(
-                &mut self.settings_export_clean,
-                "Clean export (typeset only)",
-            );
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(
-                        "Omit raw Sage code, plain-text fallbacks, stdout, labels, errors, \
-                         cancelled entries, and missing-image placeholders. Only typeset \
-                         inputs/results and available plot images are exported.",
-                    )
-                    .weak(),
-                )
-                .wrap(),
-            );
+                        ui.add_space(10.0);
+                        ui.strong("Typst template (PDF and Typst export)");
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(
+                                    "Optional path to a readable Typst template or inline template text.                          Leave blank for the bundled grape-suite-inspired template. Custom                          templates must include the // LOCALCAS_HISTORY_BODY marker line.",
+                                )
+                                .weak(),
+                            )
+                            .wrap(),
+                        );
+                        ui.add(
+                            egui::TextEdit::multiline(&mut self.settings_export_typst_template)
+                                .desired_rows(2)
+                                .hint_text("Bundled template")
+                                .desired_width(f32::INFINITY),
+                        );
 
-            ui.add_space(10.0);
-            ui.strong("Typst template (PDF and Typst export)");
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(
-                        "Optional path to a readable Typst template or inline template text.                          Leave blank for the bundled grape-suite-inspired template. Custom                          templates must include the // LOCALCAS_HISTORY_BODY marker line.",
-                    )
-                    .weak(),
-                )
-                .wrap(),
-            );
-            ui.add(
-                egui::TextEdit::multiline(&mut self.settings_export_typst_template)
-                    .desired_rows(2)
-                    .hint_text("Bundled template")
-                    .desired_width(f32::INFINITY),
-            );
-
-            ui.add_space(10.0);
-            ui.strong("LaTeX preamble (LaTeX export)");
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(
-                        "Optional path to a readable LaTeX preamble file or inline preamble                          prefix. Leave blank for the built-in standalone preamble.",
-                    )
-                    .weak(),
-                )
-                .wrap(),
-            );
-            ui.add(
-                egui::TextEdit::multiline(&mut self.settings_export_latex_preamble)
-                    .desired_rows(2)
-                    .hint_text("Built-in preamble")
-                    .desired_width(f32::INFINITY),
+                        ui.add_space(10.0);
+                        ui.strong("LaTeX preamble (LaTeX export)");
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(
+                                    "Optional path to a readable LaTeX preamble file or inline preamble                          prefix. Leave blank for the built-in standalone preamble.",
+                                )
+                                .weak(),
+                            )
+                            .wrap(),
+                        );
+                        ui.add(
+                            egui::TextEdit::multiline(&mut self.settings_export_latex_preamble)
+                                .desired_rows(2)
+                                .hint_text("Built-in preamble")
+                                .desired_width(f32::INFINITY),
+                        );
+                        });
+                },
             );
 
             if let Some(error) = &self.settings_error {

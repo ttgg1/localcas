@@ -10,6 +10,8 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use image::ImageEncoder;
+
 use super::state::{ExportFormat, HistoryEntry, Outcome, Session, Settings};
 use super::typst::{strip_typst_delimiters, typst_math_input, PANDOC_DEFAULT};
 use crate::mathlang::CalculationKind;
@@ -420,7 +422,10 @@ fn latex_expr(expr: &RenderedExpr) -> String {
     }
 }
 
-fn render_latex_line(line: &ExportLine) -> String {
+fn render_latex_line<I>(line: &ExportLine, image_path: &I) -> String
+where
+    I: Fn(u64, &Path) -> String,
+{
     match line {
         ExportLine::Value {
             input,
@@ -442,19 +447,20 @@ fn render_latex_line(line: &ExportLine) -> String {
             latex_expr(input)
         ),
         ExportLine::Plot {
+            entry_id,
             input,
             input_text,
-            image_path,
+            image_path: plot_path,
             ..
         } => {
             let mut out = String::new();
             if let Some(input) = input {
                 out.push_str(&format!(r"\[ {} \]", latex_expr(input)));
             }
-            let block = match image_path {
+            let block = match plot_path {
                 Some(path) => format!(
                     "\\begin{{center}}\n\\includegraphics[width=0.7\\linewidth,keepaspectratio]{{\\detokenize{{{}}}}}\n\\end{{center}}",
-                    path.display()
+                    image_path(*entry_id, path)
                 ),
                 None => format!(
                     "\\begin{{center}}\n\\fbox{{\\parbox{{0.8\\linewidth}}{{\\centering Plot unavailable: \\texttt{{{}}}}}}}\n\\end{{center}}",
@@ -496,11 +502,25 @@ pub fn render_latex_document_with_clean(
     preamble_setting: Option<&str>,
     clean: bool,
 ) -> Result<String, String> {
+    render_latex_document_with_clean_images(entries, preamble_setting, clean, |_, path| {
+        path.display().to_string()
+    })
+}
+
+pub fn render_latex_document_with_clean_images<I>(
+    entries: &[HistoryEntry],
+    preamble_setting: Option<&str>,
+    clean: bool,
+    image_path: I,
+) -> Result<String, String>
+where
+    I: Fn(u64, &Path) -> String,
+{
     let lines = build_lines(entries, clean)?;
     let preamble = resolve_latex_preamble(preamble_setting);
     let body = lines
         .iter()
-        .map(render_latex_line)
+        .map(|line| render_latex_line(line, &image_path))
         .collect::<Vec<_>>()
         .join("\n\n");
     Ok(format!(
@@ -952,11 +972,15 @@ fn choose_output_path(dir: &Path, timestamp: u64, extension: &str) -> PathBuf {
     }
 }
 
-fn choose_typst_output_path(dir: &Path, timestamp: u64) -> (PathBuf, PathBuf) {
+fn choose_output_path_with_assets(
+    dir: &Path,
+    timestamp: u64,
+    extension: &str,
+) -> (PathBuf, PathBuf) {
     let mut suffix = None;
     let mut counter = 0u32;
     loop {
-        let candidate = output_candidate(dir, timestamp, "typ", suffix);
+        let candidate = output_candidate(dir, timestamp, extension, suffix);
         let stem = candidate
             .file_stem()
             .map(|stem| stem.to_string_lossy().into_owned())
@@ -996,9 +1020,33 @@ fn write_file_atomic(final_path: &Path, bytes: &[u8]) -> io::Result<()> {
     result
 }
 
-fn copy_file_atomic(source: &Path, destination: &Path) -> Result<(), String> {
-    let bytes = fs::read(source)
-        .map_err(|err| format!("Could not read plot image `{}`: {err}", source.display()))?;
+#[derive(Debug, Clone)]
+struct PlotSource {
+    path: PathBuf,
+    background: [u8; 3],
+}
+
+fn composite_plot_png(source: &Path, background: [u8; 3]) -> Result<Vec<u8>, String> {
+    let decoded = crate::render::decode_png_on_background(source, background)
+        .map_err(|err| format!("Could not prepare plot image `{}`: {err}", source.display()))?;
+    let mut bytes = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut bytes)
+        .write_image(
+            &decoded.rgba,
+            decoded.width,
+            decoded.height,
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|err| format!("Could not encode plot image `{}`: {err}", source.display()))?;
+    Ok(bytes)
+}
+
+fn write_plot_asset_atomic(
+    source: &Path,
+    background: [u8; 3],
+    destination: &Path,
+) -> Result<(), String> {
+    let bytes = composite_plot_png(source, background)?;
     write_file_atomic(destination, &bytes).map_err(|err| {
         format!(
             "Could not write plot image `{}`: {err}",
@@ -1007,24 +1055,24 @@ fn copy_file_atomic(source: &Path, destination: &Path) -> Result<(), String> {
     })
 }
 
-fn plot_asset_name(entry_id: u64, source: &Path) -> String {
-    let extension = source
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .filter(|ext| !ext.is_empty())
-        .unwrap_or("png");
-    format!("plot-{entry_id}.{extension}")
+fn plot_asset_name(entry_id: u64) -> String {
+    format!("plot-{entry_id}.png")
 }
 
-fn available_plot_images(entries: &[HistoryEntry]) -> HashMap<u64, PathBuf> {
+fn available_plot_images(entries: &[HistoryEntry]) -> HashMap<u64, PlotSource> {
     entries
         .iter()
         .filter_map(|entry| match &entry.outcome {
-            Outcome::Plot { image_path, .. }
-                if !image_path.as_os_str().is_empty() && image_path.is_file() =>
-            {
-                Some((entry.id, image_path.clone()))
-            }
+            Outcome::Plot {
+                image_path,
+                background,
+            } if !image_path.as_os_str().is_empty() && image_path.is_file() => Some((
+                entry.id,
+                PlotSource {
+                    path: image_path.clone(),
+                    background: *background,
+                },
+            )),
             _ => None,
         })
         .collect()
@@ -1062,23 +1110,90 @@ pub fn run_export(request: &ExportRequest, cancel: Option<&AtomicBool>) -> Resul
     check_cancel(cancel)?;
     let timestamp = request.output.timestamp_override.unwrap_or_else(now_secs);
     match request.format {
-        ExportFormat::Latex => {
-            let content = render_latex_document_with_clean(
-                &request.entries,
-                request.latex_preamble.as_deref(),
-                request.clean,
-            )?;
-            check_cancel(cancel)?;
-            write_final_output(
-                &request.output,
-                timestamp,
-                extension_for(request.format),
-                content.as_bytes(),
-            )
-        }
+        ExportFormat::Latex => export_latex(request, timestamp, cancel),
         ExportFormat::Typst => export_typst(request, timestamp, cancel),
         ExportFormat::Pdf => export_pdf(request, timestamp, cancel),
     }
+}
+
+fn export_latex(
+    request: &ExportRequest,
+    timestamp: u64,
+    cancel: Option<&AtomicBool>,
+) -> Result<PathBuf, String> {
+    let plots = available_plot_images(&request.entries);
+    if plots.is_empty() {
+        let content = render_latex_document_with_clean(
+            &request.entries,
+            request.latex_preamble.as_deref(),
+            request.clean,
+        )?;
+        check_cancel(cancel)?;
+        return write_final_output(
+            &request.output,
+            timestamp,
+            extension_for(request.format),
+            content.as_bytes(),
+        );
+    }
+
+    let dir = select_output_dir(
+        request.output.downloads_dir.as_deref(),
+        &request.output.fallback_dir,
+    )?;
+    let dir = fs::canonicalize(&dir).unwrap_or(dir);
+    let (output_path, assets_dir) = choose_output_path_with_assets(&dir, timestamp, "tex");
+    let display_paths: HashMap<u64, String> = plots
+        .keys()
+        .map(|entry_id| {
+            let asset_path = assets_dir.join(plot_asset_name(*entry_id));
+            (*entry_id, asset_path.to_string_lossy().into_owned())
+        })
+        .collect();
+    let content = render_latex_document_with_clean_images(
+        &request.entries,
+        request.latex_preamble.as_deref(),
+        request.clean,
+        |entry_id, path| {
+            display_paths
+                .get(&entry_id)
+                .cloned()
+                .unwrap_or_else(|| path.display().to_string())
+        },
+    )?;
+    check_cancel(cancel)?;
+
+    let cleanup_assets = |dir: &Path| {
+        let _ = fs::remove_dir_all(dir);
+    };
+    if let Err(err) = fs::create_dir_all(&assets_dir) {
+        return Err(format!(
+            "Could not create plot assets directory `{}`: {err}",
+            assets_dir.display()
+        ));
+    }
+    for (entry_id, source) in &plots {
+        if let Err(err) = check_cancel(cancel) {
+            cleanup_assets(&assets_dir);
+            return Err(err);
+        }
+        let destination = assets_dir.join(plot_asset_name(*entry_id));
+        if let Err(err) = write_plot_asset_atomic(&source.path, source.background, &destination) {
+            cleanup_assets(&assets_dir);
+            return Err(err);
+        }
+    }
+    check_cancel(cancel).inspect_err(|_| {
+        cleanup_assets(&assets_dir);
+    })?;
+    if let Err(err) = write_file_atomic(&output_path, content.as_bytes()) {
+        cleanup_assets(&assets_dir);
+        return Err(format!(
+            "Could not write `{}`: {err}",
+            output_path.display()
+        ));
+    }
+    Ok(output_path)
 }
 
 fn export_typst(
@@ -1092,7 +1207,7 @@ fn export_typst(
         request.output.downloads_dir.as_deref(),
         &request.output.fallback_dir,
     )?;
-    let (output_path, assets_dir) = choose_typst_output_path(&dir, timestamp);
+    let (output_path, assets_dir) = choose_output_path_with_assets(&dir, timestamp, "typ");
     let assets_name = assets_dir
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -1114,7 +1229,7 @@ fn export_typst(
             request.typst_template.as_deref(),
             request.clean,
             &mut convert,
-            |entry_id, path| format!("{assets_name}/{}", plot_asset_name(entry_id, path)),
+            |entry_id, _path| format!("{assets_name}/{}", plot_asset_name(entry_id)),
         )?
     };
     check_cancel(cancel)?;
@@ -1134,8 +1249,9 @@ fn export_typst(
                 cleanup_assets(&assets_dir);
                 return Err(err);
             }
-            let destination = assets_dir.join(plot_asset_name(*entry_id, source));
-            if let Err(err) = copy_file_atomic(source, &destination) {
+            let destination = assets_dir.join(plot_asset_name(*entry_id));
+            if let Err(err) = write_plot_asset_atomic(&source.path, source.background, &destination)
+            {
                 cleanup_assets(&assets_dir);
                 return Err(err);
             }
@@ -1177,16 +1293,8 @@ fn export_pdf(
         })?;
         for (entry_id, source) in &plots {
             check_cancel(cancel)?;
-            let destination = assets_dir.join(plot_asset_name(*entry_id, source));
-            let bytes = fs::read(source).map_err(|err| {
-                format!("Could not read plot image `{}`: {err}", source.display())
-            })?;
-            fs::write(&destination, bytes).map_err(|err| {
-                format!(
-                    "Could not stage plot image `{}`: {err}",
-                    destination.display()
-                )
-            })?;
+            let destination = assets_dir.join(plot_asset_name(*entry_id));
+            write_plot_asset_atomic(&source.path, source.background, &destination)?;
         }
     }
     let mut convert = |latex: &str| {
@@ -1199,7 +1307,7 @@ fn export_pdf(
         &mut convert,
         |entry_id, path| {
             if plots.contains_key(&entry_id) {
-                format!("assets/{}", plot_asset_name(entry_id, path))
+                format!("assets/{}", plot_asset_name(entry_id))
             } else {
                 path.display().to_string()
             }

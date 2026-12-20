@@ -108,6 +108,7 @@ pub struct LocalCasApp {
     pub settings_error: Option<String>,
     pub export: ExportManager,
     pub export_output: ExportOutputConfig,
+    pub config_dir: PathBuf,
     pub session: Session,
     pub input: String,
     pub diagnostics: Vec<Diagnostic>,
@@ -168,7 +169,7 @@ impl LocalCasApp {
         let bridge = BridgeHandle::spawn(settings.sage_python.clone(), plot_dir.clone(), notify);
         let mut typst = TypstManager::new();
         typst.set_pandoc(settings.pandoc.clone());
-        let mut browser = BrowserState::new(config_dir);
+        let mut browser = BrowserState::new(config_dir.clone());
         browser.set_pandoc(settings.pandoc.clone());
         let logo_texture = branding::load_logo_texture(&cc.egui_ctx).ok();
         let header_mark_texture = branding::load_header_mark_texture(&cc.egui_ctx).ok();
@@ -194,6 +195,7 @@ impl LocalCasApp {
             settings_error: None,
             export: ExportManager::new(),
             export_output,
+            config_dir,
             session,
             input: String::new(),
             diagnostics: Vec::new(),
@@ -242,6 +244,7 @@ impl LocalCasApp {
             std::process::id(),
             nanos
         ));
+        let test_config_dir = test_export_dir.join("config");
         let initial_scheme = scheme_by_id(&settings.color_scheme);
         apply_visuals(ctx, &initial_scheme);
         let mut renderer = MathRenderer::new(ctx);
@@ -264,6 +267,7 @@ impl LocalCasApp {
                 fallback_dir: test_export_dir.join("data"),
                 timestamp_override: Some(4242),
             },
+            config_dir: test_config_dir.clone(),
             session: Session::new(Vec::new()),
             input: String::new(),
             diagnostics: Vec::new(),
@@ -287,7 +291,7 @@ impl LocalCasApp {
             help_explicit_narrow: false,
             focus_input: true,
             replay_warning: None,
-            browser: BrowserState::new(PathBuf::from("/nonexistent/localcas-test-config")),
+            browser: BrowserState::new(test_config_dir),
             tour: tour::TourState::default(),
             tour_layout: LayoutMode::Rail,
             tour_targets: HashMap::new(),
@@ -312,7 +316,8 @@ impl LocalCasApp {
     }
 
     fn save_tour_completed(&mut self) {
-        match tour::persist_tour_completed(&mut self.settings, &config_dir()) {
+        let config_dir = self.config_dir.clone();
+        match tour::persist_tour_completed(&mut self.settings, &config_dir) {
             Ok(()) => self.settings_error = None,
             Err(err) => {
                 self.settings_error = Some(format!("Could not save settings: {err}"));
@@ -470,7 +475,7 @@ impl LocalCasApp {
     }
 
     fn persist_settings(&mut self) {
-        match save_settings(&config_dir(), &self.settings) {
+        match save_settings(&self.config_dir, &self.settings) {
             Ok(()) => self.settings_error = None,
             Err(err) => {
                 self.settings_error = Some(format!("Could not save settings: {err}"));

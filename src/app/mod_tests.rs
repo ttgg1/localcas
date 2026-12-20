@@ -719,3 +719,111 @@ fn settings_dialog_renders_export_fields_and_cancel_restores_drafts() {
     assert_eq!(app.settings_export_format, ExportFormat::Pdf);
     assert!(!app.settings_export_clean);
 }
+
+#[test]
+fn settings_modal_keeps_save_cancel_reachable_and_save_persists_export_fields() {
+    for size in [egui::vec2(1100.0, 760.0), egui::vec2(720.0, 520.0)] {
+        let ctx = egui::Context::default();
+        let dir = test_output_dir("settings-save");
+        let config = dir.join("config");
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.config_dir = config.clone();
+        app.settings_open = true;
+        let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+            let output = ctx.run_ui(raw_input(size, events), |ui| {
+                app.settings_dialog_ui(ui.ctx());
+            });
+            let texts = rendered_texts(&output);
+            output.drop_without_applying_deltas();
+            texts
+        };
+        let _ = render(&mut app, vec![]);
+        let texts = render(&mut app, vec![]);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        let find_rect = |label: &str| {
+            texts
+                .iter()
+                .find(|(text, _)| text == label)
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "missing {label:?} at {size:?}; texts: {:?}",
+                        texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+                    )
+                })
+        };
+        let save_rect = find_rect("Save");
+        let cancel_rect = find_rect("Cancel");
+        for (label, rect) in [("Save", save_rect), ("Cancel", cancel_rect)] {
+            assert!(
+                rect.width() > 1.0
+                    && rect.height() > 1.0
+                    && rect.min.x >= screen.min.x - 0.5
+                    && rect.min.y >= screen.min.y - 0.5
+                    && rect.max.x <= screen.max.x + 0.5
+                    && rect.max.y <= screen.max.y + 0.5,
+                "{label} not reachable at {size:?}: rect {rect:?}, screen {screen:?}"
+            );
+        }
+
+        // Cancel is clickable and does not persist drafts/file.
+        for events in click_positions(egui::PointerButton::Primary, cancel_rect.center()) {
+            let _ = render(&mut app, events);
+        }
+        assert!(!app.settings_open, "Cancel click failed at {size:?}");
+        assert!(!config.join("settings.json").exists());
+
+        // Set drafts and click Save; all export fields must persist to settings.json.
+        app.settings_open = true;
+        let template = "// SAVE_TEMPLATE\n// LOCALCAS_HISTORY_BODY";
+        let preamble = "\\documentclass{article}\n% SAVE_PREAMBLE";
+        app.settings_export_format = ExportFormat::Typst;
+        app.settings_export_typst_template = template.to_string();
+        app.settings_export_latex_preamble = preamble.to_string();
+        app.settings_export_clean = true;
+        let _ = render(&mut app, vec![]);
+        let texts = render(&mut app, vec![]);
+        let save_pos = texts
+            .iter()
+            .find(|(text, _)| text == "Save")
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| {
+                panic!(
+                    "Save button missing at {size:?}; texts: {:?}",
+                    texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+                )
+            });
+        for events in click_positions(egui::PointerButton::Primary, save_pos) {
+            let _ = render(&mut app, events);
+        }
+        assert!(!app.settings_open, "Save click failed at {size:?}");
+        assert_eq!(app.settings.export_format, ExportFormat::Typst);
+        assert_eq!(
+            app.settings.export_typst_template.as_deref(),
+            Some(template)
+        );
+        assert_eq!(
+            app.settings.export_latex_preamble.as_deref(),
+            Some(preamble)
+        );
+        assert!(app.settings.export_clean);
+
+        let settings_path = config.join("settings.json");
+        assert!(
+            settings_path.is_file(),
+            "settings.json not written at {size:?}"
+        );
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&settings_path).unwrap()).unwrap();
+        assert_eq!(saved["export_format"], "Typst");
+        assert_eq!(saved["export_typst_template"], template);
+        assert_eq!(saved["export_latex_preamble"], preamble);
+        assert_eq!(saved["export_clean"], true);
+        let loaded = load_settings(&config);
+        assert_eq!(loaded.export_format, ExportFormat::Typst);
+        assert_eq!(loaded.export_typst_template.as_deref(), Some(template));
+        assert_eq!(loaded.export_latex_preamble.as_deref(), Some(preamble));
+        assert!(loaded.export_clean);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
