@@ -304,9 +304,11 @@ impl LocalCasApp {
                         ui.strong("Typst template (PDF and Typst export)");
                         ui.add(
                             egui::Label::new(
-                                egui::RichText::new(
-                                    "Optional path to a readable Typst template or inline template text.                          Leave blank for the bundled grape-suite-inspired template. Custom                          templates must include the // LOCALCAS_HISTORY_BODY marker line.",
-                                )
+                                egui::RichText::new(concat!(
+                                    "Optional path to a readable Typst template or inline template text. ",
+                                    "Leave blank for the bundled grape-suite-inspired template. ",
+                                    "Custom templates must include the // LOCALCAS_HISTORY_BODY marker line."
+                                ))
                                 .weak(),
                             )
                             .wrap(),
@@ -322,9 +324,12 @@ impl LocalCasApp {
                         ui.strong("LaTeX preamble (LaTeX export)");
                         ui.add(
                             egui::Label::new(
-                                egui::RichText::new(
-                                    "Optional path to a readable LaTeX preamble file or inline preamble                          prefix. Leave blank for the built-in standalone preamble.",
-                                )
+                                egui::RichText::new(concat!(
+                                    "Optional path to a readable LaTeX preamble file or inline preamble prefix. ",
+                                    "Leave blank for the built-in standalone preamble. ",
+                                    "LaTeX export does not invoke a compiler; an invalid custom preamble is ",
+                                    "reported when you compile the .tex with pdflatex/TeX."
+                                ))
                                 .weak(),
                             )
                             .wrap(),

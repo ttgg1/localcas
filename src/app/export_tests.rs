@@ -1541,3 +1541,58 @@ fn plot_export_composites_stored_background_across_formats_and_clean_modes() {
         .to_rgba8();
     assert_eq!(original.get_pixel(0, 0).0, [0, 0, 0, 0]);
 }
+
+#[test]
+fn relational_operation_detection_tolerates_whitespace_before_parentheses() {
+    let entries = vec![
+        calc(
+            1,
+            "2 inverse_fourier (F, k, x)",
+            Some(r"2 \operatorname{inverse\_fourier}(F, k, x)"),
+            CalculationKind::Expression,
+            value(Some("F"), "F"),
+        ),
+        calc(
+            2,
+            "2 inverse_laplace (F, s, t)",
+            Some(r"2 \operatorname{inverse\_laplace}(F, s, t)"),
+            CalculationKind::Expression,
+            value(Some("F"), "F"),
+        ),
+        calc(
+            3,
+            "2 * laplace (1, t, s)",
+            Some(r"2 \operatorname{laplace}(1, t, s)"),
+            CalculationKind::Expression,
+            value(Some(r"\frac{1}{s}"), "1/s"),
+        ),
+        calc(
+            4,
+            "solve (x^2 - 1 = 0, x)",
+            Some(r"\operatorname{solve}(x^{2} - 1 = 0, x)"),
+            CalculationKind::Expression,
+            value(Some("x = 1"), "x = 1"),
+        ),
+        calc(
+            5,
+            "2 mysolve(x)",
+            Some(r"2 \operatorname{mysolve}(x)"),
+            CalculationKind::Expression,
+            value(Some("42"), "42"),
+        ),
+    ];
+    let latex = render_latex_document(&entries, None).unwrap();
+    let line = |needle: &str| {
+        latex
+            .lines()
+            .find(|line| line.contains(needle))
+            .unwrap_or_else(|| panic!("missing line {needle:?} in:\n{latex}"))
+    };
+    assert!(line("inverse\\_fourier").contains(r"\Rightarrow"));
+    assert!(line("inverse\\_laplace").contains(r"\Rightarrow"));
+    assert!(line("laplace").contains(r"\Rightarrow"));
+    assert!(line("operatorname{solve}").contains(r"\Rightarrow"));
+    let plain = line("mysolve");
+    assert!(plain.contains(" = "), "plain line: {plain}");
+    assert!(!plain.contains(r"\Rightarrow"), "plain line: {plain}");
+}

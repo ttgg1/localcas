@@ -2100,6 +2100,11 @@ fn readme_documents_history_export() {
         "\\Rightarrow",
         "Plot unavailable",
         "Uninstall",
+        "invalid custom preamble is not detected",
+        "pdflatex",
+        "cross-process lock",
+        "package cache",
+        "localcas itself performs no network access",
     ] {
         assert!(
             readme.contains(needle),
@@ -2118,6 +2123,18 @@ fn quick_start_help_documents_export_controls() {
         "LaTeX",
         "Settings",
         "Clean export",
+        "LOCALCAS_HISTORY_BODY",
+        "\\begin{document}",
+        "preamble",
+        "pdflatex",
+        "compiler",
+        "\\Rightarrow",
+        "escaped",
+        "plot",
+        "background",
+        "placeholder",
+        "omitting",
+        "package cache",
     ] {
         assert!(
             note.contains(needle),

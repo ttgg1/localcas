@@ -30,7 +30,9 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   and a raw `sage:` escape hatch.
 - **Local SageMath engine**: calculations run in your installed SageMath
   process in a persistent session, with cancellation and worker recovery that
-  replay prior assignments. No network connection is needed at runtime.
+  replay prior assignments. localcas itself uses no network connection at
+  runtime (optional export tools such as Typst may consult their own package
+  caches if you supply a custom template that imports packages).
 - **Typeset results and contextual help**: RaTeX-rendered LaTeX previews and
   results, diagnostics, a cursor-aware help panel, template chips, clickable
   examples, and a guided first-run tour.
@@ -106,10 +108,15 @@ interpreter.
   executable path (leave blank to use `pandoc` on `PATH`).
 - **Optional: `typst`** for history **PDF** export (tested with Typst 0.15);
   localcas runs `typst compile` locally on the generated Typst document. A
-  `typst` on `PATH` is used (no network access or package downloads).
-- **Optional: `pdflatex`** (TeX Live) for compiling LaTeX **`.tex`** export
-  files yourself or running the real-tool validation tests. LaTeX export
-  itself writes the `.tex` document without invoking an external tool.
+  `typst` on `PATH` is used. localcas itself performs no network access, and
+  the bundled template needs no downloads; however, a custom Typst template
+  that imports a package (for example `@preview/...`) may cause `typst` to
+  consult or download its own package cache.
+- **Optional: `pdflatex`** (TeX Live) for compiling and validating LaTeX
+  **`.tex`** export files yourself (or running the real-tool validation tests).
+  LaTeX export itself writes the `.tex` document without invoking a compiler,
+  so a syntactically invalid custom preamble is not caught until you compile
+  the `.tex` with `pdflatex`/TeX.
 
 Sage itself is not bundled; the installed Sage must be present at runtime.
 
@@ -986,7 +993,8 @@ for legacy configs):
 - **Clean export (typeset only)** — checkbox (`export_clean`, default
   `false`); see below.
 
-How the formats are produced (all local, with no network access):
+How the formats are produced (local tools only; localcas itself performs no
+network access):
 
 - **PDF** is rendered through the Typst backend: localcas converts the stored
   LaTeX math to Typst with `pandoc -f latex -t typst` and runs `typst compile`
@@ -997,18 +1005,25 @@ How the formats are produced (all local, with no network access):
   custom Typst template. Plot images are composited over their stored plot
   background, written as PNGs into a sibling
   `localcas-history-<UTC epoch seconds>-assets/` directory, and referenced
-  relatively so the generated `.typ` stays self-contained and compiles offline.
+  relatively so the generated `.typ` is self-contained and compiles offline
+  with the bundled template. A custom template that imports Typst packages
+  may cause `typst` to use or download its own package cache when compiled.
 - **LaTeX** (`.tex`) writes a standalone document using the built-in or custom
   preamble prefix; it needs no external tool to write the `.tex`. Plot images
   are composited over their stored plot background and written into a sibling
   `localcas-history-<UTC epoch seconds>-assets/` directory, then referenced
-  with `\includegraphics` by absolute path. You can compile the `.tex` locally
-  with `pdflatex` if desired.
+  with `\includegraphics` by absolute path. LaTeX export does not invoke a TeX
+  compiler, so a syntactically invalid custom preamble is not detected at
+  export time; compile the `.tex` locally with `pdflatex` (or another TeX
+  engine) to validate it and see TeX errors.
 
-Missing `pandoc`/`typst`, invalid templates/preambles, pandoc conversion
-failures, or compiler errors produce friendly errors (including a summary of
-the tool's stderr) and leave no partial output file. External commands are
-bounded by timeouts and are killed/reaped on timeout or cancellation.
+Missing `pandoc`/`typst`, invalid Typst templates (including a missing
+`// LOCALCAS_HISTORY_BODY` marker), pandoc conversion failures, or Typst
+compiler errors produce friendly errors (including a summary of the tool's
+stderr) and leave no partial output file. An invalid custom LaTeX preamble is
+instead reported by your TeX compiler when you compile the generated `.tex`.
+External commands are bounded by timeouts and are killed/reaped on timeout or
+cancellation.
 
 **Bundled Typst template:** `packaging/export/localcas-history.typ` is
 embedded into the binary (`include_str!`). It is inspired by
@@ -1017,7 +1032,10 @@ offline with a stock Typst install (no external `#import "@preview/..."`
 packages): purple primary/accent header and footer rules, Atkinson
 Hyperlegible/Libertinus text font fallbacks with STIX Two Math, clean margins,
 the title `localcas — Calculation history`, and per-calculation lines. Custom
-templates replace it and must include `// LOCALCAS_HISTORY_BODY`.
+templates replace it and must include `// LOCALCAS_HISTORY_BODY`; if a custom
+template imports packages such as `@preview/...`, `typst` may consult or
+download its own package cache even though localcas itself makes no network
+requests.
 
 **Document content and relation rule:** each export includes terminal history
 entries in chronological order (oldest → newest), one calculation block per
@@ -1056,13 +1074,18 @@ exportable blocks, export returns a friendly error and writes no output file,
 consistent with empty history. With the default (`export_clean: false`),
 the full export behavior above is unchanged.
 
-**Output location:** exports are saved atomically (temp file + rename) to
+**Output location:** exports are saved atomically per file (temp file + rename)
+to
 `${XDG_DOWNLOAD_DIR:-$HOME/Downloads}/localcas-history-<UTC epoch seconds>.<ext>`
 (`.pdf`, `.typ`, or `.tex`), creating the directory if needed. Same-second
-collisions get a `-1`, `-2`, … suffix so unrelated files are never overwritten;
-if the downloads directory cannot be used, localcas falls back to its data
-directory (`$XDG_DATA_HOME/localcas`). The full saved path is shown in the
-header on success. To choose another output directory, set `XDG_DOWNLOAD_DIR`
+collisions within a running instance get a `-1`, `-2`, … suffix to avoid
+overwriting unrelated files. The collision check followed by rename is
+check-then-rename rather than a cross-process lock, so concurrent localcas
+instances exporting in the same second to the same directory can race; avoid
+running simultaneous exports to the same destination if that matters. If the
+downloads directory cannot be used, localcas falls back to its data directory
+(`$XDG_DATA_HOME/localcas`). The full saved path is shown in the header on
+success. To choose another output directory, set `XDG_DOWNLOAD_DIR`
 before launching localcas (for example
 `XDG_DOWNLOAD_DIR="$HOME/Documents/localcas-exports" localcas`). Exported
 documents remain after uninstalling localcas, as noted in **Uninstall**.

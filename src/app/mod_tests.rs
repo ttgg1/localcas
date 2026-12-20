@@ -671,9 +671,16 @@ fn settings_dialog_renders_export_fields_and_cancel_restores_drafts() {
         "LaTeX preamble",
         "Clean export (typeset only)",
         "LOCALCAS_HISTORY_BODY",
+        "template text. Leave blank",
+        "preamble prefix. Leave blank",
+        "does not invoke a compiler",
     ] {
         assert!(all.contains(needle), "settings missing {needle:?}: {all}");
     }
+    assert!(
+        !all.contains("text.  ") && !all.contains("prefix.  "),
+        "settings explanation contains collapsed-looking long gaps: {all}"
+    );
 
     let typst_pos = texts
         .iter()

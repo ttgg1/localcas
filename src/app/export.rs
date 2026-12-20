@@ -280,6 +280,10 @@ fn has_relational_equals(value: &str) -> bool {
     false
 }
 
+fn is_word_byte(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_'
+}
+
 fn is_relational_operation(entry: &HistoryEntry) -> bool {
     let input = entry.input.trim().to_ascii_lowercase();
     if input.contains("==") {
@@ -293,11 +297,29 @@ fn is_relational_operation(entry: &HistoryEntry) -> bool {
         "fourier",
         "inverse_fourier",
     ] {
-        if input.starts_with(&format!("{command}("))
-            || input.starts_with(&format!("{command} "))
-            || input.contains(&format!("{command}("))
-        {
-            return true;
+        let mut rest = input.as_str();
+        let mut offset = 0usize;
+        while let Some(found) = rest.find(command) {
+            let start = offset + found;
+            let before = input[..start].chars().next_back();
+            let after = &input[start + command.len()..];
+            let at_token_start = before.map(|ch| !is_word_byte(ch)).unwrap_or(true);
+            let at_token_end = after
+                .chars()
+                .next()
+                .map(|ch| !is_word_byte(ch))
+                .unwrap_or(true);
+            if at_token_start && at_token_end {
+                let trimmed_after = after.trim_start();
+                let followed_by_call = trimmed_after.starts_with('(');
+                let leading_prefix_form =
+                    start == 0 && after.chars().next().is_some_and(char::is_whitespace);
+                if followed_by_call || leading_prefix_form {
+                    return true;
+                }
+            }
+            offset = start + command.len();
+            rest = &input[offset..];
         }
     }
     false
