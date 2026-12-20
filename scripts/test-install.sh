@@ -12,6 +12,7 @@ repo_root=$(CDPATH= cd -- "$script_dir/.." && pwd)
 install_sh="$repo_root/scripts/install.sh"
 desktop_template="$repo_root/packaging/localcas.desktop.in"
 icon_src="$repo_root/packaging/localcas.svg"
+license_src="$repo_root/LICENSE"
 SH_BIN=$(command -v sh)
 # Capture the host validator before any test restricts PATH.
 DESKTOP_VALIDATE=$(command -v desktop-file-validate 2>/dev/null || true)
@@ -58,6 +59,7 @@ make_bin_dir() {
 [ -f "$desktop_template" ] ||
   fail "missing desktop entry template: $desktop_template"
 [ -f "$icon_src" ] || fail "missing icon asset: $icon_src"
+[ -f "$license_src" ] || fail "missing license file: $license_src"
 
 asset="localcas-x86_64-unknown-linux-gnu.tar.gz"
 release="$work/release"
@@ -70,8 +72,9 @@ EOF
 chmod 755 "$archive_src/localcas"
 cp "$desktop_template" "$archive_src/localcas.desktop.in"
 cp "$icon_src" "$archive_src/localcas.svg"
+cp "$license_src" "$archive_src/LICENSE"
 tar -czf "$release/$asset" -C "$archive_src" \
-  localcas localcas.desktop.in localcas.svg
+  localcas localcas.desktop.in localcas.svg LICENSE
 (cd "$release" && sha256sum "$asset" > SHA256SUMS)
 
 # Build additional fake release tarballs that omit one required asset.
@@ -89,10 +92,13 @@ make_partial_release() {
 
 no_desktop_release="$work/release-no-desktop"
 make_partial_release "$no_desktop_release" "$work/archive-no-desktop" \
-  localcas localcas.svg
+  localcas localcas.svg LICENSE
 no_icon_release="$work/release-no-icon"
 make_partial_release "$no_icon_release" "$work/archive-no-icon" \
-  localcas localcas.desktop.in
+  localcas localcas.desktop.in LICENSE
+no_license_release="$work/release-no-license"
+make_partial_release "$no_license_release" "$work/archive-no-license" \
+  localcas localcas.desktop.in localcas.svg
 
 # Assert a desktop entry has the expected fields and validates.
 assert_desktop_entry() {
@@ -126,7 +132,7 @@ assert_desktop_entry() {
   fi
 }
 
-# Assert a successful install placed the binary, desktop entry, and icon.
+# Assert a successful install placed the binary, desktop entry, icon, and license.
 assert_install() {
   label=$1
   prefix=$2
@@ -147,9 +153,20 @@ assert_install() {
     fail "$label: installed icon should not be executable"
   cmp -s "$archive_src/localcas.svg" "$icon_file" ||
     fail "$label: installed icon content differs"
+  license_file="$data_home/licenses/localcas/LICENSE"
+  [ -f "$license_file" ] ||
+    fail "$label: license missing at $license_file"
+  [ ! -x "$license_file" ] ||
+    fail "$label: installed license should not be executable"
+  license_mode=$(stat -c '%a' "$license_file") ||
+    fail "$label: could not stat $license_file"
+  [ "$license_mode" = "644" ] ||
+    fail "$label: license mode is $license_mode, expected 644"
+  cmp -s "$license_src" "$license_file" ||
+    fail "$label: installed license content differs"
 }
 
-# Expect install.sh to fail without installing a binary, desktop file, or icon.
+# Expect install.sh to fail without installing a binary, desktop file, icon, or license.
 run_should_fail() {
   label=$1
   prefix=$2
@@ -176,6 +193,10 @@ run_should_fail() {
     cat "$log" >&2
     fail "$label: icon was installed despite failure"
   fi
+  if [ -e "$data_home/licenses/localcas/LICENSE" ]; then
+    cat "$log" >&2
+    fail "$label: license was installed despite failure"
+  fi
 }
 
 # 1. Success via explicit unauthenticated file:// release base URL with a
@@ -199,6 +220,8 @@ grep -qF "$success_xdg/applications/localcas.desktop" "$success_log" ||
   fail "success: output should report the installed desktop entry path"
 grep -qF "$success_xdg/icons/hicolor/scalable/apps/localcas.svg" "$success_log" ||
   fail "success: output should report the installed icon path"
+grep -qF "$success_xdg/licenses/localcas/LICENSE" "$success_log" ||
+  fail "success: output should report the installed license path"
 
 # 1a. wget-only PATH fallback from file:// with XDG_DATA_HOME unset installs
 #     under the default $HOME/.local/share.
@@ -339,6 +362,15 @@ run_should_fail missing-icon "$work/prefix-missing-icon" \
   "$SH_BIN" "$install_sh"
 grep -qi "icon" "$work/fail-missing-icon.log" ||
   fail "missing-icon: error should mention the missing icon"
+
+# 3d. Archive missing the license (with valid checksum) must fail without
+#     installing anything.
+run_should_fail missing-license "$work/prefix-missing-license" \
+  "$work/xdg-missing-license" \
+  env LOCALCAS_RELEASE_BASE_URL="file://$no_license_release" \
+  "$SH_BIN" "$install_sh"
+grep -qi "license" "$work/fail-missing-license.log" ||
+  fail "missing-license: error should mention the missing license"
 
 # 4. Non-Linux host must be refused (LOCALCAS_OS test override).
 run_should_fail non-linux "$work/prefix-non-linux" "$work/xdg-non-linux" \

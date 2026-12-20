@@ -2,6 +2,10 @@
 name = "localcas"
 version = "0.1.0"
 edition = "2021"
+description = "Native desktop calculator front end for a local SageMath installation"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/ttgg1/localcas"
+readme = "README.md"
 autotests = false
 
 [features]
