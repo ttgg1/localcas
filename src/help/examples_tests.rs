@@ -1,0 +1,261 @@
+use super::*;
+use std::collections::{HashMap, HashSet};
+
+#[test]
+fn catalog_has_unique_ids_nonempty_fields_and_all_categories() {
+    let examples = all_examples();
+    assert!(examples.len() >= 70, "expected a rich examples catalog");
+    let mut ids = HashSet::new();
+    let mut counts: HashMap<&'static str, usize> = HashMap::new();
+    for entry in examples {
+        assert!(ids.insert(entry.id), "duplicate example id {}", entry.id);
+        assert!(!entry.id.trim().is_empty());
+        assert!(!entry.title.trim().is_empty(), "{} title", entry.id);
+        assert!(
+            !entry.description.trim().is_empty(),
+            "{} description",
+            entry.id
+        );
+        assert!(!entry.input.trim().is_empty(), "{} input", entry.id);
+        assert!(!entry.tags.is_empty(), "{} tags", entry.id);
+        assert!(
+            entry.tags.iter().all(|tag| !tag.trim().is_empty()),
+            "{} empty tag",
+            entry.id
+        );
+        *counts.entry(entry.category.label()).or_default() += 1;
+    }
+    for category in ExampleCategory::ALL {
+        assert!(
+            counts.get(category.label()).copied().unwrap_or(0) >= 3,
+            "category {} needs at least 3 examples",
+            category.label()
+        );
+    }
+}
+
+#[test]
+fn every_example_compiles_through_mathlang() {
+    for entry in all_examples() {
+        let compiled = crate::mathlang::compile(entry.input).unwrap_or_else(|diags| {
+            panic!(
+                "example {} `{}` failed to compile: {diags:?}",
+                entry.id, entry.input
+            )
+        });
+        assert!(
+            !compiled.sage_code.trim().is_empty(),
+            "example {} compiled to empty Sage",
+            entry.id
+        );
+        if compiled.kind != crate::mathlang::CalculationKind::RawSage {
+            assert!(
+                compiled.latex.is_some(),
+                "example {} has no LaTeX preview",
+                entry.id
+            );
+        }
+    }
+}
+
+#[test]
+fn catalog_covers_implemented_features_and_graduate_hep_examples() {
+    let inputs: Vec<&str> = all_examples().iter().map(|e| e.input).collect();
+    let has = |needle: &str| inputs.iter().any(|input| input.contains(needle));
+    for needle in [
+        "int ",
+        "d/dx",
+        "lim ",
+        "sum ",
+        "prod ",
+        "taylor(",
+        "nint",
+        "find_root",
+        "nsolve",
+        "solve(",
+        "simplify(",
+        "factor(",
+        "expand(",
+        "approx(",
+        "plot(",
+        "= const",
+        "sage:",
+        "==",
+        "u_t",
+        "laplace(",
+        "inverse_laplace(",
+        "fourier(",
+        "inverse_fourier(",
+        "dot(",
+        "cross(",
+        "grad(",
+        "div(",
+        "curl(",
+        "laplacian(",
+        "det(",
+        "eigenvalues(",
+        "polar(",
+        "rect(",
+        "x^",
+        "[[",
+        "[",
+    ] {
+        assert!(
+            has(needle),
+            "examples catalog missing coverage for `{needle}`"
+        );
+    }
+    assert!(inputs.iter().any(|input| input.contains("i)")));
+    assert!(inputs
+        .iter()
+        .any(|input| input.trim_start().starts_with("a =")));
+    assert!(inputs.iter().any(|input| input.contains("sqrt(")));
+
+    let graduate_hep: Vec<&ExampleEntry> = all_examples()
+        .iter()
+        .filter(|entry| entry.tags.iter().any(|tag| tag == "graduate"))
+        .collect();
+    assert!(
+        graduate_hep.len() >= 8,
+        "expected at least 8 graduate particle/HEP examples, found {}",
+        graduate_hep.len()
+    );
+    for needle in [
+        "relativity",
+        "particle physics",
+        "qcd",
+        "qft",
+        "collider",
+        "luminosity",
+        "standard model",
+        "compton",
+    ] {
+        assert!(
+            graduate_hep
+                .iter()
+                .any(|entry| entry.tags.iter().any(|tag| tag == needle)
+                    || entry.title.to_lowercase().contains(needle)),
+            "graduate examples missing HEP coverage `{needle}`"
+        );
+    }
+}
+
+#[test]
+fn catalog_covers_combinatorics_and_factorial_examples() {
+    let examples = all_examples();
+    for (id, input) in [
+        ("binomial-coefficient", "binom(5, 2)"),
+        ("binomial-shortcut", "(5; 2)"),
+        ("factorial-postfix", "5!"),
+        ("multinomial-parts", "multinomial(3, 1, 2)"),
+        ("falling-factorial", "perm(5, 2)"),
+        ("gamma-function", "gamma(5)"),
+    ] {
+        let entry = examples
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap_or_else(|| panic!("missing combinatorics example {id}"));
+        assert_eq!(entry.input, input, "{id}");
+        assert_eq!(entry.category, ExampleCategory::Algebra, "{id}");
+        let compiled = crate::mathlang::compile(entry.input).unwrap_or_else(|diags| {
+            panic!("combinatorics example {id} failed to compile: {diags:?}")
+        });
+        assert!(!compiled.sage_code.trim().is_empty(), "{id}");
+        assert!(compiled.latex.is_some(), "{id}");
+    }
+    let inputs: Vec<&str> = examples.iter().map(|entry| entry.input).collect();
+    for needle in ["binom(", "(5; 2)", "5!", "multinomial(", "perm(", "gamma("] {
+        assert!(
+            inputs.iter().any(|input| input.contains(needle)),
+            "examples catalog missing combinatorics coverage for `{needle}`"
+        );
+    }
+}
+
+#[test]
+fn category_filter_and_search_are_case_insensitive_and_token_based() {
+    let all = filter_examples("", None);
+    assert_eq!(all.len(), all_examples().len());
+
+    let calculus = filter_examples("", Some(ExampleCategory::Calculus));
+    assert!(calculus.len() >= 10);
+    assert!(calculus
+        .iter()
+        .all(|entry| entry.category == ExampleCategory::Calculus));
+
+    let plots = filter_examples("PLOT", Some(ExampleCategory::Plotting));
+    assert!(!plots.is_empty());
+    assert!(plots
+        .iter()
+        .all(|entry| entry.category == ExampleCategory::Plotting));
+
+    let integral = filter_examples("INTEGRAL definite", None);
+    assert!(integral
+        .iter()
+        .any(|entry| entry.input.contains("int ") || entry.input.starts_with("nint")));
+
+    let multi = filter_examples("laplace transform", None);
+    assert!(!multi.is_empty());
+    assert!(multi
+        .iter()
+        .any(|entry| entry.input.starts_with("laplace(")));
+
+    let hep = filter_examples("graduate particle physics", None);
+    assert!(hep.len() >= 8);
+
+    assert!(filter_examples("zzzz-nothing-matches", None).is_empty());
+    assert!(filter_examples("int", Some(ExampleCategory::Plotting)).is_empty());
+}
+
+#[test]
+fn acceptance_examples_are_present_and_clickable_inputs_compile() {
+    for input in ["int 1/(1+x^2) dx", "phi = const"] {
+        let matches = filter_examples(input, None);
+        assert!(
+            matches.iter().any(|entry| entry.input == input),
+            "missing example `{input}`"
+        );
+    }
+}
+
+#[test]
+fn hep_decay_examples_match_formulas_and_numeric_expectations() {
+    use std::f64::consts::PI;
+    let example = |id: &str| {
+        all_examples()
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap_or_else(|| panic!("missing example {id}"))
+    };
+
+    let momentum_entry = example("hep-two-body-momentum");
+    assert_eq!(
+        momentum_entry.input,
+        "sqrt((10^2 - (1 + 2)^2)*(10^2 - (1 - 2)^2))/(2*10)"
+    );
+    assert!(
+        !momentum_entry.input.contains("2*sqrt(10)"),
+        "denominator must use sqrt(s)=10, not a nested square root"
+    );
+    let s = 10.0_f64.powi(2);
+    let m1 = 1.0_f64;
+    let m2 = 2.0_f64;
+    let p = ((s - (m1 + m2).powi(2)) * (s - (m1 - m2).powi(2))).sqrt() / (2.0 * s.sqrt());
+    assert!((p - 4.745_787_605_866_912).abs() < 1e-9, "p={p}");
+    assert!(
+        ((p - 4.745_787).abs() < 1e-5),
+        "two-body momentum should be ~4.746 GeV, got {p}"
+    );
+
+    let width_entry = example("hep-two-body-width");
+    assert_eq!(width_entry.input, "1.5/(8*pi*5^2)*12");
+    let gamma = 1.5 * 12.0 / (8.0 * PI * 5.0_f64.powi(2));
+    assert!(
+        (gamma - 0.028_647_889_756_541_16).abs() < 1e-12,
+        "width={gamma}"
+    );
+    assert!(
+        (gamma - 0.028_647_89).abs() < 1e-8,
+        "two-body width should be ~0.02865 GeV, got {gamma}"
+    );
+}

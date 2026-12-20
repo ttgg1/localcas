@@ -1,0 +1,500 @@
+use std::collections::HashSet;
+
+use super::{registry, Completion};
+
+/// Resolve which help entry best matches the input and cursor position.
+///
+/// The cursor is a byte offset. Out-of-range or inside-character offsets are
+/// clamped forward to a character boundary so slicing/scanning never panics.
+pub fn context_key(input: &str, cursor_byte: usize) -> &'static str {
+    if input.trim_start().starts_with("sage:") {
+        return "raw_sage";
+    }
+    if top_level_constant_declaration(input).is_some() {
+        return "constants";
+    }
+
+    let cursor = clamp_cursor(input, cursor_byte);
+    let scan = scan_input(input);
+    let assignment = top_level_assignment(input);
+
+    if let Some(hit) = scan
+        .constructs
+        .iter()
+        .find(|hit| hit.start <= cursor && cursor < hit.end)
+    {
+        return hit.key;
+    }
+    if let Some((start, end)) = assignment {
+        if start <= cursor && cursor < end {
+            return "assignment";
+        }
+    }
+    if scan
+        .functions
+        .iter()
+        .any(|&(start, end)| start <= cursor && cursor < end)
+    {
+        return "functions";
+    }
+    if let Some(hit) = scan.constructs.first() {
+        return hit.key;
+    }
+    if assignment.is_some() {
+        return "assignment";
+    }
+    "quick_start"
+}
+
+pub fn completions(prefix: &str, session_vars: &[String]) -> Vec<Completion> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+
+    for &(text, detail) in registry::COMMANDS {
+        if text.starts_with(prefix) && seen.insert(text.to_string()) {
+            out.push(Completion {
+                text: text.to_string(),
+                detail,
+            });
+        }
+    }
+    for &(text, detail) in registry::FUNCTIONS {
+        if text.starts_with(prefix) && seen.insert(text.to_string()) {
+            out.push(Completion {
+                text: text.to_string(),
+                detail,
+            });
+        }
+    }
+    for var in session_vars {
+        if !var.is_empty() && var.starts_with(prefix) && seen.insert(var.clone()) {
+            out.push(Completion {
+                text: var.clone(),
+                detail: "Session variable",
+            });
+        }
+    }
+
+    out
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ConstructHit {
+    start: usize,
+    end: usize,
+    key: &'static str,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct ScanResult {
+    constructs: Vec<ConstructHit>,
+    functions: Vec<(usize, usize)>,
+}
+
+pub(super) fn clamp_cursor(input: &str, cursor_byte: usize) -> usize {
+    let mut cursor = cursor_byte.min(input.len());
+    while cursor < input.len() && !input.is_char_boundary(cursor) {
+        cursor += 1;
+    }
+    cursor
+}
+
+pub(super) fn scan_input(input: &str) -> ScanResult {
+    let mut constructs = scan_vector_literals(input);
+    if let Some(hit) = pde_equation_hit(input) {
+        constructs.push(hit);
+    }
+    let mut result = ScanResult {
+        constructs,
+        functions: Vec::new(),
+    };
+    let mut i = 0;
+
+    while i < input.len() {
+        let ch = input[i..].chars().next().expect("index is within input");
+        if !is_ident_start(ch) {
+            i += ch.len_utf8();
+            continue;
+        }
+
+        if let Some(end) = match_derivative(input, i) {
+            result.constructs.push(ConstructHit {
+                start: i,
+                end,
+                key: "derivative",
+            });
+            i = end;
+            continue;
+        }
+
+        let start = i;
+        let mut end = i + ch.len_utf8();
+        while end < input.len() {
+            let next = input[end..].chars().next().expect("index is within input");
+            if is_ident_continue(next) {
+                end += next.len_utf8();
+            } else {
+                break;
+            }
+        }
+
+        let normalized = normalize_word(&input[start..end]);
+        let mut prime_end = end;
+        while input[prime_end..].starts_with('\'') {
+            prime_end += 1;
+        }
+        if prime_end > end {
+            result.constructs.push(ConstructHit {
+                start,
+                end: prime_end,
+                key: "ode",
+            });
+            i = prime_end;
+            continue;
+        }
+        if normalized == "solve" {
+            if let Some(system_end) = system_solve_end(input, end) {
+                result.constructs.push(ConstructHit {
+                    start,
+                    end: system_end,
+                    key: "matrices",
+                });
+                i = end;
+                continue;
+            }
+        }
+        if let Some(key) = construct_key(&normalized) {
+            result.constructs.push(ConstructHit { start, end, key });
+        } else if is_function_word(&normalized) {
+            result.functions.push((start, end));
+        }
+
+        i = end;
+    }
+
+    result.constructs.sort_by_key(|hit| (hit.start, hit.end));
+    result
+}
+
+pub(super) fn pde_equation_hit(input: &str) -> Option<ConstructHit> {
+    let leading = input.len() - input.trim_start().len();
+    let mut depth = 0usize;
+    let mut i = 0;
+    let mut has_double_equals = false;
+    let mut has_prime = false;
+    while i < input.len() {
+        let ch = input[i..].chars().next().expect("index is within input");
+        match ch {
+            '(' | '[' => {
+                depth += 1;
+                i += ch.len_utf8();
+            }
+            ')' | ']' => {
+                depth = depth.saturating_sub(1);
+                i += ch.len_utf8();
+            }
+            '\'' if depth == 0 => {
+                has_prime = true;
+                i += 1;
+            }
+            '=' if depth == 0 && input[i..].starts_with("==") => {
+                has_double_equals = true;
+                i += 2;
+            }
+            _ => i += ch.len_utf8(),
+        }
+    }
+    if !has_double_equals || has_prime {
+        return None;
+    }
+    let mut i = 0;
+    while i < input.len() {
+        let ch = input[i..].chars().next().expect("index is within input");
+        if !is_ident_start(ch) {
+            i += ch.len_utf8();
+            continue;
+        }
+        let start = i;
+        i += ch.len_utf8();
+        while i < input.len() {
+            let next = input[i..].chars().next().expect("index is within input");
+            if is_ident_continue(next) {
+                i += next.len_utf8();
+            } else {
+                break;
+            }
+        }
+        let normalized = normalize_word(&input[start..i]);
+        if let Some((base, suffix)) = normalized.split_once('_') {
+            if !base.is_empty()
+                && !base.contains('_')
+                && !suffix.is_empty()
+                && suffix
+                    .chars()
+                    .all(|letter| matches!(letter, 'x' | 'y' | 'z' | 't'))
+            {
+                return Some(ConstructHit {
+                    start: leading,
+                    end: input.len().saturating_add(1),
+                    key: "pde",
+                });
+            }
+        }
+    }
+    None
+}
+
+pub(super) fn scan_vector_literals(input: &str) -> Vec<ConstructHit> {
+    let mut hits = Vec::new();
+    let mut stack = Vec::new();
+    for (idx, ch) in input.char_indices() {
+        match ch {
+            '[' => stack.push(idx),
+            ']' => {
+                if let Some(start) = stack.pop() {
+                    let key = if bracket_is_matrix(input, start, idx) {
+                        "matrices"
+                    } else {
+                        "vectors"
+                    };
+                    hits.push(ConstructHit {
+                        start,
+                        end: idx + ch.len_utf8(),
+                        key,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    // While editing, an unmatched `[` still counts as a vector/matrix literal
+    // through the end of the input (inclusive of a cursor at EOF).
+    let open_end = input.len().saturating_add(1);
+    for start in stack {
+        let key = if input[start + 1..].trim_start().starts_with('[') {
+            "matrices"
+        } else {
+            "vectors"
+        };
+        hits.push(ConstructHit {
+            start,
+            end: open_end,
+            key,
+        });
+    }
+    hits
+}
+
+pub(super) fn bracket_is_matrix(input: &str, start: usize, close: usize) -> bool {
+    input[start + 1..close].trim_start().starts_with('[')
+}
+
+pub(super) fn system_solve_end(input: &str, word_end: usize) -> Option<usize> {
+    let mut chars = input[word_end..].char_indices().peekable();
+    while let Some(&(_, ch)) = chars.peek() {
+        if ch.is_whitespace() {
+            chars.next();
+        } else {
+            break;
+        }
+    }
+    let (paren_offset, ch) = chars.next()?;
+    if ch != '(' {
+        return None;
+    }
+    let open_paren = word_end + paren_offset;
+    let mut rest = input[open_paren + 1..].chars().peekable();
+    while let Some(&ch) = rest.peek() {
+        if ch.is_whitespace() {
+            rest.next();
+        } else {
+            break;
+        }
+    }
+    if rest.peek() != Some(&'[') {
+        return None;
+    }
+    let mut depth = 0usize;
+    for (offset, ch) in input[open_paren..].char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(open_paren + offset + ch.len_utf8());
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(input.len().saturating_add(1))
+}
+
+pub(super) fn top_level_constant_declaration(input: &str) -> Option<(usize, usize)> {
+    let trimmed = input.trim_start();
+    let leading = input.len() - trimmed.len();
+    let trimmed_end = input.trim_end().len();
+
+    let mut chars = trimmed.char_indices();
+    let (_, first) = chars.next()?;
+    if !is_ident_start(first) {
+        return None;
+    }
+
+    let mut name_end = first.len_utf8();
+    for (idx, ch) in chars {
+        if is_ident_continue(ch) {
+            name_end = idx + ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+
+    let after = trimmed[name_end..].trim_start();
+    let rest = after.strip_prefix('=')?;
+    if rest.trim() == "const" {
+        Some((leading, trimmed_end))
+    } else {
+        None
+    }
+}
+
+pub(super) fn top_level_assignment(input: &str) -> Option<(usize, usize)> {
+    let trimmed = input.trim_start();
+    let leading = input.len() - trimmed.len();
+
+    let mut chars = trimmed.char_indices();
+    let (_, first) = chars.next()?;
+    if !is_ident_start(first) {
+        return None;
+    }
+
+    let mut name_end = first.len_utf8();
+    for (idx, ch) in chars {
+        if is_ident_continue(ch) {
+            name_end = idx + ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+
+    let after = trimmed[name_end..].trim_start();
+    if after.starts_with('=') {
+        Some((leading, leading + name_end))
+    } else {
+        None
+    }
+}
+
+pub(super) fn match_derivative(input: &str, start: usize) -> Option<usize> {
+    if input[..start]
+        .chars()
+        .next_back()
+        .is_some_and(is_ident_continue)
+    {
+        return None;
+    }
+    let rest = input.get(start..)?;
+    let after = rest.strip_prefix("d/d")?;
+
+    match after.chars().next() {
+        None => Some(start + 3),
+        Some(ch) if is_differential_var_char(ch) => {
+            let end = start + 3 + ch.len_utf8();
+            if input[end..].chars().next().is_some_and(is_ident_continue) {
+                None
+            } else {
+                Some(end)
+            }
+        }
+        Some(ch) if is_ident_continue(ch) => None,
+        Some(_) => Some(start + 3),
+    }
+}
+
+pub(super) fn is_differential_var_char(ch: char) -> bool {
+    ch.is_ascii_alphabetic() || matches!(ch, 'α'..='ω')
+}
+
+pub(super) fn construct_key(normalized: &str) -> Option<&'static str> {
+    match normalized {
+        "int" => Some("int"),
+        "lim" => Some("limit"),
+        "sum" => Some("sum"),
+        "prod" => Some("prod"),
+        "taylor" => Some("taylor"),
+        "solve" => Some("solve"),
+        "simplify" => Some("simplify"),
+        "factor" => Some("factor"),
+        "expand" => Some("expand"),
+        "approx" => Some("approx"),
+        "plot" => Some("plot"),
+        "nint" | "find_root" | "nsolve" => Some("numerics"),
+        "ode" => Some("ode"),
+        "pde" => Some("pde"),
+        "laplace" | "inverse_laplace" | "fourier" | "inverse_fourier" => Some("transforms"),
+        "dot" | "cross" | "norm" | "grad" | "div" | "curl" | "laplacian" => Some("vectors"),
+        "det" | "transpose" | "inverse" | "rank" | "trace" | "rref" | "eigenvalues"
+        | "eigenvectors" | "charpoly" => Some("matrices"),
+        "conjugate" | "conj" | "real_part" | "re" | "imag_part" | "im" | "arg" | "polar"
+        | "rect" | "i" | "I" => Some("complex"),
+        "binom" | "choose" | "factorial" | "multinomial" | "perm" | "arrangements"
+        | "falling_factorial" | "rising_factorial" | "gamma" => Some("combinatorics"),
+        _ => None,
+    }
+}
+
+pub(super) fn is_function_word(normalized: &str) -> bool {
+    registry::FUNCTIONS
+        .iter()
+        .any(|(name, _)| *name == normalized)
+}
+
+pub(super) fn is_ident_start(ch: char) -> bool {
+    ch.is_ascii_alphabetic() || ch == '_' || is_ident_greek(ch)
+}
+
+pub(super) fn is_ident_continue(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_' || is_ident_greek(ch)
+}
+
+pub(super) fn is_ident_greek(ch: char) -> bool {
+    matches!(ch, 'α'..='ω' | 'Σ' | '∏' | '∞')
+}
+
+pub(super) fn normalize_word(word: &str) -> String {
+    let mut out = String::with_capacity(word.len());
+    for ch in word.chars() {
+        match ch {
+            'α' => out.push_str("alpha"),
+            'β' => out.push_str("beta"),
+            'γ' => out.push_str("gamma"),
+            'δ' => out.push_str("delta"),
+            'ε' => out.push_str("epsilon"),
+            'ζ' => out.push_str("zeta"),
+            'η' => out.push_str("eta"),
+            'θ' => out.push_str("theta"),
+            'ι' => out.push_str("iota"),
+            'κ' => out.push_str("kappa"),
+            'λ' => out.push_str("lambda"),
+            'μ' => out.push_str("mu"),
+            'ν' => out.push_str("nu"),
+            'ξ' => out.push_str("xi"),
+            'ο' => out.push_str("omicron"),
+            'π' => out.push_str("pi"),
+            'ρ' => out.push_str("rho"),
+            'σ' | 'ς' => out.push_str("sigma"),
+            'τ' => out.push_str("tau"),
+            'υ' => out.push_str("upsilon"),
+            'φ' => out.push_str("phi"),
+            'χ' => out.push_str("chi"),
+            'ψ' => out.push_str("psi"),
+            'ω' => out.push_str("omega"),
+            'Σ' => out.push_str("sum"),
+            '∏' => out.push_str("prod"),
+            '∞' => out.push_str("inf"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
