@@ -88,6 +88,9 @@ fn reserved_vocabulary_is_complete_and_allows_ordinary_names() {
     assert!(is_reserved_constant_name("__localcas_quantity__"));
     assert!(is_reserved_constant_name("__localcas_unit__"));
     assert!(is_reserved_constant_name("__localcas_convert__"));
+    assert!(is_reserved_constant_name("steps"));
+    assert!(FRIENDLY_FUNCTIONS.contains(&"steps"));
+    assert!(is_reserved_constant_name("__localcas_integration_steps__"));
     assert!(
         !is_reserved_constant_name("to"),
         "`to` must stay contextual and usable as a variable name"
@@ -230,6 +233,8 @@ fn worker_friendly_names_stay_within_shared_reserved_vocabulary() {
     assert!(is_reserved_constant_name("__localcas_inverse_laplace__"));
     assert!(is_reserved_constant_name("__localcas_fourier__"));
     assert!(is_reserved_constant_name("__localcas_inverse_fourier__"));
+    assert!(is_reserved_constant_name("__localcas_integration_steps__"));
+    assert!(is_reserved_constant_name("steps"));
     assert!(is_reserved_constant_name("__localcas_pde__"));
     assert_eq!(split_pde_suffix_identifier("u_t"), Some(("u", "t")));
     assert_eq!(split_pde_suffix_identifier("u_txy"), Some(("u", "txy")));

@@ -496,6 +496,34 @@ fn call_to_sage(name: &str, args: &[Expr], ctx: SageCtx<'_>) -> String {
         "rising_factorial" => format!("rising_factorial({})", join_args(args)),
         "multinomial" => format!("__localcas_multinomial__({})", join_args(args)),
         "gamma" => format!("__localcas_gamma__({})", join_args(args)),
+        "steps" => {
+            if let Some(Expr::Integral {
+                integrand,
+                var,
+                lower,
+                upper,
+                ..
+            }) = args.first()
+            {
+                let lower = lower
+                    .as_deref()
+                    .map(|expr| expr_to_sage_ctx(expr, ctx))
+                    .unwrap_or_else(|| "None".to_string());
+                let upper = upper
+                    .as_deref()
+                    .map(|expr| expr_to_sage_ctx(expr, ctx))
+                    .unwrap_or_else(|| "None".to_string());
+                format!(
+                    "__localcas_integration_steps__({}, '{}', {}, {})",
+                    expr_to_sage_ctx(integrand, ctx),
+                    ident_to_sage(var),
+                    lower,
+                    upper
+                )
+            } else {
+                format!("__localcas_integration_steps__({})", join_args(args))
+            }
+        }
         "normal" | "gaussian" => format!("__localcas_dist_normal__({})", join_args(args)),
         "normal_cdf" => format!("__localcas_dist_normal_cdf__({})", join_args(args)),
         "normal_mean" => format!("__localcas_dist_normal_mean__({})", join_args(args)),

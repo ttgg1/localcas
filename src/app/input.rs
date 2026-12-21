@@ -430,36 +430,7 @@ impl LocalCasApp {
         }
         match compile(&trimmed) {
             Ok(compiled) => {
-                let id = self.session.next_id;
-                let plot_path = if compiled.kind == CalculationKind::Plot {
-                    Some(
-                        self.plot_dir
-                            .join(format!("{id}.png"))
-                            .to_string_lossy()
-                            .into_owned(),
-                    )
-                } else {
-                    None
-                };
-                let (kind, name) = eval_target(&compiled.kind);
-
-                let style = plot_style(&self.active_scheme());
-                let plot_style_field = if kind == EvalKind::Plot {
-                    self.pending_plot_backgrounds.insert(id, style.background);
-                    Some(style)
-                } else {
-                    None
-                };
-
-                self.session.push_pending(id, trimmed, &compiled);
-                self.bridge.submit(EvalRequest {
-                    id,
-                    kind,
-                    code: compiled.sage_code,
-                    name,
-                    plot_path,
-                    plot_style: plot_style_field,
-                });
+                self.submit_compiled(trimmed, compiled);
                 self.clear_input();
             }
             Err(diagnostics) => {
@@ -468,6 +439,51 @@ impl LocalCasApp {
                 self.compiled_input = Some((self.input.clone(), Err(diagnostics)));
             }
         }
+    }
+
+    /// Submit the wrapped `steps(...)` request from a result-card action using
+    /// the normal pending-entry/bridge path without touching editor input.
+    pub(super) fn submit_steps_input(&mut self, steps_input: String) {
+        let trimmed = steps_input.trim().to_string();
+        if trimmed.is_empty() {
+            return;
+        }
+        if let Ok(compiled) = compile(&trimmed) {
+            self.submit_compiled(trimmed, compiled);
+        }
+    }
+
+    fn submit_compiled(&mut self, trimmed: String, compiled: crate::mathlang::CompiledCalculation) {
+        let id = self.session.next_id;
+        let plot_path = if compiled.kind == CalculationKind::Plot {
+            Some(
+                self.plot_dir
+                    .join(format!("{id}.png"))
+                    .to_string_lossy()
+                    .into_owned(),
+            )
+        } else {
+            None
+        };
+        let (kind, name) = eval_target(&compiled.kind);
+
+        let style = plot_style(&self.active_scheme());
+        let plot_style_field = if kind == EvalKind::Plot {
+            self.pending_plot_backgrounds.insert(id, style.background);
+            Some(style)
+        } else {
+            None
+        };
+
+        self.session.push_pending(id, trimmed, &compiled);
+        self.bridge.submit(EvalRequest {
+            id,
+            kind,
+            code: compiled.sage_code,
+            name,
+            plot_path,
+            plot_style: plot_style_field,
+        });
     }
 }
 

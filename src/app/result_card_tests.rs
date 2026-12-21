@@ -37,7 +37,7 @@ fn render_actions(
     typst: &mut TypstManager,
 ) -> Vec<String> {
     let output = ctx.run_ui(Default::default(), |ui| {
-        copy_actions(ui, entry, latex, "fallback", "out", typst, false);
+        copy_actions(ui, entry, latex, "fallback", "out", typst, false, false);
     });
     let mut texts = Vec::new();
     for clipped in &output.shapes {
@@ -71,7 +71,16 @@ fn render_action_rows(
 ) -> Vec<(String, usize)> {
     let output = ctx.run_ui(Default::default(), |ui| {
         ui.set_width(width);
-        copy_actions(ui, entry, latex, "fallback", "out", typst, compact_failure);
+        copy_actions(
+            ui,
+            entry,
+            latex,
+            "fallback",
+            "out",
+            typst,
+            compact_failure,
+            false,
+        );
     });
     let mut rows = Vec::new();
     for clipped in &output.shapes {
@@ -243,6 +252,87 @@ fn compact_rail_failure_label_stays_single_row_while_desk_wraps() {
         assert!(
             compact.iter().any(|(text, _)| text == control),
             "missing `{control}` in {compact:?}"
+        );
+    }
+}
+
+#[test]
+fn show_steps_action_is_limited_to_completed_value_integrals() {
+    let mut entry = sample_entry(30);
+    entry.input = "int x^2 dx".to_string();
+    assert_eq!(
+        show_steps_input(&entry),
+        Some("steps(int x^2 dx)".to_string())
+    );
+    entry.input = "  int 0..1 x^2 sin(x) dx  ".to_string();
+    assert_eq!(
+        show_steps_input(&entry),
+        Some("steps(int 0..1 x^2 sin(x) dx)".to_string())
+    );
+    entry.input = "int(x^2) dx".to_string();
+    assert_eq!(
+        show_steps_input(&entry),
+        Some("steps(int(x^2) dx)".to_string())
+    );
+
+    entry.input = "steps(int x^2 dx)".to_string();
+    assert_eq!(show_steps_input(&entry), None);
+    entry.input = "sin(x)".to_string();
+    assert_eq!(show_steps_input(&entry), None);
+    entry.input = "a = int x^2 dx".to_string();
+    assert_eq!(show_steps_input(&entry), None);
+
+    entry.input = "int x^2 dx".to_string();
+    entry.kind = CalculationKind::RawSage;
+    assert_eq!(show_steps_input(&entry), None);
+    entry.kind = CalculationKind::Plot;
+    assert_eq!(show_steps_input(&entry), None);
+    entry.kind = CalculationKind::Expression;
+
+    for outcome in [
+        Outcome::Pending,
+        Outcome::Cancelled,
+        Outcome::Error {
+            message: "failed".to_string(),
+        },
+        Outcome::Plot {
+            image_path: "plot.png".into(),
+            background: [0, 0, 0],
+        },
+    ] {
+        entry.outcome = outcome;
+        assert_eq!(show_steps_input(&entry), None);
+    }
+}
+
+#[test]
+fn show_steps_button_renders_in_action_row_only_when_requested() {
+    let ctx = egui::Context::default();
+    let entry = sample_entry(31);
+    let mut typst = TypstManager::new();
+
+    let texts = render_actions(&ctx, &entry, Some("x"), &mut typst);
+    assert!(
+        texts.iter().all(|text| text != "Show steps"),
+        "texts: {texts:?}"
+    );
+
+    let output = ctx.run_ui(Default::default(), |ui| {
+        copy_actions(ui, &entry, Some("x"), "x", "", &mut typst, false, true);
+    });
+    let mut texts = Vec::new();
+    for clipped in &output.shapes {
+        collect_texts(&clipped.shape, &mut texts);
+    }
+    output.drop_without_applying_deltas();
+    assert!(
+        texts.iter().any(|text| text == "Show steps"),
+        "texts: {texts:?}"
+    );
+    for control in ["Copy LaTeX", "Copy Sage", "Copy text"] {
+        assert!(
+            texts.iter().any(|text| text == control),
+            "missing `{control}` in {texts:?}"
         );
     }
 }

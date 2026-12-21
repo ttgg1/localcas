@@ -46,13 +46,13 @@ fn registry_covers_all_constructs() {
             "{key} needs 1-4 syntax forms"
         );
         let max_examples = match *key {
+            "int" => 7,
+            "functions" | "matrices" | "numerics" | "pde" | "transforms" | "combinatorics" => 5,
             "vectors" => 9,
             "distributions" | "statmech" | "units" => 12,
             "constants" => 10,
             "quick_start" | "complex" => 7,
             "ode" => 6,
-            "int" | "functions" | "matrices" | "numerics" | "pde" | "transforms"
-            | "combinatorics" => 5,
             "derivative" | "limit" | "sum" | "prod" | "solve" | "simplify" | "factor"
             | "expand" | "approx" | "plot" | "assignment" | "raw_sage" => 4,
             _ => 3,
@@ -125,7 +125,6 @@ fn quick_start_has_varied_compilable_examples() {
 #[test]
 fn help_registry_entries_offer_richer_example_sets() {
     for key in [
-        "int",
         "derivative",
         "limit",
         "sum",
@@ -147,6 +146,12 @@ fn help_registry_entries_offer_richer_example_sets() {
             entry.examples.len()
         );
     }
+    let int = entry("int").expect("int help entry");
+    assert!(
+        (4..=7).contains(&int.examples.len()),
+        "int should have 4-7 examples, has {}",
+        int.examples.len()
+    );
     let constants = entry("constants").expect("constants entry");
     assert!(
         (4..=10).contains(&constants.examples.len()),
@@ -2745,6 +2750,125 @@ fn units_help_entry_context_and_completions() {
         assert!(
             all.iter().any(|x| x.text == name && !x.detail.is_empty()),
             "missing unit completion {name}"
+        );
+    }
+}
+
+#[test]
+fn integration_steps_help_entry_context_and_completions() {
+    let entry = entry("int").expect("int help entry");
+    assert!(
+        entry
+            .syntax
+            .iter()
+            .any(|line| line.starts_with("steps(int")),
+        "int help syntax missing steps(...): {:?}",
+        entry.syntax
+    );
+    assert!(
+        entry.summary.contains("manualintegrate") || entry.summary.contains("steps"),
+        "int summary should mention steps/manualintegrate: {:?}",
+        entry.summary
+    );
+    let examples: Vec<&str> = entry.examples.iter().map(|ex| ex.input).collect();
+    for expected in ["int x^2 dx", "steps(int x^2 dx)", "steps(int 0..1 x^2 dx)"] {
+        assert!(
+            examples.contains(&expected),
+            "int help examples missing {expected:?}: {examples:?}"
+        );
+    }
+    for example in entry.examples {
+        let compiled = crate::mathlang::compile(example.input).unwrap_or_else(|diags| {
+            panic!(
+                "int example {:?} failed to compile: {diags:?}",
+                example.input
+            )
+        });
+        assert!(!compiled.sage_code.trim().is_empty());
+        assert!(compiled.latex.is_some());
+    }
+    let steps_indefinite = crate::mathlang::compile("steps(int x^2 dx)").expect("steps compile");
+    assert_eq!(
+        steps_indefinite.sage_code,
+        "__localcas_integration_steps__(x**2, 'x', None, None)"
+    );
+    let steps_definite =
+        crate::mathlang::compile("steps(int 0..1 x^2 dx)").expect("steps definite compile");
+    assert_eq!(
+        steps_definite.sage_code,
+        "__localcas_integration_steps__(x**2, 'x', 0, 1)"
+    );
+
+    let note = entry.note.expect("int help note");
+    for needle in [
+        "steps(...)",
+        "manualintegrate",
+        "walkthrough",
+        "substitution",
+        "integration by parts",
+        "friendly error",
+        "int(...)",
+        "simplify",
+        "aligned",
+        "Show steps",
+        "Copy Sage",
+        "__localcas_integration_steps__",
+        "lower_or_None",
+    ] {
+        assert!(
+            note.contains(needle),
+            "int help note missing {needle:?}: {note}"
+        );
+    }
+
+    for cursor in [0, 2, 6, 12] {
+        assert_eq!(
+            context_key("steps(int x^2 dx)", cursor),
+            "int",
+            "steps context at cursor {cursor}"
+        );
+    }
+    for (input, cursor) in [("steps(int 0..1 x^2 dx)", 0), ("steps(int 0..1 x^2 dx)", 6)] {
+        assert_eq!(context_key(input, cursor), "int", "{input} at {cursor}");
+    }
+    let completions_for_steps = completions("ste", &[]);
+    assert!(
+        completions_for_steps
+            .iter()
+            .any(|x| x.text == "steps" && !x.detail.is_empty()),
+        "missing steps completion: {completions_for_steps:?}"
+    );
+    assert!(
+        completions("", &[])
+            .iter()
+            .any(|x| x.text == "steps" && !x.detail.is_empty()),
+        "missing steps completion in full list"
+    );
+}
+
+#[test]
+fn readme_documents_integration_steps_walkthrough() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "Step-by-step integration",
+        "steps(int x^2 dx)",
+        "steps(int 0..1 x^2 dx)",
+        "steps(int x*exp(x) dx)",
+        "manualintegrate",
+        "Power rule",
+        "substitution",
+        "integration by parts",
+        "friendly error",
+        "try int(...) or simplify",
+        "aligned",
+        "Show steps",
+        "__localcas_integration_steps__",
+        "lower_or_None",
+        "worker survives",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing integration steps needle {needle:?}"
         );
     }
 }

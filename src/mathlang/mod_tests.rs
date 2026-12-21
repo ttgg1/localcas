@@ -587,6 +587,128 @@ fn compiles_numerical_methods() {
 }
 
 #[test]
+fn integration_steps_input_detects_bare_integrals_and_wraps_them() {
+    for (input, expected_wrapped, expected_sage) in [
+        (
+            "int x^2 dx",
+            "steps(int x^2 dx)",
+            "__localcas_integration_steps__(x**2, 'x', None, None)",
+        ),
+        (
+            "int x^2 sin(x) dx, x=0..pi",
+            "steps(int x^2 sin(x) dx, x=0..pi)",
+            "__localcas_integration_steps__(x**2*sin(x), 'x', 0, pi)",
+        ),
+        (
+            "int 0..pi x^2 sin(x) dx",
+            "steps(int 0..pi x^2 sin(x) dx)",
+            "__localcas_integration_steps__(x**2*sin(x), 'x', 0, pi)",
+        ),
+        (
+            "int 1/(1+x^2) dx, x=-inf..inf",
+            "steps(int 1/(1+x^2) dx, x=-inf..inf)",
+            "__localcas_integration_steps__(1/(1+x**2), 'x', -oo, oo)",
+        ),
+        (
+            "int θ^2 dθ",
+            "steps(int θ^2 dθ)",
+            "__localcas_integration_steps__(theta**2, 'theta', None, None)",
+        ),
+        (
+            "int(x^2) dx",
+            "steps(int(x^2) dx)",
+            "__localcas_integration_steps__(x**2, 'x', None, None)",
+        ),
+        (
+            "  int 0..1 x^2 dx  ",
+            "steps(int 0..1 x^2 dx)",
+            "__localcas_integration_steps__(x**2, 'x', 0, 1)",
+        ),
+    ] {
+        let wrapped = integration_steps_input(input)
+            .unwrap_or_else(|| panic!("expected integral helper match for {input:?}"));
+        assert_eq!(wrapped, expected_wrapped, "{input:?}");
+        let compiled = compile(&wrapped).unwrap_or_else(|diags| {
+            panic!("wrapped input {wrapped:?} failed to compile: {diags:?}")
+        });
+        assert_eq!(compiled.sage_code, expected_sage, "{input:?}");
+    }
+
+    for input in [
+        "",
+        "   ",
+        "steps(int x^2 dx)",
+        "  steps(int 0..1 x^2 dx)  ",
+        "a = int x^2 dx",
+        "sin(x)",
+        "x^2",
+        "int x^2 dx + 1",
+        "2 * int x^2 dx",
+        "int x^2",
+        "int x^2 dx, y=0..1",
+        "sage: integrate(x^2, x)",
+        "#c",
+    ] {
+        assert_eq!(
+            integration_steps_input(input),
+            None,
+            "expected no integration steps wrapper for {input:?}"
+        );
+    }
+}
+
+#[test]
+fn compiles_integration_steps_walkthrough() {
+    let indefinite = code("steps(int x^2 dx)");
+    assert_eq!(indefinite.input, "steps(int x^2 dx)");
+    assert_eq!(
+        indefinite.latex.as_deref(),
+        Some(r"\operatorname{steps}\left(\int x^{2}\,dx\right)")
+    );
+    assert_eq!(
+        indefinite.sage_code,
+        "__localcas_integration_steps__(x**2, 'x', None, None)"
+    );
+    assert_eq!(indefinite.sage_display, indefinite.sage_code);
+    assert_eq!(indefinite.kind, CalculationKind::Expression);
+
+    let definite = code("steps(int 0..1 x^2 dx)");
+    assert_eq!(
+        definite.latex.as_deref(),
+        Some(r"\operatorname{steps}\left(\int_{0}^{1} x^{2}\,dx\right)")
+    );
+    assert_eq!(
+        definite.sage_code,
+        "__localcas_integration_steps__(x**2, 'x', 0, 1)"
+    );
+    assert_eq!(definite.kind, CalculationKind::Expression);
+
+    let comma = code("steps(int sin(x) dx, x=0..pi)");
+    assert_eq!(
+        comma.sage_code,
+        "__localcas_integration_steps__(sin(x), 'x', 0, pi)"
+    );
+
+    let assigned = code("s = steps(int x^2 dx)");
+    assert_eq!(
+        assigned.sage_code,
+        "__localcas_integration_steps__(x**2, 'x', None, None)"
+    );
+    assert_eq!(
+        assigned.sage_display,
+        "s = __localcas_integration_steps__(x**2, 'x', None, None)"
+    );
+    assert_eq!(
+        assigned.latex.as_deref(),
+        Some(r"s = \operatorname{steps}\left(\int x^{2}\,dx\right)")
+    );
+    assert_eq!(
+        assigned.kind,
+        CalculationKind::Assignment { name: "s".into() }
+    );
+}
+
+#[test]
 fn compiles_ode_shorthand_and_explicit_forms() {
     let decay = code("y' == k*y");
     assert_eq!(decay.input, "y' == k*y");

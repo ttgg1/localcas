@@ -111,6 +111,20 @@ fn render_desk(
     texts
 }
 
+fn render_rail(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> Vec<(String, egui::Rect)> {
+    let output = ctx.run_ui(raw_input(size, events), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| app.rail_view(ui));
+    });
+    let texts = rendered_texts(&output);
+    output.drop_without_applying_deltas();
+    texts
+}
+
 fn render_help_rail(
     ctx: &egui::Context,
     app: &mut LocalCasApp,
@@ -1071,4 +1085,117 @@ fn applying_browser_insert_action_loads_constant_without_running_or_auto_focus_l
     assert_eq!(app.input, "keep draft");
     assert!(app.browser.open);
     assert_eq!(app.browser.tab, BrowserTab::Constants);
+}
+
+fn integral_value_entry(id: u64, input: &str) -> HistoryEntry {
+    HistoryEntry {
+        id,
+        input: input.to_string(),
+        latex: Some(r"\int x^{2}\,dx".to_string()),
+        sage_display: "integrate(x**2, x)".to_string(),
+        kind: crate::mathlang::CalculationKind::Expression,
+        outcome: Outcome::Value {
+            latex: Some(r"\frac{1}{3} \, x^{3}".to_string()),
+            text: "1/3*x^3".to_string(),
+            stdout: String::new(),
+        },
+        created_at_secs: id,
+    }
+}
+
+#[test]
+fn show_steps_ui_is_hidden_for_non_integrals_and_existing_steps_input() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    for (input, outcome) in [
+        (
+            "sin(x)",
+            Outcome::Value {
+                latex: Some("sin(x)".to_string()),
+                text: "sin(x)".to_string(),
+                stdout: String::new(),
+            },
+        ),
+        (
+            "steps(int x^2 dx)",
+            Outcome::Value {
+                latex: Some("x^3/3".to_string()),
+                text: "x^3/3".to_string(),
+                stdout: String::new(),
+            },
+        ),
+        ("int x^2 dx", Outcome::Pending),
+        ("int x^2 dx", Outcome::Cancelled),
+    ] {
+        let mut entry = integral_value_entry(40, input);
+        entry.outcome = outcome;
+        let id = entry.id;
+        app.session = Session::new(vec![entry]);
+        app.session.select(Some(id));
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            app.settings.layout = layout;
+            let size = egui::vec2(1100.0, 760.0);
+            let texts = match layout {
+                LayoutMode::Rail => render_rail(&ctx, &mut app, size, vec![]),
+                LayoutMode::Desk => render_desk(&ctx, &mut app, size, vec![]),
+            };
+            assert!(
+                texts.iter().all(|(text, _)| text != "Show steps"),
+                "{layout:?} displayed Show steps for {input:?}: {:?}",
+                texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+            );
+        }
+    }
+}
+
+#[test]
+fn show_steps_click_submits_pending_steps_entry_without_editing_input() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        let entry = integral_value_entry(50, "int x^2 dx");
+        app.session = Session::new(vec![entry]);
+        app.session.select(Some(50));
+        app.input = "keep editing sin(x)".to_string();
+        app.compiled_input = None;
+        app.diagnostics.clear();
+        let size = egui::vec2(1100.0, 760.0);
+
+        let texts = match layout {
+            LayoutMode::Rail => render_rail(&ctx, &mut app, size, vec![]),
+            LayoutMode::Desk => render_desk(&ctx, &mut app, size, vec![]),
+        };
+        let pos = texts
+            .iter()
+            .find(|(text, _)| text == "Show steps")
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| {
+                panic!(
+                    "{layout:?} missing Show steps button; texts: {:?}",
+                    texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+                )
+            });
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = match layout {
+                LayoutMode::Rail => render_rail(&ctx, &mut app, size, events),
+                LayoutMode::Desk => render_desk(&ctx, &mut app, size, events),
+            };
+        }
+
+        let expected = crate::mathlang::compile("steps(int x^2 dx)").expect("steps compile");
+        assert_eq!(app.session.entries.len(), 2, "{layout:?}");
+        let entry = app.session.entries.last().expect("steps entry");
+        assert_eq!(entry.input, "steps(int x^2 dx)", "{layout:?}");
+        assert_eq!(entry.sage_display, expected.sage_display, "{layout:?}");
+        assert_eq!(entry.kind, expected.kind, "{layout:?}");
+        assert_eq!(entry.outcome, Outcome::Pending, "{layout:?}");
+        assert_eq!(app.session.selected, Some(entry.id), "{layout:?}");
+        assert_eq!(
+            app.input, "keep editing sin(x)",
+            "{layout:?}: Show steps must not edit the current input"
+        );
+    }
 }

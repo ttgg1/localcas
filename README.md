@@ -300,6 +300,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | Construct | Examples | Sage equivalent |
 |---|---|---|
 | **Integral** (indefinite or definite) | `int x^2 sin(x) dx`, `int x^2 dx, x=0..pi`, `int 0..pi sin(x) dx`, `int 1/(1+x^2) dx, x=-inf..inf` | `integrate(x**2*sin(x), x)`, `integrate(sin(x), (x, 0, pi))` |
+| **Step-by-step integration** | `steps(int x^2 dx)`, `steps(int 0..1 x^2 dx)`, `steps(int x*exp(x) dx)` | `__localcas_integration_steps__(x**2, 'x', None, None)`, `__localcas_integration_steps__(x**2, 'x', 0, 1)` |
 | **Derivative** | `d/dx (x^3 e^x)`, `d/dθ sin(θ)` | `diff(x**3*e**x, x)` |
 | **Limit** | `lim x->0 sin(x)/x`, `lim x->-inf 1/x`, `lim x->(pi/2) sin(x)` | `limit(sin(x)/x, x=0)` |
 | **Taylor series** | `taylor(sin(x))` → `x - x^3/6`, `taylor(ln(x), x=1)`, `taylor(exp(x), x=0, 5)` | `f.taylor(x, a, n)` |
@@ -458,6 +459,35 @@ Details worth knowing:
   `0 °C = 273.15 K`), while `#name` physical constants are approximate runtime
   values with CODATA provenance from the installed SciPy `scipy.constants`
   database.
+- **Step-by-step integration**: `steps(...)` wraps exactly one integral argument
+  in any of the three `int` forms: `steps(int x^2 dx)`,
+  `steps(int x^2 dx, x=0..1)`, and `steps(int 0..1 x^2 dx)` (for example
+  `steps(int x*exp(x) dx)` for integration by parts). The worker runs SymPy's
+  `manualintegrate` rule tree and lists each step with its rule label (constant
+  rule, Power rule, reciprocal rule, trig/exp/arctan/erf rules, substitution
+  `u = ...`, rewrite as ..., and integration by parts/cyclic parts), its
+  sub-integrand, and the intermediate `rule.eval()` antiderivative. Alternative
+  rules pick the first viable branch; unsupported integrands give a friendly
+  error suggesting `try int(...) or simplify` and divergent or unevaluable
+  definite bounds also give a friendly error. Indefinite results end in `+ C`;
+  definite results evaluate the antiderivative at the bounds (including
+  numeric and symbolic bounds) and include the evaluation step. Unit-bearing
+  expressions and non-scalar integrands are rejected with friendly errors and
+  the worker survives errors. Results render as multi-line plain text and as
+  LaTeX in a `\begin{aligned}...\end{aligned}` aligned environment with escaped
+  step descriptions and typeset equations. Completed successful top-level
+  integral results also show a **Show steps** button in the shared result
+  action row (Rail history cards and Desk result card): clicking it submits
+  the wrapped `steps(...)` walkthrough as a new pending history entry without
+  clearing or replacing the current editor input, hides it for non-integral
+  results, entries already using `steps(...)`, and pending/cancelled/plot/raw
+  entries, and shows worker errors in that new entry while the worker survives.
+  Copy Sage lowers `steps(...)` to
+  `__localcas_integration_steps__(integrand, 'var', lower_or_None, upper_or_None)`
+  where indefinite bounds and one-sided values are `None` (lower_or_None /
+  upper_or_None). Wrong-arity, non-integral, or nested `steps(...)` calls give
+  positioned parser diagnostics, while ordinary `int ...` integration behavior
+  is unchanged.
 - **Taylor series**: syntax is `taylor(expr)`, `taylor(expr, x=a)`, or
   `taylor(expr, x=a, n)`. Defaults are `a=0` (Maclaurin) and `n=3`; terms
   through degree `n` are returned as a truncated polynomial (no `O(...)`

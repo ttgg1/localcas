@@ -85,6 +85,7 @@ pub const FRIENDLY_FUNCTIONS: &[&str] = &[
     "maxwell_boltzmann",
     "partition",
     "unit",
+    "steps",
 ];
 
 /// Friendly constant names, plus the Sage/worker names `oo`/`infinity` for
@@ -276,6 +277,7 @@ pub const WORKER_TARGETS: &[&str] = &[
     "__localcas_quantity__",
     "__localcas_unit__",
     "__localcas_convert__",
+    "__localcas_integration_steps__",
 ];
 
 /// Whether `name` is a built-in, reserved friendly construct/function, worker
