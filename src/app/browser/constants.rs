@@ -202,7 +202,7 @@ pub(super) fn constant_detail_ui(
                 font_size: 34,
                 ..math_style.clone()
             };
-            show_constant_preview(ui, renderer, &constant.latex, &preview_style);
+            show_constant_preview(ui, renderer, &constant.value_latex(), &preview_style);
         });
 
     if !constant.description.trim().is_empty() {

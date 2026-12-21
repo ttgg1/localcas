@@ -473,3 +473,115 @@ fn static_source_and_category_labels_are_stable() {
     assert_eq!(ConstantSource::Sage.to_string(), "Sage");
     assert_eq!(ConstantCategory::Physical.to_string(), "Physical");
 }
+
+#[test]
+fn value_latex_formats_every_static_sage_constant() {
+    let expected = [
+        ("pi", r"3.14159265358979323846\ldots"),
+        ("e", r"2.71828182845904523536\ldots"),
+        ("i", r"\mathrm{i}"),
+        ("golden_ratio", r"1.61803398874989484820\ldots"),
+        ("euler_gamma", r"0.57721566490153286061\ldots"),
+        ("catalan", r"0.91596559417721901505\ldots"),
+        ("log2", r"0.69314718055994530942\ldots"),
+        ("khinchin", r"2.68545200106530644531\ldots"),
+        ("glaisher", r"1.28242712910062263688\ldots"),
+        ("twinprime", r"0.66016181584686957393\ldots"),
+        ("mertens", r"0.26149721284764278376\ldots"),
+        ("inf", r"\infty"),
+    ];
+    let entries = ConstantsCatalog::static_sage_entries();
+    assert_eq!(entries.len(), expected.len());
+    for (entry, (name, latex)) in entries.iter().zip(expected) {
+        assert_eq!(entry.name, name);
+        assert_eq!(entry.value_latex(), latex, "{}", entry.name);
+    }
+}
+
+#[test]
+fn value_latex_formats_numeric_scientific_and_special_values() {
+    assert_eq!(constant_value_latex("299792458.0", None), "299792458");
+    assert_eq!(constant_value_latex("1.2300", None), "1.2300");
+    assert_eq!(
+        constant_value_latex("0.0072973525643", None),
+        "0.0072973525643"
+    );
+    assert_eq!(
+        constant_value_latex("9.1093837139e-31", Some("kg")),
+        r"9.1093837139 \times 10^{-31}\,\mathrm{kg}"
+    );
+    assert_eq!(
+        constant_value_latex("1.2345678901234567e+100", None),
+        r"1.2345678901234567 \times 10^{100}"
+    );
+    assert_eq!(
+        constant_value_latex("6.02214076e+23", Some("mol^-1")),
+        r"6.02214076 \times 10^{23}\,\mathrm{mol}^{-1}"
+    );
+    assert_eq!(
+        constant_value_latex("3.14159265358979323846...", None),
+        r"3.14159265358979323846\ldots"
+    );
+    assert_eq!(constant_value_latex("i", None), r"\mathrm{i}");
+    assert_eq!(constant_value_latex("infinity", None), r"\infty");
+    assert_eq!("", constant_value_latex("", None));
+    assert_eq!("42", constant_value_latex("42", Some("   ")));
+    assert_eq!("42", constant_value_latex("42", Some("**")));
+}
+
+#[test]
+fn value_latex_formats_scipy_units_safely() {
+    for (units, expected) in [
+        ("m s^-1", r"\mathrm{m}\,\mathrm{s}^{-1}"),
+        ("kg", r"\mathrm{kg}"),
+        ("J Hz^-1", r"\mathrm{J}\,\mathrm{Hz}^{-1}"),
+        (
+            "(GeV/c^2)^-2",
+            r"\left(\mathrm{GeV}/\mathrm{c}^{2}\right)^{-2}",
+        ),
+        (
+            "kg m^2 s^-3 A^-1 mol^-1 K^-1 cd sr",
+            r"\mathrm{kg}\,\mathrm{m}^{2}\,\mathrm{s}^{-3}\,\mathrm{A}^{-1}\,\mathrm{mol}^{-1}\,\mathrm{K}^{-1}\,\mathrm{cd}\,\mathrm{sr}",
+        ),
+        ("C_90", r"\mathrm{C}_{90}"),
+        ("ohm", r"\Omega"),
+        ("degC", r"{}^\circ\mathrm{C}"),
+        ("degF", r"{}^\circ\mathrm{F}"),
+        ("um", r"\mu\mathrm{m}"),
+        ("unknown_unit", r"\mathrm{unknown\_unit}"),
+        ("foo-bar", r"\mathrm{foo-bar}"),
+    ] {
+        assert_eq!(
+            constant_value_latex("1", Some(units)),
+            format!("1\\,{expected}"),
+            "units {units:?}"
+        );
+    }
+}
+
+#[test]
+fn value_latex_never_panics_or_injects_raw_unit_latex() {
+    for units in [
+        "(GeV/c^2",
+        "m {\\frac{1}{2}}",
+        "x_\\evil",
+        ")))",
+        "^",
+        "m^",
+        "m^(1/2)^",
+        "m^(bad)",
+    ] {
+        let rendered = constant_value_latex("1", Some(units));
+        assert!(
+            rendered.starts_with("1\\,"),
+            "units {units:?} rendered {rendered:?}"
+        );
+        assert!(
+            rendered.matches('{').count() == rendered.matches('}').count(),
+            "unbalanced braces for {units:?}: {rendered:?}"
+        );
+    }
+    let injected = constant_value_latex("1", Some("m {\\frac{1}{2}}"));
+    assert!(!injected.contains("\\frac"), "{injected}");
+    assert!(!injected.contains("{1}{2}"), "{injected}");
+}

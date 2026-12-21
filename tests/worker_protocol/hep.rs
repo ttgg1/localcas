@@ -53,3 +53,45 @@ fn hep_worked_examples_evaluate_to_expected_numbers_in_worker() {
         "sanity: stale wrong p=sqrt(2.5^2-1^2) value {stale_wrong_width} must not match"
     );
 }
+
+#[test]
+fn curated_builtin_constant_examples_evaluate_with_coherent_units() {
+    use std::f64::consts::PI;
+
+    let mut worker = Worker::spawn();
+    let cases = [
+        ("physics-kinematics", 0.5 * 9.80665 * 9.0, 1e-9, "m"),
+        (
+            "physics-pendulum",
+            2.0 * PI * (2.0_f64 / 9.80665).sqrt(),
+            1e-9,
+            "s",
+        ),
+        (
+            "hep-higgs-vev",
+            1.0 / (2.0_f64.sqrt() * 1.1663787e-5).sqrt(),
+            1e-9,
+            "GeV",
+        ),
+        (
+            "hep-rydberg-transition",
+            13.60569312299 * (1.0 / 4.0 - 1.0 / 9.0),
+            1e-12,
+            "eV",
+        ),
+    ];
+    for (index, (id, expected, tolerance, unit)) in cases.into_iter().enumerate() {
+        let entry = localcas::help::examples::all_examples()
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap_or_else(|| panic!("missing curated example {id}"));
+        let compiled = localcas::mathlang::compile(entry.input)
+            .unwrap_or_else(|diags| panic!("curated example {id} failed to compile: {diags:?}"));
+        let outcome = expect_result(worker.eval(
+            index as u64 + 9_100,
+            EvalKind::Expression,
+            &format!("N({}, digits=30)", compiled.sage_code),
+        ));
+        assert_unit_quantity(&outcome, entry.input, expected, tolerance, unit);
+    }
+}

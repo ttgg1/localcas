@@ -15,6 +15,13 @@ fn invalid_latex_and_bad_png_are_errors() {
 }
 
 #[test]
+fn oversized_formula_fails_cleanly_instead_of_exceeding_texture_limit() {
+    let long = format!("\\mathrm{{{}}}", "m".repeat(2000));
+    let err = rasterize_latex(&long, &MathStyle::default()).unwrap_err();
+    assert!(err.contains("too large"), "{err}");
+}
+
+#[test]
 fn rasterizes_pmatrix_vectors_and_operations() {
     for latex in [
         r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}",

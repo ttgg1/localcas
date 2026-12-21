@@ -6,8 +6,9 @@
 
 use std::fmt;
 
-use crate::mathlang::latex::physical_constant_latex;
+use crate::mathlang::latex::{escape_latex_text, physical_constant_latex};
 use crate::mathlang::names::is_physical_constant_slug;
+use crate::mathlang::units::{canonicalize_unit_spelling, unit_latex};
 use crate::sage::protocol::Response;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,6 +108,312 @@ impl CatalogConstant {
             .iter()
             .any(|alias| alias.to_lowercase().contains(&needle))
     }
+
+    /// Typeset this constant's value (with units when present) for the detail
+    /// preview. The symbolic `latex` field stays the source for symbol
+    /// metadata and Copy LaTeX.
+    pub fn value_latex(&self) -> String {
+        constant_value_latex(&self.value, self.units.as_deref())
+    }
+}
+
+/// Format a constant value and optional raw unit string as safe LaTeX.
+pub fn constant_value_latex(value: &str, units: Option<&str>) -> String {
+    let value_tex = format_constant_value_latex(value);
+    let units_tex = match units.map(str::trim).filter(|units| !units.is_empty()) {
+        Some(units) => unit_string_latex(units),
+        None => String::new(),
+    };
+    if units_tex.is_empty() {
+        value_tex
+    } else {
+        format!("{value_tex}\\,{units_tex}")
+    }
+}
+
+fn format_constant_value_latex(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    match trimmed {
+        "i" | "I" => return "\\mathrm{i}".to_string(),
+        "inf" | "infinity" | "oo" => return "\\infty".to_string(),
+        "-inf" | "-infinity" | "-oo" => return "-\\infty".to_string(),
+        "NaN" | "nan" => return "\\mathrm{NaN}".to_string(),
+        _ => {}
+    }
+    let (core, ellipsis) = match trimmed.strip_suffix("...") {
+        Some(core) => (core.trim_end(), true),
+        None => (trimmed, false),
+    };
+    let rendered = if let Some((mantissa, exponent)) = split_scientific_notation(core) {
+        let mantissa = trim_trailing_decimal_zero(mantissa);
+        match (is_numeric_literal(mantissa), normalize_exponent(exponent)) {
+            (true, Some(exponent)) => {
+                format!("{mantissa} \\times 10^{{{exponent}}}")
+            }
+            _ => format!("\\mathrm{{{}}}", escape_latex_text(core)),
+        }
+    } else if is_numeric_literal(core) {
+        trim_trailing_decimal_zero(core).to_string()
+    } else {
+        format!("\\mathrm{{{}}}", escape_latex_text(core))
+    };
+    if ellipsis {
+        format!("{rendered}\\ldots")
+    } else {
+        rendered
+    }
+}
+
+fn trim_trailing_decimal_zero(value: &str) -> &str {
+    value.strip_suffix(".0").unwrap_or(value)
+}
+
+fn split_scientific_notation(value: &str) -> Option<(&str, &str)> {
+    let index = value.find(['e', 'E'])?;
+    let (mantissa, exponent_with_marker) = value.split_at(index);
+    let exponent = exponent_with_marker.get(1..)?;
+    if exponent.is_empty() || exponent.contains(['e', 'E']) {
+        return None;
+    }
+    Some((mantissa, exponent))
+}
+
+fn normalize_exponent(raw: &str) -> Option<String> {
+    let (sign, digits) = match raw.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", raw.strip_prefix('+').unwrap_or(raw)),
+    };
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let digits = digits.trim_start_matches('0');
+    if digits.is_empty() {
+        return Some("0".to_string());
+    }
+    Some(format!("{sign}{digits}"))
+}
+
+fn is_numeric_literal(value: &str) -> bool {
+    let value = value.strip_prefix(['+', '-']).unwrap_or(value);
+    let mut seen_digit = false;
+    let mut seen_dot = false;
+    for ch in value.chars() {
+        if ch.is_ascii_digit() {
+            seen_digit = true;
+        } else if ch == '.' && !seen_dot {
+            seen_dot = true;
+        } else {
+            return false;
+        }
+    }
+    seen_digit
+}
+
+fn unit_string_latex(units: &str) -> String {
+    let mut parser = UnitLatexParser {
+        chars: units.chars().collect(),
+        pos: 0,
+    };
+    parser.parse_expr(false).trim().to_string()
+}
+
+struct UnitLatexParser {
+    chars: Vec<char>,
+    pos: usize,
+}
+
+impl UnitLatexParser {
+    fn peek(&self) -> Option<char> {
+        self.chars.get(self.pos).copied()
+    }
+
+    fn at_end(&self) -> bool {
+        self.pos >= self.chars.len()
+    }
+
+    fn parse_expr(&mut self, stop_at_rparen: bool) -> String {
+        let mut parts = Vec::new();
+        loop {
+            self.skip_separators();
+            if self.at_end() || (stop_at_rparen && self.peek() == Some(')')) {
+                break;
+            }
+            if matches!(self.peek(), Some('/') | Some('^')) {
+                if let Some(ch) = self.peek() {
+                    self.pos += 1;
+                    parts.push(unit_token_latex(&ch.to_string()));
+                }
+                continue;
+            }
+            let start = self.pos;
+            let term = self.parse_term();
+            if self.pos == start {
+                let ch = self.peek().unwrap_or(' ');
+                self.pos += 1;
+                parts.push(unit_token_latex(&ch.to_string()));
+            } else if !term.is_empty() {
+                parts.push(term);
+            }
+        }
+        parts.join("\\,")
+    }
+
+    fn parse_term(&mut self) -> String {
+        let mut rendered = self.parse_factor();
+        if rendered.is_empty() {
+            return rendered;
+        }
+        loop {
+            let saved = self.pos;
+            self.skip_whitespace();
+            if self.peek() == Some('/') {
+                self.pos += 1;
+                self.skip_whitespace();
+                let denominator = self.parse_factor();
+                if denominator.is_empty() {
+                    rendered.push('/');
+                } else {
+                    rendered.push('/');
+                    rendered.push_str(&denominator);
+                }
+            } else {
+                self.pos = saved;
+                break;
+            }
+        }
+        rendered
+    }
+
+    fn parse_factor(&mut self) -> String {
+        self.skip_whitespace();
+        let mut rendered = match self.peek() {
+            Some('(') => {
+                self.pos += 1;
+                let inner = self.parse_expr(true);
+                if self.peek() == Some(')') {
+                    self.pos += 1;
+                }
+                format!("\\left({inner}\\right)")
+            }
+            Some(')') | Some('/') | Some('^') | Some('*') | None => return String::new(),
+            Some(_) => {
+                let atom = self.take_atom();
+                if atom.is_empty() {
+                    return String::new();
+                }
+                unit_atom_latex(&atom)
+            }
+        };
+        if self.peek() == Some('^') {
+            self.pos += 1;
+            rendered.push_str(&self.parse_exponent());
+        }
+        rendered
+    }
+
+    fn take_atom(&mut self) -> String {
+        let start = self.pos;
+        while let Some(ch) = self.peek() {
+            if ch.is_whitespace() || matches!(ch, '(' | ')' | '/' | '*' | '^' | '·') {
+                break;
+            }
+            self.pos += 1;
+        }
+        self.chars[start..self.pos].iter().collect()
+    }
+
+    fn parse_exponent(&mut self) -> String {
+        if self.peek() == Some('(') {
+            self.pos += 1;
+            let mut content = String::new();
+            while let Some(ch) = self.peek() {
+                self.pos += 1;
+                if ch == ')' {
+                    break;
+                }
+                content.push(ch);
+            }
+            return match normalize_rational_exponent(&content) {
+                Some(exponent) => format!("^{{{exponent}}}"),
+                None => format!("^{{\\mathrm{{{}}}}}", escape_latex_text(content.trim())),
+            };
+        }
+        let mut raw = String::new();
+        if matches!(self.peek(), Some('+') | Some('-')) {
+            if let Some(sign) = self.peek() {
+                raw.push(sign);
+                self.pos += 1;
+            }
+        }
+        while let Some(ch) = self.peek().filter(|ch| ch.is_ascii_digit()) {
+            raw.push(ch);
+            self.pos += 1;
+        }
+        match normalize_exponent(&raw) {
+            Some(exponent) => format!("^{{{exponent}}}"),
+            None if raw.is_empty() => String::new(),
+            None => format!("^{{\\mathrm{{{}}}}}", escape_latex_text(&raw)),
+        }
+    }
+
+    fn skip_separators(&mut self) {
+        while let Some(ch) = self.peek() {
+            if ch.is_whitespace() || matches!(ch, '*' | '·') {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn skip_whitespace(&mut self) {
+        while let Some(ch) = self.peek() {
+            if ch.is_whitespace() {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+    }
+}
+
+fn normalize_rational_exponent(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    match trimmed.split_once('/') {
+        Some((numerator, denominator)) => Some(format!(
+            "{}/{}",
+            normalize_exponent(numerator.trim())?,
+            normalize_exponent(denominator.trim())?
+        )),
+        None => normalize_exponent(trimmed),
+    }
+}
+
+fn unit_atom_latex(atom: &str) -> String {
+    if let Some((base, subscript)) = atom.split_once('_') {
+        if !subscript.is_empty() {
+            if let Some(canonical) = canonicalize_unit_spelling(base) {
+                let base_tex = unit_latex(&canonical);
+                let subscript_tex = if subscript.bytes().all(|byte| byte.is_ascii_digit()) {
+                    subscript.to_string()
+                } else {
+                    format!("\\mathrm{{{}}}", escape_latex_text(subscript))
+                };
+                return format!("{base_tex}_{{{subscript_tex}}}");
+            }
+        }
+    }
+    if let Some(canonical) = canonicalize_unit_spelling(atom) {
+        return unit_latex(&canonical);
+    }
+    unit_token_latex(atom)
+}
+
+fn unit_token_latex(token: &str) -> String {
+    format!("\\mathrm{{{}}}", escape_latex_text(token))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

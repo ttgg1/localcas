@@ -4,6 +4,13 @@ use super::{
 };
 use crate::app::state::LayoutMode;
 
+/// Ignore sub-pixel layout jitter when deciding whether the measured callout
+/// size has settled; a stable size must not keep requesting repaints.
+const CALLOUT_SIZE_EPSILON: f32 = 0.5;
+const CALLOUT_BORDER_WIDTH: f32 = 1.5;
+const CALLOUT_PADDING_X: i8 = 14;
+const CALLOUT_PADDING_Y: i8 = 12;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TourOverlayResult {
     pub completed: bool,
@@ -112,11 +119,21 @@ pub fn tour_overlay_ui(
             ui.set_max_width(card_width);
             egui::Frame::new()
                 .fill(visuals.window_fill)
-                .stroke(egui::Stroke::new(1.5, accent))
+                .stroke(egui::Stroke::new(CALLOUT_BORDER_WIDTH, accent))
                 .corner_radius(8)
-                .inner_margin(egui::Margin::symmetric(14, 12))
+                .inner_margin(egui::Margin::symmetric(
+                    CALLOUT_PADDING_X,
+                    CALLOUT_PADDING_Y,
+                ))
                 .show(ui, |ui| {
-                    ui.set_width((card_width - 28.0).max(1.0));
+                    // Frame padding and stroke are part of the outer callout
+                    // size, so subtract them from the content width. Without
+                    // this, each measured pass adds the stroke width again and
+                    // the callout keeps growing instead of settling.
+                    let content_width = card_width
+                        - 2.0 * f32::from(CALLOUT_PADDING_X)
+                        - 2.0 * CALLOUT_BORDER_WIDTH;
+                    ui.set_width(content_width.max(1.0));
                     ui.horizontal(|ui| {
                         ui.weak("Guided tour");
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -168,7 +185,14 @@ pub fn tour_overlay_ui(
 
     let measured = callout_response.response.rect.size();
     if measured.x > 0.0 && measured.y > 0.0 {
-        *callout_size = measured;
+        let size_changed = (measured.x - callout_size.x).abs() > CALLOUT_SIZE_EPSILON
+            || (measured.y - callout_size.y).abs() > CALLOUT_SIZE_EPSILON;
+        if size_changed {
+            *callout_size = measured;
+            // Event-driven eframe won't repaint the callout at its measured
+            // size/position until the next input event unless we request one.
+            ctx.request_repaint();
+        }
     }
 
     let mut result = TourOverlayResult {

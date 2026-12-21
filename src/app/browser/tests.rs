@@ -1477,7 +1477,11 @@ fn constants_tab_handles_narrow_long_text_scheme_changes_and_async_preview() {
         ..style.clone()
     };
     assert!(matches!(
-        renderer.request(r"\pi", &preview_style),
+        renderer.request(r"3.14159265358979323846\ldots", &preview_style),
         crate::render::MathTextureState::Ready(_)
+    ));
+    assert!(matches!(
+        renderer.request(r"\pi", &preview_style),
+        crate::render::MathTextureState::Pending
     ));
 }
