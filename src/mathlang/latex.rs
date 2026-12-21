@@ -593,6 +593,27 @@ pub fn identifier_latex(name: &str) -> String {
     ident_to_latex(name)
 }
 
+/// Escape arbitrary text for safe inclusion inside a LaTeX `\mathrm{...}` group.
+pub fn escape_latex_text(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '\\' => escaped.push_str("\\backslash "),
+            '_' => escaped.push_str("\\_"),
+            '{' => escaped.push_str("\\{"),
+            '}' => escaped.push_str("\\}"),
+            '#' => escaped.push_str("\\#"),
+            '$' => escaped.push_str("\\$"),
+            '%' => escaped.push_str("\\%"),
+            '&' => escaped.push_str("\\&"),
+            '^' => escaped.push_str("\\hat{}"),
+            '~' => escaped.push_str("\\sim "),
+            other => escaped.push(other),
+        }
+    }
+    escaped
+}
+
 /// Typeset a physical constant without exposing the `#name` input sigil.
 ///
 /// Common SciPy aliases render as their conventional LaTeX symbols; other
@@ -619,7 +640,7 @@ pub fn physical_constant_latex(name: &str) -> String {
         "u" | "atomic_mass" => "u".to_string(),
         "Rydberg" => "R_{\\infty}".to_string(),
         "Wien" => "\\mathrm{Wien}".to_string(),
-        _ => format!("\\mathrm{{{}}}", name.replace('_', "\\_")),
+        _ => format!("\\mathrm{{{}}}", escape_latex_text(name)),
     }
 }
 

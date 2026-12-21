@@ -964,10 +964,12 @@ and related fields), a source filter with **All**, **Sage**, and **SciPy**, a
 **Refresh** button. The list is **virtualized** for fast scrolling; each row
 shows the insert expression, title, source, category, and units/dimensionless
 status. Selecting a row opens the detail pane with all fields, aliases,
-provenance/caveats, and a live non-blocking async **RaTeX** preview that is
-scheme-aware and **stale-generation** safe (switching selection or color scheme
-never applies an old preview). Long names, titles, units, and aliases wrap or
-truncate without panicking in narrow windows. Detail action buttons are **Copy name**, **Copy value**, **Copy units**,
+provenance/caveats, and a live non-blocking async **RaTeX** preview of the
+typeset value (with units when present) that is scheme-aware and
+**stale-generation** safe (switching selection or color scheme never applies an
+old preview); the symbolic LaTeX field and Copy LaTeX remain unchanged. Long
+names, titles, units, and aliases wrap or truncate without panicking in narrow
+windows. Detail action buttons are **Copy name**, **Copy value**, **Copy units**,
 **Copy LaTeX**, **Copy Sage**, **Copy Python**, and **Insert into input**.
 The copy buttons copy the canonical insert name (`golden_ratio` for Sage
 entries and the canonical `#slug` such as `#speed_of_light_in_vacuum` for

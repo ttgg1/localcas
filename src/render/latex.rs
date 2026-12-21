@@ -9,6 +9,10 @@ use super::png::decode_png_bytes;
 /// Padding around the rendered formula, in CSS pixels before scaling.
 const FORMULA_PADDING: f32 = 4.0;
 
+/// Conservative upper bound for a rasterized formula texture side. Longer
+/// formulas fail cleanly instead of panicking when uploaded as a GPU texture.
+pub const MAX_MATH_TEXTURE_SIDE: u32 = 2048;
+
 /// Visual style for a rasterized math formula.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MathStyle {
@@ -88,6 +92,12 @@ pub fn rasterize_latex(latex: &str, style: &MathStyle) -> Result<MathImage, Stri
     };
     let png = render_to_png(&display_list, &render_options)?;
     let decoded = decode_png_bytes(&png)?;
+    if decoded.width > MAX_MATH_TEXTURE_SIDE || decoded.height > MAX_MATH_TEXTURE_SIDE {
+        return Err(format!(
+            "rendered formula is too large ({}x{})",
+            decoded.width, decoded.height
+        ));
+    }
     Ok(MathImage {
         width: decoded.width,
         height: decoded.height,
