@@ -34,11 +34,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "int",
         title: "Integral",
         category: "Calculus",
-        summary: "Integrate an expression with respect to a variable, optionally over bounds.",
+        summary: "Integrate an expression with respect to a variable, optionally over bounds, or walk through SymPy manualintegrate steps with steps(...).",
         syntax: &[
             "int <integrand> d<var>",
             "int <integrand> d<var>, <var>=<lower>..<upper>",
             "int <lower>..<upper> <integrand> d<var>",
+            "steps(int <integrand> d<var>, <var>=<lower>..<upper>)  (all three integral forms inside steps(...))",
         ],
         examples: &[
             HelpExample { input: "int x^2 dx" },
@@ -54,10 +55,16 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             HelpExample {
                 input: "int exp(-x^2) dx",
             },
+            HelpExample {
+                input: "steps(int x^2 dx)",
+            },
+            HelpExample {
+                input: "steps(int 0..1 x^2 dx)",
+            },
         ],
-        sage_equivalent: "integrate(x**2*sin(x), (x, 0, pi))",
+        sage_equivalent: "integrate(x**2*sin(x), (x, 0, pi)); steps(...) lowers to __localcas_integration_steps__(integrand, 'var', lower_or_None, upper_or_None)",
         note: Some(
-            "Leading bounds must be bound atoms (number, constant or identifier, signed atom, or parenthesized expression), e.g. `int 0..(2*pi) x dx`. In the comma form, bounds may be any expression. `int` takes the following expression as its integrand up to the differential.",
+            "Leading bounds must be bound atoms (number, constant or identifier, signed atom, or parenthesized expression), e.g. `int 0..(2*pi) x dx`. In the comma form, bounds may be any expression. `int` takes the following expression as its integrand up to the differential. `steps(...)` takes exactly one integral argument in any of the same three forms, e.g. `steps(int x^2 dx)` or `steps(int 0..1 x^2 dx)`, and renders a SymPy `manualintegrate` walkthrough listing each rule, sub-integrand, and intermediate antiderivative: power, constant, reciprocal, trig/exp, arctan, and erf rules plus substitution, rewrite, and integration by parts (including cyclic parts). Indefinite results end in `+ C`; definite results evaluate the antiderivative at the bounds and include the evaluation step. Unsupported integrands and divergent or unevaluable bounds give a friendly error suggesting `int(...)` or simplify, non-integral/wrong-arity/nested `steps(...)` calls give positioned parser diagnostics, and unit-bearing expressions are rejected; the worker survives errors. Results typeset in LaTeX with an `\\begin{aligned}...\\end{aligned}` environment and multi-line plain text; the shared result card also shows a `Show steps` button for completed successful top-level integral results such as `int x^2 dx`, which submits the wrapped `steps(...)` walkthrough as a new pending history entry without clearing or replacing the editor input; it is hidden for inputs already using `steps(...)`, non-integral results, pending/plot/raw/error/cancelled entries. Copy Sage lowers `steps(...)` to `__localcas_integration_steps__(integrand, 'var', lower_or_None, upper_or_None)` (indefinite bounds are `None`).",
         ),
     },
     HelpEntry {
@@ -996,6 +1003,10 @@ pub(super) static FUNCTIONS: &[(&str, &str)] = &[
     (
         "gamma",
         "Function gamma(x) (Sage gamma; Greek γ stays a variable)",
+    ),
+    (
+        "steps",
+        "Function steps(int ...) (step-by-step integration walkthrough)",
     ),
     ("normal", "Function normal(mu, sigma, x) (normal PDF)"),
     (

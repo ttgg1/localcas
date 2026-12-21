@@ -9,6 +9,7 @@ mod complex;
 mod constants;
 mod core;
 mod distributions;
+mod integration_steps;
 mod numerics;
 mod ode;
 mod pde;

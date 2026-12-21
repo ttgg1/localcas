@@ -43,6 +43,26 @@ fn latex_acceptance_examples() {
 }
 
 #[test]
+fn latex_renders_integration_steps_previews() {
+    assert_eq!(
+        tex("steps(int x^2 dx)"),
+        r"\operatorname{steps}\left(\int x^{2}\,dx\right)"
+    );
+    assert_eq!(
+        tex("steps(int 0..1 x^2 dx)"),
+        r"\operatorname{steps}\left(\int_{0}^{1} x^{2}\,dx\right)"
+    );
+    assert_eq!(
+        tex("steps(int x^2 dx, x=0..pi)"),
+        r"\operatorname{steps}\left(\int_{0}^{\pi} x^{2}\,dx\right)"
+    );
+    assert_eq!(
+        tex("steps(int θ dθ)"),
+        r"\operatorname{steps}\left(\int \theta\,d\theta\right)"
+    );
+}
+
+#[test]
 fn latex_symbols_functions_and_precedence() {
     assert_eq!(tex("2 * x"), r"2 \cdot x");
     assert_eq!(tex("2x"), "2 x");

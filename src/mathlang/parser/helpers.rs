@@ -78,6 +78,29 @@ pub(super) fn scalar_argument_diagnostic(
     })
 }
 
+pub(super) fn validate_steps_argument(args: &[Expr]) -> ParseResult<()> {
+    let Some(arg) = args.first() else {
+        return Ok(());
+    };
+    match arg {
+        Expr::Integral { .. } => Ok(()),
+        Expr::Call { name, .. } if name == "steps" => Err(Diagnostic {
+            span: arg.span(),
+            message: "`steps(...)` cannot be nested; pass a single integral argument".to_string(),
+            hint: Some("write `steps(int x^2 dx)`".to_string()),
+        }),
+        _ => Err(Diagnostic {
+            span: arg.span(),
+            message: "`steps(...)` expects an integral argument, e.g. `steps(int x^2 dx)`"
+                .to_string(),
+            hint: Some(
+                "write `steps(int <integrand> d<var>)` or a definite integral such as `steps(int 0..1 x^2 dx)`"
+                    .to_string(),
+            ),
+        }),
+    }
+}
+
 pub(super) fn validate_scalar_arguments(
     name: &str,
     args: &[Expr],
@@ -681,6 +704,12 @@ pub(super) fn command_arity(name: &str) -> Option<CommandArity> {
             max: 2,
             expected: "2 arguments",
             signature: "partition(levels, T)",
+        }),
+        "steps" => Some(CommandArity {
+            min: 1,
+            max: 1,
+            expected: "1 argument",
+            signature: "steps(int f dx)",
         }),
         _ => None,
     }

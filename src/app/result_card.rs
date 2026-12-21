@@ -26,6 +26,18 @@ pub(super) fn status_dot(
         .on_hover_text(outcome_status_label(outcome))
 }
 
+/// Wrapped `steps(...)` source requested by the result-card `Show steps`
+/// action for a completed successful top-level integral result.
+pub(super) fn show_steps_input(entry: &HistoryEntry) -> Option<String> {
+    if !matches!(entry.outcome, Outcome::Value { .. }) {
+        return None;
+    }
+    if matches!(entry.kind, CalculationKind::RawSage | CalculationKind::Plot) {
+        return None;
+    }
+    crate::mathlang::integration_steps_input(&entry.input)
+}
+
 /// Result card for the selected (or latest) history entry in the desk view.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn result_card(
@@ -37,8 +49,9 @@ pub(super) fn result_card(
     typst: &mut TypstManager,
     math_style: &MathStyle,
     scheme: &ColorScheme,
-) -> egui::Rect {
-    egui::Frame::group(ui.style())
+) -> (egui::Rect, Option<String>) {
+    let mut show_steps_request = None;
+    let response = egui::Frame::group(ui.style())
         .inner_margin(egui::Margin::symmetric(14, 12))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -51,7 +64,7 @@ pub(super) fn result_card(
                 );
             });
             ui.separator();
-            outcome_view(
+            show_steps_request = outcome_view(
                 ui,
                 entry,
                 renderer,
@@ -62,12 +75,12 @@ pub(super) fn result_card(
                 320.0,
                 false,
             );
-        })
-        .response
-        .rect
+        });
+    (response.response.rect, show_steps_request)
 }
 
 /// Copy/action row for a value outcome, including the guided Copy Typst flow.
+#[allow(clippy::too_many_arguments)]
 fn copy_actions(
     ui: &mut egui::Ui,
     entry: &HistoryEntry,
@@ -76,7 +89,9 @@ fn copy_actions(
     stdout: &str,
     typst: &mut TypstManager,
     compact_failure: bool,
-) {
+    show_steps: bool,
+) -> bool {
+    let mut show_steps_clicked = false;
     let mut typst_failure: Option<&str> = None;
     let mut typst_request: Option<&str> = None;
     ui.horizontal_wrapped(|ui| {
@@ -132,6 +147,14 @@ fn copy_actions(
         if ui.button("Copy text").clicked() {
             ui.ctx().copy_text(copy_plain_text(latex, text, stdout));
         }
+        if show_steps
+            && ui
+                .button("Show steps")
+                .on_hover_text("Compute SymPy manualintegrate steps for this integral")
+                .clicked()
+        {
+            show_steps_clicked = true;
+        }
     });
     if let Some(message) = typst_failure {
         let label = egui::RichText::new(format!("Copy Typst failed: {message}"))
@@ -147,6 +170,7 @@ fn copy_actions(
     if let Some(typst_latex) = typst_request {
         typst.request(ui.ctx(), entry.id, typst_latex);
     }
+    show_steps_clicked
 }
 
 /// Shared rendering of a history entry's outcome.
@@ -163,7 +187,7 @@ pub(super) fn outcome_view(
     math_style: &MathStyle,
     max_plot_height: f32,
     compact_failure: bool,
-) {
+) -> Option<String> {
     match &entry.outcome {
         Outcome::Pending => {
             ui.horizontal(|ui| {
@@ -173,6 +197,7 @@ pub(super) fn outcome_view(
                     bridge.cancel(entry.id);
                 }
             });
+            None
         }
         Outcome::Value {
             latex,
@@ -203,7 +228,8 @@ pub(super) fn outcome_view(
                 ui.label(egui::RichText::new(stdout.as_str()).monospace());
             }
 
-            copy_actions(
+            let show_steps_input = show_steps_input(entry);
+            let show_steps_clicked = copy_actions(
                 ui,
                 entry,
                 latex.as_deref(),
@@ -211,7 +237,13 @@ pub(super) fn outcome_view(
                 stdout.as_str(),
                 typst,
                 compact_failure,
+                show_steps_input.is_some(),
             );
+            if show_steps_clicked {
+                show_steps_input
+            } else {
+                None
+            }
         }
         Outcome::Plot {
             image_path,
@@ -260,6 +292,7 @@ pub(super) fn outcome_view(
                     ui.ctx().copy_text(entry.sage_display.clone());
                 }
             });
+            None
         }
         Outcome::Error { message } => {
             egui::Frame::new()
@@ -274,9 +307,11 @@ pub(super) fn outcome_view(
                     ui.ctx().copy_text(entry.sage_display.clone());
                 }
             });
+            None
         }
         Outcome::Cancelled => {
             ui.weak("Cancelled");
+            None
         }
     }
 }

@@ -15,6 +15,7 @@ pub const WORKER_SCRIPT: &str = concat!(
     include_str!("worker/29_units_format.py"),
     include_str!("worker/30_helpers.py"),
     include_str!("worker/40_special.py"),
+    include_str!("worker/45_integration_steps.py"),
     include_str!("worker/50_eval.py"),
     include_str!("worker/60_main.py"),
 );
