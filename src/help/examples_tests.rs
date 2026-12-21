@@ -498,7 +498,7 @@ fn catalog_covers_symbolic_and_physical_constants_examples() {
         .find(|entry| entry.id == "physical-speed-of-light")
         .unwrap();
     let compiled = crate::mathlang::compile(physical.input).unwrap();
-    assert_eq!(compiled.latex.as_deref(), Some(r"\#c"));
+    assert_eq!(compiled.latex.as_deref(), Some("c"));
     assert_eq!(compiled.sage_code, "__localcas_physical_constant__('c')");
 }
 

@@ -194,8 +194,8 @@ fn available_fixture_maps_scipy_entries_to_typed_catalog() {
     assert_eq!(light.insert, "#speed_of_light_in_vacuum");
     assert_eq!(light.title, "speed of light in vacuum");
     assert_eq!(
-        light.latex, "\\#speed_{of_light_in_vacuum}",
-        "LaTeX preview is \\# plus identifier typesetting"
+        light.latex, r"\mathrm{speed\_of\_light\_in\_vacuum}",
+        "LaTeX preview uses readable escaped slug fallback without input sigil"
     );
     assert_eq!(
         light.sage,
@@ -213,19 +213,65 @@ fn available_fixture_maps_scipy_entries_to_typed_catalog() {
 
     let electron = catalog.get("scipy:electron_mass").unwrap();
     assert_eq!(electron.python.as_deref(), Some("scipy.constants.m_e"));
-    assert_eq!(electron.latex, "\\#electron_{mass}");
+    assert_eq!(electron.latex, "m_{e}");
 
     let silicon = catalog.get("scipy:220_lattice_spacing_of_silicon").unwrap();
     assert_eq!(
         silicon.python.as_deref(),
         Some("scipy.constants.physical_constants['220 lattice spacing of silicon']")
     );
-    assert_eq!(silicon.latex, "\\#220_{lattice_spacing_of_silicon}");
+    assert_eq!(
+        silicon.latex,
+        r"\mathrm{220\_lattice\_spacing\_of\_silicon}"
+    );
 
     let alpha = catalog.get("scipy:fine_structure_constant").unwrap();
     assert_eq!(alpha.units, None, "empty SciPy units become dimensionless");
     assert_eq!(alpha.python.as_deref(), Some("scipy.constants.alpha"));
-    assert_eq!(alpha.latex, "\\#fine_{structure_constant}");
+    assert_eq!(alpha.latex, r"\mathrm{fine\_structure\_constant}");
+
+    for (name, expected) in [
+        ("c", "c"),
+        ("speed_of_light", "c"),
+        ("hbar", r"\hbar"),
+        ("mu_0", r"\mu_{0}"),
+        ("epsilon_0", r"\epsilon_{0}"),
+        ("h", "h"),
+        ("Planck", "h"),
+        ("G", "G"),
+        ("gravitational_constant", "G"),
+        ("g", "g"),
+        ("e", "e"),
+        ("elementary_charge", "e"),
+        ("eV", r"\mathrm{eV}"),
+        ("electron_volt", r"\mathrm{eV}"),
+        ("R", "R"),
+        ("gas_constant", "R"),
+        ("alpha", r"\alpha"),
+        ("fine_structure", r"\alpha"),
+        ("N_A", "N_{A}"),
+        ("Avogadro", "N_{A}"),
+        ("k", "k_{B}"),
+        ("Boltzmann", "k_{B}"),
+        ("k_B", "k_{B}"),
+        ("sigma", r"\sigma"),
+        ("Stefan_Boltzmann", r"\sigma"),
+        ("m_e", "m_{e}"),
+        ("electron_mass", "m_{e}"),
+        ("m_p", "m_{p}"),
+        ("proton_mass", "m_{p}"),
+        ("m_n", "m_{n}"),
+        ("neutron_mass", "m_{n}"),
+        ("u", "u"),
+        ("atomic_mass", "u"),
+        ("Rydberg", r"R_{\infty}"),
+        ("Wien", r"\mathrm{Wien}"),
+        ("some_unknown_slug", r"\mathrm{some\_unknown\_slug}"),
+    ] {
+        let rendered = crate::mathlang::latex::physical_constant_latex(name);
+        assert_eq!(rendered, expected, "{name}");
+        assert!(!rendered.contains('#'), "{name} leaked input sigil");
+    }
 }
 
 #[test]
