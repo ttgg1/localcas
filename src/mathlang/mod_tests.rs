@@ -270,7 +270,7 @@ fn compiles_unit_quantities_conversions_and_latex_previews() {
     );
     assert_eq!(
         m.latex.as_deref(),
-        Some(r"\#hbar \cdot \#c \to \mathrm{eV}\,\mathrm{nm}")
+        Some(r"\hbar \cdot c \to \mathrm{eV}\,\mathrm{nm}")
     );
 
     // `to` remains an ordinary variable name outside conversion context.
@@ -1053,27 +1053,27 @@ fn compiles_builtin_and_physical_constant_expressions() {
             r"\operatorname{approx}\left(\phi,\ 12\right)",
             "N(golden_ratio, digits=12)",
         ),
-        ("#c", r"\#c", "__localcas_physical_constant__('c')"),
+        ("#c", "c", "__localcas_physical_constant__('c')"),
         (
             "#hbar * #c",
-            r"\#hbar \cdot \#c",
+            r"\hbar \cdot c",
             "__localcas_physical_constant__('hbar')*__localcas_physical_constant__('c')",
         ),
         (
             "#e / #m_e",
-            r"\frac{\#e}{\#m_{e}}",
+            r"\frac{e}{m_{e}}",
             "__localcas_physical_constant__('e')/__localcas_physical_constant__('m_e')",
         ),
         (
             "2 #hbar",
-            r"2 \#hbar",
+            r"2 \hbar",
             "2*__localcas_physical_constant__('hbar')",
         ),
-        ("#c^2", r"\#c^{2}", "__localcas_physical_constant__('c')**2"),
-        ("#k_B", r"\#k_{B}", "__localcas_physical_constant__('k_B')"),
+        ("#c^2", r"c^{2}", "__localcas_physical_constant__('c')**2"),
+        ("#k_B", "k_{B}", "__localcas_physical_constant__('k_B')"),
         (
             "#epsilon_0",
-            r"\#\epsilon_{0}",
+            r"\epsilon_{0}",
             "__localcas_physical_constant__('epsilon_0')",
         ),
     ] {
