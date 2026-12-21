@@ -147,14 +147,9 @@ impl Parser {
 
         let integrand_tokens = self.tokens[self.pos..lower_start].to_vec();
         let integrand_eof = self.tokens[lower_start].span.start;
-        let mut integrand_parser = Parser {
-            tokens: integrand_tokens,
-            pos: 0,
-            input_len: integrand_eof,
-            stop_at_differential: self.stop_at_differential,
-            stop_adjacent_numbers: self.stop_adjacent_numbers,
-            allow_prime: false,
-        };
+        let mut integrand_parser = Parser::for_slice(integrand_tokens, integrand_eof);
+        integrand_parser.stop_at_differential = self.stop_at_differential;
+        integrand_parser.stop_adjacent_numbers = self.stop_adjacent_numbers;
         let integrand = match integrand_parser.parse_expr() {
             Ok(expr) => {
                 if let Some(extra) = integrand_parser.peek() {

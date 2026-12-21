@@ -42,6 +42,8 @@ Localcas includes an offline Examples, Formulas & Constants browser with a Guide
 ## Pitfalls and diagnostics
 
 - Browser row click or Guide example click replaces the editor input without auto-running and without saving the previous draft; do not expect execution until Enter is pressed.
+- Action precedence: `Esc` dismisses the guided tour first, then the completion popup, then clears the input; `F1` toggles Help and `Ctrl+,` opens Settings.
+- Reserved math names (`i`/`I`, built-in constants, commands, and `__` names) apply only to calculator input and guide example loading; browser search, filter, and settings fields accept arbitrary text.
 - The guided tour auto-starts when `tour_completed` is not `true`; Finish, Skip, or Esc marks completion and persists best-effort. Replay starts at step 1 without resetting session state. Try it loads `int 1/(1+x^2) dx` without running.
 - Keyboard shortcuts: `Enter` evaluates (queued if busy); `Esc` dismisses tour, then completion popup, then clears input; `Up`/`Down` recall history; `Tab`/`Shift+Tab` open/cycle and accept completion (Tab-only popup); `F1` or Help button toggles help; `Ctrl+,` opens Settings; `Ctrl+Shift+L` switches layout.
 - The Export button is disabled with no completed terminal calculations or while exporting; during export it shows Exporting… and only one export runs at a time. Empty history writes no file. Missing `pandoc`/`typst`, invalid templates (including missing `// LOCALCAS_HISTORY_BODY`), conversion failures, or Typst compiler errors produce friendly errors and leave no partial output file.

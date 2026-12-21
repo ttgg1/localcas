@@ -9,6 +9,7 @@ use self::helpers::{
 };
 use self::ode::has_top_level_ode_syntax;
 use self::pde::{has_top_level_pde_equation, single_equals_pde_diagnostic};
+use self::plot_prefix::is_prefix_plot_input;
 use crate::mathlang::names::{is_physical_constant_alias, is_physical_constant_slug};
 
 mod calculus;
@@ -18,6 +19,7 @@ mod literals;
 mod numerics;
 mod ode;
 mod pde;
+mod plot_prefix;
 mod transforms;
 mod units;
 
@@ -144,14 +146,7 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
         )
     );
 
-    let mut parser = Parser {
-        tokens,
-        pos: 0,
-        input_len: input.len(),
-        stop_at_differential: false,
-        stop_adjacent_numbers: false,
-        allow_prime: false,
-    };
+    let mut parser = Parser::for_slice(tokens, input.len());
 
     if assignment {
         // existing assignment path (must stay before top-level ODE detection)
@@ -251,6 +246,18 @@ pub(super) struct Parser {
 pub(super) type ParseResult<T> = Result<T, Diagnostic>;
 
 impl Parser {
+    /// Construct a parser over a token slice, using default parser flags.
+    pub(super) fn for_slice(tokens: Vec<Token>, input_len: usize) -> Self {
+        Self {
+            tokens,
+            pos: 0,
+            input_len,
+            stop_at_differential: false,
+            stop_adjacent_numbers: false,
+            allow_prime: false,
+        }
+    }
+
     pub(super) fn peek(&self) -> Option<&Token> {
         self.tokens.get(self.pos)
     }
@@ -301,19 +308,6 @@ impl Parser {
             role,
         ))
     }
-}
-
-fn is_prefix_plot_input(tokens: &[Token]) -> bool {
-    matches!(
-        tokens.first(),
-        Some(Token {
-            kind: TokenKind::Ident(name),
-            ..
-        }) if name == "plot"
-    ) && !matches!(
-        tokens.get(1).map(|token| &token.kind),
-        Some(TokenKind::LParen)
-    )
 }
 
 fn has_top_level_double_equals(tokens: &[Token]) -> bool {

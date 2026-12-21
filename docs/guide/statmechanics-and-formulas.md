@@ -43,6 +43,8 @@ This topic covers list statistics, statistical-mechanics distribution helpers, p
 ## Pitfalls and diagnostics
 
 - Variance is population variance (`1/n`), not sample variance (`1/(n-1)`).
+- Precedence follows normal arithmetic rules: `^` binds tighter than unary minus (`-v^2` is `-(v^2)`), and `d/dT` differentiates the following expression, so write `T^2*d/dT ln(partition([[0, 1], [1, 3]], T))`.
+- Reserved names, built-in constants, and `i`/`I` cannot be assignment targets, symbolic constant names, or variable bindings; declared symbolic constants such as `phi = const` stay symbolic in stat-mech expressions.
 - Empty lists, runtime non-vectors, matrices, strings, and non-scalar list entries give friendly worker errors while the worker survives.
 - `bose_einstein` uses support `E > mu`; `maxwell_boltzmann` requires `m > 0` and `T > 0` at concrete parameters.
 - `partition` with malformed bracket shape is a positioned parser diagnostic; non-scalar energies/degeneracies fail at runtime with a friendly error.

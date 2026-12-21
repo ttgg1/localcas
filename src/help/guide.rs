@@ -331,7 +331,9 @@ impl MarkdownParser {
     fn finish_code(&mut self, language: Option<String>, lines: Vec<String>) {
         if language.as_deref() == Some("localcas") {
             let input = lines.join("\n").trim().to_string();
-            self.push_example(input);
+            if !input.is_empty() {
+                self.push_example(input);
+            }
         } else {
             self.push_block(GuideBlock::Code {
                 language,
@@ -558,11 +560,8 @@ fn slugify(input: &str) -> String {
 }
 
 fn unique_slug(base: &str, used: &mut HashSet<String>) -> String {
-    let mut candidate = if base.is_empty() {
-        "section".to_string()
-    } else {
-        base.to_string()
-    };
+    let base = if base.is_empty() { "section" } else { base };
+    let mut candidate = base.to_string();
     let mut counter = 2;
     while used.contains(&candidate) {
         candidate = format!("{base}-{counter}");

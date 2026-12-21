@@ -42,6 +42,7 @@ Localcas provides binomial coefficients, factorials, permutations, multinomial c
 ## Pitfalls and diagnostics
 
 - Double factorial `n!!` and lone prefix `!` are parser diagnostics; use `(n!)!` or `factorial(n)*factorial(n-1)`.
+- Reserved names, built-in constants, and `i`/`I` cannot be assignment targets, symbolic constant names, or bindings; `gamma` stays unreserved because Greek `γ` normalizes to the ordinary variable `gamma`.
 - Combinatorics helpers reject vectors, matrices, lists, and equations with positioned parser diagnostics; runtime non-scalars give friendly worker errors.
 - `multinomial` with symbolic parts fails at runtime with a friendly suggestion; `binom` accepts symbolic arguments.
 - `(n; k)` with three parts, missing parts, or invalid separators is rejected; the same `;` inside `[...]` means matrix rows.

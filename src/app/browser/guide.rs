@@ -68,9 +68,7 @@ fn example_block_ui(
                 .on_hover_text("Load into input (replaces current text; does not run)")
                 .clicked()
             {
-                let example_action = load_guide_example_action(example);
-                action.load_input = example_action.load_input;
-                action.close = true;
+                *action = load_guide_example_action(example);
             }
         });
 }
@@ -206,7 +204,10 @@ pub(super) fn guide_tab_ui(
         .and_then(|topic| {
             guide::topics()
                 .iter()
-                .find(|source| source.id.eq_ignore_ascii_case(topic))
+                .find(|source| {
+                    source.id.eq_ignore_ascii_case(topic)
+                        || source.topic.eq_ignore_ascii_case(topic)
+                })
                 .map(|source| source.topic)
         })
         .unwrap_or("All topics")

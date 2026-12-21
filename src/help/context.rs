@@ -571,10 +571,11 @@ pub(super) fn top_level_assignment(input: &str) -> Option<(usize, usize)> {
     }
 
     let after = trimmed[name_end..].trim_start();
-    if after.starts_with('=') {
-        Some((leading, leading + name_end))
-    } else {
+    let rest = after.strip_prefix('=')?;
+    if rest.starts_with('=') {
         None
+    } else {
+        Some((leading, leading + name_end))
     }
 }
 

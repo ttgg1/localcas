@@ -42,6 +42,8 @@ Localcas covers definite and indefinite integrals, derivatives, limits, sums and
 ## Pitfalls and diagnostics
 
 - `int 0..pi x dx` uses the leading-bound form; write `int x dx, x=0..pi` for comma bounds, and parenthesize compound leading bounds or limit targets.
+- Precedence follows normal arithmetic rules: `^` binds tighter than unary minus, so `-x^2` is `-(x^2)`, and `d/dx` differentiates the following expression, so parenthesize products as in `d/dx (x^3 e^x)`.
+- Reserved names, built-in constants, and `i`/`I` cannot be used as integration, derivative, limit, sum/product, or Taylor binding variables; use another name such as `j` or raw `sage:`.
 - Unit-bearing expressions and non-scalar integrands are rejected by `steps(...)` with friendly errors, and the worker survives.
 - Wrong-arity, non-integral, or nested `steps(...)` calls give positioned parser diagnostics; ordinary `int ...` behavior is unchanged.
 - Unsupported step integrands give a friendly error suggesting `try int(...) or simplify`; divergent or unevaluable definite bounds also give a friendly error.

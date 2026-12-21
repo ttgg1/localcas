@@ -215,6 +215,9 @@ fn guide_parser_handles_malformed_markdown_without_panicking() {
             assert!(!section.id.is_empty(), "case {index}");
             assert!(seen.insert(section.id.clone()), "case {index} duplicate id");
         }
+        for example in &first.examples {
+            assert!(!example.input.is_empty(), "case {index} empty example");
+        }
     }
     let no_title = parse_markdown(
         "untitled",
@@ -226,6 +229,16 @@ fn guide_parser_handles_malformed_markdown_without_panicking() {
     assert_eq!(no_title.sections.len(), 1);
     assert_eq!(no_title.sections[0].id, "overview");
     assert!(no_title.examples.is_empty());
+}
+
+#[test]
+fn unique_slug_uses_fallback_base_for_suffix_collisions() {
+    let mut used = HashSet::new();
+    assert_eq!(unique_slug("", &mut used), "section");
+    assert_eq!(unique_slug("", &mut used), "section-2");
+    assert_eq!(unique_slug("", &mut used), "section-3");
+    assert_eq!(unique_slug("demo", &mut used), "demo");
+    assert_eq!(unique_slug("demo", &mut used), "demo-2");
 }
 
 #[test]

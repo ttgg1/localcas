@@ -441,6 +441,12 @@ fn context_matches_word_boundaries_and_special_forms() {
     assert_eq!(context_key("a = sin(x)", 4), "functions");
     assert_eq!(context_key("a=5", 0), "assignment");
     assert_eq!(context_key("solve(x = 2, x)", 0), "solve");
+
+    // A bare top-level `==` is an equation, not an assignment.
+    assert_eq!(context_key("a == 5", 0), "solve");
+    assert_eq!(context_key("a == 5", 2), "solve");
+    assert_eq!(context_key("a == 5", 3), "solve");
+    assert_eq!(context_key("a == 5", 5), "solve");
 }
 
 #[test]
