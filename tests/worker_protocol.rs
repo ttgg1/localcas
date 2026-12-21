@@ -10,6 +10,8 @@ mod core;
 mod distributions;
 #[path = "worker_protocol/equations.rs"]
 mod equations;
+#[path = "worker_protocol/guide.rs"]
+mod guide;
 #[path = "worker_protocol/hep.rs"]
 mod hep;
 #[path = "worker_protocol/integration_steps.rs"]

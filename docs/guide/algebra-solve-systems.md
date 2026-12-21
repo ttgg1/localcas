@@ -1,0 +1,109 @@
+# Algebra, solve, and systems
+
+Friendly algebraic manipulation covers simplification, factoring, expansion, approximation, explicit single-equation solve, top-level `==` auto-solve shorthand, and linear systems.
+
+## Canonical syntax
+
+- Simplify: `simplify(expr)`, for example `simplify(x + x)`.
+- Factor: `factor(expr)`, for example `factor(x^2 - 1)`.
+- Expand: `expand(expr)`, for example `expand((x+1)^2)`.
+- Approximate a symbolic or exact value: `approx(expr)` or `approx(expr, digits)`, such as `approx(pi, 10)`.
+- Explicit single equation: `solve(x^2 - 5x + 6 = 0, x)`; equations accept `=` or `==`.
+- Single-argument solve: `solve(x^2 = 4)` or `solve(x^2 == 4)` infers the single free unknown.
+- Top-level equation auto-solve shorthand: `x^2 - 5x + 6 == 0`, `x^2 == -1`, and `a*x^2 == 4`.
+- Linear systems: `solve([x + y == 3, x - y == 1], [x, y])` or `solve([x + y = 3, x - y = 1], [x, y])`.
+- Assignments use a single `=`: `a = 5` stores a session value, while `name = const` declares a symbolic constant.
+
+## Alternatives and assumptions
+
+- A top-level equation with `==` (no assignment `=`, no ODE prime shorthand, no PDE suffix shorthand) auto-solves through the existing single-argument solve machinery. Its source stays in the input, the preview uses normal solve-call typesetting, and Copy Sage uses `__localcas_solve_auto__(lhs==rhs)`.
+- A single `=` at top level remains an assignment or symbolic constant declaration; `solve(...)` equations accept both `=` and `==`.
+- `solve(equation)` infers the variable only when exactly one free symbol remains. Assigned names count as values, unit variables are handled, and declared symbolic constants are excluded from unknowns: after `a = const`, `x^2 == a` solves for `x`.
+- Explicit `solve(equation, variable)` requires one variable; solve systems take lists of equations and variables. Symbolic parameters and declared constants stay symbolic when the variable list is passed explicitly.
+- The omitted-variable-list system form infers all free symbols, including declared constants; pass `[x, y]` for parameterized systems.
+- Consistent redundant overdetermined systems are accepted; inconsistent, underdetermined, or malformed systems return friendly errors.
+- Results flow through existing solve solution typesetting (for example `x = 2, y = 1` or a list of roots); Copy Sage, plain text, replay, worker errors, and worker survival behave like existing `solve(...)`.
+- Non-linear systems and general algebraic structures outside this scope can use raw `sage:`.
+
+## Sage equivalents
+
+- `simplify(x + x)` lowers to `simplify(x + x)`.
+- `factor(x^2 - 1)` lowers to `factor(x**2 - 1)`.
+- `expand((x+1)^2)` lowers to `expand((x + 1)**2)`.
+- `approx(pi, 10)` lowers to `N(pi, digits=10)`.
+- `solve(x^2 - 5x + 6 = 0, x)` lowers to `solve(x**2 - 5*x + 6 == 0, x)`.
+- Top-level `x^2 == -1` lowers to `__localcas_solve_auto__(x**2==-1)`.
+- Systems lower to `solve([...], [...], solution_dict=True)`.
+
+## Pitfalls and diagnostics
+
+- Writing `=` at top level when you meant an equation assigns a value or declares a constant; use `==` for top-level auto-solve or call `solve(...)` explicitly.
+- Malformed, mixed, or extra equation operators give positioned diagnostics; `a = 5` remains an assignment.
+- Zero or multiple free unknowns in a single-argument solve or top-level `==` equation give a friendly error naming the variable(s) and suggesting `solve(equation, x)` or `solve([equations], [variables])`.
+- An equation containing only declared symbolic constants has zero unknowns and is rejected with that friendly diagnostic.
+- Single-equation `solve` rejects vector variable lists (including assigned vectors or matrices); use equation/variable lists for systems.
+- Reserved names, including `i`/`I`, are rejected as solve variables.
+- Matrix-valued commands and equations are not accepted as solve equations; keep expressions scalar unless using documented matrix operations.
+- `approx` controls decimal digits on symbolic values; use `nint`/`nsolve` for numeric integrals and root finding.
+
+## Examples
+
+Simplify an expression:
+
+```localcas
+simplify(x + x)
+```
+
+Factor a polynomial:
+
+```localcas
+factor(x^2 - 1)
+```
+
+Expand a square:
+
+```localcas
+expand((x+1)^2)
+```
+
+Solve a quadratic explicitly:
+
+```localcas
+solve(x^2 - 5x + 6 = 0, x)
+```
+
+Solve with inferred variable:
+
+```localcas
+solve(x^2 = 4)
+```
+
+Let a top-level `==` equation auto-solve:
+
+```localcas
+x^2 - 5x + 6 == 0
+```
+
+Solve a complex-root equation with the shorthand:
+
+```localcas
+x^2 == -1
+```
+
+Solve a linear system with `==` equations:
+
+```localcas
+solve([x + y == 3, x - y == 1], [x, y])
+```
+
+Solve the same linear system with `=` equations:
+
+```localcas
+solve([x + y = 3, x - y = 1], [x, y])
+```
+
+Approximate pi to 10 digits:
+
+```localcas
+approx(pi, 10)
+```

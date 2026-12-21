@@ -77,6 +77,7 @@ interpreter.
 - [Run from source](#run-from-source)
 - [Notation cheat-sheet](#notation-cheat-sheet)
 - [Examples & Formulas browser](#examples--formulas-browser)
+- [Guide and reference](#guide-and-reference)
 - [Layouts, help, and shortcuts](#layouts-help-and-shortcuts)
   - [Export calculation history](#export-calculation-history)
 - [Testing and development](#testing-and-development)
@@ -1114,6 +1115,35 @@ after an unavailable/error state re-attempts loading when the bridge recovers.
   convention documentation, friendly-example compilation, alternate-form
   LaTeX validity, and RaTeX rasterization of every formula and alternate
   form.
+
+## Guide and reference
+
+Localcas includes an offline **in-app Guide** compiled into the binary from
+canonical Markdown sources in [`docs/guide/`](docs/guide/) — there is no
+network access and no runtime documentation file lookup. Open the **Guide** tab
+in the Examples, Formulas & Constants browser, or use the Help panel's
+**Guide & reference** button in either the REPL + help rail or Calculator desk
+layout. The Guide has case-insensitive Search across titles, topics, sections,
+body text, and example inputs, a topic filter, and a section view. Fenced
+`localcas` examples are clickable and load into the editor without
+auto-running; press Enter to evaluate.
+
+Every canonical topic covers canonical syntax, alternatives and assumptions,
+Sage equivalents, pitfalls and diagnostics, and clickable examples:
+
+- [Getting started](docs/guide/getting-started.md)
+- [Syntax and operators](docs/guide/syntax-and-operators.md)
+- [Constants and units](docs/guide/constants-and-units.md)
+- [Calculus and steps](docs/guide/calculus-and-steps.md)
+- [Algebra, solve, and systems](docs/guide/algebra-solve-systems.md)
+- [Vectors and matrices](docs/guide/vectors-matrices.md)
+- [Complex numbers](docs/guide/complex-numbers.md)
+- [Combinatorics and distributions](docs/guide/combinatorics-and-distributions.md)
+- [Statistical mechanics and formulas](docs/guide/statmechanics-and-formulas.md)
+- [Plots and numerics](docs/guide/plots-and-numerics.md)
+- [ODE, PDE, and transforms](docs/guide/ode-pde-transforms.md)
+- [Raw Sage and diagnostics](docs/guide/raw-sage-and-diagnostics.md)
+- [Browser, settings, and export](docs/guide/browser-settings-export.md)
 
 ## Layouts, help, and shortcuts
 

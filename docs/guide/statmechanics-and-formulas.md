@@ -1,0 +1,110 @@
+# Statistical mechanics and formula collection
+
+This topic covers list statistics, statistical-mechanics distribution helpers, partition functions, and the embedded formula collection.
+
+## Canonical syntax
+
+- List statistics: `mean(v)`, `variance(v)`, and `stddev(v)` on a scalar vector/list, for example `mean([1, 2, 3, 4])`.
+- Boltzmann factor: `boltzmann(E, T)` returns `exp(-E/T)`.
+- Fermi-Dirac distribution: `fermi_dirac(E, mu, T)` returns `1/(exp((E-mu)/T)+1)`.
+- Bose-Einstein distribution: `bose_einstein(E, mu, T)` returns `1/(exp((E-mu)/T)-1)` with support `E > mu`.
+- Maxwell-Boltzmann distribution: `maxwell_boltzmann(m, T, v)` returns `sqrt(2/pi)*(m/T)^(3/2)*v^2*exp(-m*v^2/(2*T))`.
+- Partition function: `partition(levels, T)` takes a bracket matrix of `[energy, degeneracy]` rows and returns `Z(T) = sum_i g_i*exp(-E_i/T)`.
+- Canonical average-energy relation: `U = T^2 * d/dT ln Z`, written using existing differentiation, for example `T^2*d/dT ln(partition([[0, 1], [1, 3]], T))`.
+- Formula collection: the embedded **Formulas tab** in the Examples, Formulas & Constants browser contains 500+ independently written standard formulas grouped under six subjects.
+- Formula subjects include Mechanics, Thermodynamics & Statistical Mechanics, Electromagnetism & Circuits, Waves, Optics & Modern Physics, Relativity, Astrophysics & Mathematical Toolbox, and Graduate Particle & High-Energy Physics (Standard Model, QED, QCD, QFT, Accelerator Physics, Collider & HEP Phenomenology).
+- Formula detail actions include Copy LaTeX, Copy Sage, Copy Typst, Insert into input, Favorite/Unfavorite, and Add/Edit/Delete for user-added custom formulas.
+
+## Alternatives and assumptions
+
+- List statistics use the population convention `1/n` (population variance divides by `n`): `mean([1, 2, 3, 4])` is `5/2`, `variance([1, 2, 3, 4])` is `5/4`, and `stddev([1, 2, 3, 4])` is `sqrt(5)/2`.
+- Stat-mech helpers use the `k_B = 1` energy scale convention: `T` denotes `k_B * T_physical`; no `k_B` constant is added by the helpers.
+- Values may be exact rationals or symbolic expressions; symbolic constants stay symbolic and compose with stat-mech formulas.
+- `approx` and `plot` work on returned expressions, for example `plot(maxwell_boltzmann(1, 1, v), v=0..3)`.
+- `partition(levels, T)` requires a bracket matrix literal with at least one row and exactly two columns; malformed shapes give positioned parser diagnostics.
+- All arguments are scalar except the partition levels matrix; runtime non-scalars give friendly worker errors and the worker survives.
+- Concrete `T <= 0`, or mass `m <= 0` for Maxwell-Boltzmann, gives a friendly worker error; symbolic `T` and `m` stay symbolic.
+- There are no distribution objects and no `mean_energy` or `expectation` helper; use the canonical `T^2 * d/dT ln Z` relation or existing entropy formulas.
+- `maxwell_speed`, `mean_energy`, and `expectation` are deferred in v1.
+- The formula collection is embedded at compile time with no downloads or runtime asset files; built-in formulas are read-only and user formulas are stored locally.
+- Formula search is case-insensitive across title, subject, topic, tags, description, LaTeX, variable symbols/meanings/units, assumptions, notes, alternate forms, constants, example, and Sage equivalent; filters cover subject, topic, level (Introductory, Intermediate, Advanced, Graduate), and a Favorites only toggle.
+- Favorites and Recent lists persist; recent formula ids are capped at 12, deduplicated, and most-recent-first. Add/Edit validates required fields and live LaTeX, drops partial blank variable rows, and assigns collision-free `user-...` ids.
+
+## Sage equivalents
+
+- `mean(v)` lowers to the sum of components divided by `n`; `variance(v)` uses the population `1/n` sum of squared deviations; `stddev(v)` is its square root.
+- `boltzmann(E, T)` is `exp(-E/T)`.
+- `fermi_dirac(E, mu, T)` is `1/(exp((E-mu)/T)+1)`.
+- `bose_einstein(E, mu, T)` is `1/(exp((E-mu)/T)-1)` on `E > mu`.
+- `maxwell_boltzmann(m, T, v)` is `sqrt(2/pi)*(m/T)^(3/2)*v^2*exp(-m*v^2/(2*T))` for `m > 0`, `T > 0`.
+- `partition(levels, T)` is `sum_i g_i*exp(-E_i/T)`.
+- `T^2*d/dT ln(partition([[0, 1], [1, 3]], T))` lowers to `T**2*diff(log(exp(-1/T)*3 + 1), T)` style Sage differentiation.
+
+## Pitfalls and diagnostics
+
+- Variance is population variance (`1/n`), not sample variance (`1/(n-1)`).
+- Empty lists, runtime non-vectors, matrices, strings, and non-scalar list entries give friendly worker errors while the worker survives.
+- `bose_einstein` uses support `E > mu`; `maxwell_boltzmann` requires `m > 0` and `T > 0` at concrete parameters.
+- `partition` with malformed bracket shape is a positioned parser diagnostic; non-scalar energies/degeneracies fail at runtime with a friendly error.
+- Symbolic `T` and `m` stay symbolic; concrete invalid values are rejected rather than silently returning complex or divergent expressions.
+- `mean_energy`, `expectation`, `maxwell_speed`, and sampling helpers are not implemented in v1.
+- In formula details, Copy Sage is disabled with a tooltip when `sage_equivalent` is absent, and Insert into input is disabled when neither a friendly example nor a Sage equivalent exists.
+- Custom formula Add/Edit requires title, subject, topic, LaTeX formula, and description; invalid LaTeX is rejected inline. Built-in formulas cannot be edited or deleted.
+- Formula Copy Typst uses the same local pandoc integration and settings override as result cards and caches completed conversions; failures show an inline retryable message.
+- Formula persistence writes `formulas.json` and `formula_meta.json` atomically; missing or corrupt files load empty defaults without panicking.
+
+## Examples
+
+Compute a list mean:
+
+```localcas
+mean([1, 2, 3, 4])
+```
+
+Compute population variance:
+
+```localcas
+variance([1, 2, 3, 4])
+```
+
+Compute population standard deviation:
+
+```localcas
+stddev([1, 2, 3, 4])
+```
+
+Read the Boltzmann factor:
+
+```localcas
+boltzmann(E, T)
+```
+
+Read the Fermi-Dirac distribution:
+
+```localcas
+fermi_dirac(0, 0, T)
+```
+
+Read the Bose-Einstein distribution:
+
+```localcas
+bose_einstein(E, mu, T)
+```
+
+Read the Maxwell-Boltzmann distribution:
+
+```localcas
+maxwell_boltzmann(1, 1, v)
+```
+
+Construct a partition function from energy/degeneracy rows:
+
+```localcas
+partition([[0, 1], [1, 3]], T)
+```
+
+Differentiate the log partition function for average energy:
+
+```localcas
+T^2*d/dT ln(partition([[0, 1], [1, 3]], T))
+```

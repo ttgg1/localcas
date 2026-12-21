@@ -1,0 +1,135 @@
+# Plots, numerics, and Taylor expansions
+
+Localcas draws plots with Sage, computes numerical integrals and roots, and expands Taylor series. All plotting works without a display window because plot images are rendered to files by the worker.
+
+## Canonical syntax
+
+- Plot call syntax: `plot(sin(x))` uses the default range; `plot(sin(x), x=-5..5)` sets explicit bounds.
+- Paren-free prefix plot shorthand at top level: `plot x^2 0 2`, `plot x^2 0..2`, and `plot sin(t)^2 -pi pi`.
+- Numerical integration call: `nint(sin(x), x=0..pi)`; prefix shorthand: `nint x^2 0..4` and `nint sin(x) 0..pi`.
+- Root finding by bracket: `find_root(x^2 - 4, x=0..3)` and `find_root(x^2 == 4, x=0..3)`.
+- Numeric equation solve: `nsolve(cos(x) = x, x=0.7)` and `nsolve(cos(x) == x, x=0.7)`.
+- Approximation: `approx(expr)` or `approx(expr, digits)`, for example `approx(pi, 10)`.
+- Taylor expansions: `taylor(expr)`, `taylor(expr, x=a)`, and `taylor(expr, x=a, n)`, for example `taylor(exp(x), x=0, 4)`.
+
+## Alternatives and assumptions
+
+- The prefix plot shorthand is whole-input top-level syntax: `plot <expr> <lower> <upper>` or `plot <expr> <lower>..<upper>`. Each bound is a bound atom (optional unary `+`/`-` on a number, identifier/built-in constant, physical constant, or parenthesized scalar expression such as `(2*pi)`).
+- The prefix plot expression must be scalar and have exactly one free variable after excluding built-in constants and reserved names. Zero or multiple free variables produce a friendly diagnostic pointing to the explicit `plot(expr, x=lower..upper)` form.
+- Prefix plot bounds must be scalar and dimensionless; unit-bearing quantities and structural vectors/matrices/lists are rejected with positioned diagnostics. Whitespace-separated bounds are split deterministically so implicit multiplication cannot swallow them.
+- Existing `plot(expr)` default-range and `plot(expr, x=a..b)` call forms are unchanged. Use call syntax when embedding a plot inside assignments or other expressions.
+- `nint(expr, x=a..b)` computes a numerical definite integral through Sage and returns only the numeric value, discarding the error estimate. The range is required; the prefix `nint` form infers the integration variable when the integrand has exactly one free variable.
+- `find_root(expr-or-equation, x=a..b)` requires a sign-change bracket; both `=` and `==` equations are accepted. `nsolve(equation, x=guess)` requires an equation with `=` or `==` and a numeric starting guess and uses SymPy's `nsolve`.
+- Declared symbolic constants such as `phi = const` are treated as constants during variable validation, but numeric methods still need them to resolve to numbers; reassigning to a number (`phi = 2`) makes them usable.
+- `nint` accepts constant integrands with no free variable (`nint(1, x=0..1)`), while `find_root` and `nsolve` require the declared variable to appear.
+- Taylor defaults are `a=0` and `n=3`, with terms through degree `n` returned truncated without `O(...)`; with one argument the variable is inferred only for a single free symbol.
+- Plot results are saved as PNG images and styled with the active color scheme; the worker generates them headlessly.
+
+## Sage equivalents
+
+- `plot(sin(x), x=-5..5)` lowers to `plot(sin(x), (x, -5, 5))`.
+- Prefix `plot x^2 0 2` lowers to `plot(x**2, (x, 0, 2))`.
+- `nint(sin(x), x=0..pi)` lowers to `__localcas_nint__(sin(x), 'x', 0, pi)` using Sage `numerical_integral`.
+- `find_root(x^2 == 4, x=0..3)` lowers to `__localcas_find_root__(x**2==4, 'x', 0, 3)` using Sage `find_root`.
+- `nsolve(cos(x) == x, x=0.7)` lowers to `__localcas_nsolve__(cos(x)==x, 'x', 0.7)` using `sympy.nsolve`.
+- `approx(pi, 10)` lowers to `N(pi, digits=10)`.
+- `taylor(exp(x), x=0, 4)` lowers to `f.taylor(x, a, n)` style expansion.
+
+## Pitfalls and diagnostics
+
+- Prefix plot is not embeddable: use `plot(expr, x=lower..upper)` inside assignments or larger expressions.
+- Malformed prefix bounds such as `plot x^2`, `plot x^2 0`, `plot x^2 0..`, extra trailing tokens, or adjacent atoms like `2pi` get positioned diagnostics; write `plot x^2 0 (2*pi)` or `plot(x^2, x=0..2*pi)` when bounds are expressions.
+- Bound units such as `plot x^2 0 m` and structural bounds are rejected because prefix bounds must be scalar and dimensionless.
+- `nint(x, t=0..2)` and `find_root(x^2 - 4, t=0..3)` report a friendly variable mismatch naming the declared variable and found free variables.
+- `find_root` without a sign change gives a friendly error; `nsolve` non-convergence or an invalid guess gives a friendly error suggesting another guess.
+- `nsolve(x^2 = 4, y=2)` is rejected before SymPy runs because the declared variable must appear; numeric methods reject reserved names including `i`/`I`.
+- `nint` prefix needs both bounds and has no default range; leading bounds and explicit bounds accept `inf`/`-inf`.
+- Numeric method results are floating approximations shown at full precision; optional precision/digits for numeric methods is not supported in this first cut (use `approx` on a symbolic integral for decimal control).
+- Unresolved symbolic constants in numeric methods give a friendly error; reassign them to numeric values first.
+- Plot failures and malformed plot expressions give friendly errors while the worker survives.
+
+## Examples
+
+Plot with the default range:
+
+```localcas
+plot(sin(x))
+```
+
+Plot with explicit call bounds:
+
+```localcas
+plot(sin(x), x=-5..5)
+```
+
+Plot with the prefix shorthand and whitespace bounds:
+
+```localcas
+plot x^2 0 2
+```
+
+Plot with the prefix shorthand and range dots:
+
+```localcas
+plot x^2 0..2
+```
+
+Plot with negative symbolic bounds:
+
+```localcas
+plot sin(t)^2 -pi pi
+```
+
+Plot a Gaussian expression:
+
+```localcas
+plot(exp(-x^2), x=-3..3)
+```
+
+Numerically integrate with call syntax:
+
+```localcas
+nint(sin(x), x=0..pi)
+```
+
+Numerically integrate with prefix shorthand:
+
+```localcas
+nint x^2 0..4
+```
+
+Numerically integrate over infinite bounds:
+
+```localcas
+nint(exp(-x^2), x=-inf..inf)
+```
+
+Bracket a root:
+
+```localcas
+find_root(x^2 - 4, x=0..3)
+```
+
+Bracket a root using an `==` equation:
+
+```localcas
+find_root(x^2 == 4, x=0..3)
+```
+
+Solve numerically with SymPy nsolve:
+
+```localcas
+nsolve(cos(x) = x, x=0.7)
+```
+
+Approximate pi to 10 digits:
+
+```localcas
+approx(pi, 10)
+```
+
+Expand a Taylor series through degree 4:
+
+```localcas
+taylor(exp(x), x=0, 4)
+```

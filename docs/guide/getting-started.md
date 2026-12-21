@@ -1,0 +1,80 @@
+# Getting started with localcas
+
+This quick start tour introduces the friendly calculator input, live typeset preview, persistent Sage session, and the in-app Guide and reference you are reading. Type a calculation, check the preview, and press Enter to evaluate it locally with Sage.
+
+## Canonical syntax
+
+- Type single-line friendly math and press `Enter` to evaluate; `Esc` clears the input (or dismisses the guided tour or completion popup first).
+- Implicit multiplication is written by juxtaposition: `2x + 3`, `(x + 1)(x - 1)`, and `x sin(x)`.
+- Write integrals as `int x^2 dx`, derivatives as `d/dx (x^3 e^x)`, and equations with explicit `solve(...)` or the top-level `==` shorthand.
+- Assign a session value with `name = expression`, for example `ans = 5`; use `ans` later in the same session.
+- Declare a symbolic constant with `name = const`, such as `phi = const`; it stays symbolic through calculus.
+- Use parentheses freely to control operator precedence and implicit multiplication grouping.
+- Open the Examples, Formulas & Constants browser from the header **Examples** button, or use the in-app **Guide** tab for offline reference topics.
+- Press `F1` (or the **Help** button) for the contextual Help panel, and use `Tab` to open the Tab-only completion popup.
+
+## Alternatives and assumptions
+
+- Localcas accepts calculator-style friendly syntax and lowers it to Sage source; raw lines beginning with `sage:` are passed through.
+- Variables do not need declarations: unbound symbols become symbolic variables automatically, while previously assigned names keep their values.
+- The input is single-line math; use the raw `sage:` escape hatch for multi-statement programs or function definitions.
+- The live preview is a parse preview, not a numeric answer; press `Enter` to start evaluation in the background worker.
+- Clicking a guide or help example loads it into the editor without auto-running; press `Enter` yourself to evaluate.
+- The UI stays responsive while Sage runs; a running calculation can be cancelled and the worker replays recorded state.
+- The guided tour is first-run onboarding; replay it from **Guided tour** in the Help panel or Settings.
+- All guide content is embedded offline in the binary: there is no network access and no runtime documentation file lookup.
+
+## Sage equivalents
+
+- `2x + 3` lowers to `2*x + 3`.
+- `ans = 5` lowers to `ans = 5` as a persistent worker assignment.
+- `phi = const` lowers to `phi = var('phi')` and records a symbolic constant in the friendly namespace.
+- `solve(...)`, `int ...`, `d/dx`, `lim`, `sum`, `prod`, `plot`, and other friendly commands lower to Sage calls, shown in the Help panel and available through Copy Sage.
+- Raw `sage: factor(x^2 - 1)` is sent to Sage with Sage preparsing and shares the same session namespace.
+
+## Pitfalls and diagnostics
+
+- Precedence matters: `^` binds tighter than unary minus, so `-x^2` means `-(x^2)`; implicit multiplication has the same precedence as `*` and `/` and is left-associative, so `1/2x` means `(1/2)*x`.
+- A single `=` at top level assigns a value; `==` at top level auto-solves one equation. Use `solve(...)` for explicit control or systems.
+- Malformed input produces positioned parser diagnostics and a friendly preview failure without launching Sage.
+- Worker errors are displayed as readable messages and the worker survives for the next calculation.
+- Built-in constant names, function and command names, reserved `__` worker names, and `i`/`I` cannot be used as assignment targets or symbolic constant names.
+- Raw `sage:` input has no friendly LaTeX preview; results use Sage's LaTeX when available and otherwise plain text or stdout.
+- F1 toggles the help panel; typing plain identifiers never opens completion by itself; completion is explicitly Tab-driven.
+- If a calculation is cancelled, the worker restarts and replays prior assignments in a strict namespace so failed replay entries are reported and do not silently become symbolic placeholders.
+
+## Examples
+
+Evaluate a simple arithmetic expression with implicit multiplication:
+
+```localcas
+2x + 3
+```
+
+Assign a session value, then use it in another calculation:
+
+```localcas
+ans = 5
+```
+
+```localcas
+ans^2
+```
+
+Evaluate an indefinite integral:
+
+```localcas
+int x^2 dx
+```
+
+Solve a quadratic equation explicitly:
+
+```localcas
+solve(x^2 - 5x + 6 = 0, x)
+```
+
+Approximate a built-in constant to a chosen number of digits:
+
+```localcas
+approx(pi, 6)
+```

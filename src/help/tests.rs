@@ -3069,6 +3069,35 @@ fn integration_steps_help_entry_context_and_completions() {
 }
 
 #[test]
+fn readme_documents_in_app_guide_and_canonical_sources() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "Guide and reference",
+        "Guide & reference",
+        "**Guide** tab",
+        "in-app Guide",
+        "docs/guide/",
+        "offline",
+        "canonical",
+        "clickable",
+        "without auto-running",
+        "Search",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing guide documentation needle {needle:?}"
+        );
+    }
+    for source in GUIDE_SOURCES {
+        assert!(
+            readme.contains(source.path),
+            "README missing link to canonical guide source {}",
+            source.path
+        );
+    }
+}
+
+#[test]
 fn readme_documents_integration_steps_walkthrough() {
     let readme = include_str!("../../README.md");
     for needle in [

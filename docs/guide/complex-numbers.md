@@ -1,0 +1,107 @@
+# Complex numbers and phasors
+
+Localcas supports the imaginary unit, complex arithmetic, conjugate and part helpers, argument, absolute value, and phasor helpers.
+
+## Canonical syntax
+
+- Imaginary unit: `i` or `I`, as in `(1 + 2i) * (3 - i)`, `2i`, and `exp(i*pi)`.
+- Absolute value: `abs(3 + 4i)`.
+- Argument: `arg(z)`, for example `arg(i)`.
+- Conjugate: `conjugate(z)` and alias `conj(z)`.
+- Real and imaginary parts: `real_part(z)` and alias `re(z)`, `imag_part(z)` and alias `im(z)`.
+- Polar phasor: `polar(r, theta)` builds `r*exp(I*theta)`.
+- Rectangular phasor: `rect(r, theta)` builds `r*cos(theta) + I*r*sin(theta)`.
+- Expressions may combine complex numbers with normal variables, calculus, solve, plots, and transforms.
+
+## Alternatives and assumptions
+
+- Both `i` and `I` denote the imaginary unit in friendly input; implicit multiplication works naturally with `2i`, `i theta`, and `i(theta)`.
+- `i` and `I` are reserved: they cannot be assignment targets, symbolic constant names, variable bindings in integrals, derivatives, limits, sums/products, `taylor`, `plot`, `solve`, numerical methods, ODEs, PDEs, or transforms.
+- A friendly diagnostic suggests using another variable name such as `j` or raw `sage: var('i')` to create a literal symbolic variable named `i`.
+- `j` remains an ordinary variable and is not an imaginary suffix in friendly input.
+- `exp(i*pi)` simplifies to `-1`; symbolic `exp(i*theta)` stays in exponential form.
+- Declared symbolic constants such as `phi = const` stay symbolic in complex expressions.
+- `polar` and `rect` require scalar operands. Vector/matrix literals are rejected at parse time, and non-scalar runtime values produce a friendly worker error.
+- Unary helpers (`abs`, `arg`, `conjugate`/`conj`, `real_part`/`re`, `imag_part`/`im`) reject vector/matrix operands with a friendly worker error; helper arity is enforced at parse time.
+- Raw `sage:` input is unchanged and uses Sage's `I` and `var('i')` semantics directly.
+
+## Sage equivalents
+
+- `(1 + 2i) * (3 - i)` lowers to `(1+2*I)*(3-I)`.
+- `abs(3 + 4i)` lowers to `abs(3+4*I)`; `arg(i)` lowers to `arg(I)`.
+- `conjugate(3 + 4i)` lowers to `conjugate(3+4*I)`; aliases lower to `conjugate`, `real_part`, and `imag_part`.
+- `polar(r, theta)` lowers to `r*exp(I*theta)`.
+- `rect(r, theta)` lowers to `r*cos(theta) + I*r*sin(theta)`.
+- Previews render `i` as `\mathrm{i}` and use normal Sage-compatible LaTeX.
+
+## Pitfalls and diagnostics
+
+- Assigning to `i` (`i = 5`) or `I = const` is rejected with an imaginary-unit diagnostic; use `j` or raw Sage.
+- Using `i` as a binding variable in `int x di`, `d/di`, `lim i->0`, `sum ..., i=1..2`, `solve`, `plot`, `nint`, `find_root`, `nsolve`, `taylor`, `ode`, or transforms gives a positioned diagnostic explaining the imaginary unit.
+- `j` is not a friendly imaginary suffix or alias; `j + 1` is an ordinary symbolic expression.
+- `polar`/`rect` with vector or matrix literals are rejected at parse time rather than producing a non-scalar worker error.
+- `abs` remains Sage's `abs`; non-scalar arguments produce Sage's usual friendly worker error and the worker survives.
+- `arg(0)` and branch conventions follow Sage's complex functions; use raw `sage:` for special branch or formatting needs.
+- Symbolic variables such as `theta` remain symbolic in `exp(i*theta)`, `polar`, and `rect`.
+
+## Examples
+
+Multiply complex numbers:
+
+```localcas
+(1 + 2i) * (3 - i)
+```
+
+Compute a complex absolute value:
+
+```localcas
+abs(3 + 4i)
+```
+
+Simplify a complex exponential:
+
+```localcas
+exp(i*pi)
+```
+
+Compute a complex argument:
+
+```localcas
+arg(i)
+```
+
+Compute a complex conjugate:
+
+```localcas
+conjugate(3 + 4i)
+```
+
+Extract a real part:
+
+```localcas
+re(3 + 4i)
+```
+
+Extract an imaginary part:
+
+```localcas
+im(3 + 4i)
+```
+
+Build a polar phasor:
+
+```localcas
+polar(2, pi/3)
+```
+
+Build a rectangular phasor:
+
+```localcas
+rect(2, pi/3)
+```
+
+Keep a symbolic complex exponential:
+
+```localcas
+exp(i*theta)
+```
