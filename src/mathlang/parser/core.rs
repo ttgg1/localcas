@@ -277,6 +277,16 @@ impl Parser {
                     self.parse_ode(token.span.start)
                 } else if name == "unit" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
                     self.parse_unit_call(token.span.start)
+                } else if name == "steps" {
+                    if matches!(self.peek_kind(), Some(TokenKind::LParen)) {
+                        self.parse_call(name, token.span.start)
+                    } else {
+                        Err(Diagnostic {
+                            span: token.span,
+                            message: "`steps(...)` requires parentheses around an integral argument, e.g. `steps(int x^2 dx)`".to_string(),
+                            hint: Some("write `steps(int x^2 dx)`".to_string()),
+                        })
+                    }
                 } else if matches!(self.peek_kind(), Some(TokenKind::LParen))
                     && TransformKind::from_command_name(&name).is_some()
                 {
@@ -641,6 +651,9 @@ impl Parser {
             }
         }
         if let Some(arity) = arity {
+            if name == "steps" {
+                validate_steps_argument(&args)?;
+            }
             if is_scalar_argument_call(&name) {
                 validate_scalar_arguments(&name, &args, arity.signature)?;
             }

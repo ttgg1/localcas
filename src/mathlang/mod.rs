@@ -15,6 +15,27 @@ pub mod units;
 pub use ast::CalculationKind;
 pub use sage::expr_to_sage;
 
+/// Wrap a supported top-level integral input as a `steps(...)` walkthrough.
+///
+/// Returns `None` for anything other than a bare integral expression or when
+/// the wrapped source does not parse/compile.
+pub fn integration_steps_input(input: &str) -> Option<String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let calculation = parse(trimmed).ok()?;
+    let Calculation::Expression(expr) = calculation else {
+        return None;
+    };
+    if !matches!(expr, Expr::Integral { .. }) {
+        return None;
+    }
+    let wrapped = format!("steps({trimmed})");
+    compile(&wrapped).ok()?;
+    Some(wrapped)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompiledCalculation {
     pub input: String,

@@ -56,6 +56,26 @@ fn sage_function_mappings() {
 #[test]
 fn sage_calculus_and_constructs() {
     assert_eq!(sage("int x dx"), "integrate(x, x)");
+    assert_eq!(
+        sage("steps(int x^2 dx)"),
+        "__localcas_integration_steps__(x**2, 'x', None, None)"
+    );
+    assert_eq!(
+        sage("steps(int x^2 sin(x) dx, x=0..pi)"),
+        "__localcas_integration_steps__(x**2*sin(x), 'x', 0, pi)"
+    );
+    assert_eq!(
+        sage("steps(int 0..pi sin(x) dx)"),
+        "__localcas_integration_steps__(sin(x), 'x', 0, pi)"
+    );
+    assert_eq!(
+        sage("steps(int x^2 dx, x=1+1..2*pi)"),
+        "__localcas_integration_steps__(x**2, 'x', 1+1, 2*pi)"
+    );
+    assert_eq!(
+        sage("steps(int θ dθ)"),
+        "__localcas_integration_steps__(theta, 'theta', None, None)"
+    );
     assert_eq!(sage("d/dθ sin(θ)"), "diff(sin(theta), theta)");
     assert_eq!(sage("sum 1/n^2, n=-inf..inf"), "sum(1/n**2, n, -oo, oo)");
     assert_eq!(sage("Σ 1/n^2, n=1..10"), "sum(1/n**2, n, 1, 10)");
@@ -291,6 +311,8 @@ fn sage_lowering_targets_stay_within_shared_reserved_names() {
         "__localcas_inverse_laplace__",
         "__localcas_fourier__",
         "__localcas_inverse_fourier__",
+        "__localcas_integration_steps__",
+        "steps",
         "nint",
         "find_root",
         "nsolve",

@@ -576,7 +576,7 @@ pub(super) fn is_differential_var_char(ch: char) -> bool {
 
 pub(super) fn construct_key(normalized: &str) -> Option<&'static str> {
     match normalized {
-        "int" => Some("int"),
+        "int" | "steps" => Some("int"),
         "lim" => Some("limit"),
         "sum" => Some("sum"),
         "prod" => Some("prod"),

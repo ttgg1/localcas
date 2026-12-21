@@ -40,6 +40,7 @@ def _friendly_namespace():
         "__localcas_quantity__": __localcas_quantity__,
         "__localcas_unit__": __localcas_unit__,
         "__localcas_convert__": __localcas_convert__,
+        "__localcas_integration_steps__": _localcas_integration_steps,
     }
     for dist_name, dist_helper in _LOCALCAS_DISTRIBUTION_HELPERS.items():
         ns["__localcas_dist_%s__" % dist_name] = dist_helper
@@ -189,7 +190,8 @@ def _eval_replay(code, ns):
             "__localcas_inverse_fourier__(",
         )
     )
-    if not is_ode and not is_pde and not is_transform:
+    is_steps = "__localcas_integration_steps__(" in code
+    if not is_ode and not is_pde and not is_transform and not is_steps:
         return _eval_strict(code, ns)
     compiled = _compile_friendly(code)
     for _ in range(_MAX_AUTOVAR_RETRIES):
@@ -372,6 +374,8 @@ def _format_value(value):
     if isinstance(value, _LocalcasEigenvectors):
         return value.to_latex(), str(value)
     if isinstance(value, _LocalcasSolutions):
+        return value.to_latex(), str(value)
+    if isinstance(value, _LocalcasIntegrationSteps):
         return value.to_latex(), str(value)
 
     _localcas_validate_non_scalar_unit_value(value)

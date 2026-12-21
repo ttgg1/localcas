@@ -65,6 +65,7 @@ impl LocalCasApp {
         let bridge = &self.bridge;
         let typst = &mut self.typst;
         let total = entries.len();
+        let mut show_steps_request = None;
 
         if total == 0 {
             let history_rect = ui.available_rect_before_wrap();
@@ -84,7 +85,7 @@ impl LocalCasApp {
             .show_rows(ui, RAIL_HISTORY_ROW_HEIGHT, total, |ui, row_range| {
                 for index in row_range {
                     let entry = &entries[index];
-                    entry_card(
+                    if let Some(steps_input) = entry_card(
                         ui,
                         entry,
                         selected == Some(entry.id),
@@ -93,11 +94,16 @@ impl LocalCasApp {
                         bridge,
                         typst,
                         &style,
-                    );
+                    ) {
+                        show_steps_request = Some(steps_input);
+                    }
                 }
             });
         self.tour_targets
             .insert(TourTarget::RailHistory, scroll.inner_rect);
+        if let Some(steps_input) = show_steps_request {
+            self.submit_steps_input(steps_input);
+        }
     }
 }
 
@@ -115,7 +121,8 @@ fn entry_card(
     bridge: &BridgeHandle,
     typst: &mut TypstManager,
     math_style: &MathStyle,
-) {
+) -> Option<String> {
+    let mut show_steps_request = None;
     ui.allocate_ui_with_layout(
         egui::vec2(ui.available_width(), RAIL_HISTORY_ROW_HEIGHT),
         egui::Layout::top_down(egui::Align::Min),
@@ -165,7 +172,7 @@ fn entry_card(
                     }
                 }
                 ui.separator();
-                result_card::outcome_view(
+                show_steps_request = result_card::outcome_view(
                     ui,
                     entry,
                     renderer,
@@ -179,6 +186,7 @@ fn entry_card(
             });
         },
     );
+    show_steps_request
 }
 
 #[cfg(test)]

@@ -115,38 +115,45 @@ impl LocalCasApp {
         ui.add_space(4.0);
         let scheme = self.active_scheme();
         let style = math_style(&scheme, ui.ctx().pixels_per_point());
-        let LocalCasApp {
-            session,
-            renderer,
-            plot_textures,
-            bridge,
-            typst,
-            tour_targets,
-            ..
-        } = self;
-        match selected_entry(session) {
-            Some(entry) => {
-                let rect = result_card::result_card(
-                    ui,
-                    entry,
-                    renderer,
-                    plot_textures,
-                    bridge,
-                    typst,
-                    &style,
-                    &scheme,
-                );
-                tour_targets.insert(TourTarget::DeskResult, rect);
+        let show_steps_request = {
+            let LocalCasApp {
+                session,
+                renderer,
+                plot_textures,
+                bridge,
+                typst,
+                tour_targets,
+                ..
+            } = self;
+            match selected_entry(session) {
+                Some(entry) => {
+                    let (rect, show_steps) = result_card::result_card(
+                        ui,
+                        entry,
+                        renderer,
+                        plot_textures,
+                        bridge,
+                        typst,
+                        &style,
+                        &scheme,
+                    );
+                    tour_targets.insert(TourTarget::DeskResult, rect);
+                    show_steps
+                }
+                None => {
+                    let response = egui::Frame::group(ui.style())
+                        .inner_margin(egui::Margin::symmetric(14, 12))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.weak("No calculations yet. Enter a calculation above.");
+                        });
+                    tour_targets.insert(TourTarget::DeskResult, response.response.rect);
+                    None
+                }
             }
-            None => {
-                let response = egui::Frame::group(ui.style())
-                    .inner_margin(egui::Margin::symmetric(14, 12))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.weak("No calculations yet. Enter a calculation above.");
-                    });
-                tour_targets.insert(TourTarget::DeskResult, response.response.rect);
-            }
+        };
+        if let Some(steps_input) = show_steps_request {
+            self.submit_steps_input(steps_input);
         }
     }
 

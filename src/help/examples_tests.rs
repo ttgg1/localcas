@@ -267,6 +267,50 @@ fn hep_decay_examples_match_formulas_and_numeric_expectations() {
 }
 
 #[test]
+fn catalog_covers_integration_steps_examples() {
+    let examples = all_examples();
+    for (id, input) in [
+        ("integration-steps-indefinite", "steps(int x^2 dx)"),
+        ("integration-steps-definite", "steps(int 0..1 x^2 dx)"),
+        ("integration-steps-parts", "steps(int x*exp(x) dx)"),
+    ] {
+        let entry = examples
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap_or_else(|| panic!("missing integration steps example {id}"));
+        assert_eq!(entry.input, input, "{id}");
+        assert_eq!(entry.category, ExampleCategory::Calculus, "{id}");
+        assert!(
+            entry.tags.iter().any(|tag| tag == "steps"),
+            "{id}: tags missing steps: {:?}",
+            entry.tags
+        );
+        let compiled = crate::mathlang::compile(entry.input).unwrap_or_else(|diags| {
+            panic!("integration steps example {id} failed to compile: {diags:?}")
+        });
+        assert!(
+            compiled
+                .sage_code
+                .starts_with("__localcas_integration_steps__("),
+            "{id}: unexpected Sage lowering: {}",
+            compiled.sage_code
+        );
+        assert!(compiled.latex.is_some(), "{id}");
+    }
+    let inputs: Vec<&str> = examples.iter().map(|entry| entry.input).collect();
+    for needle in [
+        "steps(int x^2 dx)",
+        "steps(int 0..1 x^2 dx)",
+        "steps(int x*exp(x) dx)",
+    ] {
+        assert!(
+            inputs.iter().any(|input| input.contains(needle)),
+            "examples catalog missing integration steps coverage for `{needle}`"
+        );
+    }
+}
+
+#[test]
 fn catalog_covers_probability_distribution_examples() {
     let examples = all_examples();
     for (id, input, category) in [
