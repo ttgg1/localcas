@@ -4,7 +4,7 @@ Localcas includes an offline Examples, Formulas & Constants browser with a Guide
 
 ## Canonical syntax
 
-- Header **Examples** button opens the non-modal, resizable **Examples, Formulas & Constants** window with tabs: **Examples**, **Formulas**, **Constants**, and **Guide**.
+- Header **Examples** button opens the non-modal, resizable **Examples, Formulas, Constants & Guide** window (also documented as the Examples, Formulas & Constants browser) with tabs: **Examples**, **Formulas**, **Constants**, and **Guide**.
 - The **Guide tab** shows the offline in-app Guide and reference topics with search, topic filtering, a section list, and clickable examples. Search matches title, topic, section, body, and example text case-insensitively; examples load into the editor without auto-running.
 - The Help panel in both REPL + help rail and Calculator desk layouts offers **Browse examples**, **Formula collection**, **Constants catalog**, **Guide & reference**, template chips, and **Guided tour**.
 - The **Examples tab** has a curated catalog with search, category filters (Getting started, Calculus, Algebra, Physics, Plotting, Advanced), a virtualized list, and click-to-load rows.

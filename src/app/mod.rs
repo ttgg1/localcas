@@ -25,8 +25,8 @@ use crate::sage::{BridgeEvent, BridgeHandle, BridgeStatus};
 use typst::TypstManager;
 
 pub use browser::{
-    BrowserAction, BrowserState, BrowserTab, ConstantCopyPayloads, ConstantsLoadState,
-    FormulaEditor,
+    load_guide_example_action, BrowserAction, BrowserState, BrowserTab, ConstantCopyPayloads,
+    ConstantsLoadState, FormulaEditor, GuideSectionSelection,
 };
 #[cfg(test)]
 use chrome::HEADER_MARK_SIZE;

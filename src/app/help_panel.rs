@@ -32,6 +32,7 @@ pub struct HelpActions {
     pub open_examples: bool,
     pub open_formulas: bool,
     pub open_constants: bool,
+    pub open_guide: bool,
     pub start_tour: bool,
 }
 
@@ -156,6 +157,13 @@ pub fn help_panel(
                     .clicked()
                 {
                     actions.open_constants = true;
+                }
+                if ui
+                    .button("Guide & reference")
+                    .on_hover_text("Browse the offline in-app Guide and reference topics")
+                    .clicked()
+                {
+                    actions.open_guide = true;
                 }
             });
 

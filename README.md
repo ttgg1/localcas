@@ -885,10 +885,11 @@ Details worth knowing:
 ## Examples & Formulas browser
 
 Open the non-modal, resizable **Examples & Formulas** window (titled
-**Examples, Formulas & Constants**) from the header
+**Examples, Formulas, Constants & Guide**, also documented as the
+**Examples, Formulas & Constants** browser) from the header
 **Examples** button (available in both the REPL + help rail and Calculator desk
 layouts) or from the Help panel buttons **Browse examples**, **Formula
-collection**, and **Constants catalog**. The window is color-scheme aware,
+collection**, **Constants catalog**, and **Guide & reference**. The window is color-scheme aware,
 does not block calculations or the Sage bridge, and its filters/selection
 survive closing the window, layout switches, and scheme changes while the app
 runs.
@@ -1082,6 +1083,24 @@ and re-requested automatically when the new worker becomes ready, while the
 **static Sage** constants remain listed and usable offline. A Retry/Refresh
 after an unavailable/error state re-attempts loading when the bridge recovers.
 
+### Guide tab
+
+The fourth **Guide** tab exposes the offline **in-app Guide** compiled into
+the binary from canonical Markdown sources under [`docs/guide/`](docs/guide/):
+no network access, no webview, and no runtime documentation file lookup. It is
+always available from the browser and opens directly from the Help panel
+**Guide & reference** button in both the REPL + help rail and Calculator desk
+layouts. The tab has a case-insensitive **Search** field (all tokens must
+match titles, topics, sections, body text, and example inputs), a **Topic**
+filter with **All topics**, a **virtualized** section sidebar, and a
+scheme-aware detail pane rendering headings, paragraphs, bullets, inline code
+and **bold** emphasis, fenced read-only code blocks, and clickable `localcas`
+examples. Clicking **Load** on a Guide example loads its input into the editor,
+focuses the input, closes the browser, and does **not** auto-run; it replaces
+the current input draft like other browser inserts. Empty/no-results states are
+shown when no section matches. Search, topic filter, and selected section
+survive closing and reopening the browser.
+
 ### Persistence and coverage caveats
 
 - `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formulas as a
@@ -1164,10 +1183,11 @@ pending work, and help state.
 The help panel shows the construct currently under the cursor (or Quick Start
 when the input is empty): meaning, syntax forms, the equivalent Sage command,
 clickable examples (they load into the input without running), **Browse
-examples**, **Formula collection**, and **Constants catalog** buttons that open
-the Examples & Formulas browser (the Constants catalog button opens the
-Constants tab), and template chips that insert a snippet with the cursor in
-the first blank. It also has a **Guided tour** button to replay the tour.
+examples**, **Formula collection**, **Constants catalog**, and **Guide &
+reference** buttons that open the Examples & Formulas browser (the Constants
+catalog button opens the Constants tab, and Guide & reference opens the Guide
+tab), and template chips that insert a snippet with the cursor in the
+first blank. It also has a **Guided tour** button to replay the tour.
 
 ### Guided tour (first-run onboarding)
 

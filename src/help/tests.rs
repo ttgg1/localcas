@@ -3098,6 +3098,42 @@ fn readme_documents_in_app_guide_and_canonical_sources() {
 }
 
 #[test]
+fn readme_and_guide_docs_document_guide_tab_help_entry_and_browser_title() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "Guide & reference",
+        "Guide tab",
+        "Examples, Formulas, Constants & Guide",
+        "docs/guide/",
+        "Help panel",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing in-app guide access needle {needle:?}"
+        );
+    }
+    let guide_browser_doc = include_str!("../../docs/guide/browser-settings-export.md");
+    for needle in [
+        "Examples, Formulas, Constants & Guide",
+        "Guide tab",
+        "Guide & reference",
+        "clickable examples",
+    ] {
+        assert!(
+            guide_browser_doc.contains(needle),
+            "browser guide document missing {needle:?}"
+        );
+    }
+    let note = quick_start().note.expect("quick_start note");
+    for needle in ["Guide tab", "Guide & reference"] {
+        assert!(
+            note.contains(needle),
+            "quick_start note missing in-app guide entry needle {needle:?}"
+        );
+    }
+}
+
+#[test]
 fn readme_documents_integration_steps_walkthrough() {
     let readme = include_str!("../../README.md");
     for needle in [

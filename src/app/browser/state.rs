@@ -10,6 +10,7 @@ use crate::formulas::{
     FormulaStore, FormulaVariable, ValidationError,
 };
 use crate::help::examples::{self, ExampleCategory, ExampleEntry};
+use crate::help::guide::{self, GuideDocument, GuideExample, GuideSearchHit, GuideSection};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BrowserTab {
@@ -17,6 +18,14 @@ pub enum BrowserTab {
     Examples,
     Formulas,
     Constants,
+    Guide,
+}
+
+/// Selected section in the embedded offline Guide.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuideSectionSelection {
+    pub document_id: &'static str,
+    pub section_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -30,6 +39,16 @@ pub struct BrowserAction {
 pub fn load_example_action(entry: &ExampleEntry) -> BrowserAction {
     BrowserAction {
         load_input: Some(entry.input.to_string()),
+        close: true,
+        refresh_constants: false,
+    }
+}
+
+/// Action produced by clicking `Load` on a Guide example: load its input into
+/// the editor and close the browser without submitting or auto-running.
+pub fn load_guide_example_action(example: &GuideExample) -> BrowserAction {
+    BrowserAction {
+        load_input: Some(example.input.clone()),
         close: true,
         refresh_constants: false,
     }
@@ -298,6 +317,9 @@ pub struct BrowserState {
     pub constants_catalog: ConstantsCatalog,
     pub constants_status: ConstantsLoadState,
     pub constants_message: Option<String>,
+    pub guide_query: String,
+    pub guide_topic: Option<String>,
+    pub selected_guide_section: Option<GuideSectionSelection>,
     pub(super) example_entries: Vec<usize>,
     example_cache_key: Option<(String, Option<ExampleCategory>)>,
     pub(super) formula_entries: Vec<String>,
@@ -306,6 +328,8 @@ pub struct BrowserState {
     pub(super) constants_entries: Vec<String>,
     constants_cache_key: Option<ConstantsCacheKey>,
     constants_revision: u64,
+    pub(super) guide_hits: Vec<GuideSearchHit>,
+    guide_cache_key: Option<(String, Option<String>)>,
 }
 
 impl BrowserState {
@@ -335,6 +359,9 @@ impl BrowserState {
             constants_catalog: static_sage_catalog(),
             constants_status: ConstantsLoadState::Loading,
             constants_message: None,
+            guide_query: String::new(),
+            guide_topic: None,
+            selected_guide_section: None,
             example_entries: Vec::new(),
             example_cache_key: None,
             formula_entries: Vec::new(),
@@ -343,6 +370,8 @@ impl BrowserState {
             constants_entries: Vec::new(),
             constants_cache_key: None,
             constants_revision: 0,
+            guide_hits: Vec::new(),
+            guide_cache_key: None,
         }
     }
 
@@ -359,6 +388,66 @@ impl BrowserState {
     pub fn open_constants(&mut self) {
         self.open = true;
         self.tab = BrowserTab::Constants;
+    }
+
+    /// Open the shared browser on the embedded offline Guide tab.
+    pub fn open_guide(&mut self) {
+        self.open = true;
+        self.tab = BrowserTab::Guide;
+        self.refresh_guide_cache();
+    }
+
+    pub(super) fn refresh_guide_cache(&mut self) {
+        let key = (self.guide_query.clone(), self.guide_topic.clone());
+        if self.guide_cache_key.as_ref() != Some(&key) {
+            self.guide_hits =
+                guide::search_sections(&self.guide_query, self.guide_topic.as_deref());
+            self.guide_cache_key = Some(key);
+        }
+        self.sync_guide_selection();
+    }
+
+    fn sync_guide_selection(&mut self) {
+        let visible = self
+            .selected_guide_section
+            .as_ref()
+            .is_some_and(|selection| {
+                self.guide_hits.iter().any(|hit| {
+                    hit.document_id == selection.document_id
+                        && hit.section_id == selection.section_id
+                })
+            });
+        if !visible {
+            self.selected_guide_section =
+                self.guide_hits.first().map(|hit| GuideSectionSelection {
+                    document_id: hit.document_id,
+                    section_id: hit.section_id.clone(),
+                });
+        }
+    }
+
+    /// Select a Guide section by topic id and section id. Missing topics or
+    /// sections leave the current selection unchanged and return `false`.
+    pub fn select_guide_section(&mut self, document_id: &str, section_id: &str) -> bool {
+        let Some(doc) = guide::document(document_id) else {
+            return false;
+        };
+        if doc.section(section_id).is_none() {
+            return false;
+        }
+        self.selected_guide_section = Some(GuideSectionSelection {
+            document_id: doc.id,
+            section_id: section_id.to_string(),
+        });
+        true
+    }
+
+    /// Currently selected embedded Guide document and section.
+    pub fn selected_guide(&self) -> Option<(&'static GuideDocument, &'static GuideSection)> {
+        let selection = self.selected_guide_section.as_ref()?;
+        let doc = guide::document(selection.document_id)?;
+        let section = doc.section(&selection.section_id)?;
+        Some((doc, section))
     }
 
     pub fn set_pandoc(&mut self, pandoc: Option<String>) {

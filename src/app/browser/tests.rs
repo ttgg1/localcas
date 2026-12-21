@@ -1402,6 +1402,359 @@ fn constants_tab_shows_loading_unavailable_error_states_and_retry_refresh() {
     assert!(texts.iter().any(|(text, _)| text == "Golden ratio"));
 }
 
+fn render_guide_browser(
+    ctx: &egui::Context,
+    state: &mut BrowserState,
+    renderer: &mut MathRenderer,
+    style: &crate::render::MathStyle,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> (Vec<(String, egui::Rect)>, BrowserAction) {
+    let mut action = BrowserAction::default();
+    let output = ctx.run_ui(constants_browser_input(size, events), |ui| {
+        action = browser_window_ui(ui.ctx(), state, renderer, style);
+    });
+    let texts = rendered_texts(&output);
+    output.drop_without_applying_deltas();
+    (texts, action)
+}
+
+#[test]
+fn guide_state_search_topic_selection_and_example_action_are_pure() {
+    let dir = TestDir::new("guide-state");
+    let mut state = BrowserState::new(dir.path());
+    assert!(!state.open);
+    state.open_guide();
+    assert!(state.open);
+    assert_eq!(state.tab, BrowserTab::Guide);
+
+    let docs = crate::help::documents();
+    let total_sections: usize = docs.iter().map(|doc| doc.sections.len()).sum();
+    assert_eq!(state.guide_hits.len(), total_sections);
+    assert!(total_sections > 10);
+    let first_doc = &docs[0];
+    let first_section = &first_doc.sections[0];
+    assert_eq!(
+        state
+            .selected_guide_section
+            .as_ref()
+            .map(|selection| (selection.document_id, selection.section_id.as_str())),
+        Some((first_doc.id, first_section.id.as_str()))
+    );
+    assert!(state.selected_guide().is_some());
+
+    // Search narrows sections case-insensitively with all tokens required.
+    state.guide_query = "IMPLICIT MULTIPLICATION".into();
+    state.refresh_guide_cache();
+    assert!(!state.guide_hits.is_empty());
+    assert!(state
+        .guide_hits
+        .iter()
+        .any(|hit| hit.document_id == "syntax-and-operators"));
+    assert!(state.guide_hits.iter().all(|hit| {
+        let doc = crate::help::document(hit.document_id).expect("document for hit");
+        let section = doc.section(&hit.section_id).expect("section for hit");
+        let haystack = format!(
+            "{} {} {} {}",
+            doc.id,
+            doc.topic,
+            section.title,
+            section.plain_text()
+        )
+        .to_lowercase();
+        ["implicit", "multiplication"]
+            .iter()
+            .all(|token| haystack.contains(token))
+    }));
+
+    // Topic filtering accepts topic id or display label.
+    state.guide_query.clear();
+    state.guide_topic = Some("complex-numbers".into());
+    state.refresh_guide_cache();
+    assert!(!state.guide_hits.is_empty());
+    assert!(state
+        .guide_hits
+        .iter()
+        .all(|hit| hit.document_id == "complex-numbers"));
+    state.guide_topic = Some("Complex numbers".into());
+    state.refresh_guide_cache();
+    assert!(!state.guide_hits.is_empty());
+    assert!(state
+        .guide_hits
+        .iter()
+        .all(|hit| hit.document_id == "complex-numbers"));
+
+    // No matching sections clears selection; clearing filters restores it.
+    state.guide_query = "definitely-no-such-guide-term".into();
+    state.guide_topic = None;
+    state.refresh_guide_cache();
+    assert!(state.guide_hits.is_empty());
+    assert!(state.selected_guide_section.is_none());
+    assert!(state.selected_guide().is_none());
+
+    state.guide_query.clear();
+    state.refresh_guide_cache();
+    assert_eq!(state.guide_hits.len(), total_sections);
+    assert!(state.selected_guide_section.is_some());
+
+    // Valid selections are stored; missing document/section are rejected.
+    let examples_section = crate::help::document("getting-started")
+        .expect("getting started doc")
+        .section("examples")
+        .expect("examples section");
+    assert!(state.select_guide_section("getting-started", "examples"));
+    assert_eq!(
+        state
+            .selected_guide()
+            .map(|(doc, section)| (doc.id, section.id.clone())),
+        Some(("getting-started", examples_section.id.clone()))
+    );
+    assert!(!state.select_guide_section("getting-started", "missing-section"));
+    assert!(!state.select_guide_section("missing-doc", "overview"));
+    assert_eq!(
+        state
+            .selected_guide_section
+            .as_ref()
+            .map(|selection| (selection.document_id, selection.section_id.as_str())),
+        Some(("getting-started", examples_section.id.as_str()))
+    );
+
+    // Clicking a guide example loads the input and closes without refresh/run.
+    let example = &crate::help::document("getting-started")
+        .expect("getting started doc")
+        .examples[0];
+    assert_eq!(
+        load_guide_example_action(example),
+        BrowserAction {
+            load_input: Some(example.input.clone()),
+            close: true,
+            refresh_constants: false,
+        }
+    );
+
+    // Guide query/topic/selection survive closing and reopening the browser.
+    state.guide_query = "integral".into();
+    state.guide_topic = None;
+    state.refresh_guide_cache();
+    let selected_before = state.selected_guide_section.clone();
+    state.open_examples();
+    state.open_guide();
+    assert_eq!(state.guide_query, "integral");
+    assert_eq!(state.selected_guide_section, selected_before);
+}
+
+#[test]
+fn guide_tab_egui_renders_filters_detail_and_loads_example_without_auto_run() {
+    let dir = TestDir::new("guide-ui");
+    let ctx = egui::Context::default();
+    let scheme = crate::app::scheme::scheme_by_id("dark_laboratory");
+    let style = crate::app::scheme::math_style(&scheme, 1.0);
+    let mut renderer = MathRenderer::new(&ctx);
+    let mut state = BrowserState::new(dir.path());
+    state.open_guide();
+    assert!(state.select_guide_section("getting-started", "examples"));
+    let size = egui::vec2(1280.0, 800.0);
+
+    // The window's first frames include an invisible sizing pass.
+    let _ = render_guide_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, action, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let _ = action;
+    for label in ["Examples", "Formulas", "Constants", "Guide"] {
+        assert!(
+            texts.iter().any(|(text, _)| text == label),
+            "guide browser tab label {label:?} missing: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+    }
+    assert!(texts_contain(&texts, "All topics"));
+    assert!(texts_contain(&texts, "Showing"));
+    assert!(texts_contain(&texts, "Getting started with localcas"));
+    assert!(texts_contain(
+        &texts,
+        "Evaluate a simple arithmetic expression"
+    ));
+    assert!(texts_contain(&texts, "2x + 3"));
+
+    let load_pos = texts
+        .iter()
+        .find(|(text, _)| text == "Load")
+        .map(|(_, rect)| rect.center())
+        .unwrap_or_else(|| {
+            panic!(
+                "guide detail missing Load button; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            )
+        });
+    let mut combined = BrowserAction::default();
+    for events in click_events(load_pos) {
+        let (_, action, _) =
+            render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, events);
+        if combined.load_input.is_none() {
+            combined.load_input = action.load_input;
+        }
+        combined.close |= action.close;
+        combined.refresh_constants |= action.refresh_constants;
+    }
+    assert_eq!(combined.load_input.as_deref(), Some("2x + 3"));
+    assert!(combined.close);
+    assert!(!combined.refresh_constants);
+
+    // Reopen and render the no-results empty state.
+    state.open_guide();
+    state.guide_query = "no-such-guide-token".into();
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, action, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert!(texts_contain(&texts, "No guide sections match"));
+    assert!(state.guide_hits.is_empty());
+    assert!(action.load_input.is_none());
+
+    // Topic filtering renders only that topic's section list/detail.
+    state.guide_query.clear();
+    state.guide_topic = Some("complex-numbers".into());
+    state.refresh_guide_cache();
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert!(texts_contain(&texts, "Complex numbers and phasors"));
+    assert!(!texts_contain(&texts, "Getting started with localcas"));
+}
+
+#[test]
+fn guide_detail_renders_markdown_subset_and_example_click_sets_load_action() {
+    let markdown = "# Fixture Guide\n\nIntro.\n\n## Rich Section\n\nBody prose with `inline_code` and **bold_text**.\n\n- First bullet with `bullet_code`\n- Second bullet\n\n```text\nplain_fenced_code()\n```\n\n```localcas\n2 + 3\n```\n";
+    let doc = crate::help::parse_markdown(
+        "fixture",
+        "Fixture topic",
+        "docs/guide/fixture.md",
+        markdown,
+    );
+    let section = doc.section("rich-section").expect("rich section");
+    let ctx = egui::Context::default();
+    let mut action = BrowserAction::default();
+    let run = |action: &mut BrowserAction, events| {
+        let output = ctx.run_ui(row_test_input(events), |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("guide-fixture-detail")
+                .show(ui, |ui| {
+                    super::guide_ui::guide_section_detail_ui(ui, &doc, section, action);
+                });
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+    let texts = run(&mut action, vec![]);
+    for needle in [
+        "Fixture Guide",
+        "Rich Section",
+        "Body prose",
+        "inline_code",
+        "bold_text",
+        "First bullet",
+        "bullet_code",
+        "Second bullet",
+        "plain_fenced_code()",
+        "2 + 3",
+        "Load",
+    ] {
+        assert!(
+            texts_contain(&texts, needle),
+            "guide detail missing {needle:?}; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+    }
+
+    let pos = texts
+        .iter()
+        .find(|(text, _)| text == "Load")
+        .expect("Load button")
+        .1
+        .center();
+    for events in click_events(pos) {
+        let _ = run(&mut action, events);
+    }
+    assert_eq!(action.load_input.as_deref(), Some("2 + 3"));
+    assert!(action.close);
+    assert!(!action.refresh_constants);
+}
+
+#[test]
+fn guide_detail_prose_remains_selectable() {
+    let markdown = "# Fixture Guide\n\n## Rich Section\n\nBody prose with `inline_code` and **bold_text** for selection.\n\n```localcas\n2 + 3\n```\n";
+    let doc = crate::help::parse_markdown(
+        "fixture",
+        "Fixture topic",
+        "docs/guide/fixture.md",
+        markdown,
+    );
+    let section = doc.section("rich-section").expect("rich section");
+    let ctx = egui::Context::default();
+    let mut action = BrowserAction::default();
+    let mut run = |events| {
+        let output = ctx.run_ui(row_test_input(events), |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("guide-fixture-select")
+                .show(ui, |ui| {
+                    super::guide_ui::guide_section_detail_ui(ui, &doc, section, &mut action);
+                });
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+    let texts = run(vec![]);
+    let rect = texts
+        .iter()
+        .find(|(text, _)| text.contains("Body prose"))
+        .unwrap_or_else(|| {
+            panic!(
+                "guide paragraph not rendered; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            )
+        })
+        .1;
+    let pos = rect.center();
+    run(vec![egui::Event::PointerMoved(pos)]);
+    run(vec![egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    assert!(
+        label_selection_active(&ctx),
+        "ordinary guide detail prose must remain selectable"
+    );
+}
+
+#[test]
+fn guide_tab_renders_narrow_and_scheme_changes_without_panicking() {
+    let dir = TestDir::new("guide-schemes");
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        let ctx = egui::Context::default();
+        let scheme = crate::app::scheme::scheme_by_id(scheme_id);
+        crate::app::scheme::apply_visuals(&ctx, &scheme);
+        let style = crate::app::scheme::math_style(&scheme, 1.0);
+        let mut renderer = MathRenderer::new(&ctx);
+        let mut state = BrowserState::new(dir.path());
+        state.open_guide();
+        state.select_guide_section("getting-started", "examples");
+        for size in [egui::vec2(1280.0, 800.0), egui::vec2(720.0, 440.0)] {
+            let _ = render_guide_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+            let (texts, _, _) =
+                render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+            assert!(
+                texts_contain(&texts, "Getting started with localcas"),
+                "scheme {scheme_id} at {size:?} missing guide detail; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            );
+            assert!(texts_contain(&texts, "Guide"));
+        }
+    }
+}
+
 #[test]
 fn constants_tab_handles_narrow_long_text_scheme_changes_and_async_preview() {
     let dir = TestDir::new("constants-narrow");

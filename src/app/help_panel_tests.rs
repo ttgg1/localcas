@@ -307,6 +307,7 @@ fn help_panel_renders_every_registry_entry_without_actions() {
             assert!(!actions.open_examples);
             assert!(!actions.open_formulas);
             assert!(!actions.open_constants);
+            assert!(!actions.open_guide);
             assert!(!actions.start_tour);
         });
     }
@@ -317,6 +318,7 @@ fn help_panel_renders_every_registry_entry_without_actions() {
         assert!(actions.insert_template.is_none());
         assert!(!actions.open_examples);
         assert!(!actions.open_formulas);
+        assert!(!actions.open_guide);
         assert!(!actions.start_tour);
     });
 }
@@ -453,5 +455,55 @@ fn help_panel_offers_constants_catalog_action_next_to_collections() {
     assert!(
         actions.open_constants,
         "clicking Constants catalog must report the open_constants action"
+    );
+}
+
+#[test]
+fn help_panel_offers_guide_reference_action() {
+    let ctx = egui::Context::default();
+    let context = HelpContext::new("quick_start");
+    let mut actions = HelpActions::default();
+    let size = egui::vec2(320.0, 2000.0);
+    let texts = help_panel_texts_sized(&ctx, &context, &mut actions, size, vec![]);
+    for label in [
+        "Browse examples",
+        "Formula collection",
+        "Constants catalog",
+        "Guide & reference",
+    ] {
+        assert!(
+            texts.iter().any(|(text, _)| text == label),
+            "help panel missing {label:?}; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+    }
+    let (_, guide_rect) = texts
+        .iter()
+        .find(|(text, _)| text == "Guide & reference")
+        .expect("Guide & reference button");
+    let pos = guide_rect.center();
+    for events in [
+        vec![egui::Event::PointerMoved(pos)],
+        vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![],
+    ] {
+        let mut frame_actions = HelpActions::default();
+        let _ = help_panel_texts_sized(&ctx, &context, &mut frame_actions, size, events);
+        actions.open_guide |= frame_actions.open_guide;
+    }
+    assert!(
+        actions.open_guide,
+        "clicking Guide & reference must report the open_guide action"
     );
 }
