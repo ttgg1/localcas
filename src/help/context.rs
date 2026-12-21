@@ -448,7 +448,8 @@ pub(super) fn scan_vector_literals(input: &str) -> Vec<ConstructHit> {
     // through the end of the input (inclusive of a cursor at EOF).
     let open_end = input.len().saturating_add(1);
     for start in stack {
-        let key = if input[start + 1..].trim_start().starts_with('[') {
+        let rest = &input[start + 1..];
+        let key = if rest.trim_start().starts_with('[') || has_top_level_semicolon(rest) {
             "matrices"
         } else {
             "vectors"
@@ -463,7 +464,21 @@ pub(super) fn scan_vector_literals(input: &str) -> Vec<ConstructHit> {
 }
 
 pub(super) fn bracket_is_matrix(input: &str, start: usize, close: usize) -> bool {
-    input[start + 1..close].trim_start().starts_with('[')
+    let inner = &input[start + 1..close];
+    inner.trim_start().starts_with('[') || has_top_level_semicolon(inner)
+}
+
+fn has_top_level_semicolon(inner: &str) -> bool {
+    let mut depth = 0usize;
+    for ch in inner.chars() {
+        match ch {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
+            ';' if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 pub(super) fn system_solve_end(input: &str, word_end: usize) -> Option<usize> {

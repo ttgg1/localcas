@@ -109,11 +109,22 @@ pub(super) fn unexpected_semicolon_diagnostic(span: Span) -> Diagnostic {
     Diagnostic {
         span,
         message:
-            "unexpected `;`: semicolons are only allowed inside a binomial coefficient `(n; k)`"
+            "unexpected `;`: semicolons separate matrix rows inside `[...]` and delimit the binomial shortcut `(n; k)`"
                 .to_string(),
         hint: Some(
-            "write a binomial coefficient such as `(5; 2)` or use `binom(n, k)`".to_string(),
+            "write matrix rows such as `[1, 2; 3, 4]`, a binomial coefficient such as `(5; 2)`, or use `binom(n, k)`"
+                .to_string(),
         ),
+    }
+}
+
+pub(super) fn nested_matrix_semicolon_diagnostic(span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message:
+            "semicolons cannot separate rows in `[[...]]`; use `[...]` with `;` rows or commas between nested rows"
+                .to_string(),
+        hint: Some("write `[1, 2; 3, 4]` or `[[1, 2], [3, 4]]`".to_string()),
     }
 }
 

@@ -365,16 +365,16 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "vector([...]), u.dot_product(v), u.cross_product(v), u.norm(), f.gradient(coords), F.div(coords), F.curl(coords), sum(diff(f, v, 2) for v in coords)",
         note: Some(
-            "Vector literals use brackets: `[1, 2, 3]`. `*` between vectors is the dot product (scalar scaling works on either side), and `x` (or `×`) is the cross-product shortcut only between vector literals: `[1,2,3] x [1,2,3]`; elsewhere `x` stays an ordinary variable, so use `cross(u, v)` for vector variables and `*` for scalar multiplication. Vector components must be scalar expressions (nested vectors are rejected), and vector powers are not supported. `dot`, `cross`, `norm`, `grad`, `div`, `curl`, and `laplacian` are function calls: `div(...)` is a function and `/` remains division. The coordinate list may be omitted for `grad` and `laplacian` (and single-variable vector fields) when the expression has exactly one free symbol; declared symbolic constants count as free symbols, and `div`/`curl` require the coordinate count to match the vector length (so pass `[x, y, z]` explicitly for 3-component fields). Symbolic constants declared with `name = const` stay symbolic.",
+            "Vector literals use brackets: `[1, 2, 3]`. A single-bracket literal with top-level semicolons such as `[1; 2; 3]` creates a matrix instead (see Matrices & linear systems), while `[1, 2, 3]` stays a vector. `*` between vectors is the dot product (scalar scaling works on either side), and `x` (or `×`) is the cross-product shortcut only between vector literals: `[1,2,3] x [1,2,3]`; elsewhere `x` stays an ordinary variable, so use `cross(u, v)` for vector variables and `*` for scalar multiplication. Vector components must be scalar expressions (nested vectors are rejected), and vector powers are not supported. `dot`, `cross`, `norm`, `grad`, `div`, `curl`, and `laplacian` are function calls: `div(...)` is a function and `/` remains division. The coordinate list may be omitted for `grad` and `laplacian` (and single-variable vector fields) when the expression has exactly one free symbol; declared symbolic constants count as free symbols, and `div`/`curl` require the coordinate count to match the vector length (so pass `[x, y, z]` explicitly for 3-component fields). Symbolic constants declared with `name = const` stay symbolic.",
         ),
     },
     HelpEntry {
         key: "matrices",
         title: "Matrices & linear systems",
         category: "Algebra",
-        summary: "Create matrices with double brackets, compute determinants and matrix commands, and solve linear systems.",
+        summary: "Create matrices with semicolon rows or double brackets, compute determinants and matrix commands, and solve linear systems.",
         syntax: &[
-            "[[a, b], [c, d]]",
+            "[a, b; c, d] or [[a, b], [c, d]]",
             "det(M), transpose(M), inverse(M), rank(M), trace(M), rref(M)",
             "eigenvalues(M), eigenvectors(M), charpoly(M)",
             "solve([eq1, eq2], [x, y])",
@@ -384,7 +384,16 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
                 input: "[[1, 2], [3, 4]]",
             },
             HelpExample {
-                input: "det([[1, 2], [3, 4]])",
+                input: "[1, 2; 3, 4]",
+            },
+            HelpExample {
+                input: "[1; 2; 3]",
+            },
+            HelpExample {
+                input: "[1, 0; 0, 1] * [x; y]",
+            },
+            HelpExample {
+                input: "det([1, 2; 3, 4])",
             },
             HelpExample {
                 input: "inverse([[1, 2], [3, 4]])",
@@ -398,7 +407,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)",
         note: Some(
-            "Matrix literals use double brackets: `[[1, 2], [3, 4]]`. Every row must be non-empty, bracket-delimited, and the same length, and entries must be scalar expressions (nested vectors, matrices, and matrix-valued commands are rejected). Matrix `+`/`-` is elementwise only between matrices with the same shape; mixing a matrix with a scalar or vector gives a friendly error, and scalar scaling works on either side (`2*M`, `M*2`). `*` is shape-aware via Sage: matrix × vector yields a vector, matrix × matrix is matrix multiplication, while vector × vector remains the dot product. Integer division and rational entries stay exact, while decimal literals stay approximate. `det`, `inverse`, `trace`, `eigenvalues`, `eigenvectors`, and `charpoly` require square matrices; `inverse` also requires a nonsingular matrix, while `transpose`, `rank`, and `rref` accept rectangular matrices. Mismatched shapes and wrong types give friendly errors. `det`, `transpose`, `inverse`, `rank`, `trace`, `rref`, `eigenvalues`, `eigenvectors`, and `charpoly` are function calls; `div(...)` is divergence and unrelated to determinants or division (`/` remains division). Solve linear systems with a list of equations and a list of variables, e.g. `solve([x + y = 3, x - y = 1], [x, y])`, returning assignments such as `x = 2, y = 1`. Single equations use `solve(equation, variable)` with one variable and reject vector variable lists. When a system contains symbolic parameters or constants, pass the variable list explicitly; omitting it infers variables from all free symbols in the equations (including constants). Symbolic parameters/constants otherwise stay symbolic. Inconsistent, underdetermined, or malformed systems give friendly errors; consistent redundant overdetermined equations are accepted.",
+            "Matrix literals use semicolon-separated rows in single brackets or double brackets: `[1, 2; 3, 4]` and `[[1, 2], [3, 4]]` are the same 2x2 matrix, `[1; 2; 3]` is a 3x1 column matrix, and `[1,0,0;0,1,0;0,0,1]` is the 3x3 identity. In semicolon literals commas separate entries within a row and top-level semicolons separate rows; rows must be non-empty and the same length, entries must be scalar expressions, and leading/trailing/double semicolons, empty entries, ragged rows, and nested vectors/matrices are rejected with positioned diagnostics. `[1, 2, 3]` stays a vector literal, and semicolons inside parentheses remain the binomial shortcut `(n; k)`, so `(5; 2)` and `[1; 2]` coexist unambiguously. For nested-bracket literals `[[1, 2], [3, 4]]`, every row must be non-empty, bracket-delimited, and the same length, and entries must be scalar expressions (nested vectors, matrices, and matrix-valued commands are rejected). Matrix `+`/`-` is elementwise only between matrices with the same shape; mixing a matrix with a scalar or vector gives a friendly error, and scalar scaling works on either side (`2*M`, `M*2`). `*` is shape-aware via Sage: matrix × vector yields a vector, matrix × matrix is matrix multiplication, while vector × vector remains the dot product. Integer division and rational entries stay exact, while decimal literals stay approximate. `det`, `inverse`, `trace`, `eigenvalues`, `eigenvectors`, and `charpoly` require square matrices; `inverse` also requires a nonsingular matrix, while `transpose`, `rank`, and `rref` accept rectangular matrices. Mismatched shapes and wrong types give friendly errors. `det`, `transpose`, `inverse`, `rank`, `trace`, `rref`, `eigenvalues`, `eigenvectors`, and `charpoly` are function calls; `div(...)` is divergence and unrelated to determinants or division (`/` remains division). Solve linear systems with a list of equations and a list of variables, e.g. `solve([x + y = 3, x - y = 1], [x, y])`, returning assignments such as `x = 2, y = 1`. Single equations use `solve(equation, variable)` with one variable and reject vector variable lists. When a system contains symbolic parameters or constants, pass the variable list explicitly; omitting it infers variables from all free symbols in the equations (including constants). Symbolic parameters/constants otherwise stay symbolic. Inconsistent, underdetermined, or malformed systems give friendly errors; consistent redundant overdetermined equations are accepted.",
         ),
     },
     HelpEntry {

@@ -582,6 +582,41 @@ fn sage_lowers_matrix_literals_arithmetic_and_commands() {
 }
 
 #[test]
+fn sage_lowers_semicolon_matrix_literals_and_column_vectors() {
+    assert_eq!(sage("[1;2;3]"), "matrix(SR, [[1], [2], [3]])");
+    assert_eq!(sage("[1,2;3,4]"), "matrix(SR, [[1, 2], [3, 4]])");
+    assert_eq!(
+        sage("[1,0,0;0,1,0;0,0,1]"),
+        "matrix(SR, [[1, 0, 0], [0, 1, 0], [0, 0, 1]])"
+    );
+    assert_eq!(
+        sage("[1,0;0,1] * [x; y]"),
+        "matrix(SR, [[1, 0], [0, 1]])*matrix(SR, [[x], [y]])"
+    );
+    assert_eq!(
+        sage("det([1,2;3,4])"),
+        "__localcas_det__(matrix(SR, [[1, 2], [3, 4]]))"
+    );
+    assert_eq!(
+        sage("inverse([1,2;3,4])"),
+        "__localcas_inverse__(matrix(SR, [[1, 2], [3, 4]]))"
+    );
+    assert_eq!(
+        sage("transpose([1;2;3])"),
+        "__localcas_transpose__(matrix(SR, [[1], [2], [3]]))"
+    );
+    assert_eq!(
+        sage("eigenvalues([2,-1;-1,2])"),
+        "__localcas_eigenvalues__(matrix(SR, [[2, -1], [-1, 2]]))"
+    );
+    assert_eq!(sage("[1; (5; 2)]"), "matrix(SR, [[1], [binomial(5, 2)]])");
+    // Existing vector, nested matrix, and binomial lowering is unchanged.
+    assert_eq!(sage("[1,2,3]"), "vector([1, 2, 3])");
+    assert_eq!(sage("[[1,2],[3,4]]"), "matrix(SR, [[1, 2], [3, 4]])");
+    assert_eq!(sage("(5; 2)"), "binomial(5, 2)");
+}
+
+#[test]
 fn sage_lowers_solve_system_lists_and_preserves_existing_solve_forms() {
     assert_eq!(
         sage("solve([x+y=3, x-y=1], [x,y])"),

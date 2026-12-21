@@ -129,6 +129,22 @@ static EXAMPLES: LazyLock<Vec<ExampleEntry>> = LazyLock::new(|| {
             GettingStarted,
             &["matrix", "literal"],
         ),
+        ex(
+            "matrix-semicolon-literal",
+            "Semicolon matrix literal",
+            "Semicolon-separated rows inside single brackets form a matrix.",
+            "[1, 2; 3, 4]",
+            Algebra,
+            &["matrix", "literal", "semicolon"],
+        ),
+        ex(
+            "matrix-column-vector",
+            "Column matrix literal",
+            "Semicolon rows form a 3x1 column matrix, not a vector.",
+            "[1; 2; 3]",
+            Algebra,
+            &["matrix", "column", "semicolon"],
+        ),
         // Calculus
         ex(
             "integral-indefinite",
@@ -466,6 +482,14 @@ static EXAMPLES: LazyLock<Vec<ExampleEntry>> = LazyLock::new(|| {
             "charpoly([[2, -1], [-1, 2]])",
             Algebra,
             &["matrix", "charpoly"],
+        ),
+        ex(
+            "matrix-identity-product",
+            "Matrix times column matrix",
+            "Multiply the 2x2 identity by a column matrix via shape-aware multiplication.",
+            "[1, 0; 0, 1] * [x; y]",
+            Algebra,
+            &["matrix", "multiplication", "semicolon"],
         ),
         ex(
             "binomial-coefficient",

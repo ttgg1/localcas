@@ -132,6 +132,27 @@ fn curated_physics_examples_use_builtin_constants() {
 }
 
 #[test]
+fn catalog_covers_semicolon_matrices_and_column_vectors() {
+    let examples = all_examples();
+    for (id, input) in [
+        ("matrix-semicolon-literal", "[1, 2; 3, 4]"),
+        ("matrix-column-vector", "[1; 2; 3]"),
+        ("matrix-identity-product", "[1, 0; 0, 1] * [x; y]"),
+    ] {
+        let entry = examples
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap_or_else(|| panic!("missing semicolon matrix example {id}"));
+        assert_eq!(entry.input, input, "{id}");
+        assert_eq!(entry.category, ExampleCategory::Algebra, "{id}");
+        let compiled = crate::mathlang::compile(entry.input)
+            .unwrap_or_else(|diags| panic!("semicolon matrix example {id} failed: {diags:?}"));
+        assert!(!compiled.sage_code.trim().is_empty(), "{id}");
+        assert!(compiled.latex.is_some(), "{id}");
+    }
+}
+
+#[test]
 fn catalog_covers_implemented_features_and_graduate_hep_examples() {
     let inputs: Vec<&str> = all_examples().iter().map(|e| e.input).collect();
     let has = |needle: &str| inputs.iter().any(|input| input.contains(needle));

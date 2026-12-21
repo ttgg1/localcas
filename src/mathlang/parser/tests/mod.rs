@@ -11,6 +11,7 @@ mod core;
 mod distributions;
 mod equations;
 mod integration_steps;
+mod matrix_semicolon;
 mod numerics;
 mod ode;
 mod pde;

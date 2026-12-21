@@ -323,7 +323,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Physical constants (`#name`)** | `#c` → `299792458 m/s`, `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`, `#speed_of_light`, `#speed_of_light_in_vacuum`; bare `e`, `c`, `h`, `G`, `k`, `R`, `m_e` keep their existing meanings | `__localcas_physical_constant__('c')` resolved at runtime via `scipy.constants` |
 | **Units & conversions** | `5 m to ft` → `16.40419948 ft`, `50 mph -> km/h` → `80.4672 km/h`, `5 ft + 2 in to m` → `1.5748 m`, `#g * 2 kg to N` → `19.6133 N`, `1 eV to J` → `1.602176634e-19 J`, `25 °C to °F` → `77 degF`, `1 kWh to MJ` → `3.6 MJ`, `sqrt(9 m^2)` → `3 m`, `sin(90 deg)` → `1`, `#hbar * #c to eV nm`, `#k_B * 300 K to eV`, `phi * unit(m)`, `unit(m)`, `2 eV to base` | `__localcas_quantity__(5, 'm')`, `__localcas_unit__('m')`, `__localcas_convert__(__localcas_quantity__(5, 'm'), 'ft')`, `'base'` target for `to base` |
 | **Vectors & vector calculus** | `[1, 2, 3]`, `[x, y, z]`, `[phi, 0, 1]`; dot `[1,2,3]*[x,y,z]` or `dot([1,2,3], [x,y,z])`; cross `[x,y,z] x [1,2,3]` (or `×`) or `cross(u, v)`; `norm([1,2,3])`; `grad(x^2*y + z^3, [x,y,z])`, `div([x^2*y, y*z, z^2], [x,y,z])`, `curl([x^2*y, y*z, z^2], [x,y,z])`, `laplacian(x^2*y + z^3, [x,y,z])` | `vector([...])`, `.dot_product(v)`, `.cross_product(v)`, `.norm()`, `.gradient(coords)`, `.div(coords)`, `.curl(coords)`, `sum(diff(f, v, 2) for v in coords)` |
-| **Matrices & linear systems** | `[[1, 2], [3, 4]]`, `[[x, y], [1, phi]]`; `det([[1,2],[3,4]])`, `transpose(M)`, `inverse(M)`, `rank(M)`, `trace(M)`, `rref(M)`, `eigenvalues(M)`, `eigenvectors(M)`, `charpoly(M)`; `solve([x + y = 3, x - y = 1], [x, y])` | `matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)` |
+| **Matrices & linear systems** | `[[1, 2], [3, 4]]`, `[1, 2; 3, 4]`, `[1;2;3]`, `[1,0,0;0,1,0;0,0,1]`, `[1,0;0,1] * [x; y]`; `[[x, y], [1, phi]]`; `det([[1,2],[3,4]])`, `transpose(M)`, `inverse(M)`, `rank(M)`, `trace(M)`, `rref(M)`, `eigenvalues(M)`, `eigenvectors(M)`, `charpoly(M)`; `solve([x + y = 3, x - y = 1], [x, y])` | `matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)` |
 | **Complex numbers & phasors** | `(1 + 2i) * (3 - i)`, `2i`, `abs(3 + 4i)`, `exp(i*pi)`, `arg(i)`, `conjugate(3 + 4i)`, `conj`, `real_part`/`re`, `imag_part`/`im`; `polar(2, pi/3)`, `rect(2, pi/3)` | `(1+2*I)*(3-I)`, `abs(3+4*I)`, `exp(I*pi)`, `arg(I)`, `conjugate(3+4*I)`, `real_part(3+4*I)`, `imag_part(3+4*I)`, `2*exp(I*pi/3)`, `2*cos(pi/3) + I*2*sin(pi/3)` |
 | **Raw Sage escape hatch** | `sage: factor(x^2 - 1)` | sent to Sage as-is (with Sage preparsing) |
 
@@ -771,17 +771,29 @@ Details worth knowing:
   explicit `[x, y, z]`). Otherwise pass coordinates explicitly such as
   `[x, y, z]`. Symbolic constants stay symbolic through vector calculus, e.g.
   `grad(phi*x^2, [x])`.
-- **Matrices and linear systems**: `[[1, 2], [3, 4]]` creates a Sage matrix
-  over the symbolic ring; rows are non-empty comma-separated bracket lists of
-  equal length, and entries may be any scalar friendly expressions (ragged,
-  empty, or nested row literals get positioned diagnostics; matrix-valued
-  commands are rejected as entries). Matrix `+`/`-` is elementwise only
-  between matrices with the same shape; matrix `+`/`-` scalar or vector
-  produces a friendly error instead of shifting the diagonal, and scalar
-  scaling works on either side (`2*M`, `M*2`, `x*M`, `M*x`). `*` is
-  shape-aware via Sage: matrix × vector yields a vector
-  (`[[1,2],[3,4]]*[x,y]` → `(x + 2y, 3x + 4y)`), matrix × matrix is matrix
-  multiplication, and vector × vector remains the dot product shortcut.
+- **Matrices and linear systems**: matrices can be written with nested
+  bracket rows or MATLAB-style semicolon-separated rows inside single
+  brackets. `[[1, 2], [3, 4]]` and `[1, 2; 3, 4]` both create the same 2x2
+  Sage matrix over the symbolic ring; `[1;2;3]` is a 3x1 column matrix (not
+  a vector), and `[1,0,0;0,1,0;0,0,1]` is the 3x3 identity. In semicolon
+  literals commas separate entries within a row and top-level semicolons
+  separate rows; rows must be non-empty and equal length, entries must be
+  scalar expressions, and leading/trailing/double semicolons, empty entries,
+  ragged rows, and nested vectors/matrices get positioned diagnostics.
+  `[1, 2, 3]` remains a vector literal, and semicolons inside parentheses
+  remain the binomial shortcut `(n; k)`, so `(5; 2)` and `[1; 2]` coexist
+  unambiguously. For nested-bracket literals rows are non-empty
+  comma-separated bracket lists of equal length, and entries may be any
+  scalar friendly expressions (ragged, empty, or nested row literals get
+  positioned diagnostics; matrix-valued commands are rejected as entries).
+  Matrix `+`/`-` is elementwise only between matrices with the same shape;
+  matrix `+`/`-` scalar or vector produces a friendly error instead of
+  shifting the diagonal, and scalar scaling works on either side (`2*M`,
+  `M*2`, `x*M`, `M*x`). `*` is shape-aware via Sage: matrix × vector yields
+  a vector (`[[1,2],[3,4]]*[x,y]` → `(x + 2y, 3x + 4y)`), matrix × matrix
+  is matrix multiplication (`[1,0;0,1] * [x; y]` is the 2x1 column matrix
+  with entries `x` and `y`), and vector × vector remains the dot product
+  shortcut.
   Integer division and rational entries stay exact in matrices,
   determinants, inverses, and systems (e.g. `x + 1/2` stays `x + 1/2`, not
   `x + 0.5`); decimal literals stay approximate and `approx(...)` works as
@@ -792,6 +804,9 @@ Details worth knowing:
   require square matrices, `inverse` also requires a nonsingular matrix, and
   `transpose`, `rank`, and `rref` accept rectangular matrices. Mismatched
   shapes and wrong operand types produce friendly errors from the worker.
+  Semicolon literals compose with the same operations, e.g.
+  `det([1, 2; 3, 4])` → `-2`, `inverse([1, 2; 3, 4])`, and
+  `eigenvalues([2, -1; -1, 2])` → `{1, 3}`;
   `eigenvalues([[2,-1],[-1,2]])` displays as `{1, 3}`;
   `det([[x, y], [1, phi]])` stays symbolic as `phi*x - y`; `inverse` and
   `rref` return matrices typeset as matrices. Solve linear systems with a list

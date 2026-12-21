@@ -47,7 +47,7 @@ fn registry_covers_all_constructs() {
         );
         let max_examples = match *key {
             "int" => 7,
-            "functions" | "matrices" | "numerics" | "pde" | "transforms" | "combinatorics" => 5,
+            "functions" | "matrices" | "numerics" | "pde" | "transforms" | "combinatorics" => 8,
             "solve" => 5,
             "vectors" => 9,
             "distributions" | "statmech" | "units" => 12,
@@ -629,6 +629,9 @@ fn vectors_help_entry_context_and_completions() {
     assert!(note.contains("free symbol"), "note: {note}");
     assert!(note.contains("count as free symbols"), "note: {note}");
     assert!(note.contains("match the vector length"), "note: {note}");
+    assert!(note.contains("semicolon"), "note: {note}");
+    assert!(note.contains("`[1; 2; 3]`"), "note: {note}");
+    assert!(note.contains("matrix"), "note: {note}");
 
     for (input, cursor) in [
         ("[1,2,3]", 0),
@@ -653,6 +656,11 @@ fn vectors_help_entry_context_and_completions() {
     assert_eq!(context_key("x^2", 0), "quick_start");
     assert_eq!(context_key("v = [1,2,3]", 0), "assignment");
     assert_eq!(context_key("sin([1,2,3])", 0), "functions");
+    assert_eq!(context_key("[1;2;3]", 2), "matrices");
+    assert_eq!(context_key("[1,2;3,4]", 4), "matrices");
+    assert_eq!(context_key("[1,0;0,1] * [x; y]", 12), "matrices");
+    assert_eq!(context_key("[1,2,3]", 2), "vectors");
+    assert_eq!(context_key("[(5; 2)]", 2), "vectors");
 
     for (prefix, expected) in [
         ("d", &["dot", "div"][..]),
@@ -686,7 +694,7 @@ fn matrices_help_entry_context_and_completions() {
     assert_eq!(
         entry.syntax,
         &[
-            "[[a, b], [c, d]]",
+            "[a, b; c, d] or [[a, b], [c, d]]",
             "det(M), transpose(M), inverse(M), rank(M), trace(M), rref(M)",
             "eigenvalues(M), eigenvectors(M), charpoly(M)",
             "solve([eq1, eq2], [x, y])",
@@ -697,7 +705,10 @@ fn matrices_help_entry_context_and_completions() {
         examples,
         vec![
             "[[1, 2], [3, 4]]",
-            "det([[1, 2], [3, 4]])",
+            "[1, 2; 3, 4]",
+            "[1; 2; 3]",
+            "[1, 0; 0, 1] * [x; y]",
+            "det([1, 2; 3, 4])",
             "inverse([[1, 2], [3, 4]])",
             "eigenvalues([[2, -1], [-1, 2]])",
             "solve([x + y = 3, x - y = 1], [x, y])",
@@ -725,6 +736,11 @@ fn matrices_help_entry_context_and_completions() {
     assert!(note.contains("system"), "note: {note}");
     assert!(note.contains("explicit"), "note: {note}");
     assert!(note.contains("infer"), "note: {note}");
+    assert!(note.contains("semicolon"), "note: {note}");
+    assert!(note.contains("`[1, 2; 3, 4]`"), "note: {note}");
+    assert!(note.contains("`[1; 2; 3]`"), "note: {note}");
+    assert!(note.contains("column"), "note: {note}");
+    assert!(note.contains("`(n; k)`"), "note: {note}");
 
     for (input, cursor) in [
         ("[[1,2],[3,4]]", 0),
@@ -735,6 +751,14 @@ fn matrices_help_entry_context_and_completions() {
         ("[[x, y], [1, phi]]", 3),
         ("[[1,2],[3,4]", 5),
         ("[[1,2]", 2),
+        ("[1,2;3,4]", 0),
+        ("[1,2;3,4]", 4),
+        ("[1;2;3]", 0),
+        ("[1;2;3]", 4),
+        ("[1,0;0,1] * [x; y]", 0),
+        ("[1,0;0,1] * [x; y]", 12),
+        ("[1;2;3", 4),
+        ("det([1,2;3,4])", 0),
         ("det([[1,2],[3,4]])", 0),
         ("det([[1,2],[3,4]])", 5),
         ("transpose([[1,2],[3,4]])", 0),
@@ -2387,6 +2411,31 @@ fn solve_help_and_quick_start_document_top_level_equation_autosolve() {
 
     assert_eq!(context_key("x^2 - 5x + 6 == 0", 0), "solve");
     assert_eq!(context_key("x^2 == -1", 8), "solve");
+}
+
+#[test]
+fn readme_documents_semicolon_matrices_and_column_vectors() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "semicolon",
+        "[1, 2; 3, 4]",
+        "[1;2;3]",
+        "[1,0,0;0,1,0;0,0,1]",
+        "[1,0;0,1] * [x; y]",
+        "[1, 2, 3]",
+        "[[1, 2], [3, 4]]",
+        "(n; k)",
+        "column",
+        "identity",
+        "det([1, 2; 3, 4])",
+        "inverse([1, 2; 3, 4])",
+        "eigenvalues([2, -1; -1, 2])",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing semicolon matrix needle {needle:?}"
+        );
+    }
 }
 
 #[test]

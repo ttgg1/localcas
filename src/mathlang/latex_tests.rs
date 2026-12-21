@@ -344,6 +344,50 @@ fn latex_renders_matrix_literals_and_commands() {
 }
 
 #[test]
+fn latex_renders_semicolon_matrix_literals_and_column_vectors() {
+    assert_eq!(tex("[1;2;3]"), r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}");
+    assert_eq!(
+        tex("[1,2;3,4]"),
+        r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}"
+    );
+    assert_eq!(
+        tex("[1,0,0;0,1,0;0,0,1]"),
+        r"\begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix}"
+    );
+    assert_eq!(
+        tex("[1,0;0,1] * [x; y]"),
+        r"\begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix} \cdot \begin{pmatrix} x \\ y \end{pmatrix}"
+    );
+    assert_eq!(
+        tex("det([1,2;3,4])"),
+        r"\operatorname{det}\left(\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}\right)"
+    );
+    assert_eq!(
+        tex("inverse([1,2;3,4])"),
+        r"\operatorname{inverse}\left(\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}\right)"
+    );
+    assert_eq!(
+        tex("transpose([1;2;3])"),
+        r"\operatorname{transpose}\left(\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}\right)"
+    );
+    assert_eq!(
+        tex("eigenvalues([2,-1;-1,2])"),
+        r"\operatorname{eigenvalues}\left(\begin{pmatrix} 2 & -1 \\ -1 & 2 \end{pmatrix}\right)"
+    );
+    assert_eq!(
+        tex("[1; (5; 2)]"),
+        r"\begin{pmatrix} 1 \\ \binom{5}{2} \end{pmatrix}"
+    );
+    // Vector and nested matrix previews are unchanged.
+    assert_eq!(tex("[1,2,3]"), r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}");
+    assert_eq!(
+        tex("[[1,2],[3,4]]"),
+        r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}"
+    );
+    assert_eq!(tex("(5; 2)"), r"\binom{5}{2}");
+}
+
+#[test]
 fn latex_renders_quantities_units_and_conversions() {
     assert_eq!(tex("5 m"), r"5\,\mathrm{m}");
     assert_eq!(tex("5m"), r"5\,\mathrm{m}");

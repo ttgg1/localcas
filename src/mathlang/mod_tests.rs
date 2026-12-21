@@ -1,4 +1,5 @@
 use super::*;
+use crate::mathlang::diagnostics::Span;
 
 fn code(s: &str) -> CompiledCalculation {
     compile(s).unwrap()
@@ -104,6 +105,47 @@ fn compile_keeps_latex_kinds_and_trims_input() {
         Some(r"\operatorname{plot}\left(\sin\left(x\right)\right)")
     );
     assert_eq!(p.kind, CalculationKind::Plot);
+}
+
+#[test]
+fn compiles_semicolon_matrix_literals_for_preview_and_copy_sage() {
+    let column = code("[1;2;3]");
+    assert_eq!(column.input, "[1;2;3]");
+    assert_eq!(column.sage_code, "matrix(SR, [[1], [2], [3]])");
+    assert_eq!(column.sage_display, "matrix(SR, [[1], [2], [3]])");
+    assert_eq!(
+        column.latex.as_deref(),
+        Some(r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}")
+    );
+    assert_eq!(column.kind, CalculationKind::Expression);
+
+    let product = code("[1,0;0,1] * [x; y]");
+    assert_eq!(
+        product.sage_code,
+        "matrix(SR, [[1, 0], [0, 1]])*matrix(SR, [[x], [y]])"
+    );
+    assert_eq!(product.sage_display, product.sage_code);
+    assert_eq!(
+        product.latex.as_deref(),
+        Some(
+            r"\begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix} \cdot \begin{pmatrix} x \\ y \end{pmatrix}"
+        )
+    );
+
+    let identity = code("[1,0,0;0,1,0;0,0,1]");
+    assert_eq!(
+        identity.sage_code,
+        "matrix(SR, [[1, 0, 0], [0, 1, 0], [0, 0, 1]])"
+    );
+    assert_eq!(
+        identity.latex.as_deref(),
+        Some(r"\begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix}")
+    );
+
+    let err = compile("[1,2;3]").unwrap_err();
+    assert_eq!(err[0].span, Span::new(5, 6));
+    assert!(err[0].message.contains("matrix row 2"));
+    assert!(err[0].message.contains("same length"));
 }
 
 #[test]
