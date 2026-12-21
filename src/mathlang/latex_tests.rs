@@ -31,6 +31,14 @@ fn latex_acceptance_examples() {
         tex("solve(x^2 - 5x + 6 = 0, x)"),
         r"\operatorname{solve}\left(x^{2} - 5 x + 6 = 0,\ x\right)"
     );
+    assert_eq!(
+        tex("x^2 == -1"),
+        r"\operatorname{solve}\left(x^{2} = -1\right)"
+    );
+    assert_eq!(
+        tex("x^2 - 5x + 6 == 0"),
+        r"\operatorname{solve}\left(x^{2} - 5 x + 6 = 0\right)"
+    );
     assert_eq!(tex("a = 5"), "a = 5");
     assert_eq!(
         tex("plot(sin(x), x=-5..5)"),

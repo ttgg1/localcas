@@ -24,7 +24,8 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
 
 - **Friendly math input with live preview**: integrals, derivatives, limits,
   Taylor series, numerical methods, ODEs and first-order PDEs, Laplace/Fourier
-  transforms, sums/products, solve, algebra, combinatorics and factorials,
+  transforms, top-level `==` equation auto-solve shorthand, sums/products,
+  solve, algebra, combinatorics and factorials,
   probability distributions, statistics and statistical mechanics, units and
   conversions, vectors and vector calculus, matrices and linear systems,
   complex numbers and phasors, plots, assignments, symbolic constants,
@@ -309,7 +310,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Partial differential equations** | `u_t + c*u_x == 0` → `u(x, t) = F(x - c*t)`, `u_t == a*u_x`, `u_x + u_y == 0` → `u(x, y) = F(x - y)`, `u_t == 0` → `u(x, t) = F(x)`, `u_t == alpha*u_xx` (higher-order: parses/previews, solve reports first-order-only error) | `pdsolve(Eq(Derivative(Function('u')(x, t), t) + c*Derivative(Function('u')(x, t), x), 0), Function('u')(x, t))` (SymPy) |
 | **Laplace & Fourier transforms** | `laplace(1, t, s)` → `1/s`, `laplace(exp(-a*t), t, s)` → `1/(a + s)`, `inverse_laplace(1/(s + a), s, t)` → `exp(-a*t)`, `fourier(exp(-x^2), x, k)` → `sqrt(pi)*exp(-k^2/4)`, `inverse_fourier(sqrt(pi)*exp(-k^2/4), k, x)` → `exp(-x^2)` | `laplace_transform(expr, t, s, noconds=True)`, `inverse_laplace_transform(F, s, t)`, `fourier_transform(f, x, k/(2*pi))`, `inverse_fourier_transform(F, k, x/(2*pi))/(2*pi)` (SymPy); Sage reference `laplace(expr, t, s)` |
 | **Sum / product** | `sum 1/n^2, n=1..inf`, `prod n, n=1..5` | `sum(1/n**2, n, 1, oo)`, `product(n, n, 1, 5)` |
-| **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4)`, `solve(x^2 = 4, x)` | `solve(x**2-5*x+6==0, x)` |
+| **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4)`, `solve(x^2 = 4, x)`, `x^2 - 5x + 6 == 0` (top-level auto-solve), `x^2 == -1`, `solve(x^2 == 4)`, `solve([x + y == 3, x - y == 1], [x, y])` | `solve(x**2-5*x+6==0, x)`, `__localcas_solve_auto__(x**2==-1)` |
 | **Algebra** | `simplify(x + x)`, `factor(x^2 - 1)`, `expand((x+1)^2)` | `simplify(x+x)`, `factor(x**2-1)`, `expand((x+1)**2)` |
 | **Combinatorics and factorials** | `binom(5, 2)` → `10`, `choose(5, 2)`, `(5; 2)` → `10`, `5!` → `120`, `n!`, `multinomial(3, 1, 2)` → `60`, `perm(5, 2)` → `20`, `arrangements(5, 2)`, `falling_factorial(5, 2)`, `rising_factorial(5, 2)`, `gamma(5)` → `24` | `binomial(5, 2)`, `factorial(5)`, `multinomial(3, 1, 2)`, `falling_factorial(5, 2)`, `rising_factorial(5, 2)`, `gamma(5)` |
 | **Probability distributions** | `normal(0, 1, x)`, `gaussian(0, sigma, 0)`, `binomial(10, 1/2, 5)` → `63/256`, `poisson(2, 3)` → `4/3*e^(-2)`, `exponential(2, x)`, `uniform(0, 2, 1)`, `geometric(1/2, 3)`; companions `normal_cdf(0, 1, 0)` → `1/2`, `binomial_cdf(10, 1/2, 5)` → `319/512`, `<family>_mean`, `<family>_variance`, `<family>_stddev` | closed-form Sage SR expressions; e.g. `normal` PDF `exp(-((x-mu)^2)/(2*sigma^2))/(sqrt(2*pi)*sigma)` and binomial CDF `sum(binomial(n,j)*p^j*(1-p)^(n-j), j, 0, k)` |
@@ -516,7 +517,7 @@ Details worth knowing:
   `find_root`; both `find_root(x^2 - 4, x=0..3)` and
   `find_root(x^2 = 4, x=0..3)` return `2.0`. The bracket needs a sign change;
   otherwise a friendly error is shown. `nsolve(equation, x=guess)` requires an
-  equation with `=` and a numeric starting guess, and uses SymPy's `nsolve`
+  equation with `=` or `==` and a numeric starting guess, and uses SymPy's `nsolve`
   because Sage 10.10 has no global `nsolve`:
   `nsolve(cos(x) = x, x=0.7)` → `0.739085133215161`; non-convergence or an
   invalid guess gives a friendly error suggesting another guess. Results are
@@ -559,8 +560,9 @@ Details worth knowing:
   systems, malformed primes/initial conditions, conflicting independent
   variables, reserved names, and `i`/`I` bindings give positioned parser
   diagnostics or friendly worker errors. Algebraic equations with `==` and
-  no derivative get a diagnostic that algebra `==` auto-solve is not
-  available yet (use `solve(...)`). Non-dependent symbols such as `k`,
+  no derivative are handled by the top-level equation auto-solve shorthand for
+  a single unknown (use `solve(equation, variable)` or
+  `solve([equations], [variables])` for explicit control). Non-dependent symbols such as `k`,
   `omega`, and `lambda`, and declared symbolic constants such as
   `phi = const`, remain symbolic parameters. ODEs are solved with SymPy's
   `dsolve` because Sage 10.10's `desolve` is brittle for unconstrained
@@ -717,14 +719,33 @@ Details worth knowing:
   must be a bound atom: a number, identifier/constant, signed atom, or a
   parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).
   The comma form `int f dx, x=a..b` accepts any expressions as bounds.
-- **Equations** using `=` are only valid inside `solve(...)`, `ode(...)`,
-  `find_root(...)`, and `nsolve(...)`; a leading
-  `name = expression` is a session assignment, and top-level ODE shorthand
-  uses `==` (for example `y' == k*y`). `solve(equation)` infers the
-  variable only when exactly one free symbol remains (assigned names count as
-  values, so after `a = 5` the equation `a*x^2 = 4` has one free symbol `x`);
-  with several free symbols it returns a friendly error asking you to pass the
-  variable, e.g. `solve(x + y = 1, x)`.
+- **Equations**: a leading `name = expression` is a session assignment
+  (`a = 5` remains an assignment), and `name = const` declares a symbolic
+  constant. A top-level equation written with `==` (no assignment `=`, no
+  ODE/PDE shorthand) auto-solves for its single unknown through the existing
+  single-argument solve machinery: `x^2 == -1` returns the complex roots
+  `x = -i, i` (typeset as the existing solve result), `x^2 - 5x + 6 == 0`
+  returns the quadratic roots `x = 2, 3` (existing solve result order/typeset),
+  and after `a = const` the equation `x^2 == a` solves symbolically for `x`.
+  Unknown inference excludes assigned values, unit variables, and declared
+  symbolic constants; zero or multiple free unknowns give a friendly error
+  naming the variable(s) and suggesting `solve(equation, x)` or
+  `solve([equations], [variables])`. `CompiledCalculation.input` keeps the
+  source text, the live preview uses the normal solve-call LaTeX,
+  `__localcas_solve_auto__(lhs==rhs)` is the Copy Sage lowering, and results,
+  replay, worker survival, and errors behave like existing `solve(...)`.
+  Inside `solve(...)`, `ode(...)`, `find_root(...)`, and `nsolve(...)`,
+  equations accept `=` or `==` (for example `solve(x^2 == 4)`,
+  `solve([x + y == 3, x - y == 1], [x, y])`, `find_root(x^2 == 4, x=0..3)`,
+  and `nsolve(cos(x) == x, x=0.7)`), while `=` and `==` remain distinct
+  tokens with positioned diagnostics for malformed, mixed, or extra equation
+  operators. Top-level ODE shorthand still uses `==` with prime notation
+  (for example `y' == k*y`), and PDE suffix shorthand keeps priority.
+  `solve(equation)` infers the variable only when exactly one free symbol
+  remains (assigned names count as values, so after `a = 5` the equation
+  `a*x^2 = 4` has one free symbol `x`); with several free symbols it returns a
+  friendly error asking you to pass the variable, e.g.
+  `solve(x + y = 1, x)`.
 - **Vectors and vector calculus**: `[a, b, c]` creates a Sage vector;
   components may be any scalar friendly expressions (including symbolic
   constants, e.g. `[phi, 0, 1]`; nested vectors are rejected, and vector

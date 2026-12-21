@@ -45,7 +45,26 @@ pub fn context_key(input: &str, cursor_byte: usize) -> &'static str {
     if assignment.is_some() {
         return "assignment";
     }
+    if has_top_level_double_equals(input) {
+        return "solve";
+    }
     "quick_start"
+}
+
+fn has_top_level_double_equals(input: &str) -> bool {
+    let Ok(tokens) = lex(input) else {
+        return false;
+    };
+    let mut depth = 0usize;
+    for token in &tokens {
+        match token.kind {
+            TokenKind::LParen | TokenKind::LBracket => depth += 1,
+            TokenKind::RParen | TokenKind::RBracket => depth = depth.saturating_sub(1),
+            TokenKind::DoubleEquals if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 pub fn completions(prefix: &str, session_vars: &[String]) -> Vec<Completion> {

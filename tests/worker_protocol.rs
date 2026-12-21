@@ -8,6 +8,8 @@ mod constants;
 mod core;
 #[path = "worker_protocol/distributions.rs"]
 mod distributions;
+#[path = "worker_protocol/equations.rs"]
+mod equations;
 #[path = "worker_protocol/hep.rs"]
 mod hep;
 #[path = "worker_protocol/integration_steps.rs"]

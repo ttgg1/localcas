@@ -359,7 +359,7 @@ impl Parser {
                     hint: Some("add a range such as `x=0..pi`".to_string()),
                 });
             }
-            Some(TokenKind::Equals) if !allow_equation => {
+            Some(TokenKind::Equals | TokenKind::DoubleEquals) if !allow_equation => {
                 let token = self.peek().expect("peeked token");
                 return Err(Diagnostic {
                     span: token.span,
@@ -662,14 +662,14 @@ impl Parser {
         if !matches!(equation, Expr::Equation { .. }) {
             let message = match non_scalar_argument_kind(&equation) {
                 Some("a vector") => {
-                    "`nsolve(...)` expects an equation with `=` as the first argument, not a vector"
+                    "`nsolve(...)` expects an equation with `=` or `==` as the first argument, not a vector"
                         .to_string()
                 }
                 Some("a matrix") => {
-                    "`nsolve(...)` expects an equation with `=` as the first argument, not a matrix"
+                    "`nsolve(...)` expects an equation with `=` or `==` as the first argument, not a matrix"
                         .to_string()
                 }
-                _ => "`nsolve(...)` expects an equation with `=` as the first argument".to_string(),
+                _ => "`nsolve(...)` expects an equation with `=` or `==` as the first argument".to_string(),
             };
             return Err(Diagnostic {
                 span: equation.span(),

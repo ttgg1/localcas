@@ -48,13 +48,15 @@ fn registry_covers_all_constructs() {
         let max_examples = match *key {
             "int" => 7,
             "functions" | "matrices" | "numerics" | "pde" | "transforms" | "combinatorics" => 5,
+            "solve" => 5,
             "vectors" => 9,
             "distributions" | "statmech" | "units" => 12,
             "constants" => 10,
-            "quick_start" | "complex" => 7,
+            "quick_start" => 8,
+            "complex" => 7,
             "ode" => 6,
-            "derivative" | "limit" | "sum" | "prod" | "solve" | "simplify" | "factor"
-            | "expand" | "approx" | "plot" | "assignment" | "raw_sage" => 4,
+            "derivative" | "limit" | "sum" | "prod" | "simplify" | "factor" | "expand"
+            | "approx" | "plot" | "assignment" | "raw_sage" => 4,
             _ => 3,
         };
         assert!(
@@ -2328,6 +2330,85 @@ fn readme_documents_history_export() {
         assert!(
             readme.contains(needle),
             "README missing history export needle {needle:?}"
+        );
+    }
+}
+
+#[test]
+fn solve_help_and_quick_start_document_top_level_equation_autosolve() {
+    let solve = entry("solve").expect("solve help entry");
+    assert!(
+        solve
+            .syntax
+            .iter()
+            .any(|line| line.contains("==") && line.contains("auto-solve")),
+        "solve syntax: {:?}",
+        solve.syntax
+    );
+    assert!(
+        solve.summary.contains("==") || solve.summary.contains("auto-solve"),
+        "solve summary: {}",
+        solve.summary
+    );
+    let solve_examples: Vec<&str> = solve.examples.iter().map(|ex| ex.input).collect();
+    assert!(
+        solve_examples.contains(&"x^2 - 5x + 6 == 0"),
+        "solve examples: {solve_examples:?}"
+    );
+    let compiled = crate::mathlang::compile("x^2 - 5x + 6 == 0").unwrap();
+    assert_eq!(compiled.sage_code, "__localcas_solve_auto__(x**2-5*x+6==0)");
+    let note = solve.note.expect("solve note");
+    for needle in [
+        "top-level",
+        "==",
+        "auto-solve",
+        "a = 5",
+        "solve(equation, x)",
+        "solve([equations], [variables])",
+        "symbolic constant",
+        "unknown",
+    ] {
+        assert!(
+            note.contains(needle),
+            "solve note missing {needle:?}: {note}"
+        );
+    }
+
+    let quick = quick_start();
+    let quick_examples: Vec<&str> = quick.examples.iter().map(|ex| ex.input).collect();
+    assert!(
+        quick_examples.iter().any(|input| input.contains("==")),
+        "Quick Start missing top-level == example: {quick_examples:?}"
+    );
+    assert!(
+        quick.note.expect("quick_start note").contains("=="),
+        "quick_start note should mention top-level == auto-solve"
+    );
+
+    assert_eq!(context_key("x^2 - 5x + 6 == 0", 0), "solve");
+    assert_eq!(context_key("x^2 == -1", 8), "solve");
+}
+
+#[test]
+fn readme_documents_top_level_equation_autosolve_shorthand() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "top-level",
+        "auto-solve",
+        "x^2 - 5x + 6 == 0",
+        "x^2 == -1",
+        "a = 5",
+        "a = const",
+        "solve(equation, x)",
+        "solve([equations], [variables])",
+        "symbolic constant",
+        "__localcas_solve_auto__",
+        "mixed",
+        "extra",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing top-level equation needle {needle:?}"
         );
     }
 }

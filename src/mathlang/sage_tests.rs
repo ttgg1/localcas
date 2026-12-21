@@ -607,6 +607,32 @@ fn sage_lowers_solve_system_lists_and_preserves_existing_solve_forms() {
 }
 
 #[test]
+fn sage_lowers_top_level_equation_autosolve_shorthand() {
+    assert_eq!(sage("x^2 == -1"), "__localcas_solve_auto__(x**2==-1)");
+    assert_eq!(
+        sage("  x^2 - 5x + 6 == 0  "),
+        "__localcas_solve_auto__(x**2-5*x+6==0)"
+    );
+    // Explicit equation calls accept both `=` and `==`.
+    assert_eq!(
+        sage("solve(x^2 == -1, x)"),
+        "__localcas_solve_one__(x**2==-1, x)"
+    );
+    assert_eq!(
+        sage("solve([x+y == 3, x-y == 1], [x, y])"),
+        "__localcas_solve_system__([x+y==3, x-y==1], vector([x, y]))"
+    );
+    assert_eq!(
+        sage("nsolve(cos(x) == x, x=0.7)"),
+        "__localcas_nsolve__(cos(x)==x, 'x', 0.7)"
+    );
+    assert_eq!(
+        sage("find_root(x^2 == 4, x=0..3)"),
+        "__localcas_find_root__(x**2==4, 'x', 0, 3)"
+    );
+}
+
+#[test]
 fn sage_lowers_imaginary_unit_and_complex_helpers() {
     assert_eq!(sage("i"), "I");
     assert_eq!(sage("I"), "I");

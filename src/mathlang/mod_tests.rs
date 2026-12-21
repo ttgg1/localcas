@@ -430,6 +430,37 @@ fn compiles_matrices_and_linear_systems() {
 }
 
 #[test]
+fn compiles_top_level_equation_autosolve_shorthand() {
+    let c = code("  x^2 - 5x + 6 == 0  ");
+    assert_eq!(c.input, "x^2 - 5x + 6 == 0");
+    assert_eq!(
+        c.latex.as_deref(),
+        Some(r"\operatorname{solve}\left(x^{2} - 5 x + 6 = 0\right)")
+    );
+    assert_eq!(c.sage_code, "__localcas_solve_auto__(x**2-5*x+6==0)");
+    assert_eq!(c.sage_display, c.sage_code);
+    assert_eq!(c.kind, CalculationKind::Expression);
+
+    let negative = code("x^2 == -1");
+    assert_eq!(negative.input, "x^2 == -1");
+    assert_eq!(negative.sage_code, "__localcas_solve_auto__(x**2==-1)");
+    assert_eq!(
+        negative.latex.as_deref(),
+        Some(r"\operatorname{solve}\left(x^{2} = -1\right)")
+    );
+
+    // Single `=` remains assignment and `name = const` remains a declaration.
+    assert_eq!(
+        code("a = 5").kind,
+        CalculationKind::Assignment { name: "a".into() }
+    );
+    assert_eq!(
+        code("a = const").kind,
+        CalculationKind::Constant { name: "a".into() }
+    );
+}
+
+#[test]
 fn compiles_complex_numbers_and_phasors() {
     let c = code("  (1 + 2i) * (3 - i)  ");
     assert_eq!(c.input, "(1 + 2i) * (3 - i)");

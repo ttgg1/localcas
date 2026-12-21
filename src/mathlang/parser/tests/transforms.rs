@@ -332,7 +332,7 @@ fn rejects_malformed_transforms_with_positioned_diagnostics() {
     );
     assert_error(
         "fourier(x == 1, x, k)",
-        Span::new(10, 12),
+        Span::new(8, 14),
         "`fourier(...)` expects a scalar expression as its first argument, not an equation",
         Some("scalar expression"),
     );

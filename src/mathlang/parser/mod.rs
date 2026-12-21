@@ -214,6 +214,13 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
         return Ok(Calculation::Expression(expr));
     }
 
+    if !assignment && has_top_level_double_equals(&parser.tokens) {
+        let expr = parser
+            .parse_equation_auto_solve()
+            .map_err(|diagnostic| vec![diagnostic])?;
+        return Ok(Calculation::Expression(expr));
+    }
+
     let expr = parser
         .parse_expr_with_conversion()
         .map_err(|diagnostic| vec![diagnostic])?;
@@ -287,6 +294,19 @@ impl Parser {
             role,
         ))
     }
+}
+
+fn has_top_level_double_equals(tokens: &[Token]) -> bool {
+    let mut depth = 0usize;
+    for token in tokens {
+        match token.kind {
+            TokenKind::LParen | TokenKind::LBracket => depth += 1,
+            TokenKind::RParen | TokenKind::RBracket => depth = depth.saturating_sub(1),
+            TokenKind::DoubleEquals if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Inspect a leading `#name` physical-constant atom for illegal assignment or

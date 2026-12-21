@@ -446,20 +446,20 @@ fn solve_system_rejects_malformed_equation_lists_with_positioned_diagnostics() {
         (
             "solve([x+y, x-y], [x,y])",
             Span::new(7, 10),
-            "solve(...) equation list entries must be equations with `=`",
-            "write each system equation with `=`, e.g. solve([x + y = 3, x - y = 1], [x, y])",
+            "solve(...) equation list entries must be equations with `=` or `==`",
+            "write each system equation with `=` or `==`, e.g. solve([x + y = 3, x - y = 1], [x, y])",
         ),
         (
             "solve([[1,2],[3,4]], [x,y])",
             Span::new(7, 12),
             "solve(...) equation list entries must be equations, not vectors or matrices",
-            "write each system equation with `=`, e.g. solve([x + y = 3, x - y = 1], [x, y])",
+            "write each system equation with `=` or `==`, e.g. solve([x + y = 3, x - y = 1], [x, y])",
         ),
         (
             "solve([,x], [x])",
             Span::new(7, 8),
             "expected equation, found `,`",
-            "write each system equation with `=`, e.g. solve([x + y = 3, x - y = 1], [x, y])",
+            "write each system equation with `=` or `==`, e.g. solve([x + y = 3, x - y = 1], [x, y])",
         ),
     ] {
         let err = parse(input).unwrap_err();

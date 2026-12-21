@@ -870,7 +870,7 @@ fn nsolve_requires_equation_and_guess_with_positioned_diagnostics() {
     assert_eq!(err[0].span, Span::new(7, 13));
     assert_eq!(
         err[0].message,
-        "`nsolve(...)` expects an equation with `=` as the first argument"
+        "`nsolve(...)` expects an equation with `=` or `==` as the first argument"
     );
     assert_eq!(
         err[0].hint.as_deref(),
@@ -881,7 +881,7 @@ fn nsolve_requires_equation_and_guess_with_positioned_diagnostics() {
     assert_eq!(err[0].span, Span::new(7, 12));
     assert_eq!(
         err[0].message,
-        "`nsolve(...)` expects an equation with `=` as the first argument, not a vector"
+        "`nsolve(...)` expects an equation with `=` or `==` as the first argument, not a vector"
     );
     assert!(err[0].hint.is_some());
 
