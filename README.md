@@ -320,7 +320,7 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Symbolic constant** | `phi = const`, then `d/dx (phi x^2)`, `int phi x dx` | `phi = var('phi')` |
 | **Built-in Sage constants** | `pi`/`π`, `e`, `golden_ratio` → `\phi`, `euler_gamma` → `\gamma_E`, `catalan` → `G`, `log2` → `\log(2)`, `khinchin` → `K_0`, `glaisher` → `A`, `twinprime` → `C_2`, `mertens` → `B_1`, `inf`/`oo`/`infinity`/`∞` → `\infty`; `approx(golden_ratio, 12)` → `1.61803398875` | `pi`, `e`, `golden_ratio`, `euler_gamma`, `catalan`, `log2`, `khinchin`, `glaisher`, `twinprime`, `mertens`, `oo`, `N(golden_ratio, digits=12)` |
 | **Physical constants (`#name`)** | `#c` → `299792458 m/s`, `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`, `#speed_of_light`, `#speed_of_light_in_vacuum`; bare `e`, `c`, `h`, `G`, `k`, `R`, `m_e` keep their existing meanings | `__localcas_physical_constant__('c')` resolved at runtime via `scipy.constants` |
-| **Units & conversions** | `5 m to ft` → `16.40419948 ft`, `50 mph -> km/h` → `80.4672 km/h`, `5 ft + 2 in to m` → `1.5748 m`, `9.81 m/s^2 * 2 kg to N` → `19.62 N`, `1 eV to J` → `1.602176634e-19 J`, `25 °C to °F` → `77 degF`, `1 kWh to MJ` → `3.6 MJ`, `sqrt(9 m^2)` → `3 m`, `sin(90 deg)` → `1`, `#hbar * #c to eV nm`, `#k_B * 300 K to eV`, `phi * unit(m)`, `unit(m)`, `2 eV to base` | `__localcas_quantity__(5, 'm')`, `__localcas_unit__('m')`, `__localcas_convert__(__localcas_quantity__(5, 'm'), 'ft')`, `'base'` target for `to base` |
+| **Units & conversions** | `5 m to ft` → `16.40419948 ft`, `50 mph -> km/h` → `80.4672 km/h`, `5 ft + 2 in to m` → `1.5748 m`, `#g * 2 kg to N` → `19.6133 N`, `1 eV to J` → `1.602176634e-19 J`, `25 °C to °F` → `77 degF`, `1 kWh to MJ` → `3.6 MJ`, `sqrt(9 m^2)` → `3 m`, `sin(90 deg)` → `1`, `#hbar * #c to eV nm`, `#k_B * 300 K to eV`, `phi * unit(m)`, `unit(m)`, `2 eV to base` | `__localcas_quantity__(5, 'm')`, `__localcas_unit__('m')`, `__localcas_convert__(__localcas_quantity__(5, 'm'), 'ft')`, `'base'` target for `to base` |
 | **Vectors & vector calculus** | `[1, 2, 3]`, `[x, y, z]`, `[phi, 0, 1]`; dot `[1,2,3]*[x,y,z]` or `dot([1,2,3], [x,y,z])`; cross `[x,y,z] x [1,2,3]` (or `×`) or `cross(u, v)`; `norm([1,2,3])`; `grad(x^2*y + z^3, [x,y,z])`, `div([x^2*y, y*z, z^2], [x,y,z])`, `curl([x^2*y, y*z, z^2], [x,y,z])`, `laplacian(x^2*y + z^3, [x,y,z])` | `vector([...])`, `.dot_product(v)`, `.cross_product(v)`, `.norm()`, `.gradient(coords)`, `.div(coords)`, `.curl(coords)`, `sum(diff(f, v, 2) for v in coords)` |
 | **Matrices & linear systems** | `[[1, 2], [3, 4]]`, `[[x, y], [1, phi]]`; `det([[1,2],[3,4]])`, `transpose(M)`, `inverse(M)`, `rank(M)`, `trace(M)`, `rref(M)`, `eigenvalues(M)`, `eigenvectors(M)`, `charpoly(M)`; `solve([x + y = 3, x - y = 1], [x, y])` | `matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)` |
 | **Complex numbers & phasors** | `(1 + 2i) * (3 - i)`, `2i`, `abs(3 + 4i)`, `exp(i*pi)`, `arg(i)`, `conjugate(3 + 4i)`, `conj`, `real_part`/`re`, `imag_part`/`im`; `polar(2, pi/3)`, `rect(2, pi/3)` | `(1+2*I)*(3-I)`, `abs(3+4*I)`, `exp(I*pi)`, `arg(I)`, `conjugate(3+4*I)`, `real_part(3+4*I)`, `imag_part(3+4*I)`, `2*exp(I*pi/3)`, `2*cos(pi/3) + I*2*sin(pi/3)` |
@@ -399,7 +399,7 @@ Details worth knowing:
   missing, `#name` evaluation gives a friendly error and the worker survives
   while Sage constants remain usable; raw `sage:` code is untouched.
 - **Units and conversions**: numeric literals followed by a unit expression
-  are quantities (`5 m`, `5m`, `9.81 m/s^2`, `100 km/h`), evaluated against an
+  are quantities (`5 m`, `5m`, `5 m/s^2`, `100 km/h`), evaluated against an
   offline exact-factor catalog. **Collision rule**: bare identifiers keep
   their ordinary variable/constant meaning (`m`, `s`, `G`, `phi`, etc.;
   `i`/`I` remain imaginary units), and a unit is recognized only after a
@@ -853,7 +853,8 @@ input, plus graduate particle and
 high-energy physics worked examples (relativistic kinematics, invariant mass,
 two-body decay momentum/width, Mandelstam relations, luminosity/event-rate,
 Higgs vev, QCD running coupling, Pauli trace identities, Compton shift,
-Rydberg transitions, relativistic Doppler). Use the search box (case-insensitive, all tokens must match title,
+Rydberg transitions, relativistic Doppler). Curated physics Examples use built-in physical constants
+(`#g`, `#h`, `#m_e`, `#c`) rather than hardcoded numerical values. Use the search box (case-insensitive, all tokens must match title,
 description, tags, or input) and the category filter (Getting started,
 Calculus, Algebra, Physics, Plotting, Advanced). The list is virtualized for
 fast scrolling. Clicking a row loads its friendly input into the main editor,

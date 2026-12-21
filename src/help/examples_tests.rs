@@ -59,6 +59,58 @@ fn every_example_compiles_through_mathlang() {
 }
 
 #[test]
+fn curated_physics_examples_use_builtin_constants() {
+    let examples = all_examples();
+    let cases: [(&str, &str, &[&str]); 5] = [
+        ("physics-kinematics", "1/2*#g*3^2", &["#g"]),
+        ("physics-pendulum", "2*pi*sqrt(2/#g)", &["#g"]),
+        ("unit-force-newton", "#g * 2 kg to N", &["#g"]),
+        (
+            "hep-relativistic-energy",
+            "#m_e * #c^2 / sqrt(1 - 0.6^2)",
+            &["#m_e", "#c"],
+        ),
+        (
+            "hep-compton-shift",
+            "#h / (#m_e * #c) * (1 - cos(pi/3))",
+            &["#h", "#m_e", "#c"],
+        ),
+    ];
+    for (id, input, description_needles) in cases {
+        let entry = examples
+            .iter()
+            .find(|entry| entry.id == id)
+            .unwrap_or_else(|| panic!("missing physics example {id}"));
+        assert_eq!(entry.input, input, "{id}");
+        assert_eq!(entry.category, ExampleCategory::Physics, "{id}");
+        for needle in description_needles {
+            assert!(
+                entry.description.contains(needle),
+                "{id} description should credit built-in constant {needle:?}: {}",
+                entry.description
+            );
+        }
+        let compiled = crate::mathlang::compile(entry.input)
+            .unwrap_or_else(|diags| panic!("physics example {id} failed to compile: {diags:?}"));
+        assert!(!compiled.sage_code.trim().is_empty(), "{id}");
+        assert!(compiled.latex.is_some(), "{id}");
+    }
+    for entry in examples
+        .iter()
+        .filter(|entry| entry.category == ExampleCategory::Physics)
+    {
+        for stale in ["9.1093837", "6.62607015", "299792458", "9.81"] {
+            assert!(
+                !entry.input.contains(stale),
+                "physics example {} uses hardcoded constant {stale} where a built-in `#constant` exists: `{}`",
+                entry.id,
+                entry.input
+            );
+        }
+    }
+}
+
+#[test]
 fn catalog_covers_implemented_features_and_graduate_hep_examples() {
     let inputs: Vec<&str> = all_examples().iter().map(|e| e.input).collect();
     let has = |needle: &str| inputs.iter().any(|input| input.contains(needle));
@@ -559,7 +611,7 @@ fn catalog_covers_units_and_conversion_examples() {
         ),
         (
             "unit-force-newton",
-            "9.81 m/s^2 * 2 kg to N",
+            "#g * 2 kg to N",
             ExampleCategory::Physics,
         ),
         ("unit-energy-ev", "1 eV to J", ExampleCategory::Physics),
@@ -610,7 +662,7 @@ fn catalog_covers_units_and_conversion_examples() {
         "5 m to ft",
         "50 mph -> km/h",
         "5 ft + 2 in to m",
-        "9.81 m/s^2 * 2 kg to N",
+        "#g * 2 kg to N",
         "1 eV to J",
         "25 °C to °F",
         "1 kWh to MJ",
