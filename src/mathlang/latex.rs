@@ -56,7 +56,7 @@ fn expr_to_latex_ctx(expr: &Expr, ctx: LatexCtx<'_>) -> String {
             Some(dependent) => pde_ident_to_latex(name, dependent),
             None => ident_to_latex(name),
         },
-        Expr::PhysicalConstant { name, .. } => format!("\\#{}", ident_to_latex(name)),
+        Expr::PhysicalConstant { name, .. } => physical_constant_latex(name),
         Expr::Unary { op, expr, .. } => {
             let inner = maybe_paren(expr, PREC_UNARY, ctx);
             match op {
@@ -591,6 +591,36 @@ fn ident_to_latex(name: &str) -> String {
 /// Typeset an identifier exactly like expression LaTeX previews do.
 pub fn identifier_latex(name: &str) -> String {
     ident_to_latex(name)
+}
+
+/// Typeset a physical constant without exposing the `#name` input sigil.
+///
+/// Common SciPy aliases render as their conventional LaTeX symbols; other
+/// normalized slugs fall back to a readable escaped `\mathrm{...}` form.
+pub fn physical_constant_latex(name: &str) -> String {
+    match name {
+        "c" | "speed_of_light" => "c".to_string(),
+        "hbar" => "\\hbar".to_string(),
+        "mu_0" => "\\mu_{0}".to_string(),
+        "epsilon_0" => "\\epsilon_{0}".to_string(),
+        "h" | "Planck" => "h".to_string(),
+        "G" | "gravitational_constant" => "G".to_string(),
+        "g" => "g".to_string(),
+        "e" | "elementary_charge" => "e".to_string(),
+        "eV" | "electron_volt" => "\\mathrm{eV}".to_string(),
+        "R" | "gas_constant" => "R".to_string(),
+        "alpha" | "fine_structure" => "\\alpha".to_string(),
+        "N_A" | "Avogadro" => "N_{A}".to_string(),
+        "k" | "Boltzmann" | "k_B" => "k_{B}".to_string(),
+        "sigma" | "Stefan_Boltzmann" => "\\sigma".to_string(),
+        "m_e" | "electron_mass" => "m_{e}".to_string(),
+        "m_p" | "proton_mass" => "m_{p}".to_string(),
+        "m_n" | "neutron_mass" => "m_{n}".to_string(),
+        "u" | "atomic_mass" => "u".to_string(),
+        "Rydberg" => "R_{\\infty}".to_string(),
+        "Wien" => "\\mathrm{Wien}".to_string(),
+        _ => format!("\\mathrm{{{}}}", name.replace('_', "\\_")),
+    }
 }
 
 fn constant_symbol(name: &str) -> Option<&'static str> {

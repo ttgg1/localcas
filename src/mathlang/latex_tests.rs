@@ -342,7 +342,7 @@ fn latex_renders_quantities_units_and_conversions() {
     assert_eq!(tex("5 m to base"), r"5\,\mathrm{m} \to \mathrm{base}");
     assert_eq!(
         tex("#hbar * #c to eV nm"),
-        r"\#hbar \cdot \#c \to \mathrm{eV}\,\mathrm{nm}"
+        r"\hbar \cdot c \to \mathrm{eV}\,\mathrm{nm}"
     );
     assert_eq!(
         tex("25 °C to °F"),
@@ -744,18 +744,107 @@ fn latex_renders_builtin_sage_constants_with_pinned_symbols() {
 #[test]
 fn latex_renders_physical_constant_atoms() {
     for (input, expected) in [
-        ("#c", r"\#c"),
-        ("#m_e", r"\#m_{e}"),
-        ("#epsilon_0", r"\#\epsilon_{0}"),
-        ("#N_A", r"\#N_{A}"),
-        ("#Planck", r"\#Planck"),
-        ("#hbar * #c", r"\#hbar \cdot \#c"),
-        ("2 #hbar", r"2 \#hbar"),
-        ("#c^2", r"\#c^{2}"),
-        ("#e / #m_e", r"\frac{\#e}{\#m_{e}}"),
-        ("-#c", r"-\#c"),
-        ("sqrt(#c)", r"\sqrt{\#c}"),
-        ("x = #c", r"x = \#c"),
+        ("#c", "c"),
+        ("#m_e", "m_{e}"),
+        ("#epsilon_0", r"\epsilon_{0}"),
+        ("#N_A", "N_{A}"),
+        ("#Planck", "h"),
+        ("#hbar * #c", r"\hbar \cdot c"),
+        ("2 #hbar", r"2 \hbar"),
+        ("#c^2", r"c^{2}"),
+        ("#e / #m_e", r"\frac{e}{m_{e}}"),
+        ("-#c", "-c"),
+        ("sqrt(#c)", r"\sqrt{c}"),
+        ("x = #c", "x = c"),
+    ] {
+        assert_eq!(tex(input), expected, "{input}");
+    }
+}
+
+#[test]
+fn physical_constant_latex_maps_aliases_and_readable_slug_fallback() {
+    for (name, expected) in [
+        ("c", "c"),
+        ("speed_of_light", "c"),
+        ("hbar", r"\hbar"),
+        ("mu_0", r"\mu_{0}"),
+        ("epsilon_0", r"\epsilon_{0}"),
+        ("h", "h"),
+        ("Planck", "h"),
+        ("G", "G"),
+        ("gravitational_constant", "G"),
+        ("g", "g"),
+        ("e", "e"),
+        ("elementary_charge", "e"),
+        ("eV", r"\mathrm{eV}"),
+        ("electron_volt", r"\mathrm{eV}"),
+        ("R", "R"),
+        ("gas_constant", "R"),
+        ("alpha", r"\alpha"),
+        ("fine_structure", r"\alpha"),
+        ("N_A", "N_{A}"),
+        ("Avogadro", "N_{A}"),
+        ("k", "k_{B}"),
+        ("Boltzmann", "k_{B}"),
+        ("k_B", "k_{B}"),
+        ("sigma", r"\sigma"),
+        ("Stefan_Boltzmann", r"\sigma"),
+        ("m_e", "m_{e}"),
+        ("electron_mass", "m_{e}"),
+        ("m_p", "m_{p}"),
+        ("proton_mass", "m_{p}"),
+        ("m_n", "m_{n}"),
+        ("neutron_mass", "m_{n}"),
+        ("u", "u"),
+        ("atomic_mass", "u"),
+        ("Rydberg", r"R_{\infty}"),
+        ("Wien", r"\mathrm{Wien}"),
+        (
+            "speed_of_light_in_vacuum",
+            r"\mathrm{speed\_of\_light\_in\_vacuum}",
+        ),
+        (
+            "220_lattice_spacing_of_silicon",
+            r"\mathrm{220\_lattice\_spacing\_of\_silicon}",
+        ),
+        (
+            "fine_structure_constant",
+            r"\mathrm{fine\_structure\_constant}",
+        ),
+    ] {
+        let rendered = physical_constant_latex(name);
+        assert_eq!(rendered, expected, "{name}");
+        assert!(!rendered.contains('#'), "{name} must not leak input sigil");
+    }
+    for input in [
+        "#speed_of_light",
+        "#mu_0",
+        "#Boltzmann",
+        "#Rydberg",
+        "#220_lattice_spacing_of_silicon",
+    ] {
+        let rendered = tex(input);
+        assert!(!rendered.contains('#'), "{input} rendered {rendered}");
+        assert!(
+            !rendered.contains("speed_of_light"),
+            "{input} rendered raw slug {rendered}"
+        );
+    }
+}
+
+#[test]
+fn multiplication_typography_separates_explicit_times_from_implicit_juxtaposition() {
+    for (input, expected) in [
+        ("2*x", r"2 \cdot x"),
+        ("2 * x", r"2 \cdot x"),
+        ("2x", "2 x"),
+        ("2 * #c", r"2 \cdot c"),
+        ("2 #c", "2 c"),
+        ("a * b * c", r"a \cdot b \cdot c"),
+        ("a b c", "a b c"),
+        ("2*pi", r"2 \cdot \pi"),
+        ("2 pi", r"2 \pi"),
+        ("a ^ b * c", r"a^{b} \cdot c"),
     ] {
         assert_eq!(tex(input), expected, "{input}");
     }

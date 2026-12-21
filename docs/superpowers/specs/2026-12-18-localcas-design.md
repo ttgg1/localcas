@@ -380,6 +380,12 @@ The source tree favors small, named modules over long mixed-responsibility files
 - **Help/examples:** a `units` Help entry documents syntax, prefixes/catalog highlights, collision and affine-temperature rules, formatting, and clickable examples; `unit` is part of the shared reserved vocabulary/completions/context, curated Examples and README document units, and the Help/Examples browser exposes them offline. Manual UI smoke checks Rail/Desk where a display is available; headless limitations are reported honestly.
 
 
+### Textbook-style typesetting polish (issue #65)
+
+- **Physical constants without input sigil.** Friendly input still requires the collision-safe `#name` syntax (`#c`, `#hbar`, `#m_e`, `#epsilon_0`, `#k_B`, `#speed_of_light_in_vacuum`), but typeset output never shows `#`: previews and the constants catalog render physical constants using their conventional LaTeX symbols (`#c` -> `c`, `#hbar` -> `\hbar`, `#mu_0` -> `\mu_{0}`, `#epsilon_0` -> `\epsilon_{0}`, `#alpha` -> `\alpha`, `#k_B`/`#k`/`#Boltzmann` -> `k_{B}`, `#N_A`/`#Avogadro` -> `N_{A}`, `#m_e`/`#electron_mass` -> `m_{e}`, `#m_p` -> `m_{p}`, `#m_n` -> `m_{n}`, `#R` -> `R`, `#G` -> `G`, `#e`/`#elementary_charge` -> `e`, `#h`/`#Planck` -> `h`, `#eV` -> `\mathrm{eV}`, `#u` -> `u`, `#sigma` -> `\sigma`, `#Rydberg` -> `R_{\infty}`, etc.). Named aliases share the canonical symbol; unknown slug-form constants get a readable `\mathrm{...}` fallback with escaped underscores rather than raw underscores or `#`. The shared Rust helper in `src/mathlang/latex.rs` is used by both expression previews and the constants catalog model so preview and catalog never diverge.
+- **Multiplication typography.** Explicit multiplication (`*`) typesets as `\cdot` in expression previews; implicit multiplication stays textbook juxtaposition (`2x` -> `2 x`, `2\pi`), cross products stay `\times`, and the worker keeps its existing Sage LaTeX formatting (thin spacing) for evaluated results so existing worker result tests and Copy LaTeX remain stable. Regression tests pin explicit `*` versus implicit multiplication and validate the physical-constant previews/catalog.
+- **Docs/tests.** Update all pinned `#` preview tests and constants catalog/browser tests to the clean symbols; keep `#name` input syntax documentation and existing README/help needles intact, updating preview wording where it mentioned `\#`; run fast and full checks.
+
 ## Technical design
 
 ### Stack

@@ -908,7 +908,7 @@ fn constants_catalog_state_filters_search_selects_copy_and_insert_actions() {
     assert_eq!(light_copy.name, "#speed_of_light_in_vacuum");
     assert_eq!(light_copy.value, "299792458.0");
     assert_eq!(light_copy.units.as_deref(), Some("m s^-1"));
-    assert_eq!(light_copy.latex, r"\#speed_{of_light_in_vacuum}");
+    assert_eq!(light_copy.latex, r"\mathrm{speed\_of\_light\_in\_vacuum}");
     assert_eq!(
         light_copy.sage,
         "__localcas_physical_constant__('speed_of_light_in_vacuum')"
@@ -1216,7 +1216,7 @@ fn constants_tab_egui_renders_filters_detail_copy_and_insert() {
         "Python equivalent",
         "scipy.constants.m_e",
         "LaTeX",
-        r"\#electron_{mass}",
+        "m_{e}",
     ] {
         assert!(
             texts_contain(&detail_texts, needle),
@@ -1246,10 +1246,7 @@ fn constants_tab_egui_renders_filters_detail_copy_and_insert() {
 
     let (_, _, copied) =
         click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "Copy LaTeX");
-    assert!(
-        copied.iter().any(|text| text == r"\#electron_{mass}"),
-        "{copied:?}"
-    );
+    assert!(copied.iter().any(|text| text == "m_{e}"), "{copied:?}");
 
     let (_, _, copied) =
         click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "Copy Sage");
@@ -1422,7 +1419,7 @@ fn constants_tab_handles_narrow_long_text_scheme_changes_and_async_preview() {
         title: "Very long constant title ".repeat(10),
         description: "Long description text that must wrap without panicking. ".repeat(8),
         insert: format!("#{long_suffix}"),
-        latex: r"\#long".into(),
+        latex: r"\mathrm{long}".into(),
         sage: format!("__localcas_physical_constant__('{long_suffix}')"),
         python: Some(format!(
             "scipy.constants.physical_constants['{long_suffix}']"

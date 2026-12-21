@@ -6,7 +6,7 @@
 
 use std::fmt;
 
-use crate::mathlang::latex::identifier_latex;
+use crate::mathlang::latex::physical_constant_latex;
 use crate::mathlang::names::is_physical_constant_slug;
 use crate::sage::protocol::Response;
 
@@ -267,7 +267,7 @@ impl ConstantsCatalog {
                 title: entry.title,
                 description: "Physical constant reported by SciPy at runtime.".to_string(),
                 insert: format!("#{}", entry.name),
-                latex: format!("\\#{}", identifier_latex(&entry.name)),
+                latex: physical_constant_latex(&entry.name),
                 sage: format!("__localcas_physical_constant__('{}')", entry.name),
                 python: Some(python),
                 value: entry.value,
