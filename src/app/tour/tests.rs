@@ -690,6 +690,261 @@ fn overlay_click_action_requests_repaint() {
     assert_eq!(tour.step, 1, "Next click advanced the tour");
 }
 
+fn repaint_delay(output: &egui::FullOutput) -> std::time::Duration {
+    output.viewport_output[&egui::ViewportId::ROOT].repaint_delay
+}
+
+fn raw_frame_at(time: f64, events: Vec<egui::Event>) -> egui::RawInput {
+    let mut frame = raw_frame(events);
+    frame.time = Some(time);
+    frame
+}
+
+/// Advance headless time so egui area fade-in animations finish normally.
+fn advance_time(time: &mut f64) -> f64 {
+    *time += 0.25;
+    *time
+}
+
+fn run_overlay_frame(
+    ctx: &egui::Context,
+    tour: &mut TourState,
+    layout: LayoutMode,
+    targets: &TourTargets,
+    size: &mut egui::Vec2,
+    time: &mut f64,
+) -> (
+    TourOverlayResult,
+    std::time::Duration,
+    Vec<(String, egui::Rect)>,
+    bool,
+) {
+    let mut result = TourOverlayResult::default();
+    let output = ctx.run_ui(raw_frame_at(advance_time(time), vec![]), |ui| {
+        result = tour_overlay_ui(ui.ctx(), tour, layout, targets, size);
+    });
+    let delay = repaint_delay(&output);
+    let requested_prev_pass = ctx.requested_repaint_last_pass();
+    let texts = rendered_texts(&output);
+    output.drop_without_applying_deltas();
+    (result, delay, texts, requested_prev_pass)
+}
+
+fn size_changed(before: egui::Vec2, after: egui::Vec2) -> bool {
+    (after.x - before.x).abs() > 0.5 || (after.y - before.y).abs() > 0.5
+}
+
+/// Let egui's automatic repaint chain run to completion with no input events,
+/// then run one extra idle frame to prove the stable size requests no further
+/// repaint. Returns the settled size and the final painted text shapes.
+fn settle_overlay_without_input(
+    ctx: &egui::Context,
+    tour: &mut TourState,
+    layout: LayoutMode,
+    targets: &TourTargets,
+    size: &mut egui::Vec2,
+    time: &mut f64,
+) -> (egui::Vec2, Vec<(String, egui::Rect)>) {
+    let mut frames = 0;
+    loop {
+        let (result, delay, _, _) = run_overlay_frame(ctx, tour, layout, targets, size, time);
+        assert!(!result.changed_state());
+        frames += 1;
+        assert!(frames <= 8, "callout repaint loop did not settle");
+
+        if delay == std::time::Duration::MAX {
+            let stable_before = *size;
+            let (result, stable_delay, texts, requested_prev_pass) =
+                run_overlay_frame(ctx, tour, layout, targets, size, time);
+            assert!(!result.changed_state());
+            assert_eq!(*size, stable_before, "stable frame must not change size");
+            assert_eq!(
+                stable_delay,
+                std::time::Duration::MAX,
+                "stable callout size {stable_before:?} must not request a repaint"
+            );
+            assert!(
+                !requested_prev_pass,
+                "a settled callout pass must not have requested a repaint"
+            );
+            return (*size, texts);
+        }
+    }
+}
+
+fn assert_painted_callout_uses_size(
+    texts: &[(String, egui::Rect)],
+    settled_size: egui::Vec2,
+    untouched_size: egui::Vec2,
+) -> egui::Rect {
+    let viewport = viewport_800();
+    let settled_rect = callout_rect(None, settled_size, viewport);
+    let untouched_rect = callout_rect(None, untouched_size, viewport);
+    assert!(
+        (settled_rect.min.y - untouched_rect.min.y).abs() > 1.0,
+        "test needs a meaningful vertical position change: old {untouched_rect:?}, settled {settled_rect:?}"
+    );
+    let painted = texts
+        .iter()
+        .fold(egui::Rect::NOTHING, |rect, (_, text_rect)| {
+            rect.union(*text_rect)
+        });
+    assert!(
+        settled_rect.expand(2.0).contains_rect(painted),
+        "painted callout {painted:?} should lie inside settled rect {settled_rect:?}"
+    );
+    let top_offset = painted.min.y - settled_rect.min.y;
+    assert!(
+        (0.0..30.0).contains(&top_offset),
+        "callout content should start near the settled top, got offset {top_offset}"
+    );
+    settled_rect
+}
+
+#[test]
+fn overlay_size_settling_requests_repaint_without_input() {
+    let ctx = egui::Context::default();
+    let dark = crate::app::scheme::scheme_by_id("dark_laboratory");
+    crate::app::scheme::apply_visuals(&ctx, &dark);
+    let mut time = 0.0;
+
+    // Drain egui's initial startup passes so the overlay is the only source
+    // of repaint requests once its own area fade/sizing has finished.
+    for _ in 0..4 {
+        let output = ctx.run_ui(raw_frame_at(advance_time(&mut time), vec![]), |_ui| {});
+        output.drop_without_applying_deltas();
+    }
+    let idle = ctx.run_ui(raw_frame_at(advance_time(&mut time), vec![]), |_ui| {});
+    let idle_delay = repaint_delay(&idle);
+    idle.drop_without_applying_deltas();
+    assert_eq!(
+        idle_delay,
+        std::time::Duration::MAX,
+        "context should be idle"
+    );
+    assert!(!ctx.requested_repaint_last_pass());
+
+    let mut tour = TourState::default();
+    tour.start();
+    let targets = TourTargets::new();
+    let mut size = default_callout_size();
+    let initial_size = size;
+
+    // Initial tour layout also settles automatically without pointer input.
+    let before_first = size;
+    let (result, _, _, _) = run_overlay_frame(
+        &ctx,
+        &mut tour,
+        LayoutMode::Rail,
+        &targets,
+        &mut size,
+        &mut time,
+    );
+    assert!(!result.changed_state());
+    assert!(
+        size_changed(before_first, size),
+        "first callout layout should measure a size change: {before_first:?} -> {:?}",
+        size
+    );
+
+    let (settled_size, settled_texts) = settle_overlay_without_input(
+        &ctx,
+        &mut tour,
+        LayoutMode::Rail,
+        &targets,
+        &mut size,
+        &mut time,
+    );
+    assert!(size_changed(initial_size, settled_size));
+    assert!(
+        !settled_texts.is_empty(),
+        "settled frame should paint the callout"
+    );
+    let settled_rect = assert_painted_callout_uses_size(&settled_texts, settled_size, initial_size);
+
+    // Restart the tour like start_tour does (reset step and callout size)
+    // while the callout area is warm and the context is idle. The first
+    // layout frame measures a different height and must request its own
+    // repaint so it settles without any input event.
+    tour.start();
+    size = default_callout_size();
+    let before_restart = size;
+    let (result, delay, _, _) = run_overlay_frame(
+        &ctx,
+        &mut tour,
+        LayoutMode::Rail,
+        &targets,
+        &mut size,
+        &mut time,
+    );
+    assert!(!result.changed_state());
+    assert!(
+        size_changed(before_restart, size),
+        "restart layout should measure a size change: {before_restart:?} -> {:?}",
+        size
+    );
+    assert_eq!(
+        delay,
+        std::time::Duration::ZERO,
+        "restart layout size change {before_restart:?} -> {:?} must request a repaint",
+        size
+    );
+    let (restart_size, restart_texts) = settle_overlay_without_input(
+        &ctx,
+        &mut tour,
+        LayoutMode::Rail,
+        &targets,
+        &mut size,
+        &mut time,
+    );
+    assert_painted_callout_uses_size(&restart_texts, restart_size, before_restart);
+
+    // Step change from idle: the new step measures a different height from
+    // the layout used that frame, so it must request a repaint and settle on
+    // its own without any pointer events.
+    assert!(!tour.next(8));
+    assert_eq!(tour.step, 1);
+    let before_step = size;
+    let (result, delay, _, _) = run_overlay_frame(
+        &ctx,
+        &mut tour,
+        LayoutMode::Rail,
+        &targets,
+        &mut size,
+        &mut time,
+    );
+    assert!(!result.changed_state());
+    assert!(
+        size_changed(before_step, size),
+        "step change should measure a size change: {before_step:?} -> {:?}",
+        size
+    );
+    assert_eq!(
+        delay,
+        std::time::Duration::ZERO,
+        "step layout size change {before_step:?} -> {:?} must request a repaint",
+        size
+    );
+
+    let (step_size, step_texts) = settle_overlay_without_input(
+        &ctx,
+        &mut tour,
+        LayoutMode::Rail,
+        &targets,
+        &mut size,
+        &mut time,
+    );
+    assert!(
+        size_changed(settled_size, step_size),
+        "second step should have a different settled height: {settled_size:?} -> {step_size:?}"
+    );
+    let step_rect = assert_painted_callout_uses_size(&step_texts, step_size, settled_size);
+    assert!(
+        (step_rect.min.y - settled_rect.min.y).abs() > 1.0,
+        "settled step geometry should move with the updated size"
+    );
+}
+
 #[test]
 fn overlay_backdrop_does_not_block_clicks_underneath() {
     let ctx = egui::Context::default();
