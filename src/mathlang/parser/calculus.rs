@@ -205,9 +205,13 @@ impl Parser {
             stop_adjacent_numbers: false,
             allow_prime: false,
         };
-        let bound = parser.parse_bound_atom()?;
-        if let Some(token) = parser.peek() {
-            return Err(plot_prefix_after_bound_diagnostic(role, token));
+        let bound_start_pos = parser.pos;
+        let bound = parse_plot_prefix_bound_atom(&mut parser, role)?;
+        if let Some(token) = parser.peek().cloned() {
+            let suffix = &parser.tokens[bound_start_pos..=parser.pos];
+            return Err(plot_prefix_bound_suffix_diagnostic(
+                role, &bound, &token, suffix,
+            ));
         }
         validate_plot_prefix_bound(bound, role)
     }
@@ -255,17 +259,28 @@ impl Parser {
                 return Err(plot_prefix_missing_lower_diagnostic(token.span));
             }
         }
+        let lower_start_pos = bounds_parser.pos;
         let lower = parse_plot_prefix_bound_atom(&mut bounds_parser, "lower")?;
         if let Some(next_token) = bounds_parser.peek().cloned() {
-            if matches!(next_token.kind, TokenKind::Ident(_))
+            let unit_suffix = matches!(next_token.kind, TokenKind::Ident(_))
                 && unit_token_base_is_known(&next_token.lexeme)
                 && bound_ends_with_number(&lower)
-                && matches!(bounds_parser.peek_kind_at(1), Some(kind) if !matches!(kind, TokenKind::LParen))
-            {
-                return Err(plot_prefix_unit_suffix_diagnostic(
+                && matches!(bounds_parser.peek_kind_at(1), Some(kind) if !matches!(kind, TokenKind::LParen));
+            let adjacent_composite = next_token.span.start == lower.span().end
+                && matches!(
+                    next_token.kind,
+                    TokenKind::Number(_)
+                        | TokenKind::Ident(_)
+                        | TokenKind::Hash
+                        | TokenKind::LParen
+                );
+            if unit_suffix || adjacent_composite {
+                let suffix = &bounds_parser.tokens[lower_start_pos..=bounds_parser.pos];
+                return Err(plot_prefix_bound_suffix_diagnostic(
                     "lower",
                     &lower,
                     &next_token,
+                    suffix,
                 ));
             }
         }
@@ -294,23 +309,25 @@ impl Parser {
                         ),
                     });
                 }
+                let upper_start_pos = bounds_parser.pos;
                 let upper = parse_plot_prefix_bound_atom(&mut bounds_parser, "upper")?;
-                if let Some(extra) = bounds_parser.peek() {
-                    return Err(plot_prefix_after_bound_diagnostic("upper", extra));
+                if let Some(extra) = bounds_parser.peek().cloned() {
+                    let suffix = &bounds_parser.tokens[upper_start_pos..=bounds_parser.pos];
+                    return Err(plot_prefix_bound_suffix_diagnostic(
+                        "upper", &upper, &extra, suffix,
+                    ));
                 }
                 let upper = validate_plot_prefix_bound(upper, "upper")?;
                 self.build_plot_prefix(start, expression, lower, upper)
             }
             Some(_) => {
+                let upper_start_pos = bounds_parser.pos;
                 let upper = parse_plot_prefix_bound_atom(&mut bounds_parser, "upper")?;
                 if let Some(extra) = bounds_parser.peek().cloned() {
-                    if matches!(extra.kind, TokenKind::Ident(_))
-                        && unit_token_base_is_known(&extra.lexeme)
-                        && bound_ends_with_number(&upper)
-                    {
-                        return Err(plot_prefix_unit_suffix_diagnostic("upper", &upper, &extra));
-                    }
-                    return Err(plot_prefix_after_bound_diagnostic("upper", &extra));
+                    let suffix = &bounds_parser.tokens[upper_start_pos..=bounds_parser.pos];
+                    return Err(plot_prefix_bound_suffix_diagnostic(
+                        "upper", &upper, &extra, suffix,
+                    ));
                 }
                 let upper = validate_plot_prefix_bound(upper, "upper")?;
                 self.build_plot_prefix(start, expression, lower, upper)
@@ -952,31 +969,46 @@ fn scan_bound_atom_start(tokens: &[Token], min: usize, end: usize) -> Option<usi
             }
         }
         TokenKind::Hash => index,
-        TokenKind::RParen => {
-            let mut depth = 0usize;
-            let mut opened = None;
-            for candidate in (min..=index).rev() {
-                match tokens[candidate].kind {
-                    TokenKind::RParen => depth += 1,
-                    TokenKind::LParen => {
-                        depth = depth.saturating_sub(1);
-                        if depth == 0 {
-                            opened = Some(candidate);
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            opened?
-        }
+        TokenKind::RParen => matching_open_paren_before(tokens, min, index)?,
         _ => return None,
     };
     let mut start = base_start;
+    // Keep adjacent leading number/identifier/group tokens together as one
+    // malformed bound candidate instead of splitting them across expression
+    // and bounds (for example the `2pi` in `plot x^2 -pi 2pi`).
+    while start > min && tokens[start - 1].span.end == tokens[start].span.start {
+        match tokens[start - 1].kind {
+            TokenKind::Number(_) | TokenKind::Ident(_) | TokenKind::Hash => start -= 1,
+            TokenKind::RParen => {
+                let Some(opened) = matching_open_paren_before(tokens, min, start - 1) else {
+                    break;
+                };
+                start = opened;
+            }
+            _ => break,
+        }
+    }
     while start > min && matches!(tokens[start - 1].kind, TokenKind::Plus | TokenKind::Minus) {
         start -= 1;
     }
     Some(start)
+}
+
+fn matching_open_paren_before(tokens: &[Token], min: usize, close_index: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    for candidate in (min..=close_index).rev() {
+        match tokens[candidate].kind {
+            TokenKind::RParen => depth += 1,
+            TokenKind::LParen => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(candidate);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 fn plot_prefix_usage_diagnostic(span: Span) -> Diagnostic {
@@ -1080,6 +1112,42 @@ fn plot_prefix_unit_suffix_diagnostic(role: &str, bound: &Expr, unit: &Token) ->
         ),
         hint: Some("use a plain number or constant bound such as `0`, `pi`, or `(2*pi)`".to_string()),
     }
+}
+
+fn plot_prefix_bound_suffix_diagnostic(
+    role: &str,
+    bound: &Expr,
+    leftover: &Token,
+    suffix_tokens: &[Token],
+) -> Diagnostic {
+    if matches!(leftover.kind, TokenKind::Ident(_))
+        && unit_token_base_is_known(&leftover.lexeme)
+        && bound_ends_with_number(bound)
+    {
+        return plot_prefix_unit_suffix_diagnostic(role, bound, leftover);
+    }
+    if leftover.span.start == bound.span().end
+        && matches!(
+            leftover.kind,
+            TokenKind::Number(_) | TokenKind::Ident(_) | TokenKind::Hash | TokenKind::LParen
+        )
+    {
+        let label: String = suffix_tokens
+            .iter()
+            .map(|token| token.lexeme.as_str())
+            .collect();
+        return Diagnostic {
+            span: Span::new(bound.span().start, leftover.span.end),
+            message: format!(
+                "malformed {role} bound `{label}` in `plot` prefix shorthand: bounds must be single bound atoms, not adjacent implicit multiplication; parenthesize arithmetic expressions such as `(2*pi)`"
+            ),
+            hint: Some(
+                "write a single bound atom such as `0`, `pi`, `-inf`, or a parenthesized expression such as `(2*pi)`, e.g. `plot x^2 0 (2*pi)`"
+                    .to_string(),
+            ),
+        };
+    }
+    plot_prefix_after_bound_diagnostic(role, leftover)
 }
 
 fn plot_prefix_missing_lower_diagnostic(span: Span) -> Diagnostic {

@@ -159,29 +159,17 @@ fn infers_plot_variable_excluding_builtin_constants() {
         Some(Expr::Number { value, .. }) if value == "3"
     ));
 
-    for input in [
-        "plot pi*x 0 1",
-        "plot e*theta 0 1",
-        "plot golden_ratio*t 0 1",
-        "plot #c*x 0 1",
+    for (input, expected_var) in [
+        ("plot pi*x 0 1", "x"),
+        ("plot e*theta 0 1", "theta"),
+        ("plot golden_ratio*t 0 1", "t"),
+        ("plot #c*x 0 1", "x"),
     ] {
         let Expr::Plot { var, .. } = expr(input) else {
             panic!("expected plot for {input}");
         };
-        assert!(var == "x" || var == "theta" || var == "t", "{input}: {var}");
+        assert_eq!(var, expected_var, "{input}");
     }
-    let Expr::Plot { var, .. } = expr("plot pi*x 0 1") else {
-        panic!("expected plot");
-    };
-    assert_eq!(var, "x");
-    let Expr::Plot { var, .. } = expr("plot golden_ratio*theta 0 1") else {
-        panic!("expected plot");
-    };
-    assert_eq!(var, "theta");
-    let Expr::Plot { var, .. } = expr("plot #c*x 0 1") else {
-        panic!("expected plot");
-    };
-    assert_eq!(var, "x");
     // Unit quantities and unit atoms do not contribute free variables.
     for input in [
         "plot unit(m)*x 0 2",
@@ -488,6 +476,19 @@ fn rejects_missing_and_malformed_prefix_plot_bounds_with_spans() {
         Span::new(13, 14),
         &["upper bound", "parenthesized", "(2*pi)"],
     );
+    for input in [
+        "plot x^2 -pi 2pi",
+        "plot x^2 pi 2pi",
+        "plot x^2 0 2pi",
+        "plot x^2 0..2pi",
+    ] {
+        let start = input.find("2pi").expect("2pi in input");
+        plot_error(
+            input,
+            Span::new(start, start + "2pi".len()),
+            &["malformed", "upper bound", "2pi", "parenthesized"],
+        );
+    }
 }
 
 #[test]
@@ -537,6 +538,26 @@ fn rejects_non_scalar_and_unit_bearing_prefix_bounds() {
         Span::new(9, 12),
         &["lower bound", "dimensionless", "unit"],
     );
+
+    for (space_input, dotdot_input, needle) in [
+        ("plot x^2 0 2m", "plot x^2 0..2m", "2m"),
+        ("plot x^2 0 5 m", "plot x^2 0..5 m", "5 m"),
+    ] {
+        let space_start = space_input.find(needle).expect("needle in space input");
+        let dotdot_start = dotdot_input.find(needle).expect("needle in dotdot input");
+        let (space_message, space_hint) = plot_error(
+            space_input,
+            Span::new(space_start, space_start + needle.len()),
+            &["upper bound", "dimensionless", "unit"],
+        );
+        let (dotdot_message, dotdot_hint) = plot_error(
+            dotdot_input,
+            Span::new(dotdot_start, dotdot_start + needle.len()),
+            &["upper bound", "dimensionless", "unit"],
+        );
+        assert_eq!(space_message, dotdot_message, "{needle}");
+        assert_eq!(space_hint, dotdot_hint, "{needle}");
+    }
 }
 
 #[test]
