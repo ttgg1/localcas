@@ -23,6 +23,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             },
             HelpExample { input: "phi = const" },
             HelpExample { input: "plot(sin(x))" },
+            HelpExample { input: "plot x^2 0 2" },
             HelpExample { input: "a = 5" },
             HelpExample {
                 input: "sage: factor(x^2 - 1)",
@@ -30,7 +31,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "2*x + 3",
         note: Some(
-            "Implicit multiplication has the same precedence as * and / and is left-associative: 1/2x means (1/2)*x, and -x^2 means -(x^2). A top-level equation written with `==` (for example `x^2 - 5x + 6 == 0`) auto-solves for its single unknown, while a single `=` is an assignment. Open the Examples, Formulas & Constants browser (header Examples button or the help Collections buttons Browse examples, Formula collection, and Constants catalog) for a curated examples catalog, a 500+ formula collection covering undergraduate physics, math toolbox, and graduate particle/high-energy physics (Standard Model, QED, QCD, QFT, accelerator physics, colliders), and the Constants tab catalog of static Sage mathematical constants plus runtime SciPy physical constants. The shared header Export button exports calculation history as PDF, Typst, or LaTeX using the format and optional overrides in Settings. Custom Typst templates replace the bundled grape-suite-inspired (MIT) template and must include the // LOCALCAS_HISTORY_BODY marker line; a custom LaTeX preamble is prepended before \\begin{document}...\\end{document}. Exports need local pandoc for Typst/PDF and typst for PDF; optional pdflatex validates or compiles .tex output (LaTeX export does not invoke a compiler, so an invalid custom preamble fails only when you compile with pdflatex/TeX). Terminal entries are emitted oldest to newest: direct results use = while solve/equation/system/ODE/PDE/transform or relational results use \\Rightarrow; raw sage: input is escaped safely, and plots composite the stored image over its background (full mode shows a labelled placeholder if the image is missing). Enable Clean export (typeset only) in Settings to emit only typeset inputs/results and available plot images, omitting raw Sage code, raw/plain input text, stdout, text fallbacks, labels, errors, cancelled/pending entries, and missing-image placeholders. Exports save atomically under XDG_DOWNLOAD_DIR or ~/Downloads, and custom Typst templates importing packages may make typst use its package cache.",
+            "Implicit multiplication has the same precedence as * and / and is left-associative: 1/2x means (1/2)*x, and -x^2 means -(x^2). A top-level equation written with `==` (for example `x^2 - 5x + 6 == 0`) auto-solves for its single unknown, while a single `=` is an assignment. A top-level prefix plot such as `plot x^2 0 2` or `plot x^2 0..2` plots a scalar expression with one inferred free variable over two bounds. Open the Examples, Formulas & Constants browser (header Examples button or the help Collections buttons Browse examples, Formula collection, and Constants catalog) for a curated examples catalog, a 500+ formula collection covering undergraduate physics, math toolbox, and graduate particle/high-energy physics (Standard Model, QED, QCD, QFT, accelerator physics, colliders), and the Constants tab catalog of static Sage mathematical constants plus runtime SciPy physical constants. The shared header Export button exports calculation history as PDF, Typst, or LaTeX using the format and optional overrides in Settings. Custom Typst templates replace the bundled grape-suite-inspired (MIT) template and must include the // LOCALCAS_HISTORY_BODY marker line; a custom LaTeX preamble is prepended before \\begin{document}...\\end{document}. Exports need local pandoc for Typst/PDF and typst for PDF; optional pdflatex validates or compiles .tex output (LaTeX export does not invoke a compiler, so an invalid custom preamble fails only when you compile with pdflatex/TeX). Terminal entries are emitted oldest to newest: direct results use = while solve/equation/system/ODE/PDE/transform or relational results use \\Rightarrow; raw sage: input is escaped safely, and plots composite the stored image over its background (full mode shows a labelled placeholder if the image is missing). Enable Clean export (typeset only) in Settings to emit only typeset inputs/results and available plot images, omitting raw Sage code, raw/plain input text, stdout, text fallbacks, labels, errors, cancelled/pending entries, and missing-image placeholders. Exports save atomically under XDG_DOWNLOAD_DIR or ~/Downloads, and custom Typst templates importing packages may make typst use its package cache.",
         ),
     },
     HelpEntry {
@@ -735,8 +736,13 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "plot",
         title: "Plot",
         category: "Plotting",
-        summary: "Plot an expression over a variable range; the default range is x from -5 to 5.",
-        syntax: &["plot(<expression>)", "plot(<expression>, <var>=<lower>..<upper>)"],
+        summary: "Plot an expression over a variable range, with call syntax or a paren-free prefix shorthand; the default range is x from -5 to 5.",
+        syntax: &[
+            "plot(<expression>)",
+            "plot(<expression>, <var>=<lower>..<upper>)",
+            "plot <expr> <lower> <upper>",
+            "plot <expr> <lower>..<upper>",
+        ],
         examples: &[
             HelpExample { input: "plot(sin(x))" },
             HelpExample { input: "plot(x^2, x=-5..5)" },
@@ -746,9 +752,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             HelpExample {
                 input: "plot(sin(x), x=0..6)",
             },
+            HelpExample { input: "plot x^2 0 2" },
         ],
-        sage_equivalent: "plot(sin(x), (x, -5, 5))",
-        note: Some("Without a range, plot uses `x` over `-5..5`."),
+        sage_equivalent: "plot(sin(x), (x, -5, 5)); plot x^2 0 2 lowers to plot(x**2, (x, 0, 2))",
+        note: Some(
+            "Without a range, plot uses `x` over `-5..5`. The paren-free prefix shorthand `plot <expr> <lower> <upper>` or `plot <expr> <lower>..<upper>` (for example `plot x^2 0 2` or `plot sin(t)^2 -pi pi`) infers the plot variable when the scalar expression has exactly one free variable excluding built-in constants and reserved names; zero or multiple free variables report a friendly diagnostic pointing to `plot(expr, x=lower..upper)`. Each bound must be a bound atom: optional unary `+`/`-` applied to a number, identifier/constant (`inf`, `pi`, etc.), physical constant, or parenthesized scalar expression such as `(2*pi)`. Bounds must be scalar and dimensionless; unit quantities and structural non-scalars are rejected. Whitespace-separated bounds are split deterministically so they are not swallowed by implicit multiplication. Prefix plot is whole-input top-level shorthand; use call syntax when embedding it in assignments or other expressions.",
+        ),
     },
     HelpEntry {
         key: "assignment",
@@ -955,7 +964,10 @@ pub(super) static COMMANDS: &[(&str, &str)] = &[
         "inverse_fourier",
         "Inverse Fourier transform inverse_fourier(F, k, x)",
     ),
-    ("plot", "Plot"),
+    (
+        "plot",
+        "Function plot(expr, x=a..b) or prefix plot <expr> <a> <b>",
+    ),
     ("dot", "Function dot(u, v)"),
     ("cross", "Function cross(u, v)"),
     ("norm", "Function norm(u)"),

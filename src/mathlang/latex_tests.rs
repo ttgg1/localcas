@@ -45,6 +45,18 @@ fn latex_acceptance_examples() {
         r"\operatorname{plot}\left(\sin\left(x\right),\ x = -5 \ldots 5\right)"
     );
     assert_eq!(
+        tex("plot x^2 0 2"),
+        r"\operatorname{plot}\left(x^{2},\ x = 0 \ldots 2\right)"
+    );
+    assert_eq!(
+        tex("plot x^2 0..2"),
+        r"\operatorname{plot}\left(x^{2},\ x = 0 \ldots 2\right)"
+    );
+    assert_eq!(
+        tex("plot sin(t)^2 -pi pi"),
+        r"\operatorname{plot}\left(\sin\left(t\right)^{2},\ t = -\pi \ldots \pi\right)"
+    );
+    assert_eq!(
         calculation_to_latex(&parse("sage: factor(x^2 - 1)").unwrap()),
         None
     );

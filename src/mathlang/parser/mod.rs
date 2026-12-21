@@ -195,6 +195,13 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
         return Ok(Calculation::Assignment { name, value, span });
     }
 
+    if !assignment && is_prefix_plot_input(&parser.tokens) {
+        let expr = parser
+            .parse_plot_prefix()
+            .map_err(|diagnostic| vec![diagnostic])?;
+        return Ok(Calculation::Expression(expr));
+    }
+
     if !assignment && has_top_level_pde_equation(&parser.tokens) {
         let expr = parser
             .parse_pde_shorthand()
@@ -294,6 +301,19 @@ impl Parser {
             role,
         ))
     }
+}
+
+fn is_prefix_plot_input(tokens: &[Token]) -> bool {
+    matches!(
+        tokens.first(),
+        Some(Token {
+            kind: TokenKind::Ident(name),
+            ..
+        }) if name == "plot"
+    ) && !matches!(
+        tokens.get(1).map(|token| &token.kind),
+        Some(TokenKind::LParen)
+    )
 }
 
 fn has_top_level_double_equals(tokens: &[Token]) -> bool {

@@ -52,11 +52,12 @@ fn registry_covers_all_constructs() {
             "vectors" => 9,
             "distributions" | "statmech" | "units" => 12,
             "constants" => 10,
-            "quick_start" => 8,
+            "quick_start" => 9,
             "complex" => 7,
             "ode" => 6,
             "derivative" | "limit" | "sum" | "prod" | "simplify" | "factor" | "expand"
-            | "approx" | "plot" | "assignment" | "raw_sage" => 4,
+            | "approx" | "assignment" | "raw_sage" => 4,
+            "plot" => 5,
             _ => 3,
         };
         assert!(
@@ -2488,6 +2489,90 @@ fn quick_start_help_documents_export_controls() {
         assert!(
             note.contains(needle),
             "quick_start note missing export needle {needle:?}"
+        );
+    }
+}
+
+#[test]
+fn prefix_plot_help_readme_context_and_completions() {
+    let plot = entry("plot").expect("plot help entry");
+    assert!(
+        plot.syntax.contains(&"plot <expr> <lower> <upper>"),
+        "plot syntax: {:?}",
+        plot.syntax
+    );
+    assert!(
+        plot.syntax.contains(&"plot <expr> <lower>..<upper>"),
+        "plot syntax: {:?}",
+        plot.syntax
+    );
+    let examples: Vec<&str> = plot.examples.iter().map(|ex| ex.input).collect();
+    for expected in ["plot(sin(x))", "plot(x^2, x=-5..5)", "plot x^2 0 2"] {
+        assert!(
+            examples.contains(&expected),
+            "plot examples missing {expected:?}: {examples:?}"
+        );
+    }
+    let note = plot.note.expect("plot note");
+    for needle in [
+        "prefix",
+        "lower",
+        "upper",
+        "bound atom",
+        "parenthesized",
+        "dimensionless",
+        "unit",
+        "free variable",
+        "plot(expr, x=lower..upper)",
+        "implicit multiplication",
+        "top-level",
+    ] {
+        assert!(
+            note.contains(needle),
+            "plot note missing {needle:?}: {note}"
+        );
+    }
+    for example in plot.examples {
+        let compiled = crate::mathlang::compile(example.input)
+            .unwrap_or_else(|diags| panic!("plot example {:?} failed: {diags:?}", example.input));
+        assert_eq!(compiled.kind, crate::mathlang::CalculationKind::Plot);
+    }
+
+    let quick = quick_start();
+    let quick_examples: Vec<&str> = quick.examples.iter().map(|ex| ex.input).collect();
+    assert!(
+        quick_examples.contains(&"plot x^2 0 2"),
+        "Quick Start missing prefix plot example: {quick_examples:?}"
+    );
+
+    assert_eq!(context_key("plot x^2 0 2", 0), "plot");
+    assert_eq!(context_key("plot x^2 0 2", 2), "plot");
+    assert_eq!(context_key("plot x^2 0..2", 0), "plot");
+    let completions = completions("plo", &[]);
+    assert!(completions.iter().any(|item| item.text == "plot"
+        && item.detail.contains("prefix")
+        && item.detail.contains("plot(")));
+
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "plot x^2 0 2",
+        "plot x^2 0..2",
+        "plot sin(t)^2 -pi pi",
+        "prefix",
+        "lower",
+        "upper",
+        "bound atom",
+        "parenthesized",
+        "dimensionless",
+        "free variable",
+        "plot(expr, x=lower..upper)",
+        "implicit multiplication",
+        "top-level",
+        "plot(x**2, (x, 0, 2))",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing prefix plot needle {needle:?}"
         );
     }
 }

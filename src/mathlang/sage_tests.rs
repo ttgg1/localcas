@@ -84,6 +84,22 @@ fn sage_calculus_and_constructs() {
 }
 
 #[test]
+fn sage_lowers_prefix_plot_shorthand_bounds() {
+    assert_eq!(sage("plot x^2 0 2"), "plot(x**2, (x, 0, 2))");
+    assert_eq!(sage("plot x^2 0..2"), "plot(x**2, (x, 0, 2))");
+    assert_eq!(
+        sage("plot sin(t)^2 -pi pi"),
+        "plot(sin(t)**2, (t, -pi, pi))"
+    );
+    assert_eq!(sage("plot exp(-t^2) -3 3"), "plot(exp(-t**2), (t, -3, 3))");
+    assert_eq!(
+        sage("plot x^2 (-1/2) (2*pi)"),
+        "plot(x**2, (x, -1/2, 2*pi))"
+    );
+    assert_eq!(sage("plot x^2 0..(2*pi)"), "plot(x**2, (x, 0, 2*pi))");
+}
+
+#[test]
 fn sage_lowers_quantities_units_and_conversions() {
     assert_eq!(sage("5 m"), "__localcas_quantity__(5, 'm')");
     assert_eq!(sage("5m"), "__localcas_quantity__(5, 'm')");

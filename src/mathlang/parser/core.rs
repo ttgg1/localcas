@@ -256,8 +256,16 @@ impl Parser {
                     self.parse_sum_product(SumKind::Product, token.span.start)
                 } else if name == "d" && matches!(self.peek_kind(), Some(TokenKind::Slash)) {
                     self.parse_derivative(token.span.start)
-                } else if name == "plot" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
-                    self.parse_plot(token.span.start)
+                } else if name == "plot" {
+                    if matches!(self.peek_kind(), Some(TokenKind::LParen)) {
+                        self.parse_plot(token.span.start)
+                    } else {
+                        Err(Diagnostic {
+                            span: token.span,
+                            message: "parenthesis-free `plot <expr> <lower> <upper>` shorthand is only available as a whole top-level input".to_string(),
+                            hint: Some("use the call form `plot(expr, x=lower..upper)` inside expressions and assignments, e.g. `a = plot(sin(x))`".to_string()),
+                        })
+                    }
                 } else if name == "taylor" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
                     self.parse_taylor(token.span.start)
                 } else if name == "nint" {

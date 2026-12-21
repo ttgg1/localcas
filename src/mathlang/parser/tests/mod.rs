@@ -15,6 +15,7 @@ mod matrix_semicolon;
 mod numerics;
 mod ode;
 mod pde;
+mod plot_prefix;
 mod statmech;
 mod transforms;
 mod units;
