@@ -389,8 +389,9 @@ Details worth knowing:
   lazily from the installed `scipy.constants` database (with its units,
   uncertainties, and CODATA provenance; exact mathematical constants remain
   bare/Sage). Unit-bearing `#name` constants carry their SciPy units (`#c` is
-  `m/s`, `#hbar` is `s J`, `#k_B` is `J/K`) so they compose with friendly unit
-  conversions such as `#hbar * #c to eV nm` and `#k_B * 300 K to eV`;
+  `m/s`, `#g` is `m/s^2`, `#hbar` is `s J`, `#k_B` is `J/K`) so they compose
+  with friendly unit conversions such as `#hbar * #c to eV nm` and
+  `#k_B * 300 K to eV`;
   dimensionless constants remain ordinary scalars. Values/arithmetic,
   `approx`, calculus, plots, session replay, and Copy Sage work; the constants
   are also available in the runtime SciPy constants catalog (no numeric SciPy
@@ -853,8 +854,11 @@ input, plus graduate particle and
 high-energy physics worked examples (relativistic kinematics, invariant mass,
 two-body decay momentum/width, Mandelstam relations, luminosity/event-rate,
 Higgs vev, QCD running coupling, Pauli trace identities, Compton shift,
-Rydberg transitions, relativistic Doppler). Curated physics Examples use built-in physical constants
-(`#g`, `#h`, `#m_e`, `#c`) rather than hardcoded numerical values. Use the search box (case-insensitive, all tokens must match title,
+Rydberg transitions, relativistic Doppler).
+Curated physics Examples use built-in physical constants (`#g`, `#h`,
+`#m_e`, `#c`, and runtime SciPy slugs such as `#fermi_coupling_constant` and
+`#rydberg_constant_times_hc_in_ev`) rather than hardcoded numerical values.
+Use the search box (case-insensitive, all tokens must match title,
 description, tags, or input) and the category filter (Getting started,
 Calculus, Algebra, Physics, Plotting, Advanced). The list is virtualized for
 fast scrolling. Clicking a row loads its friendly input into the main editor,

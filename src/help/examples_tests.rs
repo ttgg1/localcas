@@ -61,9 +61,13 @@ fn every_example_compiles_through_mathlang() {
 #[test]
 fn curated_physics_examples_use_builtin_constants() {
     let examples = all_examples();
-    let cases: [(&str, &str, &[&str]); 5] = [
-        ("physics-kinematics", "1/2*#g*3^2", &["#g"]),
-        ("physics-pendulum", "2*pi*sqrt(2/#g)", &["#g"]),
+    let cases: [(&str, &str, &[&str]); 7] = [
+        (
+            "physics-kinematics",
+            "1/2*#g*(3 s)^2 to m",
+            &["#g", "meters"],
+        ),
+        ("physics-pendulum", "2*pi*sqrt(2 m/#g)", &["#g", "seconds"]),
         ("unit-force-newton", "#g * 2 kg to N", &["#g"]),
         (
             "hep-relativistic-energy",
@@ -74,6 +78,16 @@ fn curated_physics_examples_use_builtin_constants() {
             "hep-compton-shift",
             "#h / (#m_e * #c) * (1 - cos(pi/3))",
             &["#h", "#m_e", "#c"],
+        ),
+        (
+            "hep-higgs-vev",
+            "1/sqrt(sqrt(2)*#fermi_coupling_constant)",
+            &["#fermi_coupling_constant", "GeV"],
+        ),
+        (
+            "hep-rydberg-transition",
+            "#rydberg_constant_times_hc_in_ev*(1/2^2 - 1/3^2)",
+            &["#rydberg_constant_times_hc_in_ev", "eV"],
         ),
     ];
     for (id, input, description_needles) in cases {
@@ -99,7 +113,14 @@ fn curated_physics_examples_use_builtin_constants() {
         .iter()
         .filter(|entry| entry.category == ExampleCategory::Physics)
     {
-        for stale in ["9.1093837", "6.62607015", "299792458", "9.81"] {
+        for stale in [
+            "9.1093837",
+            "6.62607015",
+            "299792458",
+            "9.81",
+            "1.1663787",
+            "13.6",
+        ] {
             assert!(
                 !entry.input.contains(stale),
                 "physics example {} uses hardcoded constant {stale} where a built-in `#constant` exists: `{}`",
