@@ -18,8 +18,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             HelpExample {
                 input: "solve(x^2 - 4 = 0, x)",
             },
+            HelpExample {
+                input: "x^2 - 5x + 6 == 0",
+            },
             HelpExample { input: "phi = const" },
             HelpExample { input: "plot(sin(x))" },
+            HelpExample { input: "plot x^2 0 2" },
             HelpExample { input: "a = 5" },
             HelpExample {
                 input: "sage: factor(x^2 - 1)",
@@ -27,7 +31,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "2*x + 3",
         note: Some(
-            "Implicit multiplication has the same precedence as * and / and is left-associative: 1/2x means (1/2)*x, and -x^2 means -(x^2). Open the Examples, Formulas & Constants browser (header Examples button or the help Collections buttons Browse examples, Formula collection, and Constants catalog) for a curated examples catalog, a 500+ formula collection covering undergraduate physics, math toolbox, and graduate particle/high-energy physics (Standard Model, QED, QCD, QFT, accelerator physics, colliders), and the Constants tab catalog of static Sage mathematical constants plus runtime SciPy physical constants. The shared header Export button exports calculation history as PDF, Typst, or LaTeX using the format and optional overrides in Settings. Custom Typst templates replace the bundled grape-suite-inspired (MIT) template and must include the // LOCALCAS_HISTORY_BODY marker line; a custom LaTeX preamble is prepended before \\begin{document}...\\end{document}. Exports need local pandoc for Typst/PDF and typst for PDF; optional pdflatex validates or compiles .tex output (LaTeX export does not invoke a compiler, so an invalid custom preamble fails only when you compile with pdflatex/TeX). Terminal entries are emitted oldest to newest: direct results use = while solve/equation/system/ODE/PDE/transform or relational results use \\Rightarrow; raw sage: input is escaped safely, and plots composite the stored image over its background (full mode shows a labelled placeholder if the image is missing). Enable Clean export (typeset only) in Settings to emit only typeset inputs/results and available plot images, omitting raw Sage code, raw/plain input text, stdout, text fallbacks, labels, errors, cancelled/pending entries, and missing-image placeholders. Exports save atomically under XDG_DOWNLOAD_DIR or ~/Downloads, and custom Typst templates importing packages may make typst use its package cache.",
+            "Implicit multiplication has the same precedence as * and / and is left-associative: 1/2x means (1/2)*x, and -x^2 means -(x^2). A top-level equation written with `==` (for example `x^2 - 5x + 6 == 0`) auto-solves for its single unknown, while a single `=` is an assignment. A top-level prefix plot such as `plot x^2 0 2` or `plot x^2 0..2` plots a scalar expression with one inferred free variable over two bounds. Open the Examples, Formulas & Constants browser (header Examples button or the help Collections buttons Browse examples, Formula collection, and Constants catalog) for a curated examples catalog, a 500+ formula collection covering undergraduate physics, math toolbox, and graduate particle/high-energy physics (Standard Model, QED, QCD, QFT, accelerator physics, colliders), and the Constants tab catalog of static Sage mathematical constants plus runtime SciPy physical constants. The offline in-app Guide lives in the Guide tab of the same browser (also opened by the Help panel Guide & reference button): it embeds canonical docs/guide topics with search, topic filtering, a section list, and clickable examples that load into the input without running. The shared header Export button exports calculation history as PDF, Typst, or LaTeX using the format and optional overrides in Settings. Custom Typst templates replace the bundled grape-suite-inspired (MIT) template and must include the // LOCALCAS_HISTORY_BODY marker line; a custom LaTeX preamble is prepended before \\begin{document}...\\end{document}. Exports need local pandoc for Typst/PDF and typst for PDF; optional pdflatex validates or compiles .tex output (LaTeX export does not invoke a compiler, so an invalid custom preamble fails only when you compile with pdflatex/TeX). Terminal entries are emitted oldest to newest: direct results use = while solve/equation/system/ODE/PDE/transform or relational results use \\Rightarrow; raw sage: input is escaped safely, and plots composite the stored image over its background (full mode shows a labelled placeholder if the image is missing). Enable Clean export (typeset only) in Settings to emit only typeset inputs/results and available plot images, omitting raw Sage code, raw/plain input text, stdout, text fallbacks, labels, errors, cancelled/pending entries, and missing-image placeholders. Exports save atomically under XDG_DOWNLOAD_DIR or ~/Downloads, and custom Typst templates importing packages may make typst use its package cache.",
         ),
     },
     HelpEntry {
@@ -215,7 +219,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "numerical_integral(expr, a, b)[0]; find_root(expr-or-equation, a, b); sympy.nsolve(lhs-rhs, Symbol(var), guess)",
         note: Some(
-            "All three commands require an explicit range or guess: `nint` and `find_root` take `x=a..b` (bounds are expressions and may use `inf`/`-inf`), while `nsolve` takes `x=guess` with a single scalar starting guess (not a `..` range). `nint` computes a numerical definite integral through Sage's `numerical_integral` and returns only the numeric value (error estimate discarded): `nint(sin(x), x=0..pi)` → `2.0` and `nint(exp(-x^2), x=-inf..inf)` → `1.7724538509055139`. The prefix shorthand `nint <integrand> <a>..<b>` (for example `nint x^2 0..4` or `nint sin(x) 0..pi`) infers the integration variable when the integrand has exactly one free variable; otherwise it reports a friendly diagnostic pointing to the explicit call form `nint(expr, x=a..b)`. `find_root` accepts either an expression or an equation and needs a sign change over the bracket, e.g. `find_root(x^2 = 4, x=0..3)` and `find_root(x^2 - 4, x=0..3)` → `2.0`; no sign change or an invalid bracket gives a friendly error. `nsolve` requires an equation with `=` and a numeric guess and uses SymPy's `nsolve` (Sage 10.10 has no global `nsolve`), e.g. `nsolve(cos(x) = x, x=0.7)` → `0.739085133215161`; non-convergence gives a friendly error suggesting another starting guess. Results are floating-point approximations shown at full precision; optional precision/digits is not supported in this first cut (use `approx` on a symbolic result for decimal control). Variable bindings are validated names and reserved names, including `i`/`I`, are rejected. The declared variable must match the expression's free variable(s); a mismatch gives a friendly error naming the declared variable and found free variables. `nint` accepts constant integrands with no free variables such as `nint(1, x=0..1)`, while `find_root` and `nsolve` require the declared variable to appear. Declared symbolic constants such as `phi = const` count as constants during this validation rather than mismatches, but numeric methods still need them to resolve to numbers (an unresolved symbolic constant gives a friendly error). Equations with `=` are only allowed in `solve(...)`, `ode(...)`, `find_root(...)`, and `nsolve(...)`.",
+            "All three commands require an explicit range or guess: `nint` and `find_root` take `x=a..b` (bounds are expressions and may use `inf`/`-inf`), while `nsolve` takes `x=guess` with a single scalar starting guess (not a `..` range). `nint` computes a numerical definite integral through Sage's `numerical_integral` and returns only the numeric value (error estimate discarded): `nint(sin(x), x=0..pi)` → `2.0` and `nint(exp(-x^2), x=-inf..inf)` → `1.7724538509055139`. The prefix shorthand `nint <integrand> <a>..<b>` (for example `nint x^2 0..4` or `nint sin(x) 0..pi`) infers the integration variable when the integrand has exactly one free variable; otherwise it reports a friendly diagnostic pointing to the explicit call form `nint(expr, x=a..b)`. `find_root` accepts either an expression or an equation and needs a sign change over the bracket, e.g. `find_root(x^2 = 4, x=0..3)` and `find_root(x^2 - 4, x=0..3)` → `2.0`; no sign change or an invalid bracket gives a friendly error. `nsolve` requires an equation with `=` or `==` and a numeric guess and uses SymPy's `nsolve` (Sage 10.10 has no global `nsolve`), e.g. `nsolve(cos(x) = x, x=0.7)` → `0.739085133215161`; non-convergence gives a friendly error suggesting another starting guess. Results are floating-point approximations shown at full precision; optional precision/digits is not supported in this first cut (use `approx` on a symbolic result for decimal control). Variable bindings are validated names and reserved names, including `i`/`I`, are rejected. The declared variable must match the expression's free variable(s); a mismatch gives a friendly error naming the declared variable and found free variables. `nint` accepts constant integrands with no free variables such as `nint(1, x=0..1)`, while `find_root` and `nsolve` require the declared variable to appear. Declared symbolic constants such as `phi = const` count as constants during this validation rather than mismatches, but numeric methods still need them to resolve to numbers (an unresolved symbolic constant gives a friendly error). Top-level `lhs == rhs` equations auto-solve for a single unknown; inside `solve(...)`, `ode(...)`, `find_root(...)`, and `nsolve(...)`, equations use `=` or `==`.",
         ),
     },
     HelpEntry {
@@ -251,7 +255,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "sympy.dsolve(Eq(Function('y')(x).diff(x), k*Function('y')(x)), Function('y')(x)); Sage desolve reference: desolve(diff(y(x), x) == k*y(x), y(x))",
         note: Some(
-            "Prime notation is a postfix derivative on the dependent name: `y'` is the first derivative with respect to the default independent variable `x`, `y''` is second order, and `y'(t)`/`y''(t)` name an explicit independent variable `t`. The prime is distinct from factorial `!` (postfix factorial is supported; see Combinatorics and factorials). At the top level, a differential equation with `==` auto-solves: `y' == k*y`, `y'(t) == -lambda*y(t)`, `y'' + omega^2 y == 0`; optional comma-separated initial conditions also use `==`, e.g. `y' == k*y, y(0) == 1` or `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0`. Initial conditions are `y(point) == value` or `y'(point) == value`; when supplied, their count and derivative orders must match the ODE order (one for first order, `y` and `y'` for second order). The explicit form `ode(equation, y, x)` accepts the equation with `=` or `==` (do not mix the two) and optional initial conditions such as `ode(y' = k*y, y, x, y(0) = 1)`; use it for disambiguation and embedded use. Supported scope is first-order linear ODEs and linear constant-coefficient second-order ODEs, homogeneous or with simple forcing; higher-order equations, systems, nonlinear equations, malformed primes, conflicting independent variables, and reserved or imaginary bindings (`i`/`I`) are rejected with friendly diagnostics. Algebraic equations with `==` but no derivative receive a diagnostic that algebra `==` auto-solve is not available yet (use solve(...)). Non-dependent symbols such as `k`, `omega`, and `lambda`, and declared symbolic constants such as `phi = const`, remain symbolic parameters. Localcas solves ODEs with SymPy's `dsolve` because Sage 10.10's `desolve` is brittle for unconstrained second-order parameters; for reference, the equivalent Sage command is `desolve(diff(y(x), x) == k*y(x), y(x))`. General solutions keep arbitrary constants (`C1`, `C2`) and harmonic families may display in exponential or trigonometric form; with initial conditions results simplify, e.g. `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0` gives `y(x) = cos(omega*x)`.",
+            "Prime notation is a postfix derivative on the dependent name: `y'` is the first derivative with respect to the default independent variable `x`, `y''` is second order, and `y'(t)`/`y''(t)` name an explicit independent variable `t`. The prime is distinct from factorial `!` (postfix factorial is supported; see Combinatorics and factorials). At the top level, a differential equation with `==` auto-solves: `y' == k*y`, `y'(t) == -lambda*y(t)`, `y'' + omega^2 y == 0`; optional comma-separated initial conditions also use `==`, e.g. `y' == k*y, y(0) == 1` or `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0`. Initial conditions are `y(point) == value` or `y'(point) == value`; when supplied, their count and derivative orders must match the ODE order (one for first order, `y` and `y'` for second order). The explicit form `ode(equation, y, x)` accepts the equation with `=` or `==` (do not mix the two) and optional initial conditions such as `ode(y' = k*y, y, x, y(0) = 1)`; use it for disambiguation and embedded use. Supported scope is first-order linear ODEs and linear constant-coefficient second-order ODEs, homogeneous or with simple forcing; higher-order equations, systems, nonlinear equations, malformed primes, conflicting independent variables, and reserved or imaginary bindings (`i`/`I`) are rejected with friendly diagnostics. Algebraic equations with `==` and no derivative are handled by the top-level equation auto-solve shorthand for a single unknown (use solve(equation, variable) or solve([equations], [variables]) for explicit control). Non-dependent symbols such as `k`, `omega`, and `lambda`, and declared symbolic constants such as `phi = const`, remain symbolic parameters. Localcas solves ODEs with SymPy's `dsolve` because Sage 10.10's `desolve` is brittle for unconstrained second-order parameters; for reference, the equivalent Sage command is `desolve(diff(y(x), x) == k*y(x), y(x))`. General solutions keep arbitrary constants (`C1`, `C2`) and harmonic families may display in exponential or trigonometric form; with initial conditions results simplify, e.g. `y'' + omega^2 y == 0, y(0) == 1, y'(0) == 0` gives `y(x) = cos(omega*x)`.",
         ),
     },
     HelpEntry {
@@ -362,16 +366,16 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "vector([...]), u.dot_product(v), u.cross_product(v), u.norm(), f.gradient(coords), F.div(coords), F.curl(coords), sum(diff(f, v, 2) for v in coords)",
         note: Some(
-            "Vector literals use brackets: `[1, 2, 3]`. `*` between vectors is the dot product (scalar scaling works on either side), and `x` (or `×`) is the cross-product shortcut only between vector literals: `[1,2,3] x [1,2,3]`; elsewhere `x` stays an ordinary variable, so use `cross(u, v)` for vector variables and `*` for scalar multiplication. Vector components must be scalar expressions (nested vectors are rejected), and vector powers are not supported. `dot`, `cross`, `norm`, `grad`, `div`, `curl`, and `laplacian` are function calls: `div(...)` is a function and `/` remains division. The coordinate list may be omitted for `grad` and `laplacian` (and single-variable vector fields) when the expression has exactly one free symbol; declared symbolic constants count as free symbols, and `div`/`curl` require the coordinate count to match the vector length (so pass `[x, y, z]` explicitly for 3-component fields). Symbolic constants declared with `name = const` stay symbolic.",
+            "Vector literals use brackets: `[1, 2, 3]`. A single-bracket literal with top-level semicolons such as `[1; 2; 3]` creates a matrix instead (see Matrices & linear systems), while `[1, 2, 3]` stays a vector. `*` between vectors is the dot product (scalar scaling works on either side), and `x` (or `×`) is the cross-product shortcut only between vector literals: `[1,2,3] x [1,2,3]`; elsewhere `x` stays an ordinary variable, so use `cross(u, v)` for vector variables and `*` for scalar multiplication. Vector components must be scalar expressions (nested vectors are rejected), and vector powers are not supported. `dot`, `cross`, `norm`, `grad`, `div`, `curl`, and `laplacian` are function calls: `div(...)` is a function and `/` remains division. The coordinate list may be omitted for `grad` and `laplacian` (and single-variable vector fields) when the expression has exactly one free symbol; declared symbolic constants count as free symbols, and `div`/`curl` require the coordinate count to match the vector length (so pass `[x, y, z]` explicitly for 3-component fields). Symbolic constants declared with `name = const` stay symbolic.",
         ),
     },
     HelpEntry {
         key: "matrices",
         title: "Matrices & linear systems",
         category: "Algebra",
-        summary: "Create matrices with double brackets, compute determinants and matrix commands, and solve linear systems.",
+        summary: "Create matrices with semicolon rows or double brackets, compute determinants and matrix commands, and solve linear systems.",
         syntax: &[
-            "[[a, b], [c, d]]",
+            "[a, b; c, d] or [[a, b], [c, d]]",
             "det(M), transpose(M), inverse(M), rank(M), trace(M), rref(M)",
             "eigenvalues(M), eigenvectors(M), charpoly(M)",
             "solve([eq1, eq2], [x, y])",
@@ -381,7 +385,16 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
                 input: "[[1, 2], [3, 4]]",
             },
             HelpExample {
-                input: "det([[1, 2], [3, 4]])",
+                input: "[1, 2; 3, 4]",
+            },
+            HelpExample {
+                input: "[1; 2; 3]",
+            },
+            HelpExample {
+                input: "[1, 0; 0, 1] * [x; y]",
+            },
+            HelpExample {
+                input: "det([1, 2; 3, 4])",
             },
             HelpExample {
                 input: "inverse([[1, 2], [3, 4]])",
@@ -395,7 +408,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)",
         note: Some(
-            "Matrix literals use double brackets: `[[1, 2], [3, 4]]`. Every row must be non-empty, bracket-delimited, and the same length, and entries must be scalar expressions (nested vectors, matrices, and matrix-valued commands are rejected). Matrix `+`/`-` is elementwise only between matrices with the same shape; mixing a matrix with a scalar or vector gives a friendly error, and scalar scaling works on either side (`2*M`, `M*2`). `*` is shape-aware via Sage: matrix × vector yields a vector, matrix × matrix is matrix multiplication, while vector × vector remains the dot product. Integer division and rational entries stay exact, while decimal literals stay approximate. `det`, `inverse`, `trace`, `eigenvalues`, `eigenvectors`, and `charpoly` require square matrices; `inverse` also requires a nonsingular matrix, while `transpose`, `rank`, and `rref` accept rectangular matrices. Mismatched shapes and wrong types give friendly errors. `det`, `transpose`, `inverse`, `rank`, `trace`, `rref`, `eigenvalues`, `eigenvectors`, and `charpoly` are function calls; `div(...)` is divergence and unrelated to determinants or division (`/` remains division). Solve linear systems with a list of equations and a list of variables, e.g. `solve([x + y = 3, x - y = 1], [x, y])`, returning assignments such as `x = 2, y = 1`. Single equations use `solve(equation, variable)` with one variable and reject vector variable lists. When a system contains symbolic parameters or constants, pass the variable list explicitly; omitting it infers variables from all free symbols in the equations (including constants). Symbolic parameters/constants otherwise stay symbolic. Inconsistent, underdetermined, or malformed systems give friendly errors; consistent redundant overdetermined equations are accepted.",
+            "Matrix literals use semicolon-separated rows in single brackets or double brackets: `[1, 2; 3, 4]` and `[[1, 2], [3, 4]]` are the same 2x2 matrix, `[1; 2; 3]` is a 3x1 column matrix, and `[1,0,0;0,1,0;0,0,1]` is the 3x3 identity. In semicolon literals commas separate entries within a row and top-level semicolons separate rows; rows must be non-empty and the same length, entries must be scalar expressions, and leading/trailing/double semicolons, empty entries, ragged rows, and nested vectors/matrices are rejected with positioned diagnostics. `[1, 2, 3]` stays a vector literal, and semicolons inside parentheses remain the binomial shortcut `(n; k)`, so `(5; 2)` and `[1; 2]` coexist unambiguously. For nested-bracket literals `[[1, 2], [3, 4]]`, every row must be non-empty, bracket-delimited, and the same length, and entries must be scalar expressions (nested vectors, matrices, and matrix-valued commands are rejected). Matrix `+`/`-` is elementwise only between matrices with the same shape; mixing a matrix with a scalar or vector gives a friendly error, and scalar scaling works on either side (`2*M`, `M*2`). `*` is shape-aware via Sage: matrix × vector yields a vector, matrix × matrix is matrix multiplication, while vector × vector remains the dot product. Integer division and rational entries stay exact, while decimal literals stay approximate. `det`, `inverse`, `trace`, `eigenvalues`, `eigenvectors`, and `charpoly` require square matrices; `inverse` also requires a nonsingular matrix, while `transpose`, `rank`, and `rref` accept rectangular matrices. Mismatched shapes and wrong types give friendly errors. `det`, `transpose`, `inverse`, `rank`, `trace`, `rref`, `eigenvalues`, `eigenvectors`, and `charpoly` are function calls; `div(...)` is divergence and unrelated to determinants or division (`/` remains division). Solve linear systems with a list of equations and a list of variables, e.g. `solve([x + y = 3, x - y = 1], [x, y])`, returning assignments such as `x = 2, y = 1`. Single equations use `solve(equation, variable)` with one variable and reject vector variable lists. When a system contains symbolic parameters or constants, pass the variable list explicitly; omitting it infers variables from all free symbols in the equations (including constants). Symbolic parameters/constants otherwise stay symbolic. Inconsistent, underdetermined, or malformed systems give friendly errors; consistent redundant overdetermined equations are accepted.",
         ),
     },
     HelpEntry {
@@ -574,11 +587,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "solve",
         title: "Solve",
         category: "Algebra",
-        summary: "Solve an equation for a variable or a linear system from equation and variable lists; write equations with `=` inside solve.",
+        summary: "Solve an equation for a variable or a linear system from equation and variable lists; write equations with `=` or `==` inside solve, or use a top-level `==` equation to auto-solve.",
         syntax: &[
             "solve(<equation>, <var>)",
             "solve(<equation>)",
             "solve([eq1, eq2], [x, y])",
+            "<lhs> == <rhs>  (top-level single-unknown auto-solve)",
         ],
         examples: &[
             HelpExample {
@@ -589,10 +603,13 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             HelpExample {
                 input: "solve(x^3 - 1 = 0, x)",
             },
+            HelpExample {
+                input: "x^2 - 5x + 6 == 0",
+            },
         ],
         sage_equivalent: "solve(x**2-5*x+6==0, x)",
         note: Some(
-            "Equations with `=` are valid inside `solve(...)`, `ode(...)`, `find_root(...)`, and `nsolve(...)`; a leading `name = value` is a session assignment. With one argument, `solve(equation)` infers the variable only when exactly one free symbol remains (assigned names count as values); otherwise pass the variable, e.g. `solve(x + y = 1, x)`. For linear systems, pass a list of equations and a list of variables: `solve([x + y = 3, x - y = 1], [x, y])`; pass the variable list explicitly when the system contains symbolic parameters or constants (omitting it infers all free symbols in the equations). Single equations take one variable and reject vector variable lists. See Matrices & linear systems for details.",
+            "Equations inside `solve(...)`, `ode(...)`, `find_root(...)`, and `nsolve(...)` accept `=` or `==`, e.g. `solve(x^2 == -1, x)` and `solve([x + y == 3, x - y == 1], [x, y])`; a leading `name = value` remains a session assignment (`a = 5`), and `name = const` declares a symbolic constant. A top-level `lhs == rhs` equation (no `solve(...)` call and no ODE/PDE shorthand) auto-solves for its single unknown using the same solve machinery: `x^2 - 5x + 6 == 0` gives the quadratic roots and `x^2 == -1` gives complex roots; after `a = const`, `x^2 == a` solves for `x`. Unknown inference excludes assigned values, unit variables, and declared symbolic constants; zero or multiple free unknowns produce a friendly error naming the variables and suggesting `solve(equation, x)` or `solve([equations], [variables])`. With one argument, `solve(equation)` infers the variable only when exactly one free symbol remains (assigned names count as values); otherwise pass the variable, e.g. `solve(x + y = 1, x)`. For linear systems, pass a list of equations and a list of variables: `solve([x + y = 3, x - y = 1], [x, y])`; pass the variable list explicitly when the system contains symbolic parameters or constants (omitting it infers all free symbols in the equations). Single equations take one variable and reject vector variable lists. `=` and `==` remain distinct tokens with positioned diagnostics for malformed, mixed, or extra equation operators. See Matrices & linear systems for details.",
         ),
     },
     HelpEntry {
@@ -719,8 +736,13 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "plot",
         title: "Plot",
         category: "Plotting",
-        summary: "Plot an expression over a variable range; the default range is x from -5 to 5.",
-        syntax: &["plot(<expression>)", "plot(<expression>, <var>=<lower>..<upper>)"],
+        summary: "Plot an expression over a variable range, with call syntax or a paren-free prefix shorthand; the default range is x from -5 to 5.",
+        syntax: &[
+            "plot(<expression>)",
+            "plot(<expression>, <var>=<lower>..<upper>)",
+            "plot <expr> <lower> <upper>",
+            "plot <expr> <lower>..<upper>",
+        ],
         examples: &[
             HelpExample { input: "plot(sin(x))" },
             HelpExample { input: "plot(x^2, x=-5..5)" },
@@ -730,9 +752,12 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
             HelpExample {
                 input: "plot(sin(x), x=0..6)",
             },
+            HelpExample { input: "plot x^2 0 2" },
         ],
-        sage_equivalent: "plot(sin(x), (x, -5, 5))",
-        note: Some("Without a range, plot uses `x` over `-5..5`."),
+        sage_equivalent: "plot(sin(x), (x, -5, 5)); plot x^2 0 2 lowers to plot(x**2, (x, 0, 2))",
+        note: Some(
+            "Without a range, plot uses `x` over `-5..5`. The paren-free prefix shorthand `plot <expr> <lower> <upper>` or `plot <expr> <lower>..<upper>` (for example `plot x^2 0 2` or `plot sin(t)^2 -pi pi`) infers the plot variable when the scalar expression has exactly one free variable excluding built-in constants and reserved names; zero or multiple free variables report a friendly diagnostic pointing to `plot(expr, x=lower..upper)`. Each bound must be a bound atom: optional unary `+`/`-` applied to a number, identifier/constant (`inf`, `pi`, etc.), physical constant, or parenthesized scalar expression such as `(2*pi)`. Bounds must be scalar and dimensionless; unit quantities and structural non-scalars are rejected. Whitespace-separated bounds are split deterministically so they are not swallowed by implicit multiplication. Prefix plot is whole-input top-level shorthand; use call syntax when embedding it in assignments or other expressions.",
+        ),
     },
     HelpEntry {
         key: "assignment",
@@ -748,7 +773,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "a = 5",
         note: Some(
-            "Use `solve(...)` for equations; a leading `name =` is an assignment. Built-in, command, and reserved `__` names cannot be assigned.",
+            "Use `solve(...)` for equations or a top-level `lhs == rhs` equation to auto-solve its single unknown; a leading `name =` is an assignment. Built-in, command, and reserved `__` names cannot be assigned.",
         ),
     },
     HelpEntry {
@@ -939,7 +964,10 @@ pub(super) static COMMANDS: &[(&str, &str)] = &[
         "inverse_fourier",
         "Inverse Fourier transform inverse_fourier(F, k, x)",
     ),
-    ("plot", "Plot"),
+    (
+        "plot",
+        "Function plot(expr, x=a..b) or prefix plot <expr> <a> <b>",
+    ),
     ("dot", "Function dot(u, v)"),
     ("cross", "Function cross(u, v)"),
     ("norm", "Function norm(u)"),

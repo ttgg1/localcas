@@ -1,0 +1,622 @@
+use super::*;
+use std::collections::HashSet;
+
+const REQUIRED_TOPICS: &[&str] = &[
+    "getting-started",
+    "syntax-and-operators",
+    "constants-and-units",
+    "calculus-and-steps",
+    "algebra-solve-systems",
+    "vectors-matrices",
+    "complex-numbers",
+    "combinatorics-and-distributions",
+    "statmechanics-and-formulas",
+    "plots-and-numerics",
+    "ode-pde-transforms",
+    "raw-sage-and-diagnostics",
+    "browser-settings-export",
+];
+
+#[test]
+fn guide_sources_embed_all_topics_and_parse_stably() {
+    assert_eq!(GUIDE_SOURCES.len(), REQUIRED_TOPICS.len());
+    assert_eq!(
+        GUIDE_SOURCES
+            .iter()
+            .map(|source| source.id)
+            .collect::<Vec<_>>(),
+        REQUIRED_TOPICS.to_vec()
+    );
+    assert_eq!(topic_ids(), REQUIRED_TOPICS.to_vec());
+    assert_eq!(topics().len(), GUIDE_SOURCES.len());
+    assert_eq!(documents().len(), GUIDE_SOURCES.len());
+
+    let mut seen_sources = HashSet::new();
+    let mut seen_examples = HashSet::new();
+    for (source, expected_id) in GUIDE_SOURCES.iter().zip(REQUIRED_TOPICS) {
+        assert_eq!(source.id, *expected_id);
+        assert!(
+            source.path.starts_with("docs/guide/"),
+            "unexpected guide path {}",
+            source.path
+        );
+        assert!(source.path.ends_with(".md"));
+        assert!(!source.topic.trim().is_empty());
+        assert!(!source.markdown.trim().is_empty());
+        assert!(
+            seen_sources.insert(source.id),
+            "duplicate source {}",
+            source.id
+        );
+
+        let doc = document(source.id).unwrap_or_else(|| panic!("missing doc {}", source.id));
+        assert_eq!(doc.id, source.id);
+        assert_eq!(doc.topic, source.topic);
+        assert_eq!(doc.source_path, source.path);
+        assert_eq!(
+            doc,
+            documents().iter().find(|doc| doc.id == source.id).unwrap()
+        );
+        assert_eq!(
+            doc,
+            &parse_markdown(source.id, source.topic, source.path, source.markdown),
+            "parse must be deterministic for {}",
+            source.id
+        );
+        assert!(!doc.title.trim().is_empty(), "{} title", source.id);
+        assert!(!doc.summary.trim().is_empty(), "{} summary", source.id);
+        assert!(!doc.sections.is_empty(), "{} sections", source.id);
+
+        let mut seen_sections = HashSet::new();
+        for section in &doc.sections {
+            assert!(
+                !section.id.trim().is_empty(),
+                "{} empty section id",
+                source.id
+            );
+            assert!(
+                !section.title.trim().is_empty(),
+                "{} empty section title",
+                source.id
+            );
+            assert!(
+                seen_sections.insert(section.id.clone()),
+                "{} duplicate section id {}",
+                source.id,
+                section.id
+            );
+            assert!(doc.section(&section.id).is_some());
+            for example in section.examples() {
+                assert_eq!(example.document_id, doc.id);
+                assert_eq!(example.section_id, section.id);
+            }
+        }
+        for example in &doc.examples {
+            assert!(
+                seen_examples.insert(example.id.clone()),
+                "duplicate example id {}",
+                example.id
+            );
+            assert!(!example.id.is_empty());
+        }
+    }
+    assert!(document("does-not-exist").is_none());
+    assert!(section("does-not-exist", "overview").is_none());
+}
+
+#[test]
+fn guide_parser_supports_headings_paragraphs_bullets_inline_and_fences() {
+    let markdown = "# Demo Guide\n\nIntro with `code` and **bold** emphasis.\n\n## Canonical syntax\n\n- First bullet with `alpha`\n- Second bullet\n\n```localcas\n2 + 3\n```\n\n```text\nplain block\n```\n\n### Duplicate\n\nOne.\n\n### Duplicate\n\nTwo.\n";
+    let doc = parse_markdown("demo", "Demo topic", "docs/guide/demo.md", markdown);
+
+    assert_eq!(doc.id, "demo");
+    assert_eq!(doc.topic, "Demo topic");
+    assert_eq!(doc.title, "Demo Guide");
+    assert!(doc.summary.contains("Intro with"));
+    assert_eq!(doc.source_path, "docs/guide/demo.md");
+
+    assert_eq!(doc.sections.len(), 4);
+    let overview = &doc.sections[0];
+    assert_eq!(overview.id, "overview");
+    assert_eq!(overview.title, "Overview");
+    assert_eq!(overview.level, 1);
+    let GuideBlock::Paragraph(spans) = &overview.blocks[0] else {
+        panic!("expected intro paragraph, got {:?}", overview.blocks);
+    };
+    assert_eq!(
+        spans,
+        &vec![
+            GuideInline::Text("Intro with ".into()),
+            GuideInline::Code("code".into()),
+            GuideInline::Text(" and ".into()),
+            GuideInline::Bold("bold".into()),
+            GuideInline::Text(" emphasis.".into()),
+        ]
+    );
+
+    let syntax = &doc.sections[1];
+    assert_eq!(syntax.id, "canonical-syntax");
+    assert_eq!(syntax.level, 2);
+    let GuideBlock::Bullets(items) = &syntax.blocks[0] else {
+        panic!("expected bullets, got {:?}", syntax.blocks);
+    };
+    assert_eq!(items.len(), 2);
+    assert_eq!(
+        items[0],
+        vec![
+            GuideInline::Text("First bullet with ".into()),
+            GuideInline::Code("alpha".into()),
+        ]
+    );
+    assert_eq!(items[1], vec![GuideInline::Text("Second bullet".into())]);
+    assert!(matches!(
+        &syntax.blocks[1],
+        GuideBlock::Example(GuideExample {
+            input,
+            document_id: "demo",
+            section_id,
+            ..
+        }) if input == "2 + 3" && section_id == "canonical-syntax"
+    ));
+    assert!(matches!(
+        &syntax.blocks[2],
+        GuideBlock::Code { language: Some(language), text }
+            if language == "text" && text == "plain block"
+    ));
+    assert_eq!(doc.sections[2].id, "duplicate");
+    assert_eq!(doc.sections[2].title, "Duplicate");
+    assert_eq!(doc.sections[3].id, "duplicate-2");
+    assert_eq!(doc.sections[3].title, "Duplicate");
+    assert_eq!(doc.examples.len(), 1);
+    assert_eq!(doc.examples[0].id, "demo/canonical-syntax/1");
+    assert_eq!(
+        doc.sections[1].plain_text().to_lowercase(),
+        "first bullet with alpha second bullet 2 + 3 plain block"
+    );
+    assert_eq!(
+        doc.section("duplicate-2").map(|s| s.title.as_str()),
+        Some("Duplicate")
+    );
+}
+
+#[test]
+fn guide_parser_handles_malformed_markdown_without_panicking() {
+    let cases = [
+        "",
+        "#\n",
+        "# Only Title\n",
+        "```\nunclosed fence\n",
+        "```localcas\n\n```",
+        "```localcas\n2 + 2",
+        "**unmatched `code\n\n- \n- \n## \n## \n## Same\n## Same\n",
+        "# CRLF\r\n\r\n## Section\r\n- item\r\n",
+        "# Unicode 标题\n\n## Café & 数学\n\nText with `unterminated\n",
+        "```localcas\n\n```\n```localcas\n\n```",
+    ];
+    for (index, markdown) in cases.iter().enumerate() {
+        let first = parse_markdown(
+            "malformed",
+            "Malformed topic",
+            "docs/guide/malformed.md",
+            markdown,
+        );
+        let second = parse_markdown(
+            "malformed",
+            "Malformed topic",
+            "docs/guide/malformed.md",
+            markdown,
+        );
+        assert_eq!(first, second, "case {index} must be deterministic");
+        assert_eq!(first.id, "malformed");
+        assert_eq!(first.topic, "Malformed topic");
+        assert_eq!(first.source_path, "docs/guide/malformed.md");
+        let mut seen = HashSet::new();
+        for section in &first.sections {
+            assert!(!section.id.is_empty(), "case {index}");
+            assert!(seen.insert(section.id.clone()), "case {index} duplicate id");
+        }
+        for example in &first.examples {
+            assert!(!example.input.is_empty(), "case {index} empty example");
+        }
+    }
+    let no_title = parse_markdown(
+        "untitled",
+        "Fallback topic",
+        "docs/guide/x.md",
+        "Just text.",
+    );
+    assert_eq!(no_title.title, "Fallback topic");
+    assert_eq!(no_title.sections.len(), 1);
+    assert_eq!(no_title.sections[0].id, "overview");
+    assert!(no_title.examples.is_empty());
+}
+
+#[test]
+fn unique_slug_uses_fallback_base_for_suffix_collisions() {
+    let mut used = HashSet::new();
+    assert_eq!(unique_slug("", &mut used), "section");
+    assert_eq!(unique_slug("", &mut used), "section-2");
+    assert_eq!(unique_slug("", &mut used), "section-3");
+    assert_eq!(unique_slug("demo", &mut used), "demo");
+    assert_eq!(unique_slug("demo", &mut used), "demo-2");
+}
+
+#[test]
+fn guide_search_and_topic_filter_are_case_insensitive() {
+    assert_eq!(filter_documents("", None).len(), documents().len());
+    let complex = filter_documents("", Some("complex-numbers"));
+    assert_eq!(complex.len(), 1);
+    assert_eq!(complex[0].id, "complex-numbers");
+    assert!(filter_documents("", Some("does-not-exist")).is_empty());
+
+    // Title/topic matching.
+    assert_eq!(
+        filter_documents("COMPLEX NUMBERS", Some("complex-numbers"))
+            .iter()
+            .map(|doc| doc.id)
+            .collect::<Vec<_>>(),
+        vec!["complex-numbers"]
+    );
+    // Body matching.
+    let body = filter_documents("IMPLICIT MULTIPLICATION", None);
+    assert!(
+        body.iter().any(|doc| doc.id == "syntax-and-operators"),
+        "body search should find syntax-and-operators: {:?}",
+        body.iter().map(|doc| doc.id).collect::<Vec<_>>()
+    );
+    // Example-text matching.
+    let examples = filter_documents("#HBAR * #C TO EV NM", None);
+    assert!(
+        examples.iter().any(|doc| doc.id == "constants-and-units"),
+        "example search should find constants-and-units"
+    );
+    // All query tokens must match and the topic filter narrows the result.
+    assert_eq!(
+        filter_documents("prefix plot shorthand", Some("plots-and-numerics"))
+            .iter()
+            .map(|doc| doc.id)
+            .collect::<Vec<_>>(),
+        vec!["plots-and-numerics"]
+    );
+    assert!(filter_documents("prefix zzz-no-such-token", None).is_empty());
+
+    let hits = search_sections("MATLAB SEMICOLON", Some("vectors-matrices"));
+    assert!(
+        !hits.is_empty(),
+        "section search should find MATLAB semicolon docs"
+    );
+    assert!(hits
+        .iter()
+        .all(|hit| hit.document_id == "vectors-matrices" && hit.topic == "Vectors and matrices"));
+    for hit in &hits {
+        let section = section(hit.document_id, &hit.section_id).expect("hit section exists");
+        assert_eq!(section.title, hit.section_title);
+    }
+    assert!(search_sections("zzzz-no-such-word", None).is_empty());
+    let all_hits = search_sections("", None);
+    let total_sections: usize = documents().iter().map(|doc| doc.sections.len()).sum();
+    assert_eq!(all_hits.len(), total_sections);
+    assert!(section("vectors-matrices", "missing-section").is_none());
+
+    let examples = all_guide_examples();
+    let total_examples: usize = documents()
+        .iter()
+        .map(|doc| doc.examples.len())
+        .sum::<usize>();
+    assert_eq!(examples.len(), total_examples);
+    assert!(examples
+        .iter()
+        .all(|example| example.input == example.input.trim()));
+    assert!(examples.iter().all(|example| !example.input.is_empty()));
+    assert!(examples.iter().all(|example| !example.id.is_empty()));
+}
+
+#[test]
+fn guide_topics_have_required_structure_and_examples() {
+    for doc in documents() {
+        assert!(!doc.title.trim().is_empty(), "{} title", doc.id);
+        assert!(!doc.topic.trim().is_empty(), "{} topic", doc.id);
+        assert!(!doc.summary.trim().is_empty(), "{} summary", doc.id);
+        let titles: Vec<String> = doc
+            .sections
+            .iter()
+            .map(|section| section.title.to_lowercase())
+            .collect();
+        for needle in [
+            "canonical syntax",
+            "alternatives",
+            "assumptions",
+            "sage equivalent",
+            "pitfall",
+            "diagnostic",
+            "example",
+        ] {
+            assert!(
+                titles.iter().any(|title| title.contains(needle)),
+                "{} missing a section titled with {needle:?}: {titles:?}",
+                doc.id
+            );
+        }
+        assert!(
+            doc.examples.len() >= 2,
+            "{} needs at least 2 clickable examples, has {}",
+            doc.id,
+            doc.examples.len()
+        );
+        for example in &doc.examples {
+            assert!(!example.input.is_empty(), "{} empty example", example.id);
+            assert_eq!(
+                example.input.trim(),
+                example.input,
+                "{} example must be trimmed",
+                example.id
+            );
+            assert!(
+                !example.input.contains('\n'),
+                "{} example must be a single-line input: {:?}",
+                example.id,
+                example.input
+            );
+        }
+    }
+}
+
+#[test]
+fn guide_content_and_examples_cover_spec_features() {
+    let mut text = String::new();
+    for doc in documents() {
+        text.push_str(&doc.title);
+        text.push('\n');
+        text.push_str(doc.topic);
+        text.push('\n');
+        for section in &doc.sections {
+            text.push_str(&section.title);
+            text.push('\n');
+            for block in &section.blocks {
+                text.push_str(&block.plain_text());
+                text.push('\n');
+            }
+        }
+    }
+    let text = text.to_lowercase();
+    for needle in [
+        "quick start",
+        "precedence",
+        "implicit multiplication",
+        "golden_ratio",
+        "euler_gamma",
+        "constants catalog",
+        "scipy",
+        "codata",
+        "symbolic constant",
+        "to base",
+        "affine",
+        "fahrenheit",
+        "canonical syntax",
+        "sage equivalents",
+        "pitfalls",
+        "show steps",
+        "manualintegrate",
+        "top-level ==",
+        "matlab",
+        "semicolon",
+        "vector calculus",
+        "complex",
+        "phasor",
+        "binomial",
+        "multinomial",
+        "probability distributions",
+        "normal_cdf",
+        "statistical mechanics",
+        "boltzmann",
+        "fermi_dirac",
+        "bose_einstein",
+        "maxwell_boltzmann",
+        "partition",
+        "formulas tab",
+        "500+",
+        "mechanics",
+        "graduate particle",
+        "prefix plot",
+        "taylor",
+        "nint",
+        "find_root",
+        "nsolve",
+        "ode",
+        "pde",
+        "laplace",
+        "fourier",
+        "raw sage",
+        "worker survives",
+        "diagnostics",
+        "examples tab",
+        "constants tab",
+        "guide tab",
+        "settings",
+        "ctrl+,",
+        "ctrl+shift+l",
+        "f1",
+        "keyboard shortcuts",
+        "guided tour",
+        "help panel",
+        "guide & reference",
+        "export",
+        "pdf",
+        "typst",
+        "latex",
+        "clean export",
+        "typeset only",
+        "formula collection",
+        "clickable",
+        "no network",
+    ] {
+        assert!(
+            text.contains(needle),
+            "guide content missing coverage phrase {needle:?}"
+        );
+    }
+
+    let inputs: Vec<String> = all_guide_examples()
+        .into_iter()
+        .map(|example| example.input.to_lowercase())
+        .collect();
+    let has = |needle: &str| inputs.iter().any(|input| input.contains(needle));
+    for needle in [
+        "ans =",
+        "phi = const",
+        "int ",
+        "d/dx",
+        "lim ",
+        "sum ",
+        "prod ",
+        "taylor(",
+        "steps(",
+        "solve(",
+        "==",
+        "simplify(",
+        "factor(",
+        "expand(",
+        "approx(",
+        "sage:",
+        "#c",
+        "#hbar * #c to ev nm",
+        "5 m to ft",
+        "25 °c to °f",
+        "unit(",
+        "plot(",
+        "plot x^2",
+        "nint",
+        "find_root",
+        "nsolve",
+        "dot(",
+        "cross(",
+        "norm(",
+        "grad(",
+        "div(",
+        "curl(",
+        "laplacian(",
+        "[[",
+        "[1, 2; 3, 4]",
+        "[1; 2; 3]",
+        "det(",
+        "inverse(",
+        "eigenvalues(",
+        "conjugate(",
+        "polar(",
+        "rect(",
+        "binom(",
+        "(5; 2)",
+        "5!",
+        "multinomial(",
+        "perm(",
+        "gamma(",
+        "normal(",
+        "gaussian(",
+        "binomial(",
+        "poisson(",
+        "exponential(",
+        "uniform(",
+        "geometric(",
+        "_cdf(",
+        "mean(",
+        "variance(",
+        "stddev(",
+        "boltzmann(",
+        "fermi_dirac(",
+        "bose_einstein(",
+        "maxwell_boltzmann(",
+        "partition(",
+        "y' ==",
+        "ode(",
+        "u_t",
+        "laplace(",
+        "inverse_laplace(",
+        "fourier(",
+        "inverse_fourier(",
+    ] {
+        assert!(
+            has(needle),
+            "guide examples missing coverage input needle {needle:?}"
+        );
+    }
+}
+
+#[test]
+fn guide_covers_all_help_registry_entries() {
+    let mut text = String::new();
+    for doc in documents() {
+        text.push_str(&doc.plain_text());
+        text.push('\n');
+    }
+    let text = text.to_lowercase();
+    for (key, needle) in [
+        ("quick_start", "quick start"),
+        ("int", "integral"),
+        ("derivative", "derivative"),
+        ("limit", "limit"),
+        ("sum", "sum"),
+        ("prod", "product"),
+        ("taylor", "taylor"),
+        ("solve", "solve"),
+        ("simplify", "simplify"),
+        ("factor", "factor"),
+        ("expand", "expand"),
+        ("approx", "approx"),
+        ("plot", "plot"),
+        ("assignment", "assignment"),
+        ("constants", "constants"),
+        ("raw_sage", "raw sage"),
+        ("functions", "functions"),
+        ("vectors", "vectors"),
+        ("matrices", "matrices"),
+        ("complex", "complex"),
+        ("numerics", "numerical"),
+        ("ode", "ode"),
+        ("pde", "pde"),
+        ("transforms", "transforms"),
+        ("combinatorics", "combinatorics"),
+        ("distributions", "probability distributions"),
+        ("statmech", "statistical mechanics"),
+        ("units", "units"),
+    ] {
+        assert!(
+            text.contains(needle),
+            "guide content missing help registry entry {key:?} ({needle:?})"
+        );
+    }
+}
+
+#[test]
+fn guide_localcas_examples_compile_through_mathlang() {
+    let mut topics = HashSet::new();
+    for example in all_guide_examples() {
+        let compiled = crate::mathlang::compile(&example.input).unwrap_or_else(|diags| {
+            panic!(
+                "guide example {} `{}` failed to compile: {diags:?}",
+                example.id, example.input
+            )
+        });
+        assert!(
+            !compiled.sage_code.trim().is_empty(),
+            "guide example {} `{}` compiled to empty Sage",
+            example.id,
+            example.input
+        );
+        if compiled.kind != crate::mathlang::CalculationKind::RawSage {
+            assert!(
+                compiled.latex.is_some(),
+                "guide example {} `{}` has no LaTeX preview",
+                example.id,
+                example.input
+            );
+        }
+        topics.insert(example.document_id);
+    }
+    for doc in documents() {
+        assert!(
+            topics.contains(doc.id),
+            "{} has no compiled localcas examples",
+            doc.id
+        );
+    }
+}

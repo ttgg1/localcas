@@ -31,10 +31,30 @@ fn latex_acceptance_examples() {
         tex("solve(x^2 - 5x + 6 = 0, x)"),
         r"\operatorname{solve}\left(x^{2} - 5 x + 6 = 0,\ x\right)"
     );
+    assert_eq!(
+        tex("x^2 == -1"),
+        r"\operatorname{solve}\left(x^{2} = -1\right)"
+    );
+    assert_eq!(
+        tex("x^2 - 5x + 6 == 0"),
+        r"\operatorname{solve}\left(x^{2} - 5 x + 6 = 0\right)"
+    );
     assert_eq!(tex("a = 5"), "a = 5");
     assert_eq!(
         tex("plot(sin(x), x=-5..5)"),
         r"\operatorname{plot}\left(\sin\left(x\right),\ x = -5 \ldots 5\right)"
+    );
+    assert_eq!(
+        tex("plot x^2 0 2"),
+        r"\operatorname{plot}\left(x^{2},\ x = 0 \ldots 2\right)"
+    );
+    assert_eq!(
+        tex("plot x^2 0..2"),
+        r"\operatorname{plot}\left(x^{2},\ x = 0 \ldots 2\right)"
+    );
+    assert_eq!(
+        tex("plot sin(t)^2 -pi pi"),
+        r"\operatorname{plot}\left(\sin\left(t\right)^{2},\ t = -\pi \ldots \pi\right)"
     );
     assert_eq!(
         calculation_to_latex(&parse("sage: factor(x^2 - 1)").unwrap()),
@@ -333,6 +353,50 @@ fn latex_renders_matrix_literals_and_commands() {
         calculation_to_latex(&parse("M = [[1,2],[3,4]]").unwrap()).unwrap(),
         r"M = \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}"
     );
+}
+
+#[test]
+fn latex_renders_semicolon_matrix_literals_and_column_vectors() {
+    assert_eq!(tex("[1;2;3]"), r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}");
+    assert_eq!(
+        tex("[1,2;3,4]"),
+        r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}"
+    );
+    assert_eq!(
+        tex("[1,0,0;0,1,0;0,0,1]"),
+        r"\begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix}"
+    );
+    assert_eq!(
+        tex("[1,0;0,1] * [x; y]"),
+        r"\begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix} \cdot \begin{pmatrix} x \\ y \end{pmatrix}"
+    );
+    assert_eq!(
+        tex("det([1,2;3,4])"),
+        r"\operatorname{det}\left(\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}\right)"
+    );
+    assert_eq!(
+        tex("inverse([1,2;3,4])"),
+        r"\operatorname{inverse}\left(\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}\right)"
+    );
+    assert_eq!(
+        tex("transpose([1;2;3])"),
+        r"\operatorname{transpose}\left(\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}\right)"
+    );
+    assert_eq!(
+        tex("eigenvalues([2,-1;-1,2])"),
+        r"\operatorname{eigenvalues}\left(\begin{pmatrix} 2 & -1 \\ -1 & 2 \end{pmatrix}\right)"
+    );
+    assert_eq!(
+        tex("[1; (5; 2)]"),
+        r"\begin{pmatrix} 1 \\ \binom{5}{2} \end{pmatrix}"
+    );
+    // Vector and nested matrix previews are unchanged.
+    assert_eq!(tex("[1,2,3]"), r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}");
+    assert_eq!(
+        tex("[[1,2],[3,4]]"),
+        r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}"
+    );
+    assert_eq!(tex("(5; 2)"), r"\binom{5}{2}");
 }
 
 #[test]

@@ -403,7 +403,7 @@ fn rejects_malformed_prime_and_ode_syntax_with_positioned_diagnostics() {
     assert_error(
         "y' == k*y = 1",
         Span::new(10, 11),
-        "unexpected `=`: equations are only allowed inside solve(...), nsolve(...), find_root(...), and ode(...)",
+        "unexpected `=`: a leading `name = ...` is an assignment; write a top-level equation with `==` or use solve(...) / ode(...)",
         Some("ode(equation, y, x)"),
     );
     assert_error(
@@ -524,12 +524,6 @@ fn rejects_ode_equation_shape_and_dependent_usage_errors() {
         Span::new(4, 11),
         "`ode(...)` needs a derivative of the dependent function `y`, e.g. `y' = ...`",
         Some("ode(y' ="),
-    );
-    assert_error(
-        "x + 1 == 2",
-        Span::new(0, 10),
-        "ODE solving needs a derivative of a dependent function, e.g. `y'`; algebraic equations with `==` are not supported yet (use solve(...))",
-        Some("solve("),
     );
     assert_error(
         "y' + z' == 0",

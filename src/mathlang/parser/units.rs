@@ -542,7 +542,7 @@ impl Parser {
     }
 }
 
-fn expr_mentions_units(expr: &Expr) -> bool {
+pub(super) fn expr_mentions_units(expr: &Expr) -> bool {
     match expr {
         Expr::Quantity { .. } | Expr::UnitQuantity { .. } | Expr::Conversion { .. } => true,
         Expr::Number { .. } | Expr::Ident { .. } | Expr::PhysicalConstant { .. } => false,
@@ -620,7 +620,7 @@ fn split_trailing_digits(raw: &str) -> (&str, Option<&str>) {
     }
 }
 
-fn unit_token_base_is_known(raw: &str) -> bool {
+pub(super) fn unit_token_base_is_known(raw: &str) -> bool {
     let (base, _) = split_trailing_digits(raw);
     !base.is_empty() && canonicalize_unit_spelling(base).is_some()
 }

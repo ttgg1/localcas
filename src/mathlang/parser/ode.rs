@@ -12,7 +12,7 @@ pub(super) fn has_top_level_ode_syntax(tokens: &[Token]) -> bool {
         match token.kind {
             TokenKind::LParen | TokenKind::LBracket => depth += 1,
             TokenKind::RParen | TokenKind::RBracket => depth = depth.saturating_sub(1),
-            TokenKind::Prime | TokenKind::DoubleEquals if depth == 0 => return true,
+            TokenKind::Prime if depth == 0 => return true,
             _ => {}
         }
     }

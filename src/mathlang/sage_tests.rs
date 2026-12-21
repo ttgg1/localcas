@@ -84,6 +84,22 @@ fn sage_calculus_and_constructs() {
 }
 
 #[test]
+fn sage_lowers_prefix_plot_shorthand_bounds() {
+    assert_eq!(sage("plot x^2 0 2"), "plot(x**2, (x, 0, 2))");
+    assert_eq!(sage("plot x^2 0..2"), "plot(x**2, (x, 0, 2))");
+    assert_eq!(
+        sage("plot sin(t)^2 -pi pi"),
+        "plot(sin(t)**2, (t, -pi, pi))"
+    );
+    assert_eq!(sage("plot exp(-t^2) -3 3"), "plot(exp(-t**2), (t, -3, 3))");
+    assert_eq!(
+        sage("plot x^2 (-1/2) (2*pi)"),
+        "plot(x**2, (x, -1/2, 2*pi))"
+    );
+    assert_eq!(sage("plot x^2 0..(2*pi)"), "plot(x**2, (x, 0, 2*pi))");
+}
+
+#[test]
 fn sage_lowers_quantities_units_and_conversions() {
     assert_eq!(sage("5 m"), "__localcas_quantity__(5, 'm')");
     assert_eq!(sage("5m"), "__localcas_quantity__(5, 'm')");
@@ -582,6 +598,41 @@ fn sage_lowers_matrix_literals_arithmetic_and_commands() {
 }
 
 #[test]
+fn sage_lowers_semicolon_matrix_literals_and_column_vectors() {
+    assert_eq!(sage("[1;2;3]"), "matrix(SR, [[1], [2], [3]])");
+    assert_eq!(sage("[1,2;3,4]"), "matrix(SR, [[1, 2], [3, 4]])");
+    assert_eq!(
+        sage("[1,0,0;0,1,0;0,0,1]"),
+        "matrix(SR, [[1, 0, 0], [0, 1, 0], [0, 0, 1]])"
+    );
+    assert_eq!(
+        sage("[1,0;0,1] * [x; y]"),
+        "matrix(SR, [[1, 0], [0, 1]])*matrix(SR, [[x], [y]])"
+    );
+    assert_eq!(
+        sage("det([1,2;3,4])"),
+        "__localcas_det__(matrix(SR, [[1, 2], [3, 4]]))"
+    );
+    assert_eq!(
+        sage("inverse([1,2;3,4])"),
+        "__localcas_inverse__(matrix(SR, [[1, 2], [3, 4]]))"
+    );
+    assert_eq!(
+        sage("transpose([1;2;3])"),
+        "__localcas_transpose__(matrix(SR, [[1], [2], [3]]))"
+    );
+    assert_eq!(
+        sage("eigenvalues([2,-1;-1,2])"),
+        "__localcas_eigenvalues__(matrix(SR, [[2, -1], [-1, 2]]))"
+    );
+    assert_eq!(sage("[1; (5; 2)]"), "matrix(SR, [[1], [binomial(5, 2)]])");
+    // Existing vector, nested matrix, and binomial lowering is unchanged.
+    assert_eq!(sage("[1,2,3]"), "vector([1, 2, 3])");
+    assert_eq!(sage("[[1,2],[3,4]]"), "matrix(SR, [[1, 2], [3, 4]])");
+    assert_eq!(sage("(5; 2)"), "binomial(5, 2)");
+}
+
+#[test]
 fn sage_lowers_solve_system_lists_and_preserves_existing_solve_forms() {
     assert_eq!(
         sage("solve([x+y=3, x-y=1], [x,y])"),
@@ -603,6 +654,32 @@ fn sage_lowers_solve_system_lists_and_preserves_existing_solve_forms() {
     assert_eq!(
         sage("solve(x = 1, vars)"),
         "__localcas_solve_one__(x==1, vars)"
+    );
+}
+
+#[test]
+fn sage_lowers_top_level_equation_autosolve_shorthand() {
+    assert_eq!(sage("x^2 == -1"), "__localcas_solve_auto__(x**2==-1)");
+    assert_eq!(
+        sage("  x^2 - 5x + 6 == 0  "),
+        "__localcas_solve_auto__(x**2-5*x+6==0)"
+    );
+    // Explicit equation calls accept both `=` and `==`.
+    assert_eq!(
+        sage("solve(x^2 == -1, x)"),
+        "__localcas_solve_one__(x**2==-1, x)"
+    );
+    assert_eq!(
+        sage("solve([x+y == 3, x-y == 1], [x, y])"),
+        "__localcas_solve_system__([x+y==3, x-y==1], vector([x, y]))"
+    );
+    assert_eq!(
+        sage("nsolve(cos(x) == x, x=0.7)"),
+        "__localcas_nsolve__(cos(x)==x, 'x', 0.7)"
+    );
+    assert_eq!(
+        sage("find_root(x^2 == 4, x=0..3)"),
+        "__localcas_find_root__(x**2==4, 'x', 0, 3)"
     );
 }
 

@@ -89,7 +89,7 @@ impl LocalCasApp {
                 }
                 let response = ui
                     .button("Examples")
-                    .on_hover_text("Open the Examples, Formulas & Constants browser");
+                    .on_hover_text("Open the Examples, Formulas, Constants & Guide browser");
                 examples_rect = Some(response.rect);
                 if response.clicked() {
                     self.browser.open_examples();

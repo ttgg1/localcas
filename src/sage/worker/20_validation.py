@@ -3,20 +3,29 @@ def _localcas_solve_auto(equation):
 
     Requires exactly one free symbolic variable so multivariate equations
     produce a friendly diagnostic instead of Sage's parametric `r1` output.
+    Declared symbolic constants and unit variables are excluded from unknowns.
     """
     try:
-        variables = _localcas_filter_unit_variables(equation.variables())
+        variables = [
+            variable
+            for variable in _localcas_filter_unit_variables(equation.variables())
+            if str(variable) not in _SYMBOLIC_CONSTANTS
+        ]
     except Exception:
         variables = ()
     if len(variables) != 1:
-        detail = (
-            "found %d free variables" % len(variables)
-            if variables
-            else "found no free variables"
-        )
+        names = sorted(str(variable) for variable in variables)
+        if names:
+            detail = "found %d free variables (%s)" % (
+                len(names),
+                ", ".join(names),
+            )
+        else:
+            detail = "found no free variables"
         raise ValueError(
             "solve(...) with one argument needs exactly one free variable; "
-            "%s. Pass the variable explicitly, e.g. solve(equation, x)." % detail
+            "%s. Pass the variable explicitly, e.g. solve(equation, x), or "
+            "use solve([equations], [variables]) for a system." % detail
         )
     return _sage_solve(equation, variables[0])
 
@@ -38,7 +47,7 @@ def _localcas_solve_one(*args):
         is_equation = False
     if not is_equation:
         raise ValueError(
-            "solve(equation, variable) expects an equation with `=`, e.g. "
+            "solve(equation, variable) expects an equation with `=` or `==`, e.g. "
             "solve(x^2 = 4, x) or solve([equations], [variables]) for a system."
         )
     if isinstance(variable, _SageVector):
@@ -353,7 +362,7 @@ def _localcas_nsolve(*args):
         is_equation = False
     if not is_equation:
         raise ValueError(
-            "nsolve(equation, x=guess) expects an equation with `=`, e.g. "
+            "nsolve(equation, x=guess) expects an equation with `=` or `==`, e.g. "
             "nsolve(cos(x) = x, x=0.7)."
         )
     _localcas_require_bound_variable(

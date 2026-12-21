@@ -24,7 +24,8 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
 
 - **Friendly math input with live preview**: integrals, derivatives, limits,
   Taylor series, numerical methods, ODEs and first-order PDEs, Laplace/Fourier
-  transforms, sums/products, solve, algebra, combinatorics and factorials,
+  transforms, top-level `==` equation auto-solve shorthand, sums/products,
+  solve, algebra, combinatorics and factorials,
   probability distributions, statistics and statistical mechanics, units and
   conversions, vectors and vector calculus, matrices and linear systems,
   complex numbers and phasors, plots, assignments, symbolic constants,
@@ -76,6 +77,7 @@ interpreter.
 - [Run from source](#run-from-source)
 - [Notation cheat-sheet](#notation-cheat-sheet)
 - [Examples & Formulas browser](#examples--formulas-browser)
+- [Guide and reference](#guide-and-reference)
 - [Layouts, help, and shortcuts](#layouts-help-and-shortcuts)
   - [Export calculation history](#export-calculation-history)
 - [Testing and development](#testing-and-development)
@@ -309,20 +311,20 @@ as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
 | **Partial differential equations** | `u_t + c*u_x == 0` → `u(x, t) = F(x - c*t)`, `u_t == a*u_x`, `u_x + u_y == 0` → `u(x, y) = F(x - y)`, `u_t == 0` → `u(x, t) = F(x)`, `u_t == alpha*u_xx` (higher-order: parses/previews, solve reports first-order-only error) | `pdsolve(Eq(Derivative(Function('u')(x, t), t) + c*Derivative(Function('u')(x, t), x), 0), Function('u')(x, t))` (SymPy) |
 | **Laplace & Fourier transforms** | `laplace(1, t, s)` → `1/s`, `laplace(exp(-a*t), t, s)` → `1/(a + s)`, `inverse_laplace(1/(s + a), s, t)` → `exp(-a*t)`, `fourier(exp(-x^2), x, k)` → `sqrt(pi)*exp(-k^2/4)`, `inverse_fourier(sqrt(pi)*exp(-k^2/4), k, x)` → `exp(-x^2)` | `laplace_transform(expr, t, s, noconds=True)`, `inverse_laplace_transform(F, s, t)`, `fourier_transform(f, x, k/(2*pi))`, `inverse_fourier_transform(F, k, x/(2*pi))/(2*pi)` (SymPy); Sage reference `laplace(expr, t, s)` |
 | **Sum / product** | `sum 1/n^2, n=1..inf`, `prod n, n=1..5` | `sum(1/n**2, n, 1, oo)`, `product(n, n, 1, 5)` |
-| **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4)`, `solve(x^2 = 4, x)` | `solve(x**2-5*x+6==0, x)` |
+| **Solve** | `solve(x^2 - 5x + 6 = 0, x)`, `solve(x^2 = 4)`, `solve(x^2 = 4, x)`, `x^2 - 5x + 6 == 0` (top-level auto-solve), `x^2 == -1`, `solve(x^2 == 4)`, `solve([x + y == 3, x - y == 1], [x, y])` | `solve(x**2-5*x+6==0, x)`, `__localcas_solve_auto__(x**2==-1)` |
 | **Algebra** | `simplify(x + x)`, `factor(x^2 - 1)`, `expand((x+1)^2)` | `simplify(x+x)`, `factor(x**2-1)`, `expand((x+1)**2)` |
 | **Combinatorics and factorials** | `binom(5, 2)` → `10`, `choose(5, 2)`, `(5; 2)` → `10`, `5!` → `120`, `n!`, `multinomial(3, 1, 2)` → `60`, `perm(5, 2)` → `20`, `arrangements(5, 2)`, `falling_factorial(5, 2)`, `rising_factorial(5, 2)`, `gamma(5)` → `24` | `binomial(5, 2)`, `factorial(5)`, `multinomial(3, 1, 2)`, `falling_factorial(5, 2)`, `rising_factorial(5, 2)`, `gamma(5)` |
 | **Probability distributions** | `normal(0, 1, x)`, `gaussian(0, sigma, 0)`, `binomial(10, 1/2, 5)` → `63/256`, `poisson(2, 3)` → `4/3*e^(-2)`, `exponential(2, x)`, `uniform(0, 2, 1)`, `geometric(1/2, 3)`; companions `normal_cdf(0, 1, 0)` → `1/2`, `binomial_cdf(10, 1/2, 5)` → `319/512`, `<family>_mean`, `<family>_variance`, `<family>_stddev` | closed-form Sage SR expressions; e.g. `normal` PDF `exp(-((x-mu)^2)/(2*sigma^2))/(sqrt(2*pi)*sigma)` and binomial CDF `sum(binomial(n,j)*p^j*(1-p)^(n-j), j, 0, k)` |
 | **Statistics and statistical mechanics** | `mean([1, 2, 3, 4])` → `5/2`, `variance([1, 2, 3, 4])` → `5/4`, `stddev([1, 2, 3, 4])` → `sqrt(5)/2`; `boltzmann(E, T)`, `fermi_dirac(0, 0, T)` → `1/2`, `bose_einstein(E, mu, T)` (support `E > mu`), `maxwell_boltzmann(m, T, v)` (`T > 0`, `m > 0`), `partition([[0, 1], [1, 3]], T)` → `1 + 3*exp(-1/T)` | `sum_i v_i/n` (population variance `1/n`), `exp(-E/T)`, `1/(exp((E-mu)/T)+1)`, `1/(exp((E-mu)/T)-1)`, `sqrt(2/pi)*(m/T)^(3/2)*v^2*exp(-m*v^2/(2*T))`, `sum_i g_i*exp(-E_i/T)` with `k_B = 1` energy-scale convention |
 | **Numeric approximation** | `approx(pi)`, `approx(pi, 10)` | `N(pi, digits=10)` |
-| **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)` | `plot(sin(x), (x, -5, 5))` |
+| **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)`, `plot x^2 0 2`, `plot sin(t)^2 -pi pi` | `plot(sin(x), (x, -5, 5))`, `plot(x**2, (x, 0, 2))` |
 | **Assignment** | `a = 5` then `a^2` | `a = 5` |
 | **Symbolic constant** | `phi = const`, then `d/dx (phi x^2)`, `int phi x dx` | `phi = var('phi')` |
 | **Built-in Sage constants** | `pi`/`π`, `e`, `golden_ratio` → `\phi`, `euler_gamma` → `\gamma_E`, `catalan` → `G`, `log2` → `\log(2)`, `khinchin` → `K_0`, `glaisher` → `A`, `twinprime` → `C_2`, `mertens` → `B_1`, `inf`/`oo`/`infinity`/`∞` → `\infty`; `approx(golden_ratio, 12)` → `1.61803398875` | `pi`, `e`, `golden_ratio`, `euler_gamma`, `catalan`, `log2`, `khinchin`, `glaisher`, `twinprime`, `mertens`, `oo`, `N(golden_ratio, digits=12)` |
 | **Physical constants (`#name`)** | `#c` → `299792458 m/s`, `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`, `#speed_of_light`, `#speed_of_light_in_vacuum`; bare `e`, `c`, `h`, `G`, `k`, `R`, `m_e` keep their existing meanings | `__localcas_physical_constant__('c')` resolved at runtime via `scipy.constants` |
 | **Units & conversions** | `5 m to ft` → `16.40419948 ft`, `50 mph -> km/h` → `80.4672 km/h`, `5 ft + 2 in to m` → `1.5748 m`, `#g * 2 kg to N` → `19.6133 N`, `1 eV to J` → `1.602176634e-19 J`, `25 °C to °F` → `77 degF`, `1 kWh to MJ` → `3.6 MJ`, `sqrt(9 m^2)` → `3 m`, `sin(90 deg)` → `1`, `#hbar * #c to eV nm`, `#k_B * 300 K to eV`, `phi * unit(m)`, `unit(m)`, `2 eV to base` | `__localcas_quantity__(5, 'm')`, `__localcas_unit__('m')`, `__localcas_convert__(__localcas_quantity__(5, 'm'), 'ft')`, `'base'` target for `to base` |
 | **Vectors & vector calculus** | `[1, 2, 3]`, `[x, y, z]`, `[phi, 0, 1]`; dot `[1,2,3]*[x,y,z]` or `dot([1,2,3], [x,y,z])`; cross `[x,y,z] x [1,2,3]` (or `×`) or `cross(u, v)`; `norm([1,2,3])`; `grad(x^2*y + z^3, [x,y,z])`, `div([x^2*y, y*z, z^2], [x,y,z])`, `curl([x^2*y, y*z, z^2], [x,y,z])`, `laplacian(x^2*y + z^3, [x,y,z])` | `vector([...])`, `.dot_product(v)`, `.cross_product(v)`, `.norm()`, `.gradient(coords)`, `.div(coords)`, `.curl(coords)`, `sum(diff(f, v, 2) for v in coords)` |
-| **Matrices & linear systems** | `[[1, 2], [3, 4]]`, `[[x, y], [1, phi]]`; `det([[1,2],[3,4]])`, `transpose(M)`, `inverse(M)`, `rank(M)`, `trace(M)`, `rref(M)`, `eigenvalues(M)`, `eigenvectors(M)`, `charpoly(M)`; `solve([x + y = 3, x - y = 1], [x, y])` | `matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)` |
+| **Matrices & linear systems** | `[[1, 2], [3, 4]]`, `[1, 2; 3, 4]`, `[1;2;3]`, `[1,0,0;0,1,0;0,0,1]`, `[1,0;0,1] * [x; y]`; `[[x, y], [1, phi]]`; `det([[1,2],[3,4]])`, `transpose(M)`, `inverse(M)`, `rank(M)`, `trace(M)`, `rref(M)`, `eigenvalues(M)`, `eigenvectors(M)`, `charpoly(M)`; `solve([x + y = 3, x - y = 1], [x, y])` | `matrix(SR, [[...], [...]]), M.det(), M.transpose(), M.inverse(), M.rank(), M.trace(), M.rref(), M.eigenvalues(), M.eigenvectors_right(), M.charpoly(), solve([...], [...], solution_dict=True)` |
 | **Complex numbers & phasors** | `(1 + 2i) * (3 - i)`, `2i`, `abs(3 + 4i)`, `exp(i*pi)`, `arg(i)`, `conjugate(3 + 4i)`, `conj`, `real_part`/`re`, `imag_part`/`im`; `polar(2, pi/3)`, `rect(2, pi/3)` | `(1+2*I)*(3-I)`, `abs(3+4*I)`, `exp(I*pi)`, `arg(I)`, `conjugate(3+4*I)`, `real_part(3+4*I)`, `imag_part(3+4*I)`, `2*exp(I*pi/3)`, `2*cos(pi/3) + I*2*sin(pi/3)` |
 | **Raw Sage escape hatch** | `sage: factor(x^2 - 1)` | sent to Sage as-is (with Sage preparsing) |
 
@@ -333,6 +335,23 @@ Details worth knowing:
   left-associative, so `1/2x` means `(1/2)*x`.
 - **Powers and unary minus**: `^` binds tighter than unary minus, so
   `-x^2` means `-(x^2)`. `^` is right-associative.
+- **Paren-free prefix plot shorthand**: as a whole top-level input,
+  `plot <expr> <lower> <upper>` and `plot <expr> <lower>..<upper>` plot the
+  scalar expression over the inferred single free variable, e.g.
+  `plot x^2 0 2`, `plot x^2 0..2`, and `plot sin(t)^2 -pi pi` lower to
+  `plot(x**2, (x, 0, 2))` style `plot(expr, (var, lower, upper))` calls.
+  Each bound is a bound atom: optional unary `+`/`-` on a number,
+  identifier/constant (`inf`, `pi`, etc.), physical constant, or a
+  parenthesized scalar expression such as `(2*pi)`. Bounds must be scalar and
+  dimensionless; unit quantities and structural vectors/matrices/lists are
+  rejected with positioned diagnostics. Whitespace-separated bounds are split
+  deterministically, so implicit multiplication cannot swallow them. The
+  expression must be scalar and have exactly one free variable after excluding
+  built-in/reserved constants; zero or multiple free variables give a friendly
+  diagnostic pointing to the explicit form `plot(expr, x=lower..upper)`.
+  Prefix plot is whole-input top-level shorthand; use call syntax
+  `plot(expr, x=lower..upper)` inside assignments or other expressions, and
+  existing `plot(expr)` default-range and call forms are unchanged.
 - **Constants and names**: `pi`/`π`, `inf`/`∞`, `e`, and Greek letters such as
   `θ`, `ω` are accepted; Greek letters map to their ASCII names for Sage.
   Variables do not need to be declared — unbound symbols become symbolic
@@ -516,7 +535,7 @@ Details worth knowing:
   `find_root`; both `find_root(x^2 - 4, x=0..3)` and
   `find_root(x^2 = 4, x=0..3)` return `2.0`. The bracket needs a sign change;
   otherwise a friendly error is shown. `nsolve(equation, x=guess)` requires an
-  equation with `=` and a numeric starting guess, and uses SymPy's `nsolve`
+  equation with `=` or `==` and a numeric starting guess, and uses SymPy's `nsolve`
   because Sage 10.10 has no global `nsolve`:
   `nsolve(cos(x) = x, x=0.7)` → `0.739085133215161`; non-convergence or an
   invalid guess gives a friendly error suggesting another guess. Results are
@@ -559,8 +578,9 @@ Details worth knowing:
   systems, malformed primes/initial conditions, conflicting independent
   variables, reserved names, and `i`/`I` bindings give positioned parser
   diagnostics or friendly worker errors. Algebraic equations with `==` and
-  no derivative get a diagnostic that algebra `==` auto-solve is not
-  available yet (use `solve(...)`). Non-dependent symbols such as `k`,
+  no derivative are handled by the top-level equation auto-solve shorthand for
+  a single unknown (use `solve(equation, variable)` or
+  `solve([equations], [variables])` for explicit control). Non-dependent symbols such as `k`,
   `omega`, and `lambda`, and declared symbolic constants such as
   `phi = const`, remain symbolic parameters. ODEs are solved with SymPy's
   `dsolve` because Sage 10.10's `desolve` is brittle for unconstrained
@@ -717,14 +737,33 @@ Details worth knowing:
   must be a bound atom: a number, identifier/constant, signed atom, or a
   parenthesized expression (e.g. `int 0..(2*pi) x dx`, `lim x->(pi/2) sin(x)`).
   The comma form `int f dx, x=a..b` accepts any expressions as bounds.
-- **Equations** using `=` are only valid inside `solve(...)`, `ode(...)`,
-  `find_root(...)`, and `nsolve(...)`; a leading
-  `name = expression` is a session assignment, and top-level ODE shorthand
-  uses `==` (for example `y' == k*y`). `solve(equation)` infers the
-  variable only when exactly one free symbol remains (assigned names count as
-  values, so after `a = 5` the equation `a*x^2 = 4` has one free symbol `x`);
-  with several free symbols it returns a friendly error asking you to pass the
-  variable, e.g. `solve(x + y = 1, x)`.
+- **Equations**: a leading `name = expression` is a session assignment
+  (`a = 5` remains an assignment), and `name = const` declares a symbolic
+  constant. A top-level equation written with `==` (no assignment `=`, no
+  ODE/PDE shorthand) auto-solves for its single unknown through the existing
+  single-argument solve machinery: `x^2 == -1` returns the complex roots
+  `x = -i, i` (typeset as the existing solve result), `x^2 - 5x + 6 == 0`
+  returns the quadratic roots `x = 2, 3` (existing solve result order/typeset),
+  and after `a = const` the equation `x^2 == a` solves symbolically for `x`.
+  Unknown inference excludes assigned values, unit variables, and declared
+  symbolic constants; zero or multiple free unknowns give a friendly error
+  naming the variable(s) and suggesting `solve(equation, x)` or
+  `solve([equations], [variables])`. `CompiledCalculation.input` keeps the
+  source text, the live preview uses the normal solve-call LaTeX,
+  `__localcas_solve_auto__(lhs==rhs)` is the Copy Sage lowering, and results,
+  replay, worker survival, and errors behave like existing `solve(...)`.
+  Inside `solve(...)`, `ode(...)`, `find_root(...)`, and `nsolve(...)`,
+  equations accept `=` or `==` (for example `solve(x^2 == 4)`,
+  `solve([x + y == 3, x - y == 1], [x, y])`, `find_root(x^2 == 4, x=0..3)`,
+  and `nsolve(cos(x) == x, x=0.7)`), while `=` and `==` remain distinct
+  tokens with positioned diagnostics for malformed, mixed, or extra equation
+  operators. Top-level ODE shorthand still uses `==` with prime notation
+  (for example `y' == k*y`), and PDE suffix shorthand keeps priority.
+  `solve(equation)` infers the variable only when exactly one free symbol
+  remains (assigned names count as values, so after `a = 5` the equation
+  `a*x^2 = 4` has one free symbol `x`); with several free symbols it returns a
+  friendly error asking you to pass the variable, e.g.
+  `solve(x + y = 1, x)`.
 - **Vectors and vector calculus**: `[a, b, c]` creates a Sage vector;
   components may be any scalar friendly expressions (including symbolic
   constants, e.g. `[phi, 0, 1]`; nested vectors are rejected, and vector
@@ -750,17 +789,29 @@ Details worth knowing:
   explicit `[x, y, z]`). Otherwise pass coordinates explicitly such as
   `[x, y, z]`. Symbolic constants stay symbolic through vector calculus, e.g.
   `grad(phi*x^2, [x])`.
-- **Matrices and linear systems**: `[[1, 2], [3, 4]]` creates a Sage matrix
-  over the symbolic ring; rows are non-empty comma-separated bracket lists of
-  equal length, and entries may be any scalar friendly expressions (ragged,
-  empty, or nested row literals get positioned diagnostics; matrix-valued
-  commands are rejected as entries). Matrix `+`/`-` is elementwise only
-  between matrices with the same shape; matrix `+`/`-` scalar or vector
-  produces a friendly error instead of shifting the diagonal, and scalar
-  scaling works on either side (`2*M`, `M*2`, `x*M`, `M*x`). `*` is
-  shape-aware via Sage: matrix × vector yields a vector
-  (`[[1,2],[3,4]]*[x,y]` → `(x + 2y, 3x + 4y)`), matrix × matrix is matrix
-  multiplication, and vector × vector remains the dot product shortcut.
+- **Matrices and linear systems**: matrices can be written with nested
+  bracket rows or MATLAB-style semicolon-separated rows inside single
+  brackets. `[[1, 2], [3, 4]]` and `[1, 2; 3, 4]` both create the same 2x2
+  Sage matrix over the symbolic ring; `[1;2;3]` is a 3x1 column matrix (not
+  a vector), and `[1,0,0;0,1,0;0,0,1]` is the 3x3 identity. In semicolon
+  literals commas separate entries within a row and top-level semicolons
+  separate rows; rows must be non-empty and equal length, entries must be
+  scalar expressions, and leading/trailing/double semicolons, empty entries,
+  ragged rows, and nested vectors/matrices get positioned diagnostics.
+  `[1, 2, 3]` remains a vector literal, and semicolons inside parentheses
+  remain the binomial shortcut `(n; k)`, so `(5; 2)` and `[1; 2]` coexist
+  unambiguously. For nested-bracket literals rows are non-empty
+  comma-separated bracket lists of equal length, and entries may be any
+  scalar friendly expressions (ragged, empty, or nested row literals get
+  positioned diagnostics; matrix-valued commands are rejected as entries).
+  Matrix `+`/`-` is elementwise only between matrices with the same shape;
+  matrix `+`/`-` scalar or vector produces a friendly error instead of
+  shifting the diagonal, and scalar scaling works on either side (`2*M`,
+  `M*2`, `x*M`, `M*x`). `*` is shape-aware via Sage: matrix × vector yields
+  a vector (`[[1,2],[3,4]]*[x,y]` → `(x + 2y, 3x + 4y)`), matrix × matrix
+  is matrix multiplication (`[1,0;0,1] * [x; y]` is the 2x1 column matrix
+  with entries `x` and `y`), and vector × vector remains the dot product
+  shortcut.
   Integer division and rational entries stay exact in matrices,
   determinants, inverses, and systems (e.g. `x + 1/2` stays `x + 1/2`, not
   `x + 0.5`); decimal literals stay approximate and `approx(...)` works as
@@ -771,6 +822,9 @@ Details worth knowing:
   require square matrices, `inverse` also requires a nonsingular matrix, and
   `transpose`, `rank`, and `rref` accept rectangular matrices. Mismatched
   shapes and wrong operand types produce friendly errors from the worker.
+  Semicolon literals compose with the same operations, e.g.
+  `det([1, 2; 3, 4])` → `-2`, `inverse([1, 2; 3, 4])`, and
+  `eigenvalues([2, -1; -1, 2])` → `{1, 3}`;
   `eigenvalues([[2,-1],[-1,2]])` displays as `{1, 3}`;
   `det([[x, y], [1, phi]])` stays symbolic as `phi*x - y`; `inverse` and
   `rref` return matrices typeset as matrices. Solve linear systems with a list
@@ -831,10 +885,11 @@ Details worth knowing:
 ## Examples & Formulas browser
 
 Open the non-modal, resizable **Examples & Formulas** window (titled
-**Examples, Formulas & Constants**) from the header
+**Examples, Formulas, Constants & Guide**, also documented as the
+**Examples, Formulas & Constants** browser) from the header
 **Examples** button (available in both the REPL + help rail and Calculator desk
 layouts) or from the Help panel buttons **Browse examples**, **Formula
-collection**, and **Constants catalog**. The window is color-scheme aware,
+collection**, **Constants catalog**, and **Guide & reference**. The window is color-scheme aware,
 does not block calculations or the Sage bridge, and its filters/selection
 survive closing the window, layout switches, and scheme changes while the app
 runs.
@@ -1028,6 +1083,24 @@ and re-requested automatically when the new worker becomes ready, while the
 **static Sage** constants remain listed and usable offline. A Retry/Refresh
 after an unavailable/error state re-attempts loading when the bridge recovers.
 
+### Guide tab
+
+The fourth **Guide** tab exposes the offline **in-app Guide** compiled into
+the binary from canonical Markdown sources under [`docs/guide/`](docs/guide/):
+no network access, no webview, and no runtime documentation file lookup. It is
+always available from the browser and opens directly from the Help panel
+**Guide & reference** button in both the REPL + help rail and Calculator desk
+layouts. The tab has a case-insensitive **Search** field (all tokens must
+match titles, topics, sections, body text, and example inputs), a **Topic**
+filter with **All topics**, a **virtualized** section sidebar, and a
+scheme-aware detail pane rendering headings, paragraphs, bullets, inline code
+and **bold** emphasis, fenced read-only code blocks, and clickable `localcas`
+examples. Clicking **Load** on a Guide example loads its input into the editor,
+focuses the input, closes the browser, and does **not** auto-run; it replaces
+the current input draft like other browser inserts. Empty/no-results states are
+shown when no section matches. Search, topic filter, and selected section
+survive closing and reopening the browser.
+
 ### Persistence and coverage caveats
 
 - `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formulas as a
@@ -1062,6 +1135,35 @@ after an unavailable/error state re-attempts loading when the bridge recovers.
   LaTeX validity, and RaTeX rasterization of every formula and alternate
   form.
 
+## Guide and reference
+
+Localcas includes an offline **in-app Guide** compiled into the binary from
+canonical Markdown sources in [`docs/guide/`](docs/guide/) — there is no
+network access and no runtime documentation file lookup. Open the **Guide** tab
+in the Examples, Formulas & Constants browser, or use the Help panel's
+**Guide & reference** button in either the REPL + help rail or Calculator desk
+layout. The Guide has case-insensitive Search across titles, topics, sections,
+body text, and example inputs, a topic filter, and a section view. Fenced
+`localcas` examples are clickable and load into the editor without
+auto-running; press Enter to evaluate.
+
+Every canonical topic covers canonical syntax, alternatives and assumptions,
+Sage equivalents, pitfalls and diagnostics, and clickable examples:
+
+- [Getting started](docs/guide/getting-started.md)
+- [Syntax and operators](docs/guide/syntax-and-operators.md)
+- [Constants and units](docs/guide/constants-and-units.md)
+- [Calculus and steps](docs/guide/calculus-and-steps.md)
+- [Algebra, solve, and systems](docs/guide/algebra-solve-systems.md)
+- [Vectors and matrices](docs/guide/vectors-matrices.md)
+- [Complex numbers](docs/guide/complex-numbers.md)
+- [Combinatorics and distributions](docs/guide/combinatorics-and-distributions.md)
+- [Statistical mechanics and formulas](docs/guide/statmechanics-and-formulas.md)
+- [Plots and numerics](docs/guide/plots-and-numerics.md)
+- [ODE, PDE, and transforms](docs/guide/ode-pde-transforms.md)
+- [Raw Sage and diagnostics](docs/guide/raw-sage-and-diagnostics.md)
+- [Browser, settings, and export](docs/guide/browser-settings-export.md)
+
 ## Layouts, help, and shortcuts
 
 Two layouts share the same session; switch them in **Settings** or with
@@ -1081,10 +1183,11 @@ pending work, and help state.
 The help panel shows the construct currently under the cursor (or Quick Start
 when the input is empty): meaning, syntax forms, the equivalent Sage command,
 clickable examples (they load into the input without running), **Browse
-examples**, **Formula collection**, and **Constants catalog** buttons that open
-the Examples & Formulas browser (the Constants catalog button opens the
-Constants tab), and template chips that insert a snippet with the cursor in
-the first blank. It also has a **Guided tour** button to replay the tour.
+examples**, **Formula collection**, **Constants catalog**, and **Guide &
+reference** buttons that open the Examples & Formulas browser (the Constants
+catalog button opens the Constants tab, and Guide & reference opens the Guide
+tab), and template chips that insert a snippet with the cursor in the
+first blank. It also has a **Guided tour** button to replay the tour.
 
 ### Guided tour (first-run onboarding)
 

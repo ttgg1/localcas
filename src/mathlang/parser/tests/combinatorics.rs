@@ -303,13 +303,13 @@ fn rejects_malformed_binomial_semicolon_forms() {
     assert_error(
         "1;2",
         Span::new(1, 2),
-        "unexpected `;`: semicolons are only allowed inside a binomial coefficient `(n; k)`",
-        Some("(5; 2)"),
+        "unexpected `;`: semicolons separate matrix rows inside `[...]` and delimit the binomial shortcut `(n; k)`",
+        Some("`[1, 2; 3, 4]`"),
     );
     assert_error(
         "binom(1;2)",
         Span::new(7, 8),
-        "unexpected `;`: semicolons are only allowed inside a binomial coefficient `(n; k)`",
+        "unexpected `;`: semicolons separate matrix rows inside `[...]` and delimit the binomial shortcut `(n; k)`",
         Some("binom(n, k)"),
     );
     assert_error(

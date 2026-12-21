@@ -8,6 +8,10 @@ mod constants;
 mod core;
 #[path = "worker_protocol/distributions.rs"]
 mod distributions;
+#[path = "worker_protocol/equations.rs"]
+mod equations;
+#[path = "worker_protocol/guide.rs"]
+mod guide;
 #[path = "worker_protocol/hep.rs"]
 mod hep;
 #[path = "worker_protocol/integration_steps.rs"]
@@ -20,6 +24,8 @@ mod numerics;
 mod ode;
 #[path = "worker_protocol/pde.rs"]
 mod pde;
+#[path = "worker_protocol/plots.rs"]
+mod plots;
 #[path = "worker_protocol/protocol.rs"]
 mod protocol;
 #[path = "worker_protocol/statmech.rs"]

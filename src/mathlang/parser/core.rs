@@ -256,8 +256,16 @@ impl Parser {
                     self.parse_sum_product(SumKind::Product, token.span.start)
                 } else if name == "d" && matches!(self.peek_kind(), Some(TokenKind::Slash)) {
                     self.parse_derivative(token.span.start)
-                } else if name == "plot" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
-                    self.parse_plot(token.span.start)
+                } else if name == "plot" {
+                    if matches!(self.peek_kind(), Some(TokenKind::LParen)) {
+                        self.parse_plot(token.span.start)
+                    } else {
+                        Err(Diagnostic {
+                            span: token.span,
+                            message: "parenthesis-free `plot <expr> <lower> <upper>` shorthand is only available as a whole top-level input".to_string(),
+                            hint: Some("use the call form `plot(expr, x=lower..upper)` inside expressions and assignments, e.g. `a = plot(sin(x))`".to_string()),
+                        })
+                    }
                 } else if name == "taylor" && matches!(self.peek_kind(), Some(TokenKind::LParen)) {
                     self.parse_taylor(token.span.start)
                 } else if name == "nint" {
@@ -305,6 +313,22 @@ impl Parser {
                 }
             }
             TokenKind::Prime => Err(malformed_prime_diagnostic(token.span)),
+            TokenKind::Equals => Err(Diagnostic {
+                span: token.span,
+                message: "expected expression before `=`".to_string(),
+                hint: Some(
+                    "write both sides of an equation such as `x^2 = 4`, or use solve(equation, variable)"
+                        .to_string(),
+                ),
+            }),
+            TokenKind::DoubleEquals => Err(Diagnostic {
+                span: token.span,
+                message: "expected expression before `==`".to_string(),
+                hint: Some(
+                    "write both sides of an equation such as `x^2 == 4`, or use solve(equation, variable)"
+                        .to_string(),
+                ),
+            }),
             TokenKind::Hash => self.parse_physical_constant(token.span.start),
             TokenKind::Bang => Err(Diagnostic {
                 span: token.span,
@@ -614,17 +638,15 @@ impl Parser {
                     if matches!(token.kind, TokenKind::Semicolon) {
                         return Err(unexpected_semicolon_diagnostic(span));
                     }
-                    let hint = if matches!(token.kind, TokenKind::Equals) {
-                        Some("use solve(equation, variable), nsolve(equation, x=guess), find_root(equation, x=a..b), or ode(equation, y, x) to work with an equation".to_string())
-                    } else {
-                        None
-                    };
+                    if is_equation_operator(&token.kind) {
+                        return Err(extra_equation_operator_diagnostic(token));
+                    }
                     return Err(Diagnostic {
                         span,
                         message: format!(
                             "expected `,` or `)` in call to `{name}`, found `{lexeme}`"
                         ),
-                        hint,
+                        hint: None,
                     });
                 }
                 None => return Err(self.unclosed_paren(open.span)),
@@ -693,18 +715,69 @@ impl Parser {
 
     pub(super) fn parse_maybe_equation(&mut self) -> ParseResult<Expr> {
         let lhs = self.parse_expr()?;
-        if matches!(self.peek_kind(), Some(TokenKind::Equals)) {
-            self.advance();
-            let rhs = self.parse_expr()?;
-            let span = Span::new(lhs.span().start, rhs.span().end);
-            Ok(Expr::Equation {
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-                span,
-            })
-        } else {
-            Ok(lhs)
+        let operator = match self.peek() {
+            Some(token) if is_equation_operator(&token.kind) => {
+                self.advance().expect("peeked equation operator")
+            }
+            _ => return Ok(lhs),
+        };
+        let missing_rhs = match self.peek() {
+            None => true,
+            Some(token) => matches!(
+                token.kind,
+                TokenKind::Comma
+                    | TokenKind::Semicolon
+                    | TokenKind::RParen
+                    | TokenKind::RBracket
+                    | TokenKind::Equals
+                    | TokenKind::DoubleEquals
+            ),
+        };
+        if missing_rhs {
+            return Err(missing_equation_rhs_diagnostic(
+                &operator,
+                self.peek(),
+                self.eof_span(),
+            ));
         }
+        let rhs = self.parse_expr()?;
+        if let Some(token) = self.peek() {
+            if matches!(token.kind, TokenKind::DoubleEquals)
+                || (matches!(operator.kind, TokenKind::DoubleEquals)
+                    && matches!(token.kind, TokenKind::Equals))
+            {
+                return Err(extra_equation_operator_diagnostic(token));
+            }
+        }
+        let span = Span::new(lhs.span().start, rhs.span().end);
+        Ok(Expr::Equation {
+            lhs: Box::new(lhs),
+            rhs: Box::new(rhs),
+            span,
+        })
+    }
+
+    pub(super) fn parse_equation_auto_solve(&mut self) -> ParseResult<Expr> {
+        let equation = self.parse_maybe_equation()?;
+        if !matches!(equation, Expr::Equation { .. }) {
+            if let Some(token) = self.peek() {
+                return Err(top_level_equation_leftover_diagnostic(token));
+            }
+            return Err(Diagnostic {
+                span: self.eof_span(),
+                message: "expected a top-level equation such as `x^2 == 4`".to_string(),
+                hint: Some("write `lhs == rhs`, e.g. `x^2 == 4`".to_string()),
+            });
+        }
+        if let Some(token) = self.peek() {
+            return Err(top_level_equation_leftover_diagnostic(token));
+        }
+        let span = equation.span();
+        Ok(Expr::Call {
+            name: "solve".to_string(),
+            args: vec![equation],
+            span,
+        })
     }
 
     pub(super) fn parse_solve_equation_list(&mut self) -> ParseResult<Expr> {
@@ -712,7 +785,7 @@ impl Parser {
             .advance()
             .expect("solve equation list parser entered only when `[` is next");
         let hint =
-            "write each system equation with `=`, e.g. solve([x + y = 3, x - y = 1], [x, y])";
+            "write each system equation with `=` or `==`, e.g. solve([x + y = 3, x - y = 1], [x, y])";
         let previous_guard = self.stop_adjacent_numbers;
         self.stop_adjacent_numbers = true;
         let result = (|| {
@@ -775,7 +848,7 @@ impl Parser {
                     _ => {
                         return Err(Diagnostic {
                             span: item.span(),
-                            message: "solve(...) equation list entries must be equations with `=`"
+                            message: "solve(...) equation list entries must be equations with `=` or `==`"
                                 .to_string(),
                             hint: Some(hint.to_string()),
                         });
@@ -793,6 +866,9 @@ impl Parser {
                             equations,
                             span: Span::new(open.span.start, end),
                         });
+                    }
+                    Some(token) if is_equation_operator(&token.kind) => {
+                        return Err(extra_equation_operator_diagnostic(token));
                     }
                     Some(token) => {
                         return Err(Diagnostic {

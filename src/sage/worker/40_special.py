@@ -74,7 +74,7 @@ def _localcas_validate_equations(equations):
             is_equation = False
         if not is_equation:
             raise ValueError(
-                "solve(...) expects a list of equations with `=`, such as "
+                "solve(...) expects a list of equations with `=` or `==`, such as "
                 "[x + y = 3, x - y = 1]."
             )
     return list(equations)

@@ -47,14 +47,17 @@ fn registry_covers_all_constructs() {
         );
         let max_examples = match *key {
             "int" => 7,
-            "functions" | "matrices" | "numerics" | "pde" | "transforms" | "combinatorics" => 5,
+            "functions" | "matrices" | "numerics" | "pde" | "transforms" | "combinatorics" => 8,
+            "solve" => 5,
             "vectors" => 9,
             "distributions" | "statmech" | "units" => 12,
             "constants" => 10,
-            "quick_start" | "complex" => 7,
+            "quick_start" => 9,
+            "complex" => 7,
             "ode" => 6,
-            "derivative" | "limit" | "sum" | "prod" | "solve" | "simplify" | "factor"
-            | "expand" | "approx" | "plot" | "assignment" | "raw_sage" => 4,
+            "derivative" | "limit" | "sum" | "prod" | "simplify" | "factor" | "expand"
+            | "approx" | "assignment" | "raw_sage" => 4,
+            "plot" => 5,
             _ => 3,
         };
         assert!(
@@ -438,6 +441,12 @@ fn context_matches_word_boundaries_and_special_forms() {
     assert_eq!(context_key("a = sin(x)", 4), "functions");
     assert_eq!(context_key("a=5", 0), "assignment");
     assert_eq!(context_key("solve(x = 2, x)", 0), "solve");
+
+    // A bare top-level `==` is an equation, not an assignment.
+    assert_eq!(context_key("a == 5", 0), "solve");
+    assert_eq!(context_key("a == 5", 2), "solve");
+    assert_eq!(context_key("a == 5", 3), "solve");
+    assert_eq!(context_key("a == 5", 5), "solve");
 }
 
 #[test]
@@ -627,6 +636,9 @@ fn vectors_help_entry_context_and_completions() {
     assert!(note.contains("free symbol"), "note: {note}");
     assert!(note.contains("count as free symbols"), "note: {note}");
     assert!(note.contains("match the vector length"), "note: {note}");
+    assert!(note.contains("semicolon"), "note: {note}");
+    assert!(note.contains("`[1; 2; 3]`"), "note: {note}");
+    assert!(note.contains("matrix"), "note: {note}");
 
     for (input, cursor) in [
         ("[1,2,3]", 0),
@@ -651,6 +663,11 @@ fn vectors_help_entry_context_and_completions() {
     assert_eq!(context_key("x^2", 0), "quick_start");
     assert_eq!(context_key("v = [1,2,3]", 0), "assignment");
     assert_eq!(context_key("sin([1,2,3])", 0), "functions");
+    assert_eq!(context_key("[1;2;3]", 2), "matrices");
+    assert_eq!(context_key("[1,2;3,4]", 4), "matrices");
+    assert_eq!(context_key("[1,0;0,1] * [x; y]", 12), "matrices");
+    assert_eq!(context_key("[1,2,3]", 2), "vectors");
+    assert_eq!(context_key("[(5; 2)]", 2), "vectors");
 
     for (prefix, expected) in [
         ("d", &["dot", "div"][..]),
@@ -684,7 +701,7 @@ fn matrices_help_entry_context_and_completions() {
     assert_eq!(
         entry.syntax,
         &[
-            "[[a, b], [c, d]]",
+            "[a, b; c, d] or [[a, b], [c, d]]",
             "det(M), transpose(M), inverse(M), rank(M), trace(M), rref(M)",
             "eigenvalues(M), eigenvectors(M), charpoly(M)",
             "solve([eq1, eq2], [x, y])",
@@ -695,7 +712,10 @@ fn matrices_help_entry_context_and_completions() {
         examples,
         vec![
             "[[1, 2], [3, 4]]",
-            "det([[1, 2], [3, 4]])",
+            "[1, 2; 3, 4]",
+            "[1; 2; 3]",
+            "[1, 0; 0, 1] * [x; y]",
+            "det([1, 2; 3, 4])",
             "inverse([[1, 2], [3, 4]])",
             "eigenvalues([[2, -1], [-1, 2]])",
             "solve([x + y = 3, x - y = 1], [x, y])",
@@ -723,6 +743,11 @@ fn matrices_help_entry_context_and_completions() {
     assert!(note.contains("system"), "note: {note}");
     assert!(note.contains("explicit"), "note: {note}");
     assert!(note.contains("infer"), "note: {note}");
+    assert!(note.contains("semicolon"), "note: {note}");
+    assert!(note.contains("`[1, 2; 3, 4]`"), "note: {note}");
+    assert!(note.contains("`[1; 2; 3]`"), "note: {note}");
+    assert!(note.contains("column"), "note: {note}");
+    assert!(note.contains("`(n; k)`"), "note: {note}");
 
     for (input, cursor) in [
         ("[[1,2],[3,4]]", 0),
@@ -733,6 +758,14 @@ fn matrices_help_entry_context_and_completions() {
         ("[[x, y], [1, phi]]", 3),
         ("[[1,2],[3,4]", 5),
         ("[[1,2]", 2),
+        ("[1,2;3,4]", 0),
+        ("[1,2;3,4]", 4),
+        ("[1;2;3]", 0),
+        ("[1;2;3]", 4),
+        ("[1,0;0,1] * [x; y]", 0),
+        ("[1,0;0,1] * [x; y]", 12),
+        ("[1;2;3", 4),
+        ("det([1,2;3,4])", 0),
         ("det([[1,2],[3,4]])", 0),
         ("det([[1,2],[3,4]])", 5),
         ("transpose([[1,2],[3,4]])", 0),
@@ -2333,6 +2366,110 @@ fn readme_documents_history_export() {
 }
 
 #[test]
+fn solve_help_and_quick_start_document_top_level_equation_autosolve() {
+    let solve = entry("solve").expect("solve help entry");
+    assert!(
+        solve
+            .syntax
+            .iter()
+            .any(|line| line.contains("==") && line.contains("auto-solve")),
+        "solve syntax: {:?}",
+        solve.syntax
+    );
+    assert!(
+        solve.summary.contains("==") || solve.summary.contains("auto-solve"),
+        "solve summary: {}",
+        solve.summary
+    );
+    let solve_examples: Vec<&str> = solve.examples.iter().map(|ex| ex.input).collect();
+    assert!(
+        solve_examples.contains(&"x^2 - 5x + 6 == 0"),
+        "solve examples: {solve_examples:?}"
+    );
+    let compiled = crate::mathlang::compile("x^2 - 5x + 6 == 0").unwrap();
+    assert_eq!(compiled.sage_code, "__localcas_solve_auto__(x**2-5*x+6==0)");
+    let note = solve.note.expect("solve note");
+    for needle in [
+        "top-level",
+        "==",
+        "auto-solve",
+        "a = 5",
+        "solve(equation, x)",
+        "solve([equations], [variables])",
+        "symbolic constant",
+        "unknown",
+    ] {
+        assert!(
+            note.contains(needle),
+            "solve note missing {needle:?}: {note}"
+        );
+    }
+
+    let quick = quick_start();
+    let quick_examples: Vec<&str> = quick.examples.iter().map(|ex| ex.input).collect();
+    assert!(
+        quick_examples.iter().any(|input| input.contains("==")),
+        "Quick Start missing top-level == example: {quick_examples:?}"
+    );
+    assert!(
+        quick.note.expect("quick_start note").contains("=="),
+        "quick_start note should mention top-level == auto-solve"
+    );
+
+    assert_eq!(context_key("x^2 - 5x + 6 == 0", 0), "solve");
+    assert_eq!(context_key("x^2 == -1", 8), "solve");
+}
+
+#[test]
+fn readme_documents_semicolon_matrices_and_column_vectors() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "semicolon",
+        "[1, 2; 3, 4]",
+        "[1;2;3]",
+        "[1,0,0;0,1,0;0,0,1]",
+        "[1,0;0,1] * [x; y]",
+        "[1, 2, 3]",
+        "[[1, 2], [3, 4]]",
+        "(n; k)",
+        "column",
+        "identity",
+        "det([1, 2; 3, 4])",
+        "inverse([1, 2; 3, 4])",
+        "eigenvalues([2, -1; -1, 2])",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing semicolon matrix needle {needle:?}"
+        );
+    }
+}
+
+#[test]
+fn readme_documents_top_level_equation_autosolve_shorthand() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "top-level",
+        "auto-solve",
+        "x^2 - 5x + 6 == 0",
+        "x^2 == -1",
+        "a = 5",
+        "a = const",
+        "solve(equation, x)",
+        "solve([equations], [variables])",
+        "symbolic constant",
+        "__localcas_solve_auto__",
+        "mixed",
+        "extra",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing top-level equation needle {needle:?}"
+        );
+    }
+}
+
+#[test]
 fn quick_start_help_documents_export_controls() {
     let note = quick_start().note.expect("quick_start note");
     for needle in [
@@ -2358,6 +2495,90 @@ fn quick_start_help_documents_export_controls() {
         assert!(
             note.contains(needle),
             "quick_start note missing export needle {needle:?}"
+        );
+    }
+}
+
+#[test]
+fn prefix_plot_help_readme_context_and_completions() {
+    let plot = entry("plot").expect("plot help entry");
+    assert!(
+        plot.syntax.contains(&"plot <expr> <lower> <upper>"),
+        "plot syntax: {:?}",
+        plot.syntax
+    );
+    assert!(
+        plot.syntax.contains(&"plot <expr> <lower>..<upper>"),
+        "plot syntax: {:?}",
+        plot.syntax
+    );
+    let examples: Vec<&str> = plot.examples.iter().map(|ex| ex.input).collect();
+    for expected in ["plot(sin(x))", "plot(x^2, x=-5..5)", "plot x^2 0 2"] {
+        assert!(
+            examples.contains(&expected),
+            "plot examples missing {expected:?}: {examples:?}"
+        );
+    }
+    let note = plot.note.expect("plot note");
+    for needle in [
+        "prefix",
+        "lower",
+        "upper",
+        "bound atom",
+        "parenthesized",
+        "dimensionless",
+        "unit",
+        "free variable",
+        "plot(expr, x=lower..upper)",
+        "implicit multiplication",
+        "top-level",
+    ] {
+        assert!(
+            note.contains(needle),
+            "plot note missing {needle:?}: {note}"
+        );
+    }
+    for example in plot.examples {
+        let compiled = crate::mathlang::compile(example.input)
+            .unwrap_or_else(|diags| panic!("plot example {:?} failed: {diags:?}", example.input));
+        assert_eq!(compiled.kind, crate::mathlang::CalculationKind::Plot);
+    }
+
+    let quick = quick_start();
+    let quick_examples: Vec<&str> = quick.examples.iter().map(|ex| ex.input).collect();
+    assert!(
+        quick_examples.contains(&"plot x^2 0 2"),
+        "Quick Start missing prefix plot example: {quick_examples:?}"
+    );
+
+    assert_eq!(context_key("plot x^2 0 2", 0), "plot");
+    assert_eq!(context_key("plot x^2 0 2", 2), "plot");
+    assert_eq!(context_key("plot x^2 0..2", 0), "plot");
+    let completions = completions("plo", &[]);
+    assert!(completions.iter().any(|item| item.text == "plot"
+        && item.detail.contains("prefix")
+        && item.detail.contains("plot(")));
+
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "plot x^2 0 2",
+        "plot x^2 0..2",
+        "plot sin(t)^2 -pi pi",
+        "prefix",
+        "lower",
+        "upper",
+        "bound atom",
+        "parenthesized",
+        "dimensionless",
+        "free variable",
+        "plot(expr, x=lower..upper)",
+        "implicit multiplication",
+        "top-level",
+        "plot(x**2, (x, 0, 2))",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing prefix plot needle {needle:?}"
         );
     }
 }
@@ -2851,6 +3072,71 @@ fn integration_steps_help_entry_context_and_completions() {
             .any(|x| x.text == "steps" && !x.detail.is_empty()),
         "missing steps completion in full list"
     );
+}
+
+#[test]
+fn readme_documents_in_app_guide_and_canonical_sources() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "Guide and reference",
+        "Guide & reference",
+        "**Guide** tab",
+        "in-app Guide",
+        "docs/guide/",
+        "offline",
+        "canonical",
+        "clickable",
+        "without auto-running",
+        "Search",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing guide documentation needle {needle:?}"
+        );
+    }
+    for source in GUIDE_SOURCES {
+        assert!(
+            readme.contains(source.path),
+            "README missing link to canonical guide source {}",
+            source.path
+        );
+    }
+}
+
+#[test]
+fn readme_and_guide_docs_document_guide_tab_help_entry_and_browser_title() {
+    let readme = include_str!("../../README.md");
+    for needle in [
+        "Guide & reference",
+        "Guide tab",
+        "Examples, Formulas, Constants & Guide",
+        "docs/guide/",
+        "Help panel",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing in-app guide access needle {needle:?}"
+        );
+    }
+    let guide_browser_doc = include_str!("../../docs/guide/browser-settings-export.md");
+    for needle in [
+        "Examples, Formulas, Constants & Guide",
+        "Guide tab",
+        "Guide & reference",
+        "clickable examples",
+    ] {
+        assert!(
+            guide_browser_doc.contains(needle),
+            "browser guide document missing {needle:?}"
+        );
+    }
+    let note = quick_start().note.expect("quick_start note");
+    for needle in ["Guide tab", "Guide & reference"] {
+        assert!(
+            note.contains(needle),
+            "quick_start note missing in-app guide entry needle {needle:?}"
+        );
+    }
 }
 
 #[test]

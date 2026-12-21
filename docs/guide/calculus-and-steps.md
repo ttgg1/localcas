@@ -1,0 +1,121 @@
+# Calculus and steps
+
+Localcas covers definite and indefinite integrals, derivatives, limits, sums and products, Taylor expansions, and step-by-step integration walkthroughs.
+
+## Canonical syntax
+
+- Indefinite integral: `int x^2 dx` and `int x^2 sin(x) dx`.
+- Definite integral with comma bounds: `int x^2 dx, x=0..pi` or `int 1/(1+x^2) dx, x=-inf..inf`.
+- Definite integral with leading bounds: `int 0..pi sin(x) dx`.
+- Derivative: `d/dx (x^3 e^x)`, `d/dθ sin(θ)`.
+- Limit: `lim x->0 sin(x)/x`, `lim x->-inf 1/x`, and `lim x->(pi/2) sin(x)`.
+- Sum: `sum 1/n^2, n=1..inf` or unicode `Σ 1/n^2, n=1..inf`.
+- Product: `prod n, n=1..5` or unicode `∏ n, n=1..5`.
+- Taylor series: `taylor(sin(x))`, `taylor(ln(x), x=1)`, and `taylor(exp(x), x=0, 5)`.
+- Step-by-step integration: `steps(int x^2 dx)`, `steps(int x^2 dx, x=0..1)`, and `steps(int 0..1 x^2 dx)`.
+- Successful top-level integral results show a **Show steps** button in the shared result action row.
+
+## Alternatives and assumptions
+
+- Leading integral bounds and limit targets must be bound atoms: a number, identifier/constant, signed atom, or parenthesized expression such as `int 0..(2*pi) x dx` or `lim x->(pi/2) sin(x)`. In the comma form `int f dx, x=a..b`, bounds may be any expressions.
+- Taylor defaults are `a=0` (Maclaurin) and `n=3`; terms through degree `n` are returned truncated without an `O(...)` remainder, and `n` must be a non-negative integer.
+- With one Taylor argument, the expansion variable is inferred only when the expression has exactly one free symbol; otherwise pass it explicitly, for example `taylor(x*y, x=0)`.
+- Declared symbolic constants such as `phi = const` stay symbolic in derivatives, integrals, limits, sums/products, Taylor expansions, and steps.
+- `steps(...)` wraps exactly one integral argument in any of the three `int` forms. It runs SymPy's `manualintegrate` rule tree and lists each rule label, sub-integrand, and intermediate antiderivative.
+- Step rules include constant, Power, reciprocal, trig/exp, arctan, and erf rules plus substitution (`u = ...`), rewrite, and integration by parts or cyclic parts. Alternative rules pick the first viable branch.
+- Indefinite step results end in `+ C`; definite step results evaluate the antiderivative at the bounds (including numeric and symbolic bounds) and include the evaluation step.
+- Step results render as multi-line plain text and as LaTeX in an `aligned` environment with escaped descriptions and typeset equations.
+- **Show steps** submits the wrapped `steps(...)` walkthrough as a new pending history entry without clearing or replacing the current editor input. It is hidden for non-integral results, entries already using `steps(...)`, pending/cancelled/plot/raw entries, and errors.
+- Copy Sage for steps lowers to `__localcas_integration_steps__(integrand, 'var', lower_or_None, upper_or_None)` where indefinite bounds are `None`.
+
+## Sage equivalents
+
+- `int x^2 dx` lowers to `integrate(x**2, x)`; `int 0..pi sin(x) dx` lowers to `integrate(sin(x), (x, 0, pi))`.
+- `d/dx (x^3 e^x)` lowers to `diff(x**3*e**x, x)`.
+- `lim x->0 sin(x)/x` lowers to `limit(sin(x)/x, x=0)`.
+- `sum 1/n^2, n=1..inf` lowers to `sum(1/n**2, n, 1, oo)`.
+- `prod n, n=1..5` lowers to `product(n, n, 1, 5)`.
+- `taylor(expr, x=a, n)` lowers to `f.taylor(x, a, n)`.
+- `steps(int x^2 dx)` lowers to `__localcas_integration_steps__(x**2, 'x', None, None)`.
+- `steps(int 0..1 x^2 dx)` lowers to `__localcas_integration_steps__(x**2, 'x', 0, 1)`.
+
+## Pitfalls and diagnostics
+
+- `int 0..pi x dx` uses the leading-bound form; write `int x dx, x=0..pi` for comma bounds, and parenthesize compound leading bounds or limit targets.
+- Precedence follows normal arithmetic rules: `^` binds tighter than unary minus, so `-x^2` is `-(x^2)`, and `d/dx` differentiates the following expression, so parenthesize products as in `d/dx (x^3 e^x)`.
+- Reserved names, built-in constants, and `i`/`I` cannot be used as integration, derivative, limit, sum/product, or Taylor binding variables; use another name such as `j` or raw `sage:`.
+- Unit-bearing expressions and non-scalar integrands are rejected by `steps(...)` with friendly errors, and the worker survives.
+- Wrong-arity, non-integral, or nested `steps(...)` calls give positioned parser diagnostics; ordinary `int ...` behavior is unchanged.
+- Unsupported step integrands give a friendly error suggesting `try int(...) or simplify`; divergent or unevaluable definite bounds also give a friendly error.
+- Taylor output is truncated polynomial form without a remainder term; if an expression has multiple free symbols, pass the expansion variable explicitly.
+- `sum` and `prod` use comma-separated ranges `<var>=<lower>..<upper>`; use `inf` or `∞` for infinite limits.
+- Copy Sage for steps includes `lower_or_None` and `upper_or_None` bounds; indefinite results are `None`.
+- Raw `sage:` remains the escape hatch for integration features outside friendly notation or SymPy `manualintegrate`.
+
+## Examples
+
+Evaluate an indefinite integral:
+
+```localcas
+int x^2 dx
+```
+
+Evaluate a definite integral with leading bounds:
+
+```localcas
+int 0..pi sin(x) dx
+```
+
+Differentiate a product with exponential notation:
+
+```localcas
+d/dx (x^3 e^x)
+```
+
+Evaluate a limit:
+
+```localcas
+lim x->0 sin(x)/x
+```
+
+Evaluate an infinite sum:
+
+```localcas
+sum 1/n^2, n=1..inf
+```
+
+Evaluate a finite product:
+
+```localcas
+prod n, n=1..5
+```
+
+Expand a Taylor series with defaults:
+
+```localcas
+taylor(sin(x))
+```
+
+Expand a Maclaurin series through degree 5:
+
+```localcas
+taylor(exp(x), x=0, 5)
+```
+
+Walk through an indefinite integral:
+
+```localcas
+steps(int x^2 dx)
+```
+
+Walk through a definite integral:
+
+```localcas
+steps(int 0..1 x^2 dx)
+```
+
+Walk through integration by parts:
+
+```localcas
+steps(int x*exp(x) dx)
+```

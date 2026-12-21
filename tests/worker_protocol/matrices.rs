@@ -532,3 +532,91 @@ fn rational_arithmetic_stays_exact_in_scalars_matrices_and_systems() {
         r.text
     );
 }
+
+#[test]
+fn semicolon_matrix_literals_work_with_shape_aware_operations() {
+    let mut worker = Worker::spawn();
+    let mut next_id = 700u64;
+    let mut eval = |worker: &mut Worker, input: &str| {
+        let id = next_id;
+        next_id += 1;
+        expect_result(worker.eval(id, EvalKind::Expression, &friendly_code(input)))
+    };
+
+    for (input, latex, text) in [
+        (
+            "[1;2;3]",
+            r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}",
+            "[[1], [2], [3]]",
+        ),
+        (
+            "[1,2;3,4]",
+            r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}",
+            "[[1, 2], [3, 4]]",
+        ),
+        (
+            "[1,0,0;0,1,0;0,0,1]",
+            r"\begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix}",
+            "[[1, 0, 0], [0, 1, 0], [0, 0, 1]]",
+        ),
+        (
+            "[1,0;0,1] * [x; y]",
+            r"\begin{pmatrix} x \\ y \end{pmatrix}",
+            "[[x], [y]]",
+        ),
+        (
+            "[1,2;3,4]*[x;y]",
+            r"\begin{pmatrix} x + 2 \, y \\ 3 \, x + 4 \, y \end{pmatrix}",
+            "[[x + 2*y], [3*x + 4*y]]",
+        ),
+        (
+            "transpose([1;2;3])",
+            r"\begin{pmatrix} 1 & 2 & 3 \end{pmatrix}",
+            "[[1, 2, 3]]",
+        ),
+        ("det([1,2;3,4])", "-2", "-2"),
+        (
+            "inverse([1,2;3,4])",
+            r"\begin{pmatrix} -2 & 1 \\ \frac{3}{2} & -\frac{1}{2} \end{pmatrix}",
+            "[[-2, 1], [3/2, -1/2]]",
+        ),
+        ("eigenvalues([2,-1;-1,2])", r"\left\{1, 3\right\}", "{1, 3}"),
+        (
+            "inverse([2,1;1,3]) * [5; 10]",
+            r"\begin{pmatrix} 1 \\ 3 \end{pmatrix}",
+            "[[1], [3]]",
+        ),
+        (
+            "[1; (5; 2)]",
+            r"\begin{pmatrix} 1 \\ 10 \end{pmatrix}",
+            "[[1], [10]]",
+        ),
+        ("(5; 2)", "10", "10"),
+    ] {
+        let r = eval(&mut worker, input);
+        assert!(r.ok, "{input} failed: {:?}", r.error);
+        assert_eq!(r.latex.as_deref(), Some(latex), "{input}");
+        assert_eq!(r.text.as_deref(), Some(text), "{input}");
+    }
+
+    // Column matrices are 3x1 (not row vectors) in shape checks.
+    let r = eval(&mut worker, "[1,2;3,4] * [1;2;3]");
+    assert!(!r.ok, "incompatible matrix shapes should fail");
+    let err = r.error.expect("missing error");
+    assert_eq!(err.kind, "ValueError");
+    let message = err.message.to_lowercase();
+    assert!(
+        message.contains("matrix") && message.contains("shape"),
+        "shape error: {:?}",
+        err.message
+    );
+
+    // Worker stays healthy and systems keep working beside semicolon literals.
+    let r = eval(&mut worker, "solve([2*x + y = 5, x + 3*y = 10], [x, y])");
+    assert!(r.ok, "system solve failed: {:?}", r.error);
+    assert_eq!(r.latex.as_deref(), Some(r"x = 1,\ y = 3"));
+    assert_eq!(r.text.as_deref(), Some("x = 1, y = 3"));
+
+    let r = expect_result(worker.eval(next_id, EvalKind::Expression, "2+2"));
+    assert!(r.ok, "worker should remain usable: {:?}", r.error);
+}

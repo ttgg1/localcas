@@ -45,7 +45,26 @@ pub fn context_key(input: &str, cursor_byte: usize) -> &'static str {
     if assignment.is_some() {
         return "assignment";
     }
+    if has_top_level_double_equals(input) {
+        return "solve";
+    }
     "quick_start"
+}
+
+fn has_top_level_double_equals(input: &str) -> bool {
+    let Ok(tokens) = lex(input) else {
+        return false;
+    };
+    let mut depth = 0usize;
+    for token in &tokens {
+        match token.kind {
+            TokenKind::LParen | TokenKind::LBracket => depth += 1,
+            TokenKind::RParen | TokenKind::RBracket => depth = depth.saturating_sub(1),
+            TokenKind::DoubleEquals if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 pub fn completions(prefix: &str, session_vars: &[String]) -> Vec<Completion> {
@@ -429,7 +448,8 @@ pub(super) fn scan_vector_literals(input: &str) -> Vec<ConstructHit> {
     // through the end of the input (inclusive of a cursor at EOF).
     let open_end = input.len().saturating_add(1);
     for start in stack {
-        let key = if input[start + 1..].trim_start().starts_with('[') {
+        let rest = &input[start + 1..];
+        let key = if rest.trim_start().starts_with('[') || has_top_level_semicolon(rest) {
             "matrices"
         } else {
             "vectors"
@@ -444,7 +464,21 @@ pub(super) fn scan_vector_literals(input: &str) -> Vec<ConstructHit> {
 }
 
 pub(super) fn bracket_is_matrix(input: &str, start: usize, close: usize) -> bool {
-    input[start + 1..close].trim_start().starts_with('[')
+    let inner = &input[start + 1..close];
+    inner.trim_start().starts_with('[') || has_top_level_semicolon(inner)
+}
+
+fn has_top_level_semicolon(inner: &str) -> bool {
+    let mut depth = 0usize;
+    for ch in inner.chars() {
+        match ch {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
+            ';' if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 pub(super) fn system_solve_end(input: &str, word_end: usize) -> Option<usize> {
@@ -537,10 +571,11 @@ pub(super) fn top_level_assignment(input: &str) -> Option<(usize, usize)> {
     }
 
     let after = trimmed[name_end..].trim_start();
-    if after.starts_with('=') {
-        Some((leading, leading + name_end))
-    } else {
+    let rest = after.strip_prefix('=')?;
+    if rest.starts_with('=') {
         None
+    } else {
+        Some((leading, leading + name_end))
     }
 }
 

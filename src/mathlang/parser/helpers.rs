@@ -4,12 +4,16 @@ use crate::mathlang::diagnostics::{Diagnostic, Span};
 use crate::mathlang::lexer::{Token, TokenKind};
 use crate::mathlang::names::*;
 
+pub(super) fn is_equation_operator(kind: &TokenKind) -> bool {
+    matches!(kind, TokenKind::Equals | TokenKind::DoubleEquals)
+}
+
 pub(super) fn leftover_diagnostic(token: &Token) -> Diagnostic {
     if matches!(token.kind, TokenKind::Equals) {
         Diagnostic {
             span: token.span,
-            message: "unexpected `=`: equations are only allowed inside solve(...), nsolve(...), find_root(...), and ode(...)".to_string(),
-            hint: Some("use solve(equation, variable), nsolve(equation, x=guess), find_root(equation, x=a..b), or ode(equation, y, x) to work with an equation".to_string()),
+            message: "unexpected `=`: a leading `name = ...` is an assignment; write a top-level equation with `==` or use solve(...) / ode(...)".to_string(),
+            hint: Some("write `lhs == rhs` to auto-solve, `name = value` for an assignment, or solve(equation, variable) / ode(equation, y, x) for equation calls".to_string()),
         }
     } else if matches!(token.kind, TokenKind::Prime) {
         malformed_prime_diagnostic(token.span)
@@ -17,10 +21,10 @@ pub(super) fn leftover_diagnostic(token: &Token) -> Diagnostic {
         Diagnostic {
             span: token.span,
             message:
-                "unexpected `==`; ODE shorthand must be a top-level equation such as `y' == k*y`"
+                "unexpected `==`: top-level equation shorthand accepts one equation such as `x^2 == 4`"
                     .to_string(),
             hint: Some(
-                "write the ODE equation at the top level, or use ode(equation, y, x)".to_string(),
+                "write one equation, or use solve(equation, variable) / solve([equations], [variables])".to_string(),
             ),
         }
     } else if matches!(token.kind, TokenKind::Semicolon) {
@@ -34,15 +38,93 @@ pub(super) fn leftover_diagnostic(token: &Token) -> Diagnostic {
     }
 }
 
+pub(super) fn missing_equation_rhs_diagnostic(
+    operator: &Token,
+    found: Option<&Token>,
+    eof_span: Span,
+) -> Diagnostic {
+    let hint = "write both sides of the equation, e.g. `x^2 == 4` or `solve(x^2 = 4, x)`";
+    match found {
+        Some(token) if is_equation_operator(&token.kind) => Diagnostic {
+            span: token.span,
+            message: format!(
+                "unexpected `{}` after `{}` in equation: use one equation operator (`=` or `==`)",
+                token.lexeme, operator.lexeme
+            ),
+            hint: Some(
+                "write both sides of one equation such as `x^2 == 4` or `solve(x^2 = 4, x)`"
+                    .to_string(),
+            ),
+        },
+        Some(token) => Diagnostic {
+            span: token.span,
+            message: format!(
+                "expected expression after `{}` in equation, found `{}`",
+                operator.lexeme, token.lexeme
+            ),
+            hint: Some(hint.to_string()),
+        },
+        None => Diagnostic {
+            span: eof_span,
+            message: format!(
+                "expected expression after `{}` in equation, found end of input",
+                operator.lexeme
+            ),
+            hint: Some(hint.to_string()),
+        },
+    }
+}
+
+pub(super) fn extra_equation_operator_diagnostic(token: &Token) -> Diagnostic {
+    Diagnostic {
+        span: token.span,
+        message: format!(
+            "unexpected `{}` in equation: use a single `=` or `==` operator (do not mix or repeat equation operators)",
+            token.lexeme
+        ),
+        hint: Some(
+            "write one equation such as `x^2 == 4`, or use solve(equation, variable) / solve([equations], [variables])"
+                .to_string(),
+        ),
+    }
+}
+
+pub(super) fn top_level_equation_leftover_diagnostic(token: &Token) -> Diagnostic {
+    if matches!(token.kind, TokenKind::Comma) {
+        Diagnostic {
+            span: token.span,
+            message: "top-level `==` auto-solve accepts one equation; use solve([equations], [variables]) for a system".to_string(),
+            hint: Some(
+                "write e.g. `solve([x + y == 3, x - y == 1], [x, y])`".to_string(),
+            ),
+        }
+    } else if is_equation_operator(&token.kind) {
+        extra_equation_operator_diagnostic(token)
+    } else {
+        leftover_diagnostic(token)
+    }
+}
+
 pub(super) fn unexpected_semicolon_diagnostic(span: Span) -> Diagnostic {
     Diagnostic {
         span,
         message:
-            "unexpected `;`: semicolons are only allowed inside a binomial coefficient `(n; k)`"
+            "unexpected `;`: semicolons separate matrix rows inside `[...]` and delimit the binomial shortcut `(n; k)`"
                 .to_string(),
         hint: Some(
-            "write a binomial coefficient such as `(5; 2)` or use `binom(n, k)`".to_string(),
+            "write matrix rows such as `[1, 2; 3, 4]`, a binomial coefficient such as `(5; 2)`, or use `binom(n, k)`"
+                .to_string(),
         ),
+    }
+}
+
+pub(super) fn nested_matrix_semicolon_diagnostic(span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message:
+            "semicolons cannot separate rows in `[[...]]`; use `[...]` with `;` rows or commas between nested rows"
+                .to_string(),
+        hint: Some("write `[1, 2; 3, 4]` or `[[1, 2], [3, 4]]`".to_string()),
     }
 }
 

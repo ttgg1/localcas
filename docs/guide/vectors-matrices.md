@@ -1,0 +1,152 @@
+# Vectors and matrices
+
+Localcas supports vector literals and vector calculus, nested and MATLAB-style semicolon matrices, matrix algebra, eigenvalues and eigenvectors, and linear systems.
+
+## Canonical syntax
+
+- Vector literal: `[1, 2, 3]` or symbolic `[x, y, z]`; components act as scalars.
+- Vector dot product: explicit `dot(u, v)` or `u * v` between vectors, for example `[1,2,3]*[x,y,z]`.
+- Vector cross product: explicit `cross(u, v)` or the vector-literal shortcut `u x v` / `u×v`, for example `[1,2,3] x [1,2,3]`.
+- Vector norm: `norm(u)`, for example `norm([3, 4])`.
+- Vector calculus: `grad(f, coords)`, `div(F, coords)`, `curl(F, coords)`, and `laplacian(f, coords)`, for example `grad(x^2*y + z^3, [x,y,z])`.
+- Nested matrix literal: `[[1, 2], [3, 4]]`.
+- MATLAB semicolon rows: `[1, 2; 3, 4]` is a 2x2 matrix, `[1; 2; 3]` is a 3x1 column matrix, and `[1,0,0;0,1,0;0,0,1]` is the identity.
+- Matrix operations: `det(M)`, `transpose(M)`, `inverse(M)`, `rank(M)`, `trace(M)`, `rref(M)`, `eigenvalues(M)`, `eigenvectors(M)`, and `charpoly(M)`.
+- Matrix-vector and matrix-matrix products use `*`: `[1, 0; 0, 1] * [x; y]`.
+- Solve linear systems with equation and variable lists: `solve([x + y = 3, x - y = 1], [x, y])`.
+
+## Alternatives and assumptions
+
+- `[1, 2, 3]` is a vector, whereas `[1; 2; 3]` is a 3x1 column matrix. Nested rows `[[...], [...]]` and semicolon rows `[a, b; c, d]` produce the same matrix AST over Sage's symbolic ring.
+- In single-bracket literals, commas separate entries within a row and top-level semicolons separate rows. Rows must be non-empty and equal length, and entries must be scalar friendly expressions.
+- Existing nested matrix row syntax and diagnostics are preserved. `[1,2;3,4]`, `[[1,2],[3,4]]`, and `[1,2,3]` coexist with the binomial shortcut `(5; 2)`.
+- Vector `+` and `-` are elementwise. `u * v` between two vectors is the dot product; scalar scaling works on either side (`2*[1,2,3]`, `[1,2,3]*2`, `x*[1,2,3]`).
+- The cross-product shortcut `x` or `×` applies only between vector literals. For vector variables use `cross(u, v)`; `x` stays an ordinary variable everywhere else.
+- `grad`, `div`, `curl`, and `laplacian` accept explicit coordinate lists. The coordinate list may be omitted only when the expression or vector field has exactly one free symbol, for example `grad(x^2)`.
+- Declared symbolic constants count as free symbols in vector calculus, so after `phi = const` write `grad(phi*x^2, [x])`; `div`/`curl` require explicit coordinates whose length matches the vector field dimension.
+- `det`, `inverse`, `trace`, `eigenvalues`, `eigenvectors`, and `charpoly` require square matrices; `inverse` also requires a nonsingular matrix. `transpose`, `rank`, and `rref` accept rectangular matrices.
+- Matrix `+` and `-` are elementwise between matrices of the same shape; scalar scaling works on either side. Integer division and rational entries stay exact; decimals stay approximate.
+- `div(...)` is the divergence function; `/` remains division. Semicolon inside parentheses continues to mean the binomial shortcut `(n; k)`.
+
+## Sage equivalents
+
+- Vector: `vector([...])`; products lower to `u.dot_product(v)`, `u.cross_product(v)`, and `u.norm()`.
+- Vector calculus: `f.gradient(coords)`, `F.div(coords)`, `F.curl(coords)`, and `sum(diff(f, v, 2) for v in coords)`.
+- Matrix literal: `matrix(SR, [[...], [...]])`.
+- Operations: `M.det()`, `M.transpose()`, `M.inverse()`, `M.rank()`, `M.trace()`, `M.rref()`, `M.eigenvalues()`, `M.eigenvectors_right()`, and `M.charpoly()`.
+- Systems: `solve([...], [...], solution_dict=True)`.
+
+## Pitfalls and diagnostics
+
+- Empty rows, trailing semicolons, empty entries, and ragged rows in semicolon or nested matrices get positioned diagnostics, for example `[;1]`, `[1;;2]`, `[1;2;]`, `[1,,2]`, and ragged rows.
+- Non-scalar entries, nested vectors, and matrix-valued commands as entries are rejected; vectors reject nested vector entries and vector powers.
+- The cross shortcut does not accept numeric operands: `[1,2,3] x 2` and `2 x [1,2,3]` are rejected, while `[1,2,3] x y` remains implicit multiplication by `x` and `y`.
+- `div(...)` is divergence, not determinant or division; use `det(...)` for determinants and `/` for division.
+- Mismatched shapes and wrong operand types, scalar added to a matrix, or rectangular `det`/`inverse`/`eigen*` produce friendly worker errors and the worker survives.
+- `grad`/`laplacian` on an expression with zero or several free variables require explicit coordinates; `phi = const` counts as a free symbol.
+- `[1,2,3] x [1,2,3]` is a cross product because both operands are vector literals; with vector variables use `cross(u, v)`.
+- Semicolon contexts are unambiguous: `[1; 2]` is a column matrix and `(5; 2)` is a binomial coefficient.
+
+## Examples
+
+Create a vector:
+
+```localcas
+[1, 2, 3]
+```
+
+Compute a vector dot product with symbolic components:
+
+```localcas
+[1,2,3]*[x,y,z]
+```
+
+Compute a cross product with the literal shortcut:
+
+```localcas
+[1,2,3] x [1,2,3]
+```
+
+Compute an explicit dot product:
+
+```localcas
+dot([1,2,3], [4,5,6])
+```
+
+Compute an explicit cross product:
+
+```localcas
+cross([1,0,0], [0,1,0])
+```
+
+Compute a vector norm:
+
+```localcas
+norm([3,4])
+```
+
+Compute a gradient:
+
+```localcas
+grad(x^2*y + z^3, [x,y,z])
+```
+
+Compute a divergence:
+
+```localcas
+div([x^2*y, y*z, z^2], [x,y,z])
+```
+
+Compute a curl:
+
+```localcas
+curl([x^2*y, y*z, z^2], [x,y,z])
+```
+
+Compute a Laplacian:
+
+```localcas
+laplacian(x^2*y + z^3, [x,y,z])
+```
+
+Create a nested matrix:
+
+```localcas
+[[1, 2], [3, 4]]
+```
+
+Create a MATLAB-style semicolon matrix:
+
+```localcas
+[1, 2; 3, 4]
+```
+
+Create a column matrix:
+
+```localcas
+[1; 2; 3]
+```
+
+Multiply a semicolon matrix by a column matrix:
+
+```localcas
+[1, 0; 0, 1] * [x; y]
+```
+
+Compute a determinant:
+
+```localcas
+det([1, 2; 3, 4])
+```
+
+Compute an inverse matrix:
+
+```localcas
+inverse([1, 2; 3, 4])
+```
+
+Compute eigenvalues:
+
+```localcas
+eigenvalues([2, -1; -1, 2])
+```

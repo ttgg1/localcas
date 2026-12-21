@@ -41,6 +41,9 @@ impl LocalCasApp {
         if actions.open_constants {
             self.browser.open_constants();
         }
+        if actions.open_guide {
+            self.browser.open_guide();
+        }
         if actions.start_tour {
             self.start_tour(ui.ctx());
         }

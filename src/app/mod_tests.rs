@@ -962,6 +962,68 @@ fn help_constants_catalog_button_opens_constants_tab_in_rail_and_desk() {
 }
 
 #[test]
+fn guide_reference_help_button_opens_guide_tab_in_rail_and_desk() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.settings.layout = layout;
+        app.help_open = true;
+        app.help_explicit_narrow = false;
+        let size = egui::vec2(1280.0, 2000.0);
+        let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+        let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+        let texts = render_chrome_frame(&ctx, &mut app, size, vec![]);
+        let pos = texts
+            .iter()
+            .find(|(text, _)| text == "Guide & reference")
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| {
+                panic!(
+                    "{layout:?} layout help panel missing Guide & reference button; texts: {:?}",
+                    texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                )
+            });
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_chrome_frame(&ctx, &mut app, size, events);
+        }
+        assert!(
+            app.browser.open,
+            "{layout:?} layout Guide & reference button must open the browser"
+        );
+        assert_eq!(
+            app.browser.tab,
+            BrowserTab::Guide,
+            "{layout:?} layout Guide & reference button must select the Guide tab"
+        );
+    }
+}
+
+#[test]
+fn applying_guide_example_action_loads_input_without_running_or_auto_focus_loss() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let example = crate::help::all_guide_examples()
+        .into_iter()
+        .next()
+        .expect("at least one guide example");
+    app.browser.open_guide();
+    app.input = "old guide draft".into();
+    app.focus_input = false;
+    app.pending_cursor = None;
+    app.apply_browser_action(load_guide_example_action(example));
+    assert_eq!(app.input, example.input);
+    assert!(!app.browser.open);
+    assert!(
+        app.session.entries.is_empty(),
+        "Guide example must not auto-run"
+    );
+    assert!(app.focus_input, "Guide example must focus the input");
+    assert_eq!(app.pending_cursor, Some(example.input.len()));
+    assert!(app.compiled_input.is_some());
+    assert!(app.diagnostics.is_empty());
+}
+
+#[test]
 fn bridge_constants_events_populate_browser_and_restart_clears_scipy_entries() {
     let ctx = egui::Context::default();
     let mut app = LocalCasApp::test_app(&ctx);

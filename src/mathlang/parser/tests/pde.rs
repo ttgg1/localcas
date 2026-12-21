@@ -176,13 +176,17 @@ fn parses_pde_whitespace_greek_unicode_and_bare_parameters() {
 
 #[test]
 fn pde_interpretation_is_contextual_to_top_level_double_equals() {
-    // Ordinary identifiers and algebra `==` keep their existing behavior.
+    // Ordinary algebra `==` (no PDE suffix) auto-solves instead of routing to PDE.
     for input in ["v_0 == 0", "T_1 == 0", "x_max == 0", "a_b == 0"] {
-        let errs = parse(input).unwrap_err();
+        let Calculation::Expression(expr) = parse(input).unwrap() else {
+            panic!("expected auto-solve expression for {input}");
+        };
         assert!(
-            errs[0].message.contains("ODE solving needs a derivative"),
-            "{input}: {:?}",
-            errs[0].message
+            matches!(expr, Expr::Call { ref name, ref args, .. }
+                if name == "solve"
+                    && args.len() == 1
+                    && matches!(args[0], Expr::Equation { .. })),
+            "{input}: {expr:?}"
         );
     }
 

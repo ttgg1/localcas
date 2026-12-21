@@ -1,8 +1,14 @@
 mod context;
 pub mod examples;
+pub mod guide;
 mod registry;
 
 pub use context::{completions, context_key};
+pub use guide::{
+    all_guide_examples, document, documents, filter_documents, parse_markdown, search_sections,
+    section, topic_ids, topics, GuideBlock, GuideDocument, GuideExample, GuideInline,
+    GuideSearchHit, GuideSection, GuideSource, GUIDE_SOURCES,
+};
 pub use registry::{all_entries, entry, quick_start, templates};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

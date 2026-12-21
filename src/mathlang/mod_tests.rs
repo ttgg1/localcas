@@ -1,4 +1,5 @@
 use super::*;
+use crate::mathlang::diagnostics::Span;
 
 fn code(s: &str) -> CompiledCalculation {
     compile(s).unwrap()
@@ -42,6 +43,27 @@ fn plot_assignment_and_raw_shapes() {
         ("plot(sin(x), (x, -5, 5))", CalculationKind::Plot)
     );
     assert_eq!(code("plot(sin(x))").sage_code, "plot(sin(x), (x, -5, 5))");
+
+    let prefix = code("plot x^2 0 2");
+    assert_eq!(prefix.input, "plot x^2 0 2");
+    assert_eq!(prefix.sage_code, "plot(x**2, (x, 0, 2))");
+    assert_eq!(prefix.sage_display, "plot(x**2, (x, 0, 2))");
+    assert_eq!(
+        prefix.latex.as_deref(),
+        Some(r"\operatorname{plot}\left(x^{2},\ x = 0 \ldots 2\right)")
+    );
+    assert_eq!(prefix.kind, CalculationKind::Plot);
+    let prefix_range = code("plot x^2 0..2");
+    assert_eq!(prefix_range.sage_code, "plot(x**2, (x, 0, 2))");
+    assert_eq!(prefix_range.kind, CalculationKind::Plot);
+    let inferred = code("plot sin(t)^2 -pi pi");
+    assert_eq!(inferred.sage_code, "plot(sin(t)**2, (t, -pi, pi))");
+    assert_eq!(inferred.kind, CalculationKind::Plot);
+    assert!(compile("plot x*y 0 2").unwrap_err()[0]
+        .hint
+        .as_deref()
+        .unwrap_or("")
+        .contains("plot(expr, x=lower..upper)"));
     let a = code("a = 5");
     assert_eq!(
         (
@@ -104,6 +126,47 @@ fn compile_keeps_latex_kinds_and_trims_input() {
         Some(r"\operatorname{plot}\left(\sin\left(x\right)\right)")
     );
     assert_eq!(p.kind, CalculationKind::Plot);
+}
+
+#[test]
+fn compiles_semicolon_matrix_literals_for_preview_and_copy_sage() {
+    let column = code("[1;2;3]");
+    assert_eq!(column.input, "[1;2;3]");
+    assert_eq!(column.sage_code, "matrix(SR, [[1], [2], [3]])");
+    assert_eq!(column.sage_display, "matrix(SR, [[1], [2], [3]])");
+    assert_eq!(
+        column.latex.as_deref(),
+        Some(r"\begin{pmatrix} 1 \\ 2 \\ 3 \end{pmatrix}")
+    );
+    assert_eq!(column.kind, CalculationKind::Expression);
+
+    let product = code("[1,0;0,1] * [x; y]");
+    assert_eq!(
+        product.sage_code,
+        "matrix(SR, [[1, 0], [0, 1]])*matrix(SR, [[x], [y]])"
+    );
+    assert_eq!(product.sage_display, product.sage_code);
+    assert_eq!(
+        product.latex.as_deref(),
+        Some(
+            r"\begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix} \cdot \begin{pmatrix} x \\ y \end{pmatrix}"
+        )
+    );
+
+    let identity = code("[1,0,0;0,1,0;0,0,1]");
+    assert_eq!(
+        identity.sage_code,
+        "matrix(SR, [[1, 0, 0], [0, 1, 0], [0, 0, 1]])"
+    );
+    assert_eq!(
+        identity.latex.as_deref(),
+        Some(r"\begin{pmatrix} 1 & 0 & 0 \\ 0 & 1 & 0 \\ 0 & 0 & 1 \end{pmatrix}")
+    );
+
+    let err = compile("[1,2;3]").unwrap_err();
+    assert_eq!(err[0].span, Span::new(5, 6));
+    assert!(err[0].message.contains("matrix row 2"));
+    assert!(err[0].message.contains("same length"));
 }
 
 #[test]
@@ -427,6 +490,37 @@ fn compiles_matrices_and_linear_systems() {
         "__localcas_solve_system__([x+y==3, x-y==1], vector([x, y]))"
     );
     assert_eq!(sys.kind, CalculationKind::Expression);
+}
+
+#[test]
+fn compiles_top_level_equation_autosolve_shorthand() {
+    let c = code("  x^2 - 5x + 6 == 0  ");
+    assert_eq!(c.input, "x^2 - 5x + 6 == 0");
+    assert_eq!(
+        c.latex.as_deref(),
+        Some(r"\operatorname{solve}\left(x^{2} - 5 x + 6 = 0\right)")
+    );
+    assert_eq!(c.sage_code, "__localcas_solve_auto__(x**2-5*x+6==0)");
+    assert_eq!(c.sage_display, c.sage_code);
+    assert_eq!(c.kind, CalculationKind::Expression);
+
+    let negative = code("x^2 == -1");
+    assert_eq!(negative.input, "x^2 == -1");
+    assert_eq!(negative.sage_code, "__localcas_solve_auto__(x**2==-1)");
+    assert_eq!(
+        negative.latex.as_deref(),
+        Some(r"\operatorname{solve}\left(x^{2} = -1\right)")
+    );
+
+    // Single `=` remains assignment and `name = const` remains a declaration.
+    assert_eq!(
+        code("a = 5").kind,
+        CalculationKind::Assignment { name: "a".into() }
+    );
+    assert_eq!(
+        code("a = const").kind,
+        CalculationKind::Constant { name: "a".into() }
+    );
 }
 
 #[test]

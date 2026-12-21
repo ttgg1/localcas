@@ -9,6 +9,7 @@ use self::helpers::{
 };
 use self::ode::has_top_level_ode_syntax;
 use self::pde::{has_top_level_pde_equation, single_equals_pde_diagnostic};
+use self::plot_prefix::is_prefix_plot_input;
 use crate::mathlang::names::{is_physical_constant_alias, is_physical_constant_slug};
 
 mod calculus;
@@ -18,6 +19,7 @@ mod literals;
 mod numerics;
 mod ode;
 mod pde;
+mod plot_prefix;
 mod transforms;
 mod units;
 
@@ -144,14 +146,7 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
         )
     );
 
-    let mut parser = Parser {
-        tokens,
-        pos: 0,
-        input_len: input.len(),
-        stop_at_differential: false,
-        stop_adjacent_numbers: false,
-        allow_prime: false,
-    };
+    let mut parser = Parser::for_slice(tokens, input.len());
 
     if assignment {
         // existing assignment path (must stay before top-level ODE detection)
@@ -195,6 +190,13 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
         return Ok(Calculation::Assignment { name, value, span });
     }
 
+    if !assignment && is_prefix_plot_input(&parser.tokens) {
+        let expr = parser
+            .parse_plot_prefix()
+            .map_err(|diagnostic| vec![diagnostic])?;
+        return Ok(Calculation::Expression(expr));
+    }
+
     if !assignment && has_top_level_pde_equation(&parser.tokens) {
         let expr = parser
             .parse_pde_shorthand()
@@ -210,6 +212,13 @@ pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
     if !assignment && has_top_level_ode_syntax(&parser.tokens) {
         let expr = parser
             .parse_ode_shorthand()
+            .map_err(|diagnostic| vec![diagnostic])?;
+        return Ok(Calculation::Expression(expr));
+    }
+
+    if !assignment && has_top_level_double_equals(&parser.tokens) {
+        let expr = parser
+            .parse_equation_auto_solve()
             .map_err(|diagnostic| vec![diagnostic])?;
         return Ok(Calculation::Expression(expr));
     }
@@ -237,6 +246,18 @@ pub(super) struct Parser {
 pub(super) type ParseResult<T> = Result<T, Diagnostic>;
 
 impl Parser {
+    /// Construct a parser over a token slice, using default parser flags.
+    pub(super) fn for_slice(tokens: Vec<Token>, input_len: usize) -> Self {
+        Self {
+            tokens,
+            pos: 0,
+            input_len,
+            stop_at_differential: false,
+            stop_adjacent_numbers: false,
+            allow_prime: false,
+        }
+    }
+
     pub(super) fn peek(&self) -> Option<&Token> {
         self.tokens.get(self.pos)
     }
@@ -287,6 +308,19 @@ impl Parser {
             role,
         ))
     }
+}
+
+fn has_top_level_double_equals(tokens: &[Token]) -> bool {
+    let mut depth = 0usize;
+    for token in tokens {
+        match token.kind {
+            TokenKind::LParen | TokenKind::LBracket => depth += 1,
+            TokenKind::RParen | TokenKind::RBracket => depth = depth.saturating_sub(1),
+            TokenKind::DoubleEquals if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Inspect a leading `#name` physical-constant atom for illegal assignment or
