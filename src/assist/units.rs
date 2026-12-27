@@ -595,8 +595,7 @@ fn parse_number_exponent(raw: &str) -> Option<UnitExponent> {
     if exponent >= 0 {
         numerator = numerator.checked_mul(10i64.checked_pow(u32::try_from(exponent).ok()?)?)?;
     } else {
-        denominator =
-            denominator.checked_mul(10i64.checked_pow(u32::try_from(-exponent).ok()?)?)?;
+        denominator = denominator.checked_mul(10i64.checked_pow(exponent.unsigned_abs())?)?;
     }
     UnitExponent::new(numerator, denominator)
 }
@@ -748,6 +747,15 @@ mod tests {
         }
 
         assert!(unit_picker_rows("no-such-unit-xyz", None).is_empty());
+    }
+
+    #[test]
+    fn extreme_numeric_exponents_return_none_without_panicking() {
+        assert_eq!(parse_number_exponent("1e-2147483648"), None);
+        assert_eq!(parse_number_exponent("1e2147483647"), None);
+        assert_eq!(parse_number_exponent("1e-999999999999999999999"), None);
+        assert_eq!(dimension_of("(5 m)^(1e-2147483648)"), None);
+        assert_eq!(dimension_of("(5 m)^(1e2147483647)"), None);
     }
 
     #[test]

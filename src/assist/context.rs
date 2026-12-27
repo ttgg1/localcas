@@ -108,7 +108,12 @@ pub fn update_popup(
         (Some(existing), None) => {
             if existing.mode == PopupMode::Completion {
                 let (word, word_start) = word_at(input, cursor);
-                if word_start == existing.replace_start {
+                // Deleting the word to empty closes an open completion popup
+                // instead of rebuilding the unfiltered candidate list. Keep a
+                // popup that was itself opened on an empty word (explicit Tab
+                // at an empty/word-boundary position) open across frames.
+                let word_was_deleted = word.is_empty() && !existing.query.is_empty();
+                if word_start == existing.replace_start && !word_was_deleted {
                     let context = completion_context(input, cursor);
                     let rows = completion_rows(&word, session_vars, context);
                     if rows.is_empty() {
@@ -749,6 +754,55 @@ mod tests {
         assert_eq!(unchanged.selected, completion_selected.selected);
 
         assert!(update_popup(Some(&typed), "si ", 3, &catalog, &[], false).is_none());
+    }
+
+    #[test]
+    fn update_popup_closes_completion_when_word_is_deleted_to_empty() {
+        let catalog = catalog();
+        let completion = popup_for_input("s", 1, &catalog, &[], true).expect("completion popup");
+        assert_eq!(completion.mode, PopupMode::Completion);
+        assert_eq!(completion.query, "s");
+
+        // Deleting the word to empty closes instead of showing every candidate.
+        assert!(update_popup(Some(&completion), "", 0, &catalog, &[], false).is_none());
+
+        // Typing still filters within the same word, and deleting back to the
+        // empty word closes the popup.
+        let filtered = update_popup(Some(&completion), "si", 2, &catalog, &[], false)
+            .expect("typing filters open completion popup");
+        assert_eq!(filtered.mode, PopupMode::Completion);
+        assert_eq!(filtered.query, "si");
+        assert!(filtered.rows.iter().any(|row| row.insert_text == "sin"));
+        let narrowed = update_popup(Some(&filtered), "s", 1, &catalog, &[], false)
+            .expect("backspace narrows completion popup");
+        assert_eq!(narrowed.query, "s");
+        assert!(update_popup(Some(&narrowed), "", 0, &catalog, &[], false).is_none());
+
+        // Explicit Tab with an empty query still opens a completion list, and
+        // it persists across no-change frames until the word is edited away.
+        let explicit_empty = popup_for_input("", 0, &catalog, &[], true)
+            .expect("explicit Tab on empty word opens completions");
+        assert_eq!(explicit_empty.mode, PopupMode::Completion);
+        assert_eq!(explicit_empty.query, "");
+        let kept = update_popup(Some(&explicit_empty), "", 0, &catalog, &[], false)
+            .expect("explicit empty-word popup persists");
+        assert_eq!(kept.mode, PopupMode::Completion);
+        assert!(kept.rows.iter().any(|row| row.insert_text == "sin"));
+        let typed = update_popup(Some(&kept), "s", 1, &catalog, &[], false).expect("typed word");
+        assert!(update_popup(Some(&typed), "", 0, &catalog, &[], false).is_none());
+    }
+
+    #[test]
+    fn conversion_trigger_survives_huge_exponent_without_panicking() {
+        let catalog = catalog();
+        let literal = "5 m^(1e-2147483648) to ";
+        let _ = popup_for_input(literal, literal.len(), &catalog, &[], false);
+        let input = "(5 m)^(1e-2147483648) to ";
+        let popup = popup_for_input(input, input.len(), &catalog, &[], false)
+            .expect("unknown dimension still falls back to all units");
+        assert_eq!(popup.mode, PopupMode::Units);
+        assert!(popup.rows.iter().any(|row| row.insert_text == "m"));
+        assert!(popup.rows.iter().any(|row| row.insert_text == "s"));
     }
 
     #[test]

@@ -1763,6 +1763,77 @@ fn assist_ordinary_typing_never_opens_popup_and_typing_closes_completion() {
 }
 
 #[test]
+fn assist_open_completion_popup_closes_when_word_deleted_to_empty() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("si")]);
+    assert!(app.assist_popup.is_none(), "typing must not auto-open");
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    let popup = app.assist_popup.as_ref().expect("Tab opens completion");
+    assert_eq!(popup.mode, crate::assist::PopupMode::Completion);
+    assert_eq!(popup.query, "si");
+
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Backspace, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "s");
+    let popup = app
+        .assist_popup
+        .as_ref()
+        .expect("filtering within the word keeps completion open");
+    assert_eq!(popup.query, "s");
+
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Backspace, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "");
+    assert!(
+        app.assist_popup.is_none(),
+        "deleting the word to empty must close the completion popup"
+    );
+
+    // Explicit Tab on empty input still opens the full completion list and it
+    // remains open across a no-change frame.
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    let popup = app
+        .assist_popup
+        .as_ref()
+        .expect("explicit Tab on empty opens completion list");
+    assert_eq!(popup.mode, crate::assist::PopupMode::Completion);
+    assert_eq!(popup.query, "");
+    assert!(popup.rows.iter().any(|row| row.insert_text == "sin"));
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    assert!(
+        app.assist_popup.is_some(),
+        "explicit empty-word completion popup persists"
+    );
+}
+
+#[test]
 fn assist_explicit_tab_unit_picker_filters_on_typing_and_does_not_reopen() {
     let layout = LayoutMode::Rail;
     let size = egui::vec2(1100.0, 760.0);
