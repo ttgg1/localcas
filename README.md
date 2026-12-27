@@ -4,7 +4,7 @@
 
 # localcas
 
-**Friendly calculator math, typeset live and computed locally by SageMath (default), SymPy, or Maxima.**
+**Friendly calculator math, typeset live and computed locally by SageMath (default), SymPy, Maxima, or Qalculate!.**
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Release: nightly](https://img.shields.io/badge/release-nightly-blue.svg)](https://github.com/ttgg1/localcas/releases/tag/nightly)
@@ -14,7 +14,8 @@
 backends. SageMath is the default backend and supports the full localcas
 feature set; SymPy is an optional second local backend that supports a
 documented subset; Maxima is an optional third local backend with a smaller
-documented subset. You type friendly, calculator-style math (such as
+documented subset; Qalculate! is an optional fourth local backend with a
+calculator-focused documented subset. You type friendly, calculator-style math (such as
 `int x^2 sin(x) dx` or `solve(x^2 - 5x + 6 = 0, x)`), see it typeset live in
 LaTeX as you type, and press Enter to evaluate it in the active backend's
 persistent local worker. The active backend remains the source of truth for
@@ -33,17 +34,22 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   conversions, vectors and vector calculus, matrices and linear systems,
   complex numbers and phasors, plots, assignments, symbolic constants,
   and a raw `sage:` escape hatch.
-- **Local CAS engines (SageMath default, optional SymPy, optional Maxima)**:
+- **Local CAS engines (SageMath default, optional SymPy, optional Maxima, optional Qalculate!)**:
   SageMath is the default backend and supports every localcas feature; SymPy
   is a second local backend with a documented capability subset (common
   symbolic/numeric calculus, solve, matrices, vectors, complex numbers,
   combinatorics, physical constants, and replay); Maxima is a third local
   backend with a smaller documented subset (symbolic/numeric evaluation, exact
   rationals, calculus, matrices, solve, complex numbers, combinatorics,
-  session assignments, and replay). Calculations run in the active backend's
+  session assignments, and replay); Qalculate! is a fourth local backend with a
+  calculator-focused subset (symbolic/numeric evaluation, exact rationals,
+  calculus, single-equation solve, complex numbers, combinatorics, units and
+  conversions, a curated built-in physical-constants catalog, session
+  assignments, and replay). Calculations run in the active backend's
   installed local process in a persistent session, with cancellation and
   worker recovery that replay prior assignments. Selecting a backend or editing
-  an interpreter or Maxima executable override happens in Settings. localcas
+  an interpreter, Maxima executable, or Qalculate! executable override happens
+  in Settings. localcas
   itself uses no network connection at runtime (optional export tools such as
   Typst may consult their own package caches if you supply a custom template
   that imports packages). See [CAS backends](#cas-backends).
@@ -68,11 +74,13 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   F1 or Help still opens the full contextual Help panel.
 - **Examples & Formulas browser**: curated friendly examples (including units
   and conversions on SageMath), 500+ independently written standard physics and
-  math formulas, and a Constants catalog of 12 static Sage mathematical
-  constants plus runtime SciPy physical constants loaded from the active
-  SageMath or SymPy backend's Python (Maxima shows a friendly unavailable note
-  with no rows), with search, filters, favorites, recent items, and
-  user-added custom formulas.
+  math formulas, and a Constants catalog: SageMath and SymPy list 12 static
+  Sage mathematical constants plus runtime SciPy physical constants loaded from
+  the active backend's Python, Qalculate! lists its built-in `Qalculate!`
+  catalog of 5 mathematical plus 19 physical constants with no Sage or SciPy
+  rows, and Maxima shows a friendly unavailable note with no rows; search,
+  filters, favorites, recent items, and user-added custom formulas are
+  included.
 - **Calculation history export**: one shared-header **Export** button in both
   layouts for the current session history — as PDF (default, rendered through
   Typst), Typst, or LaTeX — with Settings-controlled format, optional Typst
@@ -80,7 +88,7 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   and a **Clean export (typeset only)** option.
 - **Two layouts and polished desktop integration**: REPL + help rail and
   Calculator desk layouts, curated color schemes, copy as LaTeX/Typst/backend
-  code (`Copy Sage`, `Copy SymPy`, or `Copy Maxima`), keyboard shortcuts,
+  code (`Copy Sage`, `Copy SymPy`, `Copy Maxima`, or `Copy Qalculate`), keyboard shortcuts,
   persistent history/settings with per-entry backend provenance, desktop
   entry, and SVG icon.
 
@@ -94,6 +102,7 @@ prerequisites below still apply: the binary includes its helper code and fonts,
 but the default SageMath backend needs a local SageMath installation and a
 Sage-capable Python interpreter; the optional SymPy backend needs a local
 Python that can import SymPy; the optional Maxima backend needs a local Maxima
+executable and Python 3; the optional Qalculate! backend needs a local `qalc`
 executable and Python 3.
 
 ## Contents
@@ -180,6 +189,26 @@ executable and Python 3.
     [CAS backends](#cas-backends) for the capability table and limitations.
     Maxima itself is not bundled; the executable and Python 3 must be present
     at runtime.
+- **Optional: local Qalculate!** (fourth backend) plus a Python 3 interpreter
+  for the proxy worker. Select **Qalculate!** under **CAS backend** in
+  **Settings**.
+  - `localcas` discovers Qalculate! by validating **Qalculate! executable**
+    from Settings (or `LOCALCAS_QALC_PATH`) with `qalc --version`, otherwise it
+    tries `qalc` and `/usr/bin/qalc`. It then probes `python3`, `python`, and
+    `/usr/bin/python` for a stdlib Python 3 proxy that runs one-shot `qalc`
+    invocations in isolated temporary `HOME`/XDG directories with deterministic
+    flags. Set **Qalculate! executable** in **Settings** to override the
+    executable path; leave it blank to auto-detect. `LOCALCAS_QALC_VERSION` is
+    passed to the proxy after validation as `Qalculate! <version>`.
+  - The header status pill shows `● Qalculate! 5.13.1` (or the detected
+    `Qalculate! <version>`), `Qalculate! not found — check Settings` for
+    discovery/spawn failures (including `failed to find a Qalculate!
+    interpreter`), or `Qalculate! error — check Settings` for other errors; full
+    details appear in the tooltip and Settings.
+  - The Qalculate! backend supports a documented subset of features; see
+    [CAS backends](#cas-backends) for the capability table and limitations.
+    Qalculate! itself is not bundled; the `qalc` executable and Python 3 must
+    be present at runtime.
 - **Optional: `pandoc`** for **Copy Typst** and Typst/PDF history export
   (tested with pandoc 3.11). It calls `pandoc -f latex -t typst` locally to
   convert result LaTeX to Typst math. By default it runs `pandoc` from `PATH`;
@@ -197,8 +226,8 @@ executable and Python 3.
   so a syntactically invalid custom preamble is not caught until you compile
   the `.tex` with `pdflatex`/TeX.
 
-None of the backends is bundled; the installed Sage, SymPy, or Maxima
-environment must be present at runtime.
+None of the backends is bundled; the installed Sage, SymPy, Maxima, or
+Qalculate! environment must be present at runtime.
 
 ## CAS backends
 
@@ -207,14 +236,17 @@ supports every localcas feature. **SymPy** is a second local backend that
 supports a documented subset and rejects unavailable feature families with a
 friendly diagnostic before calling its worker. **Maxima** is a third local
 backend with a smaller documented subset; it also rejects unavailable feature
-families before calling its worker. All workers run as local processes; backend
-discovery, execution, manifests, and constants loading make no network access.
+families before calling its worker. **Qalculate!** is a fourth local backend
+with a calculator-focused documented subset; it also rejects unavailable feature
+families with positioned diagnostics before calling its worker. All workers run
+as local processes; backend discovery, execution, manifests, and constants
+loading make no network access.
 
 ### Selection, discovery, and status
 
 - Open **Settings** (`Ctrl+,` or the header's **Settings** button), choose a
-  **CAS backend** (`SageMath (default)`, `SymPy`, or `Maxima`), and press
-  **Save**. **Cancel** discards drafts. Settings shows `Active: <status>`, the
+  **CAS backend** (`SageMath (default)`, `SymPy`, `Maxima`, or `Qalculate!`),
+  and press **Save**. **Cancel** discards drafts. Settings shows `Active: <status>`, the
   red error details when the active backend is in error, a capability summary,
   and `Save switches the active backend to <backend>.` when the draft backend
   differs from the active one.
@@ -231,56 +263,70 @@ discovery, execution, manifests, and constants loading make no network access.
   that runs a persistent local Maxima process. Maxima requires both the Maxima
   executable and a Python 3 interpreter; Maxima custom executable discovery is
   runtime-only in the schema v1 manifest.
+- **Qalculate! discovery** validates **Qalculate! executable** from Settings (or
+  `LOCALCAS_QALC_PATH`) with `qalc --version`, otherwise tries `qalc` and
+  `/usr/bin/qalc`; the detected version is shown as `Qalculate! <version>`. It
+  then probes `python3`, `python`, and `/usr/bin/python` for a stdlib Python 3
+  proxy. The proxy runs one-shot `qalc` invocations with isolated temporary
+  `HOME`/XDG configuration directories, deterministic output options (including
+  `fractions exact`), and ordered silent assignment preludes loaded through
+  `-f`; it validates identifiers against the lowered function, constant, unit,
+  and assignment tokens. Qalculate! requires both the `qalc` executable and
+  Python 3; Qalculate! custom executable discovery is runtime-only in the
+  schema v1 manifest.
 - Blank interpreter/executable fields mean auto-detect. Saving applies a
-  backend change or an active backend interpreter/Maxima executable override
-  change by spawning/switching the worker; changing only the inactive backend's
-  override persists for the next time that backend is selected.
+  backend change or an active backend interpreter/Maxima executable/Qalculate!
+  executable override change by spawning/switching the worker; changing only
+  the inactive backend's override persists for the next time that backend is
+  selected.
 - The header status pill shows `Starting…`, `Restarting…`, `● SageMath
-  <version>`, `● SymPy <version>`, or `● Maxima <version>` (for example
-  `● Maxima 5.50.0`), `SageMath not found — check Settings`, `SymPy not found —
-  check Settings`, or `Maxima not found — check Settings` (for discovery or
-  spawn failures), or `SageMath error — check Settings`, `SymPy error — check
-  Settings`, or `Maxima error — check Settings` (for other errors). Hovering
-  shows full diagnostic details, which also appear in red in Settings when
-  present.
-- `settings.json` persists `backend` (`"sage"` default, `"sympy"`, or
-  `"maxima"`), `sage_python`, `sympy_python`, and `maxima_path`. Legacy
-  settings without `backend` and unknown backend ids fall back to SageMath
-  without failing startup.
+  <version>`, `● SymPy <version>`, `● Maxima <version>`, or `● Qalculate!
+  <version>` (for example `● Maxima 5.50.0` or `● Qalculate! 5.13.1`),
+  `SageMath not found — check Settings`, `SymPy not found — check Settings`,
+  `Maxima not found — check Settings`, or `Qalculate! not found — check
+  Settings` (for discovery or spawn failures), or `SageMath error — check
+  Settings`, `SymPy error — check Settings`, `Maxima error — check Settings`,
+  or `Qalculate! error — check Settings` (for other errors). Hovering shows full
+  diagnostic details, which also appear in red in Settings when present.
+- `settings.json` persists `backend` (`"sage"` default, `"sympy"`, `"maxima"`,
+  or `"qalculate"`), `sage_python`, `sympy_python`, `maxima_path`, and
+  `qalc_path`. Legacy settings without `backend` and unknown backend ids fall
+  back to SageMath without failing startup.
 
 ### Capability table
 
-| Capability | SageMath (default) | SymPy | Maxima |
-|---|---|---|---|
-| symbolic evaluation | yes | yes | yes |
-| numeric evaluation | yes | yes | yes |
-| exact rationals | yes | yes | yes |
-| calculus | yes | yes | yes |
-| matrices | yes | yes | yes |
-| solving equations | yes | yes | yes |
-| ODE solving | yes | no | no |
-| PDE solving | yes | no | no |
-| vectors | yes | yes | no |
-| complex numbers | yes | yes | yes |
-| combinatorics | yes | yes | yes |
-| probability distributions | yes | no | no |
-| statistics | yes | no | no |
-| integral transforms | yes | no | no |
-| units and conversions | yes | no | no |
-| physical constants catalog | yes | yes | no |
-| plots | yes | no | no |
-| raw backend code | yes | no | no |
-| session assignments | yes | yes | yes |
-| session replay after cancel or restart | yes | yes | yes |
-| advanced Sage-only helpers | yes | no | no |
+| Capability | SageMath (default) | SymPy | Maxima | Qalculate! |
+|---|---|---|---|---|
+| symbolic evaluation | yes | yes | yes | yes |
+| numeric evaluation | yes | yes | yes | yes |
+| exact rationals | yes | yes | yes | yes |
+| calculus | yes | yes | yes | yes |
+| matrices | yes | yes | yes | no |
+| solving equations | yes | yes | yes | yes |
+| ODE solving | yes | no | no | no |
+| PDE solving | yes | no | no | no |
+| vectors | yes | yes | no | no |
+| complex numbers | yes | yes | yes | yes |
+| combinatorics | yes | yes | yes | yes |
+| probability distributions | yes | no | no | no |
+| statistics | yes | no | no | no |
+| integral transforms | yes | no | no | no |
+| units and conversions | yes | no | no | yes |
+| physical constants catalog | yes | yes | no | yes |
+| plots | yes | no | no | no |
+| raw backend code | yes | no | no | no |
+| session assignments | yes | yes | yes | yes |
+| session replay after cancel or restart | yes | yes | yes | yes |
+| advanced Sage-only helpers | yes | no | no | no |
 
 The Settings capability summary and Help panel active-backend note are derived
-from the same capability metadata as this table. SymPy and Maxima unavailable
-input fails before worker dispatch with diagnostics such as `unsupported by
-SymPy backend: plots; select SageMath in Settings for plots.`, `unsupported by
-Maxima backend: plots; select SageMath in Settings for plots.`, or `unsupported
-by SymPy backend: units and conversions; select SageMath in Settings for units
-and conversions.`
+from the same capability metadata as this table. SymPy, Maxima, and Qalculate!
+unavailable input fails before worker dispatch with diagnostics such as
+`unsupported by SymPy backend: plots; select SageMath in Settings for plots.`,
+`unsupported by Maxima backend: plots; select SageMath in Settings for plots.`,
+`unsupported by Qalculate! backend: plots; select SageMath in Settings for
+plots.`, or `unsupported by SymPy backend: units and conversions; select
+SageMath in Settings for units and conversions.`
 
 ### SymPy limitations
 
@@ -340,10 +386,11 @@ and conversions.`
   backend: vectors; select SageMath in Settings for vectors.`, and `unsupported
   by Maxima backend: physical constants catalog; select SageMath in Settings
   for physical constants catalog.`
-- **Plot next step**: on SymPy and Maxima the **Plot** action is hidden while
-  supported **Differentiate**, **Integrate**, and **Solve = 0** actions
-  remain. Unit picker rows are withheld and the **Convert to…** action is
-  omitted on Maxima.
+- **Plot next step**: on SymPy, Maxima, and Qalculate! the **Plot** action is
+  hidden while supported **Differentiate**, **Integrate**, and **Solve = 0**
+  actions remain (Qalculate! supports calculus and scalar solve). Unit picker
+  rows are withheld and the **Convert to…** action is omitted on Maxima;
+  Qalculate! keeps unit pickers and **Convert to…** because it supports units.
 - **Constants catalog**: Maxima has no physical-constants catalog or static
   Sage fallback rows; the Constants tab shows a friendly unavailable note
   (`Physical constants are unavailable in the Maxima backend; select SageMath
@@ -351,37 +398,112 @@ and conversions.`
   capability note, and inline help for `#name` names the limitation. Raw
   `sage:` is rejected on Maxima just like SymPy.
 
+### Qalculate! limitations
+
+- **What works on Qalculate!**: ordinary arithmetic, symbolic and numeric
+  evaluation, exact rationals (`fractions exact`; for example `5 m to ft`
+  displays `(6250/381) ft`), `simplify`/`expand` (which lower to the expression
+  because Qalculate simplifies and expands automatically), calculus (`int` /
+  `d/dx`, `sum`, `prod`, and `integrate`/`diff` calls), single-equation
+  `solve` (with or without an inferred single variable) and top-level `==`
+  auto-solve, complex numbers and phasors, combinatorics and factorials,
+  units and conversions (`5 m to ft`, `50 mph -> km/h`, affine `degC`/`degF`
+  temperatures, gauss `G`, `to base`, unit pickers, and **Convert to…**), the
+  curated built-in physical-constants catalog, session assignments, and replay
+  after cancel/restart. `Differentiate`, `Integrate`, and `Solve = 0` next
+  steps remain available when supported.
+- **Unsupported families**: matrices, vectors and vector calculus, plots and
+  the **Plot** next step, raw backend code (`sage:` and raw `qalculate:`),
+  ODE solving, PDE solving, probability distributions, statistics, integral transforms,
+  statistical-mechanics helpers, `steps(...)`/Show steps, `nsolve`, and other
+  advanced Sage-only helpers or unknown functions are rejected with a
+  diagnostic naming `Qalculate!` and SageMath in Settings before worker
+  dispatch. Examples: `unsupported by Qalculate! backend: matrices; select
+  SageMath in Settings for matrices.`, `unsupported by Qalculate! backend:
+  plots; select SageMath in Settings for plots.`, and `unsupported by
+  Qalculate! backend: unknown function `foo`; select SageMath in Settings for
+  advanced Sage-only helpers.`
+- **Rejected commands/forms**: `approx(...)` is unsupported (fixed display
+  precision), `factor(...)` is rejected (Qalculate returns factor vectors rather
+  than the expected product), and `limit`, `taylor`, `nint`, and `find_root`
+  are unsupported. Symbolic constant declarations (`phi = const`), multi-equation
+  or variable-list `solve` systems, and lists are rejected with Qalculate!
+  diagnostics; use SageMath in Settings for these features.
+- **Namespace and bound variables**: free symbolic unknown variables are limited
+  to `x`, `y`, `z`, and `n`. Bound variables in derivatives, integrals,
+  sums/products, and `solve` must also be one of `x`, `y`, `z`, or `n`; other
+  names are rejected with a Qalculate! diagnostic naming SageMath in Settings.
+  Other names must be assigned first (`a = 5`, then `a^2`), and the token guard
+  rejects unknown free identifiers with a structured `QalculateError` before
+  `qalc` can silently reinterpret them as units. Assignments share a global
+  namespace, so assigning `x` shadows bound `x` in later calculus.
+- **Units details**: Qalculate! supports unit quantities, `unit(...)`,
+  conversions, `to base`, affine temperatures (`degC` lowers to `celsius`,
+  `degF` to `fahrenheit`), and unit gauss (`G` lowers to `gauss`; physical
+  `#G` maps to Qalculate `G`). Dimension mismatches such as `5 m to s` and
+  `5 m + 2 s` are rejected before `qalc` with friendly Qalculate! diagnostics.
+  Unit pickers, conversion quick fixes, and the **Convert to…** next step work
+  on Qalculate!.
+- **Constants details**: Qalculate! uses its own curated built-in catalog (5
+  mathematical plus 19 physical constants) derived from the single lowering
+  metadata table; it never shows stale Sage or SciPy rows. `#Wien` and unknown
+  or unavailable constants are rejected in lowering with a Qalculate!
+  diagnostic. The catalog is Ready immediately with provenance
+  `Qalculate! built-in catalog`; inline help and the `#` picker work under
+  Qalculate!, and quick fixes can suggest Qalculate! aliases when its catalog is
+  loaded.
+- **Raw code**: raw `sage:` input is rejected with `unsupported by Qalculate!
+  backend: raw backend code; select SageMath in Settings for raw backend code.`
+  Qalculate! has no raw input escape hatch in the app runtime and hides the
+  Plot and Show steps actions.
+
 ### Constants across backends
 
-- SageMath and SymPy support the friendly built-in mathematical constant names.
-  SageMath copies Sage's exact/symbolic constants. SymPy maps `pi`, `e`,
-  `golden_ratio`, `euler_gamma`, `catalan`, and `log2` to SymPy constants and
-  uses mpmath values at default precision where available for `khinchin`,
-  `glaisher`, `twinprime`, and `mertens`. Maxima supports basic `pi`, `e`, `i`,
-  and `inf` (lowered to `%pi`, `%e`, `%i`, and `inf`) and rejects the named
-  Sage constants with an unsupported diagnostic.
-- `#name` physical constants and the Constants catalog use `scipy.constants`
-  from the active SageMath or SymPy backend's Python. They are approximate
-  runtime floats with CODATA provenance; no SciPy numeric values are hardcoded.
-  Maxima has no physical constants: `#name` input is rejected before worker
-  dispatch, and the catalog shows its friendly unavailable note with no rows.
+- SageMath, SymPy, and Qalculate! support friendly built-in mathematical
+  constant names. SageMath copies Sage's exact/symbolic constants. SymPy maps
+  `pi`, `e`, `golden_ratio`, `euler_gamma`, `catalan`, and `log2` to SymPy
+  constants and uses mpmath values at default precision where available for
+  `khinchin`, `glaisher`, `twinprime`, and `mertens`. Maxima supports basic
+  `pi`, `e`, `i`, and `inf` (lowered to `%pi`, `%e`, `%i`, and `inf`) and
+  rejects the named Sage constants with an unsupported diagnostic. Qalculate!
+  supports `pi`, `e`, `i`/`I`, `golden_ratio`, `catalan`, and
+  `inf`/`oo`/`infinity` (golden ratio lowers to Qalculate `golden`; other named
+  Sage constants such as `euler_gamma`, `log2`, `khinchin`, `glaisher`,
+  `twinprime`, and `mertens` are rejected).
+- `#name` physical constants on SageMath and SymPy use `scipy.constants` from
+  the active backend's Python. They are approximate runtime floats with CODATA
+  provenance; no SciPy numeric values are hardcoded. Qalculate! instead uses
+  its curated built-in catalog of verified Qalculate! metadata for 19 physical
+  constants (`#c`/`#speed_of_light`, `#h`/`#Planck`, `#hbar`, `#G`, `#g`,
+  `#e`/`#elementary_charge`, `#eV`, `#R`/`#gas_constant`, `#alpha`, `#N_A`,
+  `#k`/`#Boltzmann`/`#k_B`, `#sigma`, `#Rydberg`, `#m_e`, `#m_p`, `#m_n`,
+  `#u`/`#atomic_mass`, `#epsilon_0`, `#mu_0`) with static values, units, titles,
+  descriptions, and `Qalculate! built-in catalog` provenance; `#Wien` and
+  unknown constants are rejected in lowering. Maxima has no physical
+  constants: `#name` input is rejected before worker dispatch, and the catalog
+  shows its friendly unavailable note with no rows.
 - On SageMath and SymPy the Constants catalog starts with 12 static Sage
   mathematical constants; a missing SciPy leaves those 12 static entries usable
   and shows a friendly unavailable warning with **Retry** naming the active
   Python (for example `SciPy is not available in the configured SymPy Python;
   physical constants are unavailable.`). On a backend switch, old runtime SciPy
   entries are cleared and the runtime catalog reloads from the new backend;
-  SageMath and SymPy keep the 12 static entries during loading, while Maxima
-  shows the unavailable state.
+  SageMath and SymPy keep the 12 static entries during loading, Qalculate!
+  installs its built-in `Qalculate!` catalog as Ready immediately with no Sage
+  or SciPy rows, and Maxima shows the unavailable state.
 - When SciPy is missing on SageMath/SymPy, the `#` picker keeps static entries
   with an unavailable note for physical constants, and `#name` evaluation
   reports a friendly error such as `physical constants are unavailable because
   SciPy (scipy.constants) could not be imported: ...` while the worker
-  survives.
-- Unit-bearing `#name` constants compose with unit conversions only on the
-  SageMath backend. On SymPy, `#name` values are scalar approximate floats
-  without unit metadata because units and conversions are unsupported, and
-  Maxima rejects physical constants entirely.
+  survives. On Qalculate! the worker reports its built-in `StaticCatalog`
+  constants response (`Qalculate! uses its built-in constants catalog; runtime
+  SciPy physical constants are unavailable; select SageMath in Settings for
+  runtime SciPy constants.`), while `BrowserState` keeps the built-in
+  Qalculate! catalog Ready; no worker call is needed at display time.
+- Unit-bearing `#name` constants compose with unit conversions on SageMath and
+  Qalculate!. On SymPy, `#name` values are scalar approximate floats without
+  unit metadata because units and conversions are unsupported, and Maxima
+  rejects physical constants entirely.
 
 ### Switching and history provenance
 
@@ -390,30 +512,34 @@ and conversions.`
   and selection are preserved.
 - Switching clears stale replay warnings, clears the result-card unit picker
   and assist popup, clears the old runtime constants catalog, restores the 12
-  static Sage mathematical constants fallback on SageMath/SymPy (Maxima shows
-  its unavailable note), and re-lowers the live input preview for the new
-  backend.
+  static Sage mathematical constants fallback on SageMath/SymPy, installs the
+  built-in Qalculate! catalog as Ready on Qalculate! (no Sage or SciPy rows),
+  shows the unavailable note on Maxima, and re-lowers the live input preview
+  for the new backend.
 - Completed history is not replayed into another backend, and session
   variables do not transfer; each backend worker starts a fresh namespace.
 - Every history entry stores its producing `backend` in `history.json`
   (legacy entries default to SageMath). Rail cards, Desk result cards, and
-  Desk history rows show a `SageMath`, `SymPy`, or `Maxima` provenance badge.
+  Desk history rows show a `SageMath`, `SymPy`, `Maxima`, or `Qalculate!`
+  provenance badge.
 - Result-card copy labels follow the entry's backend: `Copy Sage`,
-  `Copy SymPy`, or `Copy Maxima`. Desk history tooltips use `Sage:`,
-  `SymPy code:`, or `Maxima code:` prefixes. Selecting an older entry after
-  switching keeps its original label, badge, and copied code.
-- The Help panel shows `backend: SageMath`, `backend: SymPy`, or
-  `backend: Maxima` and an active capability note; for SymPy and Maxima it
-  lists unavailable feature families and points to SageMath in Settings while
-  retaining the existing Sage-oriented help content.
+  `Copy SymPy`, `Copy Maxima`, or `Copy Qalculate`. Desk history tooltips use
+  `Sage:`, `SymPy code:`, `Maxima code:`, or `Qalculate! code:` prefixes.
+  Selecting an older entry after switching keeps its original label, badge,
+  and copied code.
+- The Help panel shows `backend: SageMath`, `backend: SymPy`, `backend:
+  Maxima`, or `backend: Qalculate!` and an active capability note; for SymPy,
+  Maxima, and Qalculate! it lists unavailable feature families and points to
+  SageMath in Settings while retaining the existing Sage-oriented help content.
 
 ### TOML backend manifests
 
 `src/cas/manifest.rs` defines a pure, offline TOML manifest schema
 (`schema_version = 1`) with built-in examples
-`src/cas/manifests/sage.toml`, `src/cas/manifests/sympy.toml`, and
-`src/cas/manifests/maxima.toml`. Schema 1 tables are `[backend]` (id, display
-name, raw code label, thread prefix), `[discovery]` (probe, ordered
+`src/cas/manifests/sage.toml`, `src/cas/manifests/sympy.toml`,
+`src/cas/manifests/maxima.toml`, and
+`src/cas/manifests/qalculate.toml`. Schema 1 tables are `[backend]` (id,
+display name, raw code label, thread prefix), `[discovery]` (probe, ordered
 interpreter candidates, error templates), `[worker]` (JSON-lines protocol,
 startup timeout, args, one entry point), `[capabilities]` (every
 `BackendFeature` boolean plus cancellation strategy), and `[syntax]` (raw
@@ -424,15 +550,18 @@ line/column when available; loading is deterministic and never runs workers,
 scripts, or network calls.
 
 Manifest lowering is a pure integration seam, not the default app runtime yet:
-the app still dispatches through the existing Sage, SymPy, and Maxima lowering
-paths (`MaximaLowering` and runtime Maxima discovery remain authoritative).
-Schema v1 `[discovery]` models the generic Python proxy probe and candidates;
-Maxima's separate executable validation is runtime-only, and manifest `[syntax]`
-mappings are metadata while runtime lowering enforces capability gates. There
-is no dynamic backend loading UI or automatic manifest-driven backend dropdown
-in this release; that work remains issue #94 (the SymPy manifest's
-`raw_prefix = "sympy:"` and the Maxima manifest's `raw_prefix = "maxima:"` are
-canonical metadata, while runtime raw code remains disabled on both).
+the app still dispatches through the existing Sage, SymPy, Maxima, and
+Qalculate! lowering paths (`MaximaLowering`, `QalculateLowering`, and runtime
+Maxima/Qalculate! discovery remain authoritative). Schema v1 `[discovery]`
+models the generic Python proxy probe and candidates; Maxima's separate
+executable validation and Qalculate!'s `qalc --version` executable validation
+are runtime-only, and manifest `[syntax]` mappings are metadata while runtime
+lowering enforces capability gates. There is no dynamic backend loading UI or
+automatic manifest-driven backend dropdown in this release; that work remains
+issue #94 (the SymPy manifest's `raw_prefix = "sympy:"`, the Maxima manifest's
+`raw_prefix = "maxima:"`, and the Qalculate! manifest's `raw_prefix =
+"qalculate:"` are canonical metadata, while runtime raw code remains disabled
+on all three).
 
 ## Architecture
 
@@ -616,10 +745,10 @@ backend computes.
 Friendly input is whitespace-insensitive, single-line math. The live preview
 above the input shows how your input is parsed, and every result can be copied
 as LaTeX, Typst (via local pandoc), or as its equivalent backend code (`Copy
-Sage`, `Copy SymPy`, or `Copy Maxima`). The examples below assume the default
-SageMath backend; SymPy and Maxima support the subsets listed in
-[CAS backends](#cas-backends) and reject unsupported constructs with a friendly
-diagnostic instead of claiming they work.
+Sage`, `Copy SymPy`, `Copy Maxima`, or `Copy Qalculate`). The examples below
+assume the default SageMath backend; SymPy, Maxima, and Qalculate! support the
+subsets listed in [CAS backends](#cas-backends) and reject unsupported
+constructs with a friendly diagnostic instead of claiming they work.
 
 | Construct | Examples | Sage equivalent |
 |---|---|---|
@@ -689,7 +818,9 @@ Details worth knowing:
   `golden_ratio`, function and command names) and reserved `__` worker names
   can't be declared as constants or used as ordinary assignment targets (e.g.
   `matrix = 5` is rejected). Redeclaring a constant is harmless, and a later
-  `name = <expression>` assignment replaces it with a value.
+  `name = <expression>` assignment replaces it with a value. Qalculate! rejects
+  constant declarations (`phi = const`) with a positioned Qalculate! diagnostic
+  naming SageMath in Settings while still supporting value assignments.
 - **Built-in Sage constants**: friendly notation recognizes the exact Sage
   symbolic constants `pi`/`π`, `e`, `golden_ratio` (`\phi` preview),
   `euler_gamma` (`\gamma_E`), `catalan` (`G`), `log2` (`\log(2)`),
@@ -715,19 +846,33 @@ Details worth knowing:
   `mertens` use mpmath values at default precision when available (otherwise
   stay symbolic). On the Maxima backend only basic `pi`, `e`, `i`/`I`, and
   `inf` map to Maxima `%pi`, `%e`, `%i`, and `inf`; the named Sage constants are
-  rejected with an unsupported diagnostic.
-- **Physical constants (`#name`)**: prefix a SciPy physical constant with `#`
+  rejected with an unsupported diagnostic. On the Qalculate! backend only
+  `pi`/`π`, `e`, `i`/`I`, `golden_ratio` (lowered to Qalculate `golden`),
+  `catalan`, and `inf`/`oo`/`infinity` (lowered to `infinity`) are supported;
+  other named Sage constants (`euler_gamma`, `log2`, `khinchin`, `glaisher`,
+  `twinprime`, `mertens`) are rejected with a Qalculate! diagnostic.
+- **Physical constants (`#name`)**: prefix a physical constant with `#`
   to keep it distinct from ordinary variables: `#c` → `299792458 m/s`,
-  `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`. Supported names are the
-  exact SciPy aliases `c`/`speed_of_light`, `mu_0`, `epsilon_0`, `h`/`Planck`,
-  `hbar`, `G`/`gravitational_constant`, `g`, `e`/`elementary_charge`,
-  `eV`/`electron_volt`, `R`/`gas_constant`, `alpha`/`fine_structure`,
-  `N_A`/`Avogadro`, `k`/`Boltzmann`/`k_B`, `sigma`/`Stefan_Boltzmann`, `Wien`,
-  `Rydberg`, `m_e`/`electron_mass`, `m_p`/`proton_mass`,
-  `m_n`/`neutron_mass`, and `u`/`atomic_mass`, or case-sensitive lowercase
-  normalized slugs of any `scipy.constants.physical_constants` key (runs of
-  non-`[a-z0-9]` become `_`; e.g. `#speed_of_light_in_vacuum`,
-  `#electron_mass`). `#` is a single-atom prefix, not a comment or operator,
+  `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`. On SageMath and SymPy,
+  supported names are the exact SciPy aliases `c`/`speed_of_light`, `mu_0`,
+  `epsilon_0`, `h`/`Planck`, `hbar`, `G`/`gravitational_constant`, `g`,
+  `e`/`elementary_charge`, `eV`/`electron_volt`, `R`/`gas_constant`,
+  `alpha`/`fine_structure`, `N_A`/`Avogadro`, `k`/`Boltzmann`/`k_B`,
+  `sigma`/`Stefan_Boltzmann`, `Wien`, `Rydberg`, `m_e`/`electron_mass`,
+  `m_p`/`proton_mass`, `m_n`/`neutron_mass`, and `u`/`atomic_mass`, or
+  case-sensitive lowercase normalized slugs of any
+  `scipy.constants.physical_constants` key (runs of non-`[a-z0-9]` become `_`;
+  e.g. `#speed_of_light_in_vacuum`, `#electron_mass`). On Qalculate!, `#name`
+  resolves only the curated Qalculate! catalog's 19 verified physical constants
+  plus the 5 supported mathematical constants: `#c`/`#speed_of_light`,
+  `#h`/`#Planck`, `#hbar`, `#G`/`#gravitational_constant`, `#g`,
+  `#e`/`#elementary_charge`, `#eV`, `#R`/`#gas_constant`,
+  `#alpha`/`#fine_structure`, `#N_A`/`#Avogadro`,
+  `#k`/`#Boltzmann`/`#k_B`, `#sigma`/`#Stefan_Boltzmann`, `#Rydberg`,
+  `#m_e`, `#m_p`, `#m_n`, `#u`/`#atomic_mass`, `#epsilon_0`, and `#mu_0`;
+  `#Wien`, unknown/unavailable names, and non-curated slugs are rejected in
+  lowering with a Qalculate! diagnostic naming SageMath in Settings. `#` is a
+  single-atom prefix, not a comment or operator,
   and must immediately precede an ASCII name with no whitespace (`#c` works,
   `# c` is malformed); `#` alone, `##`, non-ASCII names, uppercase/malformed
   slugs, unknown simple names, and `#i`/`#I` (use bare `i`/`I`) get positioned
@@ -747,19 +892,25 @@ Details worth knowing:
   dimensionless constants remain ordinary scalars. Values/arithmetic,
   `approx`, calculus, plots, session replay, and Copy Sage work on SageMath;
   `#name` values, arithmetic, and `approx` work on SymPy as scalar floats
-  without unit metadata because units and plots require SageMath. Maxima has
+  without unit metadata because units and plots require SageMath. On
+  Qalculate!, `#name` values are curated static catalog values with units and
+  work with unit composition, conversions, and Qalculate!'s supported
+  arithmetic/calculus; `approx` and plots are unsupported there. Maxima has
   no physical constants: `#name` is rejected with a capability diagnostic
   naming SageMath in Settings, and the Constants catalog shows a friendly
   unavailable note with no rows. On SageMath and SymPy the constants are also
   available in the runtime SciPy constants catalog loaded from the active
   backend's Python (no numeric SciPy values or physical-constant tables are
-  hardcoded in Rust/JSON). `#` syntax is `case-sensitive` and no sampling/rvs
-  helpers are provided. If SciPy is missing, `#name` evaluation gives a
+  hardcoded in Rust/JSON for those runtime catalogs); Qalculate! uses its own
+  curated built-in catalog in Rust with static values, titles, descriptions,
+  units, and `Qalculate! built-in catalog` provenance, with no Sage or SciPy
+  rows. `#` syntax is `case-sensitive` and no sampling/rvs helpers are
+  provided. If SciPy is missing on SageMath/SymPy, `#name` evaluation gives a
   friendly error stating that SciPy (`scipy.constants`) could not be imported
   and the worker survives while Sage constants remain usable; the Constants
   catalog instead shows an unavailable warning naming the active backend's
-  Python. Raw `sage:` code is untouched on SageMath and rejected on SymPy and
-  Maxima.
+  Python. Raw `sage:` code is untouched on SageMath and rejected on SymPy,
+  Maxima, and Qalculate!.
 - **Constants picker (`#`)**: typing `#` opens an in-place, searchable
   constants picker that filters aliases, titles, slugs, symbols, values, and
   descriptions as you type. Selecting a physical constant inserts its
@@ -769,7 +920,9 @@ Details worth knowing:
   On SageMath and SymPy, static Sage mathematical constants remain listed and
   insertable when SciPy is absent, with a friendly unavailable note for
   physical constants. On Maxima the `#` picker stays empty with the Maxima
-  capability note and no static Sage rows.
+  capability note and no static Sage rows. On Qalculate! the `#` picker lists
+  the built-in Qalculate! catalog's mathematical and physical entries with
+  preferred aliases and fallback `#slug`, and needs no SciPy load.
 - **Units and conversions**: numeric literals followed by a unit expression
   are quantities (`5 m`, `5m`, `5 m/s^2`, `100 km/h`), evaluated against an
   offline exact-factor catalog. **Collision rule**: bare identifiers keep
@@ -830,11 +983,21 @@ Details worth knowing:
   example `1 in = 0.0254 m`, `1 eV = 1.602176634e-19 J`, `1 kWh = 3.6 MJ`,
   `0 °C = 273.15 K`), while `#name` physical constants are approximate runtime
   values with CODATA provenance from the installed SciPy `scipy.constants`
-  database. **Units and conversions require the SageMath backend**: on SymPy
+  database. On Qalculate!, `#name` physical constants are curated static values
+  from the built-in `Qalculate! built-in catalog` (no Sage or SciPy rows), with
+  units and titles/descriptions derived from the same metadata table used by
+  lowering. **Units and conversions are supported on SageMath and Qalculate!**: on SymPy
   and Maxima, unit quantities, `unit(...)`, conversions, and unit-bearing
   physical-constant composition are rejected before worker dispatch, unit
   picker rows are withheld with a capability note, and the result-card
-  **Convert to…** action is omitted.
+  **Convert to…** action is omitted. Qalculate! supports unit quantities,
+  `unit(...)`, conversions, `to base`, affine temperatures (`degC` lowers to
+  `celsius`, `degF` to `fahrenheit`), unit gauss (`G` -> `gauss`; physical
+  `#G` -> `G`), unit pickers, conversion quick fixes, and **Convert to…**;
+  incompatible dimensions such as `5 m to s` and `5 m + 2 s` are rejected
+  before `qalc` with Qalculate! diagnostics. Qalculate! results use exact
+  rational output (`fractions exact`), for example `5 m to ft` renders
+  `(6250/381) ft`.
 - **Unit and conversion picker**: unit suggestions open automatically after
   `unit(` and after `to ` / `-> ` with trailing whitespace; explicit `Tab` at a
   unit position such as `9.81 ` opens the full searchable unit picker grouped
@@ -907,7 +1070,7 @@ Details worth knowing:
   appear inline in the input card with the active input diagnostic and hint,
   and on error result cards next to the backend copy action (**Copy Sage** on
   SageMath entries, **Copy SymPy** on SymPy entries, **Copy Maxima** on Maxima
-  entries). Each button is a native,
+  entries, **Copy Qalculate** on Qalculate! entries). Each button is a native,
   keyboard-accessible control with a hover tooltip that states the exact
   rewrite and that the input is only rewritten and will not be evaluated until
   you press Enter or submit. Clicking one rewrites the editor at the exact
@@ -966,8 +1129,8 @@ Details worth knowing:
   does not steal focus from the editor; clicking it focuses the editor, and
   keyboard/mouse handling for popups and **Next steps** is unchanged.
 - **Step-by-step integration**: `steps(...)` and **Show steps** require the
-  SageMath backend (advanced Sage-only helpers); on SymPy and Maxima they are
-  rejected or hidden. On SageMath, `steps(...)` wraps exactly one integral argument in any
+  SageMath backend (advanced Sage-only helpers); on SymPy, Maxima, and
+  Qalculate! they are rejected or hidden. On SageMath, `steps(...)` wraps exactly one integral argument in any
   of the three `int` forms: `steps(int x^2 dx)`,
   `steps(int x^2 dx, x=0..1)`, and `steps(int 0..1 x^2 dx)` (for example
   `steps(int x*exp(x) dx)` for integration by parts). The worker runs SymPy's
@@ -1046,8 +1209,8 @@ Details worth knowing:
   gives a friendly error, and reassigning it to a number (`phi = 2`) makes it
   usable.
 - **Differential equations**: ODEs require the SageMath backend; the separate
-  SymPy and Maxima backends reject `y' == ...` and `ode(...)` with an
-  unsupported diagnostic. `'` is a postfix derivative on the dependent
+  SymPy, Maxima, and Qalculate! backends reject `y' == ...` and `ode(...)` with
+  an unsupported diagnostic. `'` is a postfix derivative on the dependent
   name: `y'` is the first derivative with respect to the default independent
   variable `x`, `y''` is second order, and `y'(t)`/`y''(t)` name an explicit
   independent variable `t`. Prime is distinct from factorial `!`
@@ -1080,8 +1243,8 @@ Details worth knowing:
   second-order parameters; the equivalent Sage form for reference is
   `desolve(diff(y(x), x) == k*y(x), y(x))`.
 - **Partial differential equations**: PDEs require the SageMath backend; the
-  separate SymPy and Maxima backends reject PDE suffix shorthand with an
-  unsupported diagnostic. Textbook suffix shorthand works inside
+  separate SymPy, Maxima, and Qalculate! backends reject PDE suffix shorthand
+  with an unsupported diagnostic. Textbook suffix shorthand works inside
   top-level `==` PDE equations: `u_t` is ∂u/∂t, `u_x` is ∂u/∂x, repeated or
   mixed suffix letters mean higher or mixed partial derivatives (`u_tt`,
   `u_xx`, `u_xy`), and bare `u` in the same equation refers to the dependent
@@ -1111,8 +1274,8 @@ Details worth knowing:
   raw `sage:` remains the escape hatch. See SymPy's PDE documentation:
   https://docs.sympy.org/latest/modules/solvers/pde.html.
 - **Laplace and Fourier transforms**: transforms require the SageMath backend;
-  the separate SymPy and Maxima backends reject them with an unsupported
-  diagnostic. Four
+  the separate SymPy, Maxima, and Qalculate! backends reject them with an
+  unsupported diagnostic. Four
   three-argument commands are
   available: `laplace(expr, t, s)`, `inverse_laplace(expr, s, t)`,
   `fourier(expr, x, k)`, and `inverse_fourier(expr, k, x)`. The first argument
@@ -1178,8 +1341,8 @@ Details worth knowing:
   positioned parser diagnostics; runtime non-scalars give friendly worker
   errors. Double factorial and Stirling numbers are out of scope.
 - **Probability distributions**: distribution helpers require the SageMath
-  backend; the SymPy and Maxima backends reject them with an unsupported
-  diagnostic.
+  backend; the SymPy, Maxima, and Qalculate! backends reject them with an
+  unsupported diagnostic.
   Direct scalar PDF/PMF helpers with companion
   `<family>_cdf`, `<family>_mean`, `<family>_variance`, and `<family>_stddev`
   functions (no distribution objects; help category Statistics). Families are
@@ -1205,8 +1368,8 @@ Details worth knowing:
   and equations are rejected with positioned parser diagnostics or friendly
   worker errors, and the worker survives); sampling/`rvs` is deferred in v1.
 - **Statistics and statistical mechanics**: list statistics and
-  statistical-mechanics helpers require the SageMath backend; the SymPy and
-  Maxima backends reject `mean`/`variance`/`stddev` as statistics and
+  statistical-mechanics helpers require the SageMath backend; the SymPy,
+  Maxima, and Qalculate! backends reject `mean`/`variance`/`stddev` as statistics and
   `boltzmann`, `fermi_dirac`, `bose_einstein`, `maxwell_boltzmann`, and
   `partition` as advanced Sage-only helpers. List statistics `mean(v)`,
   `variance(v)`, and `stddev(v)` take one vector/list of scalar values and use
@@ -1567,13 +1730,18 @@ constants (`#name`) notes above and [CAS backends](#cas-backends)). Exact
 mathematical constants stay the 12 static Sage values for browsing and
 insertion on SageMath and SymPy; physical constants are approximate runtime
 floats from the active Python. On the SymPy backend, runtime physical constants
-are scalar values without unit metadata. On Maxima the tab shows a friendly
+are scalar values without unit metadata. On Qalculate! the tab lists the
+built-in `Qalculate!` catalog (5 mathematical plus 19 physical constants)
+derived from the Qalculate! lowering metadata table, with provenance
+`Qalculate! built-in catalog`; it has no Sage or SciPy rows, is Ready
+immediately, and needs no worker call at display time. On Maxima the tab shows a friendly
 unavailable note (`Physical constants are unavailable in the Maxima backend;
 select SageMath in Settings for physical constants.`) with no rows: no static
 Sage constants or SciPy entries are injected.
 
 The tab provides **search** (matching name/alias/title/description/units/value
-and related fields), a source filter with **All**, **Sage**, and **SciPy**, a
+and related fields), a source filter with **All**, **Sage**, and **SciPy**
+(plus **Qalculate!** when the Qalculate! catalog is loaded), a
 **category** filter (`Mathematical`/`Physical`), and a unit text filter, plus a
 **Refresh** button. The list is **virtualized** for fast scrolling; each row
 shows the insert expression, title, source, category, and units/dimensionless
@@ -1595,7 +1763,8 @@ lookup) using the clipboard. **Insert into input** loads the expression
 editor, focuses it, closes the browser, and **does not auto-run** — press Enter
 to evaluate; like the Examples tab this replaces the current input text.
 Infinity inserts bare `inf` (not a `#` physical constant); `#name` is only for
-SciPy physical constants.
+physical constants (SciPy on SageMath/SymPy, curated Qalculate! names on
+Qalculate!).
 
 Status states cover **Loading** physical constants (static Sage entries are
 usable immediately on SageMath and SymPy), a missing SciPy **unavailable**
@@ -1604,7 +1773,9 @@ remain usable (the message names the active Python, for example `SciPy is not
 available in the configured SymPy Python; physical constants are unavailable.`),
 transport or protocol **errors** with a friendly message and **Retry**, and an
 explicit **Refresh** action for manual reload. On Maxima the unavailable note
-names the Maxima backend limitation and points to SageMath. SciPy catalog cache
+names the Maxima backend limitation and points to SageMath. Qalculate! keeps
+its built-in catalog Ready across switches, restarts, and bridge errors (no
+Sage/SciPy rows and no stale entries). SciPy catalog cache
 lifetime follows the **worker generation**: on worker restart, backend switch,
 or recovery the runtime SciPy entries are cleared and re-requested automatically
 from the active backend when the new worker becomes ready, while the **static
@@ -1707,7 +1878,7 @@ pending work, and help state.
   preview and input line in the center, template buttons
   (`∫`, `d/dx`, `lim`, `Σ`, `solve`, `simplify`, `factor`, `expand`, `approx`,
   `plot`), a result card with **Copy LaTeX** / **Copy Typst** / **Copy Sage**
-  or **Copy SymPy** or **Copy Maxima** / **Copy text** buttons (Copy Typst
+  or **Copy SymPy** or **Copy Maxima** or **Copy Qalculate** / **Copy text** buttons (Copy Typst
   appears when the result has LaTeX; the code copy label follows the entry's
   backend), **Show steps**
   and the wrapped **Next steps** row (with **Convert to…** compatible-unit
@@ -1722,11 +1893,12 @@ examples**, **Formula collection**, **Constants catalog**, and **Guide &
 reference** buttons that open the Examples & Formulas browser (the Constants
 catalog button opens the Constants tab, and Guide & reference opens the Guide
 tab), and template chips that insert a snippet with the cursor in the
-first blank. The panel header shows `backend: SageMath`, `backend: SymPy`, or
-`backend: Maxima`, and an active-backend capability note is shown for the
-active backend: SageMath reports all localcas features are supported; SymPy and
-Maxima list unavailable feature families and point to SageMath in Settings.
-Existing Sage-oriented help content stays available on all three backends. It
+first blank. The panel header shows `backend: SageMath`, `backend: SymPy`,
+`backend: Maxima`, or `backend: Qalculate!`, and an active-backend capability
+note is shown for the active backend: SageMath reports all localcas features
+are supported; SymPy, Maxima, and Qalculate! list unavailable feature families
+and point to SageMath in Settings. Existing Sage-oriented help content stays
+available on all four backends. It
 also has a **Guided tour**
 button to replay the tour. A quiet read-only inline help strip in the input
 card previews recognized command/function/constant/unit metadata while you
@@ -1765,7 +1937,8 @@ type, while F1 or the Help button still opens this full panel.
 - **Quick fixes**: deterministic quick-fix buttons appear inline with input
   diagnostics and on error result cards next to the backend copy action
   (**Copy Sage** on SageMath entries, **Copy SymPy** on SymPy entries,
-  **Copy Maxima** on Maxima entries); see
+  **Copy Maxima** on Maxima entries, **Copy Qalculate** on Qalculate! entries);
+  see
   **Inline and error-card quick fixes** above for rule details, exact labels,
   click behavior, and suppression cases. Examples include `Replace fot with ft`,
   `Replace kgg with kg`, `Add )`, `Use == to solve`, `Replace simplfy with
@@ -1814,12 +1987,12 @@ desk), walking through the header/status/logo, the input card and live typeset
 preview, Enter evaluation with `#`/unit pickers and Tab-accepted suggestions,
 results and copy actions (the guided-tour text currently lists **Copy Sage**;
 actual result-card copy labels follow each entry's backend: **Copy Sage**,
-**Copy SymPy**, or **Copy Maxima**, while **Copy LaTeX** and **Copy Typst**
-stay available), contextual help
+**Copy SymPy**, **Copy Maxima**, or **Copy Qalculate**, while **Copy LaTeX**
+and **Copy Typst** stay available), contextual help
 and clickable
 examples and templates, session variables and symbolic constants (`a = 5`,
 `phi = const`), Settings (layout switch, color schemes, backend and
-Sage/SymPy/Maxima/Pandoc interpreter and tool overrides) and the
+Sage/SymPy/Maxima/Qalculate!/Pandoc interpreter and tool overrides) and the
 Examples/formulas/constants browser, and plots/raw Sage. The callout shows
 progress (for example `2 / 8`) and **Back** / **Next** / **Skip** / **Finish**
 controls; **Finish** appears on the last step, and **Esc** dismisses the tour
@@ -1916,8 +2089,8 @@ If `pandoc` is missing or the command fails, an inline
 stays available so you can retry after fixing the issue. A hung `pandoc`
 process is stopped after 10 seconds and reported as a failure. Changing the
 pandoc executable invalidates cached finished conversions. **Copy LaTeX**,
-the backend copy action (**Copy Sage**, **Copy SymPy**, or **Copy Maxima**,
-matching the entry's backend), and **Copy text** continue to work
+the backend copy action (**Copy Sage**, **Copy SymPy**, **Copy Maxima**, or
+**Copy Qalculate**, matching the entry's backend), and **Copy text** continue to work
 independently. To use a
 different pandoc executable, set **Pandoc executable (Copy Typst)** in
 **Settings**; leave it blank to use `pandoc` on `PATH`.
@@ -2059,9 +2232,10 @@ fallbacks):
 
 - `$XDG_CONFIG_HOME/localcas/settings.json` — layout, color scheme id
   (`color_scheme`, default `"dark_laboratory"`), selected CAS backend
-  (`backend`, `"sage"` default, `"sympy"`, or `"maxima"`; missing legacy
-  values and unknown ids fall back to `"sage"`), optional `sage_python`,
-  `sympy_python`, and `maxima_path` interpreter/executable overrides, optional
+  (`backend`, `"sage"` default, `"sympy"`, `"maxima"`, or `"qalculate"`;
+  missing legacy values and unknown ids fall back to `"sage"`), optional
+  `sage_python`, `sympy_python`, `maxima_path`, and `qalc_path`
+  interpreter/executable overrides, optional
   pandoc executable override for Copy Typst
   (`pandoc`), guided-tour onboarding state (`tour_completed`, default `false`;
   missing in legacy files means `false`, so the tour auto-starts), and history
@@ -2071,9 +2245,9 @@ fallbacks):
   Missing export fields in legacy files use these defaults.
 - `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
   200 entries; pending calculations are not saved). Each entry persists its
-  producing backend (`backend`: `sage`, `sympy`, or `maxima`; legacy entries
-  default to SageMath) for provenance badges and `Copy Sage`/`Copy SymPy`/`Copy
-  Maxima` labels.
+  producing backend (`backend`: `sage`, `sympy`, `maxima`, or `qalculate`;
+  legacy entries default to SageMath) for provenance badges and
+  `Copy Sage`/`Copy SymPy`/`Copy Maxima`/`Copy Qalculate` labels.
 - `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formula
   definitions (same schema as built-ins; built-ins themselves are embedded
   read-only in the binary). Written atomically via a temp file and rename.
@@ -2089,7 +2263,7 @@ history; history persists.
 
 ## Testing and development
 
-Fast routine development checks (do not launch real Sage, SymPy, or Maxima):
+Fast routine development checks (do not launch real Sage, SymPy, Maxima, or Qalculate!):
 
 ```sh
 cargo build
@@ -2098,14 +2272,18 @@ cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 ```
 
-`cargo test` includes unit tests for the parser/LaTeX/Sage/SymPy/Maxima
+`cargo test` includes unit tests for the parser/LaTeX/Sage/SymPy/Maxima/Qalculate!
 lowering, backend contract, manifest loader, renderer, help registry and docs
 drift checks, and app state, plus the fast `cli_version` and `install_script`
-integration tests. The real-Sage integration targets (`worker_protocol` and
-`sage_bridge`) are gated behind the `sage-tests` feature because Sage
-interpreter startup dominates test runtime; the real-SymPy integration target
-(`sympy_backend`) is gated behind `sympy-tests`, and the real-Maxima
-integration target (`maxima_backend`) is gated behind `maxima-tests`.
+integration tests. The default fast suite never launches `qalc` or a Python proxy that
+invokes `qalc` (Qalculate! script self-tests inspect embedded Python source or
+run pure helper functions only). The real-Sage integration targets
+(`worker_protocol` and `sage_bridge`) are gated behind the `sage-tests` feature
+because Sage interpreter startup dominates test runtime; the real-SymPy
+integration target (`sympy_backend`) is gated behind `sympy-tests`, the
+real-Maxima integration target (`maxima_backend`) is gated behind
+`maxima-tests`, and the real-Qalculate! integration target
+(`qalculate_backend`) is gated behind `qalculate-tests`.
 
 Full suite (required before commit/merge/PR):
 
@@ -2113,18 +2291,20 @@ Full suite (required before commit/merge/PR):
 CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests
 CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests
 CARGO_BUILD_JOBS=$(nproc) cargo test --features maxima-tests
-CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests,maxima-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --features qalculate-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests
 cargo fmt --all -- --check
-cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests -- -D warnings
+cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests -- -D warnings
 ```
 
-Targeted real-Sage, SymPy, and Maxima runs:
+Targeted real-Sage, SymPy, Maxima, and Qalculate! runs:
 
 ```sh
 cargo test --test worker_protocol --features sage-tests
 cargo test --test sage_bridge --features sage-tests
 cargo test --test sympy_backend --features sympy-tests
 cargo test --test maxima_backend --features maxima-tests
+cargo test --test qalculate_backend --features qalculate-tests
 ```
 
 The real-Sage integration tests require Sage: if no Sage-capable Python
@@ -2136,8 +2316,11 @@ real local worker. The `maxima_backend` integration tests skip gracefully
 (printing `skipping Maxima backend integration tests: ...` with the discovery
 error) when no Maxima executable or Python 3 proxy is discovered; when Maxima
 is present they run against the real local worker and persistent Maxima
-process. The manifest tests and default doc/drift tests always run in the fast
-suite.
+process. The `qalculate_backend` integration tests skip gracefully (printing
+`skipping Qalculate! backend integration tests: ...` with the discovery error)
+when no `qalc` executable or Python 3 proxy is discovered; when Qalculate! is
+present they run against the real local proxy and one-shot `qalc` backend. The
+manifest tests and default doc/drift tests always run in the fast suite.
 
 Installer and packaging scripts also have standalone shell tests (the packaging
 test needs `makepkg` on an Arch-family system):
@@ -2162,11 +2345,11 @@ Issues and pull requests are welcome on GitHub:
   expected, what happened instead, your OS and architecture, the localcas
   version (`localcas --version`), the active CAS backend, and its version
   (shown in the header status pill; for SageMath also `sage --version`, for
-  Maxima `maxima --version`). For UI issues, mention the layout and color
-  scheme when relevant.
+  Maxima `maxima --version`, for Qalculate! `qalc --version`). For UI issues,
+  mention the layout and color scheme when relevant.
 - **Feature requests**: describe the math or workflow you want and an example
   input if possible. On SageMath, check whether the raw `sage:` escape hatch
-  already covers it; on SymPy or Maxima, check the
+  already covers it; on SymPy, Maxima, or Qalculate!, check the
   [CAS backends](#cas-backends) limitations and whether the SageMath backend
   provides the feature.
 - **Pull requests**: keep changes focused, add or update tests where behavior
@@ -2175,10 +2358,11 @@ Issues and pull requests are welcome on GitHub:
   before commit/merge/PR (`CARGO_BUILD_JOBS=$(nproc) cargo test --features
   sage-tests`, `CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests`,
   `CARGO_BUILD_JOBS=$(nproc) cargo test --features maxima-tests`,
+  `CARGO_BUILD_JOBS=$(nproc) cargo test --features qalculate-tests`,
   `CARGO_BUILD_JOBS=$(nproc) cargo test --features
-  sage-tests,sympy-tests,maxima-tests`, `cargo fmt --all -- --check`,
+  sage-tests,sympy-tests,maxima-tests,qalculate-tests`, `cargo fmt --all -- --check`,
   `cargo clippy --all-targets --features
-  sage-tests,sympy-tests,maxima-tests -- -D warnings`). Use the standalone shell checks as
+  sage-tests,sympy-tests,maxima-tests,qalculate-tests -- -D warnings`). Use the standalone shell checks as
   targeted checks when changing the installer or packaging. Do not include
   secrets, credentials, or unrelated generated files.
 - Contributions are accepted under the project's GPL-3.0-or-later license; by

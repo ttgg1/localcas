@@ -4927,6 +4927,7 @@ fn documented_capability_table_matches_backend_capabilities() {
     let sage = BackendCapabilities::sage();
     let sympy = BackendCapabilities::sympy();
     let maxima = BackendCapabilities::maxima();
+    let qalculate = BackendCapabilities::qalculate();
     let mut seen = HashSet::new();
     for line in body.lines() {
         let line = line.trim();
@@ -4937,7 +4938,7 @@ fn documented_capability_table_matches_backend_capabilities() {
             continue;
         }
         let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
-        assert_eq!(cells.len(), 4, "capability row must have 4 columns: {line}");
+        assert_eq!(cells.len(), 5, "capability row must have 5 columns: {line}");
         let feature = BackendFeature::ALL
             .iter()
             .copied()
@@ -4959,10 +4960,16 @@ fn documented_capability_table_matches_backend_capabilities() {
             maxima.supports(feature),
             "Maxima support drifts from BackendCapabilities::maxima() for {feature:?}"
         );
+        assert_eq!(
+            cells[4] == "yes",
+            qalculate.supports(feature),
+            "Qalculate! support drifts from BackendCapabilities::qalculate() for {feature:?}"
+        );
         assert!(
             matches!(cells[1], "yes" | "no")
                 && matches!(cells[2], "yes" | "no")
-                && matches!(cells[3], "yes" | "no"),
+                && matches!(cells[3], "yes" | "no")
+                && matches!(cells[4], "yes" | "no"),
             "support cells must be yes/no: {line}"
         );
     }
@@ -4990,6 +4997,26 @@ fn documented_capability_table_matches_backend_capabilities() {
         );
     }
 
+    let qalculate_start = readme
+        .find("### Qalculate! limitations")
+        .expect("README must document Qalculate! limitations");
+    let qalculate_body = &readme[qalculate_start..];
+    let qalculate_end = qalculate_body
+        .find("\n### ")
+        .unwrap_or(qalculate_body.len());
+    let qalculate_limitations = test_support::normalize(&qalculate_body[..qalculate_end]);
+    for feature in BackendFeature::ALL
+        .iter()
+        .filter(|feature| !qalculate.supports(**feature))
+    {
+        let label = test_support::normalize(feature.label());
+        assert!(
+            qalculate_limitations.contains(&label),
+            "README Qalculate! limitations missing unavailable feature label {:?}",
+            feature.label()
+        );
+    }
+
     let guide = include_str!("../../docs/guide/backends.md");
     let parse_list = |prefix: &str| -> Vec<&str> {
         guide
@@ -5005,6 +5032,8 @@ fn documented_capability_table_matches_backend_capabilities() {
     let documented_sympy_unsupported = parse_list("- SymPy does not support: ");
     let documented_maxima = parse_list("- Maxima supports: ");
     let documented_maxima_unsupported = parse_list("- Maxima does not support: ");
+    let documented_qalculate = parse_list("- Qalculate supports: ");
+    let documented_qalculate_unsupported = parse_list("- Qalculate does not support: ");
     assert_eq!(
         documented_sage,
         backend_feature_labels(&sage),
@@ -5038,6 +5067,20 @@ fn documented_capability_table_matches_backend_capabilities() {
         documented_maxima_unsupported, expected_maxima_unsupported,
         "backends guide Maxima unavailable list drifts from BackendCapabilities::maxima()"
     );
+    assert_eq!(
+        documented_qalculate,
+        backend_feature_labels(&qalculate),
+        "backends guide Qalculate! capability list drifts from BackendCapabilities::qalculate()"
+    );
+    let expected_qalculate_unsupported: Vec<&str> = BackendFeature::ALL
+        .iter()
+        .filter(|feature| !qalculate.supports(**feature))
+        .map(|feature| feature.label())
+        .collect();
+    assert_eq!(
+        documented_qalculate_unsupported, expected_qalculate_unsupported,
+        "backends guide Qalculate! unavailable list drifts from BackendCapabilities::qalculate()"
+    );
     assert!(
         documented_sage.len() > documented_sympy.len(),
         "SageMath must document strictly more support than SymPy"
@@ -5045,6 +5088,10 @@ fn documented_capability_table_matches_backend_capabilities() {
     assert!(
         documented_sympy.len() > documented_maxima.len(),
         "SymPy must document strictly more support than Maxima"
+    );
+    assert!(
+        documented_qalculate.len() > documented_maxima.len(),
+        "Qalculate! must document strictly more support than Maxima"
     );
 }
 
@@ -5057,11 +5104,13 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "is the default and supports every localcas feature",
         "second local backend",
         "third local backend",
+        "fourth local backend",
         "CAS backend",
         "SageMath (default)",
         "SymPy Python interpreter",
         "Sage Python interpreter",
         "Maxima executable",
+        "Qalculate! executable",
         "probes `import sympy`",
         "import sympy",
         "import sage.all",
@@ -5070,17 +5119,29 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "python3",
         "`maxima --version`",
         "`maxima` and `/usr/bin/maxima`",
+        "`qalc --version`",
+        "`qalc` and `/usr/bin/qalc`",
+        "`LOCALCAS_QALC_PATH`",
+        "`LOCALCAS_QALC_VERSION`",
+        "`qalc_path`",
+        "Qalculate! built-in catalog",
+        "5 mathematical",
+        "19 physical constants",
         "● SageMath",
         "● SymPy",
         "● Maxima",
+        "● Qalculate!",
         "Starting…",
         "Restarting…",
         "SageMath not found — check Settings",
         "SymPy not found — check Settings",
         "Maxima not found — check Settings",
+        "Qalculate! not found — check Settings",
         "SageMath error — check Settings",
         "SymPy error — check Settings",
         "Maxima error — check Settings",
+        "Qalculate! error — check Settings",
+        "failed to find a Qalculate! interpreter",
         "Active:",
         "Save switches the active backend to",
         "Save",
@@ -5090,6 +5151,7 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "\"sage\"",
         "\"sympy\"",
         "\"maxima\"",
+        "\"qalculate\"",
         "`sage_python`",
         "`sympy_python`",
         "`maxima_path`",
@@ -5109,19 +5171,29 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "Copy Sage",
         "Copy SymPy",
         "Copy Maxima",
+        "Copy Qalculate",
         "SymPy code:",
         "Sage:",
         "Maxima code:",
+        "Qalculate! code:",
         "Maxima limitations",
         "What works on Maxima",
         "Maxima supports basic `pi`",
         "Physical constants are unavailable in the Maxima backend; select SageMath in Settings for physical constants.",
-        "Units and conversions require the SageMath backend",
+        "Qalculate! limitations",
+        "What works on Qalculate!",
+        "Qalculate! supports `pi`",
+        "Qalculate! built-in catalog",
+        "Units and conversions are supported on SageMath and Qalculate!",
         "plots",
         "raw backend code",
         "advanced Sage-only helpers",
         "probability distributions",
         "integral transforms",
+        "x`, `y`, `z`, and `n",
+        "approx(...)",
+        "factor(...)",
+        "phi = const",
         "SciPy is not available in the configured SymPy Python; physical constants are unavailable.",
         "no network access",
         "offline",
@@ -5131,9 +5203,11 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "src/cas/manifests/sage.toml",
         "src/cas/manifests/sympy.toml",
         "src/cas/manifests/maxima.toml",
+        "src/cas/manifests/qalculate.toml",
         "control characters in template sources",
         "`./` path segments",
         "Maxima custom executable discovery is runtime-only in the schema v1 manifest",
+        "Qalculate! custom executable discovery is runtime-only in the schema v1 manifest",
         "pure integration seam",
         "not the default app runtime yet",
         "dynamic backend loading UI",
@@ -5142,12 +5216,15 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "docs/superpowers/specs/2026-12-18-localcas-design.md",
         "cargo test --features sympy-tests",
         "cargo test --features maxima-tests",
-        "cargo test --features sage-tests,sympy-tests,maxima-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests -- -D warnings",
+        "cargo test --features qalculate-tests",
+        "cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests -- -D warnings",
         "cargo test --test sympy_backend --features sympy-tests",
         "cargo test --test maxima_backend --features maxima-tests",
+        "cargo test --test qalculate_backend --features qalculate-tests",
         "skipping SymPy backend integration tests",
         "skipping Maxima backend integration tests",
+        "skipping Qalculate! backend integration tests",
     ] {
         assert!(
             readme.contains(&test_support::normalize(needle)),
@@ -5182,6 +5259,29 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "maxima supports physical constants",
         "maxima supports steps",
         "maxima supports named sage constants",
+        "qalculate supports matrices",
+        "qalculate supports plots",
+        "qalculate supports raw",
+        "qalculate supports ode",
+        "qalculate supports pde",
+        "qalculate supports vectors",
+        "qalculate supports transforms",
+        "qalculate supports distributions",
+        "qalculate supports statistics",
+        "qalculate supports statistical mechanics",
+        "qalculate supports steps",
+        "qalculate supports approx",
+        "qalculate supports factor",
+        "qalculate supports limit",
+        "qalculate supports taylor",
+        "qalculate supports nint",
+        "qalculate supports find_root",
+        "qalculate supports nsolve",
+        "qalculate supports systems",
+        "qalculate supports symbolic constant declarations",
+        "qalculate supports named sage constants",
+        "qalculate is the default backend",
+        "qalculate is the only backend",
         "sympy is the default backend",
         "maxima is the default backend",
         "sagemath is the only backend",
@@ -5201,11 +5301,19 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         "SageMath (default)",
         "SymPy",
         "Maxima",
+        "Qalculate!",
         "Maxima executable",
+        "Qalculate! executable",
+        "LOCALCAS_QALC_PATH",
+        "LOCALCAS_QALC_VERSION",
+        "qalc_path",
         "capability",
         "unavailable",
         "Settings",
         "Maxima has no physical constants",
+        "built-in catalog",
+        "Qalculate! built-in catalog",
+        "x`, `y`, `z`, and `n",
         "runtime-only in schema v1",
         "Switching preserves completed history",
         "replay warnings",
@@ -5214,6 +5322,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         "Copy Sage",
         "Copy SymPy",
         "Copy Maxima",
+        "Copy Qalculate",
         "TOML backend manifests",
         "pure integration seam",
         "not the default runtime yet",
@@ -5233,6 +5342,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "requires the SageMath backend",
                 "unsupported by SymPy backend",
                 "unsupported by Maxima backend",
+                "unsupported by Qalculate! backend",
                 "raw backend code",
             ],
         ),
@@ -5244,6 +5354,11 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "SymPy",
                 "SageMath in Settings",
                 "Maxima also rejects",
+                "Qalculate! supports",
+                "celsius",
+                "gauss",
+                "5 m to ft",
+                "Qalculate! built-in catalog",
             ],
         ),
         (
@@ -5254,6 +5369,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Maxima also rejects",
                 "hidden on both SymPy and Maxima",
                 "SageMath in Settings",
+                "Qalculate!",
             ],
         ),
         (
@@ -5263,6 +5379,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "separate SymPy backend rejects",
                 "Maxima also rejects",
                 "SageMath in Settings",
+                "Qalculate!",
             ],
         ),
         (
@@ -5272,6 +5389,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "separate SymPy backend rejects",
                 "Maxima also rejects",
                 "SageMath in Settings",
+                "Qalculate!",
             ],
         ),
         (
@@ -5281,6 +5399,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "separate SymPy backend rejects",
                 "Maxima also rejects",
                 "SageMath in Settings",
+                "Qalculate!",
             ],
         ),
         (
@@ -5290,6 +5409,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "separate SymPy backend rejects",
                 "Maxima also rejects",
                 "SageMath in Settings",
+                "Qalculate!",
             ],
         ),
         (
@@ -5299,6 +5419,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "separate SymPy backend rejects",
                 "Maxima also rejects",
                 "advanced Sage-only helpers",
+                "Qalculate!",
             ],
         ),
         (
@@ -5308,6 +5429,9 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "also on Maxima",
                 "require the SageMath backend",
                 "available on SymPy and Maxima",
+                "Qalculate!",
+                "integrate(x^2, 0, 1, x)",
+                "x`, `y`, `z`, and `n",
             ],
         ),
         (
@@ -5317,6 +5441,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Maxima supports",
                 "rejects `nsolve`",
                 "require the SageMath backend",
+                "Qalculate!",
             ],
         ),
         (
@@ -5329,6 +5454,11 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "static Sage mathematical constants",
                 "Copy SymPy",
                 "Copy Maxima",
+                "Qalculate!",
+                "Qalculate! built-in catalog",
+                "5 mathematical plus 19 physical constants",
+                "no Sage or SciPy rows",
+                "rejects symbolic constant declarations",
             ],
         ),
         (
@@ -5336,6 +5466,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             &[
                 "supported on SageMath and SymPy",
                 "Maxima rejects vector literals",
+                "Qalculate!",
             ],
         ),
         (
@@ -5343,6 +5474,8 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             &[
                 "supported on SageMath, SymPy, and Maxima",
                 "Maxima matrices lower to `matrix([...], ...)`",
+                "Qalculate!",
+                "does not support matrices",
             ],
         ),
         (
@@ -5350,28 +5483,58 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             &[
                 "work on SageMath, SymPy, and Maxima",
                 "Maxima, `i`/`I` lowers to `%i`",
+                "Qalculate!",
+                "r*exp(i*theta)",
             ],
         ),
-        ("combinatorics", &["work on SageMath, SymPy, and Maxima"]),
-        ("solve", &["work on SageMath, SymPy, and Maxima"]),
+        (
+            "combinatorics",
+            &[
+                "work on SageMath, SymPy, and Maxima",
+                "Qalculate!",
+                "comb",
+                "factorial(n)/factorial(n-k)",
+            ],
+        ),
+        (
+            "solve",
+            &[
+                "work on SageMath, SymPy, and Maxima",
+                "Qalculate!",
+                "single-equation",
+                "systems/equation lists/variable lists",
+            ],
+        ),
         (
             "taylor",
             &[
                 "Maxima requires an explicit expansion variable",
                 "rejects `taylor(expr)` without one",
+                "Qalculate! rejects `taylor`",
             ],
         ),
         (
             "approx",
-            &["Maxima supports both `approx(expr)` and `approx(expr, digits)`"],
+            &[
+                "Maxima supports both `approx(expr)` and `approx(expr, digits)`",
+                "Qalculate! rejects `approx(...)`",
+            ],
         ),
         (
             "assignment",
-            &["persistent session bindings on SageMath, SymPy, and Maxima"],
+            &[
+                "persistent session bindings on SageMath, SymPy, and Maxima",
+                "Qalculate!",
+                "global namespace",
+            ],
         ),
         (
             "functions",
-            &["shared across backends", "rejects named Sage constants"],
+            &[
+                "shared across backends",
+                "rejects named Sage constants",
+                "Qalculate!",
+            ],
         ),
     ];
     for (key, needles) in checks {

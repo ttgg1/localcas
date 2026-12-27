@@ -26,26 +26,55 @@ fn succeeded() -> Outcome {
 }
 
 #[test]
-fn qalculate_backend_support_note_lists_limits_without_units_or_constants() {
-    let note = backend_support_note(crate::cas::BackendId::Qalculate);
+fn qalculate_backend_support_note_lists_limits_and_keeps_supported_features() {
+    use crate::cas::{BackendCapabilities, BackendFeature, BackendId};
+
+    let note = backend_support_note(BackendId::Qalculate);
     assert!(note.contains("Active backend: Qalculate!"), "{note}");
-    for unsupported in [
-        "matrices",
-        "ODE solving",
-        "PDE solving",
-        "vectors",
-        "probability distributions",
-        "statistics",
-        "integral transforms",
-        "plots",
-        "raw backend code",
-        "advanced Sage-only helpers",
-    ] {
-        assert!(note.contains(unsupported), "missing {unsupported}: {note}");
+    assert!(note.contains("SageMath in Settings"), "{note}");
+    let capabilities = BackendCapabilities::qalculate();
+    assert!(capabilities.units_conversions);
+    assert!(capabilities.physical_constants);
+    for feature in BackendFeature::ALL {
+        let label = feature.label();
+        if capabilities.supports(feature) {
+            assert!(
+                !note.contains(&format!("unavailable features: {label}"))
+                    && !(features_list_contains_unavailable(&note, label)),
+                "supported feature listed as unavailable: {label}: {note}"
+            );
+        } else {
+            assert!(
+                note.contains(label),
+                "missing unavailable feature {label}: {note}"
+            );
+        }
     }
     assert!(!note.contains("units and conversions"), "{note}");
     assert!(!note.contains("physical constants catalog"), "{note}");
-    assert!(note.contains("SageMath in Settings"), "{note}");
+    assert!(note.contains("matrices"), "{note}");
+    assert!(note.contains("plots"), "{note}");
+    assert!(note.contains("raw backend code"), "{note}");
+    assert!(note.contains("advanced Sage-only helpers"), "{note}");
+
+    for backend in [BackendId::Sage, BackendId::SymPy, BackendId::Maxima] {
+        let note = backend_support_note(backend);
+        assert!(
+            note.contains(&format!("Active backend: {}", backend.display_name())),
+            "{note}"
+        );
+    }
+}
+
+fn features_list_contains_unavailable(note: &str, label: &str) -> bool {
+    let Some(list) = note
+        .split("unavailable features: ")
+        .nth(1)
+        .and_then(|rest| rest.split(". Select SageMath in Settings").next())
+    else {
+        return false;
+    };
+    list.split(", ").any(|item| item == label)
 }
 
 #[test]
