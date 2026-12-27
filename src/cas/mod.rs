@@ -31,7 +31,8 @@ pub use lowering::{
 pub use manifest::{
     builtin_manifests, load_manifest, load_manifest_file, load_manifests_from_dir, BackendManifest,
     ManifestCapabilities, ManifestDirectoryLoad, ManifestError, ManifestFileError,
-    ManifestLowering, SAGE_MANIFEST_TOML, SCHEMA_VERSION, SYMPY_MANIFEST_TOML,
+    ManifestLowering, MAXIMA_MANIFEST_TOML, SAGE_MANIFEST_TOML, SCHEMA_VERSION,
+    SYMPY_MANIFEST_TOML,
 };
 pub use maxima::MaximaHandle;
 pub use protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};

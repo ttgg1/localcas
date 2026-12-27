@@ -84,6 +84,14 @@ fn maxima_worker_script_declares_proxy_protocol_helpers_and_pdeathsig() {
         "UnsupportedCapability",
         "errcatch",
         "tex1",
+        "@@LC|",
+        "lc_eval_result",
+        "|START~%",
+        "|OK~%",
+        "|TEXT|~a~%",
+        "|TEX|~a~%",
+        "|ERR~%",
+        "|END~%",
     ] {
         assert!(
             script.contains(needle),

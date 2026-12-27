@@ -12,6 +12,7 @@ autotests = false
 default = []
 sage-tests = []
 sympy-tests = []
+maxima-tests = []
 
 [[test]]
 name = "cli_version"
@@ -35,6 +36,11 @@ required-features = ["sage-tests"]
 name = "sympy_backend"
 path = "tests/sympy_backend.rs"
 required-features = ["sympy-tests"]
+
+[[test]]
+name = "maxima_backend"
+path = "tests/maxima_backend.rs"
+required-features = ["maxima-tests"]
 
 [dependencies]
 eframe = "0.38"
