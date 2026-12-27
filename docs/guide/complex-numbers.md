@@ -1,6 +1,6 @@
 # Complex numbers and phasors
 
-Localcas supports the imaginary unit, complex arithmetic, conjugate and part helpers, argument, absolute value, and phasor helpers.
+Localcas supports the imaginary unit, complex arithmetic, conjugate and part helpers, argument, absolute value, and phasor helpers. These operations are supported on both SageMath and SymPy; raw `sage:` input requires SageMath and is rejected as raw backend code on SymPy.
 
 ## Canonical syntax
 
@@ -23,7 +23,7 @@ Localcas supports the imaginary unit, complex arithmetic, conjugate and part hel
 - Declared symbolic constants such as `phi = const` stay symbolic in complex expressions.
 - `polar` and `rect` require scalar operands. Vector/matrix literals are rejected at parse time, and non-scalar runtime values produce a friendly worker error.
 - Unary helpers (`abs`, `arg`, `conjugate`/`conj`, `real_part`/`re`, `imag_part`/`im`) reject vector/matrix operands with a friendly worker error; helper arity is enforced at parse time.
-- Raw `sage:` input is unchanged and uses Sage's `I` and `var('i')` semantics directly.
+- Raw `sage:` input is unchanged on SageMath and uses Sage's `I` and `var('i')` semantics directly; on SymPy raw backend code is rejected with an unsupported diagnostic naming SageMath in Settings.
 
 ## Sage equivalents
 

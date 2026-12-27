@@ -4899,3 +4899,344 @@ fn docs_and_help_document_quick_fixes_and_reject_stale_wording() {
 
     test_support::assert_no_stale_quick_fix_wording();
 }
+
+fn backend_feature_labels(capabilities: &crate::cas::BackendCapabilities) -> Vec<&'static str> {
+    crate::cas::BackendFeature::ALL
+        .iter()
+        .filter(|feature| capabilities.supports(**feature))
+        .map(|feature| feature.label())
+        .collect()
+}
+
+#[test]
+fn documented_capability_table_matches_backend_capabilities() {
+    use crate::cas::{BackendCapabilities, BackendFeature};
+
+    let readme = include_str!("../../README.md");
+    let heading = "### Capability table\n";
+    let start = readme
+        .find(heading)
+        .expect("README must contain a Capability table section");
+    let rest = &readme[start + heading.len()..];
+    let end = rest
+        .find("\n### ")
+        .or_else(|| rest.find("\n## "))
+        .unwrap_or(rest.len());
+    let body = &rest[..end];
+
+    let sage = BackendCapabilities::sage();
+    let sympy = BackendCapabilities::sympy();
+    let mut seen = HashSet::new();
+    for line in body.lines() {
+        let line = line.trim();
+        if !line.starts_with('|') {
+            continue;
+        }
+        if line.contains("---") || line.contains("| Capability |") {
+            continue;
+        }
+        let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+        assert_eq!(cells.len(), 3, "capability row must have 3 columns: {line}");
+        let feature = BackendFeature::ALL
+            .iter()
+            .copied()
+            .find(|feature| feature.label() == cells[0])
+            .unwrap_or_else(|| panic!("unknown capability row label: {:?}", cells[0]));
+        assert!(seen.insert(feature), "duplicate capability row: {line}");
+        assert_eq!(
+            cells[1] == "yes",
+            sage.supports(feature),
+            "SageMath support drifts from BackendCapabilities::sage() for {feature:?}"
+        );
+        assert_eq!(
+            cells[2] == "yes",
+            sympy.supports(feature),
+            "SymPy support drifts from BackendCapabilities::sympy() for {feature:?}"
+        );
+        assert!(
+            matches!(cells[1], "yes" | "no") && matches!(cells[2], "yes" | "no"),
+            "support cells must be yes/no: {line}"
+        );
+    }
+    assert_eq!(
+        seen.len(),
+        BackendFeature::ALL.len(),
+        "README capability table must list every BackendFeature"
+    );
+
+    let guide = include_str!("../../docs/guide/backends.md");
+    let parse_list = |prefix: &str| -> Vec<&str> {
+        guide
+            .lines()
+            .find_map(|line| line.strip_prefix(prefix))
+            .unwrap_or_else(|| panic!("backends guide missing bullet `{prefix}`"))
+            .trim_end_matches('.')
+            .split(", ")
+            .collect()
+    };
+    let documented_sage = parse_list("- SageMath supports: ");
+    let documented_sympy = parse_list("- SymPy supports: ");
+    let documented_sympy_unsupported = parse_list("- SymPy does not support: ");
+    assert_eq!(
+        documented_sage,
+        backend_feature_labels(&sage),
+        "backends guide SageMath capability list drifts from BackendCapabilities::sage()"
+    );
+    assert_eq!(
+        documented_sympy,
+        backend_feature_labels(&sympy),
+        "backends guide SymPy capability list drifts from BackendCapabilities::sympy()"
+    );
+    let expected_unsupported: Vec<&str> = BackendFeature::ALL
+        .iter()
+        .filter(|feature| !sympy.supports(**feature))
+        .map(|feature| feature.label())
+        .collect();
+    assert_eq!(
+        documented_sympy_unsupported, expected_unsupported,
+        "backends guide SymPy unavailable list drifts from BackendCapabilities::sympy()"
+    );
+    assert!(
+        documented_sage.len() > documented_sympy.len(),
+        "SageMath must document strictly more support than SymPy"
+    );
+}
+
+#[test]
+fn readme_documents_backends_switching_manifests_and_architecture() {
+    let readme_raw = include_str!("../../README.md");
+    let readme = test_support::normalize(readme_raw);
+    for needle in [
+        "## CAS backends",
+        "is the default and supports every localcas feature",
+        "second local backend",
+        "CAS backend",
+        "SageMath (default)",
+        "SymPy Python interpreter",
+        "Sage Python interpreter",
+        "probes `import sympy`",
+        "import sympy",
+        "import sage.all",
+        "sage -python",
+        "/usr/bin/python",
+        "● SageMath",
+        "● SymPy",
+        "Starting…",
+        "Restarting…",
+        "SageMath not found — check Settings",
+        "SymPy not found — check Settings",
+        "SageMath error — check Settings",
+        "SymPy error — check Settings",
+        "Active:",
+        "Save switches the active backend to",
+        "Save",
+        "Cancel",
+        "settings.json",
+        "`backend`",
+        "\"sage\"",
+        "\"sympy\"",
+        "`sage_python`",
+        "`sympy_python`",
+        "Legacy settings",
+        "unknown backend ids fall back to SageMath",
+        "shuts down the old worker",
+        "Pending entries are marked cancelled",
+        "preserved",
+        "replay warnings",
+        "12 static Sage",
+        "re-lowers",
+        "fresh namespace",
+        "not replayed",
+        "stores its producing `backend`",
+        "provenance",
+        "badge",
+        "Copy Sage",
+        "Copy SymPy",
+        "SymPy code:",
+        "Sage:",
+        "Units and conversions require the SageMath backend",
+        "plots",
+        "raw backend code",
+        "advanced Sage-only helpers",
+        "probability distributions",
+        "integral transforms",
+        "SciPy is not available in the configured SymPy Python; physical constants are unavailable.",
+        "no network access",
+        "offline",
+        "TOML backend manifests",
+        "src/cas/manifest.rs",
+        "schema_version = 1",
+        "src/cas/manifests/sage.toml",
+        "src/cas/manifests/sympy.toml",
+        "pure integration seam",
+        "not the default app runtime yet",
+        "dynamic backend loading UI",
+        "#94",
+        "docs/adr/0001-multiple-cas-backends.md",
+        "docs/superpowers/specs/2026-12-18-localcas-design.md",
+        "cargo test --features sympy-tests",
+        "cargo test --features sage-tests,sympy-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests -- -D warnings",
+        "cargo test --test sympy_backend --features sympy-tests",
+        "skipping SymPy backend integration tests",
+    ] {
+        assert!(
+            readme.contains(&test_support::normalize(needle)),
+            "README missing backend documentation needle {needle:?}"
+        );
+    }
+
+    let guide = include_str!("../../docs/guide/backends.md");
+    let note = quick_start().note.expect("quick_start note");
+    let corpus = format!("{}\n{}\n{}", readme_raw, guide, note).to_lowercase();
+    for stale in [
+        "sympy supports units",
+        "sympy supports plots",
+        "sympy supports raw",
+        "sympy supports ode",
+        "sympy supports pde",
+        "sympy supports transforms",
+        "sympy supports distributions",
+        "sympy supports statistics",
+        "sympy supports statistical mechanics",
+        "sympy supports steps",
+        "sympy is the default backend",
+        "sagemath is the only backend",
+    ] {
+        assert!(
+            !corpus.contains(stale),
+            "backend docs contain unsupported or stale claim {stale:?}"
+        );
+    }
+}
+
+#[test]
+fn help_quick_start_and_feature_notes_document_backends_and_limits() {
+    let quick = quick_start().note.expect("quick_start note");
+    for needle in [
+        "CAS backend",
+        "SageMath (default)",
+        "SymPy",
+        "capability",
+        "unavailable",
+        "Settings",
+        "Switching preserves completed history",
+        "replay warnings",
+        "12 static Sage mathematical constants",
+        "provenance",
+        "Copy Sage",
+        "Copy SymPy",
+        "TOML backend manifests",
+        "pure integration seam",
+        "not the default runtime yet",
+        "dynamic backend loading UI (#94)",
+        "no network access",
+    ] {
+        assert!(
+            quick.contains(needle),
+            "quick_start note missing backend needle {needle:?}"
+        );
+    }
+
+    let checks: [(&str, &[&str]); 11] = [
+        (
+            "raw_sage",
+            &[
+                "requires the SageMath backend",
+                "unsupported by SymPy backend",
+                "raw backend code",
+            ],
+        ),
+        (
+            "units",
+            &[
+                "require the SageMath backend",
+                "unsupported diagnostic",
+                "SymPy",
+                "SageMath in Settings",
+            ],
+        ),
+        (
+            "plot",
+            &[
+                "requires the SageMath backend",
+                "SymPy backend rejects",
+                "SageMath in Settings",
+            ],
+        ),
+        (
+            "ode",
+            &[
+                "requires the SageMath backend",
+                "separate SymPy backend rejects",
+                "SageMath in Settings",
+            ],
+        ),
+        (
+            "pde",
+            &[
+                "requires the SageMath backend",
+                "separate SymPy backend rejects",
+                "SageMath in Settings",
+            ],
+        ),
+        (
+            "transforms",
+            &[
+                "require the SageMath backend",
+                "separate SymPy backend rejects",
+                "SageMath in Settings",
+            ],
+        ),
+        (
+            "distributions",
+            &[
+                "require the SageMath backend",
+                "separate SymPy backend rejects",
+                "SageMath in Settings",
+            ],
+        ),
+        (
+            "statmech",
+            &[
+                "require the SageMath backend",
+                "separate SymPy backend rejects",
+                "advanced Sage-only helpers",
+            ],
+        ),
+        (
+            "int",
+            &[
+                "work on both SageMath and SymPy",
+                "require the SageMath backend",
+                "advanced Sage-only helpers",
+            ],
+        ),
+        (
+            "numerics",
+            &[
+                "supported on both SageMath and SymPy",
+                "require the SageMath backend",
+            ],
+        ),
+        (
+            "constants",
+            &[
+                "both SageMath and SymPy",
+                "no unit metadata",
+                "static Sage mathematical constants",
+                "Copy SymPy",
+            ],
+        ),
+    ];
+    for (key, needles) in checks {
+        let entry = entry(key).unwrap_or_else(|| panic!("missing {key} help entry"));
+        let note = entry.note.unwrap_or_default();
+        for needle in needles {
+            assert!(
+                note.contains(needle),
+                "help entry {key} missing backend note needle {needle:?}"
+            );
+        }
+    }
+}

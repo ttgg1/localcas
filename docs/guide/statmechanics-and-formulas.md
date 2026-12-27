@@ -1,6 +1,6 @@
 # Statistical mechanics and formula collection
 
-This topic covers list statistics, statistical-mechanics distribution helpers, partition functions, and the embedded formula collection.
+This topic covers list statistics, statistical-mechanics distribution helpers, partition functions, and the embedded formula collection. List statistics and statistical-mechanics helpers require the SageMath backend; the SymPy backend reports statistics helpers as unavailable and statistical-mechanics helpers as advanced Sage-only helpers, rejecting them before worker dispatch. The formula collection itself is a local client feature available on both backends.
 
 ## Canonical syntax
 
@@ -50,6 +50,7 @@ This topic covers list statistics, statistical-mechanics distribution helpers, p
 - `partition` with malformed bracket shape is a positioned parser diagnostic; non-scalar energies/degeneracies fail at runtime with a friendly error.
 - Symbolic `T` and `m` stay symbolic; concrete invalid values are rejected rather than silently returning complex or divergent expressions.
 - `mean_energy`, `expectation`, `maxwell_speed`, and sampling helpers are not implemented in v1.
+- On SymPy, `mean`, `variance`, and `stddev` fail with `unsupported by SymPy backend: statistics; select SageMath in Settings for statistics.` and `boltzmann`, `fermi_dirac`, `bose_einstein`, `maxwell_boltzmann`, and `partition` fail as advanced Sage-only helpers; select SageMath in Settings to use them.
 - In formula details, Copy Sage is disabled with a tooltip when `sage_equivalent` is absent, and Insert into input is disabled when neither a friendly example nor a Sage equivalent exists.
 - Custom formula Add/Edit requires title, subject, topic, LaTeX formula, and description; invalid LaTeX is rejected inline. Built-in formulas cannot be edited or deleted.
 - Formula Copy Typst uses the same local pandoc integration and settings override as result cards and caches completed conversions; failures show an inline retryable message.

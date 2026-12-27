@@ -428,7 +428,7 @@ fn help_panel_offers_constants_catalog_action_next_to_collections() {
     let ctx = egui::Context::default();
     let context = HelpContext::new("quick_start");
     let mut actions = HelpActions::default();
-    let size = egui::vec2(320.0, 2000.0);
+    let size = egui::vec2(320.0, 3200.0);
     let texts = help_panel_texts_sized(&ctx, &context, &mut actions, size, vec![]);
     for label in ["Browse examples", "Formula collection", "Constants catalog"] {
         assert!(
@@ -473,7 +473,7 @@ fn help_panel_offers_guide_reference_action() {
     let ctx = egui::Context::default();
     let context = HelpContext::new("quick_start");
     let mut actions = HelpActions::default();
-    let size = egui::vec2(320.0, 2000.0);
+    let size = egui::vec2(320.0, 3200.0);
     let texts = help_panel_texts_sized(&ctx, &context, &mut actions, size, vec![]);
     for label in [
         "Browse examples",

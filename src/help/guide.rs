@@ -20,6 +20,12 @@ pub const GUIDE_SOURCES: &[GuideSource] = &[
         markdown: include_str!("../../docs/guide/getting-started.md"),
     },
     GuideSource {
+        id: "backends",
+        topic: "CAS backends",
+        path: "docs/guide/backends.md",
+        markdown: include_str!("../../docs/guide/backends.md"),
+    },
+    GuideSource {
         id: "syntax-and-operators",
         topic: "Syntax and operators",
         path: "docs/guide/syntax-and-operators.md",
