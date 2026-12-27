@@ -4,19 +4,22 @@ use crate::sage::BridgeHandle;
 
 use super::help_panel::{help_panel, HelpActions};
 use super::preview;
-use super::result_card;
+use super::result_card::{self, ResultCardRequest};
 use super::scheme::math_style;
 use super::tour::TourTarget;
 use super::typst::TypstManager;
 use super::{HistoryEntry, LocalCasApp, PlotTextures};
 
+/// Reserve for a wrapped Next steps row (up to three button rows) plus its
+/// spacing above the following rows.
+const RAIL_NEXT_STEPS_WORST_CASE_HEIGHT: f32 = 60.0;
 /// Fixed height (points) for each virtualized rail history row.
 ///
 /// Sized for the worst case: input preview (60), result/plot preview (100),
-/// action buttons, and one compact inline Copy Typst failure line, with room
-/// for frame margins and item spacing so row content never overlaps cards
-/// below or hides the action controls.
-const RAIL_HISTORY_ROW_HEIGHT: f32 = 300.0;
+/// copy/Show steps action buttons, one compact inline Copy Typst failure line,
+/// and a wrapped Next steps row, with room for frame margins and item spacing
+/// so row content never overlaps cards below or hides the action controls.
+const RAIL_HISTORY_ROW_HEIGHT: f32 = 290.0 + RAIL_NEXT_STEPS_WORST_CASE_HEIGHT;
 /// Maximum height reserved for a plot thumbnail in the rail history.
 const RAIL_PLOT_MAX_HEIGHT: f32 = 100.0;
 
@@ -57,9 +60,11 @@ impl LocalCasApp {
                 self.input_card(ui);
             });
         self.history_view(ui);
+        self.result_unit_picker_ui(ui.ctx());
     }
 
     fn history_view(&mut self, ui: &mut egui::Ui) {
+        result_card::clear_next_step_buttons(ui.ctx());
         let style = math_style(&self.active_scheme(), ui.ctx().pixels_per_point());
         let entries = &self.session.entries;
         let selected = self.session.selected;
@@ -68,7 +73,7 @@ impl LocalCasApp {
         let bridge = &self.bridge;
         let typst = &mut self.typst;
         let total = entries.len();
-        let mut show_steps_request = None;
+        let mut result_request = None;
 
         if total == 0 {
             let history_rect = ui.available_rect_before_wrap();
@@ -88,7 +93,7 @@ impl LocalCasApp {
             .show_rows(ui, RAIL_HISTORY_ROW_HEIGHT, total, |ui, row_range| {
                 for index in row_range {
                     let entry = &entries[index];
-                    if let Some(steps_input) = entry_card(
+                    if let Some(request) = entry_card(
                         ui,
                         entry,
                         selected == Some(entry.id),
@@ -98,14 +103,14 @@ impl LocalCasApp {
                         typst,
                         &style,
                     ) {
-                        show_steps_request = Some(steps_input);
+                        result_request = Some(request);
                     }
                 }
             });
         self.tour_targets
             .insert(TourTarget::RailHistory, scroll.inner_rect);
-        if let Some(steps_input) = show_steps_request {
-            self.submit_steps_input(steps_input);
+        if let Some(request) = result_request {
+            self.apply_result_card_request(request);
         }
     }
 }
@@ -124,8 +129,8 @@ fn entry_card(
     bridge: &BridgeHandle,
     typst: &mut TypstManager,
     math_style: &MathStyle,
-) -> Option<String> {
-    let mut show_steps_request = None;
+) -> Option<ResultCardRequest> {
+    let mut result_request = None;
     ui.allocate_ui_with_layout(
         egui::vec2(ui.available_width(), RAIL_HISTORY_ROW_HEIGHT),
         egui::Layout::top_down(egui::Align::Min),
@@ -175,7 +180,7 @@ fn entry_card(
                     }
                 }
                 ui.separator();
-                show_steps_request = result_card::outcome_view(
+                result_request = result_card::outcome_view(
                     ui,
                     entry,
                     renderer,
@@ -189,7 +194,7 @@ fn entry_card(
             });
         },
     );
-    show_steps_request
+    result_request
 }
 
 #[cfg(test)]

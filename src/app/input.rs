@@ -124,7 +124,8 @@ impl LocalCasApp {
                 // The inline help strip is an inert label, but egui surrenders
                 // TextEdit focus on clicks outside its rect. Keep focus when the
                 // click lands on the strip's previous-frame rect so the strip
-                // stays read-only without disturbing typing focus.
+                // stays read-only without disturbing typing focus. Result-card
+                // Next steps buttons likewise submit without disturbing focus.
                 let pointer_on_inline_help =
                     ui.ctx().pointer_interact_pos().is_some_and(|pos| {
                         ui.ctx()
@@ -133,7 +134,15 @@ impl LocalCasApp {
                             })
                             .is_some_and(|rect| rect.contains(pos))
                     });
-                let previous_surrender_focus_on = if pointer_on_inline_help {
+                let pointer_on_next_steps = ui.ctx().pointer_interact_pos().is_some_and(|pos| {
+                    super::result_card::next_step_button_contains(ui.ctx(), pos)
+                });
+                let pointer_on_unit_picker = ui.ctx().pointer_interact_pos().is_some_and(|pos| {
+                    super::result_unit_picker::result_unit_picker_contains(ui.ctx(), pos)
+                });
+                let preserve_pointer_focus =
+                    pointer_on_inline_help || pointer_on_next_steps || pointer_on_unit_picker;
+                let previous_surrender_focus_on = if preserve_pointer_focus {
                     let previous = ui
                         .ctx()
                         .options(|options| options.input_options.surrender_focus_on);
@@ -200,6 +209,10 @@ impl LocalCasApp {
                 } else {
                     (false, false, false, false)
                 };
+                // An open result-card unit picker consumes Escape first, without
+                // disturbing editor input or the editor assist popup.
+                let picker_escape = self.result_unit_picker.is_some() && escape_pressed;
+                let escape_pressed = escape_pressed && !picker_escape;
 
                 let focused = response.has_focus();
                 let vars = session_var_names(&self.session.entries);
@@ -231,7 +244,7 @@ impl LocalCasApp {
                             false,
                         );
                         self.assist_popup = updated;
-                    } else {
+                    } else if !picker_escape {
                         // Clicking a popup row or pressing Esc can surrender
                         // TextEdit focus on the same frame while still
                         // interacting with the popup. Close for focus loss
@@ -413,6 +426,9 @@ impl LocalCasApp {
 
                 self.assist_popup = popup;
 
+                if picker_escape {
+                    refocus = true;
+                }
                 if !self.settings_open && (refocus || self.focus_input) {
                     if !response.has_focus() {
                         response.request_focus();
@@ -496,6 +512,7 @@ impl LocalCasApp {
         self.compiled_input = None;
         self.history_cursor = None;
         self.assist_popup = None;
+        self.result_unit_picker = None;
         self.pending_cursor = None;
     }
 
@@ -519,10 +536,11 @@ impl LocalCasApp {
         }
     }
 
-    /// Submit the wrapped `steps(...)` request from a result-card action using
-    /// the normal pending-entry/bridge path without touching editor input.
-    pub(super) fn submit_steps_input(&mut self, steps_input: String) {
-        let trimmed = steps_input.trim().to_string();
+    /// Submit derived input from a result-card action using the normal
+    /// pending-entry/bridge path without touching editor input, diagnostics,
+    /// focus, or assist state.
+    pub(crate) fn submit_derived_input(&mut self, derived: String) {
+        let trimmed = derived.trim().to_string();
         if trimmed.is_empty() {
             return;
         }
@@ -532,6 +550,10 @@ impl LocalCasApp {
     }
 
     fn submit_compiled(&mut self, trimmed: String, compiled: crate::mathlang::CompiledCalculation) {
+        // Any new submission changes the selected card; retire a picker that
+        // was opened for the previous result so it cannot float over or
+        // convert the previously displayed entry.
+        self.result_unit_picker = None;
         let id = self.session.next_id;
         let plot_path = if compiled.kind == CalculationKind::Plot {
             Some(

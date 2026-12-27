@@ -18,6 +18,8 @@ mod hep;
 mod integration_steps;
 #[path = "worker_protocol/matrices.rs"]
 mod matrices;
+#[path = "worker_protocol/next_steps.rs"]
+mod next_steps;
 #[path = "worker_protocol/numerics.rs"]
 mod numerics;
 #[path = "worker_protocol/ode.rs"]

@@ -13,6 +13,7 @@ Friendly algebraic manipulation covers simplification, factoring, expansion, app
 - Top-level equation auto-solve shorthand: `x^2 - 5x + 6 == 0`, `x^2 == -1`, and `a*x^2 == 4`.
 - Linear systems: `solve([x + y == 3, x - y == 1], [x, y])` or `solve([x + y = 3, x - y = 1], [x, y])`.
 - Assignments use a single `=`: `a = 5` stores a session value, while `name = const` declares a symbolic constant.
+- Successful scalar unit-free result cards with one free variable offer a **Solve = 0** next step deriving `expr == 0` (for example `x^2 - 1` derives `x^2 - 1 == 0`, which submits through the top-level auto-solve path).
 
 ## Alternatives and assumptions
 
@@ -24,6 +25,7 @@ Friendly algebraic manipulation covers simplification, factoring, expansion, app
 - Consistent redundant overdetermined systems are accepted; inconsistent, underdetermined, or malformed systems return friendly errors.
 - Results flow through existing solve solution typesetting (for example `x = 2, y = 1` or a list of roots); Copy Sage, plain text, replay, worker errors, and worker survival behave like existing `solve(...)`.
 - Non-linear systems and general algebraic structures outside this scope can use raw `sage:`.
+- Result-card **Next steps** are derived from the input AST only and never add worker calls. The **Solve = 0** action appears only for scalar unit-free expressions with exactly one free variable and is offered alongside **Plot**, **Differentiate**, and **Integrate** in that order; expression inputs and assignment right-hand sides can offer actions, while existing equation inputs (`x^2 - 5x + 6 == 0`), multi-variable expressions, matrices/vectors, constant declarations, raw `sage:`, and non-value outcomes show no scalar solve action. Clicking **Solve = 0** submits the derived equation as a new pending, selected history entry without clearing or replacing the editor input, diagnostics, assist popups, or focus.
 
 ## Sage equivalents
 
@@ -45,6 +47,7 @@ Friendly algebraic manipulation covers simplification, factoring, expansion, app
 - Reserved names, including `i`/`I`, are rejected as solve variables.
 - Matrix-valued commands and equations are not accepted as solve equations; keep expressions scalar unless using documented matrix operations.
 - `approx` controls decimal digits on symbolic values; use `nint`/`nsolve` for numeric integrals and root finding.
+- A derived **Solve = 0** action (such as `x^2 - 1 == 0` from `x^2 - 1`) still needs exactly one free unknown; expressions with several free variables do not show the scalar solve action, and any worker error from a derived solve is shown in the new history entry while the worker survives.
 
 ## Examples
 

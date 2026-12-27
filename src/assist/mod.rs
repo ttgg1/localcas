@@ -4,12 +4,16 @@ pub mod completion;
 pub mod constants;
 pub mod context;
 pub mod inline;
+pub mod next_steps;
 pub mod units;
 
 pub use completion::{completion_context, completion_popup, completion_rows, CompletionContext};
 pub use constants::{constant_for_token, constant_note, constant_picker_rows, ConstantDetails};
 pub use context::{popup_for_input, route_assist_keys, update_popup, AssistKeyAction, AssistKeys};
 pub use inline::{inline_help, InlineHelp};
+pub use next_steps::{
+    conversion_input, matrix_shape, next_step_actions, MatrixShape, NextStepAction, NextStepKind,
+};
 pub use units::{expr_dimension, unit_for_token, unit_picker_rows, UnitTokenMetadata};
 
 /// Kind of suggestion represented by an [`AssistRow`].

@@ -1,7 +1,7 @@
 use crate::mathlang::ast::{Calculation, Expr};
-use crate::mathlang::diagnostics::Diagnostic;
+use crate::mathlang::diagnostics::{Diagnostic, Span};
 use crate::mathlang::latex::calculation_to_latex;
-use crate::mathlang::parser::parse;
+pub use crate::mathlang::parser::parse;
 
 pub mod ast;
 pub mod diagnostics;
@@ -14,6 +14,11 @@ pub mod units;
 
 pub use ast::CalculationKind;
 pub use sage::expr_to_sage;
+
+/// Return the free symbolic variables of an expression with their source spans.
+pub fn expression_free_variables(expr: &Expr) -> Vec<(String, Span)> {
+    parser::expression_free_variables(expr)
+}
 
 /// Wrap a supported top-level integral input as a `steps(...)` walkthrough.
 ///

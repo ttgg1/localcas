@@ -1211,6 +1211,619 @@ fn show_steps_ui_is_hidden_for_non_integrals_and_existing_steps_input() {
     }
 }
 
+fn next_steps_entry(id: u64, input: &str) -> HistoryEntry {
+    HistoryEntry {
+        id,
+        input: input.to_string(),
+        latex: None,
+        sage_display: format!("sage_display_{id}"),
+        kind: crate::mathlang::CalculationKind::Expression,
+        outcome: Outcome::Value {
+            latex: None,
+            text: "result".to_string(),
+            stdout: String::new(),
+        },
+        created_at_secs: id,
+    }
+}
+
+fn submit_next_step_actions(input: &str) -> Vec<(crate::assist::NextStepKind, String)> {
+    crate::assist::next_step_actions(input)
+        .into_iter()
+        .filter_map(|action| match action {
+            crate::assist::NextStepAction::Submit { kind, input, .. } => Some((kind, input)),
+            crate::assist::NextStepAction::Convert { .. } => None,
+        })
+        .collect()
+}
+
+fn button_center(texts: &[(String, egui::Rect)], label: &str) -> egui::Pos2 {
+    texts
+        .iter()
+        .find(|(text, _)| text == label)
+        .map(|(_, rect)| rect.center())
+        .unwrap_or_else(|| {
+            panic!(
+                "missing `{label}`; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            )
+        })
+}
+
+#[test]
+fn next_steps_render_expected_submit_actions_across_layouts_schemes_and_sizes() {
+    let cases: [(&str, &[&str]); 6] = [
+        (
+            "x^2 - 1",
+            &["Plot", "Differentiate", "Integrate", "Solve = 0"],
+        ),
+        ("x + y", &[]),
+        ("5 m + 2 s", &[]),
+        ("[1,2;3,4]", &["det", "inverse", "eigenvalues", "transpose"]),
+        (
+            "[[1,2],[3,4]]",
+            &["det", "inverse", "eigenvalues", "transpose"],
+        ),
+        ("[1;2;3]", &["transpose"]),
+    ];
+    let sizes = [
+        ("standard", egui::vec2(1100.0, 760.0)),
+        ("minimum", egui::vec2(720.0, 520.0)),
+        ("narrow", egui::vec2(360.0, 520.0)),
+    ];
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            for (size_label, size) in sizes {
+                for (input, expected) in cases {
+                    let ctx = egui::Context::default();
+                    let scheme = scheme_by_id(scheme_id);
+                    apply_visuals(&ctx, &scheme);
+                    let mut app = LocalCasApp::test_app(&ctx);
+                    app.help_open = false;
+                    app.settings.layout = layout;
+                    app.session = Session::new(vec![next_steps_entry(70, input)]);
+                    app.session.select(Some(70));
+                    let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                    let context = format!("{scheme_id} {layout:?} {size_label} `{input}`");
+                    assert!(
+                        !all.contains(&"Convert to…"),
+                        "{context}: Convert must be deferred to Task 3; texts: {all:?}"
+                    );
+                    if expected.is_empty() {
+                        assert!(
+                            !all.contains(&"Next steps"),
+                            "{context}: Next steps row must be hidden; texts: {all:?}"
+                        );
+                        continue;
+                    }
+                    assert!(
+                        all.contains(&"Next steps"),
+                        "{context}: missing Next steps label; texts: {all:?}"
+                    );
+                    for label in expected {
+                        assert_eq!(
+                            all.iter().filter(|text| **text == *label).count(),
+                            1,
+                            "{context}: expected one `{label}`; texts: {all:?}"
+                        );
+                    }
+                    for label in ["Plot", "Differentiate", "Integrate", "Solve = 0"] {
+                        if !expected.contains(&label) {
+                            assert!(
+                                !all.contains(&label),
+                                "{context}: unexpected `{label}`; texts: {all:?}"
+                            );
+                        }
+                    }
+                    for label in ["det", "inverse", "eigenvalues", "transpose"] {
+                        if !expected.contains(&label) {
+                            assert!(
+                                !all.contains(&label),
+                                "{context}: unexpected `{label}`; texts: {all:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn next_steps_hide_for_unsupported_outcomes_kinds_and_no_action_entries() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        let size = egui::vec2(1100.0, 760.0);
+
+        for outcome in [
+            Outcome::Pending,
+            Outcome::Cancelled,
+            Outcome::Error {
+                message: "failed".to_string(),
+            },
+            Outcome::Plot {
+                image_path: "missing.png".into(),
+                background: [0, 0, 0],
+            },
+        ] {
+            let mut entry = next_steps_entry(71, "x^2 - 1");
+            entry.outcome = outcome;
+            app.session = Session::new(vec![entry]);
+            app.session.select(Some(71));
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            assert!(
+                texts.iter().all(|(text, _)| text != "Next steps"),
+                "{layout:?}: Next steps shown for hidden outcome; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            );
+        }
+
+        for kind in [
+            crate::mathlang::CalculationKind::RawSage,
+            crate::mathlang::CalculationKind::Plot,
+        ] {
+            let mut entry = next_steps_entry(72, "x^2 - 1");
+            entry.kind = kind;
+            app.session = Session::new(vec![entry]);
+            app.session.select(Some(72));
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            assert!(
+                texts.iter().all(|(text, _)| text != "Next steps"),
+                "{layout:?}: Next steps shown for hidden kind; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            );
+        }
+
+        for input in ["x + y", "5 m + 2 s", "5 m^-1"] {
+            app.session = Session::new(vec![next_steps_entry(73, input)]);
+            app.session.select(Some(73));
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            assert!(
+                texts.iter().all(|(text, _)| text != "Next steps"),
+                "{layout:?}: Next steps shown for `{input}`; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            );
+        }
+    }
+}
+
+#[test]
+fn next_steps_click_submits_each_derived_action_without_editing_editor_state() {
+    let size = egui::vec2(1100.0, 760.0);
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            for input in ["x^2 - 1", "[1,2;3,4]", "[1;2;3]"] {
+                let labels = crate::assist::next_step_actions(input)
+                    .into_iter()
+                    .filter_map(|action| match action {
+                        crate::assist::NextStepAction::Submit { label, .. } => Some(label),
+                        crate::assist::NextStepAction::Convert { .. } => None,
+                    })
+                    .collect::<Vec<_>>();
+                for (action_index, label) in labels.into_iter().enumerate() {
+                    let ctx = egui::Context::default();
+                    let scheme = scheme_by_id(scheme_id);
+                    apply_visuals(&ctx, &scheme);
+                    let mut app = LocalCasApp::test_app(&ctx);
+                    app.help_open = false;
+                    app.settings.layout = layout;
+                    app.session = Session::new(vec![next_steps_entry(80, input)]);
+                    app.session.select(Some(80));
+                    app.input = "keep editing x^".to_string();
+                    app.refresh_diagnostics();
+                    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                    assert!(
+                        input_has_focus(&ctx),
+                        "{scheme_id} {layout:?} `{input}` `{label}`: editor should start focused"
+                    );
+                    let input_before = app.input.clone();
+                    let diagnostics_before = app.diagnostics.clone();
+                    let focus_input_before = app.focus_input;
+                    let pending_cursor_before = app.pending_cursor;
+                    let submitted_before = app.bridge.submitted_count();
+                    assert_eq!(
+                        app.bridge.submitted_count(),
+                        submitted_before,
+                        "render alone must not submit"
+                    );
+                    assert_eq!(submitted_before, 0, "no bridge call before click");
+
+                    let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                    let pos = button_center(&texts, label);
+                    for events in click_positions(egui::PointerButton::Primary, pos) {
+                        let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+                    }
+
+                    let derived_actions = submit_next_step_actions(input);
+                    let (expected_kind, expected_input) = &derived_actions[action_index];
+                    let expected_compiled = crate::mathlang::compile(expected_input)
+                        .unwrap_or_else(|errors| panic!("{expected_input}: {errors:?}"));
+                    assert_eq!(
+                        app.session.entries.len(),
+                        2,
+                        "{scheme_id} {layout:?} `{input}` `{label}`"
+                    );
+                    let entry = app.session.entries.last().expect("derived pending entry");
+                    let context =
+                        format!("{scheme_id} {layout:?} `{input}` `{label}` -> `{expected_input}`");
+                    assert_eq!(entry.input, *expected_input, "{context}");
+                    assert_eq!(
+                        entry.sage_display, expected_compiled.sage_display,
+                        "{context}"
+                    );
+                    assert_eq!(entry.kind, expected_compiled.kind, "{context}");
+                    assert_eq!(
+                        entry.kind,
+                        match expected_kind {
+                            crate::assist::NextStepKind::Plot => {
+                                crate::mathlang::CalculationKind::Plot
+                            }
+                            _ => crate::mathlang::CalculationKind::Expression,
+                        },
+                        "{context}"
+                    );
+                    assert_eq!(entry.outcome, Outcome::Pending, "{context}");
+                    assert_eq!(app.session.selected, Some(entry.id), "{context}");
+                    assert_eq!(
+                        app.bridge.submitted_count(),
+                        1,
+                        "{context}: exactly one bridge submission"
+                    );
+                    assert_eq!(app.input, input_before, "{context}: editor input changed");
+                    assert_eq!(
+                        app.diagnostics, diagnostics_before,
+                        "{context}: diagnostics changed"
+                    );
+                    assert_eq!(
+                        app.focus_input, focus_input_before,
+                        "{context}: focus request changed"
+                    );
+                    assert_eq!(
+                        app.pending_cursor, pending_cursor_before,
+                        "{context}: pending cursor changed"
+                    );
+                    assert!(input_has_focus(&ctx), "{context}: editor focus changed");
+                    assert!(
+                        app.assist_popup.is_none(),
+                        "{context}: assist popup changed"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn next_steps_click_works_when_row_wraps_in_narrow_rail_and_desk() {
+    let size = egui::vec2(360.0, 900.0);
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            let scheme = scheme_by_id(scheme_id);
+            apply_visuals(&ctx, &scheme);
+            let mut app = LocalCasApp::test_app(&ctx);
+            app.help_open = false;
+            app.settings.layout = layout;
+            app.session = Session::new(vec![next_steps_entry(81, "x^2 - 1")]);
+            app.session.select(Some(81));
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let pos = button_center(&texts, "Solve = 0");
+            for events in click_positions(egui::PointerButton::Primary, pos) {
+                let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+            }
+            assert_eq!(
+                app.session.entries.len(),
+                2,
+                "{scheme_id} {layout:?}: wrapped action not clickable"
+            );
+            assert_eq!(app.session.entries[1].input, "x^2 - 1 == 0");
+            assert_eq!(app.session.entries[1].outcome, Outcome::Pending);
+            assert_eq!(app.bridge.submitted_count(), 1);
+        }
+    }
+}
+
+fn collect_clipped_texts(
+    shape: &egui::Shape,
+    clip_rect: egui::Rect,
+    out: &mut Vec<(String, egui::Rect, egui::Rect)>,
+) {
+    match shape {
+        egui::Shape::Text(text) => out.push((
+            text.galley.text().to_string(),
+            text.visual_bounding_rect(),
+            clip_rect,
+        )),
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_clipped_texts(shape, clip_rect, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn rail_fixed_height_does_not_clip_wrapped_next_steps_worst_case() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+    let id = 85;
+    let tall_latex = r"\begin{pmatrix} 1 \\ 2 \\ 3 \\ 4 \\ 5 \\ 6 \\ 7 \\ 8 \end{pmatrix}";
+    let mut entry = next_steps_entry(id, "x^2 - 1");
+    entry.latex = Some(tall_latex.to_string());
+    entry.outcome = Outcome::Value {
+        latex: Some(tall_latex.to_string()),
+        text: "x^2 - 1".to_string(),
+        stdout: String::new(),
+    };
+    app.session = Session::new(vec![entry]);
+    app.session.select(Some(id));
+    app.typst
+        .set_pandoc(Some("/nonexistent/localcas-pandoc".to_string()));
+    app.typst.request(&ctx, id, tall_latex);
+    let math_style = super::scheme::math_style(&app.active_scheme(), ctx.pixels_per_point());
+    app.renderer.request(tall_latex, &math_style);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        app.typst.poll(&ctx);
+        app.renderer.poll(&ctx);
+        let typst_done = matches!(
+            app.typst.status(id, tall_latex),
+            Some(super::typst::TypstStatus::Failed(_))
+        );
+        let math_done = matches!(
+            app.renderer.request(tall_latex, &math_style),
+            crate::render::MathTextureState::Ready(_)
+        );
+        if typst_done && math_done {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for Typst/math render"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let size = egui::vec2(360.0, 1000.0);
+    let _ = render_rail(&ctx, &mut app, size, vec![]);
+    let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| app.rail_view(ui));
+    });
+    let mut texts = Vec::new();
+    for clipped in &output.shapes {
+        collect_clipped_texts(&clipped.shape, clipped.clip_rect, &mut texts);
+    }
+    output.drop_without_applying_deltas();
+    for label in [
+        "Next steps",
+        "Plot",
+        "Differentiate",
+        "Integrate",
+        "Solve = 0",
+        "Copy Typst failed:",
+    ] {
+        let matches: Vec<_> = texts
+            .iter()
+            .filter(|(text, _, _)| {
+                text == label || (label.ends_with(':') && text.starts_with(label))
+            })
+            .collect();
+        assert!(
+            !matches.is_empty(),
+            "missing `{label}`; texts: {:?}",
+            texts.iter().map(|(text, _, _)| text).collect::<Vec<_>>()
+        );
+        for (text, rect, clip) in matches {
+            assert!(
+                rect.min.y >= clip.min.y - 0.5
+                    && rect.max.y <= clip.max.y + 0.5
+                    && rect.min.x >= clip.min.x - 0.5
+                    && rect.max.x <= clip.max.x + 0.5,
+                "`{text}` clipped: rect {rect:?} vs clip {clip:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn next_steps_click_preserves_editor_focus_diagnostics_and_assist_popup() {
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 1400.0);
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = layout;
+    app.session = Session::new(vec![next_steps_entry(86, "x^2 - 1")]);
+    app.session.select(Some(86));
+    app.input = "5 m to ".to_string();
+    app.pending_cursor = Some("5 m to ".len());
+    app.refresh_diagnostics();
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    let popup = crate::assist::popup_for_input(
+        "5 m to ",
+        "5 m to ".len(),
+        &app.browser.constants_catalog,
+        &[],
+        false,
+    );
+    assert!(popup.is_some());
+    app.assist_popup = popup;
+    let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    assert!(
+        input_has_focus(&ctx),
+        "editor should be focused after warmup"
+    );
+    let input_before = app.input.clone();
+    let diagnostics_before = app.diagnostics.clone();
+    let popup_before = app.assist_popup.clone();
+    let focus_input_before = app.focus_input;
+    let cursor_before = editor_char_cursor_state(&ctx);
+    let pos = button_center(&texts, "Plot");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+    }
+    assert_eq!(app.session.entries.len(), 2);
+    assert_eq!(app.session.entries[1].input, "plot(x^2 - 1, x=-5..5)");
+    assert_eq!(app.input, input_before);
+    assert_eq!(app.diagnostics, diagnostics_before);
+    assert_eq!(app.assist_popup, popup_before);
+    assert!(app.assist_popup.is_some());
+    assert_eq!(app.focus_input, focus_input_before);
+    assert_eq!(editor_char_cursor_state(&ctx), cursor_before);
+    assert!(
+        input_has_focus(&ctx),
+        "clicking Next steps must keep editor focus"
+    );
+}
+
+#[test]
+fn next_steps_tooltips_and_action_order_match_derived_actions_and_keep_show_steps() {
+    let size = egui::vec2(1100.0, 760.0);
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        ctx.all_styles_mut(|style| {
+            style.interaction.tooltip_delay = 0.0;
+            style.interaction.show_tooltips_only_when_still = false;
+        });
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        app.session = Session::new(vec![next_steps_entry(82, "x^2 - 1")]);
+        app.session.select(Some(82));
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let labels: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        let position = |needle: &str| {
+            labels
+                .iter()
+                .position(|text| *text == needle)
+                .unwrap_or_else(|| panic!("{layout:?}: missing `{needle}` in {labels:?}"))
+        };
+        let copy_latex = position("Copy LaTeX");
+        let copy_sage = position("Copy Sage");
+        let copy_text = position("Copy text");
+        let next_steps = position("Next steps");
+        let plot = position("Plot");
+        let differentiate = position("Differentiate");
+        let integrate = position("Integrate");
+        let solve = position("Solve = 0");
+        assert!(copy_latex < copy_sage && copy_sage < copy_text);
+        assert!(copy_text < next_steps);
+        assert!(next_steps < plot && plot < differentiate && differentiate < integrate);
+        assert!(integrate < solve);
+
+        let actions = crate::assist::next_step_actions("x^2 - 1");
+        for action in &actions {
+            let text_render = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let pos = button_center(&text_render, action.label());
+            let mut tooltip_texts = Vec::new();
+            for _ in 0..3 {
+                let texts = render_for_layout(
+                    &ctx,
+                    &mut app,
+                    layout,
+                    size,
+                    vec![egui::Event::PointerMoved(pos)],
+                );
+                tooltip_texts.extend(texts.into_iter().map(|(text, _)| text));
+            }
+            let tooltip = action.tooltip();
+            assert!(
+                tooltip_texts.iter().any(|text| text.contains(&tooltip)),
+                "{layout:?}: missing tooltip `{tooltip}` for `{}`; saw {tooltip_texts:?}",
+                action.label()
+            );
+        }
+    }
+
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        app.session = Session::new(vec![integral_value_entry(83, "int x^2 dx")]);
+        app.session.select(Some(83));
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            texts.iter().any(|(text, _)| text == "Show steps"),
+            "{layout:?}: Show steps disappeared"
+        );
+    }
+}
+
+#[test]
+fn switching_rail_and_desk_preserves_next_steps_row_for_same_entry() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.session = Session::new(vec![next_steps_entry(84, "x^2 - 1")]);
+    app.session.select(Some(84));
+    let size = egui::vec2(1100.0, 760.0);
+    for layout in [LayoutMode::Rail, LayoutMode::Desk, LayoutMode::Rail] {
+        app.settings.layout = layout;
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        for label in [
+            "Next steps",
+            "Plot",
+            "Differentiate",
+            "Integrate",
+            "Solve = 0",
+        ] {
+            assert!(
+                texts.iter().any(|(text, _)| text == label),
+                "{layout:?}: missing `{label}`"
+            );
+        }
+    }
+}
+
+#[test]
+fn submit_derived_input_trims_ignores_invalid_and_preserves_editor_state() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.input = "keep editing x^".to_string();
+    app.refresh_diagnostics();
+    let diagnostics_before = app.diagnostics.clone();
+    app.focus_input = false;
+    let pending_cursor_before = Some(3);
+    app.pending_cursor = pending_cursor_before;
+    let popup = crate::assist::popup_for_input(
+        "5 m to ",
+        "5 m to ".len(),
+        &app.browser.constants_catalog,
+        &[],
+        false,
+    );
+    app.assist_popup = popup.clone();
+
+    app.submit_derived_input("   ".to_string());
+    app.submit_derived_input("x^2 -".to_string());
+    assert!(app.session.entries.is_empty());
+    assert_eq!(app.bridge.submitted_count(), 0);
+
+    app.submit_derived_input("  x^2 - 1  ".to_string());
+    assert_eq!(app.session.entries.len(), 1);
+    let entry = app.session.entries.last().expect("derived entry");
+    assert_eq!(entry.input, "x^2 - 1");
+    assert_eq!(entry.outcome, Outcome::Pending);
+    assert_eq!(app.session.selected, Some(entry.id));
+    assert_eq!(app.bridge.submitted_count(), 1);
+    assert_eq!(app.input, "keep editing x^");
+    assert_eq!(app.diagnostics, diagnostics_before);
+    assert!(!app.focus_input);
+    assert_eq!(app.pending_cursor, pending_cursor_before);
+    assert_eq!(app.assist_popup, popup);
+}
+
 #[test]
 fn show_steps_click_submits_pending_steps_entry_without_editing_input() {
     for layout in [LayoutMode::Rail, LayoutMode::Desk] {
@@ -1258,6 +1871,748 @@ fn show_steps_click_submits_pending_steps_entry_without_editing_input() {
         assert_eq!(
             app.input, "keep editing sin(x)",
             "{layout:?}: Show steps must not edit the current input"
+        );
+    }
+}
+
+fn unit_row_label(row: &crate::assist::AssistRow) -> String {
+    if row.detail.is_empty() {
+        row.display.clone()
+    } else {
+        format!("{}  —  {}", row.display, row.detail)
+    }
+}
+
+fn open_unit_picker_for_layout(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    layout: LayoutMode,
+    size: egui::Vec2,
+) {
+    let texts = render_for_layout(ctx, app, layout, size, vec![]);
+    let pos = button_center(&texts, "Convert to…");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_for_layout(ctx, app, layout, size, events);
+    }
+    // Settle the foreground popup sizing pass before inspecting or clicking rows.
+    let _ = render_for_layout(ctx, app, layout, size, vec![]);
+    let _ = render_for_layout(ctx, app, layout, size, vec![]);
+}
+
+fn assert_picker_text_within_screen(
+    texts: &[(String, egui::Rect)],
+    screen: egui::Rect,
+    needle: &str,
+    context: &str,
+) -> bool {
+    let mut found = false;
+    for (text, rect) in texts {
+        if text == needle || text.starts_with(needle) {
+            found = true;
+            assert!(
+                rect.min.x >= screen.min.x - 0.5
+                    && rect.max.x <= screen.max.x + 0.5
+                    && rect.min.y >= screen.min.y - 0.5
+                    && rect.max.y <= screen.max.y + 0.5,
+                "{context}: `{text}` at {rect:?} outside screen {screen:?}"
+            );
+        }
+    }
+    found
+}
+
+#[test]
+fn result_card_convert_to_button_appears_for_compatible_quantities() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        for scheme_id in ["dark_laboratory", "white_paper"] {
+            let ctx = egui::Context::default();
+            let scheme = scheme_by_id(scheme_id);
+            apply_visuals(&ctx, &scheme);
+            let mut app = LocalCasApp::test_app(&ctx);
+            app.help_open = false;
+            app.settings.layout = layout;
+            let size = egui::vec2(1100.0, 760.0);
+
+            for input in ["5 m", "100 km/h", "25 °C"] {
+                app.session = Session::new(vec![next_steps_entry(74, input)]);
+                app.session.select(Some(74));
+                let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                assert!(
+                    all.contains(&"Next steps"),
+                    "{scheme_id} {layout:?} `{input}`: missing Next steps; texts: {all:?}"
+                );
+                assert!(
+                    all.contains(&"Convert to…"),
+                    "{scheme_id} {layout:?} `{input}`: missing Convert to…; texts: {all:?}"
+                );
+            }
+
+            for input in ["x + y", "5 m + 2 s", "5 m^-1"] {
+                app.session = Session::new(vec![next_steps_entry(75, input)]);
+                app.session.select(Some(75));
+                let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                assert!(
+                    !all.contains(&"Next steps") && !all.contains(&"Convert to…"),
+                    "{scheme_id} {layout:?} `{input}`: unexpected conversion action; texts: {all:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn result_unit_picker_lists_compatible_units_and_click_submits_conversion() {
+    let size = egui::vec2(1100.0, 760.0);
+    let expected_length =
+        crate::assist::unit_picker_rows("", Some(crate::mathlang::units::UnitDimension::LENGTH));
+    let expected_labels: Vec<String> = expected_length.iter().map(unit_row_label).collect();
+    let position_of = |needle: &str| {
+        expected_labels
+            .iter()
+            .position(|label| label.starts_with(needle))
+            .unwrap_or_else(|| panic!("missing `{needle}` in {expected_labels:?}"))
+    };
+    assert!(position_of("m  —") < position_of("km  —"));
+    assert!(position_of("km  —") < position_of("cm  —"));
+    assert!(position_of("cm  —") < position_of("ft  —"));
+    assert!(position_of("ft  —") < position_of("in  —"));
+
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            ctx.all_styles_mut(|style| {
+                style.interaction.tooltip_delay = 0.0;
+                style.interaction.show_tooltips_only_when_still = false;
+            });
+            let scheme = scheme_by_id(scheme_id);
+            apply_visuals(&ctx, &scheme);
+            let mut app = LocalCasApp::test_app(&ctx);
+            app.help_open = false;
+            app.settings.layout = layout;
+            app.session = Session::new(vec![next_steps_entry(90, "5 m")]);
+            app.session.select(Some(90));
+            app.input = "5 m".to_string();
+            app.pending_cursor = Some("5 m".len());
+            app.refresh_diagnostics();
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            assert!(input_has_focus(&ctx));
+            let input_before = app.input.clone();
+            let diagnostics_before = app.diagnostics.clone();
+            let popup_before = app.assist_popup.clone();
+            assert_eq!(app.bridge.submitted_count(), 0);
+
+            open_unit_picker_for_layout(&ctx, &mut app, layout, size);
+            let context = format!("{scheme_id} {layout:?}");
+            let picker = app
+                .result_unit_picker
+                .as_ref()
+                .unwrap_or_else(|| panic!("{context}: picker did not open"));
+            assert_eq!(picker.entry_id, 90, "{context}");
+            assert_eq!(picker.source, "5 m", "{context}");
+            assert_eq!(
+                picker.dimension,
+                crate::mathlang::units::UnitDimension::LENGTH,
+                "{context}"
+            );
+            assert_eq!(picker.query, "", "{context}");
+            assert_eq!(picker.selected, 0, "{context}");
+            assert_eq!(app.session.entries.len(), 1, "{context}");
+            assert_eq!(app.bridge.submitted_count(), 0, "{context}");
+            assert_eq!(app.input, input_before, "{context}");
+            assert_eq!(app.diagnostics, diagnostics_before, "{context}");
+            assert_eq!(app.assist_popup, popup_before, "{context}");
+            assert!(
+                input_has_focus(&ctx),
+                "{context}: opening picker lost focus"
+            );
+
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+            for label in [
+                "Convert to",
+                "Length",
+                "m  —  Length (metre)",
+                "km  —  Length (kilometre)",
+                "cm  —  Length (centimetre)",
+                "ft  —  Length (foot)",
+                "in  —  Length (inch)",
+            ] {
+                assert!(
+                    all.contains(&label),
+                    "{context}: missing picker text `{label}`; texts: {all:?}"
+                );
+            }
+            for forbidden in [
+                "s  —  Time (second)",
+                "kg  —  Mass (kilogram)",
+                "J  —  Energy (joule)",
+            ] {
+                assert!(
+                    all.iter().all(|text| *text != forbidden),
+                    "{context}: incompatible unit `{forbidden}` shown; texts: {all:?}"
+                );
+            }
+            let order = |label: &str| {
+                texts
+                    .iter()
+                    .position(|(text, _)| text == label)
+                    .unwrap_or_else(|| panic!("{context}: missing `{label}`"))
+            };
+            assert!(order("m  —  Length (metre)") < order("km  —  Length (kilometre)"));
+            assert!(order("km  —  Length (kilometre)") < order("cm  —  Length (centimetre)"));
+            assert!(order("cm  —  Length (centimetre)") < order("ft  —  Length (foot)"));
+            assert!(order("ft  —  Length (foot)") < order("in  —  Length (inch)"));
+
+            // Hovering a row shows its description and example metadata.
+            let ft_pos = find_row_rect(&texts, "ft  —").center();
+            let mut hover_texts = Vec::new();
+            for _ in 0..3 {
+                let hovered = render_for_layout(
+                    &ctx,
+                    &mut app,
+                    layout,
+                    size,
+                    vec![egui::Event::PointerMoved(ft_pos)],
+                );
+                hover_texts.extend(hovered.into_iter().map(|(text, _)| text));
+            }
+            assert!(
+                hover_texts
+                    .iter()
+                    .any(|text| text.contains("Length (foot)")),
+                "{context}: hover description missing; texts: {hover_texts:?}"
+            );
+            assert!(
+                hover_texts
+                    .iter()
+                    .any(|text| text.contains("Example: 5 ft")),
+                "{context}: hover example missing; texts: {hover_texts:?}"
+            );
+            assert!(
+                hover_texts
+                    .iter()
+                    .any(|text| text.contains("Signature: ft")),
+                "{context}: hover signature missing; texts: {hover_texts:?}"
+            );
+
+            // Selecting `ft` submits derived input without touching editor state.
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let pos = find_row_rect(&texts, "ft  —").center();
+            for events in click_positions(egui::PointerButton::Primary, pos) {
+                let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+            }
+            let derived =
+                crate::mathlang::compile("5 m to ft").expect("derived conversion compiles");
+            assert!(
+                app.result_unit_picker.is_none(),
+                "{context}: picker stayed open after selection"
+            );
+            assert_eq!(app.session.entries.len(), 2, "{context}");
+            let entry = app.session.entries.last().expect("derived conversion");
+            assert_eq!(entry.input, "5 m to ft", "{context}");
+            assert_eq!(entry.sage_display, derived.sage_display, "{context}");
+            assert_eq!(entry.kind, derived.kind, "{context}");
+            assert_eq!(entry.outcome, Outcome::Pending, "{context}");
+            assert_eq!(app.session.selected, Some(entry.id), "{context}");
+            assert_eq!(app.bridge.submitted_count(), 1, "{context}");
+            assert_eq!(app.input, "5 m", "{context}: editor input changed");
+            assert_eq!(app.diagnostics, diagnostics_before, "{context}");
+            assert_eq!(app.assist_popup, popup_before, "{context}");
+            assert!(input_has_focus(&ctx), "{context}: editor focus lost");
+        }
+    }
+}
+
+#[test]
+fn result_unit_picker_search_filters_ranks_and_keyboard_selects() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    app.session = Session::new(vec![next_steps_entry(91, "5 m")]);
+    app.session.select(Some(91));
+    app.input = "5 m".to_string();
+    app.refresh_diagnostics();
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    assert_eq!(app.bridge.submitted_count(), 0);
+
+    // Pure filtered ordering for the picker rows.
+    let feet = crate::assist::unit_picker_rows(
+        "feet",
+        Some(crate::mathlang::units::UnitDimension::LENGTH),
+    );
+    assert_eq!(feet.first().map(|row| row.insert_text.as_str()), Some("ft"));
+    assert!(feet.iter().all(|row| row.insert_text == "ft"));
+
+    // Click the search field, type a query, and verify only matching rows remain.
+    let texts = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let search_pos = texts
+        .iter()
+        .find(|(text, _)| text.contains("Search compatible units"))
+        .map(|(_, rect)| rect.center())
+        .unwrap_or_else(|| {
+            panic!(
+                "missing search hint; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            )
+        });
+    for events in click_positions(egui::PointerButton::Primary, search_pos) {
+        let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, events);
+    }
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        size,
+        vec![assist_text("feet")],
+    );
+    assert_eq!(
+        app.result_unit_picker
+            .as_ref()
+            .map(|picker| picker.query.as_str()),
+        Some("feet")
+    );
+    assert_eq!(app.bridge.submitted_count(), 0);
+    let texts = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"ft  —  Length (foot)"), "texts: {all:?}");
+    assert!(
+        !all.contains(&"m  —  Length (metre)"),
+        "search did not filter metre row: {all:?}"
+    );
+
+    // Enter accepts the highlighted row using picker keyboard routing.
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        size,
+        vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    assert!(app.result_unit_picker.is_none());
+    assert_eq!(app.session.entries.len(), 2);
+    assert_eq!(app.session.entries[1].input, "5 m to ft");
+    assert_eq!(app.session.entries[1].outcome, Outcome::Pending);
+    assert_eq!(app.bridge.submitted_count(), 1);
+}
+
+#[test]
+fn result_unit_picker_speed_and_temperature_compatibility() {
+    let size = egui::vec2(1100.0, 760.0);
+    for (input, id, expected, forbidden) in [
+        (
+            "100 km/h",
+            92,
+            vec![
+                "m/s  —  Speed (metre per second)",
+                "km/h  —  Speed (kilometre per hour)",
+                "mph  —  Speed (mile per hour)",
+            ],
+            vec!["m  —  Length (metre)", "kg  —  Mass (kilogram)"],
+        ),
+        (
+            "25 °C",
+            93,
+            vec![
+                "degC  —  Temperature (degree Celsius)",
+                "degF  —  Temperature (degree Fahrenheit)",
+                "K  —  Temperature (kelvin)",
+            ],
+            vec!["m  —  Length (metre)", "J  —  Energy (joule)"],
+        ),
+    ] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = LayoutMode::Rail;
+        app.session = Session::new(vec![next_steps_entry(id, input)]);
+        app.session.select(Some(id));
+        let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+        open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+        let texts = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        for label in expected {
+            assert!(
+                all.contains(&label),
+                "`{input}` missing `{label}`; texts: {all:?}"
+            );
+        }
+        for label in forbidden {
+            assert!(
+                !all.contains(&label),
+                "`{input}` showed incompatible `{label}`; texts: {all:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn result_unit_picker_escape_closes_picker_only_without_clearing_input() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 900.0);
+    app.session = Session::new(vec![next_steps_entry(94, "5 m")]);
+    app.session.select(Some(94));
+    app.input = "5 m to ".to_string();
+    app.pending_cursor = Some("5 m to ".len());
+    app.refresh_diagnostics();
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let popup = crate::assist::popup_for_input(
+        "5 m to ",
+        "5 m to ".len(),
+        &app.browser.constants_catalog,
+        &[],
+        false,
+    )
+    .expect("assist unit popup");
+    app.assist_popup = Some(popup.clone());
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    assert!(app.result_unit_picker.is_some());
+    assert_eq!(app.input, "5 m to ");
+    assert_eq!(app.assist_popup, Some(popup.clone()));
+
+    // First Escape closes only the result picker.
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(app.result_unit_picker.is_none());
+    assert_eq!(app.input, "5 m to ", "Esc must not clear editor input");
+    assert_eq!(
+        app.assist_popup,
+        Some(popup),
+        "Esc for the result picker must not dismiss the editor assist popup"
+    );
+    assert_eq!(app.session.entries.len(), 1);
+    assert_eq!(app.bridge.submitted_count(), 0);
+
+    // The editor assist popup keeps its normal Esc-first behavior afterwards.
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(app.assist_popup.is_none());
+    assert_eq!(app.input, "5 m to ");
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "", "second editor Esc still clears input");
+
+    // Without an assist popup open, Esc dismisses the picker without clearing.
+    app.input = "5 m".to_string();
+    app.pending_cursor = Some("5 m".len());
+    app.refresh_diagnostics();
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    assert!(app.result_unit_picker.is_some());
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(app.result_unit_picker.is_none());
+    assert_eq!(app.input, "5 m");
+}
+
+#[test]
+fn result_unit_picker_toggles_outside_click_and_stale_entry_closes() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    app.session = Session::new(vec![next_steps_entry(95, "5 m")]);
+    app.session.select(Some(95));
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+
+    // Convert toggles the picker closed when clicked again.
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    let texts = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let pos = button_center(&texts, "Convert to…");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, events);
+    }
+    assert!(app.result_unit_picker.is_none());
+    assert_eq!(app.session.entries.len(), 1);
+    assert_eq!(app.bridge.submitted_count(), 0);
+
+    // Clicking outside the popup (and not on a Next steps button) closes it.
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    assert!(app.result_unit_picker.is_some());
+    let texts = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let outside = find_row_rect(&texts, "Next steps").center();
+    for events in click_positions(egui::PointerButton::Primary, outside) {
+        let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, events);
+    }
+    assert!(app.result_unit_picker.is_none());
+    assert_eq!(app.bridge.submitted_count(), 0);
+
+    // An entry that becomes invalid closes the picker.
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    assert!(app.result_unit_picker.is_some());
+    app.session.entries[0].outcome = Outcome::Pending;
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    assert!(app.result_unit_picker.is_none());
+
+    // An entry that disappears closes the picker too.
+    app.session.entries[0].outcome = Outcome::Value {
+        latex: None,
+        text: "result".to_string(),
+        stdout: String::new(),
+    };
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    assert!(app.result_unit_picker.is_some());
+    app.session = Session::new(Vec::new());
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    assert!(app.result_unit_picker.is_none());
+}
+
+#[test]
+fn result_unit_picker_closes_when_new_input_submits_or_selected_card_changes() {
+    // Submitting a new editor input while the picker is open retires the
+    // picker for the previously selected result card in both layouts.
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        let size = egui::vec2(1100.0, 760.0);
+        app.session = Session::new(vec![next_steps_entry(98, "5 m")]);
+        app.session.select(Some(98));
+        app.input = "2 + 2".to_string();
+        app.pending_cursor = Some(app.input.len());
+        app.refresh_diagnostics();
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            input_has_focus(&ctx),
+            "{layout:?}: editor should start focused"
+        );
+
+        open_unit_picker_for_layout(&ctx, &mut app, layout, size);
+        assert!(
+            app.result_unit_picker.is_some(),
+            "{layout:?}: picker did not open"
+        );
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let stale_ft_pos = find_row_rect(&texts, "ft  —").center();
+
+        // Press Enter in the editor to submit new input while the picker is open.
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+        );
+        let context = format!("{layout:?}");
+        assert!(
+            app.result_unit_picker.is_none(),
+            "{context}: picker stayed open after new submission"
+        );
+        assert_eq!(app.session.entries.len(), 2, "{context}");
+        let submitted = app.session.entries.last().expect("new submission");
+        assert_eq!(submitted.input, "2 + 2", "{context}");
+        assert_eq!(app.session.selected, Some(submitted.id), "{context}");
+        assert_eq!(app.bridge.submitted_count(), 1, "{context}");
+
+        // The popup is gone on the next frame, and clicking where its `ft` row
+        // used to be must not submit a stale conversion for the hidden entry.
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            !all.iter().any(|text| *text == "Convert to"
+                || text.contains("Search compatible units")
+                || text.starts_with("ft  —")),
+            "{context}: picker still rendered; texts: {all:?}"
+        );
+        if layout == LayoutMode::Desk {
+            for events in click_positions(egui::PointerButton::Primary, stale_ft_pos) {
+                let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+            }
+            assert_eq!(app.session.entries.len(), 2, "{context}");
+            assert_eq!(
+                app.session.entries[1].input, "2 + 2",
+                "{context}: stale conversion submitted"
+            );
+            assert_eq!(app.bridge.submitted_count(), 1, "{context}");
+            assert!(
+                app.session
+                    .entries
+                    .iter()
+                    .all(|entry| entry.input != "5 m to ft"),
+                "{context}: stale conversion entry created"
+            );
+            assert!(app.result_unit_picker.is_none(), "{context}");
+        }
+    }
+
+    // In Desk, the picker is also invalid once its entry is no longer the
+    // rendered (selected) result card.
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Desk;
+    let size = egui::vec2(1100.0, 760.0);
+    app.session = Session::new(vec![
+        next_steps_entry(99, "5 m"),
+        next_steps_entry(100, "x^2 - 1"),
+    ]);
+    app.session.select(Some(99));
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Desk, size);
+    assert!(app.result_unit_picker.is_some());
+    app.session.select(Some(100));
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+    assert!(
+        app.result_unit_picker.is_none(),
+        "Desk picker must close when its entry is no longer the selected card"
+    );
+
+    // Non-Convert result-card actions also retire an open picker.
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Desk;
+    app.session = Session::new(vec![next_steps_entry(101, "5 m")]);
+    app.session.select(Some(101));
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Desk, size);
+    assert!(app.result_unit_picker.is_some());
+    let plot_input = crate::assist::next_step_actions("x^2 - 1")
+        .into_iter()
+        .find_map(|action| match action {
+            crate::assist::NextStepAction::Submit {
+                label: "Plot",
+                input,
+                ..
+            } => Some(input),
+            _ => None,
+        })
+        .expect("Plot next step");
+    app.apply_result_card_request(super::result_card::ResultCardRequest::NextStep(
+        plot_input.clone(),
+    ));
+    assert!(app.result_unit_picker.is_none());
+    assert_eq!(app.session.entries.len(), 2);
+    assert_eq!(app.session.entries[1].input, plot_input);
+    assert_eq!(app.bridge.submitted_count(), 1);
+}
+
+#[test]
+fn result_unit_picker_persists_across_rail_desk_and_constrained_in_narrow_windows() {
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        let ctx = egui::Context::default();
+        let scheme = scheme_by_id(scheme_id);
+        apply_visuals(&ctx, &scheme);
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = LayoutMode::Rail;
+        let id = 96;
+        app.session = Session::new(vec![next_steps_entry(id, "5 m")]);
+        app.session.select(Some(id));
+        let size = egui::vec2(360.0, 900.0);
+
+        open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+        assert!(app.result_unit_picker.is_some());
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            app.settings.layout = layout;
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            assert!(
+                app.result_unit_picker.is_some(),
+                "{scheme_id} {layout:?}: picker did not persist across frame/layout change"
+            );
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            let popup_rect = super::result_unit_picker::stored_picker_rect(&ctx)
+                .unwrap_or_else(|| panic!("{scheme_id} {layout:?}: missing picker rect"));
+            assert!(
+                popup_rect.min.x >= screen.min.x - 0.5
+                    && popup_rect.max.x <= screen.max.x + 0.5
+                    && popup_rect.min.y >= screen.min.y - 0.5
+                    && popup_rect.max.y <= screen.max.y + 0.5,
+                "{scheme_id} {layout:?}: popup {popup_rect:?} outside {screen:?}"
+            );
+            let context = format!("{scheme_id} {layout:?}");
+            assert!(assert_picker_text_within_screen(
+                &texts,
+                screen,
+                "Convert to",
+                &context
+            ));
+            assert!(assert_picker_text_within_screen(
+                &texts,
+                screen,
+                "m  —  Length (metre)",
+                &context
+            ));
+            assert!(assert_picker_text_within_screen(
+                &texts,
+                screen,
+                "ft  —  Length (foot)",
+                &context
+            ));
+        }
+    }
+
+    // Also clamp a synthetic anchor near the bottom-right of a narrow window.
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        let id = 97;
+        app.session = Session::new(vec![next_steps_entry(id, "5 m")]);
+        app.session.select(Some(id));
+        let size = egui::vec2(360.0, 520.0);
+        app.result_unit_picker = Some(crate::app::ResultUnitPickerState {
+            entry_id: id,
+            source: "5 m".to_string(),
+            dimension: crate::mathlang::units::UnitDimension::LENGTH,
+            query: String::new(),
+            selected: 0,
+            anchor: egui::Rect::from_min_size(egui::pos2(300.0, 480.0), egui::vec2(60.0, 24.0)),
+        });
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        let popup_rect = super::result_unit_picker::stored_picker_rect(&ctx)
+            .unwrap_or_else(|| panic!("{layout:?}: missing synthetic picker rect"));
+        assert!(
+            popup_rect.min.x >= screen.min.x - 0.5
+                && popup_rect.max.x <= screen.max.x + 0.5
+                && popup_rect.min.y >= screen.min.y - 0.5
+                && popup_rect.max.y <= screen.max.y + 0.5,
+            "{layout:?}: synthetic popup {popup_rect:?} outside {screen:?}"
         );
     }
 }

@@ -11,6 +11,7 @@ Localcas draws plots with Sage, computes numerical integrals and roots, and expa
 - Numeric equation solve: `nsolve(cos(x) = x, x=0.7)` and `nsolve(cos(x) == x, x=0.7)`.
 - Approximation: `approx(expr)` or `approx(expr, digits)`, for example `approx(pi, 10)`.
 - Taylor expansions: `taylor(expr)`, `taylor(expr, x=a)`, and `taylor(expr, x=a, n)`, for example `taylor(exp(x), x=0, 4)`.
+- Result-card **Next steps**: successful scalar unit-free expressions with exactly one free variable offer a **Plot** action deriving `plot(expr, var=-5..5)` using that actual free variable (for example `x^2 - 1` derives `plot(x^2 - 1, x=-5..5)`, `t^2` derives `plot(t^2, t=-5..5)`, and `θ^2 - 1` derives `plot(θ^2 - 1, θ=-5..5)` preserving the Greek variable).
 
 ## Alternatives and assumptions
 
@@ -24,6 +25,7 @@ Localcas draws plots with Sage, computes numerical integrals and roots, and expa
 - `nint` accepts constant integrands with no free variable (`nint(1, x=0..1)`), while `find_root` and `nsolve` require the declared variable to appear.
 - Taylor defaults are `a=0` and `n=3`, with terms through degree `n` returned truncated without `O(...)`; with one argument the variable is inferred only for a single free symbol.
 - Plot results are saved as PNG images and styled with the active color scheme; the worker generates them headlessly.
+- The **Plot** next step is derived from the input AST only (no extra worker calls) and appears in the wrapped **Next steps** row alongside **Differentiate**, **Integrate**, and **Solve = 0** where available. Clicking it submits `plot(expr, var=-5..5)` as a new pending, selected history entry through the normal bridge path without clearing or replacing editor input, diagnostics, assist popups, or focus; the button tooltip shows the derived plot input. Plot entries themselves are not successful value results and show no **Next steps** row. The action is hidden for expressions with zero or multiple free variables, unit-bearing expressions, physical constants, matrices/vectors/equations, plot inputs, and non-value outcomes; the row wraps in narrow Rail and Desk windows and works in active color schemes.
 
 ## Sage equivalents
 
@@ -47,6 +49,7 @@ Localcas draws plots with Sage, computes numerical integrals and roots, and expa
 - Numeric method results are floating approximations shown at full precision; optional precision/digits for numeric methods is not supported in this first cut (use `approx` on a symbolic integral for decimal control).
 - Unresolved symbolic constants in numeric methods give a friendly error; reassign them to numeric values first.
 - Plot failures and malformed plot expressions give friendly errors while the worker survives.
+- A **Plot** next step uses the expression's single free variable rather than always assuming `x`, and derives the explicit call form `plot(expr, var=-5..5)`; derived plot actions submit normal history entries, and any worker error appears in that new entry while the worker survives.
 
 ## Examples
 

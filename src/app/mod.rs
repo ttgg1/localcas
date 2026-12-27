@@ -10,6 +10,7 @@ mod paths;
 mod preview;
 mod rail;
 mod result_card;
+mod result_unit_picker;
 pub mod scheme;
 mod state;
 pub mod tour;
@@ -44,6 +45,7 @@ pub use help_panel::{
 };
 pub use input::recall_history;
 pub use paths::{cache_dir, config_dir, data_dir};
+pub use result_unit_picker::ResultUnitPickerState;
 use scheme::{all_schemes, apply_visuals, math_style, plot_style, scheme_by_id, ColorScheme};
 pub use state::ExportFormat;
 pub use state::{
@@ -120,6 +122,7 @@ pub struct LocalCasApp {
     pub diagnostic_submitted: bool,
     pub compiled_input: Option<(String, Result<CompiledCalculation, Vec<Diagnostic>>)>,
     pub assist_popup: Option<AssistPopup>,
+    pub result_unit_picker: Option<ResultUnitPickerState>,
     pub pending_cursor: Option<usize>,
     pub logo_texture: Option<egui::TextureHandle>,
     pub header_mark_texture: Option<egui::TextureHandle>,
@@ -207,6 +210,7 @@ impl LocalCasApp {
             diagnostic_submitted: false,
             compiled_input: None,
             assist_popup: None,
+            result_unit_picker: None,
             pending_cursor: None,
             logo_texture,
             header_mark_texture,
@@ -279,6 +283,7 @@ impl LocalCasApp {
             diagnostic_submitted: false,
             compiled_input: None,
             assist_popup: None,
+            result_unit_picker: None,
             pending_cursor: None,
             logo_texture: branding::load_logo_texture(ctx).ok(),
             header_mark_texture: branding::load_header_mark_texture(ctx).ok(),

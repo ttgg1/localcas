@@ -14,6 +14,7 @@ Localcas covers definite and indefinite integrals, derivatives, limits, sums and
 - Taylor series: `taylor(sin(x))`, `taylor(ln(x), x=1)`, and `taylor(exp(x), x=0, 5)`.
 - Step-by-step integration: `steps(int x^2 dx)`, `steps(int x^2 dx, x=0..1)`, and `steps(int 0..1 x^2 dx)`.
 - Successful top-level integral results show a **Show steps** button in the shared result action row.
+- Successful scalar unit-free result cards with one free variable show a wrapped **Next steps** row offering **Plot**, **Differentiate**, **Integrate**, and **Solve = 0** in that order, with each button's tooltip showing the derived expression (for example `x^2 - 1` derives `plot(x^2 - 1, x=-5..5)`, `d/dx (x^2 - 1)`, `int (x^2 - 1) dx`, and `x^2 - 1 == 0`).
 
 ## Alternatives and assumptions
 
@@ -25,7 +26,10 @@ Localcas covers definite and indefinite integrals, derivatives, limits, sums and
 - Step rules include constant, Power, reciprocal, trig/exp, arctan, and erf rules plus substitution (`u = ...`), rewrite, and integration by parts or cyclic parts. Alternative rules pick the first viable branch.
 - Indefinite step results end in `+ C`; definite step results evaluate the antiderivative at the bounds (including numeric and symbolic bounds) and include the evaluation step.
 - Step results render as multi-line plain text and as LaTeX in an `aligned` environment with escaped descriptions and typeset equations.
-- **Show steps** submits the wrapped `steps(...)` walkthrough as a new pending history entry without clearing or replacing the current editor input. It is hidden for non-integral results, entries already using `steps(...)`, pending/cancelled/plot/raw entries, and errors.
+- **Show steps** submits the wrapped `steps(...)` walkthrough as a new pending history entry without clearing or replacing the current editor input. It is hidden for non-integral results, entries already using `steps(...)`, pending/cancelled/plot/raw entries, and errors. It remains separate from the wrapped **Next steps** row and works exactly as before.
+- **Next steps** actions are derived from the parsed input AST only (no extra worker calls), and each derived expression must compile through the friendly parser. **Plot** derives `plot(expr, var=-5..5)` using the expression's actual free variable (for example `plot(t^2, t=-5..5)` for `t^2`); **Differentiate** derives `d/dvar (expr)` and **Integrate** derives `int (expr) dvar`, with both offered only when the free variable is a single-character differential variable (one ASCII letter or Greek letter; multi-character names such as `theta` keep **Plot** and **Solve = 0** only); **Solve = 0** derives `expr == 0`. Expressions with zero or multiple free variables, unit-bearing expressions, physical constants, matrices/vectors/equations, and control forms such as `solve(...)`, `steps(...)`, `plot(...)`, ODE/PDE shorthand, and transforms do not offer scalar actions.
+- Clicking a **Next steps** button submits the derived expression as a new pending, selected history entry through the normal bridge path without clearing or replacing editor input, diagnostics, assist popups, or focus; worker errors from the derived calculation appear in that new entry while the worker survives. The row is hidden for pending/cancelled/error/plot/raw entries and when no valid action exists, wraps in narrow Rail and Desk windows, and works in active color schemes.
+- The scalar **Next steps** row applies only to unit-free expressions; quantity result cards instead offer **Convert to…** (see Constants and units), and matrix result cards offer matrix actions (see Vectors and matrices).
 - Copy Sage for steps lowers to `__localcas_integration_steps__(integrand, 'var', lower_or_None, upper_or_None)` where indefinite bounds are `None`.
 
 ## Sage equivalents
@@ -38,6 +42,7 @@ Localcas covers definite and indefinite integrals, derivatives, limits, sums and
 - `taylor(expr, x=a, n)` lowers to `f.taylor(x, a, n)`.
 - `steps(int x^2 dx)` lowers to `__localcas_integration_steps__(x**2, 'x', None, None)`.
 - `steps(int 0..1 x^2 dx)` lowers to `__localcas_integration_steps__(x**2, 'x', 0, 1)`.
+- **Next steps** buttons submit their derived friendly expressions through the normal lowering path, for example `plot(x^2 - 1, x=-5..5)`, `d/dx (x^2 - 1)`, `int (x^2 - 1) dx`, and `x^2 - 1 == 0` (`__localcas_solve_auto__(x**2-1==0)`).
 
 ## Pitfalls and diagnostics
 
@@ -51,6 +56,7 @@ Localcas covers definite and indefinite integrals, derivatives, limits, sums and
 - `sum` and `prod` use comma-separated ranges `<var>=<lower>..<upper>`; use `inf` or `∞` for infinite limits.
 - Copy Sage for steps includes `lower_or_None` and `upper_or_None` bounds; indefinite results are `None`.
 - Raw `sage:` remains the escape hatch for integration features outside friendly notation or SymPy `manualintegrate`.
+- **Next steps** buttons are hidden for pending, cancelled, error, plot, and raw `sage:` entries, parse failures, constant declarations, and inputs with no valid derived action; `Show steps` and copy actions are unchanged. Clicking a next-step action never replaces the editor draft: it appends a new pending selected history entry, and any worker error from that derived entry (for example a singular inverse or an unsupported integral) is shown in the new entry while the worker survives.
 
 ## Examples
 
@@ -118,4 +124,10 @@ Walk through integration by parts:
 
 ```localcas
 steps(int x*exp(x) dx)
+```
+
+Evaluate a scalar expression whose result card offers Plot, Differentiate, Integrate, and Solve = 0 next steps:
+
+```localcas
+x^2 - 1
 ```
