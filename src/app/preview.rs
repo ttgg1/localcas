@@ -1,3 +1,4 @@
+use crate::cas::BackendId;
 use crate::mathlang::diagnostics::Diagnostic;
 use crate::mathlang::{CalculationKind, CompiledCalculation};
 use crate::render::{display_size, MathRenderer, MathStyle, MathTextureState};
@@ -5,6 +6,13 @@ use crate::render::{display_size, MathRenderer, MathStyle, MathTextureState};
 /// Show a small `Sage` badge next to raw Sage input.
 pub fn sage_badge(ui: &mut egui::Ui) {
     ui.label(egui::RichText::new("Sage").small().strong());
+}
+
+/// Show a subtle provenance badge naming the backend that produced an entry.
+pub fn backend_badge(ui: &mut egui::Ui, backend: BackendId) -> egui::Response {
+    let name = backend.display_name();
+    ui.label(egui::RichText::new(name).small().weak())
+        .on_hover_text(format!("Produced by {name} backend"))
 }
 
 fn show_math_limited(

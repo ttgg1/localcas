@@ -6,6 +6,7 @@ use crate::mathlang::CalculationKind;
 fn entry_with_input(id: u64, input: &str) -> HistoryEntry {
     HistoryEntry {
         id,
+        backend: crate::cas::BackendId::Sage,
         input: input.to_string(),
         latex: None,
         sage_display: String::new(),

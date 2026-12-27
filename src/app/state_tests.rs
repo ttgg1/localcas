@@ -36,6 +36,7 @@ impl Drop for TestDir {
 fn value_entry(id: u64, text: &str) -> HistoryEntry {
     HistoryEntry {
         id,
+        backend: crate::cas::BackendId::Sage,
         input: format!("input {id}"),
         latex: None,
         sage_display: format!("sage_display {id}"),
@@ -123,7 +124,9 @@ fn settings_roundtrip_defaults_and_corrupt() {
         Settings {
             layout: LayoutMode::Rail,
             color_scheme: "dark_laboratory".to_string(),
+            backend: crate::cas::BackendId::Sage,
             sage_python: None,
+            sympy_python: None,
             pandoc: None,
             tour_completed: false,
             export_format: ExportFormat::Pdf,
@@ -138,7 +141,9 @@ fn settings_roundtrip_defaults_and_corrupt() {
     let settings = Settings {
         layout: LayoutMode::Desk,
         color_scheme: "nord".to_string(),
+        backend: crate::cas::BackendId::Sage,
         sage_python: Some("/usr/bin/python".to_string()),
+        sympy_python: None,
         pandoc: None,
         tour_completed: false,
         export_format: ExportFormat::Typst,
@@ -182,7 +187,9 @@ fn settings_color_scheme_defaults_roundtrip_and_unknown_fallback() {
     let settings = Settings {
         layout: LayoutMode::Rail,
         color_scheme: "tokyo_night".to_string(),
+        backend: crate::cas::BackendId::Sage,
         sage_python: None,
+        sympy_python: None,
         pandoc: None,
         tour_completed: false,
         export_format: ExportFormat::Pdf,
@@ -236,7 +243,9 @@ fn settings_pandoc_defaults_roundtrips_and_legacy_missing() {
     let with_override = Settings {
         layout: LayoutMode::Rail,
         color_scheme: "dark_laboratory".to_string(),
+        backend: crate::cas::BackendId::Sage,
         sage_python: Some("/usr/bin/python".to_string()),
+        sympy_python: None,
         pandoc: Some("/usr/bin/pandoc".to_string()),
         tour_completed: false,
         export_format: ExportFormat::Pdf,
@@ -292,7 +301,9 @@ fn settings_tour_completed_defaults_legacy_and_roundtrip() {
     let completed = Settings {
         layout: LayoutMode::Rail,
         color_scheme: "dark_laboratory".to_string(),
+        backend: crate::cas::BackendId::Sage,
         sage_python: None,
+        sympy_python: None,
         pandoc: None,
         tour_completed: true,
         export_format: ExportFormat::Pdf,
@@ -351,7 +362,9 @@ fn settings_export_defaults_legacy_and_roundtrip() {
         let settings = Settings {
             layout: LayoutMode::Rail,
             color_scheme: "dark_laboratory".to_string(),
+            backend: crate::cas::BackendId::Sage,
             sage_python: None,
+            sympy_python: None,
             pandoc: Some("/usr/bin/pandoc".to_string()),
             tour_completed: true,
             export_format: format,
@@ -648,6 +661,160 @@ fn session_transitions_and_outcome_mapping() {
         }
     );
 
+    assert_eq!(
+        outcome_from_result(&CalculationKind::Expression, Err("died".to_string())),
+        Outcome::Error {
+            message: "died".to_string()
+        }
+    );
+}
+
+#[test]
+fn settings_backend_defaults_legacy_and_roundtrip() {
+    use crate::cas::BackendId;
+
+    let defaults = Settings::default();
+    assert_eq!(defaults.backend, BackendId::Sage);
+    assert_eq!(defaults.sympy_python, None);
+
+    let root = TestDir::new("backend-settings");
+    let dir = root.path().join("dir");
+    fs::create_dir_all(&dir).unwrap();
+
+    // Legacy settings JSON without backend/sympy_python loads Sage defaults.
+    fs::write(
+        dir.join("settings.json"),
+        r#"{"layout":"Desk","color_scheme":"nord","sage_python":"/usr/bin/python","pandoc":null,"tour_completed":true}"#,
+    )
+    .unwrap();
+    let legacy = load_settings(&dir);
+    assert_eq!(legacy.layout, LayoutMode::Desk);
+    assert_eq!(legacy.color_scheme, "nord");
+    assert_eq!(legacy.backend, BackendId::Sage);
+    assert_eq!(legacy.sage_python.as_deref(), Some("/usr/bin/python"));
+    assert_eq!(legacy.sympy_python, None);
+    assert!(legacy.tour_completed);
+
+    // Unknown backend ids fall back to Sage without discarding other settings.
+    fs::write(
+        dir.join("settings.json"),
+        r#"{"layout":"Desk","color_scheme":"nord","backend":"mystery","sage_python":null}"#,
+    )
+    .unwrap();
+    let unknown = load_settings(&dir);
+    assert_eq!(unknown.layout, LayoutMode::Desk);
+    assert_eq!(unknown.backend, BackendId::Sage);
+
+    // SymPy selection and both interpreter overrides persist.
+    let settings = Settings {
+        layout: LayoutMode::Rail,
+        color_scheme: "dark_laboratory".to_string(),
+        backend: BackendId::SymPy,
+        sage_python: Some("/opt/sage-python".to_string()),
+        sympy_python: Some("/opt/sympy-python".to_string()),
+        pandoc: None,
+        tour_completed: false,
+        export_format: ExportFormat::Pdf,
+        export_typst_template: None,
+        export_latex_preamble: None,
+        export_clean: false,
+    };
+    save_settings(&dir, &settings).unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(saved["backend"], "sympy");
+    assert_eq!(saved["sympy_python"], "/opt/sympy-python");
+    assert_eq!(saved["sage_python"], "/opt/sage-python");
+    assert_eq!(load_settings(&dir), settings);
+    assert_eq!(settings.clone().sanitized().backend, BackendId::SymPy);
+    assert_eq!(
+        settings.clone().sanitized().sympy_python.as_deref(),
+        Some("/opt/sympy-python")
+    );
+    let blank = Settings {
+        sage_python: Some("   ".to_string()),
+        sympy_python: Some("  /opt/python  ".to_string()),
+        ..Settings::default()
+    }
+    .sanitized();
+    assert_eq!(blank.sage_python, None);
+    assert_eq!(blank.sympy_python.as_deref(), Some("/opt/python"));
+}
+
+#[test]
+fn history_entry_backend_defaults_legacy_and_session_provenance() {
+    use crate::cas::BackendId;
+
+    let root = TestDir::new("backend-history");
+    let dir = root.path().join("dir");
+    fs::create_dir_all(&dir).unwrap();
+
+    // Legacy history JSON without `backend` defaults entries to SageMath.
+    fs::write(
+        dir.join("history.json"),
+        r#"{"entries":[{"id":1,"input":"sin(x)","latex":null,"sage_display":"sin(x)","kind":"Expression","outcome":{"Value":{"latex":null,"text":"sin(x)","stdout":""}},"created_at_secs":1}]}"#,
+    )
+    .unwrap();
+    let legacy = load_history(&dir);
+    assert_eq!(legacy.len(), 1);
+    assert_eq!(legacy[0].backend, BackendId::Sage);
+
+    let compiled = crate::mathlang::compile("x^2").unwrap();
+    let mut session = Session::new(Vec::new());
+    session.push_pending_for_backend(0, "x^2".to_string(), &compiled, BackendId::SymPy);
+    assert_eq!(session.entries[0].backend, BackendId::SymPy);
+    session.complete(
+        0,
+        Outcome::Value {
+            latex: None,
+            text: "x**2".to_string(),
+            stdout: String::new(),
+        },
+    );
+    session.push_pending_for_backend(1, "x + 1".to_string(), &compiled, BackendId::Sage);
+    session.select(Some(1));
+    assert!(session.cancel_pending());
+    assert_eq!(
+        session.entries[0].outcome,
+        Outcome::Value {
+            latex: None,
+            text: "x**2".to_string(),
+            stdout: String::new(),
+        }
+    );
+    assert_eq!(session.entries[1].outcome, Outcome::Cancelled);
+    assert_eq!(session.selected, Some(1));
+    assert_eq!(session.entries[0].backend, BackendId::SymPy);
+    assert_eq!(session.entries[1].backend, BackendId::Sage);
+    assert!(!session.cancel_pending());
+
+    // Saving and reloading preserves per-entry backend provenance.
+    save_history(&dir, &session.entries).unwrap();
+    let reloaded = load_history(&dir);
+    assert_eq!(reloaded[0].backend, BackendId::SymPy);
+    assert_eq!(reloaded[1].backend, BackendId::Sage);
+
+    // Bare worker errors name the producing backend.
+    let bare_error = BridgeResult {
+        ok: false,
+        latex: None,
+        text: None,
+        stdout: String::new(),
+        stderr: String::new(),
+        image_path: None,
+        error: None,
+    };
+    assert_eq!(
+        outcome_from_result_for_backend(
+            &CalculationKind::Expression,
+            Ok(bare_error),
+            [0, 0, 0],
+            BackendId::SymPy
+        ),
+        Outcome::Error {
+            message: "SymPy error".to_string()
+        }
+    );
     assert_eq!(
         outcome_from_result(&CalculationKind::Expression, Err("died".to_string())),
         Outcome::Error {

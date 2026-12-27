@@ -7,6 +7,7 @@ use crate::mathlang::CalculationKind;
 fn entry_with_outcome(id: u64, kind: CalculationKind, outcome: Outcome) -> HistoryEntry {
     HistoryEntry {
         id,
+        backend: crate::cas::BackendId::Sage,
         input: String::new(),
         latex: None,
         sage_display: String::new(),

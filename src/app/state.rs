@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::cas::BackendId;
 use crate::mathlang::{CalculationKind, CompiledCalculation};
 use crate::sage::BridgeResult;
 
@@ -38,12 +39,28 @@ fn default_plot_background() -> [u8; 3] {
     crate::app::scheme::plot_style(&crate::app::scheme::default_scheme()).background
 }
 
+fn deserialize_backend<'de, D>(deserializer: D) -> Result<BackendId, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<String>::deserialize(deserializer)?;
+    Ok(value
+        .as_deref()
+        .and_then(BackendId::from_stable_id)
+        .unwrap_or(BackendId::Sage))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub layout: LayoutMode,
     #[serde(default = "default_color_scheme_id")]
     pub color_scheme: String,
+    #[serde(default, deserialize_with = "deserialize_backend")]
+    pub backend: BackendId,
+    #[serde(default)]
     pub sage_python: Option<String>,
+    #[serde(default)]
+    pub sympy_python: Option<String>,
     #[serde(default)]
     pub pandoc: Option<String>,
     #[serde(default)]
@@ -63,7 +80,9 @@ impl Default for Settings {
         Self {
             layout: LayoutMode::Rail,
             color_scheme: default_color_scheme_id(),
+            backend: BackendId::Sage,
             sage_python: None,
+            sympy_python: None,
             pandoc: None,
             tour_completed: false,
             export_format: ExportFormat::Pdf,
@@ -81,6 +100,12 @@ impl Settings {
         self.color_scheme = crate::app::scheme::scheme_by_id(&self.color_scheme)
             .id
             .to_string();
+        self.sage_python = self
+            .sage_python
+            .and_then(|value| normalize_interpreter_override(&value));
+        self.sympy_python = self
+            .sympy_python
+            .and_then(|value| normalize_interpreter_override(&value));
         self
     }
 }
@@ -107,6 +132,8 @@ pub enum Outcome {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HistoryEntry {
     pub id: u64,
+    #[serde(default)]
+    pub backend: BackendId,
     pub input: String,
     pub latex: Option<String>,
     pub sage_display: String,
@@ -152,8 +179,20 @@ impl Session {
     }
 
     pub fn push_pending(&mut self, id: u64, input: String, compiled: &CompiledCalculation) {
+        self.push_pending_for_backend(id, input, compiled, BackendId::Sage);
+    }
+
+    /// Push a pending history entry stamped with the backend that produced it.
+    pub fn push_pending_for_backend(
+        &mut self,
+        id: u64,
+        input: String,
+        compiled: &CompiledCalculation,
+        backend: BackendId,
+    ) {
         let entry = HistoryEntry {
             id,
+            backend,
             input,
             latex: compiled.latex.clone(),
             sage_display: compiled.sage_display.clone(),
@@ -165,6 +204,19 @@ impl Session {
         self.next_id = self.next_id.max(id.saturating_add(1));
         self.selected = Some(id);
         self.prune_to_cap();
+    }
+
+    /// Mark every still-pending entry terminal (cancelled). Completed entries
+    /// and selection are preserved. Returns true when any entry changed.
+    pub fn cancel_pending(&mut self) -> bool {
+        let mut changed = false;
+        for entry in &mut self.entries {
+            if matches!(entry.outcome, Outcome::Pending) {
+                entry.outcome = Outcome::Cancelled;
+                changed = true;
+            }
+        }
+        changed
     }
 
     pub fn complete(&mut self, id: u64, outcome: Outcome) {
@@ -227,6 +279,11 @@ pub(super) fn copy_plain_text(latex: Option<&str>, text: &str, stdout: &str) -> 
     } else {
         stdout.to_string()
     }
+}
+
+fn normalize_interpreter_override(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
 }
 
 fn now_secs() -> u64 {
@@ -307,13 +364,27 @@ pub fn outcome_from_result_with_background(
     result: Result<BridgeResult, String>,
     plot_background: [u8; 3],
 ) -> Outcome {
+    outcome_from_result_for_backend(kind, result, plot_background, BackendId::Sage)
+}
+
+/// Map a backend result to a history outcome using the producing backend's
+/// display name for bare worker errors.
+pub fn outcome_from_result_for_backend(
+    kind: &CalculationKind,
+    result: Result<BridgeResult, String>,
+    plot_background: [u8; 3],
+    backend: BackendId,
+) -> Outcome {
     match result {
         Err(message) => Outcome::Error { message },
         Ok(result) if !result.ok => Outcome::Error {
             message: result
                 .error
                 .map(|error| error.message)
-                .unwrap_or_else(|| "Sage error".to_string()),
+                .unwrap_or_else(|| match backend {
+                    BackendId::Sage => "Sage error".to_string(),
+                    BackendId::SymPy => "SymPy error".to_string(),
+                }),
         },
         Ok(result) => {
             if matches!(kind, CalculationKind::Plot) {

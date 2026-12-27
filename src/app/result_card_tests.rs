@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 fn sample_entry(id: u64) -> HistoryEntry {
     HistoryEntry {
         id,
+        backend: crate::cas::BackendId::Sage,
         input: "x".to_string(),
         latex: Some("x".to_string()),
         sage_display: "sage:x".to_string(),

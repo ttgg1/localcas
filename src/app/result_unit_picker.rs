@@ -3,6 +3,7 @@
 use crate::assist::{
     conversion_input, next_step_actions, unit_picker_rows, AssistRow, NextStepAction,
 };
+use crate::cas::BackendFeature;
 use crate::mathlang::units::UnitDimension;
 
 use super::assist_popup::{row_tooltip, selected_metadata_ui};
@@ -178,7 +179,13 @@ impl LocalCasApp {
             return;
         }
 
-        let rows = unit_picker_rows(&picker.query, Some(picker.dimension));
+        let capabilities = self.active_capabilities();
+        let units_supported = capabilities.supports(BackendFeature::UnitsConversions);
+        let rows = if units_supported {
+            unit_picker_rows(&picker.query, Some(picker.dimension))
+        } else {
+            Vec::new()
+        };
         if rows.is_empty() {
             picker.selected = 0;
         } else if picker.selected >= rows.len() {
@@ -247,48 +254,59 @@ impl LocalCasApp {
                         ui.strong("Convert to");
                         ui.weak(picker.source.as_str());
                     });
-                    let query_before = picker.query.clone();
-                    ui.add(
-                        egui::TextEdit::singleline(&mut picker.query)
-                            .id(search_id())
-                            .hint_text("Search compatible units…")
-                            .desired_width(f32::INFINITY),
-                    );
-                    if picker.query != query_before {
-                        query_changed = true;
-                    }
-                    ui.separator();
-                    egui::ScrollArea::vertical()
-                        .id_salt("localcas-result-unit-picker-rows")
-                        .max_height(max_list_height)
-                        .show(ui, |ui| {
-                            if rows.is_empty() {
-                                ui.weak("No compatible units");
-                            }
-                            let mut last_group: Option<&str> = None;
-                            for (index, row) in rows.iter().enumerate() {
-                                if let Some(group) = row.group.as_deref() {
-                                    if last_group != Some(group) {
-                                        ui.add_space(2.0);
-                                        ui.add(egui::Label::new(
-                                            egui::RichText::new(group).small().strong(),
-                                        ));
-                                        last_group = Some(group);
+                    if !units_supported {
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(
+                                capabilities.unsupported_message(BackendFeature::UnitsConversions),
+                            ))
+                            .wrap(),
+                        );
+                        ui.separator();
+                        ui.weak("No compatible units available in this backend.");
+                    } else {
+                        let query_before = picker.query.clone();
+                        ui.add(
+                            egui::TextEdit::singleline(&mut picker.query)
+                                .id(search_id())
+                                .hint_text("Search compatible units…")
+                                .desired_width(f32::INFINITY),
+                        );
+                        if picker.query != query_before {
+                            query_changed = true;
+                        }
+                        ui.separator();
+                        egui::ScrollArea::vertical()
+                            .id_salt("localcas-result-unit-picker-rows")
+                            .max_height(max_list_height)
+                            .show(ui, |ui| {
+                                if rows.is_empty() {
+                                    ui.weak("No compatible units");
+                                }
+                                let mut last_group: Option<&str> = None;
+                                for (index, row) in rows.iter().enumerate() {
+                                    if let Some(group) = row.group.as_deref() {
+                                        if last_group != Some(group) {
+                                            ui.add_space(2.0);
+                                            ui.add(egui::Label::new(
+                                                egui::RichText::new(group).small().strong(),
+                                            ));
+                                            last_group = Some(group);
+                                        }
+                                    }
+                                    let selected = index == picker.selected;
+                                    let button =
+                                        egui::Button::selectable(selected, unit_row_label(row))
+                                            .min_size(egui::vec2(ui.available_width(), 0.0));
+                                    let response = ui.add(button).on_hover_text(row_tooltip(row));
+                                    if response.clicked() {
+                                        clicked_row = Some(index);
+                                    }
+                                    if selected {
+                                        selected_metadata_ui(ui, row);
                                     }
                                 }
-                                let selected = index == picker.selected;
-                                let button =
-                                    egui::Button::selectable(selected, unit_row_label(row))
-                                        .min_size(egui::vec2(ui.available_width(), 0.0));
-                                let response = ui.add(button).on_hover_text(row_tooltip(row));
-                                if response.clicked() {
-                                    clicked_row = Some(index);
-                                }
-                                if selected {
-                                    selected_metadata_ui(ui, row);
-                                }
-                            }
-                        });
+                            });
+                    }
                 });
                 picker_rect = Some(frame.response.rect);
             });
