@@ -471,6 +471,132 @@ fn maxima_rejects_unknown_solve_forms_and_checked_call_forms() {
 }
 
 #[test]
+fn maxima_rejects_malformed_calculus_call_forms() {
+    for (input, call_name) in [
+        ("integrate(x)", "integrate"),
+        ("integrate(x, x, 0)", "integrate"),
+        ("integrate(x, x, 0, 1, 2)", "integrate"),
+        ("diff(x^2)", "diff"),
+        ("diff(x^2, x, 1, 2)", "diff"),
+        ("limit(x, x)", "limit"),
+        ("limit(x, x, 0, 1)", "limit"),
+    ] {
+        let diagnostic = unsupported(input);
+        assert_eq!(
+            diagnostic.span,
+            Span::new(0, input.len()),
+            "{input}: span mismatch"
+        );
+        assert_call_form_diagnostic(input, call_name, &diagnostic);
+    }
+
+    for (input, call_name) in [
+        ("integrate(x, 2)", "integrate"),
+        ("integrate(x, pi)", "integrate"),
+        ("diff(x^2, 2)", "diff"),
+        ("diff(x^2, e)", "diff"),
+        ("limit(x, 1)", "limit"),
+        ("limit(x, pi, 0)", "limit"),
+    ] {
+        let diagnostic = unsupported(input);
+        let span = diagnostic.span;
+        assert!(span.start < span.end, "{input}: empty span {span:?}");
+        assert!(
+            span.end <= input.len(),
+            "{input}: span out of range {span:?}"
+        );
+        assert_call_form_diagnostic(input, call_name, &diagnostic);
+    }
+
+    for (call_name, args) in [
+        (
+            "sum",
+            vec![ident("x"), number("2"), number("1"), number("5")],
+        ),
+        (
+            "sum",
+            vec![ident("x"), ident("pi"), number("1"), number("5")],
+        ),
+        ("sum", vec![ident("x"), ident("x"), number("1")]),
+        (
+            "sum",
+            vec![
+                ident("x"),
+                ident("x"),
+                number("1"),
+                number("5"),
+                number("6"),
+            ],
+        ),
+        (
+            "product",
+            vec![ident("x"), number("2"), number("1"), number("5")],
+        ),
+        (
+            "product",
+            vec![ident("x"), ident("e"), number("1"), number("5")],
+        ),
+        ("product", vec![ident("x"), ident("x"), number("1")]),
+        (
+            "product",
+            vec![
+                ident("x"),
+                ident("x"),
+                number("1"),
+                number("5"),
+                number("6"),
+            ],
+        ),
+        (
+            "taylor",
+            vec![ident("x"), number("2"), number("0"), number("3")],
+        ),
+        (
+            "taylor",
+            vec![ident("x"), ident("pi"), number("0"), number("3")],
+        ),
+        ("taylor", vec![ident("x"), ident("x"), number("0")]),
+        (
+            "nint",
+            vec![ident("x"), number("2"), number("0"), number("1")],
+        ),
+        (
+            "find_root",
+            vec![ident("x"), ident("pi"), number("0"), number("1")],
+        ),
+    ] {
+        let expr = manual_call(call_name, args);
+        let diagnostic = expr_to_maxima(&expr).unwrap_err();
+        assert_call_form_diagnostic(call_name, call_name, &diagnostic);
+        assert_eq!(diagnostic.span, Span::new(0, 1), "{call_name}");
+    }
+}
+
+fn assert_call_form_diagnostic(input: &str, call_name: &str, diagnostic: &Diagnostic) {
+    assert!(
+        diagnostic
+            .message
+            .starts_with("unsupported by Maxima backend:"),
+        "{input}: {}",
+        diagnostic.message
+    );
+    assert!(
+        diagnostic
+            .message
+            .contains(&format!("{call_name}(...) argument form")),
+        "{input}: {}",
+        diagnostic.message
+    );
+    assert!(
+        diagnostic.message.contains("Maxima")
+            && diagnostic.message.contains("SageMath")
+            && diagnostic.message.contains("Settings"),
+        "{input}: {}",
+        diagnostic.message
+    );
+}
+
+#[test]
 fn maxima_preserves_diagnostic_spans_for_nested_errors_and_unsafe_identifiers() {
     let diagnostic = unsupported("1 + golden_ratio");
     assert_eq!(diagnostic.span, Span::new(4, 16));

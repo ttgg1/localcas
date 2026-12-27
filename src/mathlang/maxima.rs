@@ -422,40 +422,45 @@ fn call_to_maxima(name: &str, args: &[Expr], span: Span) -> Result<String, Diagn
             _ => Err(unsupported_approx_form(span)),
         },
         "solve" => solve_to_maxima(args, span),
-        "integrate" => {
-            if args.len() >= 2 {
-                let mut rendered = vec![lower(&args[0])?];
-                rendered.push(symbol_argument(&args[1])?);
-                for arg in &args[2..] {
-                    rendered.push(lower(arg)?);
-                }
-                Ok(format!("integrate({})", rendered.join(", ")))
-            } else {
-                renamed_call("integrate", args)
-            }
-        }
-        "diff" => {
-            if args.len() >= 2 {
-                let mut rendered = vec![lower(&args[0])?];
-                rendered.push(symbol_argument(&args[1])?);
-                for arg in &args[2..] {
-                    rendered.push(lower(arg)?);
-                }
-                Ok(format!("diff({})", rendered.join(", ")))
-            } else {
-                renamed_call("diff", args)
-            }
-        }
+        "integrate" => match args {
+            [integrand, var] => Ok(format!(
+                "integrate({}, {})",
+                lower(integrand)?,
+                symbol_argument(name, var)?
+            )),
+            [integrand, var, lower_bound, upper_bound] => Ok(format!(
+                "integrate({}, {}, {}, {})",
+                lower(integrand)?,
+                symbol_argument(name, var)?,
+                lower(lower_bound)?,
+                lower(upper_bound)?
+            )),
+            _ => Err(unsupported_call_form(name, span)),
+        },
+        "diff" => match args {
+            [expr, var] => Ok(format!(
+                "diff({}, {})",
+                lower(expr)?,
+                symbol_argument(name, var)?
+            )),
+            [expr, var, order] => Ok(format!(
+                "diff({}, {}, {})",
+                lower(expr)?,
+                symbol_argument(name, var)?,
+                lower(order)?
+            )),
+            _ => Err(unsupported_call_form(name, span)),
+        },
         "limit" => {
             if let [expr, var, target] = args {
                 Ok(format!(
                     "limit({}, {}, {})",
                     lower(expr)?,
-                    symbol_argument(var)?,
+                    symbol_argument(name, var)?,
                     lower(target)?
                 ))
             } else {
-                renamed_call("limit", args)
+                Err(unsupported_call_form(name, span))
             }
         }
         "sum" | "product" => {
@@ -464,12 +469,12 @@ fn call_to_maxima(name: &str, args: &[Expr], span: Span) -> Result<String, Diagn
                     "{}({}, {}, {}, {})",
                     name,
                     lower(expr)?,
-                    symbol_argument(var)?,
+                    symbol_argument(name, var)?,
                     lower(lower_bound)?,
                     lower(upper_bound)?
                 ))
             } else {
-                renamed_call(name, args)
+                Err(unsupported_call_form(name, span))
             }
         }
         "taylor" => {
@@ -477,7 +482,7 @@ fn call_to_maxima(name: &str, args: &[Expr], span: Span) -> Result<String, Diagn
                 Ok(format!(
                     "taylor({}, {}, {}, {})",
                     lower(expr)?,
-                    symbol_argument(var)?,
+                    symbol_argument(name, var)?,
                     lower(point)?,
                     lower(order)?
                 ))
@@ -490,7 +495,7 @@ fn call_to_maxima(name: &str, args: &[Expr], span: Span) -> Result<String, Diagn
                 Ok(format!(
                     "lc_nint({}, {}, {}, {})",
                     lower(expr)?,
-                    symbol_argument(var)?,
+                    symbol_argument(name, var)?,
                     lower(lower_bound)?,
                     lower(upper_bound)?
                 ))
@@ -503,7 +508,7 @@ fn call_to_maxima(name: &str, args: &[Expr], span: Span) -> Result<String, Diagn
                 Ok(format!(
                     "find_root({}, {}, {}, {})",
                     lower(expr)?,
-                    symbol_argument(var)?,
+                    symbol_argument(name, var)?,
                     lower(lower_bound)?,
                     lower(upper_bound)?
                 ))
@@ -626,11 +631,18 @@ fn solve_variables(expr: &Expr) -> Result<String, Diagnostic> {
     }
 }
 
-fn symbol_argument(expr: &Expr) -> Result<String, Diagnostic> {
+fn symbol_argument(call_name: &str, expr: &Expr) -> Result<String, Diagnostic> {
     match expr {
-        Expr::Ident { name, span } => validate_identifier(name, *span),
-        _ => lower(expr),
+        Expr::Ident { name, .. } if is_valid_identifier(name) && !is_reserved_constant(name) => {
+            Ok(name.clone())
+        }
+        _ => Err(unsupported_call_form(call_name, expr.span())),
     }
+}
+
+fn is_reserved_constant(name: &str) -> bool {
+    matches!(name, "pi" | "e" | "i" | "I" | "inf" | "oo" | "infinity")
+        || NAMED_SAGE_CONSTANTS.contains(&name)
 }
 
 fn variable_argument(expr: &Expr) -> Result<String, Diagnostic> {
@@ -666,17 +678,20 @@ fn ident_to_maxima(name: &str, span: Span) -> Result<String, Diagnostic> {
 }
 
 fn validate_identifier(name: &str, span: Span) -> Result<String, Diagnostic> {
+    if is_valid_identifier(name) {
+        Ok(name.to_string())
+    } else {
+        Err(unsafe_identifier(name, span))
+    }
+}
+
+fn is_valid_identifier(name: &str) -> bool {
     let mut chars = name.chars();
-    let valid = match chars.next() {
+    match chars.next() {
         Some(first) if first.is_ascii_alphabetic() || first == '_' => {
             chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
         }
         _ => false,
-    };
-    if valid {
-        Ok(name.to_string())
-    } else {
-        Err(unsafe_identifier(name, span))
     }
 }
 
