@@ -608,3 +608,172 @@ fn unsupported_capability_constants_response_never_injects_static_sage_entries()
     assert_eq!(catalog.sage_entries().count(), 0);
     assert_eq!(catalog.scipy_entries().count(), 0);
 }
+
+#[test]
+fn qalculate_catalog_uses_single_curated_table_without_sage_or_scipy_rows() {
+    let entries = ConstantsCatalog::qalculate_entries();
+    assert_eq!(entries.len(), 24);
+    assert_eq!(
+        entries.len(),
+        crate::mathlang::qalculate::QALCULATE_CONSTANTS.len()
+    );
+    let math = entries
+        .iter()
+        .filter(|entry| entry.category == ConstantCategory::Mathematical)
+        .count();
+    let physical = entries
+        .iter()
+        .filter(|entry| entry.category == ConstantCategory::Physical)
+        .count();
+    assert_eq!((math, physical), (5, 19));
+
+    let mut ids = std::collections::HashSet::new();
+    for (entry, metadata) in entries
+        .iter()
+        .zip(crate::mathlang::qalculate::QALCULATE_CONSTANTS)
+    {
+        assert_eq!(entry.id, format!("qalculate:{}", metadata.slug));
+        assert!(ids.insert(entry.id.clone()), "duplicate {}", entry.id);
+        assert_eq!(entry.source, ConstantSource::Qalculate);
+        assert_eq!(
+            entry.category,
+            if metadata.is_physical {
+                ConstantCategory::Physical
+            } else {
+                ConstantCategory::Mathematical
+            }
+        );
+        assert_eq!(entry.name, metadata.slug);
+        assert_eq!(entry.title, metadata.title);
+        assert_eq!(entry.description, metadata.description);
+        assert_eq!(entry.value, metadata.value);
+        assert_eq!(entry.latex, metadata.latex);
+        assert_eq!(entry.units.as_deref(), metadata.units);
+        assert_eq!(
+            entry.aliases,
+            metadata
+                .aliases
+                .iter()
+                .map(|alias| (*alias).to_string())
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(entry.codata.as_deref(), Some("Qalculate! built-in catalog"));
+        assert!(entry.python.is_none());
+        assert!(entry.scipy_key.is_none());
+        assert!(entry.uncertainty.is_none());
+        assert!(entry.relative_uncertainty.is_none());
+        if metadata.is_physical {
+            assert_eq!(entry.insert, format!("#{}", metadata.preferred_alias));
+        } else {
+            assert_eq!(entry.insert, metadata.preferred_alias);
+        }
+        assert_eq!(entry.sage, entry.insert);
+        assert!(!entry.notes.as_deref().unwrap_or("").is_empty() || !metadata.is_physical);
+        assert!(
+            crate::mathlang::compile(&entry.insert).is_ok(),
+            "{} insert {} must compile",
+            entry.id,
+            entry.insert
+        );
+    }
+    assert_eq!(ids.len(), 24);
+
+    let pi = entries
+        .iter()
+        .find(|entry| entry.id == "qalculate:pi")
+        .unwrap();
+    assert_eq!(pi.insert, "pi");
+    assert_eq!(ConstantSource::Qalculate.as_str(), "Qalculate!");
+    let c = entries
+        .iter()
+        .find(|entry| entry.id == "qalculate:speed_of_light_in_vacuum")
+        .unwrap();
+    assert_eq!(c.insert, "#c");
+    assert_eq!(c.units.as_deref(), Some("m/s"));
+    assert_eq!(c.value, "299792458");
+}
+
+#[test]
+fn static_qalculate_catalog_queries_filters_and_aliases_without_static_sage_entries() {
+    let catalog = ConstantsCatalog::static_qalculate_catalog();
+    assert!(catalog.available);
+    assert_eq!(catalog.error, None);
+    assert_eq!(
+        catalog.codata.as_deref(),
+        Some("Qalculate! built-in catalog")
+    );
+    assert_eq!(catalog.entries.len(), 24);
+    assert_eq!(catalog.sage_entries().count(), 0);
+    assert_eq!(catalog.scipy_entries().count(), 0);
+    assert_eq!(catalog.qalculate_catalog_entries().count(), 24);
+    assert!(catalog.get("qalculate:pi").is_some());
+    assert!(catalog.sage_entries().next().is_none());
+    assert!(catalog
+        .search("speed of light")
+        .iter()
+        .any(|entry| entry.id == "qalculate:speed_of_light_in_vacuum"));
+    assert!(catalog
+        .search("Planck")
+        .iter()
+        .any(|entry| entry.id == "qalculate:planck_constant"));
+    assert!(catalog
+        .search("299792458")
+        .iter()
+        .any(|entry| entry.id == "qalculate:speed_of_light_in_vacuum"));
+    assert!(catalog
+        .search("h")
+        .iter()
+        .any(|entry| entry.id == "qalculate:planck_constant"));
+    assert!(catalog
+        .entries
+        .iter()
+        .any(|entry| entry.id == "qalculate:elementary_charge"
+            && entry.aliases == vec!["e", "elementary_charge"]));
+    assert!(catalog
+        .entries
+        .iter()
+        .any(|entry| entry.id == "qalculate:boltzmann_constant"
+            && entry.aliases == vec!["k_B", "k", "Boltzmann"]));
+
+    let physical = catalog.filter(&CatalogFilter {
+        source: Some(ConstantSource::Qalculate),
+        category: Some(ConstantCategory::Physical),
+        ..Default::default()
+    });
+    assert_eq!(physical.len(), 19);
+    let math = catalog.filter(&CatalogFilter {
+        source: Some(ConstantSource::Qalculate),
+        category: Some(ConstantCategory::Mathematical),
+        ..Default::default()
+    });
+    assert_eq!(math.len(), 5);
+    let energy = catalog.filter(&CatalogFilter {
+        unit: "J".to_string(),
+        ..Default::default()
+    });
+    assert!(energy
+        .iter()
+        .any(|entry| entry.id == "qalculate:planck_constant"));
+}
+
+#[test]
+fn static_catalog_constants_response_never_injects_sage_or_scipy_entries() {
+    let message = crate::cas::qalculate::constants_message();
+    let response = Response::Constants {
+        id: 4,
+        ok: true,
+        available: false,
+        codata: None,
+        entries: vec![],
+        error: Some(ErrorInfo {
+            kind: "StaticCatalog".into(),
+            message: message.into(),
+        }),
+    };
+    let catalog = ConstantsCatalog::from_response(response).expect("static catalog is Ok");
+    assert!(!catalog.available);
+    assert_eq!(catalog.error.as_deref(), Some(message));
+    assert!(catalog.entries.is_empty());
+    assert_eq!(catalog.sage_entries().count(), 0);
+    assert_eq!(catalog.scipy_entries().count(), 0);
+}

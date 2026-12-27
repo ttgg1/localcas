@@ -742,6 +742,18 @@ fn copy_actions_labels_and_copied_code_follow_entry_backend() {
     for (backend, expected_label, leaked_label, code) in [
         (BackendId::Sage, "Copy Sage", "Copy SymPy", "sage x + 1"),
         (BackendId::SymPy, "Copy SymPy", "Copy Sage", "x + 1"),
+        (
+            BackendId::Maxima,
+            "Copy Maxima",
+            "Copy Qalculate",
+            "block([x], x)",
+        ),
+        (
+            BackendId::Qalculate,
+            "Copy Qalculate",
+            "Copy Maxima",
+            "x + 1",
+        ),
     ] {
         let entry = HistoryEntry {
             backend,
@@ -774,6 +786,12 @@ fn error_actions_labels_and_copied_code_follow_entry_backend() {
     for (backend, expected_label, leaked_label, code) in [
         (BackendId::Sage, "Copy Sage", "Copy SymPy", "sage: x + 1"),
         (BackendId::SymPy, "Copy SymPy", "Copy Sage", "x + 1"),
+        (
+            BackendId::Qalculate,
+            "Copy Qalculate",
+            "Copy Maxima",
+            "x + 1",
+        ),
     ] {
         let entry = HistoryEntry {
             backend,

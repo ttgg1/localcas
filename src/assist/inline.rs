@@ -993,6 +993,13 @@ mod tests {
                 let token = match constant.source {
                     crate::constants::ConstantSource::SciPy => format!("#{alias}"),
                     crate::constants::ConstantSource::Sage => alias.clone(),
+                    crate::constants::ConstantSource::Qalculate => {
+                        if constant.category == crate::constants::ConstantCategory::Physical {
+                            format!("#{alias}")
+                        } else {
+                            alias.clone()
+                        }
+                    }
                 };
                 let resolved = help(&token, token.len(), &catalog);
                 assert_eq!(resolved.kind, AssistKind::Constant, "{token}");

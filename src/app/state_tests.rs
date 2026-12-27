@@ -128,6 +128,7 @@ fn settings_roundtrip_defaults_and_corrupt() {
             sage_python: None,
             sympy_python: None,
             maxima_path: None,
+            qalc_path: None,
             pandoc: None,
             tour_completed: false,
             export_format: ExportFormat::Pdf,
@@ -146,6 +147,7 @@ fn settings_roundtrip_defaults_and_corrupt() {
         sage_python: Some("/usr/bin/python".to_string()),
         sympy_python: None,
         maxima_path: None,
+        qalc_path: None,
         pandoc: None,
         tour_completed: false,
         export_format: ExportFormat::Typst,
@@ -193,6 +195,7 @@ fn settings_color_scheme_defaults_roundtrip_and_unknown_fallback() {
         sage_python: None,
         sympy_python: None,
         maxima_path: None,
+        qalc_path: None,
         pandoc: None,
         tour_completed: false,
         export_format: ExportFormat::Pdf,
@@ -250,6 +253,7 @@ fn settings_pandoc_defaults_roundtrips_and_legacy_missing() {
         sage_python: Some("/usr/bin/python".to_string()),
         sympy_python: None,
         maxima_path: None,
+        qalc_path: None,
         pandoc: Some("/usr/bin/pandoc".to_string()),
         tour_completed: false,
         export_format: ExportFormat::Pdf,
@@ -309,6 +313,7 @@ fn settings_tour_completed_defaults_legacy_and_roundtrip() {
         sage_python: None,
         sympy_python: None,
         maxima_path: None,
+        qalc_path: None,
         pandoc: None,
         tour_completed: true,
         export_format: ExportFormat::Pdf,
@@ -371,6 +376,7 @@ fn settings_export_defaults_legacy_and_roundtrip() {
             sage_python: None,
             sympy_python: None,
             maxima_path: None,
+            qalc_path: None,
             pandoc: Some("/usr/bin/pandoc".to_string()),
             tour_completed: true,
             export_format: format,
@@ -719,6 +725,7 @@ fn settings_backend_defaults_legacy_and_roundtrip() {
         sage_python: Some("/opt/sage-python".to_string()),
         sympy_python: Some("/opt/sympy-python".to_string()),
         maxima_path: None,
+        qalc_path: None,
         pandoc: None,
         tour_completed: false,
         export_format: ExportFormat::Pdf,
@@ -742,6 +749,7 @@ fn settings_backend_defaults_legacy_and_roundtrip() {
         sage_python: Some("   ".to_string()),
         sympy_python: Some("  /opt/python  ".to_string()),
         maxima_path: None,
+        qalc_path: None,
         ..Settings::default()
     }
     .sanitized();
@@ -842,6 +850,7 @@ fn maxima_path_settings_and_history_backend_fallback_are_permissive() {
     let settings = Settings {
         backend: BackendId::Maxima,
         maxima_path: Some("/opt/maxima/bin/maxima".to_string()),
+        qalc_path: None,
         ..Settings::default()
     };
     save_settings(&dir, &settings).unwrap();
@@ -853,12 +862,14 @@ fn maxima_path_settings_and_history_backend_fallback_are_permissive() {
 
     let blank = Settings {
         maxima_path: Some("   ".to_string()),
+        qalc_path: None,
         ..Settings::default()
     }
     .sanitized();
     assert_eq!(blank.maxima_path, None);
     let trimmed = Settings {
         maxima_path: Some("  /usr/bin/maxima  ".to_string()),
+        qalc_path: None,
         ..Settings::default()
     }
     .sanitized();
@@ -900,6 +911,71 @@ fn maxima_path_settings_and_history_backend_fallback_are_permissive() {
         ),
         Outcome::Error {
             message: "Maxima error".to_string()
+        }
+    );
+}
+
+#[test]
+fn qalculate_path_settings_backend_deserialization_and_error_label() {
+    use crate::cas::BackendId;
+
+    let root = TestDir::new("qalculate-settings-history");
+    let dir = root.path().join("dir");
+    fs::create_dir_all(&dir).unwrap();
+
+    let settings = Settings {
+        backend: BackendId::Qalculate,
+        qalc_path: Some("/usr/bin/qalc".to_string()),
+        ..Settings::default()
+    };
+    save_settings(&dir, &settings).unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(saved["backend"], "qalculate");
+    assert_eq!(saved["qalc_path"], "/usr/bin/qalc");
+    assert_eq!(load_settings(&dir), settings);
+
+    let legacy = Settings {
+        backend: BackendId::Qalculate,
+        ..Settings::default()
+    };
+    assert_eq!(legacy.qalc_path, None);
+    let blank = Settings {
+        qalc_path: Some("   ".to_string()),
+        ..Settings::default()
+    }
+    .sanitized();
+    assert_eq!(blank.qalc_path, None);
+    let trimmed = Settings {
+        qalc_path: Some("  /opt/qalc  ".to_string()),
+        ..Settings::default()
+    }
+    .sanitized();
+    assert_eq!(trimmed.qalc_path.as_deref(), Some("/opt/qalc"));
+
+    let decoded: Settings = serde_json::from_str(r#"{"layout":"Rail","backend":"qalculate"}"#)
+        .expect("qalculate backend deserializes");
+    assert_eq!(decoded.backend, BackendId::Qalculate);
+    assert_eq!(decoded.qalc_path, None);
+
+    let bare_error = BridgeResult {
+        ok: false,
+        latex: None,
+        text: None,
+        stdout: String::new(),
+        stderr: String::new(),
+        image_path: None,
+        error: None,
+    };
+    assert_eq!(
+        outcome_from_result_for_backend(
+            &CalculationKind::Expression,
+            Ok(bare_error),
+            [0, 0, 0],
+            BackendId::Qalculate
+        ),
+        Outcome::Error {
+            message: "Qalculate! error".to_string()
         }
     );
 }

@@ -1941,3 +1941,142 @@ fn maxima_constants_tab_shows_unavailable_note_without_rendering_stale_rows() {
     assert!(!all.contains("golden_ratio"), "{all}");
     assert!(!all.contains("SciPy"), "{all}");
 }
+
+#[test]
+fn qalculate_constants_use_built_in_catalog_without_stale_sage_or_scipy_rows() {
+    use crate::cas::BackendId;
+
+    let dir = TestDir::new("qalculate-constants");
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    state.set_active_backend(BackendId::Qalculate);
+    assert!(state.constants_supported());
+    state.reset_constants_for_backend_switch();
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(
+        state.constants_catalog.qalculate_catalog_entries().count(),
+        24
+    );
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+    assert_eq!(
+        state.constants_catalog.error, None,
+        "built-in Qalculate catalog is ready without error"
+    );
+    assert!(state
+        .constants_catalog
+        .get("qalculate:speed_of_light_in_vacuum")
+        .is_some());
+    assert!(state.constants_catalog.get("qalculate:pi").is_some());
+    assert!(state.constants_catalog.get("sage:pi").is_none());
+    assert!(state
+        .constants_catalog
+        .get("scipy:speed_of_light_in_vacuum")
+        .is_none());
+
+    // A stale/available worker response installs the Qalculate catalog as Ready.
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(
+        state.constants_catalog.qalculate_catalog_entries().count(),
+        24
+    );
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+
+    // The worker StaticCatalog response also leaves Qalculate rows usable.
+    let response = Response::Constants {
+        id: 1,
+        ok: true,
+        available: false,
+        codata: None,
+        entries: vec![],
+        error: Some(ErrorInfo {
+            kind: "StaticCatalog".into(),
+            message: crate::cas::qalculate::constants_message().into(),
+        }),
+    };
+    let catalog = ConstantsCatalog::from_response(response).unwrap();
+    state.set_constants_outcome(Ok(catalog));
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(
+        state.constants_catalog.qalculate_catalog_entries().count(),
+        24
+    );
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+
+    // Bridge errors retain Qalculate entries with an error status.
+    state.set_constants_bridge_error("worker failed".into());
+    assert_eq!(
+        state.constants_catalog.qalculate_catalog_entries().count(),
+        24
+    );
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+    assert_eq!(
+        state.constants_catalog.error.as_deref(),
+        Some("worker failed")
+    );
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Error("worker failed".into())
+    );
+
+    // Restart/switch resets to the built-in catalog ready.
+    state.reset_constants_for_restart();
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(state.constants_catalog.error, None);
+    assert_eq!(
+        state.constants_catalog.qalculate_catalog_entries().count(),
+        24
+    );
+
+    // Switching back to Sage/SymPy restores the existing Sage fallback.
+    state.set_active_backend(BackendId::Sage);
+    state.reset_constants_for_backend_switch();
+    assert_eq!(state.constants_catalog.sage_entries().count(), 12);
+    assert_eq!(
+        state.constants_catalog.qalculate_catalog_entries().count(),
+        0
+    );
+    assert_eq!(state.constants_status, ConstantsLoadState::Loading);
+    state.set_active_backend(BackendId::Qalculate);
+    state.reset_constants_for_backend_switch();
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(
+        state.constants_catalog.qalculate_catalog_entries().count(),
+        24
+    );
+}
+
+#[test]
+fn qalculate_constants_tab_renders_built_in_catalog_without_sage_rows() {
+    use crate::cas::BackendId;
+
+    let dir = TestDir::new("qalculate-constants-ui");
+    let ctx = egui::Context::default();
+    let mut renderer = MathRenderer::new(&ctx);
+    let style = crate::app::scheme::math_style(&crate::app::scheme::default_scheme(), 1.0);
+    let mut state = BrowserState::new(dir.path());
+    state.set_active_backend(BackendId::Qalculate);
+    state.reset_constants_for_backend_switch();
+    state.open_constants();
+    let size = egui::vec2(900.0, 1200.0);
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _action, _copied) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("#c"), "{all}");
+    assert!(all.contains("Speed of light in vacuum"), "{all}");
+    assert!(all.contains("Qalculate!"), "{all}");
+    assert!(!all.contains("euler_gamma"), "{all}");
+    assert!(!all.contains("Sage ·"), "{all}");
+    assert!(
+        !all.contains("Physical constants loaded from runtime SciPy"),
+        "{all}"
+    );
+}

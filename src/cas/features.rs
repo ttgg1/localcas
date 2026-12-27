@@ -418,11 +418,12 @@ impl FeatureSet {
         }
     }
 
-    /// `nsolve` is supported by SageMath and the SymPy helper, but Maxima
-    /// lowering rejects it as an advanced helper. Keep the backend-neutral
-    /// classification unchanged for Sage/SymPy while flagging Maxima.
+    /// `nsolve` is supported by SageMath and the SymPy helper, but Maxima and
+    /// Qalculate! lowering reject it as an advanced helper. Keep the
+    /// backend-neutral classification unchanged for Sage/SymPy while flagging
+    /// Maxima and Qalculate!.
     fn add_nsolve_feature(&mut self) {
-        if self.backend == Some(BackendId::Maxima) {
+        if matches!(self.backend, Some(BackendId::Maxima | BackendId::Qalculate)) {
             self.add(BackendFeature::AdvancedHelpers);
         } else {
             self.add(BackendFeature::Solve);

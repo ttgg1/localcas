@@ -226,6 +226,7 @@ fn history_row(
             BackendId::Sage => "Sage:",
             BackendId::SymPy => "SymPy code:",
             BackendId::Maxima => "Maxima code:",
+            BackendId::Qalculate => "Qalculate! code:",
         };
         format!(
             "{}\nBackend: {}\n{} {}",

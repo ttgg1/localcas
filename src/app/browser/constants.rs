@@ -283,6 +283,7 @@ pub(super) fn constant_detail_ui(
     let value_label = match constant.source {
         ConstantSource::Sage => "Approximation",
         ConstantSource::SciPy => "Value (runtime float)",
+        ConstantSource::Qalculate => "Catalog value",
     };
     detail_field(ui, value_label, &constant.value, true);
     detail_field(
@@ -350,9 +351,20 @@ fn constants_status_ui(ui: &mut egui::Ui, state: &mut BrowserState, action: &mut
             ui.weak(text);
         }
         ConstantsLoadState::Ready => {
-            let text = match state.constants_catalog.codata.as_deref() {
-                Some(codata) => format!("Physical constants loaded from runtime SciPy ({codata})."),
-                None => "Physical constants loaded from runtime SciPy.".to_string(),
+            let text = if state
+                .constants_catalog
+                .qalculate_catalog_entries()
+                .next()
+                .is_some()
+            {
+                "Qalculate! built-in constants catalog loaded.".to_string()
+            } else {
+                match state.constants_catalog.codata.as_deref() {
+                    Some(codata) => {
+                        format!("Physical constants loaded from runtime SciPy ({codata}).")
+                    }
+                    None => "Physical constants loaded from runtime SciPy.".to_string(),
+                }
             };
             ui.weak(text);
         }
@@ -372,7 +384,7 @@ fn constants_status_ui(ui: &mut egui::Ui, state: &mut BrowserState, action: &mut
                 }
             });
             if state.constants_supported() {
-                ui.weak("Sage mathematical constants remain available.");
+                ui.weak(constants_remaining_note(state));
             }
         }
         ConstantsLoadState::Error(message) => {
@@ -391,9 +403,22 @@ fn constants_status_ui(ui: &mut egui::Ui, state: &mut BrowserState, action: &mut
                 }
             });
             if state.constants_supported() {
-                ui.weak("Sage mathematical constants remain available.");
+                ui.weak(constants_remaining_note(state));
             }
         }
+    }
+}
+
+fn constants_remaining_note(state: &BrowserState) -> &'static str {
+    if state
+        .constants_catalog
+        .qalculate_catalog_entries()
+        .next()
+        .is_some()
+    {
+        "Qalculate! built-in constants remain available."
+    } else {
+        "Sage mathematical constants remain available."
     }
 }
 
@@ -434,6 +459,18 @@ pub(super) fn constants_tab_ui(
             Some(ConstantSource::SciPy),
             "SciPy",
         );
+        if state
+            .constants_catalog
+            .qalculate_catalog_entries()
+            .next()
+            .is_some()
+        {
+            ui.selectable_value(
+                &mut state.constants_source,
+                Some(ConstantSource::Qalculate),
+                "Qalculate!",
+            );
+        }
         ui.separator();
         egui::ComboBox::from_id_salt("browser-constants-category")
             .selected_text(

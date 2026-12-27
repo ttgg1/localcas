@@ -173,7 +173,7 @@ impl LocalCasApp {
         let mut save = false;
         let mut cancel = false;
         let mut start_tour = false;
-        let max_scroll_height = (ctx.content_rect().height() - 170.0).max(120.0);
+        let max_scroll_height = (ctx.content_rect().height() - 120.0).max(120.0);
         let modal = egui::Modal::new(egui::Id::unique("localcas_settings")).show(ctx, |ui| {
             ui.set_width(460.0);
             ui.heading("Settings");
@@ -198,6 +198,11 @@ impl LocalCasApp {
                             );
                             ui.radio_value(&mut self.settings_backend, BackendId::SymPy, "SymPy");
                             ui.radio_value(&mut self.settings_backend, BackendId::Maxima, "Maxima");
+                            ui.radio_value(
+                                &mut self.settings_backend,
+                                BackendId::Qalculate,
+                                "Qalculate!",
+                            );
                         });
                         ui.add(
                             egui::Label::new(
@@ -311,6 +316,19 @@ impl LocalCasApp {
                                 );
                             ui.add(
                                 egui::TextEdit::singleline(&mut self.settings_maxima_path)
+                                    .hint_text("Auto-detect")
+                                    .desired_width(f32::INFINITY),
+                            );
+                        });
+
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.strong("Qalculate! executable")
+                                .on_hover_text(
+                                    "Optional override for the qalc executable (validated with qalc --version); blank auto-detects qalc or /usr/bin/qalc. A Python 3 interpreter is used for the stdlib-only Qalculate! proxy. LOCALCAS_QALC_PATH is also honored.",
+                                );
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.settings_qalc_path)
                                     .hint_text("Auto-detect")
                                     .desired_width(f32::INFINITY),
                             );
@@ -441,9 +459,11 @@ impl LocalCasApp {
             let old_sage_python = self.settings.sage_python.clone();
             let old_sympy_python = self.settings.sympy_python.clone();
             let old_maxima_path = self.settings.maxima_path.clone();
+            let old_qalc_path = self.settings.qalc_path.clone();
             let sage_override_path = self.settings_sage_python.trim();
             let sympy_override_path = self.settings_sympy_python.trim();
             let maxima_override_path = self.settings_maxima_path.trim();
+            let qalc_override_path = self.settings_qalc_path.trim();
             let pandoc_path = self.settings_pandoc.trim();
             self.settings.layout = self.settings_layout;
             self.settings.color_scheme = self.settings_scheme.clone();
@@ -463,6 +483,11 @@ impl LocalCasApp {
             } else {
                 Some(maxima_override_path.to_string())
             };
+            self.settings.qalc_path = if qalc_override_path.is_empty() {
+                None
+            } else {
+                Some(qalc_override_path.to_string())
+            };
             self.settings.pandoc = if pandoc_path.is_empty() {
                 None
             } else {
@@ -472,6 +497,7 @@ impl LocalCasApp {
                 BackendId::Sage => self.settings.sage_python != old_sage_python,
                 BackendId::SymPy => self.settings.sympy_python != old_sympy_python,
                 BackendId::Maxima => self.settings.maxima_path != old_maxima_path,
+                BackendId::Qalculate => self.settings.qalc_path != old_qalc_path,
             };
             let backend_changed = self.settings.backend != old_backend;
             self.settings.export_format = self.settings_export_format;

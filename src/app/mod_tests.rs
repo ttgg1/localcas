@@ -5352,16 +5352,27 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
     let config = dir.join("config");
     let mut app = LocalCasApp::test_app(&ctx);
     app.config_dir = config.clone();
-    type SpawnRecord = (BackendId, Option<String>, Option<String>);
+    type SpawnRecord = (
+        BackendId,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
-    app.backend_factory = Arc::new(move |id, sage_python, sympy_python, _maxima_path| {
-        spawns_clone
-            .lock()
-            .unwrap()
-            .push((id, sage_python, sympy_python));
-        BackendHandle::fake(FakeConfig::new(id)).0
-    });
+    app.backend_factory = Arc::new(
+        move |id, sage_python, sympy_python, maxima_path, qalc_path| {
+            spawns_clone.lock().unwrap().push((
+                id,
+                sage_python,
+                sympy_python,
+                maxima_path,
+                qalc_path,
+            ));
+            BackendHandle::fake(FakeConfig::new(id)).0
+        },
+    );
 
     let size = egui::vec2(1000.0, 1000.0);
     let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
@@ -5389,6 +5400,7 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         "SymPy Python interpreter",
         "Sage Python interpreter",
         "Maxima executable",
+        "Qalculate! executable",
         "Active: Starting…",
     ] {
         assert!(all.contains(needle), "settings missing {needle:?}: {all}");
@@ -5459,7 +5471,9 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         &[(
             BackendId::SymPy,
             None,
-            Some("/custom/sympy-python".to_string())
+            Some("/custom/sympy-python".to_string()),
+            None,
+            None
         )]
     );
     let loaded = load_settings(&config);
@@ -5495,7 +5509,9 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         Some((
             BackendId::SymPy,
             None,
-            Some("/second/sympy-python".to_string())
+            Some("/second/sympy-python".to_string()),
+            None,
+            None
         ))
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -5550,6 +5566,25 @@ fn status_header_shows_active_backend_name_version_and_error_states() {
                 "failed to find a Maxima interpreter: install Maxima or set the Maxima executable path in Settings".to_string(),
             ),
             "Maxima not found — check Settings",
+        ),
+        (
+            BackendId::Qalculate,
+            BackendStatus::Ready {
+                version: "Qalculate! 5.13.1".to_string(),
+            },
+            "● Qalculate! 5.13.1",
+        ),
+        (
+            BackendId::Qalculate,
+            BackendStatus::Error(
+                "failed to find a Qalculate! interpreter: install Qalculate! or set the Qalculate! executable path in Settings".to_string(),
+            ),
+            "Qalculate! not found — check Settings",
+        ),
+        (
+            BackendId::Qalculate,
+            BackendStatus::Error("worker crashed".to_string()),
+            "Qalculate! error — check Settings",
         ),
     ] {
         let mut app = LocalCasApp::test_app(&ctx);
@@ -5981,6 +6016,16 @@ fn desk_history_tooltip_uses_entry_backend_code_label() {
     for (backend, expected, leaked) in [
         (BackendId::Sage, "Sage: x**2", "SymPy code: x**2"),
         (BackendId::SymPy, "SymPy code: x**2", "Sage: x**2"),
+        (
+            BackendId::Maxima,
+            "Maxima code: x**2",
+            "Qalculate! code: x**2",
+        ),
+        (
+            BackendId::Qalculate,
+            "Qalculate! code: x**2",
+            "Maxima code: x**2",
+        ),
     ] {
         let ctx = egui::Context::default();
         ctx.all_styles_mut(|style| {
@@ -6044,16 +6089,27 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
     let config = dir.join("config");
     let mut app = LocalCasApp::test_app(&ctx);
     app.config_dir = config.clone();
-    type SpawnRecord = (BackendId, Option<String>, Option<String>, Option<String>);
+    type SpawnRecord = (
+        BackendId,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
-    app.backend_factory = Arc::new(move |id, sage_python, sympy_python, maxima_path| {
-        spawns_clone
-            .lock()
-            .unwrap()
-            .push((id, sage_python, sympy_python, maxima_path));
-        BackendHandle::fake(FakeConfig::new(id)).0
-    });
+    app.backend_factory = Arc::new(
+        move |id, sage_python, sympy_python, maxima_path, qalc_path| {
+            spawns_clone.lock().unwrap().push((
+                id,
+                sage_python,
+                sympy_python,
+                maxima_path,
+                qalc_path,
+            ));
+            BackendHandle::fake(FakeConfig::new(id)).0
+        },
+    );
 
     let size = egui::vec2(1000.0, 1000.0);
     let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
@@ -6096,7 +6152,8 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
             BackendId::Maxima,
             None,
             None,
-            Some("/custom/maxima".to_string())
+            Some("/custom/maxima".to_string()),
+            None
         )]
     );
     let loaded = load_settings(&config);
@@ -6145,7 +6202,8 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
             BackendId::Maxima,
             None,
             None,
-            Some("/second/maxima".to_string())
+            Some("/second/maxima".to_string()),
+            None
         ))
     );
     assert_eq!(
@@ -6453,4 +6511,164 @@ fn maxima_sage_switching_preserves_provenance_cancels_pending_and_renders_all_la
             }
         }
     }
+}
+
+#[test]
+fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering() {
+    use crate::cas::fake::FakeConfig;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("settings-qalculate-swap");
+    let config = dir.join("config");
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config.clone();
+    type SpawnRecord = (
+        BackendId,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_clone = spawns.clone();
+    app.backend_factory = Arc::new(
+        move |id, sage_python, sympy_python, maxima_path, qalc_path| {
+            spawns_clone.lock().unwrap().push((
+                id,
+                sage_python,
+                sympy_python,
+                maxima_path,
+                qalc_path,
+            ));
+            BackendHandle::fake(FakeConfig::new(id)).0
+        },
+    );
+
+    let size = egui::vec2(1000.0, 1000.0);
+    let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+
+    app.open_settings(&ctx);
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Qalculate!"), "{all}");
+    assert!(all.contains("Qalculate! executable"), "{all}");
+
+    app.settings_backend = BackendId::Qalculate;
+    app.settings_qalc_path = "  /custom/qalc  ".to_string();
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Qalculate! supports:"), "{all}");
+    assert!(all.contains("Unavailable in Qalculate!:"), "{all}");
+    assert!(all.contains("units and conversions"), "{all}");
+    assert!(
+        !all.contains("Unavailable in Qalculate!: units and conversions"),
+        "{all}"
+    );
+    assert!(all.contains("physical constants catalog"), "{all}");
+    assert!(
+        all.contains("Save switches the active backend to Qalculate!."),
+        "{all}"
+    );
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(app.settings.backend, BackendId::Qalculate);
+    assert_eq!(app.settings.qalc_path.as_deref(), Some("/custom/qalc"));
+    assert_eq!(app.active_backend, BackendId::Qalculate);
+    assert_eq!(app.bridge.id(), BackendId::Qalculate);
+    assert_eq!(
+        spawns.lock().unwrap().as_slice(),
+        &[(
+            BackendId::Qalculate,
+            None,
+            None,
+            None,
+            Some("/custom/qalc".to_string())
+        )]
+    );
+    let loaded = load_settings(&config);
+    assert_eq!(loaded.backend, BackendId::Qalculate);
+    assert_eq!(loaded.qalc_path.as_deref(), Some("/custom/qalc"));
+
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "Qalculate! 5.13.1".to_string()
+        }
+    );
+    let header = render_header(&ctx, &mut app, size, vec![]);
+    assert!(
+        header.iter().any(|(text, _)| text == "● Qalculate! 5.13.1"),
+        "header: {:?}",
+        header.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+
+    app.submit_derived_input("int x dx".to_string());
+    let submitted = app.session.entries.last().expect("submitted");
+    assert_eq!(submitted.backend, BackendId::Qalculate);
+    assert_eq!(submitted.sage_display, "integrate(x)");
+    app.poll_bridge_events();
+    assert!(matches!(
+        app.session.entries.last().map(|entry| &entry.outcome),
+        Some(Outcome::Value { .. })
+    ));
+
+    // Saving a changed Qalculate executable restarts the active worker; saving
+    // it unchanged does not respawn.
+    app.open_settings(&ctx);
+    app.settings_qalc_path = "  /second/qalc  ".to_string();
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(spawns.lock().unwrap().len(), 2);
+    assert_eq!(
+        spawns.lock().unwrap().last().cloned(),
+        Some((
+            BackendId::Qalculate,
+            None,
+            None,
+            None,
+            Some("/second/qalc".to_string())
+        ))
+    );
+    assert_eq!(
+        load_settings(&config).qalc_path.as_deref(),
+        Some("/second/qalc")
+    );
+    app.open_settings(&ctx);
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(
+        spawns.lock().unwrap().len(),
+        2,
+        "saving an unchanged Qalculate executable must not respawn"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

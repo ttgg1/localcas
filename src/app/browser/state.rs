@@ -581,11 +581,13 @@ impl BrowserState {
     }
 
     pub fn constants_unavailable_message(&self) -> String {
-        if self.active_backend == BackendId::Maxima {
-            crate::cas::maxima::constants_unavailable_message().to_string()
-        } else {
-            BackendCapabilities::for_backend(self.active_backend)
-                .unsupported_message(BackendFeature::PhysicalConstants)
+        match self.active_backend {
+            BackendId::Maxima => crate::cas::maxima::constants_unavailable_message().to_string(),
+            BackendId::Qalculate => {
+                crate::cas::qalculate::constants_unavailable_message().to_string()
+            }
+            _ => BackendCapabilities::for_backend(self.active_backend)
+                .unsupported_message(BackendFeature::PhysicalConstants),
         }
     }
 
@@ -599,6 +601,22 @@ impl BrowserState {
     }
 
     pub fn set_constants_outcome(&mut self, outcome: Result<ConstantsCatalog, String>) {
+        if self.active_backend == BackendId::Qalculate {
+            match outcome {
+                Ok(_) => {
+                    self.constants_catalog = ConstantsCatalog::static_qalculate_catalog();
+                    self.constants_status = ConstantsLoadState::Ready;
+                }
+                Err(message) => {
+                    let mut catalog = ConstantsCatalog::static_qalculate_catalog();
+                    catalog.error = Some(message.clone());
+                    self.constants_catalog = catalog;
+                    self.constants_status = ConstantsLoadState::Error(message);
+                }
+            }
+            self.invalidate_constants_cache();
+            return;
+        }
         if !self.constants_supported() {
             let fallback = self.constants_unavailable_message();
             match outcome {
@@ -651,7 +669,10 @@ impl BrowserState {
     /// the static Sage constants available and marked as loading. Backends
     /// without a physical constants catalog stay empty/unavailable instead.
     pub fn reset_constants_for_restart(&mut self) {
-        if self.constants_supported() {
+        if self.active_backend == BackendId::Qalculate {
+            self.constants_catalog = ConstantsCatalog::static_qalculate_catalog();
+            self.constants_status = ConstantsLoadState::Ready;
+        } else if self.constants_supported() {
             self.constants_catalog = static_sage_catalog();
             self.constants_status = ConstantsLoadState::Loading;
         } else {
@@ -673,7 +694,9 @@ impl BrowserState {
     /// worker crash) while keeping static Sage constants usable. Backends
     /// without a constants catalog never inject stale Sage entries.
     pub fn set_constants_bridge_error(&mut self, message: String) {
-        let entries = if self.constants_supported() {
+        let entries = if self.active_backend == BackendId::Qalculate {
+            ConstantsCatalog::qalculate_entries()
+        } else if self.constants_supported() {
             ConstantsCatalog::static_sage_entries()
         } else {
             Vec::new()

@@ -65,13 +65,21 @@ fn backend_ids_have_stable_string_ids_display_names_and_serde() {
     assert_eq!(BackendId::Sage.as_str(), "sage");
     assert_eq!(BackendId::SymPy.as_str(), "sympy");
     assert_eq!(BackendId::Maxima.as_str(), "maxima");
+    assert_eq!(BackendId::Qalculate.as_str(), "qalculate");
     assert_eq!(BackendId::Sage.display_name(), "SageMath");
     assert_eq!(BackendId::SymPy.display_name(), "SymPy");
     assert_eq!(BackendId::Maxima.display_name(), "Maxima");
+    assert_eq!(BackendId::Qalculate.display_name(), "Qalculate!");
     assert_eq!(BackendId::Maxima.code_label(), "Maxima");
+    assert_eq!(BackendId::Qalculate.code_label(), "Qalculate");
     assert_eq!(
         BackendId::ALL,
-        [BackendId::Sage, BackendId::SymPy, BackendId::Maxima]
+        [
+            BackendId::Sage,
+            BackendId::SymPy,
+            BackendId::Maxima,
+            BackendId::Qalculate
+        ]
     );
 
     assert_eq!(
@@ -102,6 +110,22 @@ fn backend_ids_have_stable_string_ids_display_names_and_serde() {
         BackendId::from_stable_id(" MAXIMA "),
         Some(BackendId::Maxima)
     );
+    assert_eq!(
+        serde_json::to_string(&BackendId::Qalculate).unwrap(),
+        r#""qalculate""#
+    );
+    assert_eq!(
+        serde_json::from_str::<BackendId>(r#""qalculate""#).unwrap(),
+        BackendId::Qalculate
+    );
+    assert_eq!(
+        BackendId::from_stable_id(" QALCULATE "),
+        Some(BackendId::Qalculate)
+    );
+    assert_eq!(
+        "qalculate".parse::<BackendId>().unwrap(),
+        BackendId::Qalculate
+    );
     assert_eq!("maxima".parse::<BackendId>().unwrap(), BackendId::Maxima);
     assert_eq!(BackendId::from_stable_id(" Sage "), Some(BackendId::Sage));
     assert_eq!(BackendId::from_stable_id("unknown"), None);
@@ -119,6 +143,64 @@ fn backend_ids_have_stable_string_ids_display_names_and_serde() {
     assert_eq!(maxima.id, BackendId::Maxima);
     assert_eq!(maxima.display_name, "Maxima");
     assert_eq!(maxima.capabilities, BackendCapabilities::maxima());
+    let qalculate = BackendId::Qalculate.descriptor();
+    assert_eq!(qalculate.id, BackendId::Qalculate);
+    assert_eq!(qalculate.display_name, "Qalculate!");
+    assert_eq!(qalculate.capabilities, BackendCapabilities::qalculate());
+}
+
+#[test]
+fn capabilities_report_qalculate_subset_and_unsupported_remediation() {
+    let qalculate = BackendCapabilities::qalculate();
+    assert_eq!(qalculate.backend, BackendId::Qalculate);
+    assert_eq!(
+        qalculate,
+        BackendCapabilities::for_backend(BackendId::Qalculate)
+    );
+    assert_eq!(
+        qalculate.cancellation_strategy,
+        CancellationStrategy::KillAndReplay
+    );
+    for feature in [
+        BackendFeature::SymbolicEvaluation,
+        BackendFeature::NumericEvaluation,
+        BackendFeature::ExactRationals,
+        BackendFeature::Calculus,
+        BackendFeature::Solve,
+        BackendFeature::Complex,
+        BackendFeature::Combinatorics,
+        BackendFeature::UnitsConversions,
+        BackendFeature::PhysicalConstants,
+        BackendFeature::SessionAssignments,
+        BackendFeature::Replay,
+    ] {
+        assert!(
+            qalculate.supports(feature),
+            "Qalculate! should support {feature:?}"
+        );
+    }
+    for feature in [
+        BackendFeature::Matrices,
+        BackendFeature::Odes,
+        BackendFeature::Pdes,
+        BackendFeature::Vectors,
+        BackendFeature::Distributions,
+        BackendFeature::Statistics,
+        BackendFeature::Transforms,
+        BackendFeature::Plots,
+        BackendFeature::RawCode,
+        BackendFeature::AdvancedHelpers,
+    ] {
+        assert!(
+            !qalculate.supports(feature),
+            "Qalculate! must not claim support for {feature:?}"
+        );
+        let message = qalculate.unsupported_message(feature);
+        assert!(message.contains("Qalculate!"), "{message}");
+        assert!(message.contains("SageMath"), "{message}");
+        assert!(message.contains("Settings"), "{message}");
+        assert!(message.contains(feature.label()), "{message}");
+    }
 }
 
 #[test]
@@ -257,6 +339,12 @@ fn fake_lifecycle_reports_ready_version_and_descriptor() {
     assert_eq!(maxima.descriptor().display_name, "Maxima");
     assert_eq!(maxima.capabilities(), BackendCapabilities::maxima());
     expect_startup_ready(&maxima, "Maxima 5.50.0");
+
+    let (qalculate, _control) = BackendHandle::fake(FakeConfig::qalculate());
+    assert_eq!(qalculate.id(), BackendId::Qalculate);
+    assert_eq!(qalculate.descriptor().display_name, "Qalculate!");
+    assert_eq!(qalculate.capabilities(), BackendCapabilities::qalculate());
+    expect_startup_ready(&qalculate, "Qalculate! 5.13.1");
 }
 
 #[test]

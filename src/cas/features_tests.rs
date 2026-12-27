@@ -249,3 +249,76 @@ fn maxima_required_features_match_capability_table_and_reject_disabled_families(
         required_features_for_backend("nsolve(cos(x) = x, x=0.7)", BackendId::Maxima).unwrap();
     assert!(maxima_required.contains(&BackendFeature::AdvancedHelpers));
 }
+
+#[test]
+fn qalculate_required_features_allow_units_constants_and_reject_disabled_families() {
+    let qalculate = BackendCapabilities::qalculate();
+    for input in [
+        "1/2",
+        "x^2 + 1",
+        "sin(x)",
+        "int 0..1 x^2 dx",
+        "d/dx sin(x)",
+        "sum 1/n^2, n=1..inf",
+        "solve(x^2 = 4, x)",
+        "conjugate(3 + 4i)",
+        "polar(2, pi/3)",
+        "rect(2, pi/3)",
+        "binom(5,2)",
+        "n!",
+        "5 m",
+        "5 m to ft",
+        "0 degC to degF",
+        "#c",
+        "#speed_of_light_in_vacuum",
+        "x = 4",
+    ] {
+        let required = required_features_for_backend(input, BackendId::Qalculate)
+            .unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        let missing = missing_features(&qalculate, &required);
+        assert!(
+            missing.is_empty(),
+            "{input}: Qalculate! capabilities reject supported input {missing:?}"
+        );
+    }
+
+    for (input, expected) in [
+        ("plot x^2 0 2", BackendFeature::Plots),
+        ("sage: 1 + 1", BackendFeature::RawCode),
+        ("y' == k*y", BackendFeature::Odes),
+        ("u_t + c*u_x == 0", BackendFeature::Pdes),
+        ("[1,2,3]", BackendFeature::Vectors),
+        ("det([[1,2],[3,4]])", BackendFeature::Matrices),
+        ("normal(0, 1, x)", BackendFeature::Distributions),
+        ("mean([1, 2])", BackendFeature::Statistics),
+        ("laplace(1, t, s)", BackendFeature::Transforms),
+        ("boltzmann(E, T)", BackendFeature::AdvancedHelpers),
+        ("steps(int x^2 dx)", BackendFeature::AdvancedHelpers),
+        ("foo(x)", BackendFeature::AdvancedHelpers),
+        ("nsolve(cos(x) = x, x=0.7)", BackendFeature::AdvancedHelpers),
+    ] {
+        let required = required_features_for_backend(input, BackendId::Qalculate)
+            .unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        assert!(
+            required.contains(&expected),
+            "{input}: expected {expected:?} in {required:?}"
+        );
+        let missing = missing_features(&qalculate, &required);
+        assert!(
+            missing.contains(&expected),
+            "{input}: expected missing {expected:?} in {missing:?}"
+        );
+        assert!(!qalculate.supports(expected));
+        let message = qalculate.unsupported_message(expected);
+        assert!(message.contains("Qalculate!"), "{message}");
+        assert!(message.contains("SageMath"), "{message}");
+        assert!(message.contains("Settings"), "{message}");
+    }
+
+    let qalc_required =
+        required_features_for_backend("nsolve(cos(x) = x, x=0.7)", BackendId::Qalculate).unwrap();
+    assert!(qalc_required.contains(&BackendFeature::AdvancedHelpers));
+    let neutral = features("nsolve(cos(x) = x, x=0.7)");
+    assert!(neutral.contains(&BackendFeature::Solve));
+    assert!(!neutral.contains(&BackendFeature::AdvancedHelpers));
+}
