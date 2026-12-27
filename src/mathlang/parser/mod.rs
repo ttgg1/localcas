@@ -15,6 +15,7 @@ use crate::mathlang::names::{is_physical_constant_alias, is_physical_constant_sl
 mod calculus;
 mod core;
 mod helpers;
+pub(crate) use helpers::expression_free_variables;
 mod literals;
 mod numerics;
 mod ode;

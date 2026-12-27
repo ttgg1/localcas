@@ -842,7 +842,7 @@ pub(super) fn imaginary_unit_constant_diagnostic(name: &str, span: Span) -> Diag
     }
 }
 
-pub(super) fn expression_free_variables(expr: &Expr) -> Vec<(String, Span)> {
+pub(crate) fn expression_free_variables(expr: &Expr) -> Vec<(String, Span)> {
     let mut variables = Vec::new();
     collect_free_variables(expr, &mut variables);
     variables.sort_by(|(left, _), (right, _)| left.cmp(right));
