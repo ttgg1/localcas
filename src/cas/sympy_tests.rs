@@ -48,6 +48,8 @@ fn sympy_worker_script_is_self_contained_offline_and_has_no_arbitrary_execution(
     assert!(script.contains("ast.parse"));
     assert!(script.contains("_Evaluator"));
     assert!(!script.contains("__builtins__"));
+    assert!(script.contains("string literal"));
+    assert!(script.contains("_STRING_LITERAL_HELPERS"));
     assert!(script.contains("raw backend code"));
     assert!(script.contains("plots"));
 }

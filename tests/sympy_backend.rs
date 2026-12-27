@@ -651,6 +651,54 @@ fn friendly_errors_unsupported_features_and_worker_survival() {
 }
 
 #[test]
+fn string_literals_are_rejected_outside_lowering_helpers_and_worker_survives() {
+    if !sympy_available() {
+        return;
+    }
+    let mut h = Harness::spawn(None);
+    h.expect_ready_with_constants();
+
+    let cases = [
+        (
+            1_u64,
+            EvalKind::Expression,
+            "simplify(\"__import__('os').getpid()\")",
+            None,
+        ),
+        (2, EvalKind::Expression, "N(\"1+1\")", None),
+        (3, EvalKind::Expression, "'literal'", None),
+        (4, EvalKind::Assignment, "'literal'", Some("s")),
+        (
+            5,
+            EvalKind::Assignment,
+            "simplify(\"__import__('os').getpid()\")",
+            Some("s"),
+        ),
+        (6, EvalKind::Expression, "sin(\"x\")", None),
+    ];
+    for (id, kind, code, name) in cases {
+        h.submit(eval_req(id, kind, code, name));
+        h.expect_started(id);
+        let result = h
+            .expect_completed(id)
+            .expect("string rejection is a result");
+        assert!(!result.ok, "code {code:?} must be rejected");
+        let error = result.error.expect("string rejection error details");
+        assert_eq!(error.kind, "UnsupportedCapability", "{}", error.message);
+        assert!(error.message.contains("string"), "{}", error.message);
+        assert!(error.message.contains("SymPy"));
+        assert!(error.message.contains("SageMath"));
+        assert!(error.message.contains("Settings"));
+    }
+
+    // Allowed direct string arguments still work after rejections.
+    assert_eq!(h.expect_input_ok(7, "2 + 2").text.as_deref(), Some("4"));
+    assert_eq!(h.expect_input_ok(8, "x + 1").text.as_deref(), Some("x + 1"));
+    let assigned = h.expect_input_ok(9, "s");
+    assert_ne!(assigned.text.as_deref(), Some("literal"));
+}
+
+#[test]
 fn cancellation_kills_restarts_replays_and_recovers_session_state() {
     if !sympy_available() {
         return;

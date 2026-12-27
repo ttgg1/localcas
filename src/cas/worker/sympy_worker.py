@@ -1154,6 +1154,22 @@ def _exact_zero(value):
         return False
 
 
+_STRING_LITERAL_HELPERS = frozenset(("var", "__localcas_physical_constant__"))
+
+
+def _contains_string(value):
+    if isinstance(value, str):
+        return True
+    if isinstance(value, (list, tuple)):
+        return any(_contains_string(item) for item in value)
+    if isinstance(value, dict):
+        return any(
+            _contains_string(key) or _contains_string(item)
+            for key, item in value.items()
+        )
+    return False
+
+
 class _Evaluator:
     def __init__(self, env):
         self.env = env
@@ -1163,14 +1179,14 @@ class _Evaluator:
             return self.evaluate(node.body)
         if isinstance(node, ast.Constant):
             value = node.value
+            if isinstance(value, str):
+                raise _unsupported_construct("string literal")
             if isinstance(value, bool):
                 return _sympy.true if value else _sympy.false
             if isinstance(value, int):
                 return _sympy.Integer(value)
             if isinstance(value, float):
                 return _sympy.Float(str(value))
-            if isinstance(value, str):
-                return value
             if value is None:
                 return None
             raise _unsupported_construct(type(value).__name__)
@@ -1210,8 +1226,24 @@ class _Evaluator:
             function = self.env.get(name)
             if not callable(function):
                 raise _unsupported_construct(name)
-            arguments = [self.evaluate(argument) for argument in node.args]
-            return function(*arguments)
+            arguments = []
+            for argument in node.args:
+                if (
+                    name in _STRING_LITERAL_HELPERS
+                    and isinstance(argument, ast.Constant)
+                    and isinstance(argument.value, str)
+                ):
+                    arguments.append(argument.value)
+                else:
+                    arguments.append(self.evaluate(argument))
+            if name not in _STRING_LITERAL_HELPERS and any(
+                _contains_string(argument) for argument in arguments
+            ):
+                raise _unsupported_construct("string argument")
+            result = function(*arguments)
+            if _contains_string(result):
+                raise _unsupported_construct("string result")
+            return result
         if isinstance(node, ast.List):
             return [self.evaluate(element) for element in node.elts]
         if isinstance(node, ast.Tuple):
@@ -1239,7 +1271,10 @@ def _eval_code(code, strict):
             if name not in _HELPERS:
                 env[name] = value
         try:
-            return _Evaluator(env).evaluate(tree), created
+            value = _Evaluator(env).evaluate(tree)
+            if _contains_string(value):
+                raise _unsupported_construct("string result")
+            return value, created
         except _LocalcasNameError as exc:
             name = exc.name
             if (
