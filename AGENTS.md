@@ -22,25 +22,29 @@ Single-context layout: root `GLOSSARY.md` and `docs/adr/` when they exist. See `
 
 ## Build and test
 
-Fast default suite (routine development; does not launch real Sage):
+Fast default suite (routine development; does not launch real Sage or SymPy):
 
 - `cargo build`
 - `cargo test`
 - `cargo fmt --all -- --check`
 - `cargo clippy --all-targets -- -D warnings`
 
-Full suite (real Sage integration tests; required before commit/merge/PR — Sage
+Full suite (real Sage and SymPy integration tests; required before commit/merge/PR —
 interpreter startup dominates test time, so the default `cargo test` gates the
-`worker_protocol` and `sage_bridge` targets behind the `sage-tests` feature):
+`worker_protocol` and `sage_bridge` targets behind `sage-tests` and
+`sympy_backend` behind `sympy-tests`):
 
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests`
 - `cargo fmt --all -- --check`
-- `cargo clippy --all-targets --features sage-tests -- -D warnings`
+- `cargo clippy --all-targets --features sage-tests,sympy-tests -- -D warnings`
 
-Targeted real-Sage runs:
+Targeted real-Sage and SymPy runs:
 
 - `cargo test --test worker_protocol --features sage-tests`
 - `cargo test --test sage_bridge --features sage-tests`
+- `cargo test --test sympy_backend --features sympy-tests`
 
 ## Execution pipeline
 

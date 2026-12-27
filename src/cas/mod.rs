@@ -7,8 +7,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::ConstantsCatalog;
 
+pub mod features;
 pub mod lowering;
 pub mod protocol;
+pub mod sympy;
 pub mod worker;
 
 #[cfg(test)]
@@ -16,8 +18,12 @@ pub mod fake;
 #[cfg(test)]
 mod tests;
 
-pub use lowering::{BackendLowering, LoweredCalculation, SageLowering};
+pub use features::{
+    calculation_required_features, expr_required_features, missing_features, required_features,
+};
+pub use lowering::{BackendLowering, LoweredCalculation, SageLowering, SymPyLowering};
 pub use protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
+pub use sympy::SymPyHandle;
 
 /// Stable identity of a local CAS backend.
 #[derive(
@@ -430,6 +436,15 @@ impl BackendHandle {
             plot_dir,
             notify,
         )))
+    }
+
+    /// Spawn the local SymPy process backend.
+    pub fn spawn_sympy(
+        sympy_python: Option<String>,
+        plot_dir: std::path::PathBuf,
+        notify: std::sync::Arc<dyn Fn() + Send + Sync>,
+    ) -> BackendHandle {
+        BackendHandle::new(Box::new(SymPyHandle::spawn(sympy_python, plot_dir, notify)))
     }
 
     pub fn id(&self) -> BackendId {

@@ -1,4 +1,4 @@
-use super::{parse_and_preview, BackendLowering, SageLowering};
+use super::{parse_and_preview, BackendLowering, SageLowering, SymPyLowering};
 use crate::cas::BackendId;
 use crate::mathlang::{CalculationKind, CompiledCalculation};
 
@@ -77,4 +77,91 @@ fn sage_lowering_propagates_parse_diagnostics() {
     assert!(error
         .iter()
         .any(|diagnostic| !diagnostic.message.is_empty()));
+}
+
+#[test]
+fn sympy_lowering_reports_sympy_and_generates_explicit_code() {
+    let lowering = SymPyLowering::new();
+    assert_eq!(lowering.id(), BackendId::SymPy);
+
+    let expr = lowering.lower("  x^2 + 1  ").expect("expression lowers");
+    assert_eq!(expr.input, "x^2 + 1");
+    assert_eq!(expr.display, "x**2+1");
+    assert_eq!(expr.code, "x**2+1");
+    assert_eq!(expr.kind, CalculationKind::Expression);
+    assert_eq!(expr.latex, Some("x^{2} + 1".to_string()));
+
+    let assignment = lowering.lower("  x = 4  ").expect("assignment lowers");
+    assert_eq!(assignment.input, "x = 4");
+    assert_eq!(assignment.display, "x = 4");
+    assert_eq!(assignment.code, "4");
+    assert_eq!(
+        assignment.kind,
+        CalculationKind::Assignment { name: "x".into() }
+    );
+    assert!(assignment.latex.is_some());
+
+    let constant = lowering
+        .lower("phi = const")
+        .expect("constant declaration lowers");
+    assert_eq!(constant.display, "phi = var('phi')");
+    assert_eq!(constant.code, "var('phi')");
+    assert_eq!(
+        constant.kind,
+        CalculationKind::Constant { name: "phi".into() }
+    );
+}
+
+#[test]
+fn sympy_lowering_rejects_raw_sage_and_unsupported_constructs_with_diagnostics() {
+    let lowering = SymPyLowering::new();
+    for input in [
+        "sage: 1 + 1",
+        "5 m",
+        "plot x^2 0 2",
+        "y' == k*y",
+        "u_t + c*u_x == 0",
+        "laplace(1, t, s)",
+        "normal(0, 1, x)",
+        "mean([1, 2])",
+        "boltzmann(E, T)",
+        "steps(int x^2 dx)",
+    ] {
+        let diagnostics = lowering
+            .lower(input)
+            .expect_err(&format!("{input} must be unsupported"));
+        assert!(!diagnostics.is_empty());
+        for diagnostic in diagnostics {
+            assert!(
+                diagnostic.message.contains("unsupported by SymPy backend"),
+                "{input}: {}",
+                diagnostic.message
+            );
+            assert!(
+                diagnostic.message.contains("SageMath") && diagnostic.message.contains("Settings"),
+                "{input}: {}",
+                diagnostic.message
+            );
+        }
+    }
+}
+
+#[test]
+fn sympy_lowering_propagates_parse_diagnostics() {
+    let error = SymPyLowering
+        .lower("x +")
+        .expect_err("invalid input should fail with diagnostics");
+    assert!(error
+        .iter()
+        .any(|diagnostic| !diagnostic.message.is_empty()));
+}
+
+#[test]
+fn sympy_lowering_keeps_shared_latex_preview_for_supported_input() {
+    let sage = SageLowering.lower("int 0..1 x^2 dx").unwrap();
+    let sympy = SymPyLowering.lower("int 0..1 x^2 dx").unwrap();
+    assert_eq!(sage.latex, sympy.latex);
+    assert_eq!(sympy.code, "integrate(x**2, var('x'), 0, 1)");
+    assert_eq!(sympy.kind, CalculationKind::Expression);
+    assert_eq!(sympy.kind, sage.kind);
 }

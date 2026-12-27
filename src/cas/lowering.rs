@@ -76,6 +76,36 @@ impl BackendLowering for SageLowering {
     }
 }
 
+/// SymPy backend lowering: shared friendly parse/LaTeX preview plus explicit
+/// SymPy call generation and capability diagnostics.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SymPyLowering;
+
+impl SymPyLowering {
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl BackendLowering for SymPyLowering {
+    fn id(&self) -> BackendId {
+        BackendId::SymPy
+    }
+
+    fn lower(&self, input: &str) -> Result<LoweredCalculation, Vec<Diagnostic>> {
+        let (calculation, latex, input) = parse_and_preview(input)?;
+        let (display, code, kind) = crate::mathlang::sympy::calculation_to_sympy(&calculation)
+            .map_err(|diagnostic| vec![diagnostic])?;
+        Ok(LoweredCalculation {
+            input,
+            latex,
+            display,
+            code,
+            kind,
+        })
+    }
+}
+
 #[cfg(test)]
 #[path = "lowering_tests.rs"]
 mod tests;
