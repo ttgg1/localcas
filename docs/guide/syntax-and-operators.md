@@ -1,6 +1,6 @@
 # Syntax and operators
 
-Friendly input is whitespace-insensitive single-line math with live typesetting. This topic documents arithmetic operators, operator precedence, implicit multiplication, grouping, names, and unicode input. Parsing and preview are shared across backends; lowering targets the active backend (SageMath default or SymPy in Settings). Unsupported SymPy feature families fail before worker dispatch with an unsupported diagnostic naming SageMath in Settings, and raw `sage:` input requires the SageMath backend.
+Friendly input is whitespace-insensitive single-line math with live typesetting. This topic documents arithmetic operators, operator precedence, implicit multiplication, grouping, names, and unicode input. Parsing and preview are shared across backends; lowering targets the active backend (SageMath default, or SymPy or Maxima in Settings). Unsupported SymPy and Maxima feature families fail before worker dispatch with an unsupported diagnostic naming SageMath in Settings, and raw `sage:` input requires the SageMath backend.
 
 ## Canonical syntax
 
@@ -22,7 +22,7 @@ Friendly input is whitespace-insensitive single-line math with live typesetting.
 - Whitespace is ignored for arithmetic, but adjacency rules matter for units: attached unit exponents such as `m2` and `s-1` require no whitespace, while `5 m 2` is not exponent shorthand.
 - Identifiers may contain letters, digits after the first character, and underscores; unbound identifiers become symbolic variables automatically.
 - Names are case-sensitive; `pi` and `π` both denote pi, while `x` and `X` are different variables.
-- The input is a single line. Use `sage:` for multiple statements, definitions, inequalities, or general programming on SageMath; SymPy rejects raw backend code and supports a subset documented in CAS backends.
+- The input is a single line. Use `sage:` for multiple statements, definitions, inequalities, or general programming on SageMath; SymPy and Maxima reject raw backend code and support subsets documented in CAS backends. On Maxima, basic constants `pi`, `e`, `i`/`I`, and `inf` map to `%pi`, `%e`, `%i`, and `inf`, and named Sage constants such as `golden_ratio` are rejected.
 
 ## Sage equivalents
 
@@ -31,7 +31,7 @@ Friendly input is whitespace-insensitive single-line math with live typesetting.
 - `1/2x` lowers to `1/2*x` with left-associative implicit multiplication.
 - `2^3^2` lowers to `2**(3**2)`.
 - `5!` lowers to `factorial(5)`.
-- Greek `θ` lowers to `theta`, and `π` lowers to `pi`.
+- Greek `θ` lowers to `theta`, and `π` lowers to `pi`; on Maxima, `π`/`pi` lowers to `%pi`, `e` to `%e`, `i`/`I` to `%i`, and `inf`/`oo`/`infinity` to `inf`.
 
 ## Pitfalls and diagnostics
 
@@ -39,7 +39,7 @@ Friendly input is whitespace-insensitive single-line math with live typesetting.
 - `-x^2` is not `(-x)^2`; use parentheses to negate before squaring.
 - Prefix or lone `!` and double factorial `n!!` are rejected with positioned diagnostics; double factorial is out of scope (use `(n!)!` or `factorial(n)*factorial(n-1)`).
 - Semicolons have context-specific meanings: inside `[...]` they separate matrix rows, while inside `(...)` they form the binomial shortcut `(n; k)`.
-- Stray or malformed operators produce positioned parser diagnostics rather than being passed to the worker. Unsupported SymPy feature families give positioned diagnostics naming the feature and SageMath in Settings, without calling the worker.
+- Stray or malformed operators produce positioned parser diagnostics rather than being passed to the worker. Unsupported SymPy and Maxima feature families give positioned diagnostics naming the feature and SageMath in Settings, without calling the worker.
 - A leading `name = expression` is a session assignment, and `name = const` is a symbolic constant declaration; use `==` for a top-level equation or `solve(...)` explicitly. The inline `Use == to solve` quick fix is offered only for a top-level single-`=` equation such as `x^2 = 4` and rewrites it to `x^2 == 4`; valid assignments and constant declarations stay untouched.
 - Missing closing parentheses or brackets are reported as positioned parser diagnostics. Inline quick fixes append the matching closer (`Add )` for `(2 + 3`, `Add ]` for `[1, 2`) or remove an unambiguous extra closer (`Remove )` for `2)`, `Remove ]` for `[1, 2]]`); every candidate must compile before it is shown, and invalid spans or mismatched delimiters such as `(2]` offer no fix.
 

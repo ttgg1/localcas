@@ -1,6 +1,6 @@
 # Vectors and matrices
 
-Localcas supports vector literals and vector calculus, nested and MATLAB-style semicolon matrices, matrix algebra, eigenvalues and eigenvectors, and linear systems. These operations are supported on both SageMath and SymPy; the numeric representation and display follow the active backend, and `Copy Sage`/`Copy SymPy` copy the entry's active-backend lowering. Switching backends preserves completed history with provenance badges, cancels pending entries, and re-lowers the live preview.
+Localcas supports vector literals and vector calculus, nested and MATLAB-style semicolon matrices, matrix algebra, eigenvalues and eigenvectors, and linear systems. These operations are supported on both SageMath and SymPy; matrices and linear systems are also supported on Maxima, while vectors and vector calculus are unavailable on Maxima and fail before worker dispatch with `unsupported by Maxima backend: vectors; select SageMath in Settings for vectors.` The numeric representation and display follow the active backend, and `Copy Sage`/`Copy SymPy`/`Copy Maxima` copy the entry's active-backend lowering. Switching backends preserves completed history with provenance badges, cancels pending entries, and re-lowers the live preview.
 
 ## Canonical syntax
 
@@ -18,7 +18,7 @@ Localcas supports vector literals and vector calculus, nested and MATLAB-style s
 
 ## Alternatives and assumptions
 
-- `[1, 2, 3]` is a vector, whereas `[1; 2; 3]` is a 3x1 column matrix. Nested rows `[[...], [...]]` and semicolon rows `[a, b; c, d]` produce the same matrix AST, evaluated over Sage's symbolic ring on SageMath and as SymPy matrices on SymPy.
+- `[1, 2, 3]` is a vector, whereas `[1; 2; 3]` is a 3x1 column matrix. Nested rows `[[...], [...]]` and semicolon rows `[a, b; c, d]` produce the same matrix AST, evaluated over Sage's symbolic ring on SageMath, as SymPy matrices on SymPy, and as Maxima `matrix(...)` lists on Maxima. Maxima rejects vector literals and vector calculus commands (`dot`, `cross`, `norm`, `grad`, `div`, `curl`, `laplacian`) before worker dispatch.
 - In single-bracket literals, commas separate entries within a row and top-level semicolons separate rows. Rows must be non-empty and equal length, and entries must be scalar friendly expressions.
 - Existing nested matrix row syntax and diagnostics are preserved. `[1,2;3,4]`, `[[1,2],[3,4]]`, and `[1,2,3]` coexist with the binomial shortcut `(5; 2)`.
 - Vector `+` and `-` are elementwise. `u * v` between two vectors is the dot product; scalar scaling works on either side (`2*[1,2,3]`, `[1,2,3]*2`, `x*[1,2,3]`).
@@ -28,7 +28,7 @@ Localcas supports vector literals and vector calculus, nested and MATLAB-style s
 - `det`, `inverse`, `trace`, `eigenvalues`, `eigenvectors`, and `charpoly` require square matrices; `inverse` also requires a nonsingular matrix. `transpose`, `rank`, and `rref` accept rectangular matrices.
 - Matrix `+` and `-` are elementwise between matrices of the same shape; scalar scaling works on either side. Integer division and rational entries stay exact; decimals stay approximate.
 - `div(...)` is the divergence function; `/` remains division. Semicolon inside parentheses continues to mean the binomial shortcut `(n; k)`.
-- Matrix **Next steps** actions are derived only for expressions with a known unit-free matrix shape, including matrix literals, same-shape sums/differences, scalar scales, compatible products, `transpose`, `inverse`, and `rref`; unknown or mismatched shapes, unit-bearing entries, vectors, determinant/eigenvalue results, and non-value outcomes show no matrix actions. Each button shows its derived expression as a tooltip and submits `command(source)` (using the assignment RHS when applicable) as a new pending, selected history entry through the normal bridge path without clearing or replacing editor input, diagnostics, assist popups, or focus; a worker error from a derived action (for example a singular `inverse(...)`) is shown in that new entry while the worker survives. **Next steps** rows wrap in narrow Rail and Desk windows and work in active color schemes.
+- Matrix **Next steps** actions are derived only for expressions with a known unit-free matrix shape, including matrix literals, same-shape sums/differences, scalar scales, compatible products, `transpose`, `inverse`, and `rref`; unknown or mismatched shapes, unit-bearing entries, vectors, determinant/eigenvalue results, and non-value outcomes show no matrix actions. Matrix commands work on Maxima (`det` lowers to `determinant`, `inverse` to `invert`, `trace` to `lc_trace`, `rref` to `lc_rref`, and `charpoly` to `lc_charpoly`), while vector actions are absent because vectors are unsupported there. Each button shows its derived expression as a tooltip and submits `command(source)` (using the assignment RHS when applicable) as a new pending, selected history entry through the normal bridge path without clearing or replacing editor input, diagnostics, assist popups, or focus; a worker error from a derived action (for example a singular `inverse(...)`) is shown in that new entry while the worker survives. **Next steps** rows wrap in narrow Rail and Desk windows and work in active color schemes.
 
 ## Sage equivalents
 
@@ -36,7 +36,7 @@ Localcas supports vector literals and vector calculus, nested and MATLAB-style s
 - Vector calculus: `f.gradient(coords)`, `F.div(coords)`, `F.curl(coords)`, and `sum(diff(f, v, 2) for v in coords)`.
 - Matrix literal: `matrix(SR, [[...], [...]])`.
 - Operations: `M.det()`, `M.transpose()`, `M.inverse()`, `M.rank()`, `M.trace()`, `M.rref()`, `M.eigenvalues()`, `M.eigenvectors_right()`, and `M.charpoly()`.
-- Systems: `solve([...], [...], solution_dict=True)`.
+- Systems: `solve([...], [...], solution_dict=True)`. Maxima lowers matrices to `matrix([...], ...)`, determinant to `determinant`, inverse to `invert`, trace to `lc_trace`, rref to `lc_rref`, and systems to `solve([...], [...])` with localized variables.
 
 ## Pitfalls and diagnostics
 
@@ -48,7 +48,7 @@ Localcas supports vector literals and vector calculus, nested and MATLAB-style s
 - `grad`/`laplacian` on an expression with zero or several free variables require explicit coordinates; `phi = const` counts as a free symbol.
 - `[1,2,3] x [1,2,3]` is a cross product because both operands are vector literals; with vector variables use `cross(u, v)`.
 - Semicolon contexts are unambiguous: `[1; 2]` is a column matrix and `(5; 2)` is a binomial coefficient.
-- Matrix **Next steps** are hidden for pending/cancelled/error/plot/raw results, parse failures, and matrices with no derived action; `Show steps` and copy actions remain unchanged. Matrix actions derive `command(source)` from the input (or assignment RHS), so they never inspect a previous result or require extra worker calls; any worker error from the derived command is reported in the new history entry and the worker survives.
+- Matrix **Next steps** are hidden for pending/cancelled/error/plot/raw results, parse failures, and matrices with no derived action; `Show steps` and copy actions remain unchanged. Matrix actions derive `command(source)` from the input (or assignment RHS), so they never inspect a previous result or require extra worker calls; any worker error from the derived command is reported in the new history entry and the worker survives. On Maxima, vector literals and vector calculus fail before worker dispatch while matrix operations remain available; select SageMath for vectors.
 
 ## Examples
 

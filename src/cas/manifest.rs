@@ -41,8 +41,10 @@
 //!   callee identifier rendered through `call_template`.
 //!
 //! Unknown keys at every level are rejected so typos fail loudly. Validation
-//! diagnostics carry the TOML path plus line/column when the parser provides a
-//! span.
+//! also rejects control characters in template sources and rejects `./`
+//! (`Component::CurDir`) path segments in relative `embedded_script` entries.
+//! Validation diagnostics carry the TOML path plus line/column when the parser
+//! provides a span.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

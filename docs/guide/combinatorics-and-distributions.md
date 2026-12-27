@@ -1,6 +1,6 @@
 # Combinatorics and probability distributions
 
-Localcas provides binomial coefficients, factorials, permutations, multinomial coefficients, the gamma function, and closed-form probability distribution PDF/PMF helpers with CDF and moment companions. Combinatorics, factorials, and the gamma function work on both SageMath and SymPy; probability distribution helpers require the SageMath backend (the SymPy backend disables distributions and rejects them before worker dispatch with an unsupported diagnostic naming SageMath in Settings).
+Localcas provides binomial coefficients, factorials, permutations, multinomial coefficients, the gamma function, and closed-form probability distribution PDF/PMF helpers with CDF and moment companions. Combinatorics, factorials, and the gamma function work on SageMath, SymPy, and Maxima; probability distribution helpers require the SageMath backend (the SymPy and Maxima backends disable distributions and reject them before worker dispatch with an unsupported diagnostic naming SageMath in Settings).
 
 ## Canonical syntax
 
@@ -24,7 +24,7 @@ Localcas provides binomial coefficients, factorials, permutations, multinomial c
 - `gamma(x)` calls Sage's gamma function; Greek `γ` normalizes to the ordinary variable `gamma` (`γ = 2`, `gamma*x`) and does not collide with the helper.
 - `gaussian(mu, sigma, x)` is the normal PDF alias and intentionally has no `gaussian_*` companions; use `normal_*` for its CDF and statistics.
 - `binomial(n, p, k)` is a 3-argument PMF, while `binom(n, k)` and `choose(n, k)` are 2-argument binomial coefficients; wrong-arity `binomial` points to them.
-- Distribution helpers are direct scalar PDF/PMF functions, not distribution objects. Support conventions are closed-form without Piecewise truncation: exponential `x >= 0`, uniform `a <= x <= b`, geometric `k >= 1`, and binomial/Poisson `k >= 0`. Distribution families and their companions are unavailable on SymPy; `binom`, `choose`, `factorial`, `multinomial`, `perm`, `falling_factorial`, `rising_factorial`, `gamma`, and postfix factorial remain available there.
+- Distribution helpers are direct scalar PDF/PMF functions, not distribution objects. Support conventions are closed-form without Piecewise truncation: exponential `x >= 0`, uniform `a <= x <= b`, geometric `k >= 1`, and binomial/Poisson `k >= 0`. Distribution families and their companions are unavailable on SymPy and Maxima; `binom`, `choose`, `factorial`, `multinomial`, `perm`, `falling_factorial`, `rising_factorial`, `gamma`, and postfix factorial remain available on both SymPy and Maxima.
 - Discrete CDFs use an exact finite sum for concrete non-negative integer `k` and a symbolic Sage sum for symbolic `k`; concrete negative or non-integer `k` gives a friendly error.
 - Parameters may be symbolic, including `lambda` and Greek `λ` (lowered as symbol `lambda`), exact rationals stay exact, and `approx`/plots work on returned expressions.
 - Sampling and `rvs` helpers are deferred in v1; there are no distribution objects.
@@ -37,7 +37,7 @@ Localcas provides binomial coefficients, factorials, permutations, multinomial c
 - `perm(5, 2)` lowers to `falling_factorial(5, 2)`.
 - `rising_factorial(5, 2)` and `gamma(5)` lower to the corresponding Sage functions.
 - Distribution PDFs lower to exact Symbolic Ring expressions, for example normal PDF `exp(-((x-mu)^2)/(2*sigma^2))/(sqrt(2*pi)*sigma)` and binomial CDF `sum(binomial(n,j)*p^j*(1-p)^(n-j), j, 0, k)`.
-- Companion moments lower to their closed-form exact expressions.
+- Companion moments lower to their closed-form exact expressions. On Maxima, `binom`/`choose` lower to `binomial`, `perm`/`falling_factorial` to `lc_falling`, `rising_factorial` to `lc_rising`, `multinomial` to `lc_multinomial`, and `gamma` to `gamma`; `(n; k)` and postfix factorial lower to `factorial`/`binomial` forms.
 
 ## Pitfalls and diagnostics
 
@@ -53,7 +53,7 @@ Localcas provides binomial coefficients, factorials, permutations, multinomial c
 - All distribution arguments are scalar; vectors, matrices, lists, and equations are rejected, and the worker survives errors.
 - `normal_cdf` uses the usual normal distribution; `gaussian` has no `gaussian_*` companions.
 - Sampling/rvs is out of scope in v1.
-- Choosing SymPy lists probability distributions as unavailable in Settings and the Help panel; selecting SageMath in Settings enables the distribution family and companion helpers.
+- Choosing SymPy or Maxima lists probability distributions as unavailable in Settings and the Help panel; selecting SageMath in Settings enables the distribution family and companion helpers. Combinatorics helpers still work on Maxima, which has no raw input escape hatch and no physical constants catalog.
 
 ## Examples
 

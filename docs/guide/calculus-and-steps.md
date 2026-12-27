@@ -1,6 +1,6 @@
 # Calculus and steps
 
-Localcas covers definite and indefinite integrals, derivatives, limits, sums and products, Taylor expansions, and step-by-step integration walkthroughs. Ordinary integrals, derivatives, limits, sums/products, and Taylor expansions work on both SageMath and SymPy. `steps(...)` walkthroughs and the **Show steps** button require the SageMath backend (advanced Sage-only helpers); SymPy rejects `steps(...)` and hides Show steps.
+Localcas covers definite and indefinite integrals, derivatives, limits, sums and products, Taylor expansions, and step-by-step integration walkthroughs. Ordinary integrals, derivatives, limits, sums/products, and Taylor expansions work on SageMath, SymPy, and Maxima; on Maxima, `taylor` requires an explicit expansion variable (for example `taylor(sin(x), x=0)`). `steps(...)` walkthroughs and the **Show steps** button require the SageMath backend (advanced Sage-only helpers); SymPy rejects `steps(...)` and hides Show steps, and Maxima also rejects `steps(...)` and hides Show steps.
 
 ## Canonical syntax
 
@@ -12,7 +12,7 @@ Localcas covers definite and indefinite integrals, derivatives, limits, sums and
 - Sum: `sum 1/n^2, n=1..inf` or unicode `Σ 1/n^2, n=1..inf`.
 - Product: `prod n, n=1..5` or unicode `∏ n, n=1..5`.
 - Taylor series: `taylor(sin(x))`, `taylor(ln(x), x=1)`, and `taylor(exp(x), x=0, 5)`.
-- Step-by-step integration: `steps(int x^2 dx)`, `steps(int x^2 dx, x=0..1)`, and `steps(int 0..1 x^2 dx)`.
+- Step-by-step integration: `steps(int x^2 dx)`, `steps(int x^2 dx, x=0..1)`, and `steps(int 0..1 x^2 dx)`. On Maxima, `taylor` accepts explicit `x=a` bounds (for example `taylor(sin(x), x=0)`), and `int`, `d/dx`, `lim`, `sum`, `prod`, `nint`, and `find_root` work through Maxima's calculus commands.
 - Successful top-level integral results show a **Show steps** button in the shared result action row.
 - Successful scalar unit-free result cards with one free variable show a wrapped **Next steps** row offering **Plot**, **Differentiate**, **Integrate**, and **Solve = 0** in that order, with each button's tooltip showing the derived expression (for example `x^2 - 1` derives `plot(x^2 - 1, x=-5..5)`, `d/dx (x^2 - 1)`, `int (x^2 - 1) dx`, and `x^2 - 1 == 0`).
 
@@ -20,22 +20,22 @@ Localcas covers definite and indefinite integrals, derivatives, limits, sums and
 
 - Leading integral bounds and limit targets must be bound atoms: a number, identifier/constant, signed atom, or parenthesized expression such as `int 0..(2*pi) x dx` or `lim x->(pi/2) sin(x)`. In the comma form `int f dx, x=a..b`, bounds may be any expressions.
 - Taylor defaults are `a=0` (Maclaurin) and `n=3`; terms through degree `n` are returned truncated without an `O(...)` remainder, and `n` must be a non-negative integer.
-- With one Taylor argument, the expansion variable is inferred only when the expression has exactly one free symbol; otherwise pass it explicitly, for example `taylor(x*y, x=0)`.
+- With one Taylor argument, the expansion variable is inferred only when the expression has exactly one free symbol; otherwise pass it explicitly, for example `taylor(x*y, x=0)`. Maxima requires an explicit expansion variable and rejects `taylor(expr)` without one; use `taylor(expr, x=0)` or select SageMath for inferred-variable Taylor input.
 - Declared symbolic constants such as `phi = const` stay symbolic in derivatives, integrals, limits, sums/products, Taylor expansions, and steps.
 - `steps(...)` wraps exactly one integral argument in any of the three `int` forms. It runs SymPy's `manualintegrate` rule tree and lists each rule label, sub-integrand, and intermediate antiderivative.
 - Step rules include constant, Power, reciprocal, trig/exp, arctan, and erf rules plus substitution (`u = ...`), rewrite, and integration by parts or cyclic parts. Alternative rules pick the first viable branch.
 - Indefinite step results end in `+ C`; definite step results evaluate the antiderivative at the bounds (including numeric and symbolic bounds) and include the evaluation step.
 - Step results render as multi-line plain text and as LaTeX in an `aligned` environment with escaped descriptions and typeset equations.
 - **Show steps** submits the wrapped `steps(...)` walkthrough as a new pending history entry without clearing or replacing the current editor input. It is hidden for non-integral results, entries already using `steps(...)`, pending/cancelled/plot/raw entries, and errors. It remains separate from the wrapped **Next steps** row and works exactly as before.
-- **Next steps** actions are derived from the parsed input AST only (no extra worker calls), and each derived expression must compile through the friendly parser. **Plot** derives `plot(expr, var=-5..5)` using the expression's actual free variable (for example `plot(t^2, t=-5..5)` for `t^2`); **Differentiate** derives `d/dvar (expr)` and **Integrate** derives `int (expr) dvar`, with both offered only when the free variable is a single-character differential variable (one ASCII letter or Greek letter; multi-character names such as `theta` keep **Plot** and **Solve = 0** only); **Solve = 0** derives `expr == 0`. Expressions with zero or multiple free variables, unit-bearing expressions, physical constants, matrices/vectors/equations, and control forms such as `solve(...)`, `steps(...)`, `plot(...)`, ODE/PDE shorthand, and transforms do not offer scalar actions. On SymPy the **Plot** action is hidden because plots require SageMath; **Differentiate**, **Integrate**, and **Solve = 0** remain when supported.
-- `steps(...)` and **Show steps** require the SageMath backend (advanced Sage-only helpers). On SymPy, `steps(...)` fails before worker dispatch with `unsupported by SymPy backend: advanced Sage-only helpers; select SageMath in Settings for advanced Sage-only helpers.` and Show steps is hidden.
+- **Next steps** actions are derived from the parsed input AST only (no extra worker calls), and each derived expression must compile through the friendly parser. **Plot** derives `plot(expr, var=-5..5)` using the expression's actual free variable (for example `plot(t^2, t=-5..5)` for `t^2`); **Differentiate** derives `d/dvar (expr)` and **Integrate** derives `int (expr) dvar`, with both offered only when the free variable is a single-character differential variable (one ASCII letter or Greek letter; multi-character names such as `theta` keep **Plot** and **Solve = 0** only); **Solve = 0** derives `expr == 0`. Expressions with zero or multiple free variables, unit-bearing expressions, physical constants, matrices/vectors/equations, and control forms such as `solve(...)`, `steps(...)`, `plot(...)`, ODE/PDE shorthand, and transforms do not offer scalar actions. On SymPy and Maxima the **Plot** action is hidden because plots require SageMath; **Differentiate**, **Integrate**, and **Solve = 0** remain when supported.
+- `steps(...)` and **Show steps** require the SageMath backend (advanced Sage-only helpers). On SymPy, `steps(...)` fails before worker dispatch with `unsupported by SymPy backend: advanced Sage-only helpers; select SageMath in Settings for advanced Sage-only helpers.`; Maxima rejects it with `unsupported by Maxima backend: advanced Sage-only helpers; select SageMath in Settings for advanced Sage-only helpers.` Show steps is hidden on both.
 - Clicking a **Next steps** button submits the derived expression as a new pending, selected history entry through the normal bridge path without clearing or replacing editor input, diagnostics, assist popups, or focus; worker errors from the derived calculation appear in that new entry while the worker survives. The row is hidden for pending/cancelled/error/plot/raw entries and when no valid action exists, wraps in narrow Rail and Desk windows, and works in active color schemes.
 - The scalar **Next steps** row applies only to unit-free expressions; quantity result cards instead offer **Convert to…** (see Constants and units), and matrix result cards offer matrix actions (see Vectors and matrices).
 - Copy Sage for steps lowers to `__localcas_integration_steps__(integrand, 'var', lower_or_None, upper_or_None)` where indefinite bounds are `None`.
 
 ## Sage equivalents
 
-- `int x^2 dx` lowers to `integrate(x**2, x)`; `int 0..pi sin(x) dx` lowers to `integrate(sin(x), (x, 0, pi))`.
+- `int x^2 dx` lowers to `integrate(x**2, x)`; `int 0..pi sin(x) dx` lowers to `integrate(sin(x), (x, 0, pi))`. On Maxima, `int 0..1 x^2 dx` lowers to `block([x], integrate(x^2, x, 0, 1))` and bound variables are localized with `block` so session assignments do not leak in.
 - `d/dx (x^3 e^x)` lowers to `diff(x**3*e**x, x)`.
 - `lim x->0 sin(x)/x` lowers to `limit(sin(x)/x, x=0)`.
 - `sum 1/n^2, n=1..inf` lowers to `sum(1/n**2, n, 1, oo)`.
@@ -56,7 +56,7 @@ Localcas covers definite and indefinite integrals, derivatives, limits, sums and
 - Taylor output is truncated polynomial form without a remainder term; if an expression has multiple free symbols, pass the expansion variable explicitly.
 - `sum` and `prod` use comma-separated ranges `<var>=<lower>..<upper>`; use `inf` or `∞` for infinite limits.
 - Copy Sage for steps includes `lower_or_None` and `upper_or_None` bounds; indefinite results are `None`.
-- Raw `sage:` remains the escape hatch on SageMath for integration features outside friendly notation or SymPy `manualintegrate`; SymPy rejects raw backend code and `steps(...)`.
+- Raw `sage:` remains the escape hatch on SageMath for integration features outside friendly notation or SymPy `manualintegrate`; SymPy and Maxima reject raw backend code, and both reject `steps(...)`. Maxima rejects `taylor(expr)` without an explicit variable; pass `x=...` or use SageMath.
 - **Next steps** buttons are hidden for pending, cancelled, error, plot, and raw `sage:` entries, parse failures, constant declarations, and inputs with no valid derived action; `Show steps` and copy actions are unchanged. Clicking a next-step action never replaces the editor draft: it appends a new pending selected history entry, and any worker error from that derived entry (for example a singular inverse or an unsupported integral) is shown in the new entry while the worker survives.
 
 ## Examples
