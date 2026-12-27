@@ -124,7 +124,7 @@ Python that can import SymPy.
 - **A local SageMath installation** (tested with Sage 10.10) plus a Python
   interpreter that can `import sage.all` and
   `from sage.repl.preparse import preparse`. This is required for the default
-  SageMath backend and every feature.
+  SageMath backend and all SageMath-specific features.
   - `localcas` discovers an interpreter automatically at startup by probing,
     in order: the Settings override, `sage -python`, `python3`, `python`, and
     `/usr/bin/python`, using the first one that can import `sage.all` and
@@ -150,9 +150,10 @@ Python that can import SymPy.
     that can import `sympy`; leave it blank to auto-detect.
   - SciPy in that same interpreter is optional. When present, it supplies the
     runtime `#name` physical constants and the Constants catalog's SciPy
-    entries. When absent, `#name` gives a friendly error naming the active
-    SymPy Python, static mathematical constants remain usable, and the catalog
-    shows an unavailable state with **Retry**.
+    entries. When absent, `#name` evaluation gives a friendly error stating
+    that SciPy (`scipy.constants`) could not be imported, static mathematical
+    constants remain usable, and the catalog shows an unavailable state with
+    **Retry** and a message naming the active SymPy Python.
   - The SymPy backend supports a documented subset of features; see
     [CAS backends](#cas-backends) for the capability table and limitations.
     SymPy itself is not bundled; the installed package and Python must be
@@ -284,8 +285,8 @@ conversions.`
 - Both backends support the friendly built-in mathematical constant names.
   SageMath copies Sage's exact/symbolic constants. SymPy maps `pi`, `e`,
   `golden_ratio`, `euler_gamma`, `catalan`, and `log2` to SymPy constants and
-  uses 30-digit mpmath values where available for `khinchin`, `glaisher`,
-  `twinprime`, and `mertens`.
+  uses mpmath values at default precision where available for `khinchin`,
+  `glaisher`, `twinprime`, and `mertens`.
 - `#name` physical constants and the Constants catalog use `scipy.constants`
   from the active backend's Python. They are approximate runtime floats with
   CODATA provenance; no SciPy numeric values are hardcoded.
@@ -297,8 +298,9 @@ conversions.`
   **Retry** naming the active Python (for example `SciPy is not available in
   the configured SymPy Python; physical constants are unavailable.`), the
   `#` picker keeps static entries with an unavailable note for physical
-  constants, and `#name` evaluation reports a friendly error while the worker
-  survives.
+  constants, and `#name` evaluation reports a friendly error such as
+  `physical constants are unavailable because SciPy (scipy.constants) could not
+  be imported: ...` while the worker survives.
 - Unit-bearing `#name` constants compose with unit conversions only on the
   SageMath backend. On SymPy, `#name` values are scalar approximate floats
   without unit metadata because units and conversions are unsupported.
@@ -623,8 +625,8 @@ Details worth knowing:
   on SageMath. On the SymPy backend the same friendly built-in names are
   available: `pi`, `e`, `golden_ratio`, `euler_gamma`, `catalan`, and `log2`
   map to SymPy constants, while `khinchin`, `glaisher`, `twinprime`, and
-  `mertens` use 30-digit mpmath values when available (otherwise stay
-  symbolic).
+  `mertens` use mpmath values at default precision when available (otherwise
+  stay symbolic).
 - **Physical constants (`#name`)**: prefix a SciPy physical constant with `#`
   to keep it distinct from ordinary variables: `#c` → `299792458 m/s`,
   `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`. Supported names are the
@@ -661,9 +663,11 @@ Details worth knowing:
   from the active backend's Python (no numeric SciPy values or
   physical-constant tables are hardcoded in Rust/JSON). `#` syntax
   is `case-sensitive` and no sampling/rvs helpers are provided. If SciPy is
-  missing, `#name` evaluation gives a friendly error naming the active
-  backend's Python and the worker survives while Sage constants remain usable;
-  raw `sage:` code is untouched on SageMath and rejected on SymPy.
+  missing, `#name` evaluation gives a friendly error stating that SciPy
+  (`scipy.constants`) could not be imported and the worker survives while Sage
+  constants remain usable; the Constants catalog instead shows an unavailable
+  warning naming the active backend's Python. Raw `sage:` code is untouched on
+  SageMath and rejected on SymPy.
 - **Constants picker (`#`)**: typing `#` opens an in-place, searchable
   constants picker that filters aliases, titles, slugs, symbols, values, and
   descriptions as you type. Selecting a physical constant inserts its
@@ -1702,9 +1706,10 @@ settings), localcas automatically starts a short guided tour after the window
 opens. The tour has 8 steps in both layouts (REPL + help rail and Calculator
 desk), walking through the header/status/logo, the input card and live typeset
 preview, Enter evaluation with `#`/unit pickers and Tab-accepted suggestions,
-results and copy actions (the code copy label follows each entry's backend:
-**Copy Sage** or **Copy SymPy**; **Copy LaTeX** and **Copy Typst** stay
-available), contextual help
+results and copy actions (the guided-tour text currently lists **Copy Sage**;
+actual result-card copy labels follow each entry's backend: **Copy Sage** or
+**Copy SymPy**, while **Copy LaTeX** and **Copy Typst** stay available),
+contextual help
 and clickable
 examples and templates, session variables and symbolic constants (`a = 5`,
 `phi = const`), Settings (layout switch, color schemes, backend and

@@ -1036,6 +1036,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "SymPy code:",
         "Sage:",
         "no unit metadata",
+        "could not be imported",
+        "configured SymPy Python",
+        "mpmath values at default precision",
         "TOML",
         "schema_version = 1",
         "pure integration seam",
@@ -1050,7 +1053,7 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         );
     }
 
-    let checks: [(&str, &str, &[&str]); 10] = [
+    let checks: [(&str, &str, &[&str]); 13] = [
         (
             "docs/guide/getting-started.md",
             include_str!("../../docs/guide/getting-started.md"),
@@ -1099,7 +1102,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
             &[
                 "require the SageMath backend",
                 "SymPy",
-                "30-digit mpmath",
+                "mpmath values at default precision",
+                "could not be imported",
+                "configured Python",
                 "12 static Sage mathematical constants",
                 "no unit metadata",
                 "no network",
@@ -1158,6 +1163,36 @@ fn guide_documents_backends_selection_switching_and_limitations() {
             "docs/guide/algebra-solve-systems.md",
             include_str!("../../docs/guide/algebra-solve-systems.md"),
             &["SageMath", "SymPy", "Copy SymPy", "provenance"],
+        ),
+        (
+            "docs/guide/vectors-matrices.md",
+            include_str!("../../docs/guide/vectors-matrices.md"),
+            &[
+                "supported on both SageMath and SymPy",
+                "Copy Sage",
+                "Copy SymPy",
+                "provenance",
+                "re-lowers",
+            ],
+        ),
+        (
+            "docs/guide/complex-numbers.md",
+            include_str!("../../docs/guide/complex-numbers.md"),
+            &[
+                "supported on both SageMath and SymPy",
+                "raw backend code",
+                "unsupported diagnostic naming SageMath in Settings",
+            ],
+        ),
+        (
+            "docs/guide/syntax-and-operators.md",
+            include_str!("../../docs/guide/syntax-and-operators.md"),
+            &[
+                "SageMath default",
+                "SymPy",
+                "unsupported diagnostic naming SageMath in Settings",
+                "CAS backends",
+            ],
         ),
     ];
     let normalize = |text: &str| {

@@ -30,9 +30,11 @@ runtime dynamic-loader UI in this change.
 - `CasBackend` is the runtime trait: submit, cancel, refresh constants,
   shutdown, event receiver, and submitted-count access. `BackendHandle` owns a
   boxed backend and forwards this contract.
-- `BackendRequest`, `BackendEvent`, `BackendStatus`, `EvalKind`, and the
-  JSON-lines protocol in `src/cas/protocol.rs` are backend neutral. The Sage
-  re-exports in `src/sage/protocol.rs` preserve existing Sage wire behavior.
+- `BackendRequest`, `BackendEvent`, and `BackendStatus` are defined in
+  `src/cas/mod.rs`. `EvalKind` and the JSON-lines protocol (`Request`,
+  `Response`, `ConstantEntry`, and `ErrorInfo`) in `src/cas/protocol.rs` are
+  backend neutral. The Sage re-exports in `src/sage/protocol.rs` preserve
+  existing Sage wire behavior.
 
 The built-in backends are:
 
