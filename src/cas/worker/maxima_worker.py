@@ -26,6 +26,19 @@ MAXIMA_VERSION_ENV = "LOCALCAS_MAXIMA_VERSION"
 _IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _MARKER_PREFIX = "@@LC|"
 
+_BIGFLOAT_TEXT_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?P<mantissa>(?:\d+(?:\.\d*)?|\.\d+))b(?P<exponent>[+-]?\d+)(?![A-Za-z0-9_])"
+)
+_BIGFLOAT_TEX_RE = re.compile(
+    r"(?<![\d.])(?P<mantissa>(?:\d+(?:\.\d*)?|\.\d+))_B\s*\\times\s*10\^\{(?P<exponent>[+-]?\d+)\}"
+)
+_MAXIMA_PMATRIX_START = (
+    r"\ifx\endpmatrix\undefined\pmatrix{\else\begin{pmatrix}\fi"
+)
+_MAXIMA_PMATRIX_END = r"\ifx\endpmatrix\undefined}\else\end{pmatrix}\fi"
+_MAXIMA_CR_RE = re.compile(r"\\cr[ \t]*")
+_MAXIMA_TRAILING_CR_RE = re.compile(r"\\cr[ \t]*(\\end\{pmatrix\})")
+
 _CONSTANTS_UNAVAILABLE_MESSAGE = "Physical constants are unavailable in the Maxima backend; select SageMath in Settings for physical constants."
 
 _INIT_LINES = [
@@ -59,7 +72,11 @@ _INIT_LINES = [
     ),
     "lc_simplify(e) := radcan(e)$",
     (
-        "lc_nint(e, v, a, b) := block([r: quad_qags(e, v, a, b, limit=200)], "
+        "lc_nint(e, v, a, b) := block([r: false], "
+        "if member(a, [inf, minf, -inf, -minf]) or "
+        "member(b, [inf, minf, -inf, -minf]) "
+        "then r: quad_qagi(e, v, a, b, limit=200) "
+        "else r: quad_qags(e, v, a, b, limit=200), "
         "if length(r) >= 4 and r[4] = 0 then r[1] else error(\"nint failed\"))$"
     ),
     "lc_charpoly(M) := block([x], charpoly(M, x))$",
@@ -213,6 +230,50 @@ def _constants_response(request_id):
     }
 
 
+def _expand_bigfloat(mantissa, exponent):
+    exp = int(exponent)
+    if "." in mantissa:
+        int_part, frac_part = mantissa.split(".", 1)
+    else:
+        int_part, frac_part = mantissa, ""
+    digits = int_part + frac_part
+    point = len(int_part) + exp
+    if point <= 0:
+        return "0." + "0" * (-point) + digits
+    if point >= len(digits):
+        return digits + "0" * (point - len(digits))
+    return digits[:point] + "." + digits[point:]
+
+
+def _normalize_maxima_text(value):
+    if not value:
+        return value
+    return _BIGFLOAT_TEXT_RE.sub(
+        lambda match: _expand_bigfloat(
+            match.group("mantissa"), match.group("exponent")
+        ),
+        value,
+    )
+
+
+def _normalize_maxima_latex(value):
+    if not value:
+        return value
+    value = _BIGFLOAT_TEX_RE.sub(
+        lambda match: _expand_bigfloat(
+            match.group("mantissa"), match.group("exponent")
+        ),
+        value,
+    )
+    if _MAXIMA_PMATRIX_START in value or _MAXIMA_PMATRIX_END in value:
+        value = value.replace(_MAXIMA_PMATRIX_START, "\\begin{pmatrix}")
+        value = value.replace(_MAXIMA_PMATRIX_END, "\\end{pmatrix}")
+    if "\\begin{pmatrix}" in value:
+        value = _MAXIMA_TRAILING_CR_RE.sub(lambda match: " " + match.group(1), value)
+        value = _MAXIMA_CR_RE.sub(lambda _match: "\\\\ ", value)
+    return value.strip()
+
+
 _MAXIMA_COUNTER = 0
 
 
@@ -298,8 +359,8 @@ def _evaluate(maxima, code, kind, name, request_id):
     captured_text = "\n".join(captured).strip()
     if saw_ok and saw_end and not saw_error:
         response["ok"] = True
-        response["text"] = text_value
-        response["latex"] = tex_value
+        response["text"] = _normalize_maxima_text(text_value)
+        response["latex"] = _normalize_maxima_latex(tex_value)
         response["stderr"] = captured_text
     else:
         message = captured_text or "Maxima evaluation failed"

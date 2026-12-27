@@ -69,6 +69,14 @@ fn maxima_worker_script_declares_proxy_protocol_helpers_and_pdeathsig() {
         "lc_multinomial",
         "lc_simplify",
         "lc_nint",
+        "quad_qagi",
+        "quad_qags",
+        "member(a, [inf, minf, -inf, -minf])",
+        "member(b, [inf, minf, -inf, -minf])",
+        "_normalize_maxima_text",
+        "_normalize_maxima_latex",
+        "_expand_bigfloat",
+        "_MAXIMA_PMATRIX_START",
         "lc_charpoly",
         "Physical constants are unavailable in the Maxima backend; select SageMath in Settings for physical constants.",
         "raw backend code",
@@ -139,4 +147,70 @@ fn maxima_descriptor_and_capabilities_cover_contract() {
             "{feature:?}"
         );
     }
+}
+
+#[test]
+fn maxima_worker_script_normalizes_bigfloats_and_matrix_latex() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let harness = r#"
+import sys
+source = sys.stdin.read()
+ns = {"__name__": "maxima_worker_test"}
+exec(compile(source, "maxima_worker.py", "exec"), ns)
+normalize_text = ns["_normalize_maxima_text"]
+normalize_latex = ns["_normalize_maxima_latex"]
+
+assert normalize_text("3.1415927b0") == "3.1415927"
+assert normalize_text("3.333333333b-1") == "0.3333333333"
+assert normalize_text("-3.1415927b0") == "-3.1415927"
+assert normalize_text("3.141592654b20") == "314159265400000000000"
+assert normalize_text("matrix([3.141592654b0,3.333333333b-1])") == "matrix([3.141592654,0.3333333333])"
+assert normalize_text("x^2+1") == "x^2+1"
+
+assert normalize_latex("3.1415927_B \\times 10^{0}") == "3.1415927"
+assert normalize_latex("3.333333333_B \\times 10^{-1}") == "0.3333333333"
+assert normalize_latex("-3.1415927_B \\times 10^{0}") == "-3.1415927"
+matrix_tex = (
+    "\\ifx\\endpmatrix\\undefined\\pmatrix{\\else\\begin{pmatrix}\\fi "
+    "1&2\\cr 3&4\\cr "
+    "\\ifx\\endpmatrix\\undefined}\\else\\end{pmatrix}\\fi  "
+)
+matrix_latex = normalize_latex(matrix_tex)
+assert matrix_latex == "\\begin{pmatrix} 1&2\\\\ 3&4 \\end{pmatrix}", matrix_latex
+assert "\\ifx" not in matrix_latex
+assert "\\cr" not in matrix_latex
+matrix_bigfloat_tex = (
+    "\\ifx\\endpmatrix\\undefined\\pmatrix{\\else\\begin{pmatrix}\\fi "
+    "3.141592654_B \\times 10^{0}&3.333333333_B \\times 10^{-1}\\cr "
+    "\\ifx\\endpmatrix\\undefined}\\else\\end{pmatrix}\\fi  "
+)
+assert normalize_latex(matrix_bigfloat_tex) == "\\begin{pmatrix} 3.141592654&0.3333333333 \\end{pmatrix}"
+assert normalize_latex("x^{2} + 1") == "x^{2} + 1"
+assert any("quad_qagi" in line and "quad_qags" in line for line in ns["_INIT_LINES"])
+"#;
+    let mut child = match Command::new("python3")
+        .args(["-c", harness])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return,
+        Err(err) => panic!("failed to launch python3 self-test: {err}"),
+    };
+    child
+        .stdin
+        .take()
+        .expect("python3 stdin")
+        .write_all(WORKER_SCRIPT.as_bytes())
+        .expect("write worker script");
+    let output = child.wait_with_output().expect("python3 self-test");
+    assert!(
+        output.status.success(),
+        "python3 normalization self-test failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }

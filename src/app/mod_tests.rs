@@ -6113,7 +6113,7 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
     app.submit_derived_input("int x dx".to_string());
     let submitted = app.session.entries.last().expect("submitted");
     assert_eq!(submitted.backend, BackendId::Maxima);
-    assert_eq!(submitted.sage_display, "integrate(x, x)");
+    assert_eq!(submitted.sage_display, "block([x], integrate(x, x))");
     app.poll_bridge_events();
     assert!(matches!(
         app.session.entries.last().map(|entry| &entry.outcome),

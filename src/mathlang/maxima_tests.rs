@@ -162,25 +162,37 @@ fn maxima_lowers_complex_and_combinatorics_calls() {
 #[test]
 fn maxima_calculus_forms_lower_to_explicit_calls() {
     for (input, expected) in [
-        ("int x dx", "integrate(x, x)"),
-        ("int 0..1 x^2 dx", "integrate(x^2, x, 0, 1)"),
-        ("int 0..pi sin(x) dx", "integrate(sin(x), x, 0, %pi)"),
-        ("d/dx sin(x)", "diff(sin(x), x)"),
-        ("lim x->0 sin(x)/x", "limit(sin(x)/x, x, 0)"),
-        ("sum 1/n^2, n=1..inf", "sum(1/n^2, n, 1, inf)"),
-        ("prod 1/n, n=1..5", "product(1/n, n, 1, 5)"),
-        ("taylor(ln(x), x=1)", "taylor(log(x), x, 1, 3)"),
-        ("taylor(exp(x), x=0, 5)", "taylor(exp(x), x, 0, 5)"),
-        ("nint(sin(x), x=0..pi)", "lc_nint(sin(x), x, 0, %pi)"),
-        ("find_root(x^2 - 4, x=0..3)", "find_root(x^2-4, x, 0, 3)"),
-        ("integrate(sin(x), x)", "integrate(sin(x), x)"),
+        ("int x dx", "block([x], integrate(x, x))"),
+        ("int 0..1 x^2 dx", "block([x], integrate(x^2, x, 0, 1))"),
+        (
+            "int 0..pi sin(x) dx",
+            "block([x], integrate(sin(x), x, 0, %pi))",
+        ),
+        ("d/dx sin(x)", "block([x], diff(sin(x), x))"),
+        ("lim x->0 sin(x)/x", "block([x], limit(sin(x)/x, x, 0))"),
+        ("sum 1/n^2, n=1..inf", "block([n], sum(1/n^2, n, 1, inf))"),
+        ("prod 1/n, n=1..5", "block([n], product(1/n, n, 1, 5))"),
+        ("taylor(ln(x), x=1)", "block([x], taylor(log(x), x, 1, 3))"),
+        (
+            "taylor(exp(x), x=0, 5)",
+            "block([x], taylor(exp(x), x, 0, 5))",
+        ),
+        (
+            "nint(sin(x), x=0..pi)",
+            "block([x], lc_nint(sin(x), x, 0, %pi))",
+        ),
+        (
+            "find_root(x^2 - 4, x=0..3)",
+            "block([x], find_root(x^2-4, x, 0, 3))",
+        ),
+        ("integrate(sin(x), x)", "block([x], integrate(sin(x), x))"),
         (
             "integrate(sin(x), x, 0, pi)",
-            "integrate(sin(x), x, 0, %pi)",
+            "block([x], integrate(sin(x), x, 0, %pi))",
         ),
-        ("diff(sin(x), x)", "diff(sin(x), x)"),
-        ("diff(x^3, x, 2)", "diff(x^3, x, 2)"),
-        ("limit(sin(x)/x, x, 0)", "limit(sin(x)/x, x, 0)"),
+        ("diff(sin(x), x)", "block([x], diff(sin(x), x))"),
+        ("diff(x^3, x, 2)", "block([x], diff(x^3, x, 2))"),
+        ("limit(sin(x)/x, x, 0)", "block([x], limit(sin(x)/x, x, 0))"),
     ] {
         assert_eq!(maxima(input), expected, "{input}");
     }
@@ -191,7 +203,7 @@ fn maxima_calculus_forms_lower_to_explicit_calls() {
             vec![ident("k"), ident("k"), number("1"), number("5")]
         ))
         .unwrap(),
-        "sum(k, k, 1, 5)"
+        "block([k], sum(k, k, 1, 5))"
     );
     assert_eq!(
         expr_to_maxima(&manual_call(
@@ -199,7 +211,7 @@ fn maxima_calculus_forms_lower_to_explicit_calls() {
             vec![ident("k"), ident("k"), number("1"), number("5")]
         ))
         .unwrap(),
-        "product(k, k, 1, 5)"
+        "block([k], product(k, k, 1, 5))"
     );
     assert_eq!(
         expr_to_maxima(&manual_call(
@@ -207,7 +219,7 @@ fn maxima_calculus_forms_lower_to_explicit_calls() {
             vec![ident("x"), ident("x"), number("0"), number("4")]
         ))
         .unwrap(),
-        "taylor(x, x, 0, 4)"
+        "block([x], taylor(x, x, 0, 4))"
     );
     assert_eq!(
         expr_to_maxima(&manual_call(
@@ -215,7 +227,7 @@ fn maxima_calculus_forms_lower_to_explicit_calls() {
             vec![ident("x"), ident("x"), number("0"), number("1")]
         ))
         .unwrap(),
-        "lc_nint(x, x, 0, 1)"
+        "block([x], lc_nint(x, x, 0, 1))"
     );
     assert_eq!(
         expr_to_maxima(&manual_call(
@@ -223,7 +235,80 @@ fn maxima_calculus_forms_lower_to_explicit_calls() {
             vec![ident("x"), ident("x"), number("0"), number("1")]
         ))
         .unwrap(),
-        "find_root(x, x, 0, 1)"
+        "block([x], find_root(x, x, 0, 1))"
+    );
+}
+
+#[test]
+fn maxima_localizes_binding_variables_against_session_assignments() {
+    // With a persistent session assignment like `x:5`, Maxima evaluates a bare
+    // `x` before the binding construct runs. Every construct that binds a
+    // variable must shadow it with `block([x], ...)` so the bound symbol stays
+    // symbolic while other session assignments still evaluate normally.
+    for (input, expected_prefix) in [
+        ("integrate(x^2, x, 0, 1)", "block([x], integrate("),
+        ("int 0..1 x^2 dx", "block([x], integrate("),
+        ("diff(x^3, x)", "block([x], diff("),
+        ("d/dx x^3", "block([x], diff("),
+        ("limit(sin(x)/x, x, 0)", "block([x], limit("),
+        ("lim x->0 sin(x)/x", "block([x], limit("),
+        ("sum 1/n^2, n=1..inf", "block([n], sum("),
+        ("prod 1/n, n=1..5", "block([n], product("),
+        ("taylor(exp(x), x=0, 3)", "block([x], taylor("),
+        ("nint(exp(-x^2), x=-inf..inf)", "block([x], lc_nint("),
+        ("find_root(x^2 - 4, x=0..3)", "block([x], find_root("),
+        ("solve(x^2 = 4, x)", "block([x], solve("),
+        ("solve([x+y=3, x-y=1], [x,y])", "block([x, y], solve("),
+    ] {
+        let code = maxima(input);
+        assert!(
+            code.starts_with(expected_prefix),
+            "{input}: {code} does not start with {expected_prefix:?}"
+        );
+    }
+
+    let integral = Expr::Integral {
+        integrand: Box::new(ident("x")),
+        var: "x".to_string(),
+        lower: Some(Box::new(number("0"))),
+        upper: Some(Box::new(number("1"))),
+        span: Span::new(0, 1),
+    };
+    assert_eq!(
+        expr_to_maxima(&integral).unwrap(),
+        "block([x], integrate(x, x, 0, 1))"
+    );
+
+    let charpoly = manual_call(
+        "charpoly",
+        vec![
+            Expr::Matrix {
+                rows: vec![
+                    vec![number("2"), number("-1")],
+                    vec![number("-1"), number("2")],
+                ],
+                span: Span::new(0, 1),
+            },
+            ident("x"),
+        ],
+    );
+    assert_eq!(
+        expr_to_maxima(&charpoly).unwrap(),
+        "block([x], charpoly(matrix([2, -1], [-1, 2]), x))"
+    );
+
+    let sum = manual_call(
+        "sum",
+        vec![ident("k"), ident("k"), number("1"), number("5")],
+    );
+    assert_eq!(expr_to_maxima(&sum).unwrap(), "block([k], sum(k, k, 1, 5))");
+    let product = manual_call(
+        "product",
+        vec![ident("k"), ident("k"), number("1"), number("5")],
+    );
+    assert_eq!(
+        expr_to_maxima(&product).unwrap(),
+        "block([k], product(k, k, 1, 5))"
     );
 }
 
@@ -264,11 +349,11 @@ fn maxima_lowers_solve_and_equation_lists() {
         ("solve(x^2 = 4)", "solve(x^2 = 4)"),
         ("solve(x^2 == 4)", "solve(x^2 = 4)"),
         ("x^2 == 4", "solve(x^2 = 4)"),
-        ("solve(x^2 = 4, x)", "solve(x^2 = 4, x)"),
-        ("solve(x^2 == 4, x)", "solve(x^2 = 4, x)"),
+        ("solve(x^2 = 4, x)", "block([x], solve(x^2 = 4, x))"),
+        ("solve(x^2 == 4, x)", "block([x], solve(x^2 = 4, x))"),
         (
             "solve([x+y=3, x-y=1], [x,y])",
-            "solve([x+y = 3, x-y = 1], [x, y])",
+            "block([x, y], solve([x+y = 3, x-y = 1], [x, y]))",
         ),
         ("solve([x+y=3, x-y=1])", "solve([x+y = 3, x-y = 1])"),
     ] {

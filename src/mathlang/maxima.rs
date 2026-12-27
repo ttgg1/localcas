@@ -173,22 +173,26 @@ fn lower(expr: &Expr) -> Result<String, Diagnostic> {
             span,
         } => {
             let var = validate_identifier(var, *span)?;
-            match (bound_lower, bound_upper) {
-                (Some(lower_bound), Some(upper_bound)) => Ok(format!(
+            let body = match (bound_lower, bound_upper) {
+                (Some(lower_bound), Some(upper_bound)) => format!(
                     "integrate({}, {}, {}, {})",
                     lower(integrand)?,
                     var,
                     lower(lower_bound)?,
                     lower(upper_bound)?
-                )),
-                _ => Ok(format!("integrate({}, {})", lower(integrand)?, var)),
-            }
+                ),
+                _ => format!("integrate({}, {})", lower(integrand)?, var),
+            };
+            Ok(localize_bound_variables(&[var], body))
         }
         Expr::Derivative {
             var, expr, span, ..
         } => {
             let var = validate_identifier(var, *span)?;
-            Ok(format!("diff({}, {})", lower(expr)?, var))
+            Ok(localize_bound_variables(
+                std::slice::from_ref(&var),
+                format!("diff({}, {})", lower(expr)?, var),
+            ))
         }
         Expr::Limit {
             var,
@@ -197,11 +201,9 @@ fn lower(expr: &Expr) -> Result<String, Diagnostic> {
             span,
         } => {
             let var = validate_identifier(var, *span)?;
-            Ok(format!(
-                "limit({}, {}, {})",
-                lower(expr)?,
-                var,
-                lower(target)?
+            Ok(localize_bound_variables(
+                std::slice::from_ref(&var),
+                format!("limit({}, {}, {})", lower(expr)?, var, lower(target)?),
             ))
         }
         Expr::SumProduct {
@@ -217,13 +219,16 @@ fn lower(expr: &Expr) -> Result<String, Diagnostic> {
                 SumKind::Sum => "sum",
                 SumKind::Product => "product",
             };
-            Ok(format!(
-                "{}({}, {}, {}, {})",
-                name,
-                lower(expr)?,
-                var,
-                lower(bound_lower)?,
-                lower(bound_upper)?
+            Ok(localize_bound_variables(
+                std::slice::from_ref(&var),
+                format!(
+                    "{}({}, {}, {}, {})",
+                    name,
+                    lower(expr)?,
+                    var,
+                    lower(bound_lower)?,
+                    lower(bound_upper)?
+                ),
             ))
         }
         Expr::Plot { span, .. } => Err(unsupported_diagnostic(BackendFeature::Plots, *span)),
@@ -241,12 +246,15 @@ fn lower(expr: &Expr) -> Result<String, Diagnostic> {
                     Some(point) => lower(point)?,
                     None => "0".to_string(),
                 };
-                Ok(format!(
-                    "taylor({}, {}, {}, {})",
-                    lower(expr)?,
-                    var,
-                    point,
-                    order.unwrap_or(3)
+                Ok(localize_bound_variables(
+                    std::slice::from_ref(&var),
+                    format!(
+                        "taylor({}, {}, {}, {})",
+                        lower(expr)?,
+                        var,
+                        point,
+                        order.unwrap_or(3)
+                    ),
                 ))
             }
         },
@@ -258,12 +266,15 @@ fn lower(expr: &Expr) -> Result<String, Diagnostic> {
             span,
         } => {
             let var = validate_identifier(var, *span)?;
-            Ok(format!(
-                "lc_nint({}, {}, {}, {})",
-                lower(expr)?,
-                var,
-                lower(bound_lower)?,
-                lower(bound_upper)?
+            Ok(localize_bound_variables(
+                std::slice::from_ref(&var),
+                format!(
+                    "lc_nint({}, {}, {}, {})",
+                    lower(expr)?,
+                    var,
+                    lower(bound_lower)?,
+                    lower(bound_upper)?
+                ),
             ))
         }
         Expr::FindRoot {
@@ -274,12 +285,15 @@ fn lower(expr: &Expr) -> Result<String, Diagnostic> {
             span,
         } => {
             let var = validate_identifier(var, *span)?;
-            Ok(format!(
-                "find_root({}, {}, {}, {})",
-                lower(expr)?,
-                var,
-                lower(bound_lower)?,
-                lower(bound_upper)?
+            Ok(localize_bound_variables(
+                std::slice::from_ref(&var),
+                format!(
+                    "find_root({}, {}, {}, {})",
+                    lower(expr)?,
+                    var,
+                    lower(bound_lower)?,
+                    lower(bound_upper)?
+                ),
             ))
         }
         Expr::NSolve { span, .. } => Err(unsupported_diagnostic(
@@ -423,41 +437,54 @@ fn call_to_maxima(name: &str, args: &[Expr], span: Span) -> Result<String, Diagn
         },
         "solve" => solve_to_maxima(args, span),
         "integrate" => match args {
-            [integrand, var] => Ok(format!(
-                "integrate({}, {})",
-                lower(integrand)?,
-                symbol_argument(name, var)?
-            )),
-            [integrand, var, lower_bound, upper_bound] => Ok(format!(
-                "integrate({}, {}, {}, {})",
-                lower(integrand)?,
-                symbol_argument(name, var)?,
-                lower(lower_bound)?,
-                lower(upper_bound)?
-            )),
+            [integrand, var] => {
+                let integrand = lower(integrand)?;
+                let var = symbol_argument(name, var)?;
+                Ok(localize_bound_variables(
+                    std::slice::from_ref(&var),
+                    format!("integrate({integrand}, {var})"),
+                ))
+            }
+            [integrand, var, lower_bound, upper_bound] => {
+                let integrand = lower(integrand)?;
+                let var = symbol_argument(name, var)?;
+                let lower_bound = lower(lower_bound)?;
+                let upper_bound = lower(upper_bound)?;
+                Ok(localize_bound_variables(
+                    std::slice::from_ref(&var),
+                    format!("integrate({integrand}, {var}, {lower_bound}, {upper_bound})"),
+                ))
+            }
             _ => Err(unsupported_call_form(name, span)),
         },
         "diff" => match args {
-            [expr, var] => Ok(format!(
-                "diff({}, {})",
-                lower(expr)?,
-                symbol_argument(name, var)?
-            )),
-            [expr, var, order] => Ok(format!(
-                "diff({}, {}, {})",
-                lower(expr)?,
-                symbol_argument(name, var)?,
-                lower(order)?
-            )),
+            [expr, var] => {
+                let expr = lower(expr)?;
+                let var = symbol_argument(name, var)?;
+                Ok(localize_bound_variables(
+                    std::slice::from_ref(&var),
+                    format!("diff({expr}, {var})"),
+                ))
+            }
+            [expr, var, order] => {
+                let expr = lower(expr)?;
+                let var = symbol_argument(name, var)?;
+                let order = lower(order)?;
+                Ok(localize_bound_variables(
+                    std::slice::from_ref(&var),
+                    format!("diff({expr}, {var}, {order})"),
+                ))
+            }
             _ => Err(unsupported_call_form(name, span)),
         },
         "limit" => {
             if let [expr, var, target] = args {
-                Ok(format!(
-                    "limit({}, {}, {})",
-                    lower(expr)?,
-                    symbol_argument(name, var)?,
-                    lower(target)?
+                let expr = lower(expr)?;
+                let var = symbol_argument(name, var)?;
+                let target = lower(target)?;
+                Ok(localize_bound_variables(
+                    std::slice::from_ref(&var),
+                    format!("limit({expr}, {var}, {target})"),
                 ))
             } else {
                 Err(unsupported_call_form(name, span))
@@ -465,13 +492,13 @@ fn call_to_maxima(name: &str, args: &[Expr], span: Span) -> Result<String, Diagn
         }
         "sum" | "product" => {
             if let [expr, var, lower_bound, upper_bound] = args {
-                Ok(format!(
-                    "{}({}, {}, {}, {})",
-                    name,
-                    lower(expr)?,
-                    symbol_argument(name, var)?,
-                    lower(lower_bound)?,
-                    lower(upper_bound)?
+                let expr = lower(expr)?;
+                let var = symbol_argument(name, var)?;
+                let lower_bound = lower(lower_bound)?;
+                let upper_bound = lower(upper_bound)?;
+                Ok(localize_bound_variables(
+                    std::slice::from_ref(&var),
+                    format!("{name}({expr}, {var}, {lower_bound}, {upper_bound})"),
                 ))
             } else {
                 Err(unsupported_call_form(name, span))
@@ -479,12 +506,13 @@ fn call_to_maxima(name: &str, args: &[Expr], span: Span) -> Result<String, Diagn
         }
         "taylor" => {
             if let [expr, var, point, order] = args {
-                Ok(format!(
-                    "taylor({}, {}, {}, {})",
-                    lower(expr)?,
-                    symbol_argument(name, var)?,
-                    lower(point)?,
-                    lower(order)?
+                let expr = lower(expr)?;
+                let var = symbol_argument(name, var)?;
+                let point = lower(point)?;
+                let order = lower(order)?;
+                Ok(localize_bound_variables(
+                    std::slice::from_ref(&var),
+                    format!("taylor({expr}, {var}, {point}, {order})"),
                 ))
             } else {
                 Err(unsupported_call_form(name, span))
@@ -492,12 +520,13 @@ fn call_to_maxima(name: &str, args: &[Expr], span: Span) -> Result<String, Diagn
         }
         "nint" => {
             if let [expr, var, lower_bound, upper_bound] = args {
-                Ok(format!(
-                    "lc_nint({}, {}, {}, {})",
-                    lower(expr)?,
-                    symbol_argument(name, var)?,
-                    lower(lower_bound)?,
-                    lower(upper_bound)?
+                let expr = lower(expr)?;
+                let var = symbol_argument(name, var)?;
+                let lower_bound = lower(lower_bound)?;
+                let upper_bound = lower(upper_bound)?;
+                Ok(localize_bound_variables(
+                    std::slice::from_ref(&var),
+                    format!("lc_nint({expr}, {var}, {lower_bound}, {upper_bound})"),
                 ))
             } else {
                 Err(unsupported_call_form(name, span))
@@ -505,12 +534,13 @@ fn call_to_maxima(name: &str, args: &[Expr], span: Span) -> Result<String, Diagn
         }
         "find_root" => {
             if let [expr, var, lower_bound, upper_bound] = args {
-                Ok(format!(
-                    "find_root({}, {}, {}, {})",
-                    lower(expr)?,
-                    symbol_argument(name, var)?,
-                    lower(lower_bound)?,
-                    lower(upper_bound)?
+                let expr = lower(expr)?;
+                let var = symbol_argument(name, var)?;
+                let lower_bound = lower(lower_bound)?;
+                let upper_bound = lower(upper_bound)?;
+                Ok(localize_bound_variables(
+                    std::slice::from_ref(&var),
+                    format!("find_root({expr}, {var}, {lower_bound}, {upper_bound})"),
                 ))
             } else {
                 Err(unsupported_call_form(name, span))
@@ -631,11 +661,14 @@ fn phasor_call(
 fn charpoly_to_maxima(args: &[Expr], span: Span) -> Result<String, Diagnostic> {
     match args {
         [matrix] => Ok(format!("lc_charpoly({})", lower(matrix)?)),
-        [matrix, variable] => Ok(format!(
-            "charpoly({}, {})",
-            lower(matrix)?,
-            symbol_argument("charpoly", variable)?
-        )),
+        [matrix, variable] => {
+            let matrix = lower(matrix)?;
+            let variable = symbol_argument("charpoly", variable)?;
+            Ok(localize_bound_variables(
+                std::slice::from_ref(&variable),
+                format!("charpoly({matrix}, {variable})"),
+            ))
+        }
         _ => Err(unsupported_call_form("charpoly", span)),
     }
 }
@@ -643,26 +676,42 @@ fn charpoly_to_maxima(args: &[Expr], span: Span) -> Result<String, Diagnostic> {
 fn solve_to_maxima(args: &[Expr], span: Span) -> Result<String, Diagnostic> {
     match args {
         [equation] => Ok(format!("solve({})", lower(equation)?)),
-        [equation, variables] => Ok(format!(
-            "solve({}, {})",
-            lower(equation)?,
-            solve_variables(variables)?
-        )),
+        [equation, variables] => {
+            let equation = lower(equation)?;
+            let (rendered, names) = solve_variables(variables)?;
+            Ok(localize_bound_variables(
+                &names,
+                format!("solve({equation}, {rendered})"),
+            ))
+        }
         _ => Err(unsupported_solve_form(span)),
     }
 }
 
-fn solve_variables(expr: &Expr) -> Result<String, Diagnostic> {
+fn solve_variables(expr: &Expr) -> Result<(String, Vec<String>), Diagnostic> {
     match expr {
-        Expr::Ident { name, span } => validate_identifier(name, *span),
+        Expr::Ident { name, span } => {
+            let name = validate_identifier(name, *span)?;
+            Ok((name.clone(), vec![name]))
+        }
         Expr::Vector { items, .. } => {
-            let mut rendered = Vec::with_capacity(items.len());
+            let mut names = Vec::with_capacity(items.len());
             for item in items {
-                rendered.push(variable_argument(item)?);
+                names.push(variable_argument(item)?);
             }
-            Ok(format!("[{}]", rendered.join(", ")))
+            let rendered = format!("[{}]", names.join(", "));
+            Ok((rendered, names))
         }
         _ => Err(unsupported_solve_form(expr.span())),
+    }
+}
+
+fn localize_bound_variables<S: AsRef<str>>(variables: &[S], body: String) -> String {
+    if variables.is_empty() {
+        body
+    } else {
+        let rendered: Vec<&str> = variables.iter().map(AsRef::as_ref).collect();
+        format!("block([{}], {body})", rendered.join(", "))
     }
 }
 

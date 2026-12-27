@@ -246,6 +246,6 @@ fn maxima_lowering_propagates_parse_diagnostics_and_keeps_shared_latex() {
     let sage = SageLowering.lower("int 0..1 x^2 dx").unwrap();
     let maxima = MaximaLowering.lower("int 0..1 x^2 dx").unwrap();
     assert_eq!(sage.latex, maxima.latex);
-    assert_eq!(maxima.code, "integrate(x^2, x, 0, 1)");
+    assert_eq!(maxima.code, "block([x], integrate(x^2, x, 0, 1))");
     assert_eq!(maxima.kind, CalculationKind::Expression);
 }
