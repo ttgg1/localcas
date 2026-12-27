@@ -39,6 +39,9 @@ const INTERNAL_ID: u64 = u64::MAX;
 pub struct Interpreter {
     pub program: String,
     pub prefix_args: Vec<String>,
+    /// Optional child-process environment overrides (for example the Maxima
+    /// proxy worker's target executable path).
+    pub env: Vec<(String, String)>,
 }
 
 /// One default interpreter candidate probed in order after the optional
@@ -58,6 +61,9 @@ impl InterpreterCandidate {
     }
 }
 
+/// Backend-specific interpreter discovery callback.
+pub type CustomDiscovery = fn(Option<&str>) -> Result<Interpreter, String>;
+
 /// Static description of one backend worker.
 pub struct WorkerSpec {
     pub id: BackendId,
@@ -70,6 +76,10 @@ pub struct WorkerSpec {
     /// error.
     pub discovery_error: fn(&str) -> String,
     pub spawn_worker: fn(&Interpreter) -> Result<Child, String>,
+    /// Optional backend-specific discovery override. When present it replaces
+    /// the default Python-candidate probing loop (Sage/SymPy leave this
+    /// unset and keep the existing Python interpreter discovery).
+    pub custom_discovery: Option<CustomDiscovery>,
     pub thread_prefix: &'static str,
     /// Human-readable label for raw backend code in replay messages.
     pub raw_code_label: &'static str,
@@ -94,11 +104,15 @@ pub fn discover_interpreter(
     spec: &WorkerSpec,
     override_exe: Option<&str>,
 ) -> Result<Interpreter, String> {
+    if let Some(custom) = spec.custom_discovery {
+        return custom(override_exe);
+    }
     let mut candidates = Vec::new();
     if let Some(exe) = override_exe {
         candidates.push(Interpreter {
             program: exe.to_string(),
             prefix_args: Vec::new(),
+            env: Vec::new(),
         });
     }
     for candidate in spec.default_candidates {
@@ -109,6 +123,7 @@ pub fn discover_interpreter(
                 .iter()
                 .map(|arg| (*arg).to_string())
                 .collect(),
+            env: Vec::new(),
         });
     }
 
@@ -150,9 +165,15 @@ fn probe(spec: &WorkerSpec, interp: &Interpreter) -> Result<(), String> {
 }
 
 /// Spawn the long-lived Python worker with piped stdio using the embedded
-/// script passed in `script`.
+/// script passed in `script` and any environment overrides carried by
+/// `interp`.
 pub fn spawn_python_worker(interp: &Interpreter, script: &'static str) -> Result<Child, String> {
-    spawn_python_worker_with_env(interp, script, &[])
+    let envs: Vec<(&str, &str)> = interp
+        .env
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
+    spawn_python_worker_with_env(interp, script, &envs)
 }
 
 /// Spawn the long-lived Python worker with optional environment overrides.

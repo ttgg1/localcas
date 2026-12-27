@@ -1,6 +1,6 @@
 # Algebra, solve, and systems
 
-Friendly algebraic manipulation covers simplification, factoring, expansion, approximation, explicit single-equation solve, top-level `==` auto-solve shorthand, and linear systems. These operations are supported on both SageMath and SymPy, except that `sage:`-based fallbacks require the SageMath backend (SymPy rejects raw backend code).
+Friendly algebraic manipulation covers simplification, factoring, expansion, approximation, explicit single-equation solve, top-level `==` auto-solve shorthand, and linear systems. These operations are supported on SageMath, SymPy, and Maxima, except that `sage:`-based fallbacks require the SageMath backend (SymPy and Maxima reject raw backend code). On Maxima, `approx` supports one argument or an explicit digit count and basic mathematical constants `pi`/`e`/`i`/`inf` are available, while named Sage constants such as `golden_ratio` are rejected.
 
 ## Canonical syntax
 
@@ -14,7 +14,7 @@ Friendly algebraic manipulation covers simplification, factoring, expansion, app
 - Linear systems: `solve([x + y == 3, x - y == 1], [x, y])` or `solve([x + y = 3, x - y = 1], [x, y])`.
 - Assignments use a single `=`: `a = 5` stores a session value, while `name = const` declares a symbolic constant.
 - Top-level single-`=` equation quick fix: `x^2 = 4` shows the inline button `Use == to solve`, which rewrites the editor at the `=` span to `x^2 == 4` without auto-evaluating or submitting. Valid assignments (`x = 4`, `a = 5`), symbolic constants (`phi = const`), explicit `solve(...)` calls, and nested equals never get this quick fix.
-- Error-card auto-solve quick fixes: a top-level `==` equation with two or more free unknowns after filtering session names and constants, such as `x + y == 3`, shows `Solve for x` and `Solve for y` next to the entry's backend copy action (**Copy Sage** on SageMath entries, **Copy SymPy** on SymPy entries). `Solve for x` rewrites the whole trimmed input to `solve(x + y == 3, x)`, and `Solve for y` rewrites it to `solve(x + y == 3, y)`; zero-unknown and single-unknown auto-solve equations show no solve quick fix, and explicit `solve(...)` or assignments stay untouched.
+- Error-card auto-solve quick fixes: a top-level `==` equation with two or more free unknowns after filtering session names and constants, such as `x + y == 3`, shows `Solve for x` and `Solve for y` next to the entry's backend copy action (**Copy Sage** on SageMath entries, **Copy SymPy** on SymPy entries, **Copy Maxima** on Maxima entries). `Solve for x` rewrites the whole trimmed input to `solve(x + y == 3, x)`, and `Solve for y` rewrites it to `solve(x + y == 3, y)`; zero-unknown and single-unknown auto-solve equations show no solve quick fix, and explicit `solve(...)` or assignments stay untouched.
 - Quick-fix buttons share the click, tooltip, layout, and suppression behavior in Getting started; raw `sage:` suppresses all quick fixes.
 - Successful scalar unit-free result cards with one free variable offer a **Solve = 0** next step deriving `expr == 0` (for example `x^2 - 1` derives `x^2 - 1 == 0`, which submits through the top-level auto-solve path).
 
@@ -27,8 +27,8 @@ Friendly algebraic manipulation covers simplification, factoring, expansion, app
 - The omitted-variable-list system form infers all free symbols, including declared constants; pass `[x, y]` for parameterized systems.
 - Consistent redundant overdetermined systems are accepted; inconsistent, underdetermined, or malformed systems return friendly errors.
 - Results flow through existing solve solution typesetting (for example `x = 2, y = 1` or a list of roots); Copy Sage, plain text, replay, worker errors, and worker survival behave like existing `solve(...)`.
-- Non-linear systems and general algebraic structures outside this scope can use raw `sage:` on SageMath; the SymPy backend rejects raw backend code and some advanced call forms with an unsupported diagnostic naming SageMath in Settings.
-- Backend provenance is kept per entry: SageMath entries use `Copy Sage` and SymPy entries use `Copy SymPy`; switching backends preserves completed history and selection, cancels pending entries, clears stale replay warnings, resets the constants catalog, and does not replay old history into the new backend.
+- Non-linear systems and general algebraic structures outside this scope can use raw `sage:` on SageMath; the SymPy and Maxima backends reject raw backend code and some advanced call forms with an unsupported diagnostic naming SageMath in Settings.
+- Backend provenance is kept per entry: SageMath entries use `Copy Sage`, SymPy entries use `Copy SymPy`, and Maxima entries use `Copy Maxima`; switching backends preserves completed history and selection, cancels pending entries, clears stale replay warnings, resets the constants catalog (Maxima shows its unavailable note with no rows), and does not replay old history into the new backend.
 - Result-card **Next steps** are derived from the input AST only and never add worker calls. The **Solve = 0** action appears only for scalar unit-free expressions with exactly one free variable and is offered alongside **Plot**, **Differentiate**, and **Integrate** in that order; expression inputs and assignment right-hand sides can offer actions, while existing equation inputs (`x^2 - 5x + 6 == 0`), multi-variable expressions, matrices/vectors, constant declarations, raw `sage:`, and non-value outcomes show no scalar solve action. Clicking **Solve = 0** submits the derived equation as a new pending, selected history entry without clearing or replacing the editor input, diagnostics, assist popups, or focus.
 
 ## Sage equivalents
@@ -37,8 +37,8 @@ Friendly algebraic manipulation covers simplification, factoring, expansion, app
 - `factor(x^2 - 1)` lowers to `factor(x**2 - 1)`.
 - `expand((x+1)^2)` lowers to `expand((x + 1)**2)`.
 - `approx(pi, 10)` lowers to `N(pi, digits=10)`.
-- `solve(x^2 - 5x + 6 = 0, x)` lowers to `solve(x**2 - 5*x + 6 == 0, x)`.
-- Top-level `x^2 == -1` lowers to `__localcas_solve_auto__(x**2==-1)`.
+- `solve(x^2 - 5x + 6 = 0, x)` lowers to `solve(x**2 - 5*x + 6 == 0, x)`; on Maxima it lowers to `block([x], solve(x^2-5*x+6 = 0, x))`.
+- Top-level `x^2 == -1` lowers to `__localcas_solve_auto__(x**2==-1)` on SageMath; Maxima lowers the same equation through `solve`.
 - Systems lower to `solve([...], [...], solution_dict=True)`.
 
 ## Pitfalls and diagnostics
@@ -50,7 +50,7 @@ Friendly algebraic manipulation covers simplification, factoring, expansion, app
 - Single-equation `solve` rejects vector variable lists (including assigned vectors or matrices); use equation/variable lists for systems.
 - Reserved names, including `i`/`I`, are rejected as solve variables.
 - Matrix-valued commands and equations are not accepted as solve equations; keep expressions scalar unless using documented matrix operations.
-- `approx` controls decimal digits on symbolic values; use `nint`/`nsolve` for numeric integrals and root finding.
+- `approx` controls decimal digits on symbolic values; use `nint`/`nsolve` for numeric integrals and root finding (`nsolve` is available on SageMath and SymPy, not Maxima). On Maxima, `nsolve` is rejected as an advanced Sage-only helper; use `find_root` for bracketed roots.
 - A derived **Solve = 0** action (such as `x^2 - 1 == 0` from `x^2 - 1`) still needs exactly one free unknown; expressions with several free variables do not show the scalar solve action, and any worker error from a derived solve is shown in the new history entry while the worker survives.
 
 ## Examples

@@ -1,0 +1,148 @@
+schema_version = 1
+
+[backend]
+id = "maxima"
+display_name = "Maxima"
+raw_code_label = "raw Maxima code"
+thread_prefix = "maxima"
+
+[discovery]
+probe = "import subprocess, sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)"
+missing_interpreter_error = "no Maxima interpreter was found; install Maxima (for example the maxima package) or set an override path in Settings (Maxima executable); tried: {failures}"
+discovery_error = "failed to find a Maxima interpreter: {err}"
+
+[[discovery.candidates]]
+program = "python3"
+
+[[discovery.candidates]]
+program = "python"
+
+[[discovery.candidates]]
+program = "/usr/bin/python"
+
+[worker]
+protocol = "json_lines"
+embedded_script = "src/cas/worker/maxima_worker.py"
+startup_timeout_secs = 60
+args = []
+
+[capabilities]
+cancellation_strategy = "kill_and_replay"
+symbolic_evaluation = true
+numeric_evaluation = true
+exact_rationals = true
+calculus = true
+matrices = true
+solve = true
+odes = false
+pdes = false
+vectors = false
+complex = true
+combinatorics = true
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = false
+plots = false
+raw_code = false
+session_assignments = true
+replay = true
+advanced_helpers = false
+
+[syntax]
+raw_prefix = "maxima:"
+assignment_template = "{name} = {value}"
+constant_template = "'{name}"
+call_template = "{name}({args})"
+equation_operator = "="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "factorial({expr})"
+physical_constant_template = "__localcas_physical_constant__('{name}')"
+
+[syntax.constants]
+inf = "inf"
+infinity = "inf"
+oo = "inf"
+i = "%i"
+I = "%i"
+pi = "%pi"
+e = "%e"
+
+[syntax.functions]
+sin = "sin({args})"
+cos = "cos({args})"
+tan = "tan({args})"
+cot = "cot({args})"
+sec = "sec({args})"
+csc = "csc({args})"
+sinh = "sinh({args})"
+cosh = "cosh({args})"
+tanh = "tanh({args})"
+asinh = "asinh({args})"
+acosh = "acosh({args})"
+atanh = "atanh({args})"
+ln = "log({args})"
+log = "log({args})"
+exp = "exp({args})"
+sqrt = "sqrt({args})"
+abs = "abs({args})"
+asin = "asin({args})"
+arcsin = "asin({args})"
+acos = "acos({args})"
+arccos = "acos({args})"
+atan = "atan({args})"
+arctan = "atan({args})"
+conjugate = "conjugate({args})"
+conj = "conjugate({args})"
+real_part = "realpart({args})"
+re = "realpart({args})"
+imag_part = "imagpart({args})"
+im = "imagpart({args})"
+arg = "carg({args})"
+polar = "polarform({0}*%e^(%i*({1})))"
+rect = "rectform({0}*%e^(%i*({1})))"
+binom = "binomial({args})"
+choose = "binomial({args})"
+factorial = "factorial({args})"
+Factorial = "factorial({args})"
+perm = "lc_falling({args})"
+arrangements = "lc_falling({args})"
+falling_factorial = "lc_falling({args})"
+rising_factorial = "lc_rising({args})"
+multinomial = "lc_multinomial({args})"
+gamma = "gamma({args})"
+simplify = "lc_simplify({args})"
+factor = "factor({args})"
+expand = "expand({args})"
+approx = "float({args})"
+solve = "solve({args})"
+integrate = "integrate({args})"
+diff = "diff({args})"
+limit = "limit({args})"
+sum = "sum({args})"
+product = "product({args})"
+taylor = "taylor({args})"
+nint = "lc_nint({args})"
+find_root = "find_root({args})"
+det = "determinant({args})"
+transpose = "transpose({args})"
+inverse = "invert({args})"
+rank = "rank({args})"
+trace = "lc_trace({args})"
+rref = "lc_rref({args})"
+eigenvalues = "eigenvalues({args})"
+eigenvectors = "eigenvectors({args})"
+charpoly = "lc_charpoly({args})"
+dot = "dot({args})"
+cross = "cross({args})"
+norm = "norm({args})"
+grad = "grad({args})"
+div = "div({args})"
+curl = "curl({args})"
+laplacian = "laplacian({args})"

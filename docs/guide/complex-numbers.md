@@ -1,6 +1,6 @@
 # Complex numbers and phasors
 
-Localcas supports the imaginary unit, complex arithmetic, conjugate and part helpers, argument, absolute value, and phasor helpers. These operations are supported on both SageMath and SymPy; raw `sage:` input requires SageMath and is rejected as raw backend code on SymPy.
+Localcas supports the imaginary unit, complex arithmetic, conjugate and part helpers, argument, absolute value, and phasor helpers. These operations are supported on both SageMath and SymPy and also on Maxima (where `i`/`I` lowers to `%i`); raw `sage:` input requires SageMath and is rejected as raw backend code on SymPy and Maxima.
 
 ## Canonical syntax
 
@@ -23,14 +23,14 @@ Localcas supports the imaginary unit, complex arithmetic, conjugate and part hel
 - Declared symbolic constants such as `phi = const` stay symbolic in complex expressions.
 - `polar` and `rect` require scalar operands. Vector/matrix literals are rejected at parse time, and non-scalar runtime values produce a friendly worker error.
 - Unary helpers (`abs`, `arg`, `conjugate`/`conj`, `real_part`/`re`, `imag_part`/`im`) reject vector/matrix operands with a friendly worker error; helper arity is enforced at parse time.
-- Raw `sage:` input is unchanged on SageMath and uses Sage's `I` and `var('i')` semantics directly; on SymPy raw backend code is rejected with an unsupported diagnostic naming SageMath in Settings.
+- Raw `sage:` input is unchanged on SageMath and uses Sage's `I` and `var('i')` semantics directly; on SymPy and Maxima raw backend code is rejected with an unsupported diagnostic naming SageMath in Settings.
 
 ## Sage equivalents
 
 - `(1 + 2i) * (3 - i)` lowers to `(1+2*I)*(3-I)`.
 - `abs(3 + 4i)` lowers to `abs(3+4*I)`; `arg(i)` lowers to `arg(I)`.
 - `conjugate(3 + 4i)` lowers to `conjugate(3+4*I)`; aliases lower to `conjugate`, `real_part`, and `imag_part`.
-- `polar(r, theta)` lowers to `r*exp(I*theta)`.
+- `polar(r, theta)` lowers to `r*exp(I*theta)`. On Maxima, `i`/`I` lowers to `%i`, `conjugate` stays `conjugate`, `real_part`/`imag_part` map to `realpart`/`imagpart`, `arg` maps to `carg`, and `polar`/`rect` map to `polarform`/`rectform` of `r*%e^(%i*(theta))`.
 - `rect(r, theta)` lowers to `r*cos(theta) + I*r*sin(theta)`.
 - Previews render `i` as `\mathrm{i}` and use normal Sage-compatible LaTeX.
 
@@ -41,7 +41,7 @@ Localcas supports the imaginary unit, complex arithmetic, conjugate and part hel
 - `j` is not a friendly imaginary suffix or alias; `j + 1` is an ordinary symbolic expression.
 - `polar`/`rect` with vector or matrix literals are rejected at parse time rather than producing a non-scalar worker error.
 - `abs` remains Sage's `abs`; non-scalar arguments produce Sage's usual friendly worker error and the worker survives.
-- `arg(0)` and branch conventions follow Sage's complex functions; use raw `sage:` for special branch or formatting needs.
+- `arg(0)` and branch conventions follow the active backend's complex functions (`Sage`/SymPy on their backends, Maxima `carg` on Maxima); use raw `sage:` on SageMath for special branch or formatting needs. Maxima has no raw input escape hatch.
 - Symbolic variables such as `theta` remain symbolic in `exp(i*theta)`, `polar`, and `rect`.
 
 ## Examples

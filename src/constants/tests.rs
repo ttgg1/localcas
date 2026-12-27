@@ -585,3 +585,26 @@ fn value_latex_never_panics_or_injects_raw_unit_latex() {
     assert!(!injected.contains("\\frac"), "{injected}");
     assert!(!injected.contains("{1}{2}"), "{injected}");
 }
+
+#[test]
+fn unsupported_capability_constants_response_never_injects_static_sage_entries() {
+    let message = crate::cas::maxima::constants_unavailable_message();
+    let response = Response::Constants {
+        id: 3,
+        ok: true,
+        available: false,
+        codata: None,
+        entries: vec![],
+        error: Some(ErrorInfo {
+            kind: "UnsupportedCapability".into(),
+            message: message.into(),
+        }),
+    };
+    let catalog = ConstantsCatalog::from_response(response).expect("unsupported is Ok");
+    assert!(!catalog.available);
+    assert_eq!(catalog.codata, None);
+    assert_eq!(catalog.error.as_deref(), Some(message));
+    assert!(catalog.entries.is_empty());
+    assert_eq!(catalog.sage_entries().count(), 0);
+    assert_eq!(catalog.scipy_entries().count(), 0);
+}

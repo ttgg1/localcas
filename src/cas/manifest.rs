@@ -5,8 +5,15 @@
 //! metadata, interpreter discovery/probe settings, worker protocol config,
 //! capability table, and a syntax/lowering mapping. Loading is pure: it never
 //! starts workers, runs scripts, or touches the network. Built-in manifests for
-//! SageMath and SymPy live under `src/cas/manifests/` as canonical schema
-//! examples; existing Sage/SymPy runtime lowering remains the default.
+//! SageMath, SymPy, and Maxima live under `src/cas/manifests/` as canonical
+//! schema examples; existing runtime lowering remains the default.
+//!
+//! Schema v1 `[discovery]` mirrors the generic [`WorkerSpec`](crate::cas::worker::WorkerSpec)
+//! Python probe, proxy interpreter candidates, and error templates. Backend
+//! custom discovery hooks (for example Maxima's separate `maxima --version`
+//! executable validation before Python proxy discovery) are runtime-only and
+//! cannot be expressed as data in this schema version; runtime discovery stays
+//! authoritative.
 //!
 //! # Schema version 1
 //!
@@ -34,8 +41,10 @@
 //!   callee identifier rendered through `call_template`.
 //!
 //! Unknown keys at every level are rejected so typos fail loudly. Validation
-//! diagnostics carry the TOML path plus line/column when the parser provides a
-//! span.
+//! also rejects control characters in template sources and rejects `./`
+//! (`Component::CurDir`) path segments in relative `embedded_script` entries.
+//! Validation diagnostics carry the TOML path plus line/column when the parser
+//! provides a span.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -59,6 +68,8 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub const SAGE_MANIFEST_TOML: &str = include_str!("manifests/sage.toml");
 /// Canonical SymPy manifest TOML.
 pub const SYMPY_MANIFEST_TOML: &str = include_str!("manifests/sympy.toml");
+/// Canonical Maxima manifest TOML.
+pub const MAXIMA_MANIFEST_TOML: &str = include_str!("manifests/maxima.toml");
 
 const ROOT_KEYS: &[&str] = &[
     "schema_version",
@@ -434,7 +445,8 @@ impl BackendManifest {
 pub fn builtin_manifests() -> Result<Vec<BackendManifest>, Vec<ManifestError>> {
     let sage = load_manifest(SAGE_MANIFEST_TOML)?;
     let sympy = load_manifest(SYMPY_MANIFEST_TOML)?;
-    Ok(vec![sage, sympy])
+    let maxima = load_manifest(MAXIMA_MANIFEST_TOML)?;
+    Ok(vec![sage, sympy, maxima])
 }
 
 /// Parse and validate a manifest from TOML source.
@@ -985,6 +997,11 @@ fn feature_key(feature: BackendFeature) -> &'static str {
 }
 
 fn parse_template(source: &str, kind: TemplateKind) -> Result<Template, String> {
+    if source.chars().any(char::is_control) {
+        return Err(format!(
+            "template `{source}` must not contain control characters"
+        ));
+    }
     let mut parts: Vec<TemplatePart> = Vec::new();
     let mut literal = String::new();
     let mut i = 0usize;
@@ -2005,11 +2022,11 @@ fn validate_embedded_script(value: &str) -> Result<(), String> {
     if path.components().any(|component| {
         matches!(
             component,
-            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) | Component::CurDir
         )
     }) {
         return Err(format!(
-            "embedded_script `{value}` must not contain parent or root path components"
+            "embedded_script `{value}` must not contain current, parent, or root path components"
         ));
     }
     Ok(())

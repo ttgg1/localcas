@@ -225,6 +225,7 @@ fn history_row(
         let code_prefix = match entry.backend {
             BackendId::Sage => "Sage:",
             BackendId::SymPy => "SymPy code:",
+            BackendId::Maxima => "Maxima code:",
         };
         format!(
             "{}\nBackend: {}\n{} {}",

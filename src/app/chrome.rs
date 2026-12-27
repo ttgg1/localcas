@@ -197,6 +197,7 @@ impl LocalCasApp {
                                 "SageMath (default)",
                             );
                             ui.radio_value(&mut self.settings_backend, BackendId::SymPy, "SymPy");
+                            ui.radio_value(&mut self.settings_backend, BackendId::Maxima, "Maxima");
                         });
                         ui.add(
                             egui::Label::new(
@@ -235,7 +236,7 @@ impl LocalCasApp {
                             .wrap(),
                         );
 
-                        ui.add_space(10.0);
+                        ui.add_space(4.0);
                         ui.strong("Layout");
                         ui.radio_value(
                             &mut self.settings_layout,
@@ -248,7 +249,7 @@ impl LocalCasApp {
                             "Calculator desk",
                         );
 
-                        ui.add_space(10.0);
+                        ui.add_space(4.0);
                         ui.strong("Color scheme");
                         egui::Grid::new("localcas_settings_color_scheme")
                             .num_columns(2)
@@ -270,7 +271,7 @@ impl LocalCasApp {
                                 }
                             });
 
-                        ui.add_space(10.0);
+                        ui.add_space(4.0);
                         ui.strong("Sage Python interpreter");
                         ui.add(
                             egui::Label::new(
@@ -286,7 +287,7 @@ impl LocalCasApp {
                                 .hint_text("Auto-detect")
                                 .desired_width(f32::INFINITY),
                         );
-                        ui.add_space(10.0);
+                        ui.add_space(4.0);
                         ui.strong("SymPy Python interpreter");
                         ui.add(
                             egui::Label::new(
@@ -302,8 +303,20 @@ impl LocalCasApp {
                                 .hint_text("Auto-detect")
                                 .desired_width(f32::INFINITY),
                         );
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.strong("Maxima executable")
+                                .on_hover_text(
+                                    "Optional override for the maxima executable; blank auto-detects.",
+                                );
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.settings_maxima_path)
+                                    .hint_text("Auto-detect")
+                                    .desired_width(f32::INFINITY),
+                            );
+                        });
 
-                        ui.add_space(10.0);
+                        ui.add_space(8.0);
                         ui.strong("Pandoc executable (Copy Typst)");
                         ui.add(
                             egui::Label::new(
@@ -320,7 +333,7 @@ impl LocalCasApp {
                                 .desired_width(f32::INFINITY),
                         );
 
-                        ui.add_space(10.0);
+                        ui.add_space(4.0);
                         ui.strong("Export format");
                         ui.horizontal(|ui| {
                             ui.radio_value(&mut self.settings_export_format, ExportFormat::Pdf, "PDF");
@@ -352,7 +365,7 @@ impl LocalCasApp {
                             .wrap(),
                         );
 
-                        ui.add_space(10.0);
+                        ui.add_space(4.0);
                         ui.strong("Typst template (PDF and Typst export)");
                         ui.add(
                             egui::Label::new(
@@ -372,7 +385,7 @@ impl LocalCasApp {
                                 .desired_width(f32::INFINITY),
                         );
 
-                        ui.add_space(10.0);
+                        ui.add_space(4.0);
                         ui.strong("LaTeX preamble (LaTeX export)");
                         ui.add(
                             egui::Label::new(
@@ -427,8 +440,10 @@ impl LocalCasApp {
             let old_backend = self.settings.backend;
             let old_sage_python = self.settings.sage_python.clone();
             let old_sympy_python = self.settings.sympy_python.clone();
+            let old_maxima_path = self.settings.maxima_path.clone();
             let sage_override_path = self.settings_sage_python.trim();
             let sympy_override_path = self.settings_sympy_python.trim();
+            let maxima_override_path = self.settings_maxima_path.trim();
             let pandoc_path = self.settings_pandoc.trim();
             self.settings.layout = self.settings_layout;
             self.settings.color_scheme = self.settings_scheme.clone();
@@ -443,6 +458,11 @@ impl LocalCasApp {
             } else {
                 Some(sympy_override_path.to_string())
             };
+            self.settings.maxima_path = if maxima_override_path.is_empty() {
+                None
+            } else {
+                Some(maxima_override_path.to_string())
+            };
             self.settings.pandoc = if pandoc_path.is_empty() {
                 None
             } else {
@@ -451,6 +471,7 @@ impl LocalCasApp {
             let active_override_changed = match self.settings.backend {
                 BackendId::Sage => self.settings.sage_python != old_sage_python,
                 BackendId::SymPy => self.settings.sympy_python != old_sympy_python,
+                BackendId::Maxima => self.settings.maxima_path != old_maxima_path,
             };
             let backend_changed = self.settings.backend != old_backend;
             self.settings.export_format = self.settings_export_format;

@@ -371,7 +371,9 @@ fn constants_status_ui(ui: &mut egui::Ui, state: &mut BrowserState, action: &mut
                     action.refresh_constants = true;
                 }
             });
-            ui.weak("Sage mathematical constants remain available.");
+            if state.constants_supported() {
+                ui.weak("Sage mathematical constants remain available.");
+            }
         }
         ConstantsLoadState::Error(message) => {
             ui.horizontal_wrapped(|ui| {
@@ -388,7 +390,9 @@ fn constants_status_ui(ui: &mut egui::Ui, state: &mut BrowserState, action: &mut
                     action.refresh_constants = true;
                 }
             });
-            ui.weak("Sage mathematical constants remain available.");
+            if state.constants_supported() {
+                ui.weak("Sage mathematical constants remain available.");
+            }
         }
     }
 }
@@ -400,6 +404,16 @@ pub(super) fn constants_tab_ui(
     math_style: &MathStyle,
     action: &mut BrowserAction,
 ) {
+    if !state.constants_supported() {
+        let message = state.constants_unavailable_message();
+        ui.add_space(8.0);
+        ui.add(
+            egui::Label::new(egui::RichText::new(message).color(ui.visuals().warn_fg_color)).wrap(),
+        );
+        ui.add_space(4.0);
+        ui.weak("No physical or mathematical constants catalog is loaded for this backend.");
+        return;
+    }
     ui.horizontal_wrapped(|ui| {
         ui.label("Search:");
         ui.add(

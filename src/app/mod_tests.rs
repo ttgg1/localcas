@@ -5355,7 +5355,7 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
     type SpawnRecord = (BackendId, Option<String>, Option<String>);
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
-    app.backend_factory = Arc::new(move |id, sage_python, sympy_python| {
+    app.backend_factory = Arc::new(move |id, sage_python, sympy_python, _maxima_path| {
         spawns_clone
             .lock()
             .unwrap()
@@ -5385,8 +5385,10 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         "CAS backend",
         "SageMath (default)",
         "SymPy",
+        "Maxima",
         "SymPy Python interpreter",
         "Sage Python interpreter",
+        "Maxima executable",
         "Active: Starting…",
     ] {
         assert!(all.contains(needle), "settings missing {needle:?}: {all}");
@@ -5535,6 +5537,20 @@ fn status_header_shows_active_backend_name_version_and_error_states() {
             BackendStatus::Error("full probe details".to_string()),
             "SageMath error — check Settings",
         ),
+        (
+            BackendId::Maxima,
+            BackendStatus::Ready {
+                version: "Maxima 5.50.0".to_string(),
+            },
+            "● Maxima 5.50.0",
+        ),
+        (
+            BackendId::Maxima,
+            BackendStatus::Error(
+                "failed to find a Maxima interpreter: install Maxima or set the Maxima executable path in Settings".to_string(),
+            ),
+            "Maxima not found — check Settings",
+        ),
     ] {
         let mut app = LocalCasApp::test_app(&ctx);
         app.active_backend = backend;
@@ -5565,8 +5581,11 @@ fn history_provenance_badges_render_for_mixed_backends_in_all_surfaces() {
             let mut sympy = terminal_entry(2);
             sympy.backend = BackendId::SymPy;
             sympy.input = "x^2".to_string();
-            app.session = Session::new(vec![sage, sympy]);
-            app.session.select(Some(2));
+            let mut maxima = terminal_entry(3);
+            maxima.backend = BackendId::Maxima;
+            maxima.input = "x^3".to_string();
+            app.session = Session::new(vec![sage, sympy, maxima]);
+            app.session.select(Some(3));
             // Switching the active backend must not erase per-entry badges.
             let handle = BackendHandle::fake(FakeConfig::sympy()).0;
             app.switch_backend(BackendId::SymPy, handle);
@@ -5581,6 +5600,10 @@ fn history_provenance_badges_render_for_mixed_backends_in_all_surfaces() {
             assert!(
                 all.contains(&"SymPy"),
                 "{scheme_id} {layout:?}: missing SymPy badge; texts: {all:?}"
+            );
+            assert!(
+                all.contains(&"Maxima"),
+                "{scheme_id} {layout:?}: missing Maxima badge; texts: {all:?}"
             );
         }
     }
@@ -6008,5 +6031,426 @@ fn desk_history_tooltip_uses_entry_backend_code_label() {
             hovered.iter().all(|text| !text.contains(leaked)),
             "{backend:?}: history tooltip leaked `{leaked}`; saw {hovered:?}"
         );
+    }
+}
+
+#[test]
+fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
+    use crate::cas::fake::FakeConfig;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("settings-maxima-swap");
+    let config = dir.join("config");
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config.clone();
+    type SpawnRecord = (BackendId, Option<String>, Option<String>, Option<String>);
+    let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_clone = spawns.clone();
+    app.backend_factory = Arc::new(move |id, sage_python, sympy_python, maxima_path| {
+        spawns_clone
+            .lock()
+            .unwrap()
+            .push((id, sage_python, sympy_python, maxima_path));
+        BackendHandle::fake(FakeConfig::new(id)).0
+    });
+
+    let size = egui::vec2(1000.0, 1000.0);
+    let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+
+    app.open_settings(&ctx);
+    app.settings_backend = BackendId::Maxima;
+    app.settings_maxima_path = "/custom/maxima".to_string();
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Maxima supports:"), "{all}");
+    assert!(all.contains("Unavailable in Maxima:"), "{all}");
+    assert!(all.contains("physical constants catalog"), "{all}");
+    assert!(
+        all.contains("Save switches the active backend to Maxima."),
+        "{all}"
+    );
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(app.settings.backend, BackendId::Maxima);
+    assert_eq!(app.settings.maxima_path.as_deref(), Some("/custom/maxima"));
+    assert_eq!(app.active_backend, BackendId::Maxima);
+    assert_eq!(app.bridge.id(), BackendId::Maxima);
+    assert_eq!(
+        spawns.lock().unwrap().as_slice(),
+        &[(
+            BackendId::Maxima,
+            None,
+            None,
+            Some("/custom/maxima".to_string())
+        )]
+    );
+    let loaded = load_settings(&config);
+    assert_eq!(loaded.backend, BackendId::Maxima);
+    assert_eq!(loaded.maxima_path.as_deref(), Some("/custom/maxima"));
+
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "Maxima 5.50.0".to_string()
+        }
+    );
+    let header = render_header(&ctx, &mut app, size, vec![]);
+    assert!(
+        header.iter().any(|(text, _)| text == "● Maxima 5.50.0"),
+        "header: {:?}",
+        header.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+
+    app.submit_derived_input("int x dx".to_string());
+    let submitted = app.session.entries.last().expect("submitted");
+    assert_eq!(submitted.backend, BackendId::Maxima);
+    assert_eq!(submitted.sage_display, "block([x], integrate(x, x))");
+    app.poll_bridge_events();
+    assert!(matches!(
+        app.session.entries.last().map(|entry| &entry.outcome),
+        Some(Outcome::Value { .. })
+    ));
+
+    // Saving a changed Maxima executable restarts the active Maxima worker
+    // and persists the new override; saving it unchanged does not respawn.
+    app.open_settings(&ctx);
+    app.settings_maxima_path = "  /second/maxima  ".to_string();
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(app.active_backend, BackendId::Maxima);
+    assert_eq!(spawns.lock().unwrap().len(), 2);
+    assert_eq!(
+        spawns.lock().unwrap().last().cloned(),
+        Some((
+            BackendId::Maxima,
+            None,
+            None,
+            Some("/second/maxima".to_string())
+        ))
+    );
+    assert_eq!(
+        load_settings(&config).maxima_path.as_deref(),
+        Some("/second/maxima")
+    );
+
+    app.open_settings(&ctx);
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(
+        spawns.lock().unwrap().len(),
+        2,
+        "saving an unchanged Maxima executable must not respawn"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn maxima_capability_notes_in_constants_units_pickers_next_steps_and_help() {
+    use crate::cas::fake::FakeConfig;
+
+    let size = egui::vec2(1100.0, 760.0);
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        let handle = BackendHandle::fake(FakeConfig::maxima()).0;
+        app.switch_backend(BackendId::Maxima, handle);
+        app.poll_bridge_events();
+        app.help_open = false;
+        app.settings.layout = layout;
+        assert_eq!(
+            app.status,
+            BackendStatus::Ready {
+                version: "Maxima 5.50.0".to_string()
+            }
+        );
+        assert!(app.browser.constants_catalog.entries.is_empty());
+        assert!(matches!(
+            app.browser.constants_status,
+            ConstantsLoadState::Unavailable(_)
+        ));
+
+        app.session = Session::new(vec![next_steps_entry(110, "5 m")]);
+        app.session.select(Some(110));
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            !all.contains(&"Convert to…"),
+            "{layout:?}: Convert action must be omitted for Maxima; texts: {all:?}"
+        );
+        let note = texts
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .find(|text| text.contains("unsupported by Maxima backend"))
+            .unwrap_or_else(|| panic!("{layout:?}: missing capability note; texts: {all:?}"));
+        assert!(note.contains("units and conversions"), "{note}");
+        assert!(note.contains("SageMath"), "{note}");
+        assert!(note.contains("Settings"), "{note}");
+
+        // Editor unit picker opens empty with an explicit Maxima capability note.
+        app.input.clear();
+        app.assist_popup = None;
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("unit(")]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .unwrap_or_else(|| panic!("{layout:?}: unit picker did not open"));
+        assert_eq!(popup.mode, crate::assist::PopupMode::Units);
+        assert!(popup.rows.is_empty());
+        assert!(popup.note.as_deref().is_some_and(|note| {
+            note.contains("Maxima") && note.contains("SageMath") && note.contains("Settings")
+        }));
+        assert!(
+            texts
+                .iter()
+                .any(|(text, _)| text.contains("unsupported by Maxima backend")
+                    && text.contains("units and conversions")),
+            "{layout:?}: popup note missing; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+
+        // Constants `#` picker stays empty and explains the limitation instead
+        // of leaking stale Sage/SciPy rows.
+        app.input.clear();
+        app.assist_popup = None;
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#")]);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .unwrap_or_else(|| panic!("{layout:?}: constants picker did not open"));
+        assert_eq!(popup.mode, crate::assist::PopupMode::Constants);
+        assert!(popup.rows.is_empty());
+        let constants_note = popup.note.clone().unwrap_or_default();
+        assert!(
+            constants_note.contains("Maxima")
+                && constants_note.contains("SageMath")
+                && constants_note.contains("Settings"),
+            "{layout:?}: constants note missing: {constants_note}"
+        );
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            texts.iter().any(|(text, _)| text.contains(&constants_note)),
+            "{layout:?}: constants note not rendered; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+
+        // Inline `#c` help names the physical-constants limitation.
+        app.assist_popup = None;
+        set_editor_input_at(&mut app, "#c", 2);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.iter()
+                .any(|text| text.contains("unsupported by Maxima backend")
+                    && text.contains("physical constants")),
+            "{layout:?}: inline constants note missing; texts: {all:?}"
+        );
+        assert!(
+            !all.contains(&INLINE_C_LINE),
+            "{layout:?}: stale Sage constant inline help leaked; texts: {all:?}"
+        );
+
+        // The result-card Convert-to picker surface also names Maxima's limit.
+        app.input.clear();
+        app.assist_popup = None;
+        app.diagnostics.clear();
+        app.result_unit_picker = Some(crate::app::ResultUnitPickerState {
+            entry_id: 110,
+            source: "5 m".to_string(),
+            dimension: crate::mathlang::units::UnitDimension::LENGTH,
+            query: String::new(),
+            selected: 0,
+            anchor: egui::Rect::from_min_size(egui::pos2(40.0, 60.0), egui::vec2(80.0, 24.0)),
+        });
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.iter().any(|text| text.contains("Convert to")),
+            "{layout:?}: picker header missing; texts: {all:?}"
+        );
+        assert!(
+            all.iter()
+                .any(|text| text.contains("unsupported by Maxima backend")
+                    && text.contains("SageMath")
+                    && text.contains("Settings")),
+            "{layout:?}: Convert picker note missing; texts: {all:?}"
+        );
+        assert!(
+            all.contains(&"No compatible units available in this backend."),
+            "{layout:?}: Convert picker unavailable message missing; texts: {all:?}"
+        );
+        assert!(
+            !all.iter().any(|text| text.starts_with("ft  —")),
+            "{layout:?}: unsupported unit rows should not be listed; texts: {all:?}"
+        );
+    }
+
+    // Help rail note names Maxima's unavailable families and keeps Sage help.
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let handle = BackendHandle::fake(FakeConfig::maxima()).0;
+    app.switch_backend(BackendId::Maxima, handle);
+    let size = egui::vec2(360.0, 3200.0);
+    let texts = render_help_rail(&ctx, &mut app, size, vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    let note = all
+        .iter()
+        .find(|text| text.contains("Active backend: Maxima"))
+        .unwrap_or_else(|| panic!("Maxima help note missing: {all:?}"));
+    assert!(note.contains("units and conversions"), "{note}");
+    assert!(note.contains("plots"), "{note}");
+    assert!(note.contains("physical constants"), "{note}");
+    assert!(note.contains("SageMath in Settings"), "{note}");
+    assert!(
+        all.contains(&"Sage:"),
+        "Sage help content must remain: {all:?}"
+    );
+}
+
+#[test]
+fn maxima_sage_switching_preserves_provenance_cancels_pending_and_renders_all_layouts() {
+    use crate::cas::fake::{FakeBehavior, FakeConfig};
+
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+
+    // Start on Sage and complete one Sage entry.
+    app.submit_derived_input("2 + 5".to_string());
+    app.poll_bridge_events();
+    let sage_done = app.session.entries.last().expect("sage entry");
+    assert_eq!(sage_done.backend, BackendId::Sage);
+    assert_eq!(sage_done.sage_display, "2+5");
+    assert!(matches!(sage_done.outcome, Outcome::Value { .. }));
+
+    // Switch to Maxima with a fake manual worker; history survives and new
+    // submissions are lowered for Maxima.
+    let (maxima_handle, _maxima_control) =
+        BackendHandle::fake(FakeConfig::maxima().with_behavior(FakeBehavior::manual_ok()));
+    app.switch_backend(BackendId::Maxima, maxima_handle);
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "Maxima 5.50.0".to_string()
+        }
+    );
+    assert_eq!(app.session.entries.len(), 1);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert!(matches!(
+        app.session.entries[0].outcome,
+        Outcome::Value { .. }
+    ));
+
+    app.submit_derived_input("int y dy".to_string());
+    let pending = app.session.entries.last().expect("pending Maxima entry");
+    assert_eq!(pending.backend, BackendId::Maxima);
+    assert_eq!(pending.sage_display, "block([y], integrate(y, y))");
+    assert_eq!(pending.outcome, Outcome::Pending);
+    assert_eq!(app.bridge.submitted_count(), 1);
+    app.poll_bridge_events();
+    let (pending_id, pending_display) = {
+        let entry = app.session.entries.last().expect("pending Maxima entry");
+        assert_eq!(entry.outcome, Outcome::Pending);
+        (entry.id, entry.sage_display.clone())
+    };
+    assert_eq!(pending_display, "block([y], integrate(y, y))");
+
+    // Cancelling the running pending entry routes through the fake worker's
+    // cancellation/restart path and marks only that entry cancelled.
+    app.bridge.cancel(pending_id);
+    app.poll_bridge_events();
+    let cancelled = app
+        .session
+        .entries
+        .iter()
+        .find(|entry| entry.id == pending_id)
+        .expect("cancelled entry");
+    assert_eq!(cancelled.backend, BackendId::Maxima);
+    assert_eq!(cancelled.outcome, Outcome::Cancelled);
+    assert_eq!(app.session.entries.len(), 2);
+    assert!(matches!(
+        app.session.entries[0].outcome,
+        Outcome::Value { .. }
+    ));
+
+    // Switch back to Sage: both historical entries keep their producing
+    // backend, and new submissions use Sage lowering again.
+    let (sage_handle, _sage_control) = BackendHandle::fake(FakeConfig::sage());
+    app.switch_backend(BackendId::Sage, sage_handle);
+    app.poll_bridge_events();
+    assert_eq!(app.active_backend, BackendId::Sage);
+    assert_eq!(app.session.entries.len(), 2);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert_eq!(app.session.entries[1].backend, BackendId::Maxima);
+    assert_eq!(app.session.entries[1].outcome, Outcome::Cancelled);
+
+    app.submit_derived_input("x^2".to_string());
+    let sage_pending = app.session.entries.last().expect("new Sage entry");
+    assert_eq!(sage_pending.backend, BackendId::Sage);
+    assert_eq!(sage_pending.sage_display, "x**2");
+    app.poll_bridge_events();
+    assert!(matches!(
+        app.session.entries.last().map(|entry| &entry.outcome),
+        Some(Outcome::Value { .. })
+    ));
+    app.session
+        .select(app.session.entries.last().map(|entry| entry.id));
+
+    // Rail/Desk across schemes and narrow/wide viewports render without panic
+    // while history carries mixed Sage/Maxima provenance badges.
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.settings.layout = layout;
+            for (size, check_badges) in [
+                (egui::vec2(1100.0, 900.0), true),
+                (egui::vec2(720.0, 520.0), false),
+            ] {
+                let _ = chrome_texts(&ctx, &mut app, size);
+                let texts = chrome_texts(&ctx, &mut app, size);
+                if check_badges {
+                    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                    assert!(
+                        all.contains(&"SageMath"),
+                        "{scheme_id} {layout:?}: missing SageMath badge; texts: {all:?}"
+                    );
+                    assert!(
+                        all.contains(&"Maxima"),
+                        "{scheme_id} {layout:?}: missing Maxima badge; texts: {all:?}"
+                    );
+                }
+            }
+        }
     }
 }

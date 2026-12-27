@@ -130,6 +130,7 @@ impl FakeConfig {
         let version = match id {
             BackendId::Sage => "10.10",
             BackendId::SymPy => "1.14.0",
+            BackendId::Maxima => "Maxima 5.50.0",
         };
         Self {
             id,
@@ -146,6 +147,10 @@ impl FakeConfig {
 
     pub fn sympy() -> Self {
         Self::new(BackendId::SymPy)
+    }
+
+    pub fn maxima() -> Self {
+        Self::new(BackendId::Maxima)
     }
 
     pub fn with_version(mut self, version: impl Into<String>) -> Self {

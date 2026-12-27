@@ -49,6 +49,7 @@ pub(crate) static SAGE_WORKER_SPEC: WorkerSpec = WorkerSpec {
     missing_interpreter_error: sage_missing_interpreter_error,
     discovery_error: sage_discovery_error,
     spawn_worker,
+    custom_discovery: None,
     thread_prefix: "sage",
     raw_code_label: "raw Sage",
 };

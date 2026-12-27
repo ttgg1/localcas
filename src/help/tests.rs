@@ -4926,6 +4926,7 @@ fn documented_capability_table_matches_backend_capabilities() {
 
     let sage = BackendCapabilities::sage();
     let sympy = BackendCapabilities::sympy();
+    let maxima = BackendCapabilities::maxima();
     let mut seen = HashSet::new();
     for line in body.lines() {
         let line = line.trim();
@@ -4936,7 +4937,7 @@ fn documented_capability_table_matches_backend_capabilities() {
             continue;
         }
         let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
-        assert_eq!(cells.len(), 3, "capability row must have 3 columns: {line}");
+        assert_eq!(cells.len(), 4, "capability row must have 4 columns: {line}");
         let feature = BackendFeature::ALL
             .iter()
             .copied()
@@ -4953,8 +4954,15 @@ fn documented_capability_table_matches_backend_capabilities() {
             sympy.supports(feature),
             "SymPy support drifts from BackendCapabilities::sympy() for {feature:?}"
         );
+        assert_eq!(
+            cells[3] == "yes",
+            maxima.supports(feature),
+            "Maxima support drifts from BackendCapabilities::maxima() for {feature:?}"
+        );
         assert!(
-            matches!(cells[1], "yes" | "no") && matches!(cells[2], "yes" | "no"),
+            matches!(cells[1], "yes" | "no")
+                && matches!(cells[2], "yes" | "no")
+                && matches!(cells[3], "yes" | "no"),
             "support cells must be yes/no: {line}"
         );
     }
@@ -4963,6 +4971,24 @@ fn documented_capability_table_matches_backend_capabilities() {
         BackendFeature::ALL.len(),
         "README capability table must list every BackendFeature"
     );
+
+    let maxima_start = readme
+        .find("### Maxima limitations")
+        .expect("README must document Maxima limitations");
+    let maxima_body = &readme[maxima_start..];
+    let maxima_end = maxima_body.find("\n### ").unwrap_or(maxima_body.len());
+    let maxima_limitations = test_support::normalize(&maxima_body[..maxima_end]);
+    for feature in BackendFeature::ALL
+        .iter()
+        .filter(|feature| !maxima.supports(**feature))
+    {
+        let label = test_support::normalize(feature.label());
+        assert!(
+            maxima_limitations.contains(&label),
+            "README Maxima limitations missing unavailable feature label {:?}",
+            feature.label()
+        );
+    }
 
     let guide = include_str!("../../docs/guide/backends.md");
     let parse_list = |prefix: &str| -> Vec<&str> {
@@ -4977,6 +5003,8 @@ fn documented_capability_table_matches_backend_capabilities() {
     let documented_sage = parse_list("- SageMath supports: ");
     let documented_sympy = parse_list("- SymPy supports: ");
     let documented_sympy_unsupported = parse_list("- SymPy does not support: ");
+    let documented_maxima = parse_list("- Maxima supports: ");
+    let documented_maxima_unsupported = parse_list("- Maxima does not support: ");
     assert_eq!(
         documented_sage,
         backend_feature_labels(&sage),
@@ -4996,9 +5024,27 @@ fn documented_capability_table_matches_backend_capabilities() {
         documented_sympy_unsupported, expected_unsupported,
         "backends guide SymPy unavailable list drifts from BackendCapabilities::sympy()"
     );
+    assert_eq!(
+        documented_maxima,
+        backend_feature_labels(&maxima),
+        "backends guide Maxima capability list drifts from BackendCapabilities::maxima()"
+    );
+    let expected_maxima_unsupported: Vec<&str> = BackendFeature::ALL
+        .iter()
+        .filter(|feature| !maxima.supports(**feature))
+        .map(|feature| feature.label())
+        .collect();
+    assert_eq!(
+        documented_maxima_unsupported, expected_maxima_unsupported,
+        "backends guide Maxima unavailable list drifts from BackendCapabilities::maxima()"
+    );
     assert!(
         documented_sage.len() > documented_sympy.len(),
         "SageMath must document strictly more support than SymPy"
+    );
+    assert!(
+        documented_sympy.len() > documented_maxima.len(),
+        "SymPy must document strictly more support than Maxima"
     );
 }
 
@@ -5010,23 +5056,31 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "## CAS backends",
         "is the default and supports every localcas feature",
         "second local backend",
+        "third local backend",
         "CAS backend",
         "SageMath (default)",
         "SymPy Python interpreter",
         "Sage Python interpreter",
+        "Maxima executable",
         "probes `import sympy`",
         "import sympy",
         "import sage.all",
         "sage -python",
         "/usr/bin/python",
+        "python3",
+        "`maxima --version`",
+        "`maxima` and `/usr/bin/maxima`",
         "● SageMath",
         "● SymPy",
+        "● Maxima",
         "Starting…",
         "Restarting…",
         "SageMath not found — check Settings",
         "SymPy not found — check Settings",
+        "Maxima not found — check Settings",
         "SageMath error — check Settings",
         "SymPy error — check Settings",
+        "Maxima error — check Settings",
         "Active:",
         "Save switches the active backend to",
         "Save",
@@ -5035,8 +5089,10 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "`backend`",
         "\"sage\"",
         "\"sympy\"",
+        "\"maxima\"",
         "`sage_python`",
         "`sympy_python`",
+        "`maxima_path`",
         "Legacy settings",
         "unknown backend ids fall back to SageMath",
         "shuts down the old worker",
@@ -5052,8 +5108,14 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "badge",
         "Copy Sage",
         "Copy SymPy",
+        "Copy Maxima",
         "SymPy code:",
         "Sage:",
+        "Maxima code:",
+        "Maxima limitations",
+        "What works on Maxima",
+        "Maxima supports basic `pi`",
+        "Physical constants are unavailable in the Maxima backend; select SageMath in Settings for physical constants.",
         "Units and conversions require the SageMath backend",
         "plots",
         "raw backend code",
@@ -5068,6 +5130,10 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "schema_version = 1",
         "src/cas/manifests/sage.toml",
         "src/cas/manifests/sympy.toml",
+        "src/cas/manifests/maxima.toml",
+        "control characters in template sources",
+        "`./` path segments",
+        "Maxima custom executable discovery is runtime-only in the schema v1 manifest",
         "pure integration seam",
         "not the default app runtime yet",
         "dynamic backend loading UI",
@@ -5075,10 +5141,13 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "docs/adr/0001-multiple-cas-backends.md",
         "docs/superpowers/specs/2026-12-18-localcas-design.md",
         "cargo test --features sympy-tests",
-        "cargo test --features sage-tests,sympy-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests -- -D warnings",
+        "cargo test --features maxima-tests",
+        "cargo test --features sage-tests,sympy-tests,maxima-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests -- -D warnings",
         "cargo test --test sympy_backend --features sympy-tests",
+        "cargo test --test maxima_backend --features maxima-tests",
         "skipping SymPy backend integration tests",
+        "skipping Maxima backend integration tests",
     ] {
         assert!(
             readme.contains(&test_support::normalize(needle)),
@@ -5100,7 +5169,21 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "sympy supports statistics",
         "sympy supports statistical mechanics",
         "sympy supports steps",
+        "maxima supports units",
+        "maxima supports plots",
+        "maxima supports raw",
+        "maxima supports ode",
+        "maxima supports pde",
+        "maxima supports vectors",
+        "maxima supports transforms",
+        "maxima supports distributions",
+        "maxima supports statistics",
+        "maxima supports statistical mechanics",
+        "maxima supports physical constants",
+        "maxima supports steps",
+        "maxima supports named sage constants",
         "sympy is the default backend",
+        "maxima is the default backend",
         "sagemath is the only backend",
     ] {
         assert!(
@@ -5117,15 +5200,20 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         "CAS backend",
         "SageMath (default)",
         "SymPy",
+        "Maxima",
+        "Maxima executable",
         "capability",
         "unavailable",
         "Settings",
+        "Maxima has no physical constants",
+        "runtime-only in schema v1",
         "Switching preserves completed history",
         "replay warnings",
         "12 static Sage mathematical constants",
         "provenance",
         "Copy Sage",
         "Copy SymPy",
+        "Copy Maxima",
         "TOML backend manifests",
         "pure integration seam",
         "not the default runtime yet",
@@ -5138,12 +5226,13 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         );
     }
 
-    let checks: [(&str, &[&str]); 11] = [
+    let checks: [(&str, &[&str]); 20] = [
         (
             "raw_sage",
             &[
                 "requires the SageMath backend",
                 "unsupported by SymPy backend",
+                "unsupported by Maxima backend",
                 "raw backend code",
             ],
         ),
@@ -5154,6 +5243,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "unsupported diagnostic",
                 "SymPy",
                 "SageMath in Settings",
+                "Maxima also rejects",
             ],
         ),
         (
@@ -5161,6 +5251,8 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             &[
                 "requires the SageMath backend",
                 "SymPy backend rejects",
+                "Maxima also rejects",
+                "hidden on both SymPy and Maxima",
                 "SageMath in Settings",
             ],
         ),
@@ -5169,6 +5261,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             &[
                 "requires the SageMath backend",
                 "separate SymPy backend rejects",
+                "Maxima also rejects",
                 "SageMath in Settings",
             ],
         ),
@@ -5177,6 +5270,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             &[
                 "requires the SageMath backend",
                 "separate SymPy backend rejects",
+                "Maxima also rejects",
                 "SageMath in Settings",
             ],
         ),
@@ -5185,6 +5279,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             &[
                 "require the SageMath backend",
                 "separate SymPy backend rejects",
+                "Maxima also rejects",
                 "SageMath in Settings",
             ],
         ),
@@ -5193,6 +5288,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             &[
                 "require the SageMath backend",
                 "separate SymPy backend rejects",
+                "Maxima also rejects",
                 "SageMath in Settings",
             ],
         ),
@@ -5201,6 +5297,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             &[
                 "require the SageMath backend",
                 "separate SymPy backend rejects",
+                "Maxima also rejects",
                 "advanced Sage-only helpers",
             ],
         ),
@@ -5208,14 +5305,17 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             "int",
             &[
                 "work on both SageMath and SymPy",
+                "also on Maxima",
                 "require the SageMath backend",
-                "advanced Sage-only helpers",
+                "available on SymPy and Maxima",
             ],
         ),
         (
             "numerics",
             &[
                 "supported on both SageMath and SymPy",
+                "Maxima supports",
+                "rejects `nsolve`",
                 "require the SageMath backend",
             ],
         ),
@@ -5223,10 +5323,55 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             "constants",
             &[
                 "both SageMath and SymPy",
+                "Maxima supports only basic",
+                "Physical constants are unavailable in the Maxima backend",
                 "no unit metadata",
                 "static Sage mathematical constants",
                 "Copy SymPy",
+                "Copy Maxima",
             ],
+        ),
+        (
+            "vectors",
+            &[
+                "supported on SageMath and SymPy",
+                "Maxima rejects vector literals",
+            ],
+        ),
+        (
+            "matrices",
+            &[
+                "supported on SageMath, SymPy, and Maxima",
+                "Maxima matrices lower to `matrix([...], ...)`",
+            ],
+        ),
+        (
+            "complex",
+            &[
+                "work on SageMath, SymPy, and Maxima",
+                "Maxima, `i`/`I` lowers to `%i`",
+            ],
+        ),
+        ("combinatorics", &["work on SageMath, SymPy, and Maxima"]),
+        ("solve", &["work on SageMath, SymPy, and Maxima"]),
+        (
+            "taylor",
+            &[
+                "Maxima requires an explicit expansion variable",
+                "rejects `taylor(expr)` without one",
+            ],
+        ),
+        (
+            "approx",
+            &["Maxima supports both `approx(expr)` and `approx(expr, digits)`"],
+        ),
+        (
+            "assignment",
+            &["persistent session bindings on SageMath, SymPy, and Maxima"],
+        ),
+        (
+            "functions",
+            &["shared across backends", "rejects named Sage constants"],
         ),
     ];
     for (key, needles) in checks {

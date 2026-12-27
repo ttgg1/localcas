@@ -127,6 +127,7 @@ fn settings_roundtrip_defaults_and_corrupt() {
             backend: crate::cas::BackendId::Sage,
             sage_python: None,
             sympy_python: None,
+            maxima_path: None,
             pandoc: None,
             tour_completed: false,
             export_format: ExportFormat::Pdf,
@@ -144,6 +145,7 @@ fn settings_roundtrip_defaults_and_corrupt() {
         backend: crate::cas::BackendId::Sage,
         sage_python: Some("/usr/bin/python".to_string()),
         sympy_python: None,
+        maxima_path: None,
         pandoc: None,
         tour_completed: false,
         export_format: ExportFormat::Typst,
@@ -190,6 +192,7 @@ fn settings_color_scheme_defaults_roundtrip_and_unknown_fallback() {
         backend: crate::cas::BackendId::Sage,
         sage_python: None,
         sympy_python: None,
+        maxima_path: None,
         pandoc: None,
         tour_completed: false,
         export_format: ExportFormat::Pdf,
@@ -246,6 +249,7 @@ fn settings_pandoc_defaults_roundtrips_and_legacy_missing() {
         backend: crate::cas::BackendId::Sage,
         sage_python: Some("/usr/bin/python".to_string()),
         sympy_python: None,
+        maxima_path: None,
         pandoc: Some("/usr/bin/pandoc".to_string()),
         tour_completed: false,
         export_format: ExportFormat::Pdf,
@@ -304,6 +308,7 @@ fn settings_tour_completed_defaults_legacy_and_roundtrip() {
         backend: crate::cas::BackendId::Sage,
         sage_python: None,
         sympy_python: None,
+        maxima_path: None,
         pandoc: None,
         tour_completed: true,
         export_format: ExportFormat::Pdf,
@@ -365,6 +370,7 @@ fn settings_export_defaults_legacy_and_roundtrip() {
             backend: crate::cas::BackendId::Sage,
             sage_python: None,
             sympy_python: None,
+            maxima_path: None,
             pandoc: Some("/usr/bin/pandoc".to_string()),
             tour_completed: true,
             export_format: format,
@@ -712,6 +718,7 @@ fn settings_backend_defaults_legacy_and_roundtrip() {
         backend: BackendId::SymPy,
         sage_python: Some("/opt/sage-python".to_string()),
         sympy_python: Some("/opt/sympy-python".to_string()),
+        maxima_path: None,
         pandoc: None,
         tour_completed: false,
         export_format: ExportFormat::Pdf,
@@ -734,6 +741,7 @@ fn settings_backend_defaults_legacy_and_roundtrip() {
     let blank = Settings {
         sage_python: Some("   ".to_string()),
         sympy_python: Some("  /opt/python  ".to_string()),
+        maxima_path: None,
         ..Settings::default()
     }
     .sanitized();
@@ -819,6 +827,79 @@ fn history_entry_backend_defaults_legacy_and_session_provenance() {
         outcome_from_result(&CalculationKind::Expression, Err("died".to_string())),
         Outcome::Error {
             message: "died".to_string()
+        }
+    );
+}
+
+#[test]
+fn maxima_path_settings_and_history_backend_fallback_are_permissive() {
+    use crate::cas::BackendId;
+
+    let root = TestDir::new("maxima-settings-history");
+    let dir = root.path().join("dir");
+    fs::create_dir_all(&dir).unwrap();
+
+    let settings = Settings {
+        backend: BackendId::Maxima,
+        maxima_path: Some("/opt/maxima/bin/maxima".to_string()),
+        ..Settings::default()
+    };
+    save_settings(&dir, &settings).unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(saved["backend"], "maxima");
+    assert_eq!(saved["maxima_path"], "/opt/maxima/bin/maxima");
+    assert_eq!(load_settings(&dir), settings);
+
+    let blank = Settings {
+        maxima_path: Some("   ".to_string()),
+        ..Settings::default()
+    }
+    .sanitized();
+    assert_eq!(blank.maxima_path, None);
+    let trimmed = Settings {
+        maxima_path: Some("  /usr/bin/maxima  ".to_string()),
+        ..Settings::default()
+    }
+    .sanitized();
+    assert_eq!(trimmed.maxima_path.as_deref(), Some("/usr/bin/maxima"));
+
+    fs::write(
+        dir.join("history.json"),
+        r#"{"entries":[{"id":1,"backend":"mystery","input":"1+1","latex":null,"sage_display":"2","kind":"Expression","outcome":{"Value":{"latex":null,"text":"2","stdout":""}},"created_at_secs":1}]}"#,
+    )
+    .unwrap();
+    let legacy = load_history(&dir);
+    assert_eq!(legacy.len(), 1);
+    assert_eq!(legacy[0].backend, BackendId::Sage);
+
+    fs::write(
+        dir.join("history.json"),
+        r#"{"entries":[{"id":1,"backend":"maxima","input":"1+1","latex":null,"sage_display":"2","kind":"Expression","outcome":{"Value":{"latex":null,"text":"2","stdout":""}},"created_at_secs":1}]}"#,
+    )
+    .unwrap();
+    let maxima_history = load_history(&dir);
+    assert_eq!(maxima_history.len(), 1);
+    assert_eq!(maxima_history[0].backend, BackendId::Maxima);
+
+    let bare_error = BridgeResult {
+        ok: false,
+        latex: None,
+        text: None,
+        stdout: String::new(),
+        stderr: String::new(),
+        image_path: None,
+        error: None,
+    };
+    assert_eq!(
+        outcome_from_result_for_backend(
+            &CalculationKind::Expression,
+            Ok(bare_error),
+            [0, 0, 0],
+            BackendId::Maxima
+        ),
+        Outcome::Error {
+            message: "Maxima error".to_string()
         }
     );
 }

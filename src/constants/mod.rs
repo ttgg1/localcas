@@ -501,6 +501,9 @@ impl ConstantsCatalog {
         }
 
         if !available {
+            let unsupported = error
+                .as_ref()
+                .is_some_and(|error| error.kind == "UnsupportedCapability");
             let reason = error
                 .map(|error| error.message)
                 .filter(|message| !message.trim().is_empty())
@@ -508,7 +511,11 @@ impl ConstantsCatalog {
             return Ok(ConstantsCatalog {
                 available: false,
                 codata: None,
-                entries: Self::static_sage_entries(),
+                entries: if unsupported {
+                    Vec::new()
+                } else {
+                    Self::static_sage_entries()
+                },
                 error: Some(reason),
             });
         }

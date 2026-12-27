@@ -22,29 +22,32 @@ Single-context layout: root `GLOSSARY.md` and `docs/adr/` when they exist. See `
 
 ## Build and test
 
-Fast default suite (routine development; does not launch real Sage or SymPy):
+Fast default suite (routine development; does not launch real Sage, SymPy, or Maxima):
 
 - `cargo build`
 - `cargo test`
 - `cargo fmt --all -- --check`
 - `cargo clippy --all-targets -- -D warnings`
 
-Full suite (real Sage and SymPy integration tests; required before commit/merge/PR —
+Full suite (real Sage, SymPy, and Maxima integration tests; required before commit/merge/PR —
 interpreter startup dominates test time, so the default `cargo test` gates the
-`worker_protocol` and `sage_bridge` targets behind `sage-tests` and
-`sympy_backend` behind `sympy-tests`):
+`worker_protocol` and `sage_bridge` targets behind `sage-tests`,
+`sympy_backend` behind `sympy-tests`, and `maxima_backend` behind
+`maxima-tests`):
 
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests`
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests`
-- `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --features maxima-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests,maxima-tests`
 - `cargo fmt --all -- --check`
-- `cargo clippy --all-targets --features sage-tests,sympy-tests -- -D warnings`
+- `cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests -- -D warnings`
 
-Targeted real-Sage and SymPy runs:
+Targeted real-Sage, SymPy, and Maxima runs:
 
 - `cargo test --test worker_protocol --features sage-tests`
 - `cargo test --test sage_bridge --features sage-tests`
 - `cargo test --test sympy_backend --features sympy-tests`
+- `cargo test --test maxima_backend --features maxima-tests`
 
 ## Execution pipeline
 

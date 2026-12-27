@@ -175,26 +175,68 @@ fn assert_worker_spec_drift(manifest: &BackendManifest, spec: &WorkerSpec) {
 #[test]
 fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     let manifests = builtin_manifests().expect("built-in manifests must validate");
-    assert_eq!(manifests.len(), 2);
+    assert_eq!(manifests.len(), 3);
     assert_eq!(manifests[0].backend.id, "sage");
     assert_eq!(manifests[1].backend.id, "sympy");
+    assert_eq!(manifests[2].backend.id, "maxima");
 
     let sage = load_manifest(SAGE_MANIFEST_TOML).expect("sage manifest");
     let sympy = load_manifest(SYMPY_MANIFEST_TOML).expect("sympy manifest");
+    let maxima = load_manifest(MAXIMA_MANIFEST_TOML).expect("maxima manifest");
     assert_worker_spec_drift(&sage, &crate::sage::interpreter::SAGE_WORKER_SPEC);
     assert_worker_spec_drift(&sympy, &crate::cas::sympy::SYMPY_WORKER_SPEC);
+    assert_worker_spec_drift(&maxima, &crate::cas::maxima::MAXIMA_WORKER_SPEC);
+
+    assert_eq!(
+        sage.worker.entry_point,
+        WorkerEntryPoint::EmbeddedScript("src/sage/worker/60_main.py".to_string())
+    );
+    assert_eq!(
+        sympy.worker.entry_point,
+        WorkerEntryPoint::EmbeddedScript("src/cas/worker/sympy_worker.py".to_string())
+    );
+    assert_eq!(
+        maxima.worker.entry_point,
+        WorkerEntryPoint::EmbeddedScript("src/cas/worker/maxima_worker.py".to_string())
+    );
+    let maxima_script_path = match &maxima.worker.entry_point {
+        WorkerEntryPoint::EmbeddedScript(path) => path,
+        other => panic!("expected embedded script entry point, got {other:?}"),
+    };
+    let maxima_script_source =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(maxima_script_path))
+            .expect("read Maxima embedded worker script");
+    assert_eq!(maxima_script_source, crate::cas::maxima::WORKER_SCRIPT);
+    assert_eq!(
+        maxima.discovery.probe,
+        crate::cas::maxima::MAXIMA_WORKER_SPEC.probe_code
+    );
 
     assert!(sage.descriptor_matches(&BackendDescriptor::sage()));
     assert!(sympy.descriptor_matches(&BackendDescriptor::sympy()));
+    assert!(maxima.descriptor_matches(&BackendDescriptor::maxima()));
     assert_eq!(
         sympy.capabilities.to_backend_capabilities(BackendId::SymPy),
         BackendCapabilities::sympy()
     );
+    assert_eq!(
+        maxima
+            .capabilities
+            .to_backend_capabilities(BackendId::Maxima),
+        BackendCapabilities::maxima()
+    );
+    assert!(maxima.descriptor_matches(&BackendId::Maxima.descriptor()));
     assert!(!sympy.capabilities.supports(BackendFeature::RawCode));
+    assert!(!maxima.capabilities.supports(BackendFeature::Plots));
+    assert!(!maxima
+        .capabilities
+        .supports(BackendFeature::PhysicalConstants));
     assert_eq!(sympy.discovery.candidates.len(), 3);
+    assert_eq!(maxima.discovery.candidates.len(), 3);
     assert_eq!(sage.discovery.candidates.len(), 4);
     assert_eq!(sage.syntax.raw_prefix, "sage:");
     assert_eq!(sympy.syntax.raw_prefix, "sympy:");
+    assert_eq!(maxima.syntax.raw_prefix, "maxima:");
 }
 
 #[test]
@@ -227,6 +269,75 @@ fn builtin_manifests_are_canonical_syntax_examples_for_lowering() {
         .expect_err("SymPy manifest has raw_code disabled");
     assert!(errors[0].message.contains("SymPy backend"));
     assert!(errors[0].message.contains("raw backend code"));
+
+    let maxima = ManifestLowering::new(load_manifest(MAXIMA_MANIFEST_TOML).expect("maxima"));
+    assert_eq!(maxima.backend_id(), Some(BackendId::Maxima));
+    assert_eq!(maxima.lower("x^2 + 1").expect("expr").code, "x^2+1");
+    assert_eq!(maxima.lower("ln(x)").expect("ln").code, "log(x)");
+    assert_eq!(
+        maxima.lower("simplify(x + x)").expect("simplify").code,
+        "lc_simplify(x+x)"
+    );
+    assert_eq!(maxima.lower("i^2").expect("complex").code, "%i^2");
+    assert_eq!(maxima.lower("inf").expect("constant").code, "inf");
+    assert_eq!(
+        maxima.lower("polar(2, pi/3)").expect("polar").code,
+        "polarform(2*%e^(%i*(%pi/3)))"
+    );
+    assert_eq!(
+        maxima.lower("x = sin(x)").expect("assignment").display,
+        "x = sin(x)"
+    );
+    assert_eq!(
+        maxima
+            .lower("phi = const")
+            .expect("constant declaration")
+            .code,
+        "'phi"
+    );
+    let errors = maxima
+        .lower("maxima: 1 + 1")
+        .expect_err("Maxima manifest has raw_code disabled");
+    assert!(errors[0].message.contains("Maxima backend"));
+    assert!(errors[0].message.contains("raw backend code"));
+}
+
+#[test]
+fn maxima_manifest_validation_errors_carry_paths_and_spans() {
+    let invalid_strategy = errors_for(&MAXIMA_MANIFEST_TOML.replace(
+        "cancellation_strategy = \"kill_and_replay\"",
+        "cancellation_strategy = \"restart\"",
+    ));
+    let error = error_at(&invalid_strategy, "capabilities.cancellation_strategy");
+    assert!(error.message.contains("invalid cancellation_strategy"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
+
+    let missing_capability =
+        errors_for(&MAXIMA_MANIFEST_TOML.replace("physical_constants = false\n", ""));
+    let error = error_at(&missing_capability, "capabilities.physical_constants");
+    assert!(error.message.contains("missing required key"));
+
+    let unknown_key = errors_for(&MAXIMA_MANIFEST_TOML.replace(
+        "thread_prefix = \"maxima\"",
+        "thread_prefix = \"maxima\"\nextra = true",
+    ));
+    let error = error_at(&unknown_key, "backend.extra");
+    assert!(error.message.contains("unknown key"));
+
+    let empty_probe = errors_for(&MAXIMA_MANIFEST_TOML.replace(
+        "probe = \"import subprocess, sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)\"",
+        "probe = \"\"",
+    ));
+    let error = error_at(&empty_probe, "discovery.probe");
+    assert!(error.message.contains("must not be empty"));
+
+    let missing_worker_script = errors_for(&MAXIMA_MANIFEST_TOML.replace(
+        "embedded_script = \"src/cas/worker/maxima_worker.py\"\n",
+        "",
+    ));
+    let error = error_at(&missing_worker_script, "worker");
+    assert!(error.message.contains("missing worker entry point"));
 }
 
 #[test]
@@ -350,6 +461,20 @@ fn rejects_invalid_metadata_operators_capabilities_protocol_and_candidates() {
     ));
     let error = error_at(&absolute_embedded, "worker.embedded_script");
     assert!(error.message.contains("relative path"));
+
+    let curdir_embedded = errors_for(&toy_manifest_toml("toy").replace(
+        "embedded_script = \"toy/worker.py\"",
+        "embedded_script = \"./toy/worker.py\"",
+    ));
+    let error = error_at(&curdir_embedded, "worker.embedded_script");
+    assert!(error.message.contains("current, parent, or root"));
+
+    let control_template = errors_for(&toy_manifest_toml("toy").replace(
+        "assignment_template = \"{name} := {value}\"",
+        "assignment_template = \"{name} :=\\t {value}\"",
+    ));
+    let error = error_at(&control_template, "syntax.assignment_template");
+    assert!(error.message.contains("control characters"));
 
     let empty_command = errors_for(
         &toy_manifest_toml("toy").replace("embedded_script = \"toy/worker.py\"", "command = []"),

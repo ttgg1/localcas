@@ -4,7 +4,7 @@
 
 # localcas
 
-**Friendly calculator math, typeset live and computed locally by SageMath (default) or SymPy.**
+**Friendly calculator math, typeset live and computed locally by SageMath (default), SymPy, or Maxima.**
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Release: nightly](https://img.shields.io/badge/release-nightly-blue.svg)](https://github.com/ttgg1/localcas/releases/tag/nightly)
@@ -13,6 +13,7 @@
 `localcas` is a native desktop calculator front end for local computer algebra
 backends. SageMath is the default backend and supports the full localcas
 feature set; SymPy is an optional second local backend that supports a
+documented subset; Maxima is an optional third local backend with a smaller
 documented subset. You type friendly, calculator-style math (such as
 `int x^2 sin(x) dx` or `solve(x^2 - 5x + 6 = 0, x)`), see it typeset live in
 LaTeX as you type, and press Enter to evaluate it in the active backend's
@@ -32,17 +33,20 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   conversions, vectors and vector calculus, matrices and linear systems,
   complex numbers and phasors, plots, assignments, symbolic constants,
   and a raw `sage:` escape hatch.
-- **Local CAS engines (SageMath default, optional SymPy)**: SageMath is the
-  default backend and supports every localcas feature; SymPy is a second local
-  backend with a documented capability subset (common symbolic/numeric
-  calculus, solve, matrices, vectors, complex numbers, combinatorics, physical
-  constants, and replay). Calculations run in the active backend's installed
-  local process in a persistent session, with cancellation and worker recovery
-  that replay prior assignments. Selecting a backend or editing an interpreter
-  override happens in Settings. localcas itself uses no network connection at
-  runtime (optional export tools such as Typst may consult their own package
-  caches if you supply a custom template that imports packages). See
-  [CAS backends](#cas-backends).
+- **Local CAS engines (SageMath default, optional SymPy, optional Maxima)**:
+  SageMath is the default backend and supports every localcas feature; SymPy
+  is a second local backend with a documented capability subset (common
+  symbolic/numeric calculus, solve, matrices, vectors, complex numbers,
+  combinatorics, physical constants, and replay); Maxima is a third local
+  backend with a smaller documented subset (symbolic/numeric evaluation, exact
+  rationals, calculus, matrices, solve, complex numbers, combinatorics,
+  session assignments, and replay). Calculations run in the active backend's
+  installed local process in a persistent session, with cancellation and
+  worker recovery that replay prior assignments. Selecting a backend or editing
+  an interpreter or Maxima executable override happens in Settings. localcas
+  itself uses no network connection at runtime (optional export tools such as
+  Typst may consult their own package caches if you supply a custom template
+  that imports packages). See [CAS backends](#cas-backends).
 - **Typeset results and contextual help**: RaTeX-rendered LaTeX previews and
   results, diagnostics, a cursor-aware help panel with an active-backend
   capability note, template chips, clickable examples, a guided first-run
@@ -66,7 +70,8 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   and conversions on SageMath), 500+ independently written standard physics and
   math formulas, and a Constants catalog of 12 static Sage mathematical
   constants plus runtime SciPy physical constants loaded from the active
-  backend's Python, with search, filters, favorites, recent items, and
+  SageMath or SymPy backend's Python (Maxima shows a friendly unavailable note
+  with no rows), with search, filters, favorites, recent items, and
   user-added custom formulas.
 - **Calculation history export**: one shared-header **Export** button in both
   layouts for the current session history — as PDF (default, rendered through
@@ -75,9 +80,9 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   and a **Clean export (typeset only)** option.
 - **Two layouts and polished desktop integration**: REPL + help rail and
   Calculator desk layouts, curated color schemes, copy as LaTeX/Typst/backend
-  code (`Copy Sage` or `Copy SymPy`), keyboard shortcuts, persistent
-  history/settings with per-entry backend provenance, desktop entry, and SVG
-  icon.
+  code (`Copy Sage`, `Copy SymPy`, or `Copy Maxima`), keyboard shortcuts,
+  persistent history/settings with per-entry backend provenance, desktop
+  entry, and SVG icon.
 
 ## Project status
 
@@ -88,7 +93,8 @@ on every push to `main`. Other platforms are not packaged in v1. The runtime
 prerequisites below still apply: the binary includes its helper code and fonts,
 but the default SageMath backend needs a local SageMath installation and a
 Sage-capable Python interpreter; the optional SymPy backend needs a local
-Python that can import SymPy.
+Python that can import SymPy; the optional Maxima backend needs a local Maxima
+executable and Python 3.
 
 ## Contents
 
@@ -158,6 +164,22 @@ Python that can import SymPy.
     [CAS backends](#cas-backends) for the capability table and limitations.
     SymPy itself is not bundled; the installed package and Python must be
     present at runtime.
+- **Optional: local Maxima** (third backend) plus a Python 3 interpreter for
+  the proxy worker. Select **Maxima** under **CAS backend** in **Settings**.
+  - `localcas` discovers Maxima by validating **Maxima executable** from
+    Settings (or `LOCALCAS_MAXIMA_PATH`) with `maxima --version`, otherwise it
+    tries `maxima` and `/usr/bin/maxima`. It then probes `python3`, `python`,
+    and `/usr/bin/python` for a Python 3 proxy that launches a persistent
+    local Maxima process. Set **Maxima executable** in **Settings** to override
+    the executable path; leave it blank to auto-detect.
+  - The header status pill shows `● Maxima 5.50.0` (or the detected
+    `Maxima <version>`), `Maxima not found — check Settings` for
+    discovery/spawn failures, or `Maxima error — check Settings` for other
+    errors; full details appear in the tooltip and Settings.
+  - The Maxima backend supports a documented subset of features; see
+    [CAS backends](#cas-backends) for the capability table and limitations.
+    Maxima itself is not bundled; the executable and Python 3 must be present
+    at runtime.
 - **Optional: `pandoc`** for **Copy Typst** and Typst/PDF history export
   (tested with pandoc 3.11). It calls `pandoc -f latex -t typst` locally to
   convert result LaTeX to Typst math. By default it runs `pandoc` from `PATH`;
@@ -175,25 +197,26 @@ Python that can import SymPy.
   so a syntactically invalid custom preamble is not caught until you compile
   the `.tex` with `pdflatex`/TeX.
 
-Neither backend is bundled; the installed Sage or SymPy environment must be
-present at runtime.
+None of the backends is bundled; the installed Sage, SymPy, or Maxima
+environment must be present at runtime.
 
 ## CAS backends
 
 Localcas selects one active local CAS backend. **SageMath** is the default and
 supports every localcas feature. **SymPy** is a second local backend that
 supports a documented subset and rejects unavailable feature families with a
-friendly diagnostic before calling its worker. Both workers run as local
-processes; backend discovery, execution, manifests, and constants loading make
-no network access.
+friendly diagnostic before calling its worker. **Maxima** is a third local
+backend with a smaller documented subset; it also rejects unavailable feature
+families before calling its worker. All workers run as local processes; backend
+discovery, execution, manifests, and constants loading make no network access.
 
 ### Selection, discovery, and status
 
 - Open **Settings** (`Ctrl+,` or the header's **Settings** button), choose a
-  **CAS backend** (`SageMath (default)` or `SymPy`), and press **Save**.
-  **Cancel** discards drafts. Settings shows `Active: <status>`, the red
-  error details when the active backend is in error, a capability summary, and
-  `Save switches the active backend to <backend>.` when the draft backend
+  **CAS backend** (`SageMath (default)`, `SymPy`, or `Maxima`), and press
+  **Save**. **Cancel** discards drafts. Settings shows `Active: <status>`, the
+  red error details when the active backend is in error, a capability summary,
+  and `Save switches the active backend to <backend>.` when the draft backend
   differs from the active one.
 - **SageMath discovery** probes `import sage.all; from sage.repl.preparse
   import preparse` against, in order: the **Sage Python interpreter** override
@@ -201,52 +224,63 @@ no network access.
 - **SymPy discovery** probes `import sympy` against, in order: the **SymPy
   Python interpreter** override from Settings, `python3`, `python`, and
   `/usr/bin/python`.
-- Blank interpreter fields mean auto-detect. Saving applies a backend change
-  or an active backend interpreter-override change by spawning/switching the
-  worker; changing only the inactive backend's override persists for the next
-  time that backend is selected.
+- **Maxima discovery** validates **Maxima executable** from Settings (or
+  `LOCALCAS_MAXIMA_PATH`) with `maxima --version`, otherwise tries `maxima` and
+  `/usr/bin/maxima`; the detected version is shown as `Maxima <version>`. It
+  then probes `python3`, `python`, and `/usr/bin/python` for a Python 3 proxy
+  that runs a persistent local Maxima process. Maxima requires both the Maxima
+  executable and a Python 3 interpreter; Maxima custom executable discovery is
+  runtime-only in the schema v1 manifest.
+- Blank interpreter/executable fields mean auto-detect. Saving applies a
+  backend change or an active backend interpreter/Maxima executable override
+  change by spawning/switching the worker; changing only the inactive backend's
+  override persists for the next time that backend is selected.
 - The header status pill shows `Starting…`, `Restarting…`, `● SageMath
-  <version>` or `● SymPy <version>`, `SageMath not found — check Settings` or
-  `SymPy not found — check Settings` (for discovery or spawn failures), or
-  `SageMath error — check Settings` or `SymPy error — check Settings` (for
-  other errors). Hovering shows full diagnostic details, which also appear in
-  red in Settings when present.
-- `settings.json` persists `backend` (`"sage"` default or `"sympy"`),
-  `sage_python`, and `sympy_python`. Legacy settings without `backend` and
-  unknown backend ids fall back to SageMath without failing startup.
+  <version>`, `● SymPy <version>`, or `● Maxima <version>` (for example
+  `● Maxima 5.50.0`), `SageMath not found — check Settings`, `SymPy not found —
+  check Settings`, or `Maxima not found — check Settings` (for discovery or
+  spawn failures), or `SageMath error — check Settings`, `SymPy error — check
+  Settings`, or `Maxima error — check Settings` (for other errors). Hovering
+  shows full diagnostic details, which also appear in red in Settings when
+  present.
+- `settings.json` persists `backend` (`"sage"` default, `"sympy"`, or
+  `"maxima"`), `sage_python`, `sympy_python`, and `maxima_path`. Legacy
+  settings without `backend` and unknown backend ids fall back to SageMath
+  without failing startup.
 
 ### Capability table
 
-| Capability | SageMath (default) | SymPy |
-|---|---|---|
-| symbolic evaluation | yes | yes |
-| numeric evaluation | yes | yes |
-| exact rationals | yes | yes |
-| calculus | yes | yes |
-| matrices | yes | yes |
-| solving equations | yes | yes |
-| ODE solving | yes | no |
-| PDE solving | yes | no |
-| vectors | yes | yes |
-| complex numbers | yes | yes |
-| combinatorics | yes | yes |
-| probability distributions | yes | no |
-| statistics | yes | no |
-| integral transforms | yes | no |
-| units and conversions | yes | no |
-| physical constants catalog | yes | yes |
-| plots | yes | no |
-| raw backend code | yes | no |
-| session assignments | yes | yes |
-| session replay after cancel or restart | yes | yes |
-| advanced Sage-only helpers | yes | no |
+| Capability | SageMath (default) | SymPy | Maxima |
+|---|---|---|---|
+| symbolic evaluation | yes | yes | yes |
+| numeric evaluation | yes | yes | yes |
+| exact rationals | yes | yes | yes |
+| calculus | yes | yes | yes |
+| matrices | yes | yes | yes |
+| solving equations | yes | yes | yes |
+| ODE solving | yes | no | no |
+| PDE solving | yes | no | no |
+| vectors | yes | yes | no |
+| complex numbers | yes | yes | yes |
+| combinatorics | yes | yes | yes |
+| probability distributions | yes | no | no |
+| statistics | yes | no | no |
+| integral transforms | yes | no | no |
+| units and conversions | yes | no | no |
+| physical constants catalog | yes | yes | no |
+| plots | yes | no | no |
+| raw backend code | yes | no | no |
+| session assignments | yes | yes | yes |
+| session replay after cancel or restart | yes | yes | yes |
+| advanced Sage-only helpers | yes | no | no |
 
 The Settings capability summary and Help panel active-backend note are derived
-from the same capability metadata as this table. SymPy unavailable input fails
-before worker dispatch with diagnostics such as `unsupported by SymPy backend:
-plots; select SageMath in Settings for plots.` or `unsupported by SymPy
-backend: units and conversions; select SageMath in Settings for units and
-conversions.`
+from the same capability metadata as this table. SymPy and Maxima unavailable
+input fails before worker dispatch with diagnostics such as `unsupported by
+SymPy backend: plots; select SageMath in Settings for plots.`, `unsupported by
+Maxima backend: plots; select SageMath in Settings for plots.`, or `unsupported
+by SymPy backend: units and conversions; select SageMath in Settings for units
+and conversions.`
 
 ### SymPy limitations
 
@@ -280,30 +314,74 @@ conversions.`
   step are omitted; Differentiate/Integrate/Solve = 0 next steps remain
   available.
 
+### Maxima limitations
+
+- **What works on Maxima**: ordinary arithmetic and exact rationals, numeric
+  approximation (`approx`), symbolic simplification/factoring/expansion,
+  integrals, derivatives, limits, sums/products, Taylor expansions with an
+  explicit expansion variable, `nint`/`find_root`, `solve` (single equation,
+  explicit variable, or equation/variable lists), matrices and matrix
+  commands, complex numbers and phasors, combinatorics, `pi`/`e`/`i`/`inf`
+  built-ins, session assignments, symbolic constants (`name = const`), and
+  replay after cancel/restart. Cancellation kills and restarts the worker,
+  replaying recorded assignments in order; replay failures are structured
+  warnings and errors, never silent symbolic placeholders.
+- **Unsupported families**: ODE solving, PDE solving (including `ode(...)`,
+  prime shorthand, and PDE suffix shorthand), vectors and vector calculus,
+  probability distributions, statistics, integral transforms, units and
+  conversions, physical constants catalog (`#name` and the Constants tab),
+  plots and the **Plot** next step, raw backend code (`sage:`), advanced
+  Sage-only helpers (`steps(...)`/Show steps, statistical-mechanics helpers,
+  `nsolve`, unknown functions), and named Sage constants (`golden_ratio`,
+  `euler_gamma`, `catalan`, `log2`, `khinchin`, `glaisher`, `twinprime`,
+  `mertens`) are rejected or hidden on Maxima with a diagnostic naming
+  SageMath in Settings. Examples: `unsupported by Maxima backend: ODE solving;
+  select SageMath in Settings for ODE solving.`, `unsupported by Maxima
+  backend: vectors; select SageMath in Settings for vectors.`, and `unsupported
+  by Maxima backend: physical constants catalog; select SageMath in Settings
+  for physical constants catalog.`
+- **Plot next step**: on SymPy and Maxima the **Plot** action is hidden while
+  supported **Differentiate**, **Integrate**, and **Solve = 0** actions
+  remain. Unit picker rows are withheld and the **Convert to…** action is
+  omitted on Maxima.
+- **Constants catalog**: Maxima has no physical-constants catalog or static
+  Sage fallback rows; the Constants tab shows a friendly unavailable note
+  (`Physical constants are unavailable in the Maxima backend; select SageMath
+  in Settings for physical constants.`), the `#` picker stays empty with a
+  capability note, and inline help for `#name` names the limitation. Raw
+  `sage:` is rejected on Maxima just like SymPy.
+
 ### Constants across backends
 
-- Both backends support the friendly built-in mathematical constant names.
+- SageMath and SymPy support the friendly built-in mathematical constant names.
   SageMath copies Sage's exact/symbolic constants. SymPy maps `pi`, `e`,
   `golden_ratio`, `euler_gamma`, `catalan`, and `log2` to SymPy constants and
   uses mpmath values at default precision where available for `khinchin`,
-  `glaisher`, `twinprime`, and `mertens`.
+  `glaisher`, `twinprime`, and `mertens`. Maxima supports basic `pi`, `e`, `i`,
+  and `inf` (lowered to `%pi`, `%e`, `%i`, and `inf`) and rejects the named
+  Sage constants with an unsupported diagnostic.
 - `#name` physical constants and the Constants catalog use `scipy.constants`
-  from the active backend's Python. They are approximate runtime floats with
-  CODATA provenance; no SciPy numeric values are hardcoded.
-- The Constants catalog always starts with 12 static Sage mathematical
-  constants. On a backend switch, old runtime SciPy entries are cleared, those
-  12 static entries remain available while the new backend loads, and then the
-  runtime catalog is requested from the new backend.
-- When SciPy is missing, the catalog shows a friendly unavailable warning with
-  **Retry** naming the active Python (for example `SciPy is not available in
-  the configured SymPy Python; physical constants are unavailable.`), the
-  `#` picker keeps static entries with an unavailable note for physical
-  constants, and `#name` evaluation reports a friendly error such as
-  `physical constants are unavailable because SciPy (scipy.constants) could not
-  be imported: ...` while the worker survives.
+  from the active SageMath or SymPy backend's Python. They are approximate
+  runtime floats with CODATA provenance; no SciPy numeric values are hardcoded.
+  Maxima has no physical constants: `#name` input is rejected before worker
+  dispatch, and the catalog shows its friendly unavailable note with no rows.
+- On SageMath and SymPy the Constants catalog starts with 12 static Sage
+  mathematical constants; a missing SciPy leaves those 12 static entries usable
+  and shows a friendly unavailable warning with **Retry** naming the active
+  Python (for example `SciPy is not available in the configured SymPy Python;
+  physical constants are unavailable.`). On a backend switch, old runtime SciPy
+  entries are cleared and the runtime catalog reloads from the new backend;
+  SageMath and SymPy keep the 12 static entries during loading, while Maxima
+  shows the unavailable state.
+- When SciPy is missing on SageMath/SymPy, the `#` picker keeps static entries
+  with an unavailable note for physical constants, and `#name` evaluation
+  reports a friendly error such as `physical constants are unavailable because
+  SciPy (scipy.constants) could not be imported: ...` while the worker
+  survives.
 - Unit-bearing `#name` constants compose with unit conversions only on the
   SageMath backend. On SymPy, `#name` values are scalar approximate floats
-  without unit metadata because units and conversions are unsupported.
+  without unit metadata because units and conversions are unsupported, and
+  Maxima rejects physical constants entirely.
 
 ### Switching and history provenance
 
@@ -311,42 +389,50 @@ conversions.`
   Pending entries are marked cancelled (`Cancelled`) while completed history
   and selection are preserved.
 - Switching clears stale replay warnings, clears the result-card unit picker
-  and assist popup, clears the old runtime constants catalog, and re-lowers
-  the live input preview for the new backend.
+  and assist popup, clears the old runtime constants catalog, restores the 12
+  static Sage mathematical constants fallback on SageMath/SymPy (Maxima shows
+  its unavailable note), and re-lowers the live input preview for the new
+  backend.
 - Completed history is not replayed into another backend, and session
   variables do not transfer; each backend worker starts a fresh namespace.
 - Every history entry stores its producing `backend` in `history.json`
   (legacy entries default to SageMath). Rail cards, Desk result cards, and
-  Desk history rows show a `SageMath` or `SymPy` provenance badge.
-- Result-card copy labels follow the entry's backend: `Copy Sage` or `Copy
-  SymPy`. Desk history tooltips use `Sage:` or `SymPy code:` prefixes.
-  Selecting an older entry after switching keeps its original label, badge,
-  and copied code.
-- The Help panel shows `backend: SageMath` or `backend: SymPy` and an active
-  capability note; for SymPy it lists unavailable feature families and points
-  to SageMath in Settings while retaining the existing Sage-oriented help
-  content.
+  Desk history rows show a `SageMath`, `SymPy`, or `Maxima` provenance badge.
+- Result-card copy labels follow the entry's backend: `Copy Sage`,
+  `Copy SymPy`, or `Copy Maxima`. Desk history tooltips use `Sage:`,
+  `SymPy code:`, or `Maxima code:` prefixes. Selecting an older entry after
+  switching keeps its original label, badge, and copied code.
+- The Help panel shows `backend: SageMath`, `backend: SymPy`, or
+  `backend: Maxima` and an active capability note; for SymPy and Maxima it
+  lists unavailable feature families and points to SageMath in Settings while
+  retaining the existing Sage-oriented help content.
 
 ### TOML backend manifests
 
 `src/cas/manifest.rs` defines a pure, offline TOML manifest schema
 (`schema_version = 1`) with built-in examples
-`src/cas/manifests/sage.toml` and `src/cas/manifests/sympy.toml`. Schema 1
-tables are `[backend]` (id, display name, raw code label, thread prefix),
-`[discovery]` (probe, ordered interpreter candidates, error templates),
-`[worker]` (JSON-lines protocol, startup timeout, args, one entry point),
-`[capabilities]` (every `BackendFeature` boolean plus cancellation strategy),
-and `[syntax]` (raw prefix, operators, templates, constant and function
-maps). Unknown keys are rejected; diagnostics include TOML paths and
+`src/cas/manifests/sage.toml`, `src/cas/manifests/sympy.toml`, and
+`src/cas/manifests/maxima.toml`. Schema 1 tables are `[backend]` (id, display
+name, raw code label, thread prefix), `[discovery]` (probe, ordered
+interpreter candidates, error templates), `[worker]` (JSON-lines protocol,
+startup timeout, args, one entry point), `[capabilities]` (every
+`BackendFeature` boolean plus cancellation strategy), and `[syntax]` (raw
+prefix, operators, templates, constant and function maps). Validation rejects
+unknown keys, control characters in template sources, and `./` path segments
+in relative `embedded_script` paths; diagnostics include TOML paths and
 line/column when available; loading is deterministic and never runs workers,
 scripts, or network calls.
 
 Manifest lowering is a pure integration seam, not the default app runtime yet:
-the app still dispatches through the existing Sage and SymPy lowering paths.
-There is no dynamic backend loading UI or automatic manifest-driven backend
-dropdown in this release; that work remains issue #94 (the SymPy manifest's
-`raw_prefix = "sympy:"` is canonical metadata, while runtime SymPy raw code
-remains disabled).
+the app still dispatches through the existing Sage, SymPy, and Maxima lowering
+paths (`MaximaLowering` and runtime Maxima discovery remain authoritative).
+Schema v1 `[discovery]` models the generic Python proxy probe and candidates;
+Maxima's separate executable validation is runtime-only, and manifest `[syntax]`
+mappings are metadata while runtime lowering enforces capability gates. There
+is no dynamic backend loading UI or automatic manifest-driven backend dropdown
+in this release; that work remains issue #94 (the SymPy manifest's
+`raw_prefix = "sympy:"` and the Maxima manifest's `raw_prefix = "maxima:"` are
+canonical metadata, while runtime raw code remains disabled on both).
 
 ## Architecture
 
@@ -521,18 +607,19 @@ documents are user documents and remain on disk until you delete them yourself.
 cargo run
 ```
 
-The app opens a native desktop window. Calculations run in a background Sage
-worker process, so the UI stays responsive while Sage computes.
+The app opens a native desktop window. Calculations run in a background worker
+process for the active CAS backend, so the UI stays responsive while the
+backend computes.
 
 ## Notation cheat-sheet
 
 Friendly input is whitespace-insensitive, single-line math. The live preview
 above the input shows how your input is parsed, and every result can be copied
 as LaTeX, Typst (via local pandoc), or as its equivalent backend code (`Copy
-Sage` or `Copy SymPy`). The examples below assume the default SageMath backend;
-SymPy supports the subset listed in [CAS backends](#cas-backends) and rejects
-unsupported constructs with a friendly diagnostic instead of claiming they
-work.
+Sage`, `Copy SymPy`, or `Copy Maxima`). The examples below assume the default
+SageMath backend; SymPy and Maxima support the subsets listed in
+[CAS backends](#cas-backends) and reject unsupported constructs with a friendly
+diagnostic instead of claiming they work.
 
 | Construct | Examples | Sage equivalent |
 |---|---|---|
@@ -626,7 +713,9 @@ Details worth knowing:
   available: `pi`, `e`, `golden_ratio`, `euler_gamma`, `catalan`, and `log2`
   map to SymPy constants, while `khinchin`, `glaisher`, `twinprime`, and
   `mertens` use mpmath values at default precision when available (otherwise
-  stay symbolic).
+  stay symbolic). On the Maxima backend only basic `pi`, `e`, `i`/`I`, and
+  `inf` map to Maxima `%pi`, `%e`, `%i`, and `inf`; the named Sage constants are
+  rejected with an unsupported diagnostic.
 - **Physical constants (`#name`)**: prefix a SciPy physical constant with `#`
   to keep it distinct from ordinary variables: `#c` → `299792458 m/s`,
   `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`. Supported names are the
@@ -658,24 +747,29 @@ Details worth knowing:
   dimensionless constants remain ordinary scalars. Values/arithmetic,
   `approx`, calculus, plots, session replay, and Copy Sage work on SageMath;
   `#name` values, arithmetic, and `approx` work on SymPy as scalar floats
-  without unit metadata because units and plots require SageMath. The
-  constants are also available in the runtime SciPy constants catalog loaded
-  from the active backend's Python (no numeric SciPy values or
-  physical-constant tables are hardcoded in Rust/JSON). `#` syntax
-  is `case-sensitive` and no sampling/rvs helpers are provided. If SciPy is
-  missing, `#name` evaluation gives a friendly error stating that SciPy
-  (`scipy.constants`) could not be imported and the worker survives while Sage
-  constants remain usable; the Constants catalog instead shows an unavailable
-  warning naming the active backend's Python. Raw `sage:` code is untouched on
-  SageMath and rejected on SymPy.
+  without unit metadata because units and plots require SageMath. Maxima has
+  no physical constants: `#name` is rejected with a capability diagnostic
+  naming SageMath in Settings, and the Constants catalog shows a friendly
+  unavailable note with no rows. On SageMath and SymPy the constants are also
+  available in the runtime SciPy constants catalog loaded from the active
+  backend's Python (no numeric SciPy values or physical-constant tables are
+  hardcoded in Rust/JSON). `#` syntax is `case-sensitive` and no sampling/rvs
+  helpers are provided. If SciPy is missing, `#name` evaluation gives a
+  friendly error stating that SciPy (`scipy.constants`) could not be imported
+  and the worker survives while Sage constants remain usable; the Constants
+  catalog instead shows an unavailable warning naming the active backend's
+  Python. Raw `sage:` code is untouched on SageMath and rejected on SymPy and
+  Maxima.
 - **Constants picker (`#`)**: typing `#` opens an in-place, searchable
   constants picker that filters aliases, titles, slugs, symbols, values, and
   descriptions as you type. Selecting a physical constant inserts its
   conventional short alias (`#c`, `#hbar`, `#k_B`, `#N_A`, ...); selecting a
   specific alias row (for example `#speed_of_light`) inserts that alias, and
   constants without a preferred alias use the fallback `#slug`.
-  Static Sage mathematical constants remain listed and insertable when SciPy is
-  absent, with a friendly unavailable note for physical constants.
+  On SageMath and SymPy, static Sage mathematical constants remain listed and
+  insertable when SciPy is absent, with a friendly unavailable note for
+  physical constants. On Maxima the `#` picker stays empty with the Maxima
+  capability note and no static Sage rows.
 - **Units and conversions**: numeric literals followed by a unit expression
   are quantities (`5 m`, `5m`, `5 m/s^2`, `100 km/h`), evaluated against an
   offline exact-factor catalog. **Collision rule**: bare identifiers keep
@@ -736,11 +830,11 @@ Details worth knowing:
   example `1 in = 0.0254 m`, `1 eV = 1.602176634e-19 J`, `1 kWh = 3.6 MJ`,
   `0 °C = 273.15 K`), while `#name` physical constants are approximate runtime
   values with CODATA provenance from the installed SciPy `scipy.constants`
-  database. **Units and conversions require the SageMath backend**: on SymPy,
-  unit quantities, `unit(...)`, conversions, and unit-bearing physical-constant
-  composition are rejected before worker dispatch, unit picker rows are
-  withheld with a capability note, and the result-card **Convert to…** action
-  is omitted.
+  database. **Units and conversions require the SageMath backend**: on SymPy
+  and Maxima, unit quantities, `unit(...)`, conversions, and unit-bearing
+  physical-constant composition are rejected before worker dispatch, unit
+  picker rows are withheld with a capability note, and the result-card
+  **Convert to…** action is omitted.
 - **Unit and conversion picker**: unit suggestions open automatically after
   `unit(` and after `to ` / `-> ` with trailing whitespace; explicit `Tab` at a
   unit position such as `9.81 ` opens the full searchable unit picker grouped
@@ -812,7 +906,8 @@ Details worth knowing:
 - **Inline and error-card quick fixes**: deterministic quick-fix buttons
   appear inline in the input card with the active input diagnostic and hint,
   and on error result cards next to the backend copy action (**Copy Sage** on
-  SageMath entries, **Copy SymPy** on SymPy entries). Each button is a native,
+  SageMath entries, **Copy SymPy** on SymPy entries, **Copy Maxima** on Maxima
+  entries). Each button is a native,
   keyboard-accessible control with a hover tooltip that states the exact
   rewrite and that the input is only rewritten and will not be evaluated until
   you press Enter or submit. Clicking one rewrites the editor at the exact
@@ -871,8 +966,8 @@ Details worth knowing:
   does not steal focus from the editor; clicking it focuses the editor, and
   keyboard/mouse handling for popups and **Next steps** is unchanged.
 - **Step-by-step integration**: `steps(...)` and **Show steps** require the
-  SageMath backend (advanced Sage-only helpers); on SymPy they are rejected or
-  hidden. On SageMath, `steps(...)` wraps exactly one integral argument in any
+  SageMath backend (advanced Sage-only helpers); on SymPy and Maxima they are
+  rejected or hidden. On SageMath, `steps(...)` wraps exactly one integral argument in any
   of the three `int` forms: `steps(int x^2 dx)`,
   `steps(int x^2 dx, x=0..1)`, and `steps(int 0..1 x^2 dx)` (for example
   `steps(int x*exp(x) dx)` for integration by parts). The worker runs SymPy's
@@ -951,8 +1046,8 @@ Details worth knowing:
   gives a friendly error, and reassigning it to a number (`phi = 2`) makes it
   usable.
 - **Differential equations**: ODEs require the SageMath backend; the separate
-  SymPy backend rejects `y' == ...` and `ode(...)` with an unsupported
-  diagnostic. `'` is a postfix derivative on the dependent
+  SymPy and Maxima backends reject `y' == ...` and `ode(...)` with an
+  unsupported diagnostic. `'` is a postfix derivative on the dependent
   name: `y'` is the first derivative with respect to the default independent
   variable `x`, `y''` is second order, and `y'(t)`/`y''(t)` name an explicit
   independent variable `t`. Prime is distinct from factorial `!`
@@ -985,8 +1080,8 @@ Details worth knowing:
   second-order parameters; the equivalent Sage form for reference is
   `desolve(diff(y(x), x) == k*y(x), y(x))`.
 - **Partial differential equations**: PDEs require the SageMath backend; the
-  separate SymPy backend rejects PDE suffix shorthand with an unsupported
-  diagnostic. Textbook suffix shorthand works inside
+  separate SymPy and Maxima backends reject PDE suffix shorthand with an
+  unsupported diagnostic. Textbook suffix shorthand works inside
   top-level `==` PDE equations: `u_t` is ∂u/∂t, `u_x` is ∂u/∂x, repeated or
   mixed suffix letters mean higher or mixed partial derivatives (`u_tt`,
   `u_xx`, `u_xy`), and bare `u` in the same equation refers to the dependent
@@ -1016,7 +1111,8 @@ Details worth knowing:
   raw `sage:` remains the escape hatch. See SymPy's PDE documentation:
   https://docs.sympy.org/latest/modules/solvers/pde.html.
 - **Laplace and Fourier transforms**: transforms require the SageMath backend;
-  the separate SymPy backend rejects them with an unsupported diagnostic. Four
+  the separate SymPy and Maxima backends reject them with an unsupported
+  diagnostic. Four
   three-argument commands are
   available: `laplace(expr, t, s)`, `inverse_laplace(expr, s, t)`,
   `fourier(expr, x, k)`, and `inverse_fourier(expr, k, x)`. The first argument
@@ -1082,7 +1178,8 @@ Details worth knowing:
   positioned parser diagnostics; runtime non-scalars give friendly worker
   errors. Double factorial and Stirling numbers are out of scope.
 - **Probability distributions**: distribution helpers require the SageMath
-  backend; the SymPy backend rejects them with an unsupported diagnostic.
+  backend; the SymPy and Maxima backends reject them with an unsupported
+  diagnostic.
   Direct scalar PDF/PMF helpers with companion
   `<family>_cdf`, `<family>_mean`, `<family>_variance`, and `<family>_stddev`
   functions (no distribution objects; help category Statistics). Families are
@@ -1108,10 +1205,10 @@ Details worth knowing:
   and equations are rejected with positioned parser diagnostics or friendly
   worker errors, and the worker survives); sampling/`rvs` is deferred in v1.
 - **Statistics and statistical mechanics**: list statistics and
-  statistical-mechanics helpers require the SageMath backend; the SymPy
-  backend rejects `mean`/`variance`/`stddev` as statistics and `boltzmann`,
-  `fermi_dirac`, `bose_einstein`, `maxwell_boltzmann`, and `partition` as
-  advanced Sage-only helpers. List statistics `mean(v)`,
+  statistical-mechanics helpers require the SageMath backend; the SymPy and
+  Maxima backends reject `mean`/`variance`/`stddev` as statistics and
+  `boltzmann`, `fermi_dirac`, `bose_einstein`, `maxwell_boltzmann`, and
+  `partition` as advanced Sage-only helpers. List statistics `mean(v)`,
   `variance(v)`, and `stddev(v)` take one vector/list of scalar values and use
   the population convention `1/n` (population variance divides by `n`), e.g.
   `mean([1, 2, 3, 4])` → `5/2`, `variance([1, 2, 3, 4])` → `5/4`,
@@ -1281,10 +1378,11 @@ Details worth knowing:
   built-in `abs`, so non-scalar `abs` arguments give Sage's usual error).
   Helper arity is enforced at parse time (`polar`/`rect` take two arguments;
   unary helpers take one).
-- **Raw Sage**: raw backend code requires the SageMath backend; the SymPy
-  backend rejects `sage:` input with `unsupported by SymPy backend: raw
-  backend code; select SageMath in Settings for raw backend code.` On
-  SageMath, lines starting with `sage:` are sent to Sage with Sage's
+- **Raw Sage**: raw backend code requires the SageMath backend; the SymPy and
+  Maxima backends reject `sage:` input with `unsupported by SymPy backend: raw
+  backend code; select SageMath in Settings for raw backend code.` (or the
+  corresponding Maxima diagnostic). On SageMath, lines starting with `sage:`
+  are sent to Sage with Sage's
   preparser applied and share the same session namespace. They have no
   friendly LaTeX preview; the result is typeset via Sage's `latex()` when
   possible, otherwise plain text/stdout is shown. Raw statements that produce
@@ -1453,7 +1551,7 @@ browse/search/detail.
 
 ### Constants tab
 
-The third **Constants** tab is the **Constants catalog** — reachable as the third tab in the Examples, Formulas & Constants browser opened by the header Examples button, and opened directly from the Help panel **Constants catalog** button in both Rail and Desk layouts. It always lists the 12 **static Sage** mathematical constants
+The third **Constants** tab is the **Constants catalog** — reachable as the third tab in the Examples, Formulas & Constants browser opened by the header Examples button, and opened directly from the Help panel **Constants catalog** button in both Rail and Desk layouts. On SageMath and SymPy it lists the 12 **static Sage** mathematical constants
 (`pi`, `e`, imaginary unit `i`, `golden_ratio`, `euler_gamma`, `catalan`,
 `log2`, `khinchin`, `glaisher`, `twinprime`, `mertens`, and `inf` with
 `oo`/`infinity` aliases) with canonical insert name, title, LaTeX symbol,
@@ -1463,13 +1561,16 @@ the runtime catalog: title, `#slug` insert name, aliases, runtime value, units
 (or dimensionless), uncertainty and relative precision, CODATA provenance,
 SciPy key, and Python equivalent. **No SciPy numeric values or
 physical-constant tables are hardcoded in Rust/JSON** and the app makes
-**no network** access: the active backend's worker builds the catalog at
-runtime from the `scipy.constants` installed in its Python (see the Physical
+**no network** access: the active SageMath or SymPy backend's worker builds the
+catalog at runtime from the `scipy.constants` installed in its Python (see the Physical
 constants (`#name`) notes above and [CAS backends](#cas-backends)). Exact
 mathematical constants stay the 12 static Sage values for browsing and
-insertion on either backend; physical constants are approximate runtime floats
-from the active Python. On the SymPy backend, runtime physical constants are
-scalar values without unit metadata.
+insertion on SageMath and SymPy; physical constants are approximate runtime
+floats from the active Python. On the SymPy backend, runtime physical constants
+are scalar values without unit metadata. On Maxima the tab shows a friendly
+unavailable note (`Physical constants are unavailable in the Maxima backend;
+select SageMath in Settings for physical constants.`) with no rows: no static
+Sage constants or SciPy entries are injected.
 
 The tab provides **search** (matching name/alias/title/description/units/value
 and related fields), a source filter with **All**, **Sage**, and **SciPy**, a
@@ -1497,17 +1598,19 @@ Infinity inserts bare `inf` (not a `#` physical constant); `#name` is only for
 SciPy physical constants.
 
 Status states cover **Loading** physical constants (static Sage entries are
-usable immediately), a missing SciPy **unavailable** warning with the friendly
-reason and a **Retry** action while Sage entries remain usable (the message
-names the active Python, for example `SciPy is not available in the configured
-SymPy Python; physical constants are unavailable.`), transport or protocol
-**errors** with a friendly message and **Retry**, and an explicit **Refresh**
-action for manual reload. SciPy catalog cache lifetime follows the
-**worker generation**: on worker restart, backend switch, or recovery the runtime SciPy
-entries are cleared and re-requested automatically from the active backend
-when the new worker becomes ready, while the **static Sage** constants remain
-listed and usable offline. A Retry/Refresh after an unavailable/error state
-re-attempts loading when the bridge recovers.
+usable immediately on SageMath and SymPy), a missing SciPy **unavailable**
+warning with the friendly reason and a **Retry** action while Sage entries
+remain usable (the message names the active Python, for example `SciPy is not
+available in the configured SymPy Python; physical constants are unavailable.`),
+transport or protocol **errors** with a friendly message and **Retry**, and an
+explicit **Refresh** action for manual reload. On Maxima the unavailable note
+names the Maxima backend limitation and points to SageMath. SciPy catalog cache
+lifetime follows the **worker generation**: on worker restart, backend switch,
+or recovery the runtime SciPy entries are cleared and re-requested automatically
+from the active backend when the new worker becomes ready, while the **static
+Sage** constants remain listed and usable offline on SageMath and SymPy.
+A Retry/Refresh after an unavailable/error state re-attempts loading when the
+bridge recovers.
 
 ### Guide tab
 
@@ -1604,8 +1707,9 @@ pending work, and help state.
   preview and input line in the center, template buttons
   (`∫`, `d/dx`, `lim`, `Σ`, `solve`, `simplify`, `factor`, `expand`, `approx`,
   `plot`), a result card with **Copy LaTeX** / **Copy Typst** / **Copy Sage**
-  or **Copy SymPy** / **Copy text** buttons (Copy Typst appears when the result
-  has LaTeX; the code copy label follows the entry's backend), **Show steps**
+  or **Copy SymPy** or **Copy Maxima** / **Copy text** buttons (Copy Typst
+  appears when the result has LaTeX; the code copy label follows the entry's
+  backend), **Show steps**
   and the wrapped **Next steps** row (with **Convert to…** compatible-unit
   picker) when applicable and supported by the active backend, and a
   collapsible help drawer. The same result-card action rows and backend
@@ -1618,11 +1722,12 @@ examples**, **Formula collection**, **Constants catalog**, and **Guide &
 reference** buttons that open the Examples & Formulas browser (the Constants
 catalog button opens the Constants tab, and Guide & reference opens the Guide
 tab), and template chips that insert a snippet with the cursor in the
-first blank. The panel header shows `backend: SageMath` or `backend: SymPy`,
-and an active-backend capability note is shown for the active backend:
-SageMath reports all localcas features are supported; SymPy lists unavailable
-feature families and points to SageMath in Settings. Existing Sage-oriented
-help content stays available on both backends. It also has a **Guided tour**
+first blank. The panel header shows `backend: SageMath`, `backend: SymPy`, or
+`backend: Maxima`, and an active-backend capability note is shown for the
+active backend: SageMath reports all localcas features are supported; SymPy and
+Maxima list unavailable feature families and point to SageMath in Settings.
+Existing Sage-oriented help content stays available on all three backends. It
+also has a **Guided tour**
 button to replay the tour. A quiet read-only inline help strip in the input
 card previews recognized command/function/constant/unit metadata while you
 type, while F1 or the Help button still opens this full panel.
@@ -1659,7 +1764,8 @@ type, while F1 or the Help button still opens this full panel.
   light/dark/editor color schemes.
 - **Quick fixes**: deterministic quick-fix buttons appear inline with input
   diagnostics and on error result cards next to the backend copy action
-  (**Copy Sage** on SageMath entries, **Copy SymPy** on SymPy entries); see
+  (**Copy Sage** on SageMath entries, **Copy SymPy** on SymPy entries,
+  **Copy Maxima** on Maxima entries); see
   **Inline and error-card quick fixes** above for rule details, exact labels,
   click behavior, and suppression cases. Examples include `Replace fot with ft`,
   `Replace kgg with kg`, `Add )`, `Use == to solve`, `Replace simplfy with
@@ -1707,13 +1813,13 @@ opens. The tour has 8 steps in both layouts (REPL + help rail and Calculator
 desk), walking through the header/status/logo, the input card and live typeset
 preview, Enter evaluation with `#`/unit pickers and Tab-accepted suggestions,
 results and copy actions (the guided-tour text currently lists **Copy Sage**;
-actual result-card copy labels follow each entry's backend: **Copy Sage** or
-**Copy SymPy**, while **Copy LaTeX** and **Copy Typst** stay available),
-contextual help
+actual result-card copy labels follow each entry's backend: **Copy Sage**,
+**Copy SymPy**, or **Copy Maxima**, while **Copy LaTeX** and **Copy Typst**
+stay available), contextual help
 and clickable
 examples and templates, session variables and symbolic constants (`a = 5`,
 `phi = const`), Settings (layout switch, color schemes, backend and
-Sage/SymPy/Pandoc interpreter and tool overrides) and the
+Sage/SymPy/Maxima/Pandoc interpreter and tool overrides) and the
 Examples/formulas/constants browser, and plots/raw Sage. The callout shows
 progress (for example `2 / 8`) and **Back** / **Next** / **Skip** / **Finish**
 controls; **Finish** appears on the last step, and **Esc** dismisses the tour
@@ -1810,8 +1916,9 @@ If `pandoc` is missing or the command fails, an inline
 stays available so you can retry after fixing the issue. A hung `pandoc`
 process is stopped after 10 seconds and reported as a failure. Changing the
 pandoc executable invalidates cached finished conversions. **Copy LaTeX**,
-the backend copy action (**Copy Sage** or **Copy SymPy**, matching the entry's
-backend), and **Copy text** continue to work independently. To use a
+the backend copy action (**Copy Sage**, **Copy SymPy**, or **Copy Maxima**,
+matching the entry's backend), and **Copy text** continue to work
+independently. To use a
 different pandoc executable, set **Pandoc executable (Copy Typst)** in
 **Settings**; leave it blank to use `pandoc` on `PATH`.
 
@@ -1952,9 +2059,10 @@ fallbacks):
 
 - `$XDG_CONFIG_HOME/localcas/settings.json` — layout, color scheme id
   (`color_scheme`, default `"dark_laboratory"`), selected CAS backend
-  (`backend`, `"sage"` default or `"sympy"`; missing legacy values and unknown
-  ids fall back to `"sage"`), optional `sage_python` and `sympy_python`
-  interpreter overrides, optional pandoc executable override for Copy Typst
+  (`backend`, `"sage"` default, `"sympy"`, or `"maxima"`; missing legacy
+  values and unknown ids fall back to `"sage"`), optional `sage_python`,
+  `sympy_python`, and `maxima_path` interpreter/executable overrides, optional
+  pandoc executable override for Copy Typst
   (`pandoc`), guided-tour onboarding state (`tour_completed`, default `false`;
   missing in legacy files means `false`, so the tour auto-starts), and history
   export settings: `export_format` (`Pdf` default, `Typst`, `Latex`),
@@ -1963,8 +2071,9 @@ fallbacks):
   Missing export fields in legacy files use these defaults.
 - `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
   200 entries; pending calculations are not saved). Each entry persists its
-  producing backend (`backend`: `sage` or `sympy`; legacy entries default to
-  SageMath) for provenance badges and `Copy Sage`/`Copy SymPy` labels.
+  producing backend (`backend`: `sage`, `sympy`, or `maxima`; legacy entries
+  default to SageMath) for provenance badges and `Copy Sage`/`Copy SymPy`/`Copy
+  Maxima` labels.
 - `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formula
   definitions (same schema as built-ins; built-ins themselves are embedded
   read-only in the binary). Written atomically via a temp file and rename.
@@ -1980,7 +2089,7 @@ history; history persists.
 
 ## Testing and development
 
-Fast routine development checks (do not launch real Sage or SymPy):
+Fast routine development checks (do not launch real Sage, SymPy, or Maxima):
 
 ```sh
 cargo build
@@ -1989,30 +2098,33 @@ cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 ```
 
-`cargo test` includes unit tests for the parser/LaTeX/Sage/SymPy lowering,
-backend contract, manifest loader, renderer, help registry and docs drift
-checks, and app state, plus the fast `cli_version` and `install_script`
+`cargo test` includes unit tests for the parser/LaTeX/Sage/SymPy/Maxima
+lowering, backend contract, manifest loader, renderer, help registry and docs
+drift checks, and app state, plus the fast `cli_version` and `install_script`
 integration tests. The real-Sage integration targets (`worker_protocol` and
 `sage_bridge`) are gated behind the `sage-tests` feature because Sage
 interpreter startup dominates test runtime; the real-SymPy integration target
-(`sympy_backend`) is gated behind `sympy-tests`.
+(`sympy_backend`) is gated behind `sympy-tests`, and the real-Maxima
+integration target (`maxima_backend`) is gated behind `maxima-tests`.
 
 Full suite (required before commit/merge/PR):
 
 ```sh
 CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests
 CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests
-CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --features maxima-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests,maxima-tests
 cargo fmt --all -- --check
-cargo clippy --all-targets --features sage-tests,sympy-tests -- -D warnings
+cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests -- -D warnings
 ```
 
-Targeted real-Sage and SymPy runs:
+Targeted real-Sage, SymPy, and Maxima runs:
 
 ```sh
 cargo test --test worker_protocol --features sage-tests
 cargo test --test sage_bridge --features sage-tests
 cargo test --test sympy_backend --features sympy-tests
+cargo test --test maxima_backend --features maxima-tests
 ```
 
 The real-Sage integration tests require Sage: if no Sage-capable Python
@@ -2020,8 +2132,12 @@ interpreter is found they fail with a clear message rather than being skipped.
 The `sympy_backend` integration tests skip gracefully (printing `skipping SymPy
 backend integration tests: ...` with the discovery error) when no Python
 interpreter can `import sympy`; when SymPy is present they run against the
-real local worker. The manifest tests and default doc/drift tests always run
-in the fast suite.
+real local worker. The `maxima_backend` integration tests skip gracefully
+(printing `skipping Maxima backend integration tests: ...` with the discovery
+error) when no Maxima executable or Python 3 proxy is discovered; when Maxima
+is present they run against the real local worker and persistent Maxima
+process. The manifest tests and default doc/drift tests always run in the fast
+suite.
 
 Installer and packaging scripts also have standalone shell tests (the packaging
 test needs `makepkg` on an Arch-family system):
@@ -2045,20 +2161,24 @@ Issues and pull requests are welcome on GitHub:
 - **Reporting a bug**: include the input (or example/formula), what you
   expected, what happened instead, your OS and architecture, the localcas
   version (`localcas --version`), the active CAS backend, and its version
-  (shown in the header status pill; for SageMath also `sage --version`). For
-  UI issues, mention the layout and color scheme when relevant.
+  (shown in the header status pill; for SageMath also `sage --version`, for
+  Maxima `maxima --version`). For UI issues, mention the layout and color
+  scheme when relevant.
 - **Feature requests**: describe the math or workflow you want and an example
   input if possible. On SageMath, check whether the raw `sage:` escape hatch
-  already covers it; on SymPy, check the [CAS backends](#cas-backends)
-  limitations and whether the SageMath backend provides the feature.
+  already covers it; on SymPy or Maxima, check the
+  [CAS backends](#cas-backends) limitations and whether the SageMath backend
+  provides the feature.
 - **Pull requests**: keep changes focused, add or update tests where behavior
   changes, and follow the [Testing and development](#testing-and-development)
   workflow: run the fast routine checks while developing, then the full suite
   before commit/merge/PR (`CARGO_BUILD_JOBS=$(nproc) cargo test --features
   sage-tests`, `CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests`,
-  `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests`,
-  `cargo fmt --all -- --check`, `cargo clippy --all-targets --features
-  sage-tests,sympy-tests -- -D warnings`). Use the standalone shell checks as
+  `CARGO_BUILD_JOBS=$(nproc) cargo test --features maxima-tests`,
+  `CARGO_BUILD_JOBS=$(nproc) cargo test --features
+  sage-tests,sympy-tests,maxima-tests`, `cargo fmt --all -- --check`,
+  `cargo clippy --all-targets --features
+  sage-tests,sympy-tests,maxima-tests -- -D warnings`). Use the standalone shell checks as
   targeted checks when changing the installer or packaging. Do not include
   secrets, credentials, or unrelated generated files.
 - Contributions are accepted under the project's GPL-3.0-or-later license; by

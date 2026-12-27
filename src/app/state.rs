@@ -62,6 +62,8 @@ pub struct Settings {
     #[serde(default)]
     pub sympy_python: Option<String>,
     #[serde(default)]
+    pub maxima_path: Option<String>,
+    #[serde(default)]
     pub pandoc: Option<String>,
     #[serde(default)]
     pub tour_completed: bool,
@@ -83,6 +85,7 @@ impl Default for Settings {
             backend: BackendId::Sage,
             sage_python: None,
             sympy_python: None,
+            maxima_path: None,
             pandoc: None,
             tour_completed: false,
             export_format: ExportFormat::Pdf,
@@ -105,6 +108,9 @@ impl Settings {
             .and_then(|value| normalize_interpreter_override(&value));
         self.sympy_python = self
             .sympy_python
+            .and_then(|value| normalize_interpreter_override(&value));
+        self.maxima_path = self
+            .maxima_path
             .and_then(|value| normalize_interpreter_override(&value));
         self
     }
@@ -132,7 +138,7 @@ pub enum Outcome {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HistoryEntry {
     pub id: u64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_backend")]
     pub backend: BackendId,
     pub input: String,
     pub latex: Option<String>,
@@ -384,6 +390,7 @@ pub fn outcome_from_result_for_backend(
                 .unwrap_or_else(|| match backend {
                     BackendId::Sage => "Sage error".to_string(),
                     BackendId::SymPy => "SymPy error".to_string(),
+                    BackendId::Maxima => "Maxima error".to_string(),
                 }),
         },
         Ok(result) => {

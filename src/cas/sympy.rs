@@ -43,6 +43,7 @@ pub(crate) static SYMPY_WORKER_SPEC: WorkerSpec = WorkerSpec {
     missing_interpreter_error: sympy_missing_interpreter_error,
     discovery_error: sympy_discovery_error,
     spawn_worker,
+    custom_discovery: None,
     thread_prefix: "sympy",
     raw_code_label: "raw SymPy code",
 };

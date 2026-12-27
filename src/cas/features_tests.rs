@@ -1,5 +1,5 @@
 use super::*;
-use crate::cas::{BackendCapabilities, BackendFeature};
+use crate::cas::{BackendCapabilities, BackendFeature, BackendId};
 
 fn features(input: &str) -> Vec<BackendFeature> {
     required_features(input).unwrap_or_else(|diags| panic!("{input}: {diags:?}"))
@@ -161,4 +161,91 @@ fn required_features_propagates_parse_diagnostics_and_reports_solve_system_witho
         !required.contains(&BackendFeature::Vectors),
         "solve variable list is syntax, not vector arithmetic: {required:?}"
     );
+}
+
+#[test]
+fn maxima_required_features_match_capability_table_and_reject_disabled_families() {
+    let maxima = BackendCapabilities::maxima();
+    for input in [
+        "1/2",
+        "x^2 + 1",
+        "approx(pi, 8)",
+        "sin(x)",
+        "int 0..1 x^2 dx",
+        "d/dx sin(x)",
+        "lim x->0 sin(x)/x",
+        "sum 1/n^2, n=1..inf",
+        "taylor(exp(x), x=0, 3)",
+        "nint(sin(x), x=0..pi)",
+        "find_root(x^2 - 2, x=0..2)",
+        "solve(x^2 = 4, x)",
+        "solve([x+y=3, x-y=1], [x,y])",
+        "det([[1,2],[3,4]])",
+        "inverse([[1,2],[3,4]])",
+        "trace([[1,2],[3,4]])",
+        "charpoly([[2,-1],[-1,2]])",
+        "conjugate(3 + 4i)",
+        "polar(2, pi/3)",
+        "rect(2, pi/3)",
+        "binom(5,2)",
+        "n!",
+        "x = 4",
+        "phi = const",
+    ] {
+        let required = required_features_for_backend(input, BackendId::Maxima)
+            .unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        let missing = missing_features(&maxima, &required);
+        assert!(
+            missing.is_empty(),
+            "{input}: Maxima capabilities reject supported input {missing:?}"
+        );
+    }
+
+    for (input, expected) in [
+        ("5 m", BackendFeature::UnitsConversions),
+        ("5 m to ft", BackendFeature::UnitsConversions),
+        ("plot x^2 0 2", BackendFeature::Plots),
+        ("sage: 1 + 1", BackendFeature::RawCode),
+        ("y' == k*y", BackendFeature::Odes),
+        ("u_t + c*u_x == 0", BackendFeature::Pdes),
+        ("[1,2,3]", BackendFeature::Vectors),
+        ("normal(0, 1, x)", BackendFeature::Distributions),
+        ("mean([1, 2])", BackendFeature::Statistics),
+        ("laplace(1, t, s)", BackendFeature::Transforms),
+        ("#c", BackendFeature::PhysicalConstants),
+        ("boltzmann(E, T)", BackendFeature::AdvancedHelpers),
+        ("steps(int x^2 dx)", BackendFeature::AdvancedHelpers),
+        ("foo(x)", BackendFeature::AdvancedHelpers),
+        ("nsolve(cos(x) = x, x=0.7)", BackendFeature::AdvancedHelpers),
+    ] {
+        let required = required_features_for_backend(input, BackendId::Maxima)
+            .unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        assert!(
+            required.contains(&expected),
+            "{input}: expected {expected:?} in {required:?}"
+        );
+        let missing = missing_features(&maxima, &required);
+        assert!(
+            missing.contains(&expected),
+            "{input}: expected missing {expected:?} in {missing:?}"
+        );
+        assert!(!maxima.supports(expected));
+        let message = maxima.unsupported_message(expected);
+        assert!(message.contains("Maxima"), "{message}");
+        assert!(message.contains("SageMath"), "{message}");
+        assert!(message.contains("Settings"), "{message}");
+    }
+
+    // Backend-specific nsolve annotation leaves neutral/Sage/SymPy
+    // classification and capabilities intact.
+    let neutral = features("nsolve(cos(x) = x, x=0.7)");
+    assert!(neutral.contains(&BackendFeature::Solve));
+    assert!(neutral.contains(&BackendFeature::NumericEvaluation));
+    assert!(!neutral.contains(&BackendFeature::AdvancedHelpers));
+    let sympy_required =
+        required_features_for_backend("nsolve(cos(x) = x, x=0.7)", BackendId::SymPy).unwrap();
+    assert!(missing_features(&BackendCapabilities::sympy(), &sympy_required).is_empty());
+    let maxima_required =
+        required_features_for_backend("nsolve(cos(x) = x, x=0.7)", BackendId::Maxima).unwrap();
+    assert!(maxima_required.contains(&BackendFeature::AdvancedHelpers));
 }
