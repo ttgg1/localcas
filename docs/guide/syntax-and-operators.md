@@ -12,6 +12,7 @@ Friendly input is whitespace-insensitive single-line math with live typesetting.
 - Greek letters such as `θ`, `ω`, `π`, `φ`, and `λ` are accepted and map to their ASCII names for Sage.
 - The unicode cross-product operator `×` is accepted between vector literals: `[1,2,3] × [1,0,0]`.
 - Function calls use parentheses: `sin(x)`, `ln(x)`, `sqrt(x)`, and `abs(x)`.
+- Deterministic quick-fix buttons appear inline with the active input diagnostic and on error result cards; shared click, tooltip, layout, and suppression behavior is documented in Getting started. Delimiter diagnostics offer `Add )`, `Add ]`, `Remove )`, or `Remove ]` where unambiguous (for example `(2 + 3` offers `Add )`, `[1, 2` offers `Add ]`, `2)` offers `Remove )`, and `[1, 2]]` offers `Remove ]`); mismatched delimiters such as `(2]` are never repaired into invalid input. Unit typos such as `unit(fot)` offer `Replace fot with ft` and `unit(kgg)` offer `Replace kgg with kg`, while a top-level single-`=` equation `x^2 = 4` offers `Use == to solve` and rewrites to `x^2 == 4`. Raw `sage:` suppresses all quick fixes; valid assignments (`x = 4`), symbolic constants (`phi = const`), and explicit `solve(...)` show no fixes.
 
 ## Alternatives and assumptions
 
@@ -39,8 +40,8 @@ Friendly input is whitespace-insensitive single-line math with live typesetting.
 - Prefix or lone `!` and double factorial `n!!` are rejected with positioned diagnostics; double factorial is out of scope (use `(n!)!` or `factorial(n)*factorial(n-1)`).
 - Semicolons have context-specific meanings: inside `[...]` they separate matrix rows, while inside `(...)` they form the binomial shortcut `(n; k)`.
 - Stray or malformed operators produce positioned parser diagnostics rather than being passed to Sage.
-- A leading `name = expression` is a session assignment, and `name = const` is a symbolic constant declaration; use `==` for a top-level equation or `solve(...)` explicitly.
-- Missing closing parentheses or brackets are reported as positioned parser diagnostics.
+- A leading `name = expression` is a session assignment, and `name = const` is a symbolic constant declaration; use `==` for a top-level equation or `solve(...)` explicitly. The inline `Use == to solve` quick fix is offered only for a top-level single-`=` equation such as `x^2 = 4` and rewrites it to `x^2 == 4`; valid assignments and constant declarations stay untouched.
+- Missing closing parentheses or brackets are reported as positioned parser diagnostics. Inline quick fixes append the matching closer (`Add )` for `(2 + 3`, `Add ]` for `[1, 2`) or remove an unambiguous extra closer (`Remove )` for `2)`, `Remove ]` for `[1, 2]]`); every candidate must compile before it is shown, and invalid spans or mismatched delimiters such as `(2]` offer no fix.
 
 ## Examples
 

@@ -1,5 +1,6 @@
 use crate::assist::{
-    inline_help, popup_for_input, route_assist_keys, update_popup, AssistKeyAction, AssistKeys,
+    inline_help, popup_for_input, quick_fixes_for_diagnostics, route_assist_keys, update_popup,
+    AssistKeyAction, AssistKeys,
 };
 use crate::help::Template;
 use crate::mathlang::{compile, CalculationKind};
@@ -19,6 +20,15 @@ pub(super) fn input_id() -> egui::Id {
 
 fn inline_help_rect_id() -> egui::Id {
     egui::Id::unique("localcas-inline-help-rect")
+}
+
+fn quick_fix_buttons_id() -> egui::Id {
+    egui::Id::unique("localcas-quick-fix-buttons")
+}
+
+fn quick_fix_button_contains(ctx: &egui::Context, pos: egui::Pos2) -> bool {
+    ctx.data(|data| data.get_temp::<Vec<egui::Rect>>(quick_fix_buttons_id()))
+        .is_some_and(|buttons| buttons.iter().any(|rect| rect.contains(pos)))
 }
 
 fn editor_cursor_byte(ctx: &egui::Context, input: &str) -> Option<usize> {
@@ -134,14 +144,19 @@ impl LocalCasApp {
                             })
                             .is_some_and(|rect| rect.contains(pos))
                     });
+                let pointer_on_quick_fix = ui.ctx().pointer_interact_pos().is_some_and(|pos| {
+                    quick_fix_button_contains(ui.ctx(), pos)
+                });
                 let pointer_on_next_steps = ui.ctx().pointer_interact_pos().is_some_and(|pos| {
                     super::result_card::next_step_button_contains(ui.ctx(), pos)
                 });
                 let pointer_on_unit_picker = ui.ctx().pointer_interact_pos().is_some_and(|pos| {
                     super::result_unit_picker::result_unit_picker_contains(ui.ctx(), pos)
                 });
-                let preserve_pointer_focus =
-                    pointer_on_inline_help || pointer_on_next_steps || pointer_on_unit_picker;
+                let preserve_pointer_focus = pointer_on_inline_help
+                    || pointer_on_quick_fix
+                    || pointer_on_next_steps
+                    || pointer_on_unit_picker;
                 let previous_surrender_focus_on = if preserve_pointer_focus {
                     let previous = ui
                         .ctx()
@@ -400,6 +415,49 @@ impl LocalCasApp {
                     }
                 }
 
+                let quick_fixes = if self.diagnostics.is_empty() {
+                    Vec::new()
+                } else {
+                    quick_fixes_for_diagnostics(
+                        &self.input,
+                        &self.diagnostics,
+                        &self.browser.constants_catalog,
+                    )
+                };
+                let mut clicked_quick_fix = None;
+                if !quick_fixes.is_empty() {
+                    ui.add_space(2.0);
+                    let accent = ui.visuals().hyperlink_color;
+                    let mut buttons = Vec::new();
+                    ui.horizontal_wrapped(|ui| {
+                        for fix in &quick_fixes {
+                            let response = ui
+                                .add(egui::Button::new(
+                                    egui::RichText::new(fix.label.as_str()).color(accent),
+                                ))
+                                .on_hover_text(fix.tooltip.as_str());
+                            buttons.push(response.rect);
+                            if response.clicked() {
+                                clicked_quick_fix = Some((fix.new_input.clone(), fix.cursor));
+                            }
+                        }
+                    });
+                    ui.ctx().data_mut(|data| {
+                        data.insert_temp(quick_fix_buttons_id(), buttons);
+                    });
+                } else {
+                    ui.ctx().data_mut(|data| {
+                        data.remove::<Vec<egui::Rect>>(quick_fix_buttons_id());
+                    });
+                }
+                if let Some((new_input, new_cursor)) = clicked_quick_fix {
+                    self.apply_quick_fix_edit(&new_input, new_cursor);
+                    set_editor_cursor(ui.ctx(), &self.input, new_cursor);
+                    cursor = new_cursor;
+                    popup = None;
+                    refocus = true;
+                }
+
                 if let Some(help) =
                     inline_help(&self.input, cursor, &self.browser.constants_catalog)
                 {
@@ -476,6 +534,20 @@ impl LocalCasApp {
         let cursor = editor_cursor_byte(ctx, &self.input).unwrap_or(self.input.len());
         let (text, cursor) = insert_template(&self.input, cursor, template);
         self.input = text;
+        self.diagnostics.clear();
+        self.diagnostic_submitted = false;
+        self.history_cursor = None;
+        self.assist_popup = None;
+        self.refresh_diagnostics();
+        self.pending_cursor = Some(cursor);
+        self.focus_input = true;
+    }
+
+    /// Apply a quick-fix rewrite to the editor only: update the draft, place
+    /// the cursor, refresh the live preview and diagnostics, and focus the
+    /// editor. Never evaluates, submits, or changes history/selection.
+    pub(super) fn apply_quick_fix_edit(&mut self, new_input: &str, cursor: usize) {
+        self.input = new_input.to_string();
         self.diagnostics.clear();
         self.diagnostic_submitted = false;
         self.history_cursor = None;

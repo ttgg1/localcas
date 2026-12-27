@@ -4609,3 +4609,293 @@ fn docs_and_help_document_result_card_next_steps_and_conversion_picker() {
         "docs missing derived conversion input `5 m to ft`"
     );
 }
+
+#[test]
+fn documented_quick_fix_labels_and_examples_match_pure_helpers_and_compile() {
+    crate::help::test_support::assert_documented_quick_fixes_match_helpers();
+
+    // Valid assignments stay untouched even if a stray inline diagnostic is
+    // passed to the quick-fix engine.
+    let catalog = crate::help::test_support::fixture_catalog();
+    let inline_diagnostic = crate::mathlang::diagnostics::Diagnostic {
+        span: crate::mathlang::diagnostics::Span::new(0, 1),
+        message: "unexpected `=`".to_string(),
+        hint: None,
+    };
+    assert!(
+        crate::assist::quick_fixes_for_diagnostics("x = 4", &[inline_diagnostic], &catalog)
+            .is_empty(),
+        "valid assignment must not get inline quick fixes even with a stray diagnostic"
+    );
+}
+
+#[test]
+fn docs_and_help_document_quick_fixes_and_reject_stale_wording() {
+    use super::test_support;
+
+    let readme_raw = include_str!("../../README.md");
+    let readme = test_support::normalize(&readme_raw.to_lowercase());
+    for needle in test_support::README_QUICK_FIX_NEEDLES {
+        assert!(
+            readme.contains(needle),
+            "README missing quick-fix needle {needle:?}"
+        );
+    }
+    for needle in test_support::README_QUICK_FIX_BEHAVIOR_NEEDLES {
+        assert!(
+            readme.contains(needle),
+            "README missing quick-fix behavior needle {needle:?}"
+        );
+    }
+
+    test_support::assert_guide_quick_fix_needles();
+
+    let help_checks: [(&str, &[&str]); 7] = [
+        (
+            "quick_start",
+            &[
+                "quick fixes",
+                "inline diagnostic and error-card buttons",
+                "copy sage",
+                "exact token/span",
+                "refresh preview and diagnostics",
+                "focus the editor",
+                "never auto-evaluate",
+                "submit",
+                "change history",
+                "selection",
+                "tooltips",
+                "native keyboard-accessible",
+                "deterministic",
+                "deduplicated",
+                "capped at three per rule",
+                "no new worker calls",
+                "dependencies",
+                "narrow windows",
+                "rail/desk",
+                "color schemes",
+                "raw `sage:`",
+                "valid assignments",
+                "phi = const",
+                "explicit `solve(...)`",
+                "`unit(fot)`",
+                "replace fot with ft",
+                "replace simplfy with simplify",
+                "replace with #c",
+                "add )",
+                "use == to solve",
+                "replace s with m",
+                "solve for x",
+                "solve for y",
+                "#sped_of_light",
+            ],
+        ),
+        (
+            "solve",
+            &[
+                "quick fixes",
+                "use == to solve",
+                "x^2 == 4",
+                "solve for x",
+                "solve for y",
+                "solve(x + y == 3, x)",
+                "solve(x + y == 3, y)",
+                "valid assignments",
+                "phi = const",
+                "explicit `solve(...)`",
+                "zero-unknown",
+                "exact token/span",
+                "refreshes preview and diagnostics",
+                "focuses the editor",
+                "does not auto-evaluate",
+                "submit",
+                "change history",
+                "change selection",
+                "tooltips",
+                "deterministic",
+                "deduplicated",
+                "capped at three per rule",
+                "no new worker calls",
+                "dependencies",
+                "narrow windows",
+                "rail and desk",
+                "color schemes",
+                "raw `sage:` suppresses all quick fixes",
+                "copy sage",
+            ],
+        ),
+        (
+            "constants",
+            &[
+                "quick fixes for constants",
+                "replace with #c",
+                "#spe",
+                "#sped_of_light",
+                "loaded runtime constants catalog only",
+                "scipy catalog is unavailable",
+                "raw `sage:`",
+                "exact token/span",
+                "refreshes preview and diagnostics",
+                "focuses the editor",
+                "without auto-evaluating",
+                "submitting",
+                "changing history",
+                "changing selection",
+                "hover tooltips",
+                "native keyboard-accessible",
+                "deterministic",
+                "deduplicated",
+                "capped at three per rule",
+                "no new worker calls",
+                "dependencies",
+                "narrow windows",
+                "rail and desk",
+                "color schemes",
+                "valid assignments",
+                "phi = const",
+                "explicit `solve(...)`",
+            ],
+        ),
+        (
+            "units",
+            &[
+                "quick fixes for units and conversions",
+                "quick-fix buttons",
+                "inline",
+                "error result cards",
+                "copy sage",
+                "replace fot with ft",
+                "replace kgg with kg",
+                "replace with #c",
+                "replace s with m",
+                "replace s with km",
+                "replace s with cm",
+                "dimension-compatible",
+                "target span",
+                "exact token/span",
+                "refreshes preview and diagnostics",
+                "focuses the editor",
+                "without auto-evaluating",
+                "submitting",
+                "changing history",
+                "changing selection",
+                "hover tooltips",
+                "native keyboard-accessible",
+                "deterministic",
+                "deduplicated",
+                "capped at three per rule",
+                "no new worker calls",
+                "dependencies",
+                "narrow windows",
+                "rail and desk",
+                "color schemes",
+                "raw `sage:` suppresses all quick fixes",
+                "valid assignments",
+                "phi = const",
+                "explicit `solve(...)`",
+            ],
+        ),
+        (
+            "functions",
+            &[
+                "quick fixes for functions and commands",
+                "replace simplfy with simplify",
+                "simplfy(x)",
+                "simplify(x)",
+                "exact function-name span",
+                "help command/function registry",
+                "deterministic",
+                "deduplicated",
+                "capped at three per rule",
+                "exact token/span",
+                "refreshes preview and diagnostics",
+                "focuses the editor",
+                "without auto-evaluating",
+                "submitting",
+                "changing history",
+                "changing selection",
+                "hover tooltip",
+                "native keyboard-accessible",
+                "narrow windows",
+                "rail and desk",
+                "color schemes",
+                "no new worker calls",
+                "dependencies",
+                "raw `sage:` suppresses all quick fixes",
+                "valid assignments",
+            ],
+        ),
+        (
+            "raw_sage",
+            &[
+                "raw `sage:` input suppresses all quick fixes",
+                "inline diagnostic buttons",
+                "error-card buttons",
+                "inline help strip",
+                "replace fot with ft",
+                "use == to solve",
+                "replace simplfy with simplify",
+                "replace s with m",
+                "solve for x",
+                "replace with #c",
+                "exact token/span",
+                "refreshes preview and diagnostics",
+                "focuses the editor",
+                "without auto-evaluating",
+                "submitting",
+                "changing history",
+                "changing selection",
+                "hover tooltips",
+                "enter or submit",
+            ],
+        ),
+        (
+            "assignment",
+            &[
+                "never touch valid assignments",
+                "phi = const",
+                "explicit `solve(...)`",
+                "use == to solve",
+                "x^2 = 4",
+                "x^2 == 4",
+                "exact token/span",
+                "refreshes preview and diagnostics",
+                "focuses the editor",
+                "does not auto-evaluate",
+                "submit",
+                "change history",
+                "change selection",
+                "tooltip",
+                "deterministic",
+                "deduplicated",
+                "capped at three per rule",
+                "no new worker calls",
+                "dependencies",
+                "narrow windows",
+                "rail and desk",
+                "color schemes",
+                "raw `sage:` suppresses all quick fixes",
+            ],
+        ),
+    ];
+    for (key, needles) in help_checks {
+        let entry = entry(key).unwrap_or_else(|| panic!("missing {key} help entry"));
+        let text = test_support::normalize(
+            &format!(
+                "{} {} {}",
+                entry.summary,
+                entry.note.unwrap_or_default(),
+                entry.syntax.join(" ")
+            )
+            .to_lowercase(),
+        );
+        for needle in needles {
+            assert!(
+                text.contains(needle),
+                "help entry {key} missing quick-fix needle {needle:?}"
+            );
+        }
+    }
+
+    test_support::assert_no_stale_quick_fix_wording();
+}

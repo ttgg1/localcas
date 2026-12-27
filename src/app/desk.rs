@@ -117,9 +117,11 @@ impl LocalCasApp {
         ui.add_space(4.0);
         let scheme = self.active_scheme();
         let style = math_style(&scheme, ui.ctx().pixels_per_point());
+        let session_names = super::help_panel::session_var_names(&self.session.entries);
         let result_request = {
             let LocalCasApp {
                 session,
+                browser,
                 renderer,
                 plot_textures,
                 bridge,
@@ -138,6 +140,8 @@ impl LocalCasApp {
                         typst,
                         &style,
                         &scheme,
+                        &browser.constants_catalog,
+                        &session_names,
                     );
                     tour_targets.insert(TourTarget::DeskResult, rect);
                     request

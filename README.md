@@ -45,12 +45,14 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   example `mean(list) — arithmetic mean · example: mean([1, 2, 3, 4])`,
   `#c — speed of light in vacuum · 299792458 m s^-1`, or
   `m — length (metre) · prefixable unit`) without inserting text or stealing
-  focus; typing `#` opens a searchable constants picker; `unit(` and `to `/`-> `
-  open unit/conversion pickers with dimension-compatible filtering for
-  conversions, and explicit `Tab` at a unit position opens the full searchable
-  unit picker; enriched completions show signature, description, and example
-  details with contextual ranking; F1 or Help still opens the full contextual
-  Help panel.
+  focus; deterministic quick-fix buttons appear inline with input
+  diagnostics and on error result cards, rewriting the editor without
+  evaluating or submitting; typing `#` opens a searchable constants picker;
+  `unit(` and `to `/`-> ` open unit/conversion pickers with
+  dimension-compatible filtering for conversions, and explicit `Tab` at a
+  unit position opens the full searchable unit picker; enriched completions
+  show signature, description, and example details with contextual ranking;
+  F1 or Help still opens the full contextual Help panel.
 - **Examples & Formulas browser**: curated friendly examples (including units
   and conversions), 500+ independently written standard physics and math
   formulas, and a Constants catalog of static Sage mathematical constants plus
@@ -572,6 +574,66 @@ Details worth knowing:
     errors from a derived action (for example a singular `inverse(...)`) are
     shown in that new history entry while the worker survives for the next
     calculation. Existing copy actions and **Show steps** remain unchanged.
+- **Inline and error-card quick fixes**: deterministic quick-fix buttons
+  appear inline in the input card with the active input diagnostic and hint,
+  and on error result cards next to **Copy Sage**. Each button is a native,
+  keyboard-accessible control with a hover tooltip that states the exact
+  rewrite and that the input is only rewritten and will not be evaluated until
+  you press Enter or submit. Clicking one rewrites the editor at the exact
+  token or span (UTF-8 safe), places the cursor after the replacement, clears
+  stale popup/history-cursor state, refreshes the live preview and
+  diagnostics, and focuses the editor. It never evaluates or submits, and does
+  not change history or change selection.
+  Suggestions are deterministic, deduplicated, capped at three per rule, and
+  derived only from local parsing, diagnostics, and the existing
+  unit/Help/runtime-constant catalogs; no extra worker calls, network access,
+  or new dependencies are used, and every candidate rewrite must compile
+  through the friendly parser before it is offered. Rules:
+  - **Unit and name typos**: in unit positions such as `unit(fot)` or
+    `5 m to fot`, `fot` offers `Replace fot with ft` (rewriting `unit(fot)`
+    to `unit(ft)` and `5 m to fot` to `5 m to ft`), while `unit(kgg)` offers
+    `Replace kgg with kg` (rewriting to `unit(kg)`); an unknown simple physical constant such as
+    `#spe` offers `Replace with #c` (rewriting to `#c`) from the loaded SciPy
+    catalog; an unknown command/function such as `simplfy(x)` offers
+    `Replace simplfy with simplify` (rewriting to `simplify(x)`) using only the
+    Help command/function registry. Candidates must pass the similarity
+    threshold and compile; short queries, unrelated catalogs, and
+    missing-catalog constant fixes are skipped.
+  - **Delimiter repair**: unclosed opening delimiters append their closer
+    (`(2 + 3` offers `Add )` and rewrites to `(2 + 3)`, `[1, 2` offers
+    `Add ]` and rewrites to `[1, 2]`), and an unambiguous unmatched extra
+    closer is removed (`2)` offers `Remove )` and rewrites to `2`, `[1, 2]]`
+    offers `Remove ]` and rewrites to `[1, 2]`). Mismatched delimiters such
+    as `(2]` are never rewritten into invalid input.
+  - **Equation operator**: a top-level single `=` that is not an assignment
+    offers `Use == to solve` (for example `x^2 = 4` rewrites to
+    `x^2 == 4`); valid leading assignments (`x = 4`, `phi = const`),
+    explicit `solve(...)` calls, and nested equals are never offered this fix.
+  - **Conversion dimension mismatch**: on an error result card for an
+    incompatible conversion such as `5 m to s`, quick fixes offer
+    dimension-compatible target units only (`Replace s with m` rewrites to
+    `5 m to m`, `Replace s with km` rewrites to `5 m to km`, and
+    `Replace s with cm` rewrites to `5 m to cm`) and rewrite only the target
+    span; unknown source dimensions and compatible conversions show no fix.
+  - **Auto-solve unknown count**: on an error result card for a top-level `==`
+    equation with two or more free unknowns (after filtering session names
+    and constants), such as `x + y == 3`, each unknown gets a button:
+    `Solve for x` rewrites the whole trimmed input to `solve(x + y == 3, x)`
+    and `Solve for y` rewrites it to `solve(x + y == 3, y)`. Zero-unknown and
+    single-unknown auto-solve equations, explicit `solve(...)`, and
+    assignments show no solve quick fix.
+  - **Unknown physical constant**: a runtime unknown `#slug` error such as
+    `#sped_of_light` offers `Replace with #c` (rewriting to `#c`) from the
+    loaded runtime constants catalog only, rewriting the exact `#token` span.
+    If the SciPy catalog is unavailable, the input is raw `sage:`, or no
+    candidate passes the threshold, no fix is shown.
+  Valid assignments (`x = 4`, `phi = const`), explicit `solve(...)` calls, and
+  raw `sage:` input never show quick fixes (raw `sage:` suppresses all quick
+  fixes). Quick-fix rows render with native egui controls, wrap in narrow
+  windows, have accessible labels and hover tooltips, and work in Rail and
+  Desk layouts and active light/dark/editor color schemes. Hovering a button
+  does not steal focus from the editor; clicking it focuses the editor, and
+  keyboard/mouse handling for popups and **Next steps** is unchanged.
 - **Step-by-step integration**: `steps(...)` wraps exactly one integral argument
   in any of the three `int` forms: `steps(int x^2 dx)`,
   `steps(int x^2 dx, x=0..1)`, and `steps(int 0..1 x^2 dx)` (for example
@@ -1329,6 +1391,14 @@ button still opens this full panel.
   on one line and truncates with an ellipsis in narrow windows, and works in
   both the REPL + help rail and Calculator desk layouts and active
   light/dark/editor color schemes.
+- **Quick fixes**: deterministic quick-fix buttons appear inline with input
+  diagnostics and on error result cards next to **Copy Sage**; see **Inline
+  and error-card quick fixes** above for rule details, exact labels, click
+  behavior, and suppression cases. Examples include `Replace fot with ft`,
+  `Replace kgg with kg`, `Add )`, `Use == to solve`, `Replace simplfy with
+  simplify`, `Replace s with m`, `Solve for x`, and `Replace with #c`; valid
+  assignments (`x = 4`, `phi = const`), explicit `solve(...)`, and raw `sage:`
+  show no fixes.
 - **Unified keyboard model**: `Enter` always evaluates; `Up`/`Down` move the
   highlighted suggestion while a popup is open (and recall history when no
   popup is open); `Tab` or a mouse click accepts the highlighted suggestion
@@ -1336,7 +1406,9 @@ button still opens this full panel.
   dismisses the result-card **Convert to…** picker first (if open, without
   clearing editor input), otherwise dismisses the assist/completion popup
   first and clears input on a second `Esc` (the guided tour still takes
-  precedence over the popup and result picker).
+  precedence over the popup and result picker). Quick-fix buttons are ordinary
+  clickable controls, not autocompletion rows or popups, so they never change
+  this `Esc` precedence or keyboard selection behavior.
 - **Layout and display**: popups are non-blocking and work in both the REPL +
   help rail and Calculator desk layouts, active light/dark/editor color
   schemes, and narrow windows (clamped horizontally inside the window so rows
@@ -1432,6 +1504,10 @@ input, diagnostics, assist popup, or focus, and its hover tooltip shows the
 derived input. **Convert to…** opens the result-card compatible-unit picker
 (searchable, grouped, dimension-filtered, narrow-safe, Rail/Desk and scheme
 aware), whose selected row submits `<source> to <unit>` the same way.
+Inline and error-card quick-fix buttons are ordinary buttons (not popups or
+autocompletion rows), so `Enter`, `Up`/`Down`, `Tab`, and `Esc` precedence
+above stay unchanged; see **Inline and error-card quick fixes** above for
+click, rewrite, and focus behavior.
 
 ### Color schemes
 

@@ -485,6 +485,13 @@ fn guide_content_and_examples_cover_spec_features() {
         "singular",
         "non-square",
         "show steps",
+        "quick-fix",
+        "unit(fot)",
+        "replace fot with ft",
+        "use == to solve",
+        "solve for x",
+        "replace with #c",
+        "without auto-evaluating",
     ] {
         assert!(
             text.contains(needle),
@@ -983,4 +990,11 @@ fn guide_localcas_examples_compile_through_mathlang() {
             doc.id
         );
     }
+}
+
+#[test]
+fn guide_documents_quick_fixes_and_matches_pure_helpers() {
+    crate::help::test_support::assert_guide_quick_fix_needles();
+    crate::help::test_support::assert_documented_quick_fixes_match_helpers();
+    crate::help::test_support::assert_no_stale_quick_fix_wording();
 }
