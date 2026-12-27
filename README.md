@@ -582,8 +582,8 @@ Details worth knowing:
   you press Enter or submit. Clicking one rewrites the editor at the exact
   token or span (UTF-8 safe), places the cursor after the replacement, clears
   stale popup/history-cursor state, refreshes the live preview and
-  diagnostics, and focuses the editor. It never evaluates, submits, creates or
-  changes history entries, or changes the current session selection.
+  diagnostics, and focuses the editor. It never evaluates or submits, and does
+  not change history or change selection.
   Suggestions are deterministic, deduplicated, capped at three per rule, and
   derived only from local parsing, diagnostics, and the existing
   unit/Help/runtime-constant catalogs; no extra worker calls, network access,
@@ -624,11 +624,11 @@ Details worth knowing:
   - **Unknown physical constant**: a runtime unknown `#slug` error such as
     `#sped_of_light` offers `Replace with #c` (rewriting to `#c`) from the
     loaded runtime constants catalog only, rewriting the exact `#token` span.
-    If SciPy/catalog is unavailable, raw input is used, or no candidate passes
-    the threshold, no fix is shown.
+    If the SciPy catalog is unavailable, the input is raw `sage:`, or no
+    candidate passes the threshold, no fix is shown.
   Valid assignments (`x = 4`, `phi = const`), explicit `solve(...)` calls, and
-  raw `sage:` input never show quick fixes (all quick fixes are suppressed for
-  raw `sage:`). Quick-fix rows render with native egui controls, wrap in narrow
+  raw `sage:` input never show quick fixes (raw `sage:` suppresses all quick
+  fixes). Quick-fix rows render with native egui controls, wrap in narrow
   windows, have accessible labels and hover tooltips, and work in Rail and
   Desk layouts and active light/dark/editor color schemes. Hovering a button
   does not steal focus from the editor; clicking it focuses the editor, and
@@ -1390,38 +1390,14 @@ button still opens this full panel.
   on one line and truncates with an ellipsis in narrow windows, and works in
   both the REPL + help rail and Calculator desk layouts and active
   light/dark/editor color schemes.
-- **Quick fixes**: deterministic quick-fix buttons appear inline in the input
-  card with the active input diagnostic and hint, and on error result cards
-  next to **Copy Sage**. Inline fixes cover name typos (`fot` offers
-  `Replace fot with ft`, `kgg` offers `Replace kgg with kg`, and `#spe`
-  offers `Replace with #c` when the SciPy catalog is loaded; `unit(fot)`
-  rewrites to `unit(ft)` and `unit(kgg)` rewrites to `unit(kg)`), delimiter
-  repair (`(2 + 3` offers `Add )` and rewrites to `(2 + 3)`, `[1, 2` offers
-  `Add ]` and rewrites to `[1, 2]`, `2)` offers `Remove )` and rewrites to
-  `2`, and `[1, 2]]` offers `Remove ]` and rewrites to `[1, 2]`), and the
-  top-level equation operator
-  (`x^2 = 4` offers `Use == to solve` and rewrites to `x^2 == 4`). Error-card
-  fixes cover command/function typos (`simplfy(x)` offers
-  `Replace simplfy with simplify` and rewrites to `simplify(x)`), conversion
-  dimension mismatches (`5 m to s` offers compatible targets such as
-  `Replace s with m`, `Replace s with km`, and `Replace s with cm`, rewriting
-  only the target span), multi-unknown auto-solve equations (`x + y == 3`
-  offers `Solve for x` and `Solve for y`, rewriting the whole trimmed input to
-  `solve(x + y == 3, x)` or `solve(x + y == 3, y)`), and runtime unknown
-  physical constants (`#sped_of_light` offers `Replace with #c` from the
-  loaded runtime catalog, rewriting the exact `#token` span). Valid assignments
-  (`x = 4`, `phi = const`), explicit `solve(...)` calls, and raw `sage:` input
-  never show quick fixes (raw `sage:` suppresses all quick fixes), and
-  missing SciPy/catalog or short/noisy lookalikes never produce constant or
-  typo fixes. Unit typo rewrites include `unit(fot)` to `unit(ft)` and
-  `unit(kgg)` to `unit(kg)`. Each button carries a hover tooltip describing the rewrite and
-  stating that the input will not be evaluated until Enter or submit; clicking
-  rewrites the editor at the exact token/span, refreshes the preview and
-  diagnostics, and focuses the editor; it does not auto-evaluate, submit,
-  change history, or change selection. Quick-fix rows are deterministic,
-  deduplicated, capped at three per rule, use no new worker calls or
-  dependencies, wrap in narrow windows, and work in Rail and Desk layouts and
-  active light/dark/editor color schemes.
+- **Quick fixes**: deterministic quick-fix buttons appear inline with input
+  diagnostics and on error result cards next to **Copy Sage**; see **Inline
+  and error-card quick fixes** above for rule details, exact labels, click
+  behavior, and suppression cases. Examples include `Replace fot with ft`,
+  `Replace kgg with kg`, `Add )`, `Use == to solve`, `Replace simplfy with
+  simplify`, `Replace s with m`, `Solve for x`, and `Replace with #c`; valid
+  assignments (`x = 4`, `phi = const`), explicit `solve(...)`, and raw `sage:`
+  show no fixes.
 - **Unified keyboard model**: `Enter` always evaluates; `Up`/`Down` move the
   highlighted suggestion while a popup is open (and recall history when no
   popup is open); `Tab` or a mouse click accepts the highlighted suggestion
@@ -1529,9 +1505,8 @@ derived input. **Convert to…** opens the result-card compatible-unit picker
 aware), whose selected row submits `<source> to <unit>` the same way.
 Inline and error-card quick-fix buttons are ordinary buttons (not popups or
 autocompletion rows), so `Enter`, `Up`/`Down`, `Tab`, and `Esc` precedence
-above stay unchanged; clicking one rewrites the editor at the exact token or
-span, refreshes preview and diagnostics, and focuses the editor without
-evaluating, submitting, or changing history.
+above stay unchanged; see **Inline and error-card quick fixes** above for
+click, rewrite, and focus behavior.
 
 ### Color schemes
 

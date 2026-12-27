@@ -932,7 +932,7 @@ fn help_constants_catalog_button_opens_constants_tab_in_rail_and_desk() {
         app.settings.layout = layout;
         app.help_open = true;
         app.help_explicit_narrow = false;
-        let size = egui::vec2(1280.0, 3000.0);
+        let size = egui::vec2(1280.0, 2000.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let texts = render_chrome_frame(&ctx, &mut app, size, vec![]);
@@ -969,7 +969,7 @@ fn guide_reference_help_button_opens_guide_tab_in_rail_and_desk() {
         app.settings.layout = layout;
         app.help_open = true;
         app.help_explicit_narrow = false;
-        let size = egui::vec2(1280.0, 3000.0);
+        let size = egui::vec2(1280.0, 2000.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let texts = render_chrome_frame(&ctx, &mut app, size, vec![]);

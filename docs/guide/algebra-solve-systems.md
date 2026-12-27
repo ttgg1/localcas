@@ -13,9 +13,9 @@ Friendly algebraic manipulation covers simplification, factoring, expansion, app
 - Top-level equation auto-solve shorthand: `x^2 - 5x + 6 == 0`, `x^2 == -1`, and `a*x^2 == 4`.
 - Linear systems: `solve([x + y == 3, x - y == 1], [x, y])` or `solve([x + y = 3, x - y = 1], [x, y])`.
 - Assignments use a single `=`: `a = 5` stores a session value, while `name = const` declares a symbolic constant.
-- Top-level single-`=` equation quick fix: `x^2 = 4` shows the inline button `Use == to solve`, which rewrites the editor at the `=` span to `x^2 == 4`. Valid assignments (`x = 4`, `a = 5`), symbolic constants (`phi = const`), explicit `solve(...)` calls, and nested equals never get this quick fix.
+- Top-level single-`=` equation quick fix: `x^2 = 4` shows the inline button `Use == to solve`, which rewrites the editor at the `=` span to `x^2 == 4` without auto-evaluating or submitting. Valid assignments (`x = 4`, `a = 5`), symbolic constants (`phi = const`), explicit `solve(...)` calls, and nested equals never get this quick fix.
 - Error-card auto-solve quick fixes: a top-level `==` equation with two or more free unknowns after filtering session names and constants, such as `x + y == 3`, shows `Solve for x` and `Solve for y` next to **Copy Sage**. `Solve for x` rewrites the whole trimmed input to `solve(x + y == 3, x)`, and `Solve for y` rewrites it to `solve(x + y == 3, y)`; zero-unknown and single-unknown auto-solve equations show no solve quick fix, and explicit `solve(...)` or assignments stay untouched.
-- Clicking a quick-fix button rewrites the editor at the exact token or span, refreshes the preview and diagnostics, and focuses the editor; it does not auto-evaluate, submit, change history, or change selection. Hover tooltips state the rewrite and that evaluation waits for Enter or submit; buttons are native keyboard-accessible controls, deterministic, deduplicated, capped at three per rule, use no new worker calls or dependencies, wrap in narrow windows, and work in Rail and Desk layouts and active light/dark/editor color schemes. Raw `sage:` input suppresses all quick fixes.
+- Quick-fix buttons share the click, tooltip, layout, and suppression behavior in Getting started; raw `sage:` suppresses all quick fixes.
 - Successful scalar unit-free result cards with one free variable offer a **Solve = 0** next step deriving `expr == 0` (for example `x^2 - 1` derives `x^2 - 1 == 0`, which submits through the top-level auto-solve path).
 
 ## Alternatives and assumptions
@@ -42,9 +42,9 @@ Friendly algebraic manipulation covers simplification, factoring, expansion, app
 
 ## Pitfalls and diagnostics
 
-- Writing `=` at top level when you meant an equation assigns a value or declares a constant; use `==` for top-level auto-solve or call `solve(...)` explicitly. For `x^2 = 4`, the inline quick fix `Use == to solve` rewrites the `=` to `==` without evaluating the result; valid assignments and constant declarations are left alone.
+- Writing `=` at top level when you meant an equation assigns a value or declares a constant; use `==` for top-level auto-solve or call `solve(...)` explicitly. Valid assignments and constant declarations are left alone.
 - Malformed, mixed, or extra equation operators give positioned diagnostics; `a = 5` remains an assignment.
-- Zero or multiple free unknowns in a single-argument solve or top-level `==` equation give a friendly error naming the variable(s) and suggesting `solve(equation, x)` or `solve([equations], [variables])`. For a two-or-more-unknown top-level `==` equation such as `x + y == 3`, the error card offers `Solve for x` and `Solve for y` (rewriting to `solve(x + y == 3, x)` and `solve(x + y == 3, y)`) without auto-evaluating or submitting; raw `sage:` suppresses quick fixes, and a zero-unknown equation such as `1 + 2 == 3` has no solve button.
+- Zero or multiple free unknowns in a single-argument solve or top-level `==` equation give a friendly error naming the variable(s) and suggesting `solve(equation, x)` or `solve([equations], [variables])`. A two-or-more-unknown top-level `==` equation such as `x + y == 3` gets `Solve for x` and `Solve for y` error-card buttons; a zero-unknown equation such as `1 + 2 == 3` gets no solve button.
 - An equation containing only declared symbolic constants has zero unknowns and is rejected with that friendly diagnostic.
 - Single-equation `solve` rejects vector variable lists (including assigned vectors or matrices); use equation/variable lists for systems.
 - Reserved names, including `i`/`I`, are rejected as solve variables.
