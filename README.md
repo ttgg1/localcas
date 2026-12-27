@@ -37,7 +37,9 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   caches if you supply a custom template that imports packages).
 - **Typeset results and contextual help**: RaTeX-rendered LaTeX previews and
   results, diagnostics, a cursor-aware help panel, template chips, clickable
-  examples, and a guided first-run tour.
+  examples, a guided first-run tour, and shared result-card actions (**Show
+  steps** and a wrapped **Next steps** row with derived actions and a
+  compatible-unit **Convert to…** picker).
 - **In-place assist and pickers**: a quiet read-only inline help strip shows
   the recognized command, function, constant, or unit under the cursor (for
   example `mean(list) — arithmetic mean · example: mean([1, 2, 3, 4])`,
@@ -363,6 +365,10 @@ Details worth knowing:
   Prefix plot is whole-input top-level shorthand; use call syntax
   `plot(expr, x=lower..upper)` inside assignments or other expressions, and
   existing `plot(expr)` default-range and call forms are unchanged.
+  Successful scalar unit-free result cards whose input has one free variable
+  also offer a **Plot** next step that derives `plot(expr, var=-5..5)` using
+  that actual free variable; plot outcomes themselves show no **Next steps**
+  row.
 - **Constants and names**: `pi`/`π`, `inf`/`∞`, `e`, and Greek letters such as
   `θ`, `ω` are accepted; Greek letters map to their ASCII names for Sage.
   Variables do not need to be declared — unbound symbols become symbolic
@@ -507,6 +513,65 @@ Details worth knowing:
   `in`, and `km`; `100 km/h to ` shows speed; temperature shows temperature
   units). When the dimension is unknown, all units are shown grouped by
   category and searchable, and filtering never guesses a wrong category.
+  Successful quantity result cards with a known dimension and compatible
+  units also offer a **Convert to…** next step (for example `5 m`, or the
+  inner `5 m` of an existing `5 m to ft` conversion) that opens the
+  app-level result-card compatible-unit picker described below; quantities
+  with unknown dimensions or no compatible units show no conversion action.
+- **Result-card Next steps**: successful `Outcome::Value` result cards show
+  the same action rows in Rail history cards and the Desk result card, after
+  the copy actions and **Show steps** button: a wrapped **Next steps** row
+  whose buttons are derived from the input AST only (no extra worker or
+  network calls, and every derived expression must compile through the
+  friendly parser; buttons show their derived input in the hover tooltip).
+  - **Scalar, unit-free expressions** with exactly one free variable (ignoring
+    the imaginary unit) offer **Plot**, **Differentiate**, **Integrate**, and
+    **Solve = 0** in that order, skipping actions whose derived input does not
+    compile. For example `x^2 - 1` offers **Plot** (`plot(x^2 - 1, x=-5..5)`),
+    **Differentiate** (`d/dx (x^2 - 1)`), **Integrate**
+    (`int (x^2 - 1) dx`), and **Solve = 0** (`x^2 - 1 == 0`); `t^2` derives
+    its range and differential with `t`, and single-character Greek variables
+    such as `θ` work too. **Differentiate** and **Integrate** appear only
+    when the variable is a single-character differential variable (one ASCII
+    letter or Greek letter); multi-character names such as `theta` keep
+    **Plot** and **Solve = 0** only. Expressions with zero or multiple free
+    variables, matrix/vector/equation/control forms, unit-bearing expressions,
+    physical constants, and operator forms such as `solve(...)`, `steps(...)`,
+    `plot(...)`, ODE/PDE shorthand, and transforms offer no scalar actions.
+  - **Quantities** with a known dimension offer **Convert to…** when at least
+    one compatible unit exists. Clicking it opens an app-level picker anchored
+    at the button (clicking again toggles it closed) with a search field and
+    rows reusing the offline unit picker metadata, grouped by category and
+    filtered to dimension-compatible units only, with signature, description,
+    and example hover metadata and selected-row details. Choosing a row submits
+    `source to unit` (for example `5 m to ft` from `5 m`) as a new pending,
+    selected history entry through the normal bridge path; the editor input,
+    diagnostics, assist popup, and focus are untouched. Escape dismisses the
+    picker without clearing editor input or disturbing the editor assist
+    popup; an outside click, new submission, selection change, or entry
+    invalidation (entry removed, outcome no longer a value, raw/plot kind,
+    action mismatch, or no compatible rows) also closes it. The picker is
+    clamped inside narrow windows and works in Rail and Desk layouts and active
+    light/dark/editor color schemes.
+  - **Matrices** with a known unit-free shape offer matrix actions after
+    deriving `command(source)` from the input expression (or the right-hand
+    side of an assignment): square matrices offer `det`, `inverse`,
+    `eigenvalues`, and `transpose`, while non-square matrices offer
+    `transpose` only (for example `[1,2;3,4]` derives `det([1,2;3,4])`,
+    `inverse([1,2;3,4])`, `eigenvalues([1,2;3,4])`, and
+    `transpose([1,2;3,4])`; `[1;2;3]` derives `transpose([1;2;3])`). Matrices
+    with unknown, mismatched, or unit-bearing entries show no matrix actions.
+  - **Hidden and failure states**: the **Next steps** row is hidden entirely
+    for pending, cancelled, error, plot, and raw `sage:` outcomes and kinds,
+    parse failures, constant declarations, and when no valid derived action
+    exists or compiles; quantities with unknown dimensions or no compatible
+    units hide their conversion action. Clicking a derived next-step action (like **Show
+    steps** and **Convert to…** selection) submits a new pending, selected
+    history entry through the normal bridge path without replacing or clearing
+    the current editor input, diagnostics, assist popup, or focus. Worker
+    errors from a derived action (for example a singular `inverse(...)`) are
+    shown in that new history entry while the worker survives for the next
+    calculation. Existing copy actions and **Show steps** remain unchanged.
 - **Step-by-step integration**: `steps(...)` wraps exactly one integral argument
   in any of the three `int` forms: `steps(int x^2 dx)`,
   `steps(int x^2 dx, x=0..1)`, and `steps(int 0..1 x^2 dx)` (for example
@@ -530,6 +595,9 @@ Details worth knowing:
   clearing or replacing the current editor input, hides it for non-integral
   results, entries already using `steps(...)`, and pending/cancelled/plot/raw
   entries, and shows worker errors in that new entry while the worker survives.
+  **Show steps** stays separate from and unchanged by the wrapped **Next
+  steps** row described above; both share the same derived-entry submission
+  behavior that preserves editor input, diagnostics, assist popup, and focus.
   Copy Sage lowers `steps(...)` to
   `__localcas_integration_steps__(integrand, 'var', lower_or_None, upper_or_None)`
   where indefinite bounds and one-sided values are `None` (lower_or_None /
@@ -851,6 +919,14 @@ Details worth knowing:
   `transpose`, `rank`, and `rref` accept rectangular matrices. Mismatched
   shapes and wrong operand types produce friendly errors from the worker.
   Semicolon literals compose with the same operations, e.g.
+  Successful matrix result cards with a known unit-free shape show **Next
+  steps** matrix actions derived from the input AST (or an assignment's
+  right-hand side): `det`, `inverse`, `eigenvalues`, and `transpose` for
+  square matrices, and `transpose` only for non-square matrices, with the
+  derived expression displayed in each tooltip. Matrix actions are hidden for
+  unknown shapes, mismatched products/operations, unit-bearing entries, and
+  non-value outcomes; errors from a derived action (such as a singular
+  `inverse`) appear in the new history entry while the worker survives.
   `det([1, 2; 3, 4])` → `-2`, `inverse([1, 2; 3, 4])`, and
   `eigenvalues([2, -1; -1, 2])` → `{1, 3}`;
   `eigenvalues([[2,-1],[-1,2]])` displays as `{1, 3}`;
@@ -1205,8 +1281,11 @@ pending work, and help state.
   preview and input line in the center, template buttons
   (`∫`, `d/dx`, `lim`, `Σ`, `solve`, `simplify`, `factor`, `expand`, `approx`,
   `plot`), a result card with **Copy LaTeX** / **Copy Typst** / **Copy Sage**
-  / **Copy text** buttons (Copy Typst appears when the result has LaTeX), and a
-  collapsible help drawer.
+  / **Copy text** buttons (Copy Typst appears when the result has LaTeX),
+  **Show steps** and the wrapped **Next steps** row (with **Convert to…**
+  compatible-unit picker) when applicable, and a collapsible help drawer.
+  The same result-card action rows render in the REPL + help rail history
+  cards.
 
 The help panel shows the construct currently under the cursor (or Quick Start
 when the input is empty): meaning, syntax forms, the equivalent Sage command,
@@ -1254,12 +1333,22 @@ button still opens this full panel.
   highlighted suggestion while a popup is open (and recall history when no
   popup is open); `Tab` or a mouse click accepts the highlighted suggestion
   (Tab opens the popup when none is open); typing filters the open list; `Esc`
-  dismisses the popup first and clears input on a second `Esc` (the guided tour
-  still takes precedence over the popup).
+  dismisses the result-card **Convert to…** picker first (if open, without
+  clearing editor input), otherwise dismisses the assist/completion popup
+  first and clears input on a second `Esc` (the guided tour still takes
+  precedence over the popup and result picker).
 - **Layout and display**: popups are non-blocking and work in both the REPL +
   help rail and Calculator desk layouts, active light/dark/editor color
   schemes, and narrow windows (clamped horizontally inside the window so rows
-  stay reachable).
+  stay reachable). Result-card **Next steps** rows wrap onto multiple lines in
+  narrow Rail and Desk cards and remain clickable without clipping; the
+  **Convert to…** picker is anchored to its button, clamped inside the window,
+  uses the shared compatible-unit rows, and closes on Escape, outside click,
+  toggling, new submission, selection change, or entry invalidation. Clicking
+  next-step actions or selecting a conversion unit preserves editor input,
+  diagnostics, inline help, assist popups, and focus; derived entries submit
+  through the normal bridge path and display worker errors in the new history
+  entry while the worker survives.
 
 When the cursor is on or immediately adjacent to a recognized token, the inline
 help strip reads, for example:
@@ -1313,8 +1402,8 @@ and clamps the step index safely; changing color scheme re-themes the callout.
 
 | Key | Action |
 |---|---|
-| `Enter` | Evaluate input (queued if another calculation is running); always evaluates even while a popup is open |
-| `Esc` | Dismiss the guided tour if active (persists completion); otherwise dismiss the assist/completion popup if open; otherwise clear input |
+| `Enter` | Evaluate input (queued if another calculation is running); always evaluates even while a popup is open; in the result-card **Convert to…** search (when its search field has focus), accepts the highlighted compatible unit |
+| `Esc` | Dismiss the guided tour if active (persists completion); otherwise dismiss the result-card **Convert to…** picker if open (without clearing editor input or the assist popup); otherwise dismiss the assist/completion popup if open; otherwise clear input |
 | `Up` / `Down` | Move the highlighted suggestion while a popup is open; otherwise recall previous/next history input |
 | `Tab` | Open the completion/unit picker when no popup is open; accept the highlighted suggestion when a popup is open (clicking a row also accepts it) |
 | `F1` or the **Help** button | Toggle the help panel (collapses automatically on narrow windows; still toggleable) |
@@ -1334,7 +1423,13 @@ it is read-only and non-blocking (hovering or clicking it never inserts text,
 steals focus, or submits), disappears when the cursor leaves the token,
 truncates with an ellipsis in narrow windows, works in both layouts and active
 color schemes, and never replaces the full contextual Help panel opened by
-`F1` or the Help button.
+`F1` or the Help button. Result-card **Next steps** buttons are ordinary
+clickable actions (not editor completions): clicking one submits its derived
+expression as a new pending selected history entry without changing the editor
+input, diagnostics, assist popup, or focus, and its hover tooltip shows the
+derived input. **Convert to…** opens the result-card compatible-unit picker
+(searchable, grouped, dimension-filtered, narrow-safe, Rail/Desk and scheme
+aware), whose selected row submits `<source> to <unit>` the same way.
 
 ### Color schemes
 

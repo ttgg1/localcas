@@ -4097,3 +4097,466 @@ fn docs_and_help_document_inline_help_strip() {
         }
     }
 }
+
+#[test]
+fn docs_and_help_document_result_card_next_steps_and_conversion_picker() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    let readme_raw = include_str!("../../README.md");
+    let readme = normalize(&readme_raw.to_lowercase());
+    for needle in [
+        "result-card next steps",
+        "next steps",
+        "successful `outcome::value` result cards",
+        "rail history cards",
+        "desk result card",
+        "wrapped",
+        "derived from the input ast only",
+        "no extra worker",
+        "must compile",
+        "tooltip",
+        "show steps",
+        "plot(x^2 - 1, x=-5..5)",
+        "d/dx (x^2 - 1)",
+        "int (x^2 - 1) dx",
+        "x^2 - 1 == 0",
+        "differentiate",
+        "integrate",
+        "solve = 0",
+        "single-character differential variable",
+        "multi-character",
+        "convert to…",
+        "compatible-unit picker",
+        "searchable",
+        "grouped by category",
+        "dimension-compatible",
+        "signature, description,",
+        "example hover metadata",
+        "escape dismisses the picker",
+        "without clearing editor input",
+        "diagnostics",
+        "assist popup",
+        "focus",
+        "outside click",
+        "toggle",
+        "entry invalidation",
+        "narrow",
+        "rail",
+        "desk",
+        "color schemes",
+        "hidden",
+        "pending",
+        "cancelled",
+        "error",
+        "plot",
+        "raw `sage:`",
+        "no valid",
+        "worker error",
+        "worker survives",
+        "singular",
+        "det([1,2;3,4])",
+        "inverse([1,2;3,4])",
+        "eigenvalues([1,2;3,4])",
+        "transpose([1,2;3,4])",
+        "transpose([1;2;3])",
+        "non-square",
+        "square matrices",
+        "unit-free",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing result-card next-steps needle {needle:?}"
+        );
+    }
+
+    let guide_checks: [(&str, &str, &[&str]); 7] = [
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+            &[
+                "next steps",
+                "plot",
+                "differentiate",
+                "integrate",
+                "solve = 0",
+                "x^2 - 1",
+                "convert to…",
+                "compatible-unit picker",
+                "searchable",
+                "grouped by category",
+                "hidden",
+                "pending/cancelled/error/plot/raw",
+                "editor input",
+                "diagnostics",
+                "assist popup",
+                "focus",
+                "escape",
+                "outside click",
+                "toggle",
+                "entry invalidation",
+                "narrow rail and desk",
+                "color schemes",
+                "show steps",
+                "worker survives",
+                "worker error",
+                "derived from the input ast only",
+            ],
+        ),
+        (
+            "docs/guide/calculus-and-steps.md",
+            include_str!("../../docs/guide/calculus-and-steps.md"),
+            &[
+                "next steps",
+                "wrap",
+                "plot",
+                "differentiate",
+                "integrate",
+                "solve = 0",
+                "plot(x^2 - 1, x=-5..5)",
+                "d/dx (x^2 - 1)",
+                "int (x^2 - 1) dx",
+                "x^2 - 1 == 0",
+                "single-character differential variable",
+                "multi-character",
+                "derived from the parsed input ast only",
+                "must compile",
+                "show steps",
+                "editor input",
+                "diagnostics",
+                "assist popup",
+                "focus",
+                "hidden",
+                "pending/cancelled/error/plot/raw",
+                "worker survives",
+                "narrow rail and desk",
+                "color schemes",
+            ],
+        ),
+        (
+            "docs/guide/algebra-solve-systems.md",
+            include_str!("../../docs/guide/algebra-solve-systems.md"),
+            &[
+                "next steps",
+                "solve = 0",
+                "expr == 0",
+                "x^2 - 1 == 0",
+                "exactly one free variable",
+                "derived from the input ast only",
+                "show no scalar solve action",
+                "editor input",
+                "diagnostics",
+                "assist popup",
+                "focus",
+                "worker survives",
+            ],
+        ),
+        (
+            "docs/guide/vectors-matrices.md",
+            include_str!("../../docs/guide/vectors-matrices.md"),
+            &[
+                "next steps",
+                "known unit-free shape",
+                "square matrices",
+                "non-square",
+                "det([1,2;3,4])",
+                "inverse([1,2;3,4])",
+                "eigenvalues([1,2;3,4])",
+                "transpose([1,2;3,4])",
+                "transpose([1;2;3])",
+                "assignment",
+                "right-hand side",
+                "tooltip",
+                "editor input",
+                "diagnostics",
+                "assist popup",
+                "focus",
+                "worker survives",
+                "singular",
+                "hidden",
+                "wrap",
+                "narrow rail and desk",
+                "color schemes",
+                "show steps",
+            ],
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            include_str!("../../docs/guide/constants-and-units.md"),
+            &[
+                "next steps",
+                "convert to…",
+                "compatible-unit picker",
+                "searchable",
+                "grouped by category",
+                "dimension-compatible",
+                "signature/description/example",
+                "escape",
+                "without clearing editor input",
+                "assist popup",
+                "outside click",
+                "toggle",
+                "entry invalidation",
+                "new submission",
+                "selection change",
+                "narrow",
+                "rail and desk",
+                "color schemes",
+                "unknown dimensions",
+                "no compatible",
+                "worker survives",
+                "editor input",
+                "diagnostics",
+                "focus",
+                "show steps",
+            ],
+        ),
+        (
+            "docs/guide/plots-and-numerics.md",
+            include_str!("../../docs/guide/plots-and-numerics.md"),
+            &[
+                "next steps",
+                "plot",
+                "plot(x^2 - 1, x=-5..5)",
+                "plot(t^2, t=-5..5)",
+                "plot(θ^2 - 1, θ=-5..5)",
+                "actual free variable",
+                "plot entries themselves",
+                "hidden",
+                "zero or multiple free variables",
+                "editor input",
+                "diagnostics",
+                "assist popup",
+                "focus",
+                "wrapped",
+                "narrow rail and desk",
+                "color schemes",
+                "worker survives",
+                "worker error",
+            ],
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+            &[
+                "next steps",
+                "show steps",
+                "convert to…",
+                "compatible-unit",
+                "searchable",
+                "grouped by category",
+                "escape",
+                "narrow",
+                "rail and desk",
+                "color schemes",
+                "editor input",
+                "worker survives",
+            ],
+        ),
+    ];
+    for (path, doc_raw, needles) in guide_checks {
+        let lower = normalize(&doc_raw.to_lowercase());
+        for needle in needles {
+            assert!(
+                lower.contains(needle),
+                "{path} missing next-steps documentation needle {needle:?}"
+            );
+        }
+    }
+
+    let help_checks: [(&str, &[&str]); 6] = [
+        (
+            "quick_start",
+            &[
+                "result cards",
+                "show steps",
+                "next steps",
+                "convert to…",
+                "picker",
+            ],
+        ),
+        (
+            "int",
+            &[
+                "next steps",
+                "show steps",
+                "plot",
+                "differentiate",
+                "integrate",
+                "solve = 0",
+                "single-character differential variable",
+                "editor input",
+                "worker survives",
+                "hidden",
+            ],
+        ),
+        (
+            "matrices",
+            &[
+                "next steps",
+                "det",
+                "inverse",
+                "eigenvalues",
+                "transpose",
+                "square matrices",
+                "non-square",
+                "tooltip",
+                "editor input",
+                "worker survives",
+                "narrow",
+                "color schemes",
+            ],
+        ),
+        (
+            "solve",
+            &[
+                "solve = 0",
+                "next steps",
+                "x^2 - 1 == 0",
+                "editor input",
+                "worker survives",
+            ],
+        ),
+        (
+            "plot",
+            &[
+                "next steps",
+                "plot(expr, var=-5..5)",
+                "actual free variable",
+                "plot outcomes themselves show no",
+                "editor input",
+                "worker survives",
+                "narrow",
+            ],
+        ),
+        (
+            "units",
+            &[
+                "convert to…",
+                "compatible-unit picker",
+                "searchable",
+                "grouped by category",
+                "dimension-compatible",
+                "escape",
+                "editor input",
+                "assist popup",
+                "outside click",
+                "narrow",
+                "rail and desk",
+                "color schemes",
+                "worker survives",
+                "show steps",
+            ],
+        ),
+    ];
+    for (key, needles) in help_checks {
+        let entry = entry(key).unwrap_or_else(|| panic!("missing {key} help entry"));
+        let text = normalize(
+            &format!(
+                "{} {} {}",
+                entry.summary,
+                entry.note.unwrap_or_default(),
+                entry.syntax.join(" ")
+            )
+            .to_lowercase(),
+        );
+        for needle in needles {
+            assert!(
+                text.contains(needle),
+                "help entry {key} missing next-steps needle {needle:?}"
+            );
+        }
+    }
+
+    let stale_needles = [
+        "next steps are not implemented",
+        "no next steps",
+        "next steps replace",
+        "next steps clear the editor",
+        "show steps replaces the editor",
+        "show steps clears the editor",
+        "convert picker clears the editor",
+    ];
+    for (path, text) in [
+        ("README.md", readme_raw.to_string()),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md").to_string(),
+        ),
+        (
+            "docs/guide/calculus-and-steps.md",
+            include_str!("../../docs/guide/calculus-and-steps.md").to_string(),
+        ),
+        (
+            "docs/guide/algebra-solve-systems.md",
+            include_str!("../../docs/guide/algebra-solve-systems.md").to_string(),
+        ),
+        (
+            "docs/guide/vectors-matrices.md",
+            include_str!("../../docs/guide/vectors-matrices.md").to_string(),
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            include_str!("../../docs/guide/constants-and-units.md").to_string(),
+        ),
+        (
+            "docs/guide/plots-and-numerics.md",
+            include_str!("../../docs/guide/plots-and-numerics.md").to_string(),
+        ),
+    ] {
+        let lower = normalize(&text.to_lowercase());
+        for stale in stale_needles {
+            assert!(
+                !lower.contains(stale),
+                "{path} still contains stale next-steps wording {stale:?}"
+            );
+        }
+    }
+
+    // Keep documented labels and derived examples synced to the pure API.
+    let mut all_docs = String::new();
+    all_docs.push_str(readme_raw);
+    for doc in documents() {
+        all_docs.push_str(&doc.plain_text());
+        all_docs.push('\n');
+    }
+    let all_docs = normalize(&all_docs.to_lowercase());
+    for input in [
+        "x^2 - 1",
+        "t^2",
+        "θ^2 - 1",
+        "theta^2 - 1",
+        "[1,2;3,4]",
+        "[1;2;3]",
+        "5 m",
+    ] {
+        let actions = crate::assist::next_step_actions(input);
+        assert!(
+            !actions.is_empty(),
+            "representative next-step input `{input}` must derive actions"
+        );
+        for action in actions {
+            let label = action.label().to_lowercase();
+            assert!(
+                all_docs.contains(&label),
+                "docs missing documented Next steps label {label:?} for `{input}`"
+            );
+            if let crate::assist::NextStepAction::Submit { input: derived, .. } = action {
+                if matches!(input, "x^2 - 1" | "[1,2;3,4]" | "[1;2;3]") {
+                    let derived = normalize(&derived.to_lowercase());
+                    assert!(
+                        all_docs.contains(&derived),
+                        "docs missing derived next-step input {derived:?} for `{input}`"
+                    );
+                }
+            }
+        }
+    }
+    assert!(
+        all_docs.contains(&normalize(
+            &crate::assist::conversion_input("5 m", "ft").to_lowercase()
+        )),
+        "docs missing derived conversion input `5 m to ft`"
+    );
+}

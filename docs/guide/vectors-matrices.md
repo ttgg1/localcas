@@ -14,6 +14,7 @@ Localcas supports vector literals and vector calculus, nested and MATLAB-style s
 - Matrix operations: `det(M)`, `transpose(M)`, `inverse(M)`, `rank(M)`, `trace(M)`, `rref(M)`, `eigenvalues(M)`, `eigenvectors(M)`, and `charpoly(M)`.
 - Matrix-vector and matrix-matrix products use `*`: `[1, 0; 0, 1] * [x; y]`.
 - Solve linear systems with equation and variable lists: `solve([x + y = 3, x - y = 1], [x, y])`.
+- Successful matrix result cards with a known unit-free shape show a wrapped **Next steps** row derived from the input AST (or an assignment's right-hand side): square matrices offer `det`, `inverse`, `eigenvalues`, and `transpose`; non-square matrices offer `transpose` only (for example `[1,2;3,4]` derives `det([1,2;3,4])`, `inverse([1,2;3,4])`, `eigenvalues([1,2;3,4])`, and `transpose([1,2;3,4])`; `[1;2;3]` derives `transpose([1;2;3])`).
 
 ## Alternatives and assumptions
 
@@ -27,6 +28,7 @@ Localcas supports vector literals and vector calculus, nested and MATLAB-style s
 - `det`, `inverse`, `trace`, `eigenvalues`, `eigenvectors`, and `charpoly` require square matrices; `inverse` also requires a nonsingular matrix. `transpose`, `rank`, and `rref` accept rectangular matrices.
 - Matrix `+` and `-` are elementwise between matrices of the same shape; scalar scaling works on either side. Integer division and rational entries stay exact; decimals stay approximate.
 - `div(...)` is the divergence function; `/` remains division. Semicolon inside parentheses continues to mean the binomial shortcut `(n; k)`.
+- Matrix **Next steps** actions are derived only for expressions with a known unit-free matrix shape, including matrix literals, same-shape sums/differences, scalar scales, compatible products, `transpose`, `inverse`, and `rref`; unknown or mismatched shapes, unit-bearing entries, vectors, determinant/eigenvalue results, and non-value outcomes show no matrix actions. Each button shows its derived expression as a tooltip and submits `command(source)` (using the assignment RHS when applicable) as a new pending, selected history entry through the normal bridge path without clearing or replacing editor input, diagnostics, assist popups, or focus; a worker error from a derived action (for example a singular `inverse(...)`) is shown in that new entry while the worker survives. **Next steps** rows wrap in narrow Rail and Desk windows and work in active color schemes.
 
 ## Sage equivalents
 
@@ -46,6 +48,7 @@ Localcas supports vector literals and vector calculus, nested and MATLAB-style s
 - `grad`/`laplacian` on an expression with zero or several free variables require explicit coordinates; `phi = const` counts as a free symbol.
 - `[1,2,3] x [1,2,3]` is a cross product because both operands are vector literals; with vector variables use `cross(u, v)`.
 - Semicolon contexts are unambiguous: `[1; 2]` is a column matrix and `(5; 2)` is a binomial coefficient.
+- Matrix **Next steps** are hidden for pending/cancelled/error/plot/raw results, parse failures, and matrices with no derived action; `Show steps` and copy actions remain unchanged. Matrix actions derive `command(source)` from the input (or assignment RHS), so they never inspect a previous result or require extra worker calls; any worker error from the derived command is reported in the new history entry and the worker survives.
 
 ## Examples
 
