@@ -1,3 +1,4 @@
+use crate::assist::{next_step_actions, NextStepAction};
 use crate::mathlang::CalculationKind;
 use crate::render::{decode_png_on_background, MathRenderer, MathStyle};
 use crate::sage::BridgeHandle;
@@ -7,6 +8,38 @@ use super::scheme::{color32, status_colors, ColorScheme};
 use super::state::{copy_latex_text, copy_plain_text, outcome_status_label};
 use super::typst::{TypstManager, TypstStatus};
 use super::{HistoryEntry, Outcome, PlotTextures};
+
+/// Derived-input action requested from a rendered result card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum ResultCardRequest {
+    ShowSteps(String),
+    NextStep(String),
+}
+
+impl ResultCardRequest {
+    pub(super) fn derived_input(self) -> String {
+        match self {
+            Self::ShowSteps(input) | Self::NextStep(input) => input,
+        }
+    }
+}
+
+fn next_step_buttons_id() -> egui::Id {
+    egui::Id::unique("localcas-next-step-buttons")
+}
+
+/// Clear the previous frame's Next steps button rects before rendering a view.
+pub(super) fn clear_next_step_buttons(ctx: &egui::Context) {
+    ctx.data_mut(|data| {
+        data.remove::<Vec<egui::Rect>>(next_step_buttons_id());
+    });
+}
+
+/// Whether `pos` lands on a Next steps button rendered in the previous frame.
+pub(super) fn next_step_button_contains(ctx: &egui::Context, pos: egui::Pos2) -> bool {
+    ctx.data(|data| data.get_temp::<Vec<egui::Rect>>(next_step_buttons_id()))
+        .is_some_and(|buttons| buttons.iter().any(|rect| rect.contains(pos)))
+}
 
 /// Small scheme-driven status dot for a history outcome (with a tooltip label).
 pub(super) fn status_dot(
@@ -49,8 +82,8 @@ pub(super) fn result_card(
     typst: &mut TypstManager,
     math_style: &MathStyle,
     scheme: &ColorScheme,
-) -> (egui::Rect, Option<String>) {
-    let mut show_steps_request = None;
+) -> (egui::Rect, Option<ResultCardRequest>) {
+    let mut request = None;
     let response = egui::Frame::group(ui.style())
         .inner_margin(egui::Margin::symmetric(14, 12))
         .show(ui, |ui| {
@@ -64,7 +97,7 @@ pub(super) fn result_card(
                 );
             });
             ui.separator();
-            show_steps_request = outcome_view(
+            request = outcome_view(
                 ui,
                 entry,
                 renderer,
@@ -76,7 +109,7 @@ pub(super) fn result_card(
                 false,
             );
         });
-    (response.response.rect, show_steps_request)
+    (response.response.rect, request)
 }
 
 /// Copy/action row for a value outcome, including the guided Copy Typst flow.
@@ -187,7 +220,7 @@ pub(super) fn outcome_view(
     math_style: &MathStyle,
     max_plot_height: f32,
     compact_failure: bool,
-) -> Option<String> {
+) -> Option<ResultCardRequest> {
     match &entry.outcome {
         Outcome::Pending => {
             ui.horizontal(|ui| {
@@ -239,11 +272,35 @@ pub(super) fn outcome_view(
                 compact_failure,
                 show_steps_input.is_some(),
             );
-            if show_steps_clicked {
-                show_steps_input
-            } else {
-                None
+            let mut request = show_steps_clicked
+                .then_some(show_steps_input)
+                .flatten()
+                .map(ResultCardRequest::ShowSteps);
+            let next_steps = next_step_actions_for_entry(entry);
+            if !next_steps.is_empty() {
+                let mut buttons = Vec::new();
+                ui.horizontal_wrapped(|ui| {
+                    ui.weak("Next steps");
+                    for action in next_steps {
+                        let NextStepAction::Submit { label, input, .. } = &action else {
+                            continue;
+                        };
+                        let response = ui.button(*label).on_hover_text(action.tooltip());
+                        buttons.push(response.rect);
+                        if response.clicked() {
+                            request = Some(ResultCardRequest::NextStep(input.clone()));
+                        }
+                    }
+                });
+                ui.ctx().data_mut(|data| {
+                    let mut rects = data
+                        .get_temp::<Vec<egui::Rect>>(next_step_buttons_id())
+                        .unwrap_or_default();
+                    rects.extend(buttons);
+                    data.insert_temp(next_step_buttons_id(), rects);
+                });
             }
+            request
         }
         Outcome::Plot {
             image_path,
@@ -314,6 +371,21 @@ pub(super) fn outcome_view(
             None
         }
     }
+}
+
+/// Submit-kind next-step actions offered for a successful non-raw/non-plot
+/// entry, derived from the input AST only.
+fn next_step_actions_for_entry(entry: &HistoryEntry) -> Vec<NextStepAction> {
+    if !matches!(entry.outcome, Outcome::Value { .. }) {
+        return Vec::new();
+    }
+    if matches!(entry.kind, CalculationKind::RawSage | CalculationKind::Plot) {
+        return Vec::new();
+    }
+    next_step_actions(&entry.input)
+        .into_iter()
+        .filter(|action| matches!(action, NextStepAction::Submit { .. }))
+        .collect()
 }
 
 #[cfg(test)]

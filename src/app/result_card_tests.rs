@@ -305,6 +305,81 @@ fn show_steps_action_is_limited_to_completed_value_integrals() {
     }
 }
 
+fn submit_labels(actions: &[NextStepAction]) -> Vec<&'static str> {
+    actions
+        .iter()
+        .filter_map(|action| match action {
+            NextStepAction::Submit { label, .. } => Some(*label),
+            NextStepAction::Convert { .. } => None,
+        })
+        .collect()
+}
+
+#[test]
+fn next_step_actions_for_entry_uses_input_ast_and_filters_invalid_states() {
+    let mut entry = sample_entry(40);
+    entry.input = "x^2 - 1".to_string();
+    entry.outcome = Outcome::Value {
+        latex: Some("unrelated result".to_string()),
+        text: "unrelated result".to_string(),
+        stdout: String::new(),
+    };
+    assert_eq!(
+        submit_labels(&next_step_actions_for_entry(&entry)),
+        vec!["Plot", "Differentiate", "Integrate", "Solve = 0"]
+    );
+
+    entry.input = "x + y".to_string();
+    entry.outcome = Outcome::Value {
+        latex: Some("x^2 - 1".to_string()),
+        text: "x^2 - 1".to_string(),
+        stdout: String::new(),
+    };
+    assert!(next_step_actions_for_entry(&entry).is_empty());
+    entry.input = "5 m + 2 s".to_string();
+    assert!(next_step_actions_for_entry(&entry).is_empty());
+    entry.input = "5 m".to_string();
+    assert!(
+        next_step_actions_for_entry(&entry).is_empty(),
+        "Task 2 renders Submit actions only; Convert is deferred"
+    );
+
+    for input in ["[1,2;3,4]", "[[1,2],[3,4]]"] {
+        entry.input = input.to_string();
+        assert_eq!(
+            submit_labels(&next_step_actions_for_entry(&entry)),
+            vec!["det", "inverse", "eigenvalues", "transpose"],
+            "{input}"
+        );
+    }
+    entry.input = "[1;2;3]".to_string();
+    assert_eq!(
+        submit_labels(&next_step_actions_for_entry(&entry)),
+        vec!["transpose"]
+    );
+
+    entry.input = "x^2 - 1".to_string();
+    for kind in [CalculationKind::RawSage, CalculationKind::Plot] {
+        entry.kind = kind;
+        assert!(next_step_actions_for_entry(&entry).is_empty());
+    }
+    entry.kind = CalculationKind::Expression;
+    for outcome in [
+        Outcome::Pending,
+        Outcome::Cancelled,
+        Outcome::Error {
+            message: "failed".to_string(),
+        },
+        Outcome::Plot {
+            image_path: "plot.png".into(),
+            background: [0, 0, 0],
+        },
+    ] {
+        entry.outcome = outcome;
+        assert!(next_step_actions_for_entry(&entry).is_empty());
+    }
+}
+
 #[test]
 fn show_steps_button_renders_in_action_row_only_when_requested() {
     let ctx = egui::Context::default();

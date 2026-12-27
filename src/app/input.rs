@@ -124,7 +124,8 @@ impl LocalCasApp {
                 // The inline help strip is an inert label, but egui surrenders
                 // TextEdit focus on clicks outside its rect. Keep focus when the
                 // click lands on the strip's previous-frame rect so the strip
-                // stays read-only without disturbing typing focus.
+                // stays read-only without disturbing typing focus. Result-card
+                // Next steps buttons likewise submit without disturbing focus.
                 let pointer_on_inline_help =
                     ui.ctx().pointer_interact_pos().is_some_and(|pos| {
                         ui.ctx()
@@ -133,7 +134,11 @@ impl LocalCasApp {
                             })
                             .is_some_and(|rect| rect.contains(pos))
                     });
-                let previous_surrender_focus_on = if pointer_on_inline_help {
+                let pointer_on_next_steps = ui.ctx().pointer_interact_pos().is_some_and(|pos| {
+                    super::result_card::next_step_button_contains(ui.ctx(), pos)
+                });
+                let preserve_pointer_focus = pointer_on_inline_help || pointer_on_next_steps;
+                let previous_surrender_focus_on = if preserve_pointer_focus {
                     let previous = ui
                         .ctx()
                         .options(|options| options.input_options.surrender_focus_on);
@@ -519,10 +524,11 @@ impl LocalCasApp {
         }
     }
 
-    /// Submit the wrapped `steps(...)` request from a result-card action using
-    /// the normal pending-entry/bridge path without touching editor input.
-    pub(super) fn submit_steps_input(&mut self, steps_input: String) {
-        let trimmed = steps_input.trim().to_string();
+    /// Submit derived input from a result-card action using the normal
+    /// pending-entry/bridge path without touching editor input, diagnostics,
+    /// focus, or assist state.
+    pub(crate) fn submit_derived_input(&mut self, derived: String) {
+        let trimmed = derived.trim().to_string();
         if trimmed.is_empty() {
             return;
         }

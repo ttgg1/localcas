@@ -2,6 +2,8 @@ use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin};
+#[cfg(test)]
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -80,6 +82,8 @@ pub struct BridgeHandle {
     commands: Sender<Message>,
     events: Receiver<BridgeEvent>,
     thread: Mutex<Option<JoinHandle<()>>>,
+    #[cfg(test)]
+    submitted: Arc<AtomicUsize>,
 }
 
 impl BridgeHandle {
@@ -106,10 +110,14 @@ impl BridgeHandle {
             commands,
             events: event_rx,
             thread: Mutex::new(Some(thread)),
+            #[cfg(test)]
+            submitted: Arc::new(AtomicUsize::new(0)),
         }
     }
 
     pub fn submit(&self, request: EvalRequest) {
+        #[cfg(test)]
+        self.submitted.fetch_add(1, Ordering::SeqCst);
         let _ = self.commands.send(Message::Submit(request));
     }
 
@@ -146,6 +154,8 @@ impl BridgeHandle {
             commands,
             events,
             thread: Mutex::new(None),
+            #[cfg(test)]
+            submitted: Arc::new(AtomicUsize::new(0)),
         }
     }
 
@@ -160,9 +170,17 @@ impl BridgeHandle {
                 commands,
                 events,
                 thread: Mutex::new(None),
+                #[cfg(test)]
+                submitted: Arc::new(AtomicUsize::new(0)),
             },
             event_tx,
         )
+    }
+
+    /// Test-only count of submitted evaluation requests.
+    #[cfg(test)]
+    pub fn submitted_count(&self) -> usize {
+        self.submitted.load(Ordering::SeqCst)
     }
 }
 

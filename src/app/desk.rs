@@ -111,11 +111,12 @@ impl LocalCasApp {
     }
 
     fn desk_result_ui(&mut self, ui: &mut egui::Ui) {
+        result_card::clear_next_step_buttons(ui.ctx());
         ui.strong("Result");
         ui.add_space(4.0);
         let scheme = self.active_scheme();
         let style = math_style(&scheme, ui.ctx().pixels_per_point());
-        let show_steps_request = {
+        let result_request = {
             let LocalCasApp {
                 session,
                 renderer,
@@ -127,7 +128,7 @@ impl LocalCasApp {
             } = self;
             match selected_entry(session) {
                 Some(entry) => {
-                    let (rect, show_steps) = result_card::result_card(
+                    let (rect, request) = result_card::result_card(
                         ui,
                         entry,
                         renderer,
@@ -138,7 +139,7 @@ impl LocalCasApp {
                         &scheme,
                     );
                     tour_targets.insert(TourTarget::DeskResult, rect);
-                    show_steps
+                    request
                 }
                 None => {
                     let response = egui::Frame::group(ui.style())
@@ -152,8 +153,8 @@ impl LocalCasApp {
                 }
             }
         };
-        if let Some(steps_input) = show_steps_request {
-            self.submit_steps_input(steps_input);
+        if let Some(request) = result_request {
+            self.submit_derived_input(request.derived_input());
         }
     }
 
