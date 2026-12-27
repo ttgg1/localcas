@@ -912,6 +912,40 @@ fn completions_order_dedup_and_details() {
 }
 
 #[test]
+fn completions_include_metadata_for_every_registry_entry() {
+    for &(name, _) in registry::COMMANDS
+        .iter()
+        .chain(registry::FUNCTIONS)
+        .chain(registry::UNIT_KEYWORDS)
+    {
+        let c = completions(name, &[]);
+        let completion = c
+            .iter()
+            .find(|candidate| candidate.text == name)
+            .unwrap_or_else(|| panic!("missing completion for `{name}`"));
+        assert!(
+            !completion.signature.is_empty(),
+            "`{name}` missing signature"
+        );
+        assert!(
+            !completion.description.is_empty(),
+            "`{name}` missing description"
+        );
+        assert!(!completion.example.is_empty(), "`{name}` missing example");
+        let compiled = crate::mathlang::compile(&completion.example).unwrap_or_else(|diags| {
+            panic!(
+                "`{name}` example `{}` failed to compile: {diags:?}",
+                completion.example
+            )
+        });
+        assert!(
+            !compiled.sage_code.trim().is_empty(),
+            "`{name}` example compiled to empty Sage"
+        );
+    }
+}
+
+#[test]
 fn completions_are_case_sensitive_and_prefix_only() {
     assert!(completions("SI", &[]).is_empty());
     assert!(completions("Int", &[]).is_empty());

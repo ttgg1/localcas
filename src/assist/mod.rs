@@ -1,7 +1,13 @@
 //! Shared assist metadata and popup state for in-place pickers/completions.
 
+pub mod completion;
+pub mod constants;
+pub mod context;
 pub mod units;
 
+pub use completion::{completion_context, completion_popup, completion_rows, CompletionContext};
+pub use constants::{constant_note, constant_picker_rows};
+pub use context::{popup_for_input, route_assist_keys, update_popup, AssistKeyAction, AssistKeys};
 pub use units::{expr_dimension, unit_picker_rows};
 
 /// Kind of suggestion represented by an [`AssistRow`].
