@@ -168,10 +168,12 @@ impl LocalCasApp {
                     (false, false, false, false)
                 };
 
+                let focused = response.has_focus();
+                let vars = session_var_names(&self.session.entries);
+                let mut focus_lost = false;
                 if response.changed() {
                     self.history_cursor = None;
                     self.refresh_diagnostics();
-                    let vars = session_var_names(&self.session.entries);
                     let updated = update_popup(
                         self.assist_popup.as_ref(),
                         &self.input,
@@ -181,13 +183,33 @@ impl LocalCasApp {
                         false,
                     );
                     self.assist_popup = updated;
+                } else if self.assist_popup.is_some() {
+                    // Cursor-only movement does not change the text, so
+                    // validate an open popup every frame. Never open a popup
+                    // here: ordinary typing without an open popup must stay
+                    // popup-free, and a dismissed picker stays dismissed.
+                    if focused {
+                        let updated = update_popup(
+                            self.assist_popup.as_ref(),
+                            &self.input,
+                            cursor,
+                            &self.browser.constants_catalog,
+                            &vars,
+                            false,
+                        );
+                        self.assist_popup = updated;
+                    } else {
+                        // Clicking a popup row or pressing Esc can surrender
+                        // TextEdit focus on the same frame while still
+                        // interacting with the popup. Close for focus loss
+                        // after popup click/key routing below.
+                        focus_lost = true;
+                    }
                 }
 
                 let mut popup = self.assist_popup.take();
                 let mut accept: Option<(String, usize)> = None;
                 let mut refocus = false;
-                let focused = response.has_focus();
-                let vars = session_var_names(&self.session.entries);
                 let had_popup = popup.is_some();
 
                 if focused && (tab_pressed || backtab_pressed) {
@@ -297,6 +319,12 @@ impl LocalCasApp {
                     set_editor_cursor(ui.ctx(), &self.input, new_cursor);
                     self.refresh_diagnostics();
                     refocus = true;
+                }
+
+                if focus_lost && popup.is_some() {
+                    // Focus moved elsewhere without selecting a row: drop the
+                    // popup so a later Tab/click cannot accept a stale span.
+                    popup = None;
                 }
 
                 if let Some(diagnostic) = self.diagnostics.first() {

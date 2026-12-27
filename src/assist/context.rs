@@ -129,6 +129,44 @@ pub fn update_popup(
                     });
                 }
             }
+            // An explicitly opened quantity-suffix unit picker (`9.81 ` +
+            // Tab, `5 m/` + Tab) is not automatic, so ordinary handling above
+            // returns `None` while typing keeps the caret in the same suffix
+            // span. Preserve and filter that picker instead of closing it.
+            if existing.mode == PopupMode::Units
+                && existing.replace_start <= cursor
+                && existing.replace_start <= input.len()
+                && input.is_char_boundary(existing.replace_start)
+            {
+                let same_trigger =
+                    unit_context_details(input, existing.replace_start).is_some_and(|context| {
+                        context.kind == UnitContextKind::QuantitySuffix
+                            && context.replace_start == existing.replace_start
+                    });
+                if same_trigger {
+                    let query = &input[existing.replace_start..cursor];
+                    if query.chars().any(char::is_whitespace) {
+                        return None;
+                    }
+                    let rows = unit_picker_rows(query, None);
+                    if rows.is_empty() {
+                        return None;
+                    }
+                    let selected = if rows == existing.rows {
+                        existing.selected.min(rows.len() - 1)
+                    } else {
+                        0
+                    };
+                    return Some(AssistPopup {
+                        mode: PopupMode::Units,
+                        rows,
+                        selected,
+                        replace_start: existing.replace_start,
+                        query: query.to_string(),
+                        note: None,
+                    });
+                }
+            }
             None
         }
     }
@@ -711,6 +749,56 @@ mod tests {
         assert_eq!(unchanged.selected, completion_selected.selected);
 
         assert!(update_popup(Some(&typed), "si ", 3, &catalog, &[], false).is_none());
+    }
+
+    #[test]
+    fn update_popup_filters_open_explicit_quantity_unit_picker_without_reopening() {
+        let catalog = catalog();
+        let picker = popup_for_input("9.81 ", 5, &catalog, &[], true).expect("Tab unit picker");
+        assert_eq!(picker.mode, PopupMode::Units);
+        let all_len = picker.rows.len();
+
+        let mut picker = picker;
+        picker.selected = 1;
+        let filtered = update_popup(Some(&picker), "9.81 k", 6, &catalog, &[], false)
+            .expect("typing keeps explicit unit picker open");
+        assert_eq!(filtered.mode, PopupMode::Units);
+        assert_eq!(filtered.replace_start, 5);
+        assert_eq!(filtered.query, "k");
+        assert!(filtered.rows.len() < all_len);
+        assert!(filtered.rows.iter().any(|row| row.insert_text == "kg"));
+        assert!(filtered.rows.iter().any(|row| row.insert_text == "km"));
+        assert_eq!(filtered.selected, 0, "row list changed resets selection");
+
+        let narrowed = update_popup(Some(&filtered), "9.81 kg", 7, &catalog, &[], false)
+            .expect("more typing narrows explicit unit picker");
+        assert_eq!(narrowed.mode, PopupMode::Units);
+        assert_eq!(narrowed.replace_start, 5);
+        assert_eq!(narrowed.query, "kg");
+        assert!(narrowed.rows.iter().any(|row| row.insert_text == "kg"));
+
+        // Removing the query still filters within the same suffix span.
+        let cleared_query = update_popup(Some(&filtered), "9.81 ", 5, &catalog, &[], false)
+            .expect("empty query keeps picker on same span");
+        assert_eq!(cleared_query.mode, PopupMode::Units);
+        assert_eq!(cleared_query.query, "");
+        assert_eq!(cleared_query.rows.len(), all_len);
+
+        // Deleting the trigger space changes the span and closes the picker.
+        assert!(update_popup(Some(&filtered), "9.81", 4, &catalog, &[], false).is_none());
+
+        // A dismissed picker is not reopened by ordinary typing.
+        assert!(update_popup(None, "9.81 k", 6, &catalog, &[], false).is_none());
+
+        // Unit-continuation pickers (`5 m/` + Tab) filter the same way.
+        let slash_picker =
+            popup_for_input("5 m/", 4, &catalog, &[], true).expect("slash unit picker");
+        let filtered_slash = update_popup(Some(&slash_picker), "5 m/s", 5, &catalog, &[], false)
+            .expect("typing after slash filters unit picker");
+        assert_eq!(filtered_slash.mode, PopupMode::Units);
+        assert_eq!(filtered_slash.replace_start, 4);
+        assert_eq!(filtered_slash.query, "s");
+        assert!(filtered_slash.rows.iter().any(|row| row.insert_text == "s"));
     }
 
     #[test]

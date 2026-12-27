@@ -1763,6 +1763,309 @@ fn assist_ordinary_typing_never_opens_popup_and_typing_closes_completion() {
 }
 
 #[test]
+fn assist_explicit_tab_unit_picker_filters_on_typing_and_does_not_reopen() {
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+
+    // Typing filters the explicit-Tab `9.81 ` unit picker, and Tab accepts
+    // into the suffix span.
+    {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("9.81 ")]);
+        assert!(app.assist_popup.is_none());
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        let all_len = app
+            .assist_popup
+            .as_ref()
+            .expect("Tab opens unit picker")
+            .rows
+            .len();
+
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("k")]);
+        assert_eq!(app.input, "9.81 k");
+        let filtered = app
+            .assist_popup
+            .as_ref()
+            .expect("typing keeps explicit unit picker open");
+        assert_eq!(filtered.mode, crate::assist::PopupMode::Units);
+        assert_eq!(filtered.replace_start, 5);
+        assert_eq!(filtered.query, "k");
+        assert!(filtered.rows.len() < all_len);
+        assert!(filtered.rows.iter().any(|row| row.insert_text == "kg"));
+        assert!(filtered.rows.iter().any(|row| row.insert_text == "km"));
+
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("g")]);
+        assert_eq!(app.input, "9.81 kg");
+        let narrowed = app
+            .assist_popup
+            .as_ref()
+            .expect("further typing narrows unit picker");
+        assert_eq!(narrowed.mode, crate::assist::PopupMode::Units);
+        assert_eq!(narrowed.replace_start, 5);
+        assert_eq!(narrowed.query, "kg");
+        assert!(narrowed.rows.iter().any(|row| row.insert_text == "kg"));
+        let selected = narrowed
+            .selected_row()
+            .expect("selected row")
+            .insert_text
+            .clone();
+
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        assert_eq!(app.input, format!("9.81 {selected}"));
+        assert!(app.assist_popup.is_none());
+        assert!(app.session.entries.is_empty());
+    }
+
+    // Dismissing the explicit picker must not reopen it on later typing.
+    {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("9.81 ")]);
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        assert!(app.assist_popup.is_some());
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+        );
+        assert!(app.assist_popup.is_none());
+        assert_eq!(app.input, "9.81 ");
+
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("k")]);
+        assert_eq!(app.input, "9.81 k");
+        assert!(
+            app.assist_popup.is_none(),
+            "dismissed explicit unit picker must not reopen on ordinary typing"
+        );
+    }
+
+    // Deleting the trigger space closes the picker and typing it again does
+    // not reopen the explicit picker.
+    {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("9.81 ")]);
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("k")]);
+        assert!(app.assist_popup.is_some());
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Backspace, egui::Modifiers::NONE)],
+        );
+        assert_eq!(app.input, "9.81 ");
+        assert!(
+            app.assist_popup.is_some(),
+            "clearing the query keeps the picker on the same trigger span"
+        );
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Backspace, egui::Modifiers::NONE)],
+        );
+        assert_eq!(app.input, "9.81");
+        assert!(app.assist_popup.is_none());
+
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text(" ")]);
+        assert_eq!(app.input, "9.81 ");
+        assert!(
+            app.assist_popup.is_none(),
+            "ordinary typing after deleting the trigger must not reopen popup"
+        );
+    }
+}
+
+#[test]
+fn assist_cursor_movement_and_focus_loss_close_or_refresh_popup() {
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+
+    // Left away from `5 m to ` closes the popup; Tab cannot accept into the
+    // stale trigger span and corrupt the input.
+    {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m to ")]);
+        assert!(app.assist_popup.is_some());
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::ArrowLeft, egui::Modifiers::NONE)],
+        );
+        assert!(
+            app.assist_popup.is_none(),
+            "Left away from conversion trigger closes popup"
+        );
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        assert_eq!(
+            app.input, "5 m to ",
+            "Tab after cursor moved left must not accept into stale span"
+        );
+    }
+
+    // Home away from the same trigger closes the popup; moving the cursor
+    // back to the trigger without typing does not auto-open it.
+    {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m to ")]);
+        assert!(app.assist_popup.is_some());
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Home, egui::Modifiers::NONE)],
+        );
+        assert!(app.assist_popup.is_none());
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::End, egui::Modifiers::NONE)],
+        );
+        assert!(
+            app.assist_popup.is_none(),
+            "cursor-only movement back to trigger must not auto-open popup"
+        );
+    }
+
+    // Right and End away from a mid-input conversion trigger close its popup.
+    for (key, expected_input) in [
+        (egui::Key::ArrowRight, "5 m to ft + 2"),
+        (egui::Key::End, "5 m to ft + 2"),
+    ] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m to ft")]);
+        let popup = app.assist_popup.as_ref().expect("conversion target popup");
+        assert_eq!(popup.mode, crate::assist::PopupMode::Units);
+        assert_eq!(popup.replace_start, 7);
+        assert_eq!(popup.query, "ft");
+
+        app.input = "5 m to ft + 2".to_string();
+        app.pending_cursor = Some(9);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            app.assist_popup.is_some(),
+            "cursor still in trigger span keeps popup"
+        );
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(key, egui::Modifiers::NONE)],
+        );
+        assert_eq!(app.input, expected_input);
+        assert!(
+            app.assist_popup.is_none(),
+            "{key:?} away from trigger closes popup"
+        );
+    }
+
+    // Moving within the `#` token refreshes the picker query.
+    {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#spe")]);
+        assert_eq!(app.assist_popup.as_ref().unwrap().query, "spe");
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::ArrowLeft, egui::Modifiers::NONE)],
+        );
+        let refreshed = app.assist_popup.as_ref().expect("still in # trigger span");
+        assert_eq!(refreshed.mode, crate::assist::PopupMode::Constants);
+        assert_eq!(refreshed.replace_start, 0);
+        assert_eq!(refreshed.query, "sp");
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Home, egui::Modifiers::NONE)],
+        );
+        assert!(
+            app.assist_popup.is_none(),
+            "Home leaving # trigger span closes popup"
+        );
+    }
+
+    // Focus loss closes the popup and later Tab cannot corrupt the input.
+    {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m to ")]);
+        assert!(app.assist_popup.is_some());
+        ctx.memory_mut(|memory| memory.surrender_focus(input::input_id()));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(app.assist_popup.is_none(), "focus loss closes popup");
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        assert_eq!(
+            app.input, "5 m to ",
+            "Tab after focus loss must not accept into stale span"
+        );
+    }
+}
+
+#[test]
 fn assist_completion_popup_renders_selected_metadata_and_contextual_ranking() {
     let ctx = egui::Context::default();
     let mut app = LocalCasApp::test_app(&ctx);
