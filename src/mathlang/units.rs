@@ -1438,6 +1438,95 @@ pub fn unit_metadata(id: &str) -> Option<&'static UnitMetadata> {
     UNIT_METADATA.iter().find(|metadata| metadata.id == id)
 }
 
+/// Resolved metadata for a canonical unit id, alias/spelling, or allowed
+/// immediate SI-prefixed unit token.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnitTokenMetadata {
+    /// Canonical unit token/id (normalized, e.g. `m`, `km`, `MeV`, `ohm`).
+    pub id: String,
+    /// Human-readable unit name (e.g. `metre`, `kilometre`).
+    pub display_name: String,
+    /// One-line description derived from [`UNIT_METADATA`] (e.g. `Length (metre)`).
+    pub description: String,
+    /// Physical quantity family (e.g. `Length`).
+    pub family: &'static str,
+    pub dimension: UnitDimension,
+    /// True only for an unprefixed canonical unit that accepts SI prefixes.
+    pub prefixable: bool,
+}
+
+/// Resolve a single unit token (canonical id, alias/normalized spelling, or
+/// allowed immediate SI-prefixed form) to inline metadata.
+///
+/// Rejects empty/whitespace-containing tokens, unknown spellings, and
+/// prefixed forms whose base unit is not prefixable.
+pub fn unit_token_metadata(raw: &str) -> Option<UnitTokenMetadata> {
+    let token = raw.trim();
+    if token.is_empty() || token.chars().any(char::is_whitespace) {
+        return None;
+    }
+    let canonical = canonicalize_unit_spelling(token)?;
+    if let Some(metadata) = unit_metadata(&canonical) {
+        return Some(UnitTokenMetadata {
+            id: metadata.id.to_string(),
+            display_name: metadata.display_name.to_string(),
+            description: metadata.description.to_string(),
+            family: metadata.family,
+            dimension: metadata.dimension,
+            prefixable: metadata.prefixable,
+        });
+    }
+    prefixed_unit_token_metadata(&canonical)
+}
+
+fn prefixed_unit_token_metadata(canonical_id: &str) -> Option<UnitTokenMetadata> {
+    let mut best: Option<&UnitMetadata> = None;
+    for metadata in UNIT_METADATA {
+        if !metadata.prefixable {
+            continue;
+        }
+        let Some(prefix_symbol) = canonical_id.strip_suffix(metadata.id) else {
+            continue;
+        };
+        if prefix_symbol.is_empty() || !is_prefix_symbol(prefix_symbol) {
+            continue;
+        }
+        if best.is_none_or(|current| metadata.id.len() > current.id.len()) {
+            best = Some(metadata);
+        }
+    }
+    let base = best?;
+    let prefix_symbol = &canonical_id[..canonical_id.len() - base.id.len()];
+    let prefix_name = prefix_long_name(prefix_symbol)?;
+    let display_name = format!("{prefix_name}{}", base.display_name);
+    Some(UnitTokenMetadata {
+        id: canonical_id.to_string(),
+        display_name: display_name.clone(),
+        description: format!("{} ({display_name})", base.family),
+        family: base.family,
+        dimension: base.dimension,
+        prefixable: false,
+    })
+}
+
+fn is_prefix_symbol(symbol: &str) -> bool {
+    UNIT_PREFIXES.iter().any(|(_, emitted)| *emitted == symbol)
+}
+
+fn prefix_long_name(symbol: &str) -> Option<&'static str> {
+    let mut fallback: Option<&'static str> = None;
+    for (spelling, emitted) in UNIT_PREFIXES {
+        if *emitted != symbol {
+            continue;
+        }
+        if *spelling != *emitted {
+            return Some(*spelling);
+        }
+        fallback.get_or_insert(*spelling);
+    }
+    fallback
+}
+
 fn prefixed_unit_dimension(canonical_id: &str) -> Option<UnitDimension> {
     let mut prefixes: Vec<&str> = UNIT_PREFIXES.iter().map(|(text, _)| *text).collect();
     prefixes.sort_by(|left, right| right.len().cmp(&left.len()).then_with(|| left.cmp(right)));

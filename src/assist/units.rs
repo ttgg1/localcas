@@ -2,9 +2,10 @@
 
 use crate::assist::{AssistKind, AssistRow};
 use crate::mathlang::ast::{BinaryOp, ConversionTarget, Expr, UnaryOp};
+pub use crate::mathlang::units::UnitTokenMetadata;
 use crate::mathlang::units::{
-    canonicalize_unit_spelling, composite_unit_dimension, UnitDimension, UnitExponent,
-    UnitMetadata, UNIT_ALIASES, UNIT_METADATA,
+    canonicalize_unit_spelling, composite_unit_dimension, unit_token_metadata, UnitDimension,
+    UnitExponent, UnitMetadata, UNIT_ALIASES, UNIT_METADATA,
 };
 
 struct ExtraUnit {
@@ -367,6 +368,46 @@ fn match_tier(
         }
     }
     (best < 3).then_some(best)
+}
+
+/// Resolve one unit token to the metadata needed for inline display.
+///
+/// Accepts canonical unit ids, aliases/normalized spellings, allowed
+/// immediate SI-prefixed forms, and curated prefixed/compound entries from
+/// [`EXTRA_UNITS`]. Rejects unknown tokens, conversion keywords (`to`, `base`,
+/// `optimal`), compound expressions not in the curated extras, and prefixed
+/// forms whose base unit is not prefixable.
+pub fn unit_for_token(token: &str) -> Option<UnitTokenMetadata> {
+    let trimmed = token.trim();
+    if trimmed.is_empty()
+        || trimmed.chars().any(char::is_whitespace)
+        || matches!(trimmed, "to" | "base" | "optimal")
+    {
+        return None;
+    }
+    if let Some(spec) = EXTRA_UNITS
+        .iter()
+        .find(|spec| spec.expr == trimmed || spec.display == trimmed)
+    {
+        let derived = unit_token_metadata(spec.expr);
+        let display_name = derived
+            .map(|metadata| metadata.display_name)
+            .unwrap_or_else(|| {
+                spec.description
+                    .split_once(" (")
+                    .map(|(_, name)| name.trim_end_matches(')').to_string())
+                    .unwrap_or_else(|| spec.description.to_string())
+            });
+        return Some(UnitTokenMetadata {
+            id: spec.expr.to_string(),
+            display_name,
+            description: spec.description.to_string(),
+            family: spec.family,
+            dimension: spec.dimension,
+            prefixable: false,
+        });
+    }
+    unit_token_metadata(trimmed)
 }
 
 /// Build unit picker rows, optionally restricted to a compatible dimension.
@@ -796,6 +837,177 @@ mod tests {
                     Some(spec.dimension),
                     "resolver mismatch for curated `{}`",
                     spec.expr
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn unit_lookup_resolves_canonical_aliases_prefixed_and_curated_entries() {
+        let metre = unit_for_token("m").expect("metre lookup");
+        assert_eq!(metre.id, "m");
+        assert_eq!(metre.display_name, "metre");
+        assert_eq!(metre.description, "Length (metre)");
+        assert_eq!(metre.family, "Length");
+        assert_eq!(metre.dimension, UnitDimension::LENGTH);
+        assert!(metre.prefixable);
+
+        for alias in ["metre", "meter", "meters", "metres"] {
+            let resolved = unit_for_token(alias).unwrap_or_else(|| panic!("alias {alias}"));
+            assert_eq!(resolved, metre, "{alias}");
+        }
+        let foot = unit_for_token("feet").expect("feet lookup");
+        assert_eq!(foot.id, "ft");
+        assert_eq!(foot.description, "Length (foot)");
+        assert!(!foot.prefixable);
+
+        let km = unit_for_token("km").expect("km lookup");
+        assert_eq!(km.id, "km");
+        assert_eq!(km.display_name, "kilometre");
+        assert_eq!(km.description, "Length (kilometre)");
+        assert_eq!(km.family, "Length");
+        assert_eq!(km.dimension, UnitDimension::LENGTH);
+        assert!(!km.prefixable);
+        assert_eq!(unit_for_token("kilometers").expect("kilometers"), km);
+        assert_eq!(unit_for_token("kilometres").expect("kilometres"), km);
+
+        let micrometre = unit_for_token("µm").expect("µm lookup");
+        assert_eq!(micrometre.id, "um");
+        assert_eq!(micrometre.display_name, "micrometre");
+        assert_eq!(micrometre.description, "Length (micrometre)");
+        assert_eq!(unit_for_token("um").expect("um"), micrometre);
+
+        let mev = unit_for_token("MeV").expect("MeV lookup");
+        assert_eq!(mev.id, "MeV");
+        assert_eq!(mev.display_name, "megaelectronvolt");
+        assert_eq!(mev.description, "Energy (megaelectronvolt)");
+        assert_eq!(mev.family, "Energy");
+        assert_eq!(mev.dimension, UnitDimension::ENERGY);
+        let kwh = unit_for_token("kWh").expect("kWh lookup");
+        assert_eq!(kwh.id, "kWh");
+        assert_eq!(kwh.description, "Energy (kilowatt-hour)");
+        assert_eq!(kwh.dimension, UnitDimension::ENERGY);
+
+        // Generic SI-prefixed units not curated in EXTRA_UNITS still resolve.
+        let terahertz = unit_for_token("THz").expect("THz lookup");
+        assert_eq!(terahertz.id, "THz");
+        assert_eq!(terahertz.display_name, "terahertz");
+        assert_eq!(terahertz.description, "Frequency (terahertz)");
+        assert_eq!(terahertz.family, "Frequency");
+        assert_eq!(terahertz.dimension, UnitDimension::FREQUENCY);
+        assert!(!terahertz.prefixable);
+
+        let speed = unit_for_token("m/s").expect("m/s lookup");
+        assert_eq!(speed.id, "m/s");
+        assert_eq!(speed.display_name, "metre per second");
+        assert_eq!(speed.description, "Speed (metre per second)");
+        assert_eq!(speed.family, "Speed");
+        assert_eq!(speed.dimension, UnitDimension::VELOCITY);
+        assert!(!speed.prefixable);
+        let kmh = unit_for_token("km/h").expect("km/h lookup");
+        assert_eq!(kmh.id, "km/h");
+        assert_eq!(kmh.display_name, "kilometre per hour");
+        assert_eq!(kmh.description, "Speed (kilometre per hour)");
+        assert_eq!(kmh.dimension, UnitDimension::VELOCITY);
+        let acceleration = unit_for_token("m/s^2").expect("m/s^2 lookup");
+        assert_eq!(acceleration.id, "m/s^2");
+        assert_eq!(acceleration.display_name, "metre per second squared");
+        assert_eq!(
+            acceleration.description,
+            "Acceleration (metre per second squared)"
+        );
+        assert_eq!(acceleration.family, "Acceleration");
+        assert_eq!(acceleration.dimension, UnitDimension::ACCELERATION);
+        assert!(!acceleration.prefixable);
+
+        // Unicode aliases resolve through canonical normalization.
+        assert_eq!(unit_for_token("Ω").expect("Ω").id, "ohm");
+        assert_eq!(unit_for_token("°C").expect("°C").id, "degC");
+        assert_eq!(unit_for_token("Å").expect("Å").id, "angstrom");
+    }
+
+    #[test]
+    fn unit_lookup_rejects_unknown_keywords_and_nonprefixable_prefixed_forms() {
+        for token in [
+            "",
+            "   ",
+            "no-such-unit-xyz",
+            "to",
+            "base",
+            "optimal",
+            "mean",
+            "5 m",
+            "m s",
+            "m/s extra",
+        ] {
+            assert!(
+                unit_for_token(token).is_none(),
+                "`{token}` must not resolve"
+            );
+        }
+        for token in ["kft", "kmin", "mmin", "kbarn", "mkg", "kday", "daft", "c"] {
+            assert!(
+                unit_for_token(token).is_none(),
+                "non-prefixable prefixed `{token}` must not resolve"
+            );
+        }
+        // Canonical `kg` is a base catalog unit, not prefix `k` + `g`.
+        assert_eq!(unit_for_token("kg").expect("kg").id, "kg");
+        assert!(unit_for_token("mg").is_some());
+    }
+
+    #[test]
+    fn unit_lookup_covers_all_metadata_aliases_extras_and_unit_keywords() {
+        for metadata in UNIT_METADATA {
+            let resolved = unit_for_token(metadata.id)
+                .unwrap_or_else(|| panic!("canonical `{}` missing lookup", metadata.id));
+            assert_eq!(resolved.id, metadata.id);
+            assert_eq!(resolved.display_name, metadata.display_name);
+            assert_eq!(resolved.description, metadata.description);
+            assert_eq!(resolved.family, metadata.family);
+            assert_eq!(resolved.dimension, metadata.dimension);
+            assert_eq!(resolved.prefixable, metadata.prefixable);
+            assert!(
+                resolved.description.contains(" (") && resolved.description.ends_with(')'),
+                "unit `{}` needs a useful one-line description: {}",
+                metadata.id,
+                resolved.description
+            );
+        }
+        for &(alias, canonical) in UNIT_ALIASES {
+            let resolved =
+                unit_for_token(alias).unwrap_or_else(|| panic!("alias `{alias}` missing lookup"));
+            let metadata = crate::mathlang::units::unit_metadata(canonical)
+                .unwrap_or_else(|| panic!("alias target `{canonical}` missing metadata"));
+            assert_eq!(resolved.id, canonical, "alias `{alias}`");
+            assert_eq!(resolved.display_name, metadata.display_name, "{alias}");
+            assert_eq!(resolved.description, metadata.description, "{alias}");
+            assert_eq!(resolved.family, metadata.family, "{alias}");
+            assert_eq!(resolved.dimension, metadata.dimension, "{alias}");
+            assert_eq!(resolved.prefixable, metadata.prefixable, "{alias}");
+        }
+        for spec in EXTRA_UNITS {
+            let resolved = unit_for_token(spec.expr)
+                .unwrap_or_else(|| panic!("extra `{}` missing lookup", spec.expr));
+            assert_eq!(resolved.id, spec.expr);
+            assert_eq!(resolved.description, spec.description);
+            assert_eq!(resolved.family, spec.family);
+            assert_eq!(resolved.dimension, spec.dimension);
+            assert!(!resolved.display_name.is_empty());
+            assert!(!resolved.description.is_empty());
+            assert!(!resolved.prefixable);
+        }
+        for completion in crate::help::completions("", &[]) {
+            if completion.kind != crate::help::CompletionKind::Unit {
+                continue;
+            }
+            let token = completion.text.as_str();
+            if matches!(token, "to" | "base") {
+                assert!(unit_for_token(token).is_none(), "{token}");
+            } else {
+                assert!(
+                    unit_for_token(token).is_some(),
+                    "unit keyword `{token}` missing lookup metadata"
                 );
             }
         }

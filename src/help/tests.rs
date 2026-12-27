@@ -921,6 +921,161 @@ fn completions_order_dedup_and_details() {
 }
 
 #[test]
+fn completion_details_exposes_exact_per_symbol_metadata() {
+    let mean = completion_details("mean").expect("mean metadata");
+    assert_eq!(mean.text, "mean");
+    assert_eq!(mean.kind, CompletionKind::Function);
+    assert_eq!(mean.signature, "mean(list)");
+    assert_eq!(mean.description, "arithmetic mean");
+    assert_eq!(mean.example, "mean([1, 2, 3, 4])");
+
+    let normal = completion_details("normal").expect("normal metadata");
+    assert_eq!(normal.text, "normal");
+    assert_eq!(normal.kind, CompletionKind::Function);
+    assert_eq!(normal.signature, "normal(mu, sigma, x)");
+    assert_eq!(normal.description, "normal probability density");
+    assert_eq!(normal.example, "normal(0, 1, x)");
+
+    let int = completion_details("int").expect("int metadata");
+    assert_eq!(int.kind, CompletionKind::Command);
+    assert_eq!(int.signature, "int <integrand> d<var>");
+    assert_eq!(int.description, "definite or indefinite integral");
+    assert_eq!(int.example, "int x^2 dx");
+
+    let pi = completion_details("pi").expect("static constant metadata");
+    assert_eq!(pi.signature, "pi");
+    assert_eq!(
+        pi.description,
+        "ratio of a circle's circumference to its diameter"
+    );
+    assert_eq!(pi.example, "pi");
+
+    // Exact lookup only: no prefix or case folding.
+    assert!(completion_details("mea").is_none());
+    assert!(completion_details("Mean").is_none());
+    assert!(completion_details("").is_none());
+    assert!(completion_details("no-such-entry").is_none());
+
+    // The exact API returns the same metadata source as completions.
+    for name in ["mean", "normal", "sin", "int", "to", "m"] {
+        let exact = completion_details(name).unwrap_or_else(|| panic!("missing {name}"));
+        let row = completions(name, &[])
+            .into_iter()
+            .find(|completion| completion.text == name)
+            .unwrap_or_else(|| panic!("missing completion row {name}"));
+        assert_eq!(exact, row, "{name}");
+    }
+    let to = completion_details("to").expect("unit keyword metadata");
+    assert_eq!(to.kind, CompletionKind::Unit);
+    assert_eq!(to.signature, "to <unit>");
+    assert_eq!(to.example, "5 m to ft");
+}
+
+#[test]
+fn every_command_and_function_has_specific_compiling_completion_metadata() {
+    let help_summaries: HashSet<&str> = all_entries().iter().map(|entry| entry.summary).collect();
+    let mut descriptions = HashSet::new();
+    for &(name, detail) in registry::COMMANDS.iter().chain(registry::FUNCTIONS) {
+        let completion =
+            completion_details(name).unwrap_or_else(|| panic!("missing metadata for `{name}`"));
+        assert_eq!(completion.text, name);
+        assert!(
+            !completion.signature.is_empty(),
+            "`{name}` missing exact signature"
+        );
+        assert_ne!(
+            completion.signature,
+            format!("{name}(...)"),
+            "`{name}` signature is a generic placeholder"
+        );
+        assert!(
+            !completion.description.is_empty(),
+            "`{name}` missing description"
+        );
+        assert!(!completion.example.is_empty(), "`{name}` missing example");
+        assert!(
+            detail.contains(" (") && detail.ends_with(')'),
+            "`{name}` detail lacks structured signature/description: {detail}"
+        );
+        assert!(
+            !help_summaries.contains(completion.description),
+            "`{name}` description is a shared Help summary instead of per-symbol metadata: {}",
+            completion.description
+        );
+        assert!(
+            descriptions.insert(completion.description),
+            "duplicate generic description for `{name}`: {}",
+            completion.description
+        );
+        let kind = if registry::COMMANDS.iter().any(|(token, _)| *token == name) {
+            CompletionKind::Command
+        } else {
+            CompletionKind::Function
+        };
+        assert_eq!(completion.kind, kind, "{name}");
+        if detail.starts_with("Constant ") {
+            assert_eq!(completion.signature, name, "{name} constant signature");
+        } else {
+            assert!(
+                completion.signature.contains(name),
+                "`{name}` signature `{}` should name the token",
+                completion.signature
+            );
+        }
+        let compiled = crate::mathlang::compile(&completion.example).unwrap_or_else(|diags| {
+            panic!(
+                "`{name}` example `{}` failed to compile: {diags:?}",
+                completion.example
+            )
+        });
+        assert!(
+            !compiled.sage_code.trim().is_empty(),
+            "`{name}` example compiled to empty Sage"
+        );
+    }
+}
+
+#[test]
+fn completion_details_constant_tokens_match_static_sage_catalog() {
+    let catalog = crate::constants::ConstantsCatalog {
+        available: false,
+        codata: None,
+        entries: crate::constants::ConstantsCatalog::static_sage_entries(),
+        error: None,
+    };
+    for constant in catalog.sage_entries() {
+        let mut tokens = vec![
+            constant.name.clone(),
+            constant.insert.trim_start_matches('#').to_string(),
+        ];
+        tokens.extend(constant.aliases.iter().cloned());
+        for token in tokens {
+            let completion = completion_details(&token)
+                .unwrap_or_else(|| panic!("static constant `{token}` missing completion metadata"));
+            assert_eq!(completion.signature, token, "{token}");
+            assert!(!completion.description.is_empty(), "{token}");
+            assert_eq!(completion.example, token, "{token}");
+            let details = crate::assist::constant_for_token(&catalog, &token)
+                .unwrap_or_else(|| panic!("static constant `{token}` missing catalog lookup"));
+            assert_eq!(details.source, crate::constants::ConstantSource::Sage);
+        }
+    }
+    for &(name, detail) in registry::FUNCTIONS {
+        if !detail.starts_with("Constant ") {
+            continue;
+        }
+        let details = crate::assist::constant_for_token(&catalog, name)
+            .unwrap_or_else(|| panic!("registry constant `{name}` missing catalog entry"));
+        let expected_token = match name {
+            "I" => "i",
+            "oo" | "infinity" => "inf",
+            other => other,
+        };
+        assert_eq!(details.token, expected_token, "{name}");
+    }
+}
+
+#[test]
 fn completions_include_metadata_for_every_registry_entry() {
     for &(name, _) in registry::COMMANDS
         .iter()

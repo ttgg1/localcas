@@ -12,6 +12,13 @@ pub(super) fn completion_metadata(
     text: &str,
     detail: &'static str,
 ) -> (String, &'static str, String) {
+    if let Some((signature, description)) = parse_structured_detail(detail) {
+        let example = help_key(text)
+            .and_then(registry::entry)
+            .map(|entry| example_for(entry, text, detail))
+            .unwrap_or_else(|| format!("{text}(x)"));
+        return (signature.to_string(), description, example);
+    }
     if let Some(entry) = help_key(text).and_then(registry::entry) {
         let kind = if registry::COMMANDS.iter().any(|&(name, _)| name == text) {
             CompletionKind::Command
@@ -24,6 +31,28 @@ pub(super) fn completion_metadata(
         return (signature, description, example);
     }
     unit_keyword_metadata(text, detail)
+}
+
+/// Parse the structured registry detail convention used by commands/functions:
+/// `"<Kind> <signature> (<concise description>)"`. Descriptions may contain
+/// nested parentheses; the signature ends at the first `" ("` separator.
+fn parse_structured_detail(detail: &'static str) -> Option<(&'static str, &'static str)> {
+    if !detail.starts_with("Command ")
+        && !detail.starts_with("Function ")
+        && !detail.starts_with("Constant ")
+    {
+        return None;
+    }
+    let body = detail
+        .strip_prefix("Command ")
+        .or_else(|| detail.strip_prefix("Function "))
+        .or_else(|| detail.strip_prefix("Constant "))?;
+    let description = body.strip_suffix(')')?;
+    let (signature, description) = description.split_once(" (")?;
+    if signature.is_empty() || description.is_empty() {
+        return None;
+    }
+    Some((signature, description))
 }
 
 /// Map every command/function completion name to its Help registry entry key.
@@ -298,28 +327,65 @@ mod tests {
     }
 
     #[test]
-    fn metadata_reuses_help_summary_syntax_and_example() {
-        let int_entry = registry::entry("int").expect("int help");
-        let metadata = completion_metadata("int", "Integral");
-        assert_eq!(metadata.1, int_entry.summary);
-        assert_eq!(metadata.0, int_entry.syntax[0]);
-        assert_eq!(
-            metadata.2,
-            int_entry
-                .examples
-                .iter()
-                .find(|example| mentions_token(example.input, "int"))
-                .expect("int example")
-                .input
+    fn structured_details_drive_signature_description_and_example() {
+        let (signature, description, example) = completion_metadata(
+            "int",
+            "Command int <integrand> d<var> (definite or indefinite integral)",
         );
+        assert_eq!(signature, "int <integrand> d<var>");
+        assert_eq!(description, "definite or indefinite integral");
+        assert_eq!(example, "int x^2 dx");
 
-        let numerics = registry::entry("numerics").expect("numerics help");
-        let nint = completion_metadata("nint", "Function nint(...)");
-        assert_eq!(nint.1, numerics.summary);
-        assert!(numerics.syntax.contains(&nint.0.as_str()));
-        assert!(numerics
-            .examples
-            .iter()
-            .any(|example| example.input == nint.2));
+        let (signature, description, example) =
+            completion_metadata("mean", "Function mean(list) (arithmetic mean)");
+        assert_eq!(signature, "mean(list)");
+        assert_eq!(description, "arithmetic mean");
+        assert_eq!(example, "mean([1, 2, 3, 4])");
+
+        let (signature, description, example) = completion_metadata(
+            "normal",
+            "Function normal(mu, sigma, x) (normal probability density)",
+        );
+        assert_eq!(signature, "normal(mu, sigma, x)");
+        assert_eq!(description, "normal probability density");
+        assert_eq!(example, "normal(0, 1, x)");
+    }
+
+    #[test]
+    fn structured_detail_parser_handles_nested_parentheses_and_rejects_prose() {
+        let (signature, description) =
+            parse_structured_detail("Constant golden_ratio (golden ratio phi = (1 + sqrt(5))/2)")
+                .expect("nested description");
+        assert_eq!(signature, "golden_ratio");
+        assert_eq!(description, "golden ratio phi = (1 + sqrt(5))/2");
+        assert_eq!(
+            parse_structured_detail(
+                "Function unit(unit) (explicit unit quantity, e.g. unit(m) is 1 m)"
+            ),
+            Some(("unit(unit)", "explicit unit quantity, e.g. unit(m) is 1 m"))
+        );
+        assert_eq!(parse_structured_detail("Integral"), None);
+        assert_eq!(parse_structured_detail("Function sin(x) (sine"), None);
+        assert_eq!(
+            parse_structured_detail("Function sin(x) missing parens"),
+            None
+        );
+        assert_eq!(parse_structured_detail("Unit m (meter)"), None);
+    }
+
+    #[test]
+    fn unit_keywords_keep_legacy_fallback_metadata() {
+        let (signature, description, example) = completion_metadata("m", "Unit meter (length)");
+        assert_eq!(signature, "m");
+        assert_eq!(description, "Unit meter (length)");
+        assert_eq!(example, "5 m");
+        let (signature, description, example) =
+            completion_metadata("to", "Unit conversion keyword (expr to <unit>, to base)");
+        assert_eq!(signature, "to <unit>");
+        assert_eq!(
+            description,
+            "Unit conversion keyword (expr to <unit>, to base)"
+        );
+        assert_eq!(example, "5 m to ft");
     }
 }

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use crate::assist::{AssistKind, AssistRow};
 use crate::constants::{
-    CatalogConstant, ConstantSource, ConstantsCatalog, UNAVAILABLE_SCIPY_MESSAGE,
+    CatalogConstant, ConstantCategory, ConstantSource, ConstantsCatalog, UNAVAILABLE_SCIPY_MESSAGE,
 };
 
 /// Preferred conventional short aliases keyed by normalized SciPy slug.
@@ -126,6 +126,116 @@ pub fn constant_picker_rows(catalog: &ConstantsCatalog, query: &str) -> Vec<Assi
 
     ranked.sort_by_key(|(tier, _)| *tier);
     ranked.into_iter().map(|(_, row)| row).collect()
+}
+
+/// Resolved constant metadata for one source token, ready for inline display.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConstantDetails<'a> {
+    pub constant: &'a CatalogConstant,
+    /// Canonical/preferred insertion token (`#c`, `#slug`, or bare `pi`).
+    pub token: String,
+    pub title: String,
+    pub description: String,
+    pub value: String,
+    pub units: Option<String>,
+    /// Formatted `value units` or `value dimensionless`.
+    pub value_units: String,
+    /// Source/provenance line (e.g. `SciPy · CODATA 2022`, `Sage · exact`).
+    pub provenance: String,
+    pub source: ConstantSource,
+    pub category: ConstantCategory,
+}
+
+impl ConstantDetails<'_> {
+    /// Concise description for the inline help line: the title for runtime
+    /// SciPy entries (whose catalog description is generic) and the catalog
+    /// description for static Sage constants (falling back to the title).
+    pub fn inline_description(&self) -> &str {
+        match self.source {
+            ConstantSource::SciPy => self.title.as_str(),
+            ConstantSource::Sage if !self.description.is_empty() => self.description.as_str(),
+            ConstantSource::Sage => self.title.as_str(),
+        }
+    }
+}
+
+/// Resolve an exact constant source token against the current catalog.
+///
+/// `#alias`/`#slug` tokens resolve runtime SciPy physical constants when the
+/// catalog is available (`available && error.is_none()`); bare static Sage
+/// names/aliases resolve the bundled Sage constants and stay usable when
+/// SciPy is absent. Unknown tokens, bare physical-constant names, and
+/// unavailable SciPy entries return `None`.
+pub fn constant_for_token<'a>(
+    catalog: &'a ConstantsCatalog,
+    token: &str,
+) -> Option<ConstantDetails<'a>> {
+    let trimmed = token.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let (name, hashed) = match trimmed.strip_prefix('#') {
+        Some(rest) => (rest, true),
+        None => (trimmed, false),
+    };
+    if name.is_empty()
+        || !name
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+    {
+        return None;
+    }
+    let constant = if hashed {
+        if !catalog.available || catalog.error.is_some() {
+            return None;
+        }
+        catalog.entries.iter().find(|constant| {
+            constant.source == ConstantSource::SciPy && scipy_token_matches(constant, name)
+        })?
+    } else {
+        catalog.entries.iter().find(|constant| {
+            constant.source == ConstantSource::Sage && sage_token_matches(constant, name)
+        })?
+    };
+    Some(constant_details(constant, catalog))
+}
+
+fn scipy_token_matches(constant: &CatalogConstant, name: &str) -> bool {
+    preferred_alias(constant).is_some_and(|alias| alias == name)
+        || constant.aliases.iter().any(|alias| alias == name)
+        || canonical_slug(constant) == name
+        || constant.name == name
+}
+
+fn sage_token_matches(constant: &CatalogConstant, name: &str) -> bool {
+    constant.name == name
+        || primary_insert(constant) == name
+        || constant.aliases.iter().any(|alias| alias == name)
+}
+
+fn constant_details<'a>(
+    constant: &'a CatalogConstant,
+    catalog: &ConstantsCatalog,
+) -> ConstantDetails<'a> {
+    let (value_units, provenance) = value_units_and_provenance(constant, catalog);
+    let units = constant
+        .units
+        .as_deref()
+        .map(str::trim)
+        .filter(|units| !units.is_empty())
+        .map(str::to_string);
+    ConstantDetails {
+        constant,
+        token: primary_insert(constant),
+        title: constant.title.trim().to_string(),
+        description: constant.description.trim().to_string(),
+        value: constant.value.trim().to_string(),
+        units,
+        value_units,
+        provenance,
+        source: constant.source,
+        category: constant.category,
+    }
 }
 
 fn primary_insert(constant: &CatalogConstant) -> String {
@@ -653,6 +763,169 @@ mod tests {
                 "static example `{}` must compile",
                 row.example
             );
+        }
+    }
+
+    #[test]
+    fn constant_for_token_resolves_hashed_scipy_tokens_and_bare_sage_tokens() {
+        let catalog = available_catalog();
+        let c = constant_for_token(&catalog, "#c").expect("#c lookup");
+        assert_eq!(c.constant.name, "speed_of_light_in_vacuum");
+        assert_eq!(c.token, "#c");
+        assert_eq!(c.title, "speed of light in vacuum");
+        assert_eq!(
+            c.description,
+            "Physical constant reported by SciPy at runtime."
+        );
+        assert_eq!(c.value, "299792458.0");
+        assert_eq!(c.units.as_deref(), Some("m s^-1"));
+        assert_eq!(c.value_units, "299792458.0 m s^-1");
+        assert_eq!(c.provenance, "SciPy · CODATA 2022");
+        assert_eq!(c.source, ConstantSource::SciPy);
+        assert_eq!(c.category, ConstantCategory::Physical);
+        assert_eq!(c.inline_description(), "speed of light in vacuum");
+
+        for token in ["#speed_of_light", "#speed_of_light_in_vacuum", " #c "] {
+            let resolved =
+                constant_for_token(&catalog, token).unwrap_or_else(|| panic!("{token} lookup"));
+            assert_eq!(
+                resolved.constant.name, "speed_of_light_in_vacuum",
+                "{token}"
+            );
+            assert_eq!(resolved.token, "#c", "{token}");
+        }
+        assert_eq!(
+            constant_for_token(&catalog, "#Boltzmann")
+                .expect("Boltzmann alias")
+                .token,
+            "#k_B"
+        );
+        let fallback = constant_for_token(&catalog, "#slug_with_underscore").expect("slug lookup");
+        assert_eq!(fallback.token, "#slug_with_underscore");
+        assert_eq!(fallback.value_units, "42.0 m");
+        assert_eq!(fallback.inline_description(), "Slug with underscore");
+
+        let pi = constant_for_token(&catalog, "pi").expect("pi lookup");
+        assert_eq!(pi.token, "pi");
+        assert_eq!(pi.source, ConstantSource::Sage);
+        assert_eq!(pi.category, ConstantCategory::Mathematical);
+        assert_eq!(pi.title, "Pi");
+        assert!(pi.description.contains("circle's circumference"));
+        assert_eq!(pi.value_units, "3.14159265358979323846... dimensionless");
+        assert_eq!(pi.provenance, "Sage · exact");
+        assert_eq!(pi.inline_description(), pi.description);
+        assert_eq!(constant_for_token(&catalog, "oo").unwrap().token, "inf");
+        assert_eq!(
+            constant_for_token(&catalog, "infinity").unwrap().token,
+            "inf"
+        );
+        assert_eq!(constant_for_token(&catalog, "I").unwrap().token, "i");
+
+        for token in [
+            "",
+            " ",
+            "#",
+            "unknown",
+            "#unknown",
+            "c",
+            "hbar",
+            "speed_of_light",
+            "#pi",
+            "pi#",
+            "#c extra",
+            "#m/s",
+        ] {
+            assert!(
+                constant_for_token(&catalog, token).is_none(),
+                "`{token}` must not resolve"
+            );
+        }
+    }
+
+    #[test]
+    fn constant_for_token_keeps_static_sage_when_scipy_is_unavailable() {
+        let catalog = unavailable_catalog();
+        for token in [
+            "#c",
+            "#hbar",
+            "#k_B",
+            "#N_A",
+            "#speed_of_light",
+            "#slug_with_underscore",
+        ] {
+            assert!(
+                constant_for_token(&catalog, token).is_none(),
+                "unavailable SciPy token `{token}` must not resolve"
+            );
+        }
+        let pi = constant_for_token(&catalog, "pi").expect("static pi stays usable");
+        assert_eq!(pi.source, ConstantSource::Sage);
+        assert_eq!(constant_for_token(&catalog, "oo").unwrap().token, "inf");
+        assert_eq!(constant_for_token(&catalog, "I").unwrap().token, "i");
+
+        let mut error_catalog = available_catalog();
+        error_catalog.error = Some("SciPy missing".into());
+        assert!(constant_for_token(&error_catalog, "#c").is_none());
+        assert!(constant_for_token(&error_catalog, "pi").is_some());
+
+        let mut unavailable_with_entries = available_catalog();
+        unavailable_with_entries.available = false;
+        assert!(constant_for_token(&unavailable_with_entries, "#c").is_none());
+        assert!(constant_for_token(&unavailable_with_entries, "golden_ratio").is_some());
+    }
+
+    #[test]
+    fn constant_lookup_covers_every_catalog_entry_token_and_provenance() {
+        let catalog = available_catalog();
+        for constant in &catalog.entries {
+            let primary = primary_insert(constant);
+            let resolved = constant_for_token(&catalog, &primary)
+                .unwrap_or_else(|| panic!("primary token `{primary}` for `{}`", constant.name));
+            assert_eq!(resolved.constant.id, constant.id);
+            assert_eq!(resolved.token, primary);
+            assert_eq!(resolved.source, constant.source);
+            assert!(!resolved.title.is_empty());
+            assert!(!resolved.description.is_empty());
+            assert!(!resolved.value_units.is_empty());
+            assert!(!resolved.provenance.is_empty());
+            if constant.source == ConstantSource::SciPy {
+                for alias in &constant.aliases {
+                    let token = format!("#{alias}");
+                    let alias_resolved = constant_for_token(&catalog, &token)
+                        .unwrap_or_else(|| panic!("alias `{token}`"));
+                    assert_eq!(alias_resolved.constant.id, constant.id, "{token}");
+                    assert_eq!(alias_resolved.token, primary, "{token}");
+                }
+                let slug = format!("#{}", canonical_slug(constant));
+                assert_eq!(
+                    constant_for_token(&catalog, &slug)
+                        .expect("slug lookup")
+                        .constant
+                        .id,
+                    constant.id
+                );
+            } else {
+                for alias in &constant.aliases {
+                    let alias_resolved = constant_for_token(&catalog, alias)
+                        .unwrap_or_else(|| panic!("Sage alias `{alias}`"));
+                    assert_eq!(alias_resolved.constant.id, constant.id, "{alias}");
+                }
+            }
+        }
+
+        let unavailable = unavailable_catalog();
+        for constant in unavailable.sage_entries() {
+            assert!(
+                constant_for_token(&unavailable, &constant.name).is_some(),
+                "static `{}` should resolve without SciPy",
+                constant.name
+            );
+            for alias in &constant.aliases {
+                assert!(
+                    constant_for_token(&unavailable, alias).is_some(),
+                    "static alias `{alias}` should resolve without SciPy"
+                );
+            }
         }
     }
 }
