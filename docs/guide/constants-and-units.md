@@ -15,6 +15,9 @@ Localcas distinguishes built-in Sage mathematical constants, user-declared symbo
 - Unit expressions support multiplication, division, parentheses `J/(kg K)`, integer or rational powers `m^2`, `s^-1`, `m^(1/2)`, and attached shorthands `m2` and `s-1`.
 - SI prefixes, plurals, long aliases, unicode symbols (`Ω`/`ohm`, `Å`, `µ`/`μ`, `°`, `°C`, `°F`), and common physics units are accepted.
 - Open the **Constants tab** of the Examples & Formulas browser for the **Constants catalog**: 12 static Sage mathematical constants plus runtime SciPy physical constants with search, source/category/unit filters, provenance, and copy/insert actions.
+- Typing `#` opens an in-place searchable constants picker that filters aliases, titles, slugs, symbols, values, and descriptions. Selecting a physical constant inserts its preferred conventional short alias (`#c`, `#hbar`, `#k_B`, `#N_A`, ...); selecting a specific alias row inserts that exact alias, and constants without a preferred alias use the fallback `#slug`. Static Sage constants remain available when SciPy is absent, with a friendly unavailable note for physical constants.
+- Unit pickers open automatically after `unit(` and after `to ` / `-> ` with trailing whitespace; explicit `Tab` at a unit position such as `9.81 ` opens the full searchable unit picker grouped by category. Typing while a picker is open continues filtering; deleting the trigger, moving away, or focus loss closes it.
+- Conversion target pickers filter to dimension-compatible units only when the left-hand dimension is reliably inferred (`5 m to ` shows length units including `ft`, `in`, and `km`; `100 km/h to ` shows speed; temperature shows temperature units). When the dimension cannot be inferred, all units are shown grouped by category and searchable, and filtering never guesses a wrong category.
 
 ## Alternatives and assumptions
 
@@ -29,6 +32,9 @@ Localcas distinguishes built-in Sage mathematical constants, user-declared symbo
 - `to base` converts to SI base units. `to optimal` is deferred and reports a positioned friendly diagnostic suggesting `to base` or an explicit target.
 - Symbolic constants such as `phi = const` stay symbolic, compose with units (`phi * unit(m)`), and are excluded from single-argument solve unknown inference and numeric-method variable validation when unresolved.
 - The Constants tab searches name, alias, title, description, units, value, and related fields; the source filter offers All, Sage, and SciPy; the category filter offers Mathematical and Physical; a unit text filter and Refresh button are provided. Static Sage entries remain usable offline even if SciPy is unavailable.
+- Constants picker selection inserts the preferred conventional short alias for physical constants (`#c`, `#hbar`, `#k_B`, `#N_A`, ...); alias-specific rows insert that exact alias and unaliased constants use the fallback `#slug`. When SciPy is unavailable the picker keeps static Sage constants and shows a friendly unavailable note instead of physical entries.
+- Unit picker rows show signature, description, and example metadata; automatic `unit(`/conversion pickers show matching rows (dimension-filtered for conversions when reliably inferrable), while explicit `Tab` at a unit position opens the full catalog grouped by category.
+- Unified keyboard model for pickers and completions: `Enter` always evaluates; `Up`/`Down` move the highlighted suggestion while a popup is open (otherwise they recall history); `Tab` or a mouse click accepts the highlighted suggestion; typing filters an open list; and `Esc` dismisses the popup first, then clears input on a second `Esc`. Popups are non-blocking in both layouts, active color schemes, and narrow windows.
 
 ## Sage equivalents
 
@@ -47,7 +53,8 @@ Localcas distinguishes built-in Sage mathematical constants, user-declared symbo
 - `sqrt(9 m^2)` carries dimensions and gives `3 m`; rational powers are supported.
 - `#` is a single-atom constant prefix, not a comment or general operator: `#` alone, `##`, non-ASCII names, accidental uppercase or malformed slugs, unknown simple names, and `#i`/`#I` get positioned parser diagnostics.
 - Unknown `#foo_bar` slug-like names give a friendly worker error naming the constant, and `#i`/`#I` are rejected because bare `i`/`I` are the imaginary unit.
-- If SciPy is missing, `#name` evaluation gives a friendly error while the worker survives and Sage constants remain usable. The SciPy catalog shows an unavailable state with Retry and clears runtime entries on worker generation changes.
+- If SciPy is missing, `#name` evaluation gives a friendly error while the worker survives and Sage constants remain usable. The SciPy catalog shows an unavailable state with Retry and clears runtime entries on worker generation changes; the `#` constants picker keeps static Sage entries with a friendly unavailable note.
+- Ordinary typing never opens a popup by itself: only the explicit `#`, `unit(`, and `to `/`-> ` triggers (or explicit `Tab` at a unit position) do. Moving away, deleting the trigger, or losing focus closes an open popup, and typing while it is open filters it.
 - There are no uppercase Sage class aliases such as `GoldenRatio`, no `NaN`, and no `golden`/`phi` aliases; use raw `sage:` as the escape hatch.
 - Built-in constants cannot be assigned, declared with `name = const`, or used as binding variables in calculus, solve, plots, numerical methods, ODEs, PDEs, or transforms.
 - `approx(const, digits)` works on symbolic constants; use `to base` or an explicit target instead of `to optimal`.

@@ -38,6 +38,11 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
 - **Typeset results and contextual help**: RaTeX-rendered LaTeX previews and
   results, diagnostics, a cursor-aware help panel, template chips, clickable
   examples, and a guided first-run tour.
+- **In-place assist and pickers**: typing `#` opens a searchable constants
+  picker; `unit(` and `to `/`-> ` open unit/conversion pickers with
+  dimension-compatible filtering for conversions, and explicit `Tab` at a unit
+  position opens the full searchable unit picker; enriched completions show
+  signature, description, and example details with contextual ranking.
 - **Examples & Formulas browser**: curated friendly examples (including units
   and conversions), 500+ independently written standard physics and math
   formulas, and a Constants catalog of static Sage mathematical constants plus
@@ -418,6 +423,14 @@ Details worth knowing:
   is `case-sensitive` and no sampling/rvs helpers are provided. If SciPy is
   missing, `#name` evaluation gives a friendly error and the worker survives
   while Sage constants remain usable; raw `sage:` code is untouched.
+- **Constants picker (`#`)**: typing `#` opens an in-place, searchable
+  constants picker that filters aliases, titles, slugs, symbols, values, and
+  descriptions as you type. Selecting a physical constant inserts its
+  conventional short alias (`#c`, `#hbar`, `#k_B`, `#N_A`, ...); selecting a
+  specific alias row (for example `#speed_of_light`) inserts that alias, and
+  constants without a preferred alias use the fallback `#slug`.
+  Static Sage mathematical constants remain listed and insertable when SciPy is
+  absent, with a friendly unavailable note for physical constants.
 - **Units and conversions**: numeric literals followed by a unit expression
   are quantities (`5 m`, `5m`, `5 m/s^2`, `100 km/h`), evaluated against an
   offline exact-factor catalog. **Collision rule**: bare identifiers keep
@@ -479,6 +492,15 @@ Details worth knowing:
   `0 °C = 273.15 K`), while `#name` physical constants are approximate runtime
   values with CODATA provenance from the installed SciPy `scipy.constants`
   database.
+- **Unit and conversion picker**: unit suggestions open automatically after
+  `unit(` and after `to ` / `-> ` with trailing whitespace; explicit `Tab` at a
+  unit position such as `9.81 ` opens the full searchable unit picker grouped
+  by category, and typing while it is open continues filtering. Conversion
+  target pickers filter to dimension-compatible units when the left-hand
+  dimension is reliably inferred (`5 m to ` shows length units including `ft`,
+  `in`, and `km`; `100 km/h to ` shows speed; temperature shows temperature
+  units). When the dimension is unknown, all units are shown grouped by
+  category and searchable, and filtering never guesses a wrong category.
 - **Step-by-step integration**: `steps(...)` wraps exactly one integral argument
   in any of the three `int` forms: `steps(int x^2 dx)`,
   `steps(int x^2 dx, x=0..1)`, and `steps(int 0..1 x^2 dx)` (for example
@@ -1189,14 +1211,40 @@ catalog button opens the Constants tab, and Guide & reference opens the Guide
 tab), and template chips that insert a snippet with the cursor in the
 first blank. It also has a **Guided tour** button to replay the tour.
 
+### In-place assist and completion
+
+- **Triggers**: typing `#` opens the searchable constants picker; `unit(`
+  opens the unit picker; `to ` and `-> ` (with trailing whitespace) open a
+  conversion target picker; and explicit `Tab` at a unit position such as
+  `9.81 ` opens the full searchable unit picker grouped by category. Ordinary
+  typing never opens a popup by itself, and plain identifiers are never
+  auto-completed.
+- **Filtering and closing**: typing while a popup is open filters its list;
+  deleting the trigger, moving the cursor away, or losing focus closes it.
+- **Enriched completions**: suggestion rows show signature, description, and
+  example details and rank contextually — commands first at top level,
+  functions in function contexts, units at unit positions and conversion
+  targets, and constants after `#`.
+- **Unified keyboard model**: `Enter` always evaluates; `Up`/`Down` move the
+  highlighted suggestion while a popup is open (and recall history when no
+  popup is open); `Tab` or a mouse click accepts the highlighted suggestion
+  (Tab opens the popup when none is open); typing filters the open list; `Esc`
+  dismisses the popup first and clears input on a second `Esc` (the guided tour
+  still takes precedence over the popup).
+- **Layout and display**: popups are non-blocking and work in both the REPL +
+  help rail and Calculator desk layouts, active light/dark/editor color
+  schemes, and narrow windows (clamped horizontally inside the window so rows
+  stay reachable).
+
 ### Guided tour (first-run onboarding)
 
 On a fresh install (or any launch where `tour_completed` is not `true` in
 settings), localcas automatically starts a short guided tour after the window
 opens. The tour has 8 steps in both layouts (REPL + help rail and Calculator
 desk), walking through the header/status/logo, the input card and live typeset
-preview, Enter/Tab completion (the completion popup is Tab-only), results and
-**Copy LaTeX** / **Copy Typst** / **Copy Sage**, contextual help and clickable
+preview, Enter evaluation with `#`/unit pickers and Tab-accepted suggestions,
+results and **Copy LaTeX** / **Copy Typst** / **Copy Sage**, contextual help
+and clickable
 examples and templates, session variables and symbolic constants (`a = 5`,
 `phi = const`), Settings (layout switch, color schemes, Sage/Pandoc overrides)
 and the Examples/formulas/constants browser, and plots/raw Sage. The callout shows
@@ -1230,17 +1278,23 @@ and clamps the step index safely; changing color scheme re-themes the callout.
 
 | Key | Action |
 |---|---|
-| `Enter` | Evaluate input (queued if another calculation is running) |
-| `Esc` | Dismiss the guided tour if active (persists completion); otherwise dismiss the completion popup if open, otherwise clear input |
-| `Up` / `Down` | Recall previous/next history input |
-| `Tab` (or `Shift+Tab`) | Open/cycle the completion popup; accept the selected completion (a sole candidate is accepted immediately) |
+| `Enter` | Evaluate input (queued if another calculation is running); always evaluates even while a popup is open |
+| `Esc` | Dismiss the guided tour if active (persists completion); otherwise dismiss the assist/completion popup if open; otherwise clear input |
+| `Up` / `Down` | Move the highlighted suggestion while a popup is open; otherwise recall previous/next history input |
+| `Tab` | Open the completion/unit picker when no popup is open; accept the highlighted suggestion when a popup is open (clicking a row also accepts it) |
 | `F1` or the **Help** button | Toggle the help panel (collapses automatically on narrow windows; still toggleable) |
 | `Ctrl+,` or the **Settings** button | Open Settings |
 | `Ctrl+Shift+L` | Switch layout (REPL + help rail / Calculator desk) |
 
-Typing plain identifiers never opens or accepts the completion popup: the
-popup is only opened explicitly with `Tab`, and `Enter` always evaluates the
-calculation.
+Typing plain identifiers never opens or accepts the completion popup: automatic
+popups open only for `#`, `unit(`, and `to `/`-> ` with trailing whitespace,
+plus explicit `Tab` at a unit position such as `9.81 `. Typing while a popup is
+open filters it; moving away, deleting the trigger, or losing focus closes it.
+`Enter` always evaluates, `Up`/`Down` move the highlighted suggestion instead of
+recalling history while the popup is open, `Tab` or a mouse click accepts the
+highlighted suggestion, and `Esc` dismisses the popup before clearing input on
+a second press. Popups work in both layouts, active color schemes, and narrow
+windows.
 
 ### Color schemes
 

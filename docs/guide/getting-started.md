@@ -4,14 +4,17 @@ This quick start tour introduces the friendly calculator input, live typeset pre
 
 ## Canonical syntax
 
-- Type single-line friendly math and press `Enter` to evaluate; `Esc` clears the input (or dismisses the guided tour or completion popup first).
+- Type single-line friendly math and press `Enter` to evaluate; `Esc` clears the input (or dismisses the guided tour or assist/completion popup first).
 - Implicit multiplication is written by juxtaposition: `2x + 3`, `(x + 1)(x - 1)`, and `x sin(x)`.
 - Write integrals as `int x^2 dx`, derivatives as `d/dx (x^3 e^x)`, and equations with explicit `solve(...)` or the top-level `==` shorthand.
 - Assign a session value with `name = expression`, for example `ans = 5`; use `ans` later in the same session.
 - Declare a symbolic constant with `name = const`, such as `phi = const`; it stays symbolic through calculus.
 - Use parentheses freely to control operator precedence and implicit multiplication grouping.
 - Open the Examples, Formulas & Constants browser from the header **Examples** button, or use the in-app **Guide** tab for offline reference topics.
-- Press `F1` (or the **Help** button) for the contextual Help panel, and use `Tab` to open the Tab-only completion popup.
+- Press `F1` (or the **Help** button) for the contextual Help panel. Typing `#` opens the constants picker; `unit(` and `to `/`-> ` open unit pickers; and explicit `Tab` at a unit position such as `9.81 ` opens the full searchable unit picker grouped by category. Ordinary typing never opens a popup by itself.
+- Suggestion rows show signature, description, and example details and rank contextually: commands first at top level, functions in function contexts, units at unit/conversion positions, and constants after `#`.
+- Keyboard model: `Enter` always evaluates; `Up`/`Down` move the highlighted suggestion while a popup is open (otherwise they recall history); `Tab` or a mouse click accepts the highlighted suggestion (Tab opens the popup when none is open); typing filters an open list; and `Esc` dismisses the popup first, then clears input on a second `Esc`.
+- In-place pickers and completions are non-blocking and work in both REPL + help rail and Calculator desk layouts, active light/dark/editor color schemes, and narrow windows (clamped horizontally to stay reachable).
 
 ## Alternatives and assumptions
 
@@ -40,7 +43,7 @@ This quick start tour introduces the friendly calculator input, live typeset pre
 - Worker errors are displayed as readable messages and the worker survives for the next calculation.
 - Built-in constant names, function and command names, reserved `__` worker names, and `i`/`I` cannot be used as assignment targets or symbolic constant names.
 - Raw `sage:` input has no friendly LaTeX preview; results use Sage's LaTeX when available and otherwise plain text or stdout.
-- F1 toggles the help panel; typing plain identifiers never opens completion by itself; completion is explicitly Tab-driven.
+- F1 toggles the help panel; ordinary typing never opens a popup by itself — only the explicit `#`, `unit(`, and `to `/`-> ` triggers or explicit `Tab` at a unit position do; `Enter` always evaluates, `Esc` dismisses the popup before clearing input, and typing while a popup is open filters it.
 - If a calculation is cancelled, the worker restarts and replays prior assignments in a strict namespace so failed replay entries are reported and do not silently become symbolic placeholders.
 
 ## Examples

@@ -1,14 +1,16 @@
+use crate::assist::{
+    popup_for_input, route_assist_keys, update_popup, AssistKeyAction, AssistKeys,
+};
 use crate::help::Template;
 use crate::mathlang::{compile, CalculationKind};
 use crate::sage::{EvalKind, EvalRequest};
 
-use super::scheme::{math_style, plot_style};
-
+use super::assist_popup;
 use super::help_panel::{
-    self, byte_offset_from_char, char_index_from_byte, insert_template, route_completion_keys,
-    session_var_names, CompletionKeyAction, CompletionKeys, CompletionState,
+    self, byte_offset_from_char, char_index_from_byte, insert_template, session_var_names,
 };
 use super::preview;
+use super::scheme::{math_style, plot_style};
 use super::{HistoryEntry, LocalCasApp};
 
 pub(super) fn input_id() -> egui::Id {
@@ -59,53 +61,6 @@ pub fn recall_history(
         (Some(cursor), false) => *nonempty.iter().find(|&&index| index > cursor)?,
     };
     Some((index, entries[index].input.clone()))
-}
-
-fn completion_popup_ui(
-    ui: &egui::Ui,
-    response: &egui::Response,
-    state: &CompletionState,
-) -> Option<usize> {
-    let mut clicked = None;
-    let width = response.rect.width().max(160.0);
-    let below = response.rect.bottom() + 2.0;
-    let space_below = ui.ctx().content_rect().bottom() - below;
-    let (pivot, position) = if space_below >= 140.0 {
-        (
-            egui::Align2::LEFT_TOP,
-            egui::pos2(response.rect.left(), below),
-        )
-    } else {
-        (
-            egui::Align2::LEFT_BOTTOM,
-            egui::pos2(response.rect.left(), response.rect.top() - 2.0),
-        )
-    };
-    egui::Area::new(egui::Id::unique("localcas-completion-popup"))
-        .order(egui::Order::Foreground)
-        .pivot(pivot)
-        .fixed_pos(position)
-        .movable(false)
-        .show(ui.ctx(), |ui| {
-            egui::Frame::popup(ui.style()).show(ui, |ui| {
-                ui.set_min_width(width);
-                ui.set_max_width(width);
-                egui::ScrollArea::vertical()
-                    .id_salt("localcas-completion-candidates")
-                    .max_height(220.0)
-                    .show(ui, |ui| {
-                        for (index, candidate) in state.candidates.iter().enumerate() {
-                            let label = format!("{}  —  {}", candidate.text, candidate.detail);
-                            let row = egui::Button::selectable(index == state.selected, label)
-                                .min_size(egui::vec2(ui.available_width(), 0.0));
-                            if ui.add(row).clicked() {
-                                clicked = Some(index);
-                            }
-                        }
-                    });
-            });
-        });
-    clicked
 }
 
 impl LocalCasApp {
@@ -213,83 +168,145 @@ impl LocalCasApp {
                     (false, false, false, false)
                 };
 
+                let focused = response.has_focus();
+                let vars = session_var_names(&self.session.entries);
+                let mut focus_lost = false;
                 if response.changed() {
                     self.history_cursor = None;
                     self.refresh_diagnostics();
-                    // Plain typing closes any popup and never opens one.
-                    self.completion = None;
-                }
-
-                let mut completion = self.completion.take();
-                let mut accept: Option<(String, usize)> = None;
-                let mut refocus = false;
-                let focused = response.has_focus();
-                let vars = session_var_names(&self.session.entries);
-                let route_keys = CompletionKeys {
-                    enter: enter_pressed && (focused || response.lost_focus()),
-                    escape: escape_pressed,
-                    tab: focused && tab_pressed,
-                    backtab: focused && backtab_pressed,
-                };
-
-                if route_keys.enter || route_keys.escape || route_keys.tab || route_keys.backtab {
-                    if route_keys.tab || route_keys.backtab {
-                        ui.input_mut(|input| {
-                            input.consume_key(egui::Modifiers::NONE, egui::Key::Tab);
-                            input.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab);
-                        });
-                    }
-                    match route_completion_keys(
+                    let updated = update_popup(
+                        self.assist_popup.as_ref(),
                         &self.input,
                         cursor,
-                        &mut completion,
-                        route_keys,
+                        &self.browser.constants_catalog,
                         &vars,
-                    ) {
-                        CompletionKeyAction::Submit => {
+                        false,
+                    );
+                    self.assist_popup = updated;
+                } else if self.assist_popup.is_some() {
+                    // Cursor-only movement does not change the text, so
+                    // validate an open popup every frame. Never open a popup
+                    // here: ordinary typing without an open popup must stay
+                    // popup-free, and a dismissed picker stays dismissed.
+                    if focused {
+                        let updated = update_popup(
+                            self.assist_popup.as_ref(),
+                            &self.input,
+                            cursor,
+                            &self.browser.constants_catalog,
+                            &vars,
+                            false,
+                        );
+                        self.assist_popup = updated;
+                    } else {
+                        // Clicking a popup row or pressing Esc can surrender
+                        // TextEdit focus on the same frame while still
+                        // interacting with the popup. Close for focus loss
+                        // after popup click/key routing below.
+                        focus_lost = true;
+                    }
+                }
+
+                let mut popup = self.assist_popup.take();
+                let mut accept: Option<(String, usize)> = None;
+                let mut refocus = false;
+                let had_popup = popup.is_some();
+
+                if focused && (tab_pressed || backtab_pressed) {
+                    ui.input_mut(|input| {
+                        input.consume_key(egui::Modifiers::NONE, egui::Key::Tab);
+                        input.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab);
+                    });
+                }
+
+                let keys = AssistKeys {
+                    up: focused && up_pressed && !down_pressed,
+                    down: focused && down_pressed && !up_pressed,
+                    backtab: focused && backtab_pressed && !tab_pressed,
+                    tab: focused && tab_pressed && !backtab_pressed,
+                    enter: enter_pressed && (focused || response.lost_focus()),
+                    escape: escape_pressed,
+                    click_row: None,
+                };
+                let route_key = keys.enter
+                    || keys.escape
+                    || keys.tab
+                    || keys.backtab
+                    || (had_popup && (keys.up || keys.down));
+
+                if route_key {
+                    match route_assist_keys(&self.input, cursor, &mut popup, keys) {
+                        AssistKeyAction::Submit => {
                             self.submit_input();
-                            completion = None;
+                            popup = None;
                             refocus = true;
                         }
-                        CompletionKeyAction::Accept {
+                        AssistKeyAction::Accept {
                             input: new_input,
                             cursor: new_cursor,
                         } => {
                             accept = Some((new_input, new_cursor));
                             refocus = true;
                         }
-                        CompletionKeyAction::ClearInput => {
-                            self.clear_input();
-                            completion = None;
+                        AssistKeyAction::Dismiss => {
+                            popup = None;
                             refocus = true;
                         }
-                        CompletionKeyAction::None => {
+                        AssistKeyAction::ClearInput => {
+                            self.clear_input();
+                            popup = None;
+                            refocus = true;
+                        }
+                        AssistKeyAction::None => {
+                            // Explicit Tab with no open popup opens the
+                            // completion/unit picker without cycling or
+                            // auto-accepting. Shift+Tab with no popup is
+                            // intentionally ignored.
+                            if keys.tab && !had_popup && popup.is_none() {
+                                popup = popup_for_input(
+                                    &self.input,
+                                    cursor,
+                                    &self.browser.constants_catalog,
+                                    &vars,
+                                    true,
+                                );
+                            }
                             refocus = true;
                         }
                     }
                 } else if focused && (up_pressed || down_pressed) {
-                    if let Some(state) = completion.as_mut() {
-                        state.cycle(up_pressed && !down_pressed);
-                    } else {
-                        let up = up_pressed && !down_pressed;
-                        if let Some((cursor_index, recalled)) =
-                            recall_history(&self.session.entries, self.history_cursor, up)
-                        {
-                            self.history_cursor = Some(cursor_index);
-                            self.input = recalled;
-                            self.refresh_diagnostics();
-                            set_editor_cursor(ui.ctx(), &self.input, self.input.len());
-                        }
+                    // Popup closed: retain history recall on Up/Down.
+                    let up = up_pressed && !down_pressed;
+                    if let Some((cursor_index, recalled)) =
+                        recall_history(&self.session.entries, self.history_cursor, up)
+                    {
+                        self.history_cursor = Some(cursor_index);
+                        self.input = recalled;
+                        self.refresh_diagnostics();
+                        set_editor_cursor(ui.ctx(), &self.input, self.input.len());
                     }
                     refocus = true;
                 }
 
                 if keys_enabled && accept.is_none() {
-                    if let Some(state) = completion.as_ref() {
-                        if let Some(clicked) = completion_popup_ui(ui, &response, state) {
-                            let mut chosen = state.clone();
-                            chosen.selected = clicked;
-                            accept = chosen.accept(&self.input, cursor);
+                    if let Some(state) = popup.as_ref() {
+                        if let Some(clicked) = assist_popup::assist_popup_ui(ui, &response, state) {
+                            let action = route_assist_keys(
+                                &self.input,
+                                cursor,
+                                &mut popup,
+                                AssistKeys {
+                                    click_row: Some(clicked),
+                                    ..Default::default()
+                                },
+                            );
+                            if let AssistKeyAction::Accept {
+                                input: new_input,
+                                cursor: new_cursor,
+                            } = action
+                            {
+                                accept = Some((new_input, new_cursor));
+                            }
                             refocus = true;
                         }
                     }
@@ -298,10 +315,16 @@ impl LocalCasApp {
                 if let Some((new_input, new_cursor)) = accept {
                     self.input = new_input;
                     self.history_cursor = None;
-                    completion = None;
+                    popup = None;
                     set_editor_cursor(ui.ctx(), &self.input, new_cursor);
                     self.refresh_diagnostics();
                     refocus = true;
+                }
+
+                if focus_lost && popup.is_some() {
+                    // Focus moved elsewhere without selecting a row: drop the
+                    // popup so a later Tab/click cannot accept a stale span.
+                    popup = None;
                 }
 
                 if let Some(diagnostic) = self.diagnostics.first() {
@@ -331,14 +354,16 @@ impl LocalCasApp {
 
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
-                    ui.weak("Enter evaluate · Tab complete · F1 help · Esc clear");
-                    ui.weak("Up/Down history");
+                    ui.weak("Enter evaluate · Up/Down select · Tab accept · F1 help · Esc dismiss/clear");
+                    ui.weak("Up/Down history when no popup");
                 });
 
-                self.completion = completion;
+                self.assist_popup = popup;
 
                 if !self.settings_open && (refocus || self.focus_input) {
-                    response.request_focus();
+                    if !response.has_focus() {
+                        response.request_focus();
+                    }
                     self.focus_input = false;
                 }
             });
@@ -372,7 +397,7 @@ impl LocalCasApp {
         self.diagnostics.clear();
         self.diagnostic_submitted = false;
         self.history_cursor = None;
-        self.completion = None;
+        self.assist_popup = None;
         self.refresh_diagnostics();
         self.pending_cursor = Some(self.input.len());
         self.focus_input = true;
@@ -385,7 +410,7 @@ impl LocalCasApp {
         self.diagnostics.clear();
         self.diagnostic_submitted = false;
         self.history_cursor = None;
-        self.completion = None;
+        self.assist_popup = None;
         self.refresh_diagnostics();
         self.pending_cursor = Some(cursor);
         self.focus_input = true;
@@ -417,7 +442,7 @@ impl LocalCasApp {
         self.diagnostic_submitted = false;
         self.compiled_input = None;
         self.history_cursor = None;
-        self.completion = None;
+        self.assist_popup = None;
         self.pending_cursor = None;
     }
 

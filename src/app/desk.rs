@@ -172,7 +172,7 @@ impl LocalCasApp {
         self.diagnostics.clear();
         self.diagnostic_submitted = false;
         self.compiled_input = None;
-        self.completion = None;
+        self.assist_popup = None;
         self.history_cursor = None;
         self.pending_cursor = Some(self.input.len());
         self.focus_input = true;

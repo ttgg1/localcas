@@ -1,9 +1,12 @@
+mod completion_meta;
 mod context;
 pub mod examples;
 pub mod guide;
 mod registry;
 
-pub use context::{completions, context_key};
+pub use context::{
+    completions, context_key, unit_context_at, unit_context_details, UnitContext, UnitContextKind,
+};
 pub use guide::{
     all_guide_examples, document, documents, filter_documents, parse_markdown, search_sections,
     section, topic_ids, topics, GuideBlock, GuideDocument, GuideExample, GuideInline,
@@ -35,10 +38,22 @@ pub struct Template {
     pub after: &'static str,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompletionKind {
+    Command,
+    Function,
+    Unit,
+    Variable,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Completion {
     pub text: String,
     pub detail: &'static str,
+    pub kind: CompletionKind,
+    pub signature: String,
+    pub description: &'static str,
+    pub example: String,
 }
 
 #[cfg(test)]

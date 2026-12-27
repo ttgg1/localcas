@@ -1,7 +1,9 @@
 use std::collections::HashSet;
 
-use super::{registry, Completion};
+use super::{completion_meta, registry, Completion, CompletionKind};
+use crate::mathlang::ast::Calculation;
 use crate::mathlang::lexer::{lex, Token, TokenKind};
+use crate::mathlang::parser::parse;
 use crate::mathlang::units::canonicalize_unit_spelling;
 
 /// Resolve which help entry best matches the input and cursor position.
@@ -73,17 +75,29 @@ pub fn completions(prefix: &str, session_vars: &[String]) -> Vec<Completion> {
 
     for &(text, detail) in registry::COMMANDS {
         if text.starts_with(prefix) && seen.insert(text.to_string()) {
+            let (signature, description, example) =
+                completion_meta::completion_metadata(text, detail);
             out.push(Completion {
                 text: text.to_string(),
                 detail,
+                kind: CompletionKind::Command,
+                signature,
+                description,
+                example,
             });
         }
     }
     for &(text, detail) in registry::FUNCTIONS {
         if text.starts_with(prefix) && seen.insert(text.to_string()) {
+            let (signature, description, example) =
+                completion_meta::completion_metadata(text, detail);
             out.push(Completion {
                 text: text.to_string(),
                 detail,
+                kind: CompletionKind::Function,
+                signature,
+                description,
+                example,
             });
         }
     }
@@ -92,9 +106,15 @@ pub fn completions(prefix: &str, session_vars: &[String]) -> Vec<Completion> {
             continue;
         }
         if text.starts_with(prefix) && seen.insert(text.to_string()) {
+            let (signature, description, example) =
+                completion_meta::completion_metadata(text, detail);
             out.push(Completion {
                 text: text.to_string(),
                 detail,
+                kind: CompletionKind::Unit,
+                signature,
+                description,
+                example,
             });
         }
     }
@@ -103,6 +123,10 @@ pub fn completions(prefix: &str, session_vars: &[String]) -> Vec<Completion> {
             out.push(Completion {
                 text: var.clone(),
                 detail: "Session variable",
+                kind: CompletionKind::Variable,
+                signature: var.clone(),
+                description: "Session variable",
+                example: var.clone(),
             });
         }
     }
@@ -110,11 +134,269 @@ pub fn completions(prefix: &str, session_vars: &[String]) -> Vec<Completion> {
     out
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct ConstructHit {
     start: usize,
     end: usize,
     key: &'static str,
+}
+
+/// Shared unit-context classification for completion ranking and popups.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnitContextKind {
+    /// Inside an unclosed `unit(` argument.
+    UnitCall,
+    /// Quantity suffix after a numeric literal or unit continuation.
+    QuantitySuffix,
+    /// Conversion target after `to ` / `-> ` with trailing whitespace.
+    ConversionTarget,
+}
+
+/// Detailed unit trigger span and query captured from the input prefix.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnitContext {
+    pub kind: UnitContextKind,
+    /// Byte offset where the selected unit replacement begins.
+    pub replace_start: usize,
+    /// Partial unit query before the cursor.
+    pub query: String,
+    /// Left-hand conversion expression text when `kind` is `ConversionTarget`.
+    pub left_expression: Option<String>,
+}
+
+/// Classify whether `cursor_byte` is in a shared unit context.
+pub fn unit_context_at(input: &str, cursor_byte: usize) -> Option<UnitContextKind> {
+    unit_context_details(input, cursor_byte).map(|context| context.kind)
+}
+
+/// Return the active unit trigger span, query, and conversion left expression.
+pub fn unit_context_details(input: &str, cursor_byte: usize) -> Option<UnitContext> {
+    let cursor = clamp_cursor_down(input, cursor_byte);
+    let prefix = &input[..cursor];
+    if let Some(context) = conversion_unit_context(prefix) {
+        return Some(context);
+    }
+    if let Some(context) = unit_call_context(prefix) {
+        return Some(context);
+    }
+    if let Some(context) = quantity_unit_context(prefix, cursor) {
+        return Some(context);
+    }
+    numeric_literal_unit_context(prefix, cursor)
+}
+
+fn clamp_cursor_down(input: &str, cursor_byte: usize) -> usize {
+    let mut cursor = cursor_byte.min(input.len());
+    while cursor > 0 && !input.is_char_boundary(cursor) {
+        cursor -= 1;
+    }
+    cursor
+}
+
+fn conversion_unit_context(prefix: &str) -> Option<UnitContext> {
+    let tokens = lex(prefix).ok()?;
+    for token in tokens.iter().rev() {
+        let is_to = matches!(&token.kind, TokenKind::Ident(name) if name == "to");
+        let is_arrow = matches!(token.kind, TokenKind::Arrow);
+        if !is_to && !is_arrow {
+            continue;
+        }
+        let tail = &prefix[token.span.end..];
+        let first = tail.chars().next()?;
+        if !first.is_whitespace() {
+            continue;
+        }
+        let leading_whitespace = tail.len() - tail.trim_start().len();
+        let partial = &tail[leading_whitespace..];
+        if partial.chars().any(char::is_whitespace) {
+            continue;
+        }
+        if let Some(ch) = partial.chars().next() {
+            if !is_unit_partial_start(ch) {
+                continue;
+            }
+        }
+        if partial
+            .chars()
+            .any(|ch| matches!(ch, '#' | '=' | ',' | ';' | '!' | '[' | ']'))
+        {
+            continue;
+        }
+        let left = prefix[..token.span.start].trim();
+        if left.is_empty() {
+            continue;
+        }
+        if !matches!(parse(left), Ok(Calculation::Expression(_))) {
+            continue;
+        }
+        let replace_start = token.span.end + leading_whitespace;
+        return Some(UnitContext {
+            kind: UnitContextKind::ConversionTarget,
+            replace_start,
+            query: partial.to_string(),
+            left_expression: Some(left.to_string()),
+        });
+    }
+    None
+}
+
+fn is_unit_partial_start(ch: char) -> bool {
+    ch.is_alphabetic() || matches!(ch, '_' | '°' | 'µ' | 'Ω' | 'Å')
+}
+
+fn unit_call_context(prefix: &str) -> Option<UnitContext> {
+    let tokens = lex(prefix).ok()?;
+    let mut found_open = None;
+    for index in 0..tokens.len() {
+        if !matches!(&tokens[index].kind, TokenKind::Ident(name) if name == "unit") {
+            continue;
+        }
+        let Some(open) = tokens.get(index + 1) else {
+            continue;
+        };
+        if !matches!(open.kind, TokenKind::LParen) {
+            continue;
+        }
+        let mut depth = 0usize;
+        let mut closed = false;
+        for token in &tokens[index + 1..] {
+            match token.kind {
+                TokenKind::LParen => depth += 1,
+                TokenKind::RParen => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        closed = true;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !closed {
+            found_open = Some(open.span.end);
+        }
+    }
+    let open_end = found_open?;
+    let argument = &prefix[open_end..];
+    let leading_whitespace = argument.len() - argument.trim_start().len();
+    let query = argument.trim().to_string();
+    Some(UnitContext {
+        kind: UnitContextKind::UnitCall,
+        replace_start: open_end + leading_whitespace,
+        query,
+        left_expression: None,
+    })
+}
+
+fn quantity_unit_context(prefix: &str, cursor: usize) -> Option<UnitContext> {
+    let spans = quantity_suffix_spans(prefix);
+    for (start, end) in spans {
+        if start >= cursor || end > cursor {
+            continue;
+        }
+        let tail = &prefix[end..cursor];
+        if tail.is_empty()
+            || !tail
+                .chars()
+                .all(|ch| ch.is_whitespace() || matches!(ch, '/' | '*' | '^' | '·' | '('))
+        {
+            continue;
+        }
+        let (query, replace_start) = trailing_partial(prefix, end, cursor);
+        return Some(UnitContext {
+            kind: UnitContextKind::QuantitySuffix,
+            replace_start,
+            query,
+            left_expression: None,
+        });
+    }
+    None
+}
+
+fn trailing_partial(prefix: &str, start: usize, cursor: usize) -> (String, usize) {
+    let tail = &prefix[start..cursor];
+    let trimmed = tail.trim_end();
+    let partial_start = trimmed
+        .rfind(|ch: char| ch.is_whitespace() || matches!(ch, '/' | '*' | '^' | '·' | '('))
+        .map(|index| index + 1)
+        .unwrap_or(0);
+    let partial = trimmed[partial_start..].to_string();
+    let replace_start = if partial.is_empty() {
+        cursor
+    } else {
+        start + partial_start
+    };
+    (partial, replace_start)
+}
+
+fn numeric_literal_unit_context(prefix: &str, cursor: usize) -> Option<UnitContext> {
+    let tokens = lex(prefix).ok()?;
+    for token in tokens.iter().rev() {
+        if !matches!(token.kind, TokenKind::Number(_)) {
+            continue;
+        }
+        let tail = &prefix[token.span.end..cursor];
+        if tail.is_empty() {
+            return Some(UnitContext {
+                kind: UnitContextKind::QuantitySuffix,
+                replace_start: cursor,
+                query: String::new(),
+                left_expression: None,
+            });
+        }
+        if !tail.chars().next().is_some_and(char::is_whitespace) {
+            continue;
+        }
+        let leading_whitespace = tail.len() - tail.trim_start().len();
+        let partial = &tail[leading_whitespace..];
+        if partial.chars().any(char::is_whitespace) {
+            continue;
+        }
+        if let Some(ch) = partial.chars().next() {
+            if !is_unit_partial_start(ch) {
+                continue;
+            }
+        }
+        if partial
+            .chars()
+            .any(|ch| matches!(ch, '#' | '=' | ',' | ';' | '!' | '[' | ']'))
+        {
+            continue;
+        }
+        return Some(UnitContext {
+            kind: UnitContextKind::QuantitySuffix,
+            replace_start: token.span.end + leading_whitespace,
+            query: partial.to_string(),
+            left_expression: None,
+        });
+    }
+    None
+}
+
+fn quantity_suffix_spans(input: &str) -> Vec<(usize, usize)> {
+    let Ok(tokens) = lex(input) else {
+        return Vec::new();
+    };
+    let mut spans = Vec::new();
+    for index in 0..tokens.len().saturating_sub(1) {
+        if !matches!(tokens[index].kind, TokenKind::Number(_)) {
+            continue;
+        }
+        let unit_token = &tokens[index + 1];
+        if !matches!(unit_token.kind, TokenKind::Ident(_))
+            || !unit_lexeme_canonicalizes(&unit_token.lexeme)
+        {
+            continue;
+        }
+        if matches!(
+            tokens.get(index + 2).map(|next| &next.kind),
+            Some(TokenKind::LParen)
+        ) {
+            continue;
+        }
+        spans.push((tokens[index].span.start, unit_token.span.end));
+    }
+    spans
 }
 
 #[derive(Debug, Default)]

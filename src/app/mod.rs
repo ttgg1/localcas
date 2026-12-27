@@ -1,3 +1,4 @@
+mod assist_popup;
 mod branding;
 mod browser;
 mod chrome;
@@ -18,6 +19,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::assist::AssistPopup;
 use crate::mathlang::diagnostics::Diagnostic;
 use crate::mathlang::CompiledCalculation;
 use crate::render::MathRenderer;
@@ -37,8 +39,8 @@ pub use export::{
     DEFAULT_LATEX_PREAMBLE, DEFAULT_TYPST_PROGRAM, TYPST_TEMPLATE_MARKER,
 };
 pub use help_panel::{
-    build_completion_state, context_key_for, current_word, insert_template, replace_completion,
-    session_var_names, CompletionState, HelpActions, HelpContext,
+    context_key_for, current_word, insert_template, replace_completion, session_var_names,
+    HelpActions, HelpContext,
 };
 pub use input::recall_history;
 pub use paths::{cache_dir, config_dir, data_dir};
@@ -117,7 +119,7 @@ pub struct LocalCasApp {
     pub diagnostics: Vec<Diagnostic>,
     pub diagnostic_submitted: bool,
     pub compiled_input: Option<(String, Result<CompiledCalculation, Vec<Diagnostic>>)>,
-    pub completion: Option<CompletionState>,
+    pub assist_popup: Option<AssistPopup>,
     pub pending_cursor: Option<usize>,
     pub logo_texture: Option<egui::TextureHandle>,
     pub header_mark_texture: Option<egui::TextureHandle>,
@@ -204,7 +206,7 @@ impl LocalCasApp {
             diagnostics: Vec::new(),
             diagnostic_submitted: false,
             compiled_input: None,
-            completion: None,
+            assist_popup: None,
             pending_cursor: None,
             logo_texture,
             header_mark_texture,
@@ -276,7 +278,7 @@ impl LocalCasApp {
             diagnostics: Vec::new(),
             diagnostic_submitted: false,
             compiled_input: None,
-            completion: None,
+            assist_popup: None,
             pending_cursor: None,
             logo_texture: branding::load_logo_texture(ctx).ok(),
             header_mark_texture: branding::load_header_mark_texture(ctx).ok(),
