@@ -10,6 +10,7 @@ use crate::cas::{
 };
 
 static TEST_INTERPRETER: Mutex<Option<Interpreter>> = Mutex::new(None);
+static INTERPRETER_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn test_custom_discovery(_override_exe: Option<&str>) -> Result<Interpreter, String> {
     TEST_INTERPRETER
@@ -17,6 +18,14 @@ fn test_custom_discovery(_override_exe: Option<&str>) -> Result<Interpreter, Str
         .map_err(|_| "test interpreter lock poisoned".to_string())?
         .clone()
         .ok_or_else(|| "test interpreter not configured".to_string())
+}
+
+fn forced_proxy_startup_failure_discovery(
+    override_exe: Option<&str>,
+) -> Result<Interpreter, String> {
+    let mut interpreter = discover_qalculate_interpreter(override_exe)?;
+    interpreter.program = "/nonexistent/localcas-qalculate-failing-python".to_string();
+    Ok(interpreter)
 }
 
 fn test_spawn_worker(interp: &Interpreter) -> Result<std::process::Child, String> {
@@ -33,6 +42,19 @@ static TEST_WORKER_SPEC: WorkerSpec = WorkerSpec {
     spawn_worker: test_spawn_worker,
     custom_discovery: Some(test_custom_discovery),
     thread_prefix: "qalculate-test",
+    raw_code_label: "raw Qalculate! code",
+};
+
+static FORCED_PROXY_STARTUP_FAILURE_SPEC: WorkerSpec = WorkerSpec {
+    id: BackendId::Qalculate,
+    capabilities: BackendCapabilities::qalculate(),
+    probe_code: PYTHON_PROBE,
+    default_candidates: PYTHON_DEFAULT_CANDIDATES,
+    missing_interpreter_error: qalculate_missing_interpreter_error,
+    discovery_error: qalculate_discovery_error,
+    spawn_worker: test_spawn_worker,
+    custom_discovery: Some(forced_proxy_startup_failure_discovery),
+    thread_prefix: "qalculate-startup-failure-test",
     raw_code_label: "raw Qalculate! code",
 };
 
@@ -568,21 +590,60 @@ fn wait_until(description: &str, timeout: Duration, mut predicate: impl FnMut() 
     }
 }
 
-#[test]
-fn qalculate_worker_cancellation_mid_evaluation_cleans_temp_tree() {
-    use std::os::unix::fs::PermissionsExt;
+fn wait_for_event(
+    handle: &BackendHandle,
+    description: &str,
+    timeout: Duration,
+    mut matches: impl FnMut(&BackendEvent) -> bool,
+) -> BackendEvent {
+    let deadline = Instant::now() + timeout;
+    let mut seen = Vec::new();
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            panic!("timed out waiting for {description}; events: {seen:#?}");
+        }
+        match handle.events().recv_timeout(remaining) {
+            Ok(event) => {
+                if matches(&event) {
+                    return event;
+                }
+                seen.push(event);
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                panic!("timed out waiting for {description}; events: {seen:#?}");
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                panic!(
+                    "worker event channel disconnected waiting for {description}; events: {seen:#?}"
+                );
+            }
+        }
+    }
+}
+
+fn python3_available() -> bool {
     use std::process::Command;
 
-    if Command::new("python3")
+    !Command::new("python3")
         .args(["-c", "pass"])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
         .map(|status| !status.success())
         .unwrap_or(true)
-    {
+}
+
+#[test]
+fn qalculate_worker_cancellation_mid_evaluation_cleans_temp_tree() {
+    use std::os::unix::fs::PermissionsExt;
+
+    if !python3_available() {
         return;
     }
+    let _serial = INTERPRETER_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
 
     let unique = format!(
         "localcas-qalculate-cancel-test-{}-{}",
@@ -693,6 +754,227 @@ fn qalculate_worker_cancellation_mid_evaluation_cleans_temp_tree() {
         || find_qalculate_work_dirs(&tmp_root).is_empty(),
     );
 
+    *TEST_INTERPRETER.lock().expect("test interpreter lock") = None;
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn forced_post_discovery_proxy_startup_failure_reports_actionable_error() {
+    use std::os::unix::fs::PermissionsExt;
+
+    if !python3_available() {
+        return;
+    }
+
+    let unique = format!(
+        "localcas-qalculate-forced-startup-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let root = std::env::temp_dir().join(unique);
+    std::fs::create_dir_all(&root).expect("create test root");
+    let fake_qalc = root.join("fake-qalc-valid-version.sh");
+    std::fs::write(
+        &fake_qalc,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then\n  printf 'Qalculate! 5.13.1\\n'\n  exit 0\nfi\nexit 1\n",
+    )
+    .expect("write fake qalc");
+    let mut permissions = std::fs::metadata(&fake_qalc)
+        .expect("fake qalc metadata")
+        .permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&fake_qalc, permissions).expect("chmod fake qalc");
+
+    let override_path = fake_qalc.to_string_lossy().into_owned();
+    let discovered = discover_qalculate_interpreter(Some(&override_path))
+        .expect("valid qalc --version override must discover an interpreter");
+    assert_eq!(
+        discovered
+            .env
+            .iter()
+            .find(|(key, _)| key == QALCULATE_VERSION_ENV)
+            .map(|(_, value)| value.as_str()),
+        Some("Qalculate! 5.13.1")
+    );
+
+    let handle = BackendHandle::new(Box::new(WorkerBackend::spawn(
+        &FORCED_PROXY_STARTUP_FAILURE_SPEC,
+        Some(override_path),
+        root.join("plot"),
+        Arc::new(|| {}),
+    )));
+    let event = wait_for_event(&handle, "Status(Error)", Duration::from_secs(10), |event| {
+        matches!(event, BackendEvent::Status(BackendStatus::Error(_)))
+    });
+    match event {
+        BackendEvent::Status(BackendStatus::Error(message)) => {
+            assert!(message.contains("Qalculate!"), "{message}");
+            assert!(message.contains("Settings"), "{message}");
+            assert!(
+                message.contains("failed to start Qalculate! proxy worker"),
+                "{message}"
+            );
+            assert!(
+                message.contains("/nonexistent/localcas-qalculate-failing-python"),
+                "{message}"
+            );
+        }
+        other => panic!("expected Status(Error), got {other:?}"),
+    }
+    while let Ok(event) = handle.events().try_recv() {
+        assert!(
+            !matches!(event, BackendEvent::Status(BackendStatus::Ready { .. })),
+            "post-discovery startup failure must not report Ready: {event:?}"
+        );
+    }
+
+    handle.shutdown();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn worker_replay_failure_emits_replay_warning_and_recovers() {
+    use std::os::unix::fs::PermissionsExt;
+
+    if !python3_available() {
+        return;
+    }
+    let _serial = INTERPRETER_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    let unique = format!(
+        "localcas-qalculate-replay-warning-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let root = std::env::temp_dir().join(unique);
+    let tmp_root = root.join("tmp");
+    std::fs::create_dir_all(&tmp_root).expect("create test tmp dir");
+    let fake_qalc = root.join("fake-qalc-replay.sh");
+    let marker = root.join("assignment-ran");
+    let script = format!(
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then\n  printf 'Qalculate! 5.13.1\\n'\n  exit 0\nfi\nfor arg in \"$@\"; do\n  if [ \"$arg\" = \"-latex\" ]; then\n    printf '1\\n'\n    exit 0\n  fi\n  case \"$arg\" in\n    *factorial*) exec sleep 30 ;;\n  esac\ndone\nif [ -f '{marker}' ]; then\n  rm -f '{marker}'\n  printf 'replay refused\\n'\n  exit 1\nfi\n: > '{marker}'\nprintf '1\\n'\nexit 0\n",
+        marker = marker.display()
+    );
+    std::fs::write(&fake_qalc, script).expect("write fake qalc");
+    let mut permissions = std::fs::metadata(&fake_qalc)
+        .expect("fake qalc metadata")
+        .permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&fake_qalc, permissions).expect("chmod fake qalc");
+
+    let interpreter = Interpreter {
+        program: "python3".to_string(),
+        prefix_args: Vec::new(),
+        env: vec![
+            (
+                QALCULATE_PATH_ENV.to_string(),
+                fake_qalc.display().to_string(),
+            ),
+            (QALCULATE_VERSION_ENV.to_string(), "5.13.1".to_string()),
+            ("TMPDIR".to_string(), tmp_root.display().to_string()),
+        ],
+    };
+    *TEST_INTERPRETER.lock().expect("test interpreter lock") = Some(interpreter);
+
+    let handle = BackendHandle::new(Box::new(WorkerBackend::spawn(
+        &TEST_WORKER_SPEC,
+        None,
+        root.join("plot"),
+        Arc::new(|| {}),
+    )));
+    wait_for_event(&handle, "Status(Ready)", Duration::from_secs(10), |event| {
+        matches!(event, BackendEvent::Status(BackendStatus::Ready { .. }))
+    });
+
+    handle.submit(BackendRequest {
+        id: 1,
+        kind: crate::cas::protocol::EvalKind::Assignment,
+        code: "1".to_string(),
+        name: Some("bad".to_string()),
+        plot_path: None,
+        plot_style: None,
+    });
+    wait_for_event(&handle, "Started id 1", Duration::from_secs(5), |event| {
+        matches!(event, BackendEvent::Started { id: 1 })
+    });
+    let completed = wait_for_event(&handle, "Completed id 1", Duration::from_secs(5), |event| {
+        matches!(event, BackendEvent::Completed { id: 1, .. })
+    });
+    match completed {
+        BackendEvent::Completed { outcome, .. } => {
+            let result = outcome.expect("assignment result");
+            assert!(result.ok, "assignment failed: {:?}", result.error);
+            assert_eq!(result.text.as_deref(), Some("1"));
+        }
+        other => panic!("expected Completed id 1, got {other:?}"),
+    }
+
+    handle.submit(BackendRequest {
+        id: 2,
+        kind: crate::cas::protocol::EvalKind::Expression,
+        code: "factorial(100000000)".to_string(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+    });
+    wait_for_event(&handle, "Started id 2", Duration::from_secs(5), |event| {
+        matches!(event, BackendEvent::Started { id: 2 })
+    });
+    handle.cancel(2);
+
+    let warning = wait_for_event(&handle, "ReplayWarning", Duration::from_secs(10), |event| {
+        matches!(event, BackendEvent::ReplayWarning { .. })
+    });
+    match warning {
+        BackendEvent::ReplayWarning { message } => {
+            assert!(
+                message.contains("Could not restore session state"),
+                "{message}"
+            );
+            assert!(message.contains("assignment `bad = 1`"), "{message}");
+            assert!(message.contains("dropped"), "{message}");
+        }
+        other => panic!("expected ReplayWarning, got {other:?}"),
+    }
+    wait_for_event(
+        &handle,
+        "Status(Ready) after replay failure",
+        Duration::from_secs(10),
+        |event| matches!(event, BackendEvent::Status(BackendStatus::Ready { .. })),
+    );
+
+    handle.submit(BackendRequest {
+        id: 3,
+        kind: crate::cas::protocol::EvalKind::Expression,
+        code: "1+1".to_string(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+    });
+    wait_for_event(&handle, "Started id 3", Duration::from_secs(5), |event| {
+        matches!(event, BackendEvent::Started { id: 3 })
+    });
+    let completed = wait_for_event(&handle, "Completed id 3", Duration::from_secs(5), |event| {
+        matches!(event, BackendEvent::Completed { id: 3, .. })
+    });
+    match completed {
+        BackendEvent::Completed { outcome, .. } => {
+            let result = outcome.expect("post-replay result");
+            assert!(result.ok, "post-replay eval failed: {:?}", result.error);
+            assert_eq!(result.text.as_deref(), Some("1"));
+        }
+        other => panic!("expected Completed id 3, got {other:?}"),
+    }
+
+    handle.shutdown();
     *TEST_INTERPRETER.lock().expect("test interpreter lock") = None;
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -787,8 +787,14 @@ fn invalid_override_reports_actionable_startup_error() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+// Public `spawn_qalculate` validates the qalc override with `--version` and
+// then starts the Python proxy, whose handshake uses the captured version
+// without invoking qalc again. A fake qalc script alone therefore cannot fail
+// after discovery; the forced post-discovery proxy startup failure path is
+// covered in `src/cas/qalculate_tests.rs` via WorkerBackend and a failing
+// proxy interpreter path.
 #[test]
-fn fake_qalc_invalid_version_override_reports_actionable_startup_error() {
+fn fake_qalc_invalid_version_override_reports_discovery_error() {
     use std::os::unix::fs::PermissionsExt;
 
     let n = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
@@ -835,7 +841,7 @@ fn fake_qalc_invalid_version_override_reports_actionable_startup_error() {
     }
     assert!(
         saw_error,
-        "expected forced startup Error status; events: {log:#?}"
+        "expected discovery Error status for invalid --version output; events: {log:#?}"
     );
     handle.shutdown();
     let _ = std::fs::remove_dir_all(&dir);

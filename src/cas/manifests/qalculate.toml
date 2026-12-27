@@ -53,6 +53,9 @@ advanced_helpers = false
 [syntax]
 raw_prefix = "qalculate:"
 assignment_template = "{name} = {value}"
+# Schema v1 requires constant_template even though the Qalculate! runtime
+# lowering rejects constant declarations (`phi = const`); runtime lowering is
+# authoritative.
 constant_template = "const('{name}')"
 call_template = "{name}({args})"
 equation_operator = "="
@@ -96,7 +99,10 @@ asinh = "asinh({args})"
 acosh = "acosh({args})"
 atanh = "atanh({args})"
 ln = "ln({args})"
-log = "ln({args})"
+# Schema v1 has one template per function name. Runtime lowering also accepts
+# binary `log(x, base)` -> `ln(x)/ln(base)`; this template records the unary
+# form only and rejects extra arguments instead of mis-lowering them.
+log = "ln({0})"
 exp = "exp({args})"
 sqrt = "sqrt({args})"
 abs = "abs({args})"
@@ -126,6 +132,10 @@ perm = "perm({args})"
 arrangements = "perm({args})"
 falling_factorial = "factorial({0})/factorial({0}-{1})"
 rising_factorial = "gamma({0}+{1})/gamma({0})"
+# Schema v1 cannot express variadic `factorial(sum)/product(factorials)`.
+# Runtime lowering accepts `multinomial(k1, k2, ...)` with 2+ arguments; this
+# template records only the canonical 3-argument formula and runtime lowering
+# remains authoritative for other arities.
 multinomial = "factorial({0}+{1}+{2})/(factorial({0})*factorial({1})*factorial({2}))"
 simplify = "{args}"
 expand = "{args}"

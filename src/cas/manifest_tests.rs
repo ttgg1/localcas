@@ -440,6 +440,98 @@ fn builtin_manifests_are_canonical_syntax_examples_for_lowering() {
 }
 
 #[test]
+fn qalculate_manifest_syntax_metadata_documents_schema_v1_limitations() {
+    let manifest = load_manifest(QALCULATE_MANIFEST_TOML).expect("qalculate manifest");
+    let manifest_lowering = ManifestLowering::new(manifest);
+    let runtime = crate::cas::QalculateLowering::new();
+
+    // Schema v1 requires `constant_template`, but Qalculate! runtime lowering
+    // rejects constant declarations; the manifest value is a required
+    // metadata placeholder rather than a runtime claim.
+    let constant = manifest_lowering
+        .lower("phi = const")
+        .expect("schema v1 constant_template renders");
+    assert_eq!(constant.code, "const('phi')");
+    assert_eq!(
+        constant.kind,
+        CalculationKind::Constant { name: "phi".into() }
+    );
+    let runtime_constant = runtime
+        .lower("phi = const")
+        .expect_err("runtime lowering rejects constant declarations");
+    assert!(runtime_constant[0]
+        .message
+        .contains("constant declaration `phi = const`"));
+    assert!(runtime_constant[0].message.contains("Qalculate!"));
+    assert!(runtime_constant[0].message.contains("SageMath"));
+    assert!(runtime_constant[0].message.contains("Settings"));
+
+    // Schema v1 has one template per function name. The manifest records only
+    // the unary log form and rejects the binary form; runtime lowering is
+    // authoritative for `log(x, base)`.
+    assert_eq!(
+        manifest_lowering.lower("log(x)").expect("unary log").code,
+        "ln(x)"
+    );
+    let manifest_binary_log = manifest_lowering
+        .lower("log(x, 2)")
+        .expect_err("schema v1 log template does not claim binary form");
+    assert!(
+        manifest_binary_log[0]
+            .message
+            .contains("expects 1 argument(s)"),
+        "{manifest_binary_log:?}"
+    );
+    assert_eq!(
+        runtime.lower("log(x, 2)").expect("runtime binary log").code,
+        "ln(x)/ln(2)"
+    );
+
+    // Schema v1 cannot express variadic multinomial expansion. The manifest
+    // records only the canonical 3-argument formula and rejects other arities
+    // instead of mis-lowering them; runtime lowering accepts 2+ arguments.
+    assert_eq!(
+        manifest_lowering
+            .lower("multinomial(3, 1, 2)")
+            .expect("canonical 3-argument multinomial")
+            .code,
+        "factorial(3+1+2)/(factorial(3)*factorial(1)*factorial(2))"
+    );
+    let manifest_two_arg_multinomial = manifest_lowering
+        .lower("multinomial(1, 2)")
+        .expect_err("schema v1 multinomial template requires 3 arguments");
+    assert!(
+        manifest_two_arg_multinomial[0]
+            .message
+            .contains("requires argument 2"),
+        "{manifest_two_arg_multinomial:?}"
+    );
+    let manifest_four_arg_multinomial = manifest_lowering
+        .lower("multinomial(1, 2, 3, 4)")
+        .expect_err("schema v1 multinomial template rejects extra arguments");
+    assert!(
+        manifest_four_arg_multinomial[0]
+            .message
+            .contains("expects 3 argument(s)"),
+        "{manifest_four_arg_multinomial:?}"
+    );
+    assert_eq!(
+        runtime
+            .lower("multinomial(1, 2)")
+            .expect("runtime 2-argument multinomial")
+            .code,
+        "factorial(1+2)/(factorial(1)*factorial(2))"
+    );
+    assert_eq!(
+        runtime
+            .lower("multinomial(1, 2, 3, 4)")
+            .expect("runtime 4-argument multinomial")
+            .code,
+        "factorial(1+2+3+4)/(factorial(1)*factorial(2)*factorial(3)*factorial(4))"
+    );
+}
+
+#[test]
 fn maxima_manifest_validation_errors_carry_paths_and_spans() {
     let invalid_strategy = errors_for(&MAXIMA_MANIFEST_TOML.replace(
         "cancellation_strategy = \"kill_and_replay\"",
@@ -502,6 +594,7 @@ fn qalculate_manifest_validation_errors_carry_paths_and_spans() {
     let error = error_at(&invalid_strategy, "capabilities.cancellation_strategy");
     assert!(error.message.contains("invalid cancellation_strategy"));
     assert!(error.line.is_some());
+    assert!(error.column.is_some());
 
     let invalid_capability =
         errors_for(&QALCULATE_MANIFEST_TOML.replace("matrices = false", "matrices = \"no\""));
@@ -509,11 +602,15 @@ fn qalculate_manifest_validation_errors_carry_paths_and_spans() {
     assert!(error
         .message
         .contains("expected `matrices` to be a boolean"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
 
     let missing_capability =
         errors_for(&QALCULATE_MANIFEST_TOML.replace("units_conversions = true\n", ""));
     let error = error_at(&missing_capability, "capabilities.units_conversions");
     assert!(error.message.contains("missing required key"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
 
     let invalid_protocol = errors_for(&QALCULATE_MANIFEST_TOML.replace(
         "protocol = \"json_lines\"",
@@ -521,12 +618,16 @@ fn qalculate_manifest_validation_errors_carry_paths_and_spans() {
     ));
     let error = error_at(&invalid_protocol, "worker.protocol");
     assert!(error.message.contains("unsupported worker protocol"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
 
     let zero_timeout = errors_for(
         &QALCULATE_MANIFEST_TOML.replace("startup_timeout_secs = 60", "startup_timeout_secs = 0"),
     );
     let error = error_at(&zero_timeout, "worker.startup_timeout_secs");
     assert!(error.message.contains("positive integer"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
 
     let missing_worker_script = errors_for(&QALCULATE_MANIFEST_TOML.replace(
         "embedded_script = \"src/cas/worker/qalculate_worker.py\"\n",
@@ -534,12 +635,16 @@ fn qalculate_manifest_validation_errors_carry_paths_and_spans() {
     ));
     let error = error_at(&missing_worker_script, "worker");
     assert!(error.message.contains("missing worker entry point"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
 
     let invalid_operator = errors_for(
         &QALCULATE_MANIFEST_TOML.replace("power_operator = \"^\"", "power_operator = \"pow\""),
     );
     let error = error_at(&invalid_operator, "syntax.power_operator");
     assert!(error.message.contains("invalid operator"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
 
     let invalid_template = errors_for(&QALCULATE_MANIFEST_TOML.replace(
         "call_template = \"{name}({args})\"",
@@ -547,12 +652,16 @@ fn qalculate_manifest_validation_errors_carry_paths_and_spans() {
     ));
     let error = error_at(&invalid_template, "syntax.call_template");
     assert!(error.message.contains("unknown template placeholder"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
 
     let invalid_function = errors_for(
         &QALCULATE_MANIFEST_TOML.replace("sin = \"sin({args})\"", "sin = \"sin({arg})\""),
     );
     let error = error_at(&invalid_function, "syntax.functions.sin");
     assert!(error.message.contains("unknown template placeholder"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
 }
 
 #[test]
@@ -903,6 +1012,14 @@ fn toy_manifest_lowers_core_constructs_and_reports_unmapped_constructs() {
         .message
         .contains("backend manifest error for Toy CAS"));
     assert!(arity[0].message.contains("requires argument 1"));
+    let extra_arity = lowering
+        .lower("add_pair(x, y, z)")
+        .expect_err("positional extra arity error");
+    assert!(
+        extra_arity[0].message.contains("expects 2 argument(s)"),
+        "{:?}",
+        extra_arity[0]
+    );
 }
 
 #[test]

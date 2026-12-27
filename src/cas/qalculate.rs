@@ -200,7 +200,11 @@ pub fn discover_qalculate_interpreter(override_exe: Option<&str>) -> Result<Inte
 }
 
 fn spawn_worker(interp: &Interpreter) -> Result<Child, String> {
-    worker::spawn_python_worker(interp, WORKER_SCRIPT)
+    worker::spawn_python_worker(interp, WORKER_SCRIPT).map_err(|err| {
+        format!(
+            "failed to start Qalculate! proxy worker: {err}; install Python 3 or check the Qalculate! executable override in Settings (Qalculate! executable)"
+        )
+    })
 }
 
 pub(crate) static QALCULATE_WORKER_SPEC: WorkerSpec = WorkerSpec {

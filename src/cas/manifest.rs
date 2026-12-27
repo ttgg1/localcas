@@ -371,6 +371,7 @@ impl Template {
 
     fn render_function(&self, args: &[String]) -> Result<String, String> {
         let mut out = String::new();
+        let mut max_positional = None;
         for part in &self.parts {
             match part {
                 TemplatePart::Literal(literal) => out.push_str(literal),
@@ -390,8 +391,21 @@ impl Template {
                             args.len()
                         ));
                     };
+                    max_positional =
+                        Some(max_positional.map_or(*index, |max: usize| max.max(*index)));
                     out.push_str(value);
                 }
+            }
+        }
+        if let Some(max_index) = max_positional {
+            let expected = max_index + 1;
+            if args.len() > expected {
+                return Err(format!(
+                    "function template `{}` expects {} argument(s) but call has {} argument(s)",
+                    self.source,
+                    expected,
+                    args.len()
+                ));
             }
         }
         Ok(out)
