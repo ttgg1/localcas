@@ -1374,7 +1374,8 @@ examples and templates, session variables and symbolic constants (`a = 5`,
 and the Examples/formulas/constants browser, and plots/raw Sage. The callout shows
 progress (for example `2 / 8`) and **Back** / **Next** / **Skip** / **Finish**
 controls; **Finish** appears on the last step, and **Esc** dismisses the tour
-first (before clearing input or a completion popup).
+first (before the result-card **Convert to…** picker, the assist/completion popup,
+or clearing input).
 
 The **Try it** button on the input step loads `int 1/(1+x^2) dx` into the
 editor and focuses it without auto-running the calculation. The dimmed backdrop
@@ -1416,8 +1417,9 @@ plus explicit `Tab` at a unit position such as `9.81 `. Typing while a popup is
 open filters it; moving away, deleting the trigger, or losing focus closes it.
 `Enter` always evaluates, `Up`/`Down` move the highlighted suggestion instead of
 recalling history while the popup is open, `Tab` or a mouse click accepts the
-highlighted suggestion, and `Esc` dismisses the popup before clearing input on
-a second press. Popups work in both layouts, active color schemes, and narrow
+highlighted suggestion, and `Esc` dismisses the guided tour first, then an open
+result-card **Convert to…** picker without clearing editor input or the assist/completion
+popup, then the assist/completion popup before clearing input on a second press. Popups work in both layouts, active color schemes, and narrow
 windows. The inline help strip described above follows the cursor while typing;
 it is read-only and non-blocking (hovering or clicking it never inserts text,
 steals focus, or submits), disappears when the cursor leaves the token,

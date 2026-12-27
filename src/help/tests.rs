@@ -4118,6 +4118,8 @@ fn docs_and_help_document_result_card_next_steps_and_conversion_picker() {
         "must compile",
         "tooltip",
         "show steps",
+        "guided tour first, then an open result-card",
+        "before the result-card **convert to…** picker",
         "plot(x^2 - 1, x=-5..5)",
         "d/dx (x^2 - 1)",
         "int (x^2 - 1) dx",
@@ -4202,6 +4204,9 @@ fn docs_and_help_document_result_card_next_steps_and_conversion_picker() {
                 "worker survives",
                 "worker error",
                 "derived from the input ast only",
+                "guided tour first, then an open result-card",
+                "without clearing editor input or the assist/completion popup",
+                "then the assist/completion popup, then clears",
             ],
         ),
         (
@@ -4310,6 +4315,9 @@ fn docs_and_help_document_result_card_next_steps_and_conversion_picker() {
                 "diagnostics",
                 "focus",
                 "show steps",
+                "guided tour first, then an open result-card",
+                "without clearing editor input or the editor assist popup",
+                "then the assist/completion popup, then clears input",
             ],
         ),
         (
@@ -4352,6 +4360,9 @@ fn docs_and_help_document_result_card_next_steps_and_conversion_picker() {
                 "color schemes",
                 "editor input",
                 "worker survives",
+                "guided tour first, then an open result-card",
+                "without clearing editor input or the assist/completion popup",
+                "then the assist/completion popup, then clears",
             ],
         ),
     ];
@@ -4374,6 +4385,9 @@ fn docs_and_help_document_result_card_next_steps_and_conversion_picker() {
                 "next steps",
                 "convert to…",
                 "picker",
+                "guided tour first, then an open result-card",
+                "without clearing editor input or the assist/completion popup",
+                "then the assist/completion popup, then clears input",
             ],
         ),
         (
@@ -4469,6 +4483,15 @@ fn docs_and_help_document_result_card_next_steps_and_conversion_picker() {
         }
     }
 
+    for key in ["quick_start", "functions", "constants", "units"] {
+        let entry = entry(key).unwrap_or_else(|| panic!("missing {key} help entry"));
+        let note = normalize(&entry.note.unwrap_or_default().to_lowercase());
+        assert!(
+            note.contains("open result-card `convert to…` picker"),
+            "help entry {key} must document result-card Convert to… picker Esc precedence"
+        );
+    }
+
     let stale_needles = [
         "next steps are not implemented",
         "no next steps",
@@ -4477,6 +4500,16 @@ fn docs_and_help_document_result_card_next_steps_and_conversion_picker() {
         "show steps replaces the editor",
         "show steps clears the editor",
         "convert picker clears the editor",
+        "tour first, then the assist/completion popup",
+        "tour, then the assist/completion popup",
+        "tour or assist/completion popup first",
+        "clears the input (or dismisses the guided tour",
+        "before clearing input or a completion popup",
+        "dismisses the popup first, then clears input",
+        "dismisses the popup first and clears input",
+        "dismisses the popup before clearing input",
+        "to dismiss the popup before clearing input",
+        "dismisses the picker before clearing input",
     ];
     for (path, text) in [
         ("README.md", readme_raw.to_string()),
@@ -4504,12 +4537,28 @@ fn docs_and_help_document_result_card_next_steps_and_conversion_picker() {
             "docs/guide/plots-and-numerics.md",
             include_str!("../../docs/guide/plots-and-numerics.md").to_string(),
         ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md").to_string(),
+        ),
     ] {
         let lower = normalize(&text.to_lowercase());
         for stale in stale_needles {
             assert!(
                 !lower.contains(stale),
                 "{path} still contains stale next-steps wording {stale:?}"
+            );
+        }
+    }
+
+    for entry in all_entries() {
+        let text = format!("{} {}", entry.summary, entry.note.unwrap_or_default());
+        let lower = normalize(&text.to_lowercase());
+        for stale in stale_needles {
+            assert!(
+                !lower.contains(stale),
+                "help entry {} still contains stale wording {stale:?}",
+                entry.key
             );
         }
     }

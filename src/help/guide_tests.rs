@@ -659,6 +659,9 @@ fn guide_documents_result_card_next_steps_and_conversion_picker() {
                 "worker survives",
                 "worker error",
                 "derived from the input ast only",
+                "guided tour first, then an open result-card",
+                "without clearing editor input or the assist/completion popup",
+                "then the assist/completion popup, then clears",
             ],
         ),
         (
@@ -767,6 +770,9 @@ fn guide_documents_result_card_next_steps_and_conversion_picker() {
                 "diagnostics",
                 "focus",
                 "show steps",
+                "guided tour first, then an open result-card",
+                "without clearing editor input or the editor assist popup",
+                "then the assist/completion popup, then clears input",
             ],
         ),
         (
@@ -809,6 +815,9 @@ fn guide_documents_result_card_next_steps_and_conversion_picker() {
                 "color schemes",
                 "editor input",
                 "worker survives",
+                "guided tour first, then an open result-card",
+                "without clearing editor input or the assist/completion popup",
+                "then the assist/completion popup, then clears",
             ],
         ),
     ];
@@ -830,6 +839,16 @@ fn guide_documents_result_card_next_steps_and_conversion_picker() {
         "next steps clear the editor",
         "show steps replaces the editor",
         "show steps clears the editor",
+        "tour first, then the assist/completion popup",
+        "tour, then the assist/completion popup",
+        "tour or assist/completion popup first",
+        "clears the input (or dismisses the guided tour",
+        "before clearing input or a completion popup",
+        "dismisses the popup first, then clears input",
+        "dismisses the popup first and clears input",
+        "dismisses the popup before clearing input",
+        "to dismiss the popup before clearing input",
+        "dismisses the picker before clearing input",
     ];
     for (path, doc) in [
         ("README.md", include_str!("../../README.md")),
@@ -857,12 +876,28 @@ fn guide_documents_result_card_next_steps_and_conversion_picker() {
             "docs/guide/plots-and-numerics.md",
             include_str!("../../docs/guide/plots-and-numerics.md"),
         ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+        ),
     ] {
         let lower = normalize(&doc.to_lowercase());
         for stale in stale_needles {
             assert!(
                 !lower.contains(stale),
                 "{path} still contains stale next-steps wording {stale:?}"
+            );
+        }
+    }
+
+    for entry in crate::help::all_entries() {
+        let text = format!("{} {}", entry.summary, entry.note.unwrap_or_default());
+        let lower = normalize(&text.to_lowercase());
+        for stale in stale_needles {
+            assert!(
+                !lower.contains(stale),
+                "help entry {} still contains stale wording {stale:?}",
+                entry.key
             );
         }
     }
