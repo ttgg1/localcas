@@ -288,6 +288,7 @@ fn ranked_replacements(mut candidates: Vec<CandidateMatch>) -> Vec<String> {
             replacements.push(candidate.replacement);
         }
     }
+    replacements.truncate(3);
     replacements
 }
 
@@ -361,7 +362,7 @@ fn constant_candidates(catalog: &ConstantsCatalog, query: &str) -> Vec<String> {
                 continue;
             }
             let term_lower = term.to_lowercase();
-            let distance = if term_lower.starts_with(&query_lower) && query_chars.len() >= 2 {
+            let distance = if term_lower.starts_with(&query_lower) && query_chars.len() >= 3 {
                 0
             } else {
                 edit_distance(&query_chars, &lowercase_chars(term))
@@ -826,42 +827,120 @@ fn add_conversion_target_fixes(
     }
 }
 
-fn collect_conversions<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
+fn for_each_child<'a>(expr: &'a Expr, mut visit: impl FnMut(&'a Expr)) {
     match expr {
-        Expr::Conversion { expr: inner, .. } => {
-            out.push(expr);
-            collect_conversions(inner, out);
-        }
-        Expr::Unary { expr, .. } | Expr::Factorial { expr, .. } => {
-            collect_conversions(expr, out);
-        }
+        Expr::Number { .. }
+        | Expr::Ident { .. }
+        | Expr::PhysicalConstant { .. }
+        | Expr::UnitQuantity { .. } => {}
+        Expr::Unary { expr, .. }
+        | Expr::Factorial { expr, .. }
+        | Expr::Derivative { expr, .. }
+        | Expr::Transform { expr, .. } => visit(expr),
         Expr::Binary { lhs, rhs, .. } | Expr::Equation { lhs, rhs, .. } => {
-            collect_conversions(lhs, out);
-            collect_conversions(rhs, out);
+            visit(lhs);
+            visit(rhs);
         }
-        Expr::Call { args, .. } => {
+        Expr::Call { args, .. } | Expr::Vector { items: args, .. } => {
             for arg in args {
-                collect_conversions(arg, out);
+                visit(arg);
             }
         }
-        Expr::Quantity { value, .. } => collect_conversions(value, out),
-        Expr::Vector { items, .. } => {
-            for item in items {
-                collect_conversions(item, out);
+        Expr::Integral {
+            integrand,
+            lower,
+            upper,
+            ..
+        } => {
+            visit(integrand);
+            if let Some(lower) = lower {
+                visit(lower);
             }
+            if let Some(upper) = upper {
+                visit(upper);
+            }
+        }
+        Expr::Limit { target, expr, .. } => {
+            visit(target);
+            visit(expr);
+        }
+        Expr::SumProduct {
+            expr, lower, upper, ..
+        } => {
+            visit(expr);
+            visit(lower);
+            visit(upper);
+        }
+        Expr::Plot {
+            expr, lower, upper, ..
+        } => {
+            visit(expr);
+            if let Some(lower) = lower {
+                visit(lower);
+            }
+            if let Some(upper) = upper {
+                visit(upper);
+            }
+        }
+        Expr::Taylor { expr, point, .. } => {
+            visit(expr);
+            if let Some(point) = point {
+                visit(point);
+            }
+        }
+        Expr::NInt {
+            expr, lower, upper, ..
+        }
+        | Expr::FindRoot {
+            expr, lower, upper, ..
+        } => {
+            visit(expr);
+            visit(lower);
+            visit(upper);
+        }
+        Expr::NSolve {
+            equation, guess, ..
+        } => {
+            visit(equation);
+            visit(guess);
         }
         Expr::Matrix { rows, .. } => {
             for entry in rows.iter().flatten() {
-                collect_conversions(entry, out);
+                visit(entry);
             }
         }
         Expr::EquationList { equations, .. } => {
             for equation in equations {
-                collect_conversions(equation, out);
+                visit(equation);
             }
         }
-        _ => {}
+        Expr::Prime { arg, .. } => {
+            if let Some(arg) = arg {
+                visit(arg);
+            }
+        }
+        Expr::Ode {
+            equation,
+            initial_conditions,
+            ..
+        } => {
+            visit(equation);
+            for condition in initial_conditions {
+                visit(&condition.point);
+                visit(&condition.value);
+            }
+        }
+        Expr::Pde { equation, .. } => visit(equation),
+        Expr::Quantity { value, .. } => visit(value),
+        Expr::Conversion { expr, .. } => visit(expr),
     }
+}
+
+fn collect_conversions<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
+    if matches!(expr, Expr::Conversion { .. }) {
+        out.push(expr);
+    }
+    for_each_child(expr, |child| collect_conversions(child, out));
 }
 
 fn conversion_target_span(
@@ -940,6 +1019,21 @@ fn add_solve_for_fixes(
         tokens.get(1).map(|token| &token.kind),
         Some(TokenKind::LParen)
     ) {
+        return;
+    }
+    // Only a depth-zero `==` is auto-solve input. Parenthesized equations
+    // and parenthesized explicit solve calls must stay untouched.
+    let mut depth = 0usize;
+    let mut has_top_level_double_equals = false;
+    for token in tokens {
+        match token.kind {
+            TokenKind::LParen | TokenKind::LBracket => depth += 1,
+            TokenKind::RParen | TokenKind::RBracket => depth = depth.saturating_sub(1),
+            TokenKind::DoubleEquals if depth == 0 => has_top_level_double_equals = true,
+            _ => {}
+        }
+    }
+    if !has_top_level_double_equals {
         return;
     }
 
@@ -1072,37 +1166,10 @@ fn add_unknown_call_fixes(
 }
 
 fn collect_calls(expr: &Expr, out: &mut Vec<(String, Span)>) {
-    match expr {
-        Expr::Call { name, args, span } => {
-            out.push((name.clone(), *span));
-            for arg in args {
-                collect_calls(arg, out);
-            }
-        }
-        Expr::Unary { expr, .. } | Expr::Factorial { expr, .. } => collect_calls(expr, out),
-        Expr::Binary { lhs, rhs, .. } | Expr::Equation { lhs, rhs, .. } => {
-            collect_calls(lhs, out);
-            collect_calls(rhs, out);
-        }
-        Expr::Quantity { value, .. } => collect_calls(value, out),
-        Expr::Conversion { expr, .. } => collect_calls(expr, out),
-        Expr::Vector { items, .. } => {
-            for item in items {
-                collect_calls(item, out);
-            }
-        }
-        Expr::Matrix { rows, .. } => {
-            for entry in rows.iter().flatten() {
-                collect_calls(entry, out);
-            }
-        }
-        Expr::EquationList { equations, .. } => {
-            for equation in equations {
-                collect_calls(equation, out);
-            }
-        }
-        _ => {}
+    if let Expr::Call { name, span, .. } = expr {
+        out.push((name.clone(), *span));
     }
+    for_each_child(expr, |child| collect_calls(child, out));
 }
 
 fn call_name_span(
@@ -1415,6 +1482,7 @@ mod tests {
         for query in ["ft", "meter", "kgg", "fot", "mss", "kmm"] {
             let first = unit_candidates(query);
             assert_eq!(first, unit_candidates(query), "deterministic for {query}");
+            assert!(first.len() <= 3, "cap for {query}: {first:?}");
             let unique: HashSet<&String> = first.iter().collect();
             assert_eq!(unique.len(), first.len(), "dedup for {query}: {first:?}");
         }
@@ -1437,6 +1505,8 @@ mod tests {
             assert_eq!(unique.len(), first.len(), "dedup for {query}: {first:?}");
         }
         assert!(constant_candidates(&catalog, "c").is_empty());
+        assert!(constant_candidates(&catalog, "sp").is_empty());
+        assert!(constant_candidates(&catalog, "bo").is_empty());
     }
 
     #[test]
@@ -1455,6 +1525,10 @@ mod tests {
 
         assert!(diagnostic_fixes("#foo", &available).is_empty());
         assert!(diagnostic_fixes("#zzzzzz", &available).is_empty());
+        assert!(diagnostic_fixes("#sp", &available).is_empty());
+        assert!(diagnostic_fixes("#bo", &available).is_empty());
+        assert!(quick_fixes_for_error("#sp", &available, &[]).is_empty());
+        assert!(quick_fixes_for_error("#bo", &available, &[]).is_empty());
 
         let unavailable = unavailable_catalog();
         assert!(diagnostic_fixes("#spe", &unavailable).is_empty());
@@ -1492,7 +1566,6 @@ mod tests {
                 hint: None,
             },
         ];
-        assert!(quick_fixes_for_diagnostics("α", &bad_spans, &catalog).is_empty());
         assert!(quick_fixes_for_diagnostics("α", &bad_spans, &catalog).is_empty());
     }
 
@@ -1696,6 +1769,10 @@ mod tests {
             "solve(x + y == 3, x)",
             "solve(x + y == 3)",
             "solve(x^2 == 4, x)",
+            "(solve(x + y == 3))",
+            "((solve(x + y == 3)))",
+            "(x + y == 3)",
+            "((x + y == 3))",
             "x = 4",
             "phi = const",
         ] {
@@ -1703,6 +1780,155 @@ mod tests {
                 quick_fixes_for_error(untouched, &catalog, &[]).is_empty(),
                 "must stay untouched: {untouched}"
             );
+        }
+    }
+
+    #[test]
+    fn conversions_are_found_inside_calculus_and_plot_constructs() {
+        let Calculation::Expression(conversion) =
+            parse("5 m to s").expect("conversion fixture parses")
+        else {
+            panic!("expected conversion expression");
+        };
+        let number = || {
+            Box::new(Expr::Number {
+                value: "1".to_string(),
+                span: Span::new(0, 1),
+            })
+        };
+
+        let wrappers: Vec<Expr> = vec![
+            Expr::Integral {
+                integrand: Box::new(conversion.clone()),
+                var: "x".to_string(),
+                lower: Some(number()),
+                upper: Some(number()),
+                span: Span::new(0, 1),
+            },
+            Expr::Derivative {
+                var: "x".to_string(),
+                expr: Box::new(conversion.clone()),
+                span: Span::new(0, 1),
+            },
+            Expr::Limit {
+                var: "x".to_string(),
+                target: number(),
+                expr: Box::new(conversion.clone()),
+                span: Span::new(0, 1),
+            },
+            Expr::SumProduct {
+                kind: crate::mathlang::ast::SumKind::Sum,
+                expr: Box::new(conversion.clone()),
+                var: "n".to_string(),
+                lower: number(),
+                upper: number(),
+                span: Span::new(0, 1),
+            },
+            Expr::Plot {
+                expr: Box::new(conversion.clone()),
+                var: "x".to_string(),
+                lower: Some(number()),
+                upper: Some(number()),
+                span: Span::new(0, 1),
+            },
+            Expr::Taylor {
+                expr: Box::new(conversion.clone()),
+                var: Some("x".to_string()),
+                point: Some(number()),
+                order: Some(3),
+                span: Span::new(0, 1),
+            },
+            Expr::NInt {
+                expr: Box::new(conversion.clone()),
+                var: "x".to_string(),
+                lower: number(),
+                upper: number(),
+                span: Span::new(0, 1),
+            },
+            Expr::FindRoot {
+                expr: Box::new(conversion.clone()),
+                var: "x".to_string(),
+                lower: number(),
+                upper: number(),
+                span: Span::new(0, 1),
+            },
+            Expr::NSolve {
+                equation: Box::new(conversion.clone()),
+                var: "x".to_string(),
+                guess: number(),
+                span: Span::new(0, 1),
+            },
+            Expr::Prime {
+                name: "y".to_string(),
+                order: 1,
+                arg: Some(Box::new(conversion.clone())),
+                span: Span::new(0, 1),
+            },
+            Expr::Ode {
+                equation: Box::new(conversion.clone()),
+                dependent: "y".to_string(),
+                independent: "x".to_string(),
+                initial_conditions: vec![crate::mathlang::ast::OdeInitialCondition {
+                    derivative_order: 1,
+                    point: (*number()).clone(),
+                    value: (*number()).clone(),
+                    span: Span::new(0, 1),
+                }],
+                order: 1,
+                span: Span::new(0, 1),
+            },
+            Expr::Pde {
+                equation: Box::new(conversion.clone()),
+                dependent: "u".to_string(),
+                independent: vec!["x".to_string()],
+                order: 1,
+                span: Span::new(0, 1),
+            },
+            Expr::Transform {
+                kind: crate::mathlang::ast::TransformKind::Laplace,
+                expr: Box::new(conversion.clone()),
+                source: "t".to_string(),
+                target: "s".to_string(),
+                span: Span::new(0, 1),
+            },
+        ];
+
+        for wrapper in &wrappers {
+            let mut found = Vec::new();
+            collect_conversions(wrapper, &mut found);
+            assert_eq!(found.len(), 1, "{wrapper:?}");
+            assert!(matches!(found[0], Expr::Conversion { .. }), "{wrapper:?}");
+            assert_eq!(found[0], &conversion, "{wrapper:?}");
+        }
+    }
+
+    #[test]
+    fn typos_are_found_inside_calculus_and_plot_constructs() {
+        let catalog = available_catalog();
+
+        for (input, expected_new) in [
+            ("d/dx (simplfy(x))", "d/dx (simplify(x))"),
+            ("int simplfy(x) dx", "int simplify(x) dx"),
+            ("lim x->0 simplfy(x)", "lim x->0 simplify(x)"),
+            ("sum simplfy(x), n=1..2", "sum simplify(x), n=1..2"),
+            ("plot(simplfy(x))", "plot(simplify(x))"),
+            ("taylor(simplfy(x))", "taylor(simplify(x))"),
+            ("nint(simplfy(x), x=0..1)", "nint(simplify(x), x=0..1)"),
+            (
+                "find_root(simplfy(x), x=0..1)",
+                "find_root(simplify(x), x=0..1)",
+            ),
+            (
+                "nsolve(simplfy(x) == 0, x=0.7)",
+                "nsolve(simplify(x) == 0, x=0.7)",
+            ),
+        ] {
+            let fixes = quick_fixes_for_error(input, &catalog, &[]);
+            assert_eq!(fixes.len(), 1, "{input}: {fixes:?}");
+            assert_eq!(fixes[0].new_input, expected_new, "{input}");
+            assert_eq!(fixes[0].kind, QuickFixKind::NameTypo, "{input}");
+            assert_eq!(fixes[0].replacement, "simplify", "{input}");
+            assert_fix_compiles_and_rewrites(input, &fixes[0]);
         }
     }
 
