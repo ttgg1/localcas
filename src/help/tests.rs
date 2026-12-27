@@ -921,6 +921,161 @@ fn completions_order_dedup_and_details() {
 }
 
 #[test]
+fn completion_details_exposes_exact_per_symbol_metadata() {
+    let mean = completion_details("mean").expect("mean metadata");
+    assert_eq!(mean.text, "mean");
+    assert_eq!(mean.kind, CompletionKind::Function);
+    assert_eq!(mean.signature, "mean(list)");
+    assert_eq!(mean.description, "arithmetic mean");
+    assert_eq!(mean.example, "mean([1, 2, 3, 4])");
+
+    let normal = completion_details("normal").expect("normal metadata");
+    assert_eq!(normal.text, "normal");
+    assert_eq!(normal.kind, CompletionKind::Function);
+    assert_eq!(normal.signature, "normal(mu, sigma, x)");
+    assert_eq!(normal.description, "normal probability density");
+    assert_eq!(normal.example, "normal(0, 1, x)");
+
+    let int = completion_details("int").expect("int metadata");
+    assert_eq!(int.kind, CompletionKind::Command);
+    assert_eq!(int.signature, "int <integrand> d<var>");
+    assert_eq!(int.description, "definite or indefinite integral");
+    assert_eq!(int.example, "int x^2 dx");
+
+    let pi = completion_details("pi").expect("static constant metadata");
+    assert_eq!(pi.signature, "pi");
+    assert_eq!(
+        pi.description,
+        "ratio of a circle's circumference to its diameter"
+    );
+    assert_eq!(pi.example, "pi");
+
+    // Exact lookup only: no prefix or case folding.
+    assert!(completion_details("mea").is_none());
+    assert!(completion_details("Mean").is_none());
+    assert!(completion_details("").is_none());
+    assert!(completion_details("no-such-entry").is_none());
+
+    // The exact API returns the same metadata source as completions.
+    for name in ["mean", "normal", "sin", "int", "to", "m"] {
+        let exact = completion_details(name).unwrap_or_else(|| panic!("missing {name}"));
+        let row = completions(name, &[])
+            .into_iter()
+            .find(|completion| completion.text == name)
+            .unwrap_or_else(|| panic!("missing completion row {name}"));
+        assert_eq!(exact, row, "{name}");
+    }
+    let to = completion_details("to").expect("unit keyword metadata");
+    assert_eq!(to.kind, CompletionKind::Unit);
+    assert_eq!(to.signature, "to <unit>");
+    assert_eq!(to.example, "5 m to ft");
+}
+
+#[test]
+fn every_command_and_function_has_specific_compiling_completion_metadata() {
+    let help_summaries: HashSet<&str> = all_entries().iter().map(|entry| entry.summary).collect();
+    let mut descriptions = HashSet::new();
+    for &(name, detail) in registry::COMMANDS.iter().chain(registry::FUNCTIONS) {
+        let completion =
+            completion_details(name).unwrap_or_else(|| panic!("missing metadata for `{name}`"));
+        assert_eq!(completion.text, name);
+        assert!(
+            !completion.signature.is_empty(),
+            "`{name}` missing exact signature"
+        );
+        assert_ne!(
+            completion.signature,
+            format!("{name}(...)"),
+            "`{name}` signature is a generic placeholder"
+        );
+        assert!(
+            !completion.description.is_empty(),
+            "`{name}` missing description"
+        );
+        assert!(!completion.example.is_empty(), "`{name}` missing example");
+        assert!(
+            detail.contains(" (") && detail.ends_with(')'),
+            "`{name}` detail lacks structured signature/description: {detail}"
+        );
+        assert!(
+            !help_summaries.contains(completion.description),
+            "`{name}` description is a shared Help summary instead of per-symbol metadata: {}",
+            completion.description
+        );
+        assert!(
+            descriptions.insert(completion.description),
+            "duplicate generic description for `{name}`: {}",
+            completion.description
+        );
+        let kind = if registry::COMMANDS.iter().any(|(token, _)| *token == name) {
+            CompletionKind::Command
+        } else {
+            CompletionKind::Function
+        };
+        assert_eq!(completion.kind, kind, "{name}");
+        if detail.starts_with("Constant ") {
+            assert_eq!(completion.signature, name, "{name} constant signature");
+        } else {
+            assert!(
+                completion.signature.contains(name),
+                "`{name}` signature `{}` should name the token",
+                completion.signature
+            );
+        }
+        let compiled = crate::mathlang::compile(&completion.example).unwrap_or_else(|diags| {
+            panic!(
+                "`{name}` example `{}` failed to compile: {diags:?}",
+                completion.example
+            )
+        });
+        assert!(
+            !compiled.sage_code.trim().is_empty(),
+            "`{name}` example compiled to empty Sage"
+        );
+    }
+}
+
+#[test]
+fn completion_details_constant_tokens_match_static_sage_catalog() {
+    let catalog = crate::constants::ConstantsCatalog {
+        available: false,
+        codata: None,
+        entries: crate::constants::ConstantsCatalog::static_sage_entries(),
+        error: None,
+    };
+    for constant in catalog.sage_entries() {
+        let mut tokens = vec![
+            constant.name.clone(),
+            constant.insert.trim_start_matches('#').to_string(),
+        ];
+        tokens.extend(constant.aliases.iter().cloned());
+        for token in tokens {
+            let completion = completion_details(&token)
+                .unwrap_or_else(|| panic!("static constant `{token}` missing completion metadata"));
+            assert_eq!(completion.signature, token, "{token}");
+            assert!(!completion.description.is_empty(), "{token}");
+            assert_eq!(completion.example, token, "{token}");
+            let details = crate::assist::constant_for_token(&catalog, &token)
+                .unwrap_or_else(|| panic!("static constant `{token}` missing catalog lookup"));
+            assert_eq!(details.source, crate::constants::ConstantSource::Sage);
+        }
+    }
+    for &(name, detail) in registry::FUNCTIONS {
+        if !detail.starts_with("Constant ") {
+            continue;
+        }
+        let details = crate::assist::constant_for_token(&catalog, name)
+            .unwrap_or_else(|| panic!("registry constant `{name}` missing catalog entry"));
+        let expected_token = match name {
+            "I" => "i",
+            "oo" | "infinity" => "inf",
+            other => other,
+        };
+        assert_eq!(details.token, expected_token, "{name}");
+    }
+}
+
+#[test]
 fn completions_include_metadata_for_every_registry_entry() {
     for &(name, _) in registry::COMMANDS
         .iter()
@@ -3563,6 +3718,381 @@ fn readme_and_guides_document_in_place_assist_and_keyboard_model() {
             assert!(
                 !text.contains(stale),
                 "help entry {key} still contains stale completion wording {stale:?}"
+            );
+        }
+    }
+}
+
+const INLINE_HELP_DOC_LINES: &[&str] = &[
+    "mean(list) — arithmetic mean · example: mean([1, 2, 3, 4])",
+    "normal(mu, sigma, x) — normal probability density · example: normal(0, 1, x)",
+    "#c — speed of light in vacuum · 299792458 m s^-1",
+    "m — length (metre) · prefixable unit",
+];
+
+fn inline_help_doc_test_catalog() -> crate::constants::ConstantsCatalog {
+    use crate::sage::protocol::{ConstantEntry, Response};
+    let response = Response::Constants {
+        id: 1,
+        ok: true,
+        available: true,
+        codata: Some("CODATA 2022".into()),
+        entries: vec![ConstantEntry {
+            name: "speed_of_light_in_vacuum".into(),
+            title: "speed of light in vacuum".into(),
+            aliases: vec!["c".into(), "speed_of_light".into()],
+            scipy_key: "speed of light in vacuum".into(),
+            value: "299792458.0".into(),
+            unit: "m s^-1".into(),
+            uncertainty: "0.0".into(),
+            relative_uncertainty: "0.0".into(),
+        }],
+        error: None,
+    };
+    crate::constants::ConstantsCatalog::from_response(response).expect("fixture catalog")
+}
+
+#[test]
+fn inline_help_documented_examples_match_resolver_output() {
+    let catalog = inline_help_doc_test_catalog();
+    let cases: [(&str, usize, &str); 4] = [
+        ("mean([1, 2, 3, 4])", 2, INLINE_HELP_DOC_LINES[0]),
+        ("normal(0, 1, x)", 3, INLINE_HELP_DOC_LINES[1]),
+        ("#c ", 1, INLINE_HELP_DOC_LINES[2]),
+        ("5 m", 3, INLINE_HELP_DOC_LINES[3]),
+    ];
+    for (input, cursor, expected) in cases {
+        let help = crate::assist::inline_help(input, cursor, &catalog)
+            .unwrap_or_else(|| panic!("expected inline help for {input:?} at {cursor}"));
+        assert_eq!(
+            help.text, expected,
+            "documented inline help example drifted for {input:?}"
+        );
+        assert_eq!(help.text(), expected);
+    }
+}
+
+#[test]
+fn docs_and_help_document_inline_help_strip() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    let readme_raw = include_str!("../../README.md");
+    let readme = normalize(&readme_raw.to_lowercase());
+    for needle in [
+        "inline help strip",
+        "on or immediately adjacent",
+        "recognized command, function, constant, or unit",
+        "canonical name/token",
+        "signature",
+        "concise description",
+        "compile-checked example",
+        "value, and units",
+        "prefixable/unit marker",
+        "read-only",
+        "never inserts or replaces input",
+        "steals focus",
+        "submits",
+        "disappears",
+        "off the token",
+        "truncates with an ellipsis",
+        "narrow windows",
+        "rail",
+        "desk",
+        "active light/dark/editor color schemes",
+        "raw `sage:`",
+        "meanings",
+        "full contextual help panel",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing inline help needle {needle:?}"
+        );
+    }
+    for line in INLINE_HELP_DOC_LINES {
+        assert!(
+            readme_raw.contains(line),
+            "README missing exact inline help example {line:?}"
+        );
+    }
+
+    let guide_checks: [(&str, &str, &[&str], &[&str]); 4] = [
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+            &[
+                "inline help strip",
+                "on or immediately adjacent",
+                "recognized command, function, constant, or unit",
+                "signature, concise description, and compile-checked example",
+                "value, and units",
+                "prefixable/unit marker",
+                "read-only",
+                "never inserts or replaces input",
+                "steals focus",
+                "submits",
+                "moving the cursor off the token hides it",
+                "truncates with an ellipsis",
+                "narrow windows",
+                "rail",
+                "desk",
+                "color schemes",
+                "f1/help",
+                "full contextual help panel",
+                "raw `sage:`",
+                "meanings",
+            ],
+            &[
+                INLINE_HELP_DOC_LINES[0],
+                INLINE_HELP_DOC_LINES[1],
+                INLINE_HELP_DOC_LINES[2],
+                INLINE_HELP_DOC_LINES[3],
+            ],
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            include_str!("../../docs/guide/constants-and-units.md"),
+            &[
+                "inline help strip",
+                "on or immediately adjacent to a recognized constant or unit",
+                "canonical token, description, and value with units",
+                "prefixable/unit marker",
+                "read-only",
+                "never inserts text",
+                "steals focus",
+                "submits",
+                "disappears when the cursor moves off the token",
+                "truncates with an ellipsis",
+                "narrow windows",
+                "rail and desk",
+                "color schemes",
+                "f1/help",
+                "full contextual help panel",
+                "raw `sage:`",
+                "meanings",
+                "scipy is unavailable",
+            ],
+            &[INLINE_HELP_DOC_LINES[2], INLINE_HELP_DOC_LINES[3]],
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+            &[
+                "inline help strip",
+                "on or immediately adjacent",
+                "recognized command, function, constant, or unit",
+                "canonical name/token",
+                "signature, concise description, and compile-checked example",
+                "constant value/units",
+                "prefixable marker",
+                "truncates with an ellipsis",
+                "narrow windows",
+                "disappears off-token",
+                "never inserts text, steals focus, or submits",
+                "inert",
+                "f1 or help",
+                "full contextual help panel",
+                "rail and desk",
+                "color schemes",
+            ],
+            &[
+                INLINE_HELP_DOC_LINES[0],
+                INLINE_HELP_DOC_LINES[1],
+                INLINE_HELP_DOC_LINES[2],
+                INLINE_HELP_DOC_LINES[3],
+            ],
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+            &[
+                "inline help strip",
+                "suppresses the inline help strip",
+                "never shows the inline help strip",
+                "read-only",
+            ],
+            &[],
+        ),
+    ];
+    for (path, doc_raw, needles, exact_lines) in guide_checks {
+        let lower = normalize(&doc_raw.to_lowercase());
+        for needle in needles {
+            assert!(
+                lower.contains(needle),
+                "{path} missing inline help needle {needle:?}"
+            );
+        }
+        for line in exact_lines {
+            assert!(
+                doc_raw.contains(line),
+                "{path} missing exact inline help example {line:?}"
+            );
+        }
+    }
+
+    let quick = quick_start();
+    let quick_text =
+        normalize(&format!("{} {}", quick.summary, quick.note.unwrap_or_default()).to_lowercase());
+    for needle in [
+        "inline help strip",
+        "read-only",
+        "single-line",
+        "recognized command/function/constant/unit",
+        "at the cursor",
+        "never inserts text",
+        "steals focus",
+        "submits",
+        "disappears off-token",
+        "f1/help",
+        "full contextual help panel",
+    ] {
+        assert!(
+            quick_text.contains(needle),
+            "quick_start help missing inline help needle {needle:?}"
+        );
+    }
+
+    let entry_checks: [(&str, &[&str], &[&str]); 3] = [
+        (
+            "functions",
+            &[
+                "inline help strip",
+                "read-only",
+                "never inserts or replaces text",
+                "steals focus",
+                "submits",
+                "disappears when the cursor leaves the token",
+                "truncates with an ellipsis",
+                "narrow windows",
+                "rail and desk",
+                "active color schemes",
+                "f1/help",
+                "full contextual help panel",
+            ],
+            &[
+                INLINE_HELP_DOC_LINES[0],
+                INLINE_HELP_DOC_LINES[1],
+                INLINE_HELP_DOC_LINES[2],
+                INLINE_HELP_DOC_LINES[3],
+            ],
+        ),
+        (
+            "units",
+            &[
+                "inline help strip",
+                "read-only",
+                "never inserts or replaces text",
+                "steals focus",
+                "submits",
+                "disappears when the cursor leaves the token",
+                "truncates with an ellipsis",
+                "narrow windows",
+                "rail and desk",
+                "active color schemes",
+                "f1/help",
+                "full contextual help panel",
+                "prefixable unit",
+                "`· unit`",
+                "5 m",
+                "unit(m)",
+            ],
+            &[INLINE_HELP_DOC_LINES[3]],
+        ),
+        (
+            "constants",
+            &[
+                "inline help strip",
+                "read-only",
+                "never inserts or replaces text",
+                "steals focus",
+                "submits",
+                "disappears when the cursor moves off the token",
+                "truncates with an ellipsis",
+                "narrow windows",
+                "rail and desk",
+                "active color schemes",
+                "f1/help",
+                "full contextual help panel",
+                "static sage constants",
+                "scipy is unavailable",
+            ],
+            &[INLINE_HELP_DOC_LINES[2]],
+        ),
+    ];
+    for (key, needles, exact_lines) in entry_checks {
+        let entry = entry(key).unwrap_or_else(|| panic!("missing {key} help entry"));
+        let note = entry.note.unwrap_or_default();
+        let text = normalize(&format!("{} {}", entry.summary, note).to_lowercase());
+        for needle in needles {
+            assert!(
+                text.contains(needle),
+                "help entry {key} missing inline help needle {needle:?}"
+            );
+        }
+        for line in exact_lines {
+            assert!(
+                note.contains(line),
+                "help entry {key} missing exact inline help example {line:?}"
+            );
+        }
+    }
+
+    let stale_needles = [
+        "no inline help",
+        "inline help is not implemented",
+        "inline help strip is interactive",
+        "inline help strip is editable",
+        "inline help replaces f1",
+        "inline help replaces the help panel",
+        "inline help inserts text",
+        "clicking the inline help strip inserts",
+        "inline help opens a popup",
+        "inline help steals focus",
+    ];
+    let mut docs: Vec<(&str, String)> = vec![
+        ("README.md", readme_raw.to_string()),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md").to_string(),
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            include_str!("../../docs/guide/constants-and-units.md").to_string(),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md").to_string(),
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md").to_string(),
+        ),
+    ];
+    for (path, text) in docs.drain(..) {
+        let lower = normalize(&text.to_lowercase());
+        for stale in stale_needles {
+            assert!(
+                !lower.contains(stale),
+                "{path} still contains stale inline help wording {stale:?}"
+            );
+        }
+    }
+    for key in ["quick_start", "constants", "units", "functions"] {
+        let entry = entry(key).unwrap_or_else(|| panic!("missing {key} help entry"));
+        let text = normalize(
+            &format!(
+                "{} {} {}",
+                entry.summary,
+                entry.note.unwrap_or_default(),
+                entry.syntax.join(" ")
+            )
+            .to_lowercase(),
+        );
+        for stale in stale_needles {
+            assert!(
+                !text.contains(stale),
+                "help entry {key} still contains stale inline help wording {stale:?}"
             );
         }
     }

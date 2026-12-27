@@ -1,5 +1,5 @@
 use crate::assist::{
-    popup_for_input, route_assist_keys, update_popup, AssistKeyAction, AssistKeys,
+    inline_help, popup_for_input, route_assist_keys, update_popup, AssistKeyAction, AssistKeys,
 };
 use crate::help::Template;
 use crate::mathlang::{compile, CalculationKind};
@@ -15,6 +15,10 @@ use super::{HistoryEntry, LocalCasApp};
 
 pub(super) fn input_id() -> egui::Id {
     egui::Id::unique("localcas-input")
+}
+
+fn inline_help_rect_id() -> egui::Id {
+    egui::Id::unique("localcas-inline-help-rect")
 }
 
 fn editor_cursor_byte(ctx: &egui::Context, input: &str) -> Option<usize> {
@@ -117,6 +121,30 @@ impl LocalCasApp {
                         (false, false)
                     };
 
+                // The inline help strip is an inert label, but egui surrenders
+                // TextEdit focus on clicks outside its rect. Keep focus when the
+                // click lands on the strip's previous-frame rect so the strip
+                // stays read-only without disturbing typing focus.
+                let pointer_on_inline_help =
+                    ui.ctx().pointer_interact_pos().is_some_and(|pos| {
+                        ui.ctx()
+                            .data(|data| {
+                                data.get_temp::<egui::Rect>(inline_help_rect_id())
+                            })
+                            .is_some_and(|rect| rect.contains(pos))
+                    });
+                let previous_surrender_focus_on = if pointer_on_inline_help {
+                    let previous = ui
+                        .ctx()
+                        .options(|options| options.input_options.surrender_focus_on);
+                    ui.ctx().options_mut(|options| {
+                        options.input_options.surrender_focus_on = egui::SurrenderFocusOn::Never;
+                    });
+                    Some(previous)
+                } else {
+                    None
+                };
+
                 let output = egui::TextEdit::singleline(&mut self.input)
                     .id(input_id())
                     .event_filter(egui::EventFilter {
@@ -130,12 +158,17 @@ impl LocalCasApp {
                     .desired_width(f32::INFINITY)
                     .margin(egui::Margin::symmetric(8, 6))
                     .show(ui);
+                if let Some(previous) = previous_surrender_focus_on {
+                    ui.ctx().options_mut(|options| {
+                        options.input_options.surrender_focus_on = previous;
+                    });
+                }
                 let cursor_char = output.cursor_range.map(|range| range.primary.index.0);
                 let response = output.response.response;
                 let cursor_byte = cursor_char
                     .map(|index| byte_offset_from_char(&self.input, index))
                     .or_else(|| editor_cursor_byte(ui.ctx(), &self.input));
-                let cursor = cursor_byte.unwrap_or(self.input.len());
+                let mut cursor = cursor_byte.unwrap_or(self.input.len());
 
                 let (enter_pressed, escape_pressed, tab_pressed, backtab_pressed) = if keys_enabled
                 {
@@ -282,6 +315,7 @@ impl LocalCasApp {
                     {
                         self.history_cursor = Some(cursor_index);
                         self.input = recalled;
+                        cursor = self.input.len();
                         self.refresh_diagnostics();
                         set_editor_cursor(ui.ctx(), &self.input, self.input.len());
                     }
@@ -314,6 +348,7 @@ impl LocalCasApp {
 
                 if let Some((new_input, new_cursor)) = accept {
                     self.input = new_input;
+                    cursor = new_cursor;
                     self.history_cursor = None;
                     popup = None;
                     set_editor_cursor(ui.ctx(), &self.input, new_cursor);
@@ -350,6 +385,24 @@ impl LocalCasApp {
                             }
                         }
                     }
+                }
+
+                if let Some(help) =
+                    inline_help(&self.input, cursor, &self.browser.constants_catalog)
+                {
+                    ui.add_space(2.0);
+                    let strip = ui.add(
+                        egui::Label::new(egui::RichText::new(help.text()).weak())
+                            .truncate()
+                            .selectable(false),
+                    );
+                    ui.ctx().data_mut(|data| {
+                        data.insert_temp(inline_help_rect_id(), strip.rect);
+                    });
+                } else {
+                    ui.ctx().data_mut(|data| {
+                        data.remove::<egui::Rect>(inline_help_rect_id());
+                    });
                 }
 
                 ui.add_space(4.0);

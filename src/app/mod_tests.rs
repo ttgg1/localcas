@@ -2439,3 +2439,379 @@ fn assist_popup_renders_across_layout_schemes_and_window_sizes() {
         }
     }
 }
+
+const INLINE_MEAN_LINE: &str = "mean(list) — arithmetic mean · example: mean([1, 2, 3, 4])";
+const INLINE_NORMAL_LINE: &str =
+    "normal(mu, sigma, x) — normal probability density · example: normal(0, 1, x)";
+const INLINE_C_LINE: &str = "#c — speed of light in vacuum · 299792458 m s^-1";
+const INLINE_M_LINE: &str = "m — length (metre) · prefixable unit";
+
+fn inline_text_rect(texts: &[(String, egui::Rect)], wanted: &str) -> Option<egui::Rect> {
+    texts
+        .iter()
+        .find(|(text, _)| text == wanted)
+        .map(|(_, rect)| *rect)
+}
+
+fn collect_text_details(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect, bool, String)>) {
+    match shape {
+        egui::Shape::Text(text) => {
+            let rendered = text
+                .galley
+                .rows
+                .iter()
+                .map(|row| row.row.text())
+                .collect::<String>();
+            out.push((
+                text.galley.text().to_string(),
+                text.visual_bounding_rect(),
+                text.galley.elided,
+                rendered,
+            ));
+        }
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_text_details(shape, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn set_editor_input_at(app: &mut LocalCasApp, input: &str, cursor_byte: usize) {
+    app.input = input.to_string();
+    app.pending_cursor = Some(cursor_byte);
+    app.refresh_diagnostics();
+}
+
+fn editor_char_cursor_state(ctx: &egui::Context) -> Option<(usize, usize)> {
+    egui::TextEdit::load_state(ctx, input::input_id())
+        .and_then(|state| state.cursor.char_range())
+        .map(|range| (range.primary.index.0, range.secondary.index.0))
+}
+
+fn input_has_focus(ctx: &egui::Context) -> bool {
+    ctx.memory(|memory| memory.has_focus(input::input_id()))
+}
+
+#[test]
+fn inline_help_strip_follows_recognized_tokens_across_layouts_and_schemes() {
+    let cases: [(&str, usize, usize, &str); 5] = [
+        ("mean([1, 2, 3, 4])", 2, 5, INLINE_MEAN_LINE),
+        ("normal(0, 1, x)", 3, 7, INLINE_NORMAL_LINE),
+        ("#c ", 2, 3, INLINE_C_LINE),
+        ("5 m", 3, 1, INLINE_M_LINE),
+        ("m ", 1, 2, INLINE_M_LINE),
+    ];
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            let scheme = scheme_by_id(scheme_id);
+            apply_visuals(&ctx, &scheme);
+            let mut app = app_with_assist_constants(&ctx);
+            app.settings.layout = layout;
+            let size = egui::vec2(1100.0, 760.0);
+            warm_assist_input(&ctx, &mut app, layout, size);
+
+            for (input, on_cursor, off_cursor, expected) in cases {
+                set_editor_input_at(&mut app, input, on_cursor);
+                let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                assert!(
+                    inline_text_rect(&texts, expected).is_some(),
+                    "{scheme_id} {layout:?} `{input}` cursor {on_cursor}: missing {expected:?}; texts: {:?}",
+                    texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                );
+
+                set_editor_input_at(&mut app, input, off_cursor);
+                let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                assert!(
+                    inline_text_rect(&texts, expected).is_none(),
+                    "{scheme_id} {layout:?} `{input}` cursor {off_cursor}: strip should hide off token"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn inline_help_strip_updates_on_cursor_movement_and_typing() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = app_with_assist_constants(&ctx);
+        let size = egui::vec2(1100.0, 760.0);
+        warm_assist_input(&ctx, &mut app, layout, size);
+
+        set_editor_input_at(&mut app, "  mean", 6);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            inline_text_rect(&texts, INLINE_MEAN_LINE).is_some(),
+            "{layout:?}: strip should show at token end"
+        );
+
+        // ArrowLeft stays inside `mean`.
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::ArrowLeft, egui::Modifiers::NONE)],
+        );
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            inline_text_rect(&texts, INLINE_MEAN_LINE).is_some(),
+            "{layout:?}: strip should stay while cursor moves within token"
+        );
+
+        // Home leaves the token on leading whitespace.
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Home, egui::Modifiers::NONE)],
+        );
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            inline_text_rect(&texts, INLINE_MEAN_LINE).is_none(),
+            "{layout:?}: strip should hide off token"
+        );
+
+        // End returns to the token end.
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::End, egui::Modifiers::NONE)],
+        );
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            inline_text_rect(&texts, INLINE_MEAN_LINE).is_some(),
+            "{layout:?}: strip should return when cursor moves back on token"
+        );
+
+        // Typing a trailing space moves the cursor off the token.
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text(" ")]);
+        assert_eq!(app.input, "  mean ");
+        assert!(
+            inline_text_rect(&texts, INLINE_MEAN_LINE).is_none(),
+            "{layout:?}: strip should hide after typing off token"
+        );
+    }
+}
+
+#[test]
+fn inline_help_strip_truncates_on_one_line_within_card_across_layouts_schemes_and_sizes() {
+    let prefix = "normal(mu, sigma, x) — normal probability density";
+    let size_cases = [
+        ("narrow", egui::vec2(720.0, 520.0), false),
+        ("very_narrow", egui::vec2(360.0, 520.0), true),
+    ];
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            for (size_label, size, must_truncate) in size_cases {
+                let ctx = egui::Context::default();
+                let scheme = scheme_by_id(scheme_id);
+                apply_visuals(&ctx, &scheme);
+                let mut app = app_with_assist_constants(&ctx);
+                app.settings.layout = layout;
+                warm_assist_input(&ctx, &mut app, layout, size);
+
+                set_editor_input_at(&mut app, "normal(0, 1, x)", 3);
+                let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| match layout {
+                        LayoutMode::Rail => app.rail_view(ui),
+                        LayoutMode::Desk => app.desk_view(ui),
+                    });
+                });
+                let mut details = Vec::new();
+                for clipped in &output.shapes {
+                    collect_text_details(&clipped.shape, &mut details);
+                }
+                output.drop_without_applying_deltas();
+                let (strip_text, strip_rect, strip_elided, strip_rendered) = details
+                    .iter()
+                    .find(|(text, _, _, _)| text.starts_with(prefix) && text.contains('—'))
+                    .map(|(text, rect, elided, rendered)| {
+                        (text.clone(), *rect, *elided, rendered.clone())
+                    })
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{scheme_id} {layout:?} {size_label}: strip missing; texts: {:?}",
+                            details.iter().map(|(text, ..)| text).collect::<Vec<_>>()
+                        )
+                    });
+                let card_rect = app
+                    .tour_targets
+                    .get(&tour::TourTarget::InputCard)
+                    .copied()
+                    .expect("input card rect");
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+                assert!(
+                    strip_rect.min.x >= screen.min.x - 1.0
+                        && strip_rect.min.y >= screen.min.y - 1.0
+                        && strip_rect.max.x <= screen.max.x + 1.0
+                        && strip_rect.max.y <= screen.max.y + 1.0,
+                    "{scheme_id} {layout:?} {size_label}: strip overflowed screen: {strip_rect:?} in {screen:?}"
+                );
+                assert!(
+                    strip_rect.min.x >= card_rect.min.x - 1.0
+                        && strip_rect.min.y >= card_rect.min.y - 1.0
+                        && strip_rect.max.x <= card_rect.max.x + 1.0
+                        && strip_rect.max.y <= card_rect.max.y + 1.0,
+                    "{scheme_id} {layout:?} {size_label}: strip overflowed input card: {strip_rect:?} in {card_rect:?}"
+                );
+                assert!(
+                    strip_rect.height() <= 24.0,
+                    "{scheme_id} {layout:?} {size_label}: strip wrapped onto multiple lines: {strip_rect:?}"
+                );
+                if must_truncate {
+                    assert!(
+                        strip_elided,
+                        "{scheme_id} {layout:?} {size_label}: expected elided strip"
+                    );
+                    assert!(
+                        strip_rendered.ends_with('…'),
+                        "{scheme_id} {layout:?} {size_label}: expected ellipsis, got {strip_rendered:?}"
+                    );
+                    assert_ne!(strip_rendered, INLINE_NORMAL_LINE);
+                    assert!(
+                        strip_rendered.chars().count() < strip_text.chars().count(),
+                        "{scheme_id} {layout:?} {size_label}: rendered text was not shortened"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn inline_help_strip_is_read_only_and_never_steals_focus_or_submits() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = app_with_assist_constants(&ctx);
+        let size = egui::vec2(1100.0, 760.0);
+        app.session = Session::new(vec![terminal_entry(1)]);
+        app.session.select(Some(1));
+        warm_assist_input(&ctx, &mut app, layout, size);
+
+        set_editor_input_at(&mut app, "mean([1, 2, 3, 4])", 2);
+        // Settle one frame before capturing the strip geometry.
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let strip_rect = inline_text_rect(&texts, INLINE_MEAN_LINE)
+            .unwrap_or_else(|| panic!("{layout:?}: strip missing before interaction"));
+        let snapshot = app.session.clone();
+        let input_before = app.input.clone();
+        let cursor_before = editor_char_cursor_state(&ctx).expect("editor cursor state");
+        assert!(
+            input_has_focus(&ctx),
+            "{layout:?}: input should start focused"
+        );
+
+        // Hovering the strip changes nothing.
+        for events in [vec![egui::Event::PointerMoved(strip_rect.center())], vec![]] {
+            let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+            assert!(input_has_focus(&ctx), "{layout:?}: hover stole focus");
+            assert_eq!(app.input, input_before, "{layout:?}: hover edited input");
+            assert_eq!(
+                editor_char_cursor_state(&ctx),
+                Some(cursor_before),
+                "{layout:?}: hover moved cursor/selection"
+            );
+            assert_eq!(app.session, snapshot, "{layout:?}: hover submitted");
+        }
+
+        // Clicking the strip changes nothing and never submits.
+        for events in click_positions(egui::PointerButton::Primary, strip_rect.center()) {
+            let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+            assert!(
+                input_has_focus(&ctx),
+                "{layout:?}: clicking strip stole input focus"
+            );
+            assert_eq!(
+                app.input, input_before,
+                "{layout:?}: clicking strip edited input"
+            );
+            assert_eq!(
+                editor_char_cursor_state(&ctx),
+                Some(cursor_before),
+                "{layout:?}: clicking strip moved cursor/selection"
+            );
+            assert_eq!(
+                app.session, snapshot,
+                "{layout:?}: clicking strip submitted or touched history"
+            );
+            assert!(
+                app.assist_popup.is_none(),
+                "{layout:?}: clicking strip opened a popup"
+            );
+        }
+    }
+}
+
+#[test]
+fn inline_help_strip_keeps_f1_and_contextual_help_intact() {
+    let ctx = egui::Context::default();
+    let mut app = app_with_assist_constants(&ctx);
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    set_editor_input_at(&mut app, "mean([1, 2, 3, 4])", 2);
+    let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    assert!(
+        inline_text_rect(&texts, INLINE_MEAN_LINE).is_some(),
+        "strip should be visible before help checks"
+    );
+
+    // Contextual Help still resolves from the same input/cursor position.
+    let context = app.current_help_context(&ctx);
+    assert_eq!(
+        context,
+        HelpContext::new(context_key_for("mean([1, 2, 3, 4])", Some(2)))
+    );
+    let entry = crate::help::entry(context.key).expect("contextual help entry");
+    let help_texts = render_help_rail(&ctx, &mut app, egui::vec2(1100.0, 1400.0), vec![]);
+    assert!(
+        help_texts.iter().any(|(text, _)| text == entry.title),
+        "Help panel title missing: {:?}",
+        help_texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+    assert!(
+        help_texts.iter().any(|(text, _)| text == entry.summary),
+        "Help panel summary missing for {}",
+        entry.key
+    );
+    assert!(
+        help_texts.iter().any(|(text, _)| text == entry.syntax[0]),
+        "Help panel syntax missing for {}",
+        entry.key
+    );
+    assert!(
+        help_texts
+            .iter()
+            .any(|(text, _)| text == entry.examples[0].input),
+        "Help panel example missing for {}",
+        entry.key
+    );
+
+    // F1 still toggles Help while the inline strip is visible.
+    assert!(app.help_open);
+    for expected_open in [false, true] {
+        let output = ctx.run_ui(
+            raw_input(size, vec![assist_key(egui::Key::F1, egui::Modifiers::NONE)]),
+            |ui| {
+                let width = app.handle_global_shortcuts(ui.ctx());
+                app.chrome_ui(ui, width);
+            },
+        );
+        let chrome_texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        assert_eq!(app.help_open, expected_open, "F1 should toggle Help");
+        assert!(
+            inline_text_rect(&chrome_texts, INLINE_MEAN_LINE).is_some(),
+            "strip should remain visible after F1 toggle"
+        );
+    }
+}

@@ -458,6 +458,11 @@ fn guide_content_and_examples_cover_spec_features() {
         "highlighted suggestion",
         "ordinary typing never",
         "narrow windows",
+        "inline help strip",
+        "read-only",
+        "compile-checked example",
+        "prefixable unit",
+        "full contextual help panel",
     ] {
         assert!(
             text.contains(needle),

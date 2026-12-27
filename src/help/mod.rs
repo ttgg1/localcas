@@ -5,7 +5,8 @@ pub mod guide;
 mod registry;
 
 pub use context::{
-    completions, context_key, unit_context_at, unit_context_details, UnitContext, UnitContextKind,
+    completion_details, completions, context_key, unit_context_at, unit_context_details,
+    UnitContext, UnitContextKind,
 };
 pub use guide::{
     all_guide_examples, document, documents, filter_documents, parse_markdown, search_sections,

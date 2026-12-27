@@ -789,3 +789,44 @@ fn worker_unit_catalog_matches_rust_metadata() {
         );
     }
 }
+
+#[test]
+fn unit_token_metadata_resolves_canonical_aliases_and_prefixed_tokens() {
+    let metre = unit_token_metadata("m").expect("metre");
+    assert_eq!(metre.id, "m");
+    assert_eq!(metre.display_name, "metre");
+    assert_eq!(metre.description, "Length (metre)");
+    assert_eq!(metre.family, "Length");
+    assert_eq!(metre.dimension, UnitDimension::LENGTH);
+    assert!(metre.prefixable);
+
+    let meters = unit_token_metadata("meters").expect("meters alias");
+    assert_eq!(meters, metre);
+
+    let km = unit_token_metadata("km").expect("km");
+    assert_eq!(km.id, "km");
+    assert_eq!(km.display_name, "kilometre");
+    assert_eq!(km.description, "Length (kilometre)");
+    assert_eq!(km.family, "Length");
+    assert_eq!(km.dimension, UnitDimension::LENGTH);
+    assert!(!km.prefixable);
+    assert_eq!(unit_token_metadata("kilometers").expect("kilometers"), km);
+
+    let unicode_micrometre = unit_token_metadata("µm").expect("µm");
+    assert_eq!(unicode_micrometre.id, "um");
+    assert_eq!(unicode_micrometre.display_name, "micrometre");
+    assert_eq!(unicode_micrometre.description, "Length (micrometre)");
+
+    let kwh = unit_token_metadata("kWh").expect("kWh");
+    assert_eq!(kwh.display_name, "kilowatt-hour");
+    assert_eq!(kwh.description, "Energy (kilowatt-hour)");
+    assert_eq!(kwh.dimension, UnitDimension::ENERGY);
+    assert!(!kwh.prefixable);
+
+    for rejected in ["", "  ", "to", "base", "kft", "kmin", "mkg", "bogus", "m/s"] {
+        assert!(
+            unit_token_metadata(rejected).is_none(),
+            "`{rejected}` must not resolve as a single unit token"
+        );
+    }
+}

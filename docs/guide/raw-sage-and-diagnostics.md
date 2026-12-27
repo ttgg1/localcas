@@ -18,7 +18,7 @@ Raw Sage is the escape hatch for Sage features outside friendly calculator notat
 - Raw code can define functions, use multiple statements, create general lists/matrices, inequalities, nonlinear systems, or other Sage features not in friendly notation.
 - Friendly input is single-line; raw Sage is the place for multi-statement code, definitions, and general programming.
 - Cancellation replay uses a strict namespace so dependencies fail loudly instead of becoming symbolic placeholders. A replay entry that still fails is reported and dropped, affected queued work gets an error outcome, and later calculations continue normally.
-- Command/function completion (with signature, description, and example details) and help cover friendly constructs; raw `sage:` remains useful for Sage-specific APIs and introspection.
+- Command/function completion (with signature, description, and example details), the read-only inline help strip for recognized commands/functions/constants/units, and full Help cover friendly constructs; raw `sage:` remains useful for Sage-specific APIs and introspection and suppresses the inline help strip.
 
 ## Sage equivalents
 
@@ -30,7 +30,7 @@ Raw Sage is the escape hatch for Sage features outside friendly calculator notat
 ## Pitfalls and diagnostics
 
 - Not in friendly notation (use `sage:`): multiple statements, function definitions, general lists/matrices other than vector and matrix literals, inequalities, and nonlinear systems.
-- `#` in friendly input is a physical-constant prefix (`#c`), not a comment; raw `sage:` input is untouched and follows Sage's own syntax.
+- `#` in friendly input is a physical-constant prefix (`#c`), not a comment; raw `sage:` input is untouched and follows Sage's own syntax. Raw `sage:` input never shows the inline help strip.
 - Parser diagnostics point to the offending span for malformed operators, equations, primes, suffixes, semicolons, brackets, units, `#name`, and reserved names.
 - Worker errors name the problem in friendly language, for example unsupported integrands, incompatible units, variable mismatches, malformed partition shapes, or unsupported transforms; the worker survives and remains usable.
 - Reserved names including `i`/`I` and built-in constants cannot be assigned, declared as constants, or used as bindings; use raw `sage:` or another name such as `j`.

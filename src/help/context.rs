@@ -69,36 +69,48 @@ fn has_top_level_double_equals(input: &str) -> bool {
     false
 }
 
+fn completion_from(text: &str, detail: &'static str, kind: CompletionKind) -> Completion {
+    let (signature, description, example) = completion_meta::completion_metadata(text, detail);
+    Completion {
+        text: text.to_string(),
+        detail,
+        kind,
+        signature,
+        description,
+        example,
+    }
+}
+
+/// Resolve exact completion metadata for a registry command, function, or unit
+/// keyword by its exact token (no fuzzy or prefix lookup).
+pub fn completion_details(name: &str) -> Option<Completion> {
+    if let Some(&(text, detail)) = registry::COMMANDS.iter().find(|(text, _)| *text == name) {
+        return Some(completion_from(text, detail, CompletionKind::Command));
+    }
+    if let Some(&(text, detail)) = registry::FUNCTIONS.iter().find(|(text, _)| *text == name) {
+        return Some(completion_from(text, detail, CompletionKind::Function));
+    }
+    if let Some(&(text, detail)) = registry::UNIT_KEYWORDS
+        .iter()
+        .find(|(text, _)| *text == name)
+    {
+        return Some(completion_from(text, detail, CompletionKind::Unit));
+    }
+    None
+}
+
 pub fn completions(prefix: &str, session_vars: &[String]) -> Vec<Completion> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
 
     for &(text, detail) in registry::COMMANDS {
         if text.starts_with(prefix) && seen.insert(text.to_string()) {
-            let (signature, description, example) =
-                completion_meta::completion_metadata(text, detail);
-            out.push(Completion {
-                text: text.to_string(),
-                detail,
-                kind: CompletionKind::Command,
-                signature,
-                description,
-                example,
-            });
+            out.push(completion_from(text, detail, CompletionKind::Command));
         }
     }
     for &(text, detail) in registry::FUNCTIONS {
         if text.starts_with(prefix) && seen.insert(text.to_string()) {
-            let (signature, description, example) =
-                completion_meta::completion_metadata(text, detail);
-            out.push(Completion {
-                text: text.to_string(),
-                detail,
-                kind: CompletionKind::Function,
-                signature,
-                description,
-                example,
-            });
+            out.push(completion_from(text, detail, CompletionKind::Function));
         }
     }
     for &(text, detail) in registry::UNIT_KEYWORDS {
@@ -106,16 +118,7 @@ pub fn completions(prefix: &str, session_vars: &[String]) -> Vec<Completion> {
             continue;
         }
         if text.starts_with(prefix) && seen.insert(text.to_string()) {
-            let (signature, description, example) =
-                completion_meta::completion_metadata(text, detail);
-            out.push(Completion {
-                text: text.to_string(),
-                detail,
-                kind: CompletionKind::Unit,
-                signature,
-                description,
-                example,
-            });
+            out.push(completion_from(text, detail, CompletionKind::Unit));
         }
     }
     for var in session_vars {
