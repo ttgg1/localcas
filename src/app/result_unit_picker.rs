@@ -7,7 +7,7 @@ use crate::mathlang::units::UnitDimension;
 
 use super::assist_popup::{row_tooltip, selected_metadata_ui};
 use super::result_card::{self, ResultCardRequest};
-use super::{LocalCasApp, Outcome, Session};
+use super::{selected_entry, LayoutMode, LocalCasApp, Outcome};
 use crate::mathlang::CalculationKind;
 
 const PICKER_AREA_ID: &str = "localcas-result-unit-picker";
@@ -62,30 +62,40 @@ pub(super) fn stored_picker_rect(ctx: &egui::Context) -> Option<egui::Rect> {
     ctx.data(|data| data.get_temp::<egui::Rect>(popup_rect_id()))
 }
 
-fn picker_remains_valid(session: &Session, picker: &ResultUnitPickerState) -> bool {
-    if unit_picker_rows("", Some(picker.dimension)).is_empty() {
-        return false;
+impl LocalCasApp {
+    fn picker_remains_valid(&self, picker: &ResultUnitPickerState) -> bool {
+        if unit_picker_rows("", Some(picker.dimension)).is_empty() {
+            return false;
+        }
+        let Some(entry) = self
+            .session
+            .entries
+            .iter()
+            .find(|entry| entry.id == picker.entry_id)
+        else {
+            return false;
+        };
+        // Desk renders only the selected entry's result card, so a picker for
+        // another entry no longer has a card to anchor to.
+        if self.settings.layout == LayoutMode::Desk
+            && selected_entry(&self.session).map(|entry| entry.id) != Some(picker.entry_id)
+        {
+            return false;
+        }
+        if !matches!(entry.outcome, Outcome::Value { .. }) {
+            return false;
+        }
+        if matches!(entry.kind, CalculationKind::RawSage | CalculationKind::Plot) {
+            return false;
+        }
+        next_step_actions(&entry.input).into_iter().any(|action| {
+            matches!(
+                action,
+                NextStepAction::Convert { source, dimension }
+                    if source == picker.source && dimension == picker.dimension
+            )
+        })
     }
-    let Some(entry) = session
-        .entries
-        .iter()
-        .find(|entry| entry.id == picker.entry_id)
-    else {
-        return false;
-    };
-    if !matches!(entry.outcome, Outcome::Value { .. }) {
-        return false;
-    }
-    if matches!(entry.kind, CalculationKind::RawSage | CalculationKind::Plot) {
-        return false;
-    }
-    next_step_actions(&entry.input).into_iter().any(|action| {
-        matches!(
-            action,
-            NextStepAction::Convert { source, dimension }
-                if source == picker.source && dimension == picker.dimension
-        )
-    })
 }
 
 fn unit_row_label(row: &AssistRow) -> String {
@@ -102,6 +112,7 @@ impl LocalCasApp {
     pub(super) fn apply_result_card_request(&mut self, request: ResultCardRequest) {
         match request {
             ResultCardRequest::ShowSteps(input) | ResultCardRequest::NextStep(input) => {
+                self.result_unit_picker = None;
                 self.submit_derived_input(input);
             }
             ResultCardRequest::Convert {
@@ -131,7 +142,7 @@ impl LocalCasApp {
             clear_picker_rect(ctx);
             return;
         };
-        if !picker_remains_valid(&self.session, &picker) {
+        if !self.picker_remains_valid(&picker) {
             clear_picker_rect(ctx);
             return;
         }

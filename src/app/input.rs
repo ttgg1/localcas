@@ -512,6 +512,7 @@ impl LocalCasApp {
         self.compiled_input = None;
         self.history_cursor = None;
         self.assist_popup = None;
+        self.result_unit_picker = None;
         self.pending_cursor = None;
     }
 
@@ -549,6 +550,10 @@ impl LocalCasApp {
     }
 
     fn submit_compiled(&mut self, trimmed: String, compiled: crate::mathlang::CompiledCalculation) {
+        // Any new submission changes the selected card; retire a picker that
+        // was opened for the previous result so it cannot float over or
+        // convert the previously displayed entry.
+        self.result_unit_picker = None;
         let id = self.session.next_id;
         let plot_path = if compiled.kind == CalculationKind::Plot {
             Some(

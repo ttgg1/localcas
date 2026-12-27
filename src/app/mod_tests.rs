@@ -2394,6 +2394,140 @@ fn result_unit_picker_toggles_outside_click_and_stale_entry_closes() {
 }
 
 #[test]
+fn result_unit_picker_closes_when_new_input_submits_or_selected_card_changes() {
+    // Submitting a new editor input while the picker is open retires the
+    // picker for the previously selected result card in both layouts.
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        let size = egui::vec2(1100.0, 760.0);
+        app.session = Session::new(vec![next_steps_entry(98, "5 m")]);
+        app.session.select(Some(98));
+        app.input = "2 + 2".to_string();
+        app.pending_cursor = Some(app.input.len());
+        app.refresh_diagnostics();
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            input_has_focus(&ctx),
+            "{layout:?}: editor should start focused"
+        );
+
+        open_unit_picker_for_layout(&ctx, &mut app, layout, size);
+        assert!(
+            app.result_unit_picker.is_some(),
+            "{layout:?}: picker did not open"
+        );
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let stale_ft_pos = find_row_rect(&texts, "ft  —").center();
+
+        // Press Enter in the editor to submit new input while the picker is open.
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+        );
+        let context = format!("{layout:?}");
+        assert!(
+            app.result_unit_picker.is_none(),
+            "{context}: picker stayed open after new submission"
+        );
+        assert_eq!(app.session.entries.len(), 2, "{context}");
+        let submitted = app.session.entries.last().expect("new submission");
+        assert_eq!(submitted.input, "2 + 2", "{context}");
+        assert_eq!(app.session.selected, Some(submitted.id), "{context}");
+        assert_eq!(app.bridge.submitted_count(), 1, "{context}");
+
+        // The popup is gone on the next frame, and clicking where its `ft` row
+        // used to be must not submit a stale conversion for the hidden entry.
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            !all.iter().any(|text| *text == "Convert to"
+                || text.contains("Search compatible units")
+                || text.starts_with("ft  —")),
+            "{context}: picker still rendered; texts: {all:?}"
+        );
+        if layout == LayoutMode::Desk {
+            for events in click_positions(egui::PointerButton::Primary, stale_ft_pos) {
+                let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+            }
+            assert_eq!(app.session.entries.len(), 2, "{context}");
+            assert_eq!(
+                app.session.entries[1].input, "2 + 2",
+                "{context}: stale conversion submitted"
+            );
+            assert_eq!(app.bridge.submitted_count(), 1, "{context}");
+            assert!(
+                app.session
+                    .entries
+                    .iter()
+                    .all(|entry| entry.input != "5 m to ft"),
+                "{context}: stale conversion entry created"
+            );
+            assert!(app.result_unit_picker.is_none(), "{context}");
+        }
+    }
+
+    // In Desk, the picker is also invalid once its entry is no longer the
+    // rendered (selected) result card.
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Desk;
+    let size = egui::vec2(1100.0, 760.0);
+    app.session = Session::new(vec![
+        next_steps_entry(99, "5 m"),
+        next_steps_entry(100, "x^2 - 1"),
+    ]);
+    app.session.select(Some(99));
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Desk, size);
+    assert!(app.result_unit_picker.is_some());
+    app.session.select(Some(100));
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+    assert!(
+        app.result_unit_picker.is_none(),
+        "Desk picker must close when its entry is no longer the selected card"
+    );
+
+    // Non-Convert result-card actions also retire an open picker.
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Desk;
+    app.session = Session::new(vec![next_steps_entry(101, "5 m")]);
+    app.session.select(Some(101));
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Desk, size);
+    assert!(app.result_unit_picker.is_some());
+    let plot_input = crate::assist::next_step_actions("x^2 - 1")
+        .into_iter()
+        .find_map(|action| match action {
+            crate::assist::NextStepAction::Submit {
+                label: "Plot",
+                input,
+                ..
+            } => Some(input),
+            _ => None,
+        })
+        .expect("Plot next step");
+    app.apply_result_card_request(super::result_card::ResultCardRequest::NextStep(
+        plot_input.clone(),
+    ));
+    assert!(app.result_unit_picker.is_none());
+    assert_eq!(app.session.entries.len(), 2);
+    assert_eq!(app.session.entries[1].input, plot_input);
+    assert_eq!(app.bridge.submitted_count(), 1);
+}
+
+#[test]
 fn result_unit_picker_persists_across_rail_desk_and_constrained_in_narrow_windows() {
     for scheme_id in ["dark_laboratory", "white_paper"] {
         let ctx = egui::Context::default();
