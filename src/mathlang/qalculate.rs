@@ -645,6 +645,49 @@ fn reserved_assignment_name(name: &str, span: Span) -> Diagnostic {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReservedIdentifierKind {
+    Unit,
+    Constant,
+    Function,
+}
+
+impl ReservedIdentifierKind {
+    fn label(self) -> &'static str {
+        match self {
+            ReservedIdentifierKind::Unit => "a Qalculate! unit",
+            ReservedIdentifierKind::Constant => "a Qalculate! constant",
+            ReservedIdentifierKind::Function => "a Qalculate! function",
+        }
+    }
+}
+
+fn reserved_identifier(name: &str, kind: ReservedIdentifierKind, span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: format!(
+            "unsupported by Qalculate! backend: `{name}` is reserved as {} and cannot be used as a free variable; use x, y, z, or n, assign a different name, or select SageMath in Settings for symbolic evaluation.",
+            kind.label()
+        ),
+        hint: Some(
+            "use x, y, z, or n, assign a different variable name, or select SageMath in Settings"
+                .to_string(),
+        ),
+    }
+}
+
+fn ambiguous_argument_order(call_name: &str, second: &str, fourth: &str, span: Span) -> Diagnostic {
+    Diagnostic {
+        span,
+        message: format!(
+            "unsupported by Qalculate! backend: ambiguous {call_name}(...) argument order: both `{second}` and `{fourth}` are bound variables; write {call_name}(expr, var, lower, upper) or {call_name}(expr, lower, upper, var) with unambiguous bounds, or select SageMath in Settings for {call_name}(...)."
+        ),
+        hint: Some(format!(
+            "use non-variable bounds or an unambiguous argument order, or select SageMath in Settings for {call_name}(...)"
+        )),
+    }
+}
+
 fn incompatible_conversion(span: Span) -> Diagnostic {
     Diagnostic {
         span,
@@ -1287,28 +1330,30 @@ fn integrate_to_qalculate(args: &[Expr], span: Span) -> Result<String, Diagnosti
             Ok(format!("integrate({})", lower(integrand)?))
         }
         [integrand, second, third, fourth] => {
-            let second_ident = matches!(second, Expr::Ident { .. });
-            let fourth_ident = matches!(fourth, Expr::Ident { .. });
-            if second_ident {
-                let var = bound_variable_argument("integrate", second)?;
-                Ok(format!(
+            let second_var = bound_identifier(second);
+            let fourth_var = bound_identifier(fourth);
+            match (second_var, fourth_var) {
+                (Some(var), None) => Ok(format!(
                     "integrate({}, {}, {}, {})",
                     lower(integrand)?,
                     lower(third)?,
                     lower(fourth)?,
                     var
-                ))
-            } else if fourth_ident {
-                let var = bound_variable_argument("integrate", fourth)?;
-                Ok(format!(
+                )),
+                (None, Some(var)) => Ok(format!(
                     "integrate({}, {}, {}, {})",
                     lower(integrand)?,
                     lower(second)?,
                     lower(third)?,
                     var
-                ))
-            } else {
-                Err(unsupported_call_form("integrate", span))
+                )),
+                (Some(second_var), Some(fourth_var)) => Err(ambiguous_argument_order(
+                    "integrate",
+                    second_var,
+                    fourth_var,
+                    span,
+                )),
+                (None, None) => Err(unsupported_call_form("integrate", span)),
             }
         }
         _ => Err(unsupported_wrong_arity(
@@ -1323,28 +1368,27 @@ fn integrate_to_qalculate(args: &[Expr], span: Span) -> Result<String, Diagnosti
 fn sum_product_call(name: &str, args: &[Expr], span: Span) -> Result<String, Diagnostic> {
     match args {
         [expr, second, third, fourth] => {
-            let second_ident = matches!(second, Expr::Ident { .. });
-            let fourth_ident = matches!(fourth, Expr::Ident { .. });
-            if second_ident {
-                let var = bound_variable_argument(name, second)?;
-                Ok(format!(
+            let second_var = bound_identifier(second);
+            let fourth_var = bound_identifier(fourth);
+            match (second_var, fourth_var) {
+                (Some(var), None) => Ok(format!(
                     "{name}({}, {}, {}, {})",
                     lower(expr)?,
                     lower(third)?,
                     lower(fourth)?,
                     var
-                ))
-            } else if fourth_ident {
-                let var = bound_variable_argument(name, fourth)?;
-                Ok(format!(
+                )),
+                (None, Some(var)) => Ok(format!(
                     "{name}({}, {}, {}, {})",
                     lower(expr)?,
                     lower(second)?,
                     lower(third)?,
                     var
-                ))
-            } else {
-                Err(unsupported_call_form(name, span))
+                )),
+                (Some(second_var), Some(fourth_var)) => {
+                    Err(ambiguous_argument_order(name, second_var, fourth_var, span))
+                }
+                (None, None) => Err(unsupported_call_form(name, span)),
             }
         }
         _ => Err(unsupported_wrong_arity(
@@ -1398,6 +1442,13 @@ fn bound_variable_argument(call_name: &str, expr: &Expr) -> Result<String, Diagn
     }
 }
 
+fn bound_identifier(expr: &Expr) -> Option<&str> {
+    match expr {
+        Expr::Ident { name, .. } if is_supported_bound_variable(name) => Some(name.as_str()),
+        _ => None,
+    }
+}
+
 fn validate_bound_variable(var: &str, span: Span) -> Result<String, Diagnostic> {
     if is_supported_bound_variable(var) {
         Ok(var.to_string())
@@ -1418,6 +1469,29 @@ fn join_args(args: &[Expr]) -> Result<String, Diagnostic> {
     Ok(rendered.join(", "))
 }
 
+fn qalc_reserved_identifier_kind(name: &str) -> Option<ReservedIdentifierKind> {
+    if QALCULATE_CONSTANTS
+        .iter()
+        .filter(|constant| constant.is_physical)
+        .any(|constant| matches_constant(constant, name))
+    {
+        return Some(ReservedIdentifierKind::Constant);
+    }
+    if resolve_unit_dimension(name).is_some()
+        || canonicalize_unit_spelling(name).is_some()
+        || matches!(name, "celsius" | "fahrenheit" | "gauss")
+    {
+        return Some(ReservedIdentifierKind::Unit);
+    }
+    if QALCULATE_FUNCTIONS
+        .iter()
+        .any(|function| function.eq_ignore_ascii_case(name))
+    {
+        return Some(ReservedIdentifierKind::Function);
+    }
+    None
+}
+
 fn ident_to_qalculate(name: &str, span: Span) -> Result<String, Diagnostic> {
     if let Some(qalc_name) = math_constant_qalc_name(name) {
         return Ok(qalc_name.to_string());
@@ -1425,7 +1499,11 @@ fn ident_to_qalculate(name: &str, span: Span) -> Result<String, Diagnostic> {
     if NAMED_SAGE_CONSTANTS.contains(&name) {
         return Err(unsupported_phrase(&format!("constant `{name}`"), span));
     }
-    validate_identifier(name, span)
+    validate_identifier(name, span)?;
+    if let Some(kind) = qalc_reserved_identifier_kind(name) {
+        return Err(reserved_identifier(name, kind, span));
+    }
+    Ok(name.to_string())
 }
 
 fn validate_assignment_name(name: &str, span: Span) -> Result<String, Diagnostic> {
@@ -1440,14 +1518,11 @@ fn validate_assignment_name(name: &str, span: Span) -> Result<String, Diagnostic
 fn is_reserved_assignment_name(name: &str) -> bool {
     name == "const"
         || is_reserved_constant_name(name)
-        || QALCULATE_FUNCTIONS.contains(&name)
         || qalc_constant_name(name).is_some()
         || QALCULATE_CONSTANTS
             .iter()
             .any(|constant| constant.qalc_name == name)
-        || resolve_unit_dimension(name).is_some()
-        || canonicalize_unit_spelling(name).is_some()
-        || matches!(name, "celsius" | "fahrenheit" | "gauss")
+        || qalc_reserved_identifier_kind(name).is_some()
 }
 
 fn validate_identifier(name: &str, span: Span) -> Result<String, Diagnostic> {

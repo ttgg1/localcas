@@ -211,16 +211,28 @@ pub(super) fn constant_detail_ui(
     }
 
     ui.add_space(6.0);
+    let qalculate = constant.source == ConstantSource::Qalculate;
     let payloads: ConstantCopyPayloads = constant_copy_payloads(&constant);
     ui.horizontal_wrapped(|ui| {
-        copy_button(
-            ui,
-            state,
-            "Copy name",
-            "Copy the insert expression name (for example golden_ratio or #c)",
-            "No name available",
-            Some(payloads.name.clone()),
-        );
+        if qalculate {
+            copy_button(
+                ui,
+                state,
+                "Copy insertion",
+                "Copy the Qalculate! insertion token (for example #c or pi)",
+                "No insertion token available",
+                Some(payloads.name.clone()),
+            );
+        } else {
+            copy_button(
+                ui,
+                state,
+                "Copy name",
+                "Copy the insert expression name (for example golden_ratio or #c)",
+                "No name available",
+                Some(payloads.name.clone()),
+            );
+        }
         copy_button(
             ui,
             state,
@@ -245,22 +257,24 @@ pub(super) fn constant_detail_ui(
             "No LaTeX available",
             Some(payloads.latex.clone()),
         );
-        copy_button(
-            ui,
-            state,
-            "Copy Sage",
-            "Copy the Sage expression",
-            "No Sage expression available",
-            Some(payloads.sage.clone()),
-        );
-        copy_button(
-            ui,
-            state,
-            "Copy Python",
-            "Copy the SciPy Python equivalent",
-            "No SciPy Python equivalent for this Sage mathematical constant",
-            payloads.python.clone(),
-        );
+        if !qalculate {
+            copy_button(
+                ui,
+                state,
+                "Copy Sage",
+                "Copy the Sage expression",
+                "No Sage expression available",
+                Some(payloads.sage.clone()),
+            );
+            copy_button(
+                ui,
+                state,
+                "Copy Python",
+                "Copy the SciPy Python equivalent",
+                "No SciPy Python equivalent for this Sage mathematical constant",
+                payloads.python.clone(),
+            );
+        }
 
         let insert_action = insert_constant_action(&constant);
         let insert_response = ui.add_enabled(
@@ -279,7 +293,16 @@ pub(super) fn constant_detail_ui(
     });
 
     ui.add_space(8.0);
-    detail_field(ui, "Name", &constant.insert, true);
+    detail_field(
+        ui,
+        if qalculate {
+            "Qalculate! token"
+        } else {
+            "Name"
+        },
+        &constant.insert,
+        true,
+    );
     let value_label = match constant.source {
         ConstantSource::Sage => "Approximation",
         ConstantSource::SciPy => "Value (runtime float)",
@@ -296,44 +319,55 @@ pub(super) fn constant_detail_ui(
             .unwrap_or("Dimensionless"),
         false,
     );
-    detail_field(
-        ui,
-        "Uncertainty",
-        constant.uncertainty.as_deref().unwrap_or("—"),
-        true,
-    );
-    detail_field(
-        ui,
-        "Relative precision/uncertainty",
-        constant.relative_uncertainty.as_deref().unwrap_or("—"),
-        true,
-    );
-    detail_field(
-        ui,
-        "CODATA provenance",
-        constant.codata.as_deref().unwrap_or("—"),
-        false,
-    );
     let aliases = if constant.aliases.is_empty() {
         "None".to_string()
     } else {
         constant.aliases.join(", ")
     };
-    detail_field(ui, "Aliases", &aliases, true);
-    detail_field(
-        ui,
-        "SciPy key",
-        constant.scipy_key.as_deref().unwrap_or("—"),
-        true,
-    );
-    detail_field(ui, "Sage equivalent", &constant.sage, true);
-    detail_field(
-        ui,
-        "Python equivalent",
-        constant.python.as_deref().unwrap_or("—"),
-        true,
-    );
-    detail_field(ui, "LaTeX", &constant.latex, true);
+    if qalculate {
+        detail_field(
+            ui,
+            "Catalog provenance",
+            constant.codata.as_deref().unwrap_or("—"),
+            false,
+        );
+        detail_field(ui, "Aliases", &aliases, true);
+        detail_field(ui, "LaTeX", &constant.latex, true);
+    } else {
+        detail_field(
+            ui,
+            "Uncertainty",
+            constant.uncertainty.as_deref().unwrap_or("—"),
+            true,
+        );
+        detail_field(
+            ui,
+            "Relative precision/uncertainty",
+            constant.relative_uncertainty.as_deref().unwrap_or("—"),
+            true,
+        );
+        detail_field(
+            ui,
+            "CODATA provenance",
+            constant.codata.as_deref().unwrap_or("—"),
+            false,
+        );
+        detail_field(ui, "Aliases", &aliases, true);
+        detail_field(
+            ui,
+            "SciPy key",
+            constant.scipy_key.as_deref().unwrap_or("—"),
+            true,
+        );
+        detail_field(ui, "Sage equivalent", &constant.sage, true);
+        detail_field(
+            ui,
+            "Python equivalent",
+            constant.python.as_deref().unwrap_or("—"),
+            true,
+        );
+        detail_field(ui, "LaTeX", &constant.latex, true);
+    }
     if let Some(notes) = constant.notes.as_deref() {
         detail_field(ui, "Notes", notes, false);
     }

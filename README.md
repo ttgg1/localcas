@@ -404,7 +404,9 @@ SageMath in Settings for units and conversions.`
   evaluation, exact rationals (`fractions exact`; for example `5 m to ft`
   displays `(6250/381) ft`), `simplify`/`expand` (which lower to the expression
   because Qalculate simplifies and expands automatically), calculus (`int` /
-  `d/dx`, `sum`, `prod`, and `integrate`/`diff` calls), single-equation
+  `d/dx`, `sum`, `prod`, and `integrate`/`diff` calls; finite sums and products
+  evaluate, while infinite upper limits remain unevaluated symbolic sums as
+  noted below), single-equation
   `solve` (with or without an inferred single variable) and top-level `==`
   auto-solve, complex numbers and phasors, combinatorics and factorials,
   units and conversions (`5 m to ft`, `50 mph -> km/h`, affine `degC`/`degF`
@@ -433,10 +435,19 @@ SageMath in Settings for units and conversions.`
   to `x`, `y`, `z`, and `n`. Bound variables in derivatives, integrals,
   sums/products, and `solve` must also be one of `x`, `y`, `z`, or `n`; other
   names are rejected with a Qalculate! diagnostic naming SageMath in Settings.
-  Other names must be assigned first (`a = 5`, then `a^2`), and the token guard
-  rejects unknown free identifiers with a structured `QalculateError` before
-  `qalc` can silently reinterpret them as units. Assignments share a global
+  Free identifiers that collide with Qalculate! units (including prefixed
+  spellings), physical constants, or functions (for example `m`, `s`, `km`,
+  `c`, `G`, `alpha`, `eV`, or `sin`) are rejected in lowering with a Qalculate!
+  diagnostic before worker dispatch. Other non-colliding names must be assigned
+  first (`a = 5`, then `a^2`), and the token guard rejects unknown free
+  identifiers with a structured `QalculateError`. Assignments share a global
   namespace, so assigning `x` shadows bound `x` in later calculus.
+- **Sums and products**: finite `sum`/`prod` ranges evaluate on Qalculate!. An
+  infinite upper limit such as `sum 1/n^2, n=1..inf` lowers to
+  `sum(1/n^2, 1, infinity, n)` and Qalculate! returns the unevaluated symbolic
+  sum (`sum(1/n^2,1,+infinity)`) rather than a numeric value. Call forms of
+  `integrate`, `sum`, and `prod` whose second and fourth arguments are both
+  allowed bound variables are rejected as ambiguous rather than guessed.
 - **Units details**: Qalculate! supports unit quantities, `unit(...)`,
   conversions, `to base`, affine temperatures (`degC` lowers to `celsius`,
   `degF` to `fahrenheit`), and unit gauss (`G` lowers to `gauss`; physical
@@ -451,7 +462,9 @@ SageMath in Settings for units and conversions.`
   diagnostic. The catalog is Ready immediately with provenance
   `Qalculate! built-in catalog`; inline help and the `#` picker work under
   Qalculate!, and quick fixes can suggest Qalculate! aliases when its catalog is
-  loaded.
+  loaded. Qalculate! detail panes are source-aware: the token action is
+  **Copy insertion**, the token field is `Qalculate! token`, provenance is
+  `Catalog provenance`, and Sage/SciPy-only actions and fields are hidden.
 - **Raw code**: raw `sage:` input is rejected with `unsupported by Qalculate!
   backend: raw backend code; select SageMath in Settings for raw backend code.`
   Qalculate! has no raw input escape hatch in the app runtime and hides the
@@ -925,14 +938,17 @@ Details worth knowing:
   preferred aliases and fallback `#slug`, and needs no SciPy load.
 - **Units and conversions**: numeric literals followed by a unit expression
   are quantities (`5 m`, `5m`, `5 m/s^2`, `100 km/h`), evaluated against an
-  offline exact-factor catalog. **Collision rule**: bare identifiers keep
-  their ordinary variable/constant meaning (`m`, `s`, `G`, `phi`, etc.;
-  `i`/`I` remain imaginary units), and a unit is recognized only after a
-  numeric literal, inside a conversion target, or inside the explicit
-  `unit(...)` escape — so `5 m` is five meters while `5*m` multiplies by
-  variable `m`, `x m` stays implicit variable multiplication, and `unit(m)` is
-  the quantity 1 m (`2 * unit(m)` and `phi * unit(m)` stay symbolic while
-  carrying units). Unit expressions support implicit or `*` multiplication,
+  offline exact-factor catalog. **Collision rule**: on SageMath, SymPy, and
+  Maxima, bare identifiers keep their ordinary variable/constant meaning (`m`,
+  `s`, `G`, `phi`, etc.; `i`/`I` remain imaginary units), and a unit is
+  recognized only after a numeric literal, inside a conversion target, or
+  inside the explicit `unit(...)` escape — so `5 m` is five meters while `5*m`
+  multiplies by variable `m`, `x m` stays implicit variable multiplication, and
+  `unit(m)` is the quantity 1 m (`2 * unit(m)` and `phi * unit(m)` stay
+  symbolic while carrying units). On Qalculate!, free identifiers colliding
+  with its units (including prefixed spellings), physical constants, or
+  functions are rejected in lowering before dispatch, so use `5 m`/`unit(m)`
+  quantities and assigned non-colliding names for symbols. Unit expressions support implicit or `*` multiplication,
   `/`, parentheses (`J/(kg K)`), integer or rational powers (`m^2`, `s^-1`,
   `m^(1/2)`), and attached exponent shorthands (`m2`, `s-1`) whose exponent
   must be adjacent to its unit with no whitespace (`m 2` and `5 m 2` are not
@@ -1754,7 +1770,10 @@ typeset value (with units when present) that is scheme-aware and
 old preview); the symbolic LaTeX field and Copy LaTeX remain unchanged. Long
 names, titles, units, and aliases wrap or truncate without panicking in narrow
 windows. Detail action buttons are **Copy name**, **Copy value**, **Copy units**,
-**Copy LaTeX**, **Copy Sage**, **Copy Python**, and **Insert into input**.
+**Copy LaTeX**, **Copy Sage**, **Copy Python**, and **Insert into input**;
+Qalculate! entries label the token action **Copy insertion**, label the token
+field `Qalculate! token` and provenance `Catalog provenance`, and omit
+Sage/SciPy-only actions and fields.
 The copy buttons copy the canonical insert name (`golden_ratio` for Sage
 entries and the canonical `#slug` such as `#speed_of_light_in_vacuum` for
 SciPy entries; `#c` remains a supported input/search alias), value/expression,
@@ -1776,8 +1795,10 @@ available in the configured SymPy Python; physical constants are unavailable.`),
 transport or protocol **errors** with a friendly message and **Retry**, and an
 explicit **Refresh** action for manual reload. On Maxima the unavailable note
 names the Maxima backend limitation and points to SageMath. Qalculate! keeps
-its built-in catalog Ready across switches, restarts, and bridge errors (no
-Sage/SciPy rows and no stale entries). SciPy catalog cache
+its built-in catalog entries retained across switches, restarts, and bridge
+errors: switches and restarts install the catalog as Ready, while bridge errors
+surface an Error status and retain the Qalculate! entries (no Sage/SciPy rows
+and no stale entries). SciPy catalog cache
 lifetime follows the **worker generation**: on worker restart, backend switch,
 or recovery the runtime SciPy entries are cleared and re-requested automatically
 from the active backend when the new worker becomes ready, while the **static

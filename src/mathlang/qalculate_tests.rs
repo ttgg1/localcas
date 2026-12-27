@@ -220,16 +220,16 @@ fn qalculate_lowers_complex_and_combinatorics_calls() {
         ("rect(2, pi/3)", "2*cos(pi/3)+i*2*sin(pi/3)"),
         ("2*polar(2, pi/3)", "2*2*exp(i*pi/3)"),
         ("2*rect(2, pi/3)", "2*(2*cos(pi/3)+i*2*sin(pi/3))"),
-        ("binom(n,k)", "comb(n, k)"),
-        ("choose(n, k)", "comb(n, k)"),
+        ("binom(n,j)", "comb(n, j)"),
+        ("choose(n, j)", "comb(n, j)"),
         ("factorial(n)", "factorial(n)"),
         ("Factorial(n)", "factorial(n)"),
         ("n!", "factorial(n)"),
         ("(5; 2)", "comb(5, 2)"),
         ("perm(5,2)", "perm(5, 2)"),
         ("arrangements(5,2)", "perm(5, 2)"),
-        ("falling_factorial(n,k)", "factorial(n)/factorial(n-k)"),
-        ("rising_factorial(n,k)", "gamma(n+k)/gamma(n)"),
+        ("falling_factorial(n,j)", "factorial(n)/factorial(n-j)"),
+        ("rising_factorial(n,j)", "gamma(n+j)/gamma(n)"),
         (
             "multinomial(3,1,2)",
             "factorial(3+1+2)/(factorial(3)*factorial(1)*factorial(2))",
@@ -251,10 +251,59 @@ fn qalculate_lowers_calculus_forms_and_validates_bound_variables() {
         ("integrate(sin(x), x)", "integrate(sin(x))"),
         ("integrate(sin(x), x, 0, pi)", "integrate(sin(x), 0, pi, x)"),
         ("integrate(sin(x), 0, 1, x)", "integrate(sin(x), 0, 1, x)"),
+        ("integrate(x, x, a, b)", "integrate(x, a, b, x)"),
+        ("integrate(x, a, b, x)", "integrate(x, a, b, x)"),
+        ("product(x, n, a, b)", "product(x, a, b, n)"),
+        ("product(x, a, b, n)", "product(x, a, b, n)"),
         ("diff(x^3, x)", "diff(x^3, x)"),
         ("product(x, x, 1, 5)", "product(x, 1, 5, x)"),
     ] {
         assert_eq!(qalc(input), expected, "{input}");
+    }
+
+    let manual_sum_friendly =
+        manual_call("sum", vec![ident("x"), ident("n"), ident("a"), ident("b")]);
+    assert_eq!(
+        expr_to_qalculate(&manual_sum_friendly).unwrap(),
+        "sum(x, a, b, n)"
+    );
+    let manual_sum_qalc_order =
+        manual_call("sum", vec![ident("x"), ident("a"), ident("b"), ident("n")]);
+    assert_eq!(
+        expr_to_qalculate(&manual_sum_qalc_order).unwrap(),
+        "sum(x, a, b, n)"
+    );
+
+    for (input, call_name) in [
+        ("integrate(x, y, z, x)", "integrate"),
+        ("integrate(x, x, 0, n)", "integrate"),
+        ("product(x, n, a, n)", "product"),
+    ] {
+        let diagnostic = unsupported(input);
+        assert!(
+            diagnostic.message.contains(call_name)
+                && diagnostic.message.contains("ambiguous")
+                && diagnostic.message.contains("bound variables"),
+            "{input}: {}",
+            diagnostic.message
+        );
+        assert_unsupported_diagnostic(input, &diagnostic, "ambiguous");
+    }
+
+    for (arg2, arg4) in [("n", "x"), ("y", "z")] {
+        let manual = manual_call(
+            "sum",
+            vec![ident("x"), ident(arg2), ident("a"), ident(arg4)],
+        );
+        let diagnostic = expr_to_qalculate(&manual).unwrap_err();
+        assert!(
+            diagnostic.message.contains("sum")
+                && diagnostic.message.contains("ambiguous")
+                && diagnostic.message.contains("bound variables"),
+            "sum({arg2}, {arg4}): {}",
+            diagnostic.message
+        );
+        assert_unsupported_diagnostic("sum", &diagnostic, "ambiguous");
     }
 
     let manual_sum = manual_call(
@@ -473,7 +522,6 @@ fn qalculate_lowers_units_conversions_and_rejects_dimension_mismatches() {
     for (input, expected) in [
         ("(5 m)^2", "(5 m)^2"),
         ("x/(5 m)", "x/(5 m)"),
-        ("(x m)^2", "(x*m)^2"),
         ("x^(5 m)", "x^(5 m)"),
         ("2/(unit(m))", "2/(1 m)"),
         ("x*(5 m)", "x*(5 m)"),
@@ -481,9 +529,19 @@ fn qalculate_lowers_units_conversions_and_rejects_dimension_mismatches() {
         ("5 m to ft", "5 m to ft"),
         ("5 m + 2 ft", "5 m+2 ft"),
         ("5 m/s^2", "5 m/s^2"),
-        ("x m to ft", "x*m to ft"),
     ] {
         assert_eq!(qalc(input), expected, "{input}");
+    }
+
+    for input in ["(x m)^2", "x m to ft"] {
+        let diagnostic = unsupported(input);
+        assert!(
+            diagnostic.message.contains("`m`")
+                && diagnostic.message.contains("reserved as a Qalculate! unit"),
+            "{input}: {}",
+            diagnostic.message
+        );
+        assert_unsupported_diagnostic(input, &diagnostic, "reserved as");
     }
 
     let huge_negative_unit = Expr::Quantity {
@@ -639,6 +697,66 @@ fn qalculate_constant_table_and_alias_mapping_are_consistent() {
 }
 
 #[test]
+fn qalculate_rejects_free_identifiers_reserved_by_qalculate() {
+    for (input, kind) in [
+        ("s + 1", "unit"),
+        ("m + 1", "unit"),
+        ("km", "unit"),
+        ("celsius", "unit"),
+        ("fahrenheit", "unit"),
+        ("gauss", "unit"),
+        ("c", "constant"),
+        ("G", "constant"),
+        ("alpha", "constant"),
+        ("eV", "constant"),
+        ("h", "constant"),
+        ("sin + 1", "function"),
+        ("SIN + 1", "function"),
+        ("simplify + 1", "function"),
+    ] {
+        let calculation = parse(input).unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        let diagnostic =
+            calculation_to_qalculate(&calculation).expect_err(&format!("{input} must be rejected"));
+        let first = input.split_whitespace().next().unwrap_or(input);
+        assert_eq!(
+            diagnostic.span,
+            Span::new(0, first.len()),
+            "{input}: {}",
+            diagnostic.message
+        );
+        assert!(
+            diagnostic.message.contains("reserved as")
+                && diagnostic.message.contains(&format!("Qalculate! {kind}")),
+            "{input}: {}",
+            diagnostic.message
+        );
+        assert_unsupported_diagnostic(input, &diagnostic, "reserved as");
+    }
+
+    for input in ["x + 1", "y", "z", "n", "a + 1", "myvar"] {
+        let expected = input.replace(' ', "");
+        assert_eq!(qalc(input), expected, "{input}");
+    }
+
+    let assignment = parse("a = 5").unwrap();
+    let (display, code, kind) = calculation_to_qalculate(&assignment).unwrap();
+    assert_eq!(display, "a = 5");
+    assert_eq!(code, "5");
+    assert_eq!(kind, CalculationKind::Assignment { name: "a".into() });
+
+    let assignment = parse("myvar = 7").unwrap();
+    let (display, code, kind) = calculation_to_qalculate(&assignment).unwrap();
+    assert_eq!(display, "myvar = 7");
+    assert_eq!(code, "7");
+    assert_eq!(
+        kind,
+        CalculationKind::Assignment {
+            name: "myvar".into()
+        }
+    );
+}
+
+#[test]
 fn qalculate_lowers_physical_and_mathematical_constants() {
     for (input, expected) in [
         ("#c", "c"),
@@ -791,7 +909,9 @@ fn qalculate_lowers_assignments_and_rejects_constant_declarations_and_raw() {
         );
     }
 
-    for reserved in ["sin", "pi", "const", "m", "c", "G", "golden"] {
+    for reserved in [
+        "sin", "pi", "const", "m", "km", "c", "G", "golden", "alpha", "eV",
+    ] {
         let assignment = Calculation::Assignment {
             name: reserved.to_string(),
             value: number("1"),

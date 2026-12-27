@@ -1253,7 +1253,7 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "unavailable on SymPy and Maxima",
                 "probability distribution",
                 "Qalculate!",
-                "comb(n, k)",
+                "comb(n, j)",
                 "x`, `y`, `z`, and `n",
             ],
         ),

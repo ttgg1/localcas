@@ -1,6 +1,6 @@
 # Calculus and steps
 
-Localcas covers definite and indefinite integrals, derivatives, limits, sums and products, Taylor expansions, and step-by-step integration walkthroughs. Ordinary integrals, derivatives, limits, sums/products, and Taylor expansions work on SageMath, SymPy, and Maxima; on Maxima, `taylor` requires an explicit expansion variable (for example `taylor(sin(x), x=0)`). Qalculate! supports indefinite and definite integrals (`int`/`integrate`), derivatives (`d/dx`/`diff`), and sums/products (`sum`/`prod`) with bound variables limited to `x`, `y`, `z`, and `n`; it rejects `limit`, `taylor`, `nint`, `find_root`, and `nsolve` with Qalculate! diagnostics naming SageMath in Settings. `steps(...)` walkthroughs and the **Show steps** button require the SageMath backend (advanced Sage-only helpers); SymPy rejects `steps(...)` and hides Show steps, and Maxima and Qalculate! also reject `steps(...)` and hide Show steps.
+Localcas covers definite and indefinite integrals, derivatives, limits, sums and products, Taylor expansions, and step-by-step integration walkthroughs. Ordinary integrals, derivatives, limits, sums/products, and Taylor expansions work on SageMath, SymPy, and Maxima; on Maxima, `taylor` requires an explicit expansion variable (for example `taylor(sin(x), x=0)`). Qalculate! supports indefinite and definite integrals (`int`/`integrate`), derivatives (`d/dx`/`diff`), and finite sums/products (`sum`/`prod`) with bound variables limited to `x`, `y`, `z`, and `n`, while infinite sums return an unevaluated symbolic sum; it rejects `limit`, `taylor`, `nint`, `find_root`, and `nsolve` with Qalculate! diagnostics naming SageMath in Settings. `steps(...)` walkthroughs and the **Show steps** button require the SageMath backend (advanced Sage-only helpers); SymPy rejects `steps(...)` and hides Show steps, and Maxima and Qalculate! also reject `steps(...)` and hide Show steps.
 
 ## Canonical syntax
 
@@ -38,7 +38,8 @@ Localcas covers definite and indefinite integrals, derivatives, limits, sums and
 - `int x^2 dx` lowers to `integrate(x**2, x)`; `int 0..pi sin(x) dx` lowers to `integrate(sin(x), (x, 0, pi))`. On Maxima, `int 0..1 x^2 dx` lowers to `block([x], integrate(x^2, x, 0, 1))` and bound variables are localized with `block` so session assignments do not leak in. On Qalculate!, `int x^2 dx` lowers to `integrate(x^2)`, `int 0..1 x^2 dx` lowers to `integrate(x^2, 0, 1, x)`, and `d/dx (x^3 e^x)` lowers to `diff(x^3*exp(x), x)`.
 - `d/dx (x^3 e^x)` lowers to `diff(x**3*e**x, x)`.
 - `lim x->0 sin(x)/x` lowers to `limit(sin(x)/x, x=0)`; Qalculate! rejects `limit` before worker dispatch.
-- `sum 1/n^2, n=1..inf` lowers to `sum(1/n**2, n, 1, oo)`; on Qalculate! it lowers to `sum(1/n^2, 1, infinity, n)`.
+- `sum 1/n^2, n=1..inf` lowers to `sum(1/n**2, n, 1, oo)`; on Qalculate! it lowers to `sum(1/n^2, 1, infinity, n)` and Qalculate! returns the unevaluated symbolic sum `sum(1/n^2,1,+infinity)` rather than a numeric value. Finite sums and products evaluate on Qalculate!.
+- `integrate(...)`, `sum(...)`, and `prod(...)` accept friendly `(expr, var, lower, upper)` and Qalculate! `(expr, lower, upper, var)` orders; if both the second and fourth arguments are allowed bound variables (`x`/`y`/`z`/`n`), lowering rejects the form as ambiguous with a Qalculate! diagnostic instead of guessing.
 - `prod n, n=1..5` lowers to `product(n, n, 1, 5)`; on Qalculate! it lowers to `product(n, 1, 5, n)`.
 - `taylor(expr, x=a, n)` lowers to `f.taylor(x, a, n)`; Qalculate! rejects `taylor` before worker dispatch.
 - `steps(int x^2 dx)` lowers to `__localcas_integration_steps__(x**2, 'x', None, None)`.
@@ -54,7 +55,7 @@ Localcas covers definite and indefinite integrals, derivatives, limits, sums and
 - Wrong-arity, non-integral, or nested `steps(...)` calls give positioned parser diagnostics; ordinary `int ...` behavior is unchanged.
 - Unsupported step integrands give a friendly error suggesting `try int(...) or simplify`; divergent or unevaluable definite bounds also give a friendly error.
 - Taylor output is truncated polynomial form without a remainder term; if an expression has multiple free symbols, pass the expansion variable explicitly.
-- `sum` and `prod` use comma-separated ranges `<var>=<lower>..<upper>`; use `inf` or `∞` for infinite limits.
+- `sum` and `prod` use comma-separated ranges `<var>=<lower>..<upper>`; use `inf` or `∞` for infinite limits. On Qalculate!, infinite sums remain symbolic rather than numerically evaluating; use SageMath to evaluate symbolic series.
 - Copy Sage for steps includes `lower_or_None` and `upper_or_None` bounds; indefinite results are `None`.
 - Raw `sage:` remains the escape hatch on SageMath for integration features outside friendly notation or SymPy `manualintegrate`; SymPy, Maxima, and Qalculate! reject raw backend code, and all three reject `steps(...)`. Maxima rejects `taylor(expr)` without an explicit variable; pass `x=...` or use SageMath. Qalculate! rejects `limit`, `taylor`, `nint`, `find_root`, and `nsolve` with Qalculate! diagnostics and limits bound variables to `x`, `y`, `z`, and `n`; its `Differentiate`/`Integrate`/`Solve = 0` next steps remain while the **Plot** next step is hidden.
 - **Next steps** buttons are hidden for pending, cancelled, error, plot, and raw `sage:` entries, parse failures, constant declarations, and inputs with no valid derived action; `Show steps` and copy actions are unchanged. Clicking a next-step action never replaces the editor draft: it appends a new pending selected history entry, and any worker error from that derived entry (for example a singular inverse or an unsupported integral) is shown in the new entry while the worker survives.
@@ -85,7 +86,7 @@ Evaluate a limit:
 lim x->0 sin(x)/x
 ```
 
-Evaluate an infinite sum:
+Enter an infinite sum (symbolic on Qalculate!):
 
 ```localcas
 sum 1/n^2, n=1..inf

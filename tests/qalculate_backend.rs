@@ -356,6 +356,18 @@ fn evaluates_functions_calculus_sum_product_and_solve() {
 
     assert_eq!(h.expect_input_text(14, "solve(x^2 = 4)"), "[2 -2]");
     assert_eq!(h.expect_input_text(15, "solve(2x + 3 = 7, x)"), "2");
+
+    let infinite_sum = h.expect_input_ok(16, "sum 1/n^2, n=1..inf");
+    assert_eq!(
+        infinite_sum.text.as_deref(),
+        Some("sum(1/n^2,1,+infinity)"),
+        "Qalculate! currently leaves infinite sums unevaluated"
+    );
+    assert_eq!(
+        infinite_sum.latex.as_deref(),
+        Some("\\sum_{n=1}^{+infinity} \\frac{1}{n^{2}}"),
+        "infinite sum LaTeX pins Qalculate!'s symbolic output"
+    );
 }
 
 #[test]
@@ -434,6 +446,76 @@ fn assignments_persist_token_guard_rejects_unknown_names_and_proxy_survives() {
     // The proxy remains alive and keeps earlier assignments.
     assert_eq!(h.expect_input_text(9, "a + b"), "30");
     assert_eq!(h.expect_input_text(10, "1 + 1"), "2");
+}
+
+#[test]
+fn reserved_free_identifiers_reject_before_worker_and_symbolic_bounds_work() {
+    if !qalculate_available() {
+        return;
+    }
+    let mut h = Harness::spawn(None);
+    h.expect_ready_with_constants();
+
+    assert_eq!(h.expect_input_text(1, "a = 5"), "5");
+    assert_eq!(h.expect_input_text(2, "myvar = 7"), "7");
+    assert_eq!(h.expect_input_text(3, "a + 1"), "6");
+    assert_eq!(h.expect_input_text(4, "myvar + 1"), "8");
+    assert_eq!(h.expect_input_text(5, "lo = 1"), "1");
+    assert_eq!(h.expect_input_text(6, "hi = 5"), "5");
+    assert_eq!(h.expect_input_text(7, "product(x, x, lo, hi)"), "120");
+    assert_eq!(h.expect_input_text(8, "product(x, lo, hi, x)"), "120");
+
+    let submitted = h.bridge.submitted_count();
+    for (input, kind) in [
+        ("s + 1", "unit"),
+        ("m + 1", "unit"),
+        ("km", "unit"),
+        ("celsius", "unit"),
+        ("fahrenheit", "unit"),
+        ("gauss", "unit"),
+        ("c", "constant"),
+        ("G", "constant"),
+        ("alpha", "constant"),
+        ("eV", "constant"),
+        ("sin + 1", "function"),
+    ] {
+        let diagnostics = QalculateLowering
+            .lower(input)
+            .expect_err("reserved free identifier must fail lowering");
+        assert!(!diagnostics.is_empty(), "{input}");
+        for diagnostic in diagnostics {
+            assert!(
+                diagnostic.message.contains("reserved as")
+                    && diagnostic.message.contains(&format!("Qalculate! {kind}")),
+                "{input}: {}",
+                diagnostic.message
+            );
+            assert!(diagnostic.message.contains("Qalculate!"), "{input}");
+            assert!(diagnostic.message.contains("SageMath"), "{input}");
+            assert!(diagnostic.message.contains("Settings"), "{input}");
+        }
+    }
+    for input in ["integrate(x, y, z, x)", "product(x, n, lo, x)"] {
+        let diagnostics = QalculateLowering
+            .lower(input)
+            .expect_err("ambiguous bound-variable order must fail lowering");
+        assert!(!diagnostics.is_empty(), "{input}");
+        for diagnostic in diagnostics {
+            assert!(
+                diagnostic.message.contains("ambiguous")
+                    && diagnostic.message.contains("bound variables"),
+                "{input}: {}",
+                diagnostic.message
+            );
+            assert!(diagnostic.message.contains("Qalculate!"), "{input}");
+        }
+    }
+    assert_eq!(
+        h.bridge.submitted_count(),
+        submitted,
+        "reserved free identifiers and ambiguous calls must be rejected before worker submission"
+    );
+    assert_eq!(h.expect_input_text(9, "a + myvar"), "12");
 }
 
 #[test]

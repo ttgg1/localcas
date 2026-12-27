@@ -625,13 +625,13 @@ fn wait_for_event(
 fn python3_available() -> bool {
     use std::process::Command;
 
-    !Command::new("python3")
+    Command::new("python3")
         .args(["-c", "pass"])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
-        .map(|status| !status.success())
-        .unwrap_or(true)
+        .map(|status| status.success())
+        .unwrap_or(false)
 }
 
 #[test]

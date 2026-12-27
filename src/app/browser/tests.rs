@@ -2124,3 +2124,103 @@ fn qalculate_constants_tab_renders_built_in_catalog_without_sage_rows() {
         "{all}"
     );
 }
+
+#[test]
+fn qalculate_constant_detail_is_source_aware_and_copies_insertion() {
+    use crate::cas::BackendId;
+
+    let dir = TestDir::new("qalculate-constant-detail");
+    let ctx = egui::Context::default();
+    let mut renderer = MathRenderer::new(&ctx);
+    let style = crate::app::scheme::math_style(&crate::app::scheme::default_scheme(), 1.0);
+    let mut state = BrowserState::new(dir.path());
+    state.set_active_backend(BackendId::Qalculate);
+    state.reset_constants_for_backend_switch();
+    state.open_constants();
+    let size = egui::vec2(1280.0, 800.0);
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let _ = click_constants_browser_label(
+        &ctx,
+        &mut state,
+        &mut renderer,
+        &style,
+        size,
+        "Speed of light in vacuum",
+    );
+    assert_eq!(
+        state.selected_constant_id.as_deref(),
+        Some("qalculate:speed_of_light_in_vacuum")
+    );
+
+    let mut detail_action = BrowserAction::default();
+    let output = ctx.run_ui(
+        constants_browser_input(egui::vec2(900.0, 1600.0), vec![]),
+        |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("qalculate-constant-detail-tall")
+                .show(ui, |ui| {
+                    constant_detail_ui(ui, &mut state, &mut renderer, &style, &mut detail_action);
+                });
+        },
+    );
+    let detail_texts = rendered_texts(&output);
+    output.drop_without_applying_deltas();
+    for needle in [
+        "Qalculate! token",
+        "#c",
+        "Catalog value",
+        "299792458",
+        "Units",
+        "m/s",
+        "Catalog provenance",
+        "Qalculate! built-in catalog",
+        "Aliases",
+        "Copy insertion",
+        "Copy value",
+        "Copy units",
+        "Copy LaTeX",
+        "Insert into input",
+        "LaTeX",
+        "Notes",
+    ] {
+        assert!(
+            texts_contain(&detail_texts, needle),
+            "Qalculate! constant detail missing {needle:?}; texts: {:?}",
+            detail_texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+        );
+    }
+    for absent in [
+        "Copy name",
+        "Copy Sage",
+        "Copy Python",
+        "Sage equivalent",
+        "SciPy key",
+        "Python equivalent",
+        "CODATA provenance",
+        "Uncertainty",
+        "Relative precision/uncertainty",
+    ] {
+        assert!(
+            !texts_contain(&detail_texts, absent),
+            "Qalculate! constant detail leaked {absent:?}; texts: {:?}",
+            detail_texts.iter().map(|(t, _)| t).collect::<Vec<_>>()
+        );
+    }
+
+    let (_, _, copied) = click_constants_browser_label(
+        &ctx,
+        &mut state,
+        &mut renderer,
+        &style,
+        size,
+        "Copy insertion",
+    );
+    assert!(
+        copied.iter().any(|text| text == "#c"),
+        "Copy insertion should copy #c: {copied:?}"
+    );
+    assert_eq!(
+        state.constants_message.as_deref(),
+        Some("Copied insertion.")
+    );
+}
