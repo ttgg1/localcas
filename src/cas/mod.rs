@@ -7,13 +7,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::ConstantsCatalog;
 
+pub mod lowering;
 pub mod protocol;
+pub mod worker;
 
 #[cfg(test)]
 pub mod fake;
 #[cfg(test)]
 mod tests;
 
+pub use lowering::{BackendLowering, LoweredCalculation, SageLowering};
 pub use protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
 
 /// Stable identity of a local CAS backend.
@@ -414,6 +417,19 @@ pub struct BackendHandle {
 impl BackendHandle {
     pub fn new(backend: Box<dyn CasBackend>) -> Self {
         Self { backend }
+    }
+
+    /// Spawn the SageMath process backend.
+    pub fn spawn_sage(
+        sage_python: Option<String>,
+        plot_dir: std::path::PathBuf,
+        notify: std::sync::Arc<dyn Fn() + Send + Sync>,
+    ) -> BackendHandle {
+        BackendHandle::new(Box::new(crate::sage::supervisor::SageBackend::spawn(
+            sage_python,
+            plot_dir,
+            notify,
+        )))
     }
 
     pub fn id(&self) -> BackendId {
