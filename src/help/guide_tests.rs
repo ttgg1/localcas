@@ -1112,6 +1112,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Qalculate! executable",
                 "Copy Qalculate",
                 "built-in Qalculate! catalog",
+                "Copy Qalculate** on Qalculate! entries",
+                "active constants catalog is loaded",
+                "active loaded constants catalog",
             ],
         ),
         (
@@ -1140,6 +1143,8 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Qalculate! code:",
                 "Copy Qalculate",
                 "Qalculate! built-in catalog",
+                "Qalculate! source filter",
+                "an unavailable active constants catalog hides",
             ],
         ),
         (
@@ -1160,6 +1165,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "unsupported by Qalculate! backend",
                 "Copy Qalculate",
                 "exact rational output",
+                "Units and conversions require SageMath or Qalculate!",
+                "active loaded constants catalog",
+                "active constants catalog is unavailable",
             ],
         ),
         (
@@ -1186,6 +1194,8 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "gauss",
                 "Copy Qalculate",
                 "no Sage or SciPy rows",
+                "source filter offers All, Sage, and SciPy, plus Qalculate! when its built-in catalog is loaded",
+                "active loaded constants catalog",
             ],
         ),
         (
@@ -1230,6 +1240,7 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Qalculate!",
                 "x`, `y`, `z`, and `n",
                 "unsupported by Qalculate! backend",
+                "On SymPy, Maxima, and Qalculate! the **Plot** action is hidden",
             ],
         ),
         (
@@ -1390,6 +1401,16 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "maxima is the default backend",
         "sagemath is the only backend",
         "sympy is the only backend",
+        "units and conversions require the sagemath backend",
+        "compose with units only on sagemath",
+        "source filter offers all, sage, and scipy;",
+        "if the scipy catalog is unavailable",
+        "when the scipy catalog is loaded",
+        "missing scipy suppresses",
+        "missing scipy/catalog hides",
+        "loaded runtime constants catalog",
+        "raw backend code requires the sagemath backend; the sympy and maxima backends reject",
+        "on sympy and maxima the **plot** action is hidden",
     ] {
         assert!(
             !backend_docs.contains(stale),
@@ -1460,6 +1481,11 @@ fn guide_documents_qalculate_limits_and_test_commands() {
         "cargo test --test qalculate_backend --features qalculate-tests",
         "skipping qalculate! backend integration tests",
         "the default fast suite never launches `qalc`",
+        "active loaded constants catalog",
+        "active constants catalog is unavailable",
+        "the sympy, maxima, and qalculate! backends reject",
+        "corresponding maxima or qalculate! diagnostic",
+        "**qalculate!** when the qalculate! catalog is loaded",
     ] {
         assert!(
             readme.contains(&normalize(needle)),

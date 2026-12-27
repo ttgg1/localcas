@@ -4731,8 +4731,8 @@ fn docs_and_help_document_quick_fixes_and_reject_stale_wording() {
                 "replace with #c",
                 "#spe",
                 "#sped_of_light",
-                "loaded runtime constants catalog only",
-                "scipy catalog is unavailable",
+                "active loaded constants catalog",
+                "active constants catalog is unavailable",
                 "raw `sage:`",
                 "exact token/span",
                 "refreshes preview and diagnostics",
@@ -5349,7 +5349,9 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         (
             "units",
             &[
-                "require the SageMath backend",
+                "supported on SageMath and Qalculate!",
+                "Copy Maxima` on Maxima entries",
+                "Copy Qalculate` on Qalculate! entries",
                 "unsupported diagnostic",
                 "SymPy",
                 "SageMath in Settings",

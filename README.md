@@ -1080,15 +1080,16 @@ Details worth knowing:
   not change history or change selection.
   Suggestions are deterministic, deduplicated, capped at three per rule, and
   derived only from local parsing, diagnostics, and the existing
-  unit/Help/runtime-constant catalogs; no extra worker calls, network access,
+  unit/Help/constants catalogs; no extra worker calls, network access,
   or new dependencies are used, and every candidate rewrite must compile
   through the friendly parser before it is offered. Rules:
   - **Unit and name typos**: in unit positions such as `unit(fot)` or
     `5 m to fot`, `fot` offers `Replace fot with ft` (rewriting `unit(fot)`
     to `unit(ft)` and `5 m to fot` to `5 m to ft`), while `unit(kgg)` offers
     `Replace kgg with kg` (rewriting to `unit(kg)`); an unknown simple physical constant such as
-    `#spe` offers `Replace with #c` (rewriting to `#c`) from the loaded SciPy
-    catalog; an unknown command/function such as `simplfy(x)` offers
+    `#spe` offers `Replace with #c` (rewriting to `#c`) from the active loaded
+    constants catalog (SciPy runtime on SageMath/SymPy or the built-in
+    Qalculate! catalog on Qalculate!); an unknown command/function such as `simplfy(x)` offers
     `Replace simplfy with simplify` (rewriting to `simplify(x)`) using only the
     Help command/function registry. Candidates must pass the similarity
     threshold and compile; short queries, unrelated catalogs, and
@@ -1118,9 +1119,10 @@ Details worth knowing:
     assignments show no solve quick fix.
   - **Unknown physical constant**: a runtime unknown `#slug` error such as
     `#sped_of_light` offers `Replace with #c` (rewriting to `#c`) from the
-    loaded runtime constants catalog only, rewriting the exact `#token` span.
-    If the SciPy catalog is unavailable, the input is raw `sage:`, or no
-    candidate passes the threshold, no fix is shown.
+    active loaded constants catalog only (SciPy runtime on SageMath/SymPy or
+    the built-in Qalculate! catalog on Qalculate!), rewriting the exact
+    `#token` span. If the active constants catalog is unavailable, the input is
+    raw `sage:`, or no candidate passes the threshold, no fix is shown.
   Valid assignments (`x = 4`, `phi = const`), explicit `solve(...)` calls, and
   raw `sage:` input never show quick fixes (raw `sage:` suppresses all quick
   fixes). Quick-fix rows render with native egui controls, wrap in narrow
@@ -1541,10 +1543,10 @@ Details worth knowing:
   built-in `abs`, so non-scalar `abs` arguments give Sage's usual error).
   Helper arity is enforced at parse time (`polar`/`rect` take two arguments;
   unary helpers take one).
-- **Raw Sage**: raw backend code requires the SageMath backend; the SymPy and
-  Maxima backends reject `sage:` input with `unsupported by SymPy backend: raw
-  backend code; select SageMath in Settings for raw backend code.` (or the
-  corresponding Maxima diagnostic). On SageMath, lines starting with `sage:`
+- **Raw Sage**: raw backend code requires the SageMath backend; the SymPy,
+  Maxima, and Qalculate! backends reject `sage:` input with `unsupported by
+  SymPy backend: raw backend code; select SageMath in Settings for raw backend
+  code.` (or the corresponding Maxima or Qalculate! diagnostic). On SageMath, lines starting with `sage:`
   are sent to Sage with Sage's
   preparser applied and share the same session namespace. They have no
   friendly LaTeX preview; the result is typeset via Sage's `latex()` when
