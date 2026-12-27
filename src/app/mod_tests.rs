@@ -1378,7 +1378,7 @@ fn next_steps_hide_for_unsupported_outcomes_kinds_and_no_action_entries() {
             );
         }
 
-        for input in ["x + y", "5 m + 2 s", "5 m"] {
+        for input in ["x + y", "5 m + 2 s", "5 m^-1"] {
             app.session = Session::new(vec![next_steps_entry(73, input)]);
             app.session.select(Some(73));
             let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
@@ -1871,6 +1871,614 @@ fn show_steps_click_submits_pending_steps_entry_without_editing_input() {
         assert_eq!(
             app.input, "keep editing sin(x)",
             "{layout:?}: Show steps must not edit the current input"
+        );
+    }
+}
+
+fn unit_row_label(row: &crate::assist::AssistRow) -> String {
+    if row.detail.is_empty() {
+        row.display.clone()
+    } else {
+        format!("{}  —  {}", row.display, row.detail)
+    }
+}
+
+fn open_unit_picker_for_layout(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    layout: LayoutMode,
+    size: egui::Vec2,
+) {
+    let texts = render_for_layout(ctx, app, layout, size, vec![]);
+    let pos = button_center(&texts, "Convert to…");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_for_layout(ctx, app, layout, size, events);
+    }
+    // Settle the foreground popup sizing pass before inspecting or clicking rows.
+    let _ = render_for_layout(ctx, app, layout, size, vec![]);
+    let _ = render_for_layout(ctx, app, layout, size, vec![]);
+}
+
+fn assert_picker_text_within_screen(
+    texts: &[(String, egui::Rect)],
+    screen: egui::Rect,
+    needle: &str,
+    context: &str,
+) -> bool {
+    let mut found = false;
+    for (text, rect) in texts {
+        if text == needle || text.starts_with(needle) {
+            found = true;
+            assert!(
+                rect.min.x >= screen.min.x - 0.5
+                    && rect.max.x <= screen.max.x + 0.5
+                    && rect.min.y >= screen.min.y - 0.5
+                    && rect.max.y <= screen.max.y + 0.5,
+                "{context}: `{text}` at {rect:?} outside screen {screen:?}"
+            );
+        }
+    }
+    found
+}
+
+#[test]
+fn result_card_convert_to_button_appears_for_compatible_quantities() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        for scheme_id in ["dark_laboratory", "white_paper"] {
+            let ctx = egui::Context::default();
+            let scheme = scheme_by_id(scheme_id);
+            apply_visuals(&ctx, &scheme);
+            let mut app = LocalCasApp::test_app(&ctx);
+            app.help_open = false;
+            app.settings.layout = layout;
+            let size = egui::vec2(1100.0, 760.0);
+
+            for input in ["5 m", "100 km/h", "25 °C"] {
+                app.session = Session::new(vec![next_steps_entry(74, input)]);
+                app.session.select(Some(74));
+                let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                assert!(
+                    all.contains(&"Next steps"),
+                    "{scheme_id} {layout:?} `{input}`: missing Next steps; texts: {all:?}"
+                );
+                assert!(
+                    all.contains(&"Convert to…"),
+                    "{scheme_id} {layout:?} `{input}`: missing Convert to…; texts: {all:?}"
+                );
+            }
+
+            for input in ["x + y", "5 m + 2 s", "5 m^-1"] {
+                app.session = Session::new(vec![next_steps_entry(75, input)]);
+                app.session.select(Some(75));
+                let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                assert!(
+                    !all.contains(&"Next steps") && !all.contains(&"Convert to…"),
+                    "{scheme_id} {layout:?} `{input}`: unexpected conversion action; texts: {all:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn result_unit_picker_lists_compatible_units_and_click_submits_conversion() {
+    let size = egui::vec2(1100.0, 760.0);
+    let expected_length =
+        crate::assist::unit_picker_rows("", Some(crate::mathlang::units::UnitDimension::LENGTH));
+    let expected_labels: Vec<String> = expected_length.iter().map(unit_row_label).collect();
+    let position_of = |needle: &str| {
+        expected_labels
+            .iter()
+            .position(|label| label.starts_with(needle))
+            .unwrap_or_else(|| panic!("missing `{needle}` in {expected_labels:?}"))
+    };
+    assert!(position_of("m  —") < position_of("km  —"));
+    assert!(position_of("km  —") < position_of("cm  —"));
+    assert!(position_of("cm  —") < position_of("ft  —"));
+    assert!(position_of("ft  —") < position_of("in  —"));
+
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            ctx.all_styles_mut(|style| {
+                style.interaction.tooltip_delay = 0.0;
+                style.interaction.show_tooltips_only_when_still = false;
+            });
+            let scheme = scheme_by_id(scheme_id);
+            apply_visuals(&ctx, &scheme);
+            let mut app = LocalCasApp::test_app(&ctx);
+            app.help_open = false;
+            app.settings.layout = layout;
+            app.session = Session::new(vec![next_steps_entry(90, "5 m")]);
+            app.session.select(Some(90));
+            app.input = "5 m".to_string();
+            app.pending_cursor = Some("5 m".len());
+            app.refresh_diagnostics();
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            assert!(input_has_focus(&ctx));
+            let input_before = app.input.clone();
+            let diagnostics_before = app.diagnostics.clone();
+            let popup_before = app.assist_popup.clone();
+            assert_eq!(app.bridge.submitted_count(), 0);
+
+            open_unit_picker_for_layout(&ctx, &mut app, layout, size);
+            let context = format!("{scheme_id} {layout:?}");
+            let picker = app
+                .result_unit_picker
+                .as_ref()
+                .unwrap_or_else(|| panic!("{context}: picker did not open"));
+            assert_eq!(picker.entry_id, 90, "{context}");
+            assert_eq!(picker.source, "5 m", "{context}");
+            assert_eq!(
+                picker.dimension,
+                crate::mathlang::units::UnitDimension::LENGTH,
+                "{context}"
+            );
+            assert_eq!(picker.query, "", "{context}");
+            assert_eq!(picker.selected, 0, "{context}");
+            assert_eq!(app.session.entries.len(), 1, "{context}");
+            assert_eq!(app.bridge.submitted_count(), 0, "{context}");
+            assert_eq!(app.input, input_before, "{context}");
+            assert_eq!(app.diagnostics, diagnostics_before, "{context}");
+            assert_eq!(app.assist_popup, popup_before, "{context}");
+            assert!(
+                input_has_focus(&ctx),
+                "{context}: opening picker lost focus"
+            );
+
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+            for label in [
+                "Convert to",
+                "Length",
+                "m  —  Length (metre)",
+                "km  —  Length (kilometre)",
+                "cm  —  Length (centimetre)",
+                "ft  —  Length (foot)",
+                "in  —  Length (inch)",
+            ] {
+                assert!(
+                    all.contains(&label),
+                    "{context}: missing picker text `{label}`; texts: {all:?}"
+                );
+            }
+            for forbidden in [
+                "s  —  Time (second)",
+                "kg  —  Mass (kilogram)",
+                "J  —  Energy (joule)",
+            ] {
+                assert!(
+                    all.iter().all(|text| *text != forbidden),
+                    "{context}: incompatible unit `{forbidden}` shown; texts: {all:?}"
+                );
+            }
+            let order = |label: &str| {
+                texts
+                    .iter()
+                    .position(|(text, _)| text == label)
+                    .unwrap_or_else(|| panic!("{context}: missing `{label}`"))
+            };
+            assert!(order("m  —  Length (metre)") < order("km  —  Length (kilometre)"));
+            assert!(order("km  —  Length (kilometre)") < order("cm  —  Length (centimetre)"));
+            assert!(order("cm  —  Length (centimetre)") < order("ft  —  Length (foot)"));
+            assert!(order("ft  —  Length (foot)") < order("in  —  Length (inch)"));
+
+            // Hovering a row shows its description and example metadata.
+            let ft_pos = find_row_rect(&texts, "ft  —").center();
+            let mut hover_texts = Vec::new();
+            for _ in 0..3 {
+                let hovered = render_for_layout(
+                    &ctx,
+                    &mut app,
+                    layout,
+                    size,
+                    vec![egui::Event::PointerMoved(ft_pos)],
+                );
+                hover_texts.extend(hovered.into_iter().map(|(text, _)| text));
+            }
+            assert!(
+                hover_texts
+                    .iter()
+                    .any(|text| text.contains("Length (foot)")),
+                "{context}: hover description missing; texts: {hover_texts:?}"
+            );
+            assert!(
+                hover_texts
+                    .iter()
+                    .any(|text| text.contains("Example: 5 ft")),
+                "{context}: hover example missing; texts: {hover_texts:?}"
+            );
+            assert!(
+                hover_texts
+                    .iter()
+                    .any(|text| text.contains("Signature: ft")),
+                "{context}: hover signature missing; texts: {hover_texts:?}"
+            );
+
+            // Selecting `ft` submits derived input without touching editor state.
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let pos = find_row_rect(&texts, "ft  —").center();
+            for events in click_positions(egui::PointerButton::Primary, pos) {
+                let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+            }
+            let derived =
+                crate::mathlang::compile("5 m to ft").expect("derived conversion compiles");
+            assert!(
+                app.result_unit_picker.is_none(),
+                "{context}: picker stayed open after selection"
+            );
+            assert_eq!(app.session.entries.len(), 2, "{context}");
+            let entry = app.session.entries.last().expect("derived conversion");
+            assert_eq!(entry.input, "5 m to ft", "{context}");
+            assert_eq!(entry.sage_display, derived.sage_display, "{context}");
+            assert_eq!(entry.kind, derived.kind, "{context}");
+            assert_eq!(entry.outcome, Outcome::Pending, "{context}");
+            assert_eq!(app.session.selected, Some(entry.id), "{context}");
+            assert_eq!(app.bridge.submitted_count(), 1, "{context}");
+            assert_eq!(app.input, "5 m", "{context}: editor input changed");
+            assert_eq!(app.diagnostics, diagnostics_before, "{context}");
+            assert_eq!(app.assist_popup, popup_before, "{context}");
+            assert!(input_has_focus(&ctx), "{context}: editor focus lost");
+        }
+    }
+}
+
+#[test]
+fn result_unit_picker_search_filters_ranks_and_keyboard_selects() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    app.session = Session::new(vec![next_steps_entry(91, "5 m")]);
+    app.session.select(Some(91));
+    app.input = "5 m".to_string();
+    app.refresh_diagnostics();
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    assert_eq!(app.bridge.submitted_count(), 0);
+
+    // Pure filtered ordering for the picker rows.
+    let feet = crate::assist::unit_picker_rows(
+        "feet",
+        Some(crate::mathlang::units::UnitDimension::LENGTH),
+    );
+    assert_eq!(feet.first().map(|row| row.insert_text.as_str()), Some("ft"));
+    assert!(feet.iter().all(|row| row.insert_text == "ft"));
+
+    // Click the search field, type a query, and verify only matching rows remain.
+    let texts = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let search_pos = texts
+        .iter()
+        .find(|(text, _)| text.contains("Search compatible units"))
+        .map(|(_, rect)| rect.center())
+        .unwrap_or_else(|| {
+            panic!(
+                "missing search hint; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            )
+        });
+    for events in click_positions(egui::PointerButton::Primary, search_pos) {
+        let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, events);
+    }
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        size,
+        vec![assist_text("feet")],
+    );
+    assert_eq!(
+        app.result_unit_picker
+            .as_ref()
+            .map(|picker| picker.query.as_str()),
+        Some("feet")
+    );
+    assert_eq!(app.bridge.submitted_count(), 0);
+    let texts = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"ft  —  Length (foot)"), "texts: {all:?}");
+    assert!(
+        !all.contains(&"m  —  Length (metre)"),
+        "search did not filter metre row: {all:?}"
+    );
+
+    // Enter accepts the highlighted row using picker keyboard routing.
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        size,
+        vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    assert!(app.result_unit_picker.is_none());
+    assert_eq!(app.session.entries.len(), 2);
+    assert_eq!(app.session.entries[1].input, "5 m to ft");
+    assert_eq!(app.session.entries[1].outcome, Outcome::Pending);
+    assert_eq!(app.bridge.submitted_count(), 1);
+}
+
+#[test]
+fn result_unit_picker_speed_and_temperature_compatibility() {
+    let size = egui::vec2(1100.0, 760.0);
+    for (input, id, expected, forbidden) in [
+        (
+            "100 km/h",
+            92,
+            vec![
+                "m/s  —  Speed (metre per second)",
+                "km/h  —  Speed (kilometre per hour)",
+                "mph  —  Speed (mile per hour)",
+            ],
+            vec!["m  —  Length (metre)", "kg  —  Mass (kilogram)"],
+        ),
+        (
+            "25 °C",
+            93,
+            vec![
+                "degC  —  Temperature (degree Celsius)",
+                "degF  —  Temperature (degree Fahrenheit)",
+                "K  —  Temperature (kelvin)",
+            ],
+            vec!["m  —  Length (metre)", "J  —  Energy (joule)"],
+        ),
+    ] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = LayoutMode::Rail;
+        app.session = Session::new(vec![next_steps_entry(id, input)]);
+        app.session.select(Some(id));
+        let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+        open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+        let texts = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        for label in expected {
+            assert!(
+                all.contains(&label),
+                "`{input}` missing `{label}`; texts: {all:?}"
+            );
+        }
+        for label in forbidden {
+            assert!(
+                !all.contains(&label),
+                "`{input}` showed incompatible `{label}`; texts: {all:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn result_unit_picker_escape_closes_picker_only_without_clearing_input() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 900.0);
+    app.session = Session::new(vec![next_steps_entry(94, "5 m")]);
+    app.session.select(Some(94));
+    app.input = "5 m to ".to_string();
+    app.pending_cursor = Some("5 m to ".len());
+    app.refresh_diagnostics();
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let popup = crate::assist::popup_for_input(
+        "5 m to ",
+        "5 m to ".len(),
+        &app.browser.constants_catalog,
+        &[],
+        false,
+    )
+    .expect("assist unit popup");
+    app.assist_popup = Some(popup.clone());
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    assert!(app.result_unit_picker.is_some());
+    assert_eq!(app.input, "5 m to ");
+    assert_eq!(app.assist_popup, Some(popup.clone()));
+
+    // First Escape closes only the result picker.
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(app.result_unit_picker.is_none());
+    assert_eq!(app.input, "5 m to ", "Esc must not clear editor input");
+    assert_eq!(
+        app.assist_popup,
+        Some(popup),
+        "Esc for the result picker must not dismiss the editor assist popup"
+    );
+    assert_eq!(app.session.entries.len(), 1);
+    assert_eq!(app.bridge.submitted_count(), 0);
+
+    // The editor assist popup keeps its normal Esc-first behavior afterwards.
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(app.assist_popup.is_none());
+    assert_eq!(app.input, "5 m to ");
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "", "second editor Esc still clears input");
+
+    // Without an assist popup open, Esc dismisses the picker without clearing.
+    app.input = "5 m".to_string();
+    app.pending_cursor = Some("5 m".len());
+    app.refresh_diagnostics();
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    assert!(app.result_unit_picker.is_some());
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(app.result_unit_picker.is_none());
+    assert_eq!(app.input, "5 m");
+}
+
+#[test]
+fn result_unit_picker_toggles_outside_click_and_stale_entry_closes() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    app.session = Session::new(vec![next_steps_entry(95, "5 m")]);
+    app.session.select(Some(95));
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+
+    // Convert toggles the picker closed when clicked again.
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    let texts = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let pos = button_center(&texts, "Convert to…");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, events);
+    }
+    assert!(app.result_unit_picker.is_none());
+    assert_eq!(app.session.entries.len(), 1);
+    assert_eq!(app.bridge.submitted_count(), 0);
+
+    // Clicking outside the popup (and not on a Next steps button) closes it.
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    assert!(app.result_unit_picker.is_some());
+    let texts = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    let outside = find_row_rect(&texts, "Next steps").center();
+    for events in click_positions(egui::PointerButton::Primary, outside) {
+        let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, events);
+    }
+    assert!(app.result_unit_picker.is_none());
+    assert_eq!(app.bridge.submitted_count(), 0);
+
+    // An entry that becomes invalid closes the picker.
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    assert!(app.result_unit_picker.is_some());
+    app.session.entries[0].outcome = Outcome::Pending;
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    assert!(app.result_unit_picker.is_none());
+
+    // An entry that disappears closes the picker too.
+    app.session.entries[0].outcome = Outcome::Value {
+        latex: None,
+        text: "result".to_string(),
+        stdout: String::new(),
+    };
+    open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+    assert!(app.result_unit_picker.is_some());
+    app.session = Session::new(Vec::new());
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+    assert!(app.result_unit_picker.is_none());
+}
+
+#[test]
+fn result_unit_picker_persists_across_rail_desk_and_constrained_in_narrow_windows() {
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        let ctx = egui::Context::default();
+        let scheme = scheme_by_id(scheme_id);
+        apply_visuals(&ctx, &scheme);
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = LayoutMode::Rail;
+        let id = 96;
+        app.session = Session::new(vec![next_steps_entry(id, "5 m")]);
+        app.session.select(Some(id));
+        let size = egui::vec2(360.0, 900.0);
+
+        open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
+        assert!(app.result_unit_picker.is_some());
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            app.settings.layout = layout;
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            assert!(
+                app.result_unit_picker.is_some(),
+                "{scheme_id} {layout:?}: picker did not persist across frame/layout change"
+            );
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            let popup_rect = super::result_unit_picker::stored_picker_rect(&ctx)
+                .unwrap_or_else(|| panic!("{scheme_id} {layout:?}: missing picker rect"));
+            assert!(
+                popup_rect.min.x >= screen.min.x - 0.5
+                    && popup_rect.max.x <= screen.max.x + 0.5
+                    && popup_rect.min.y >= screen.min.y - 0.5
+                    && popup_rect.max.y <= screen.max.y + 0.5,
+                "{scheme_id} {layout:?}: popup {popup_rect:?} outside {screen:?}"
+            );
+            let context = format!("{scheme_id} {layout:?}");
+            assert!(assert_picker_text_within_screen(
+                &texts,
+                screen,
+                "Convert to",
+                &context
+            ));
+            assert!(assert_picker_text_within_screen(
+                &texts,
+                screen,
+                "m  —  Length (metre)",
+                &context
+            ));
+            assert!(assert_picker_text_within_screen(
+                &texts,
+                screen,
+                "ft  —  Length (foot)",
+                &context
+            ));
+        }
+    }
+
+    // Also clamp a synthetic anchor near the bottom-right of a narrow window.
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        let id = 97;
+        app.session = Session::new(vec![next_steps_entry(id, "5 m")]);
+        app.session.select(Some(id));
+        let size = egui::vec2(360.0, 520.0);
+        app.result_unit_picker = Some(crate::app::ResultUnitPickerState {
+            entry_id: id,
+            source: "5 m".to_string(),
+            dimension: crate::mathlang::units::UnitDimension::LENGTH,
+            query: String::new(),
+            selected: 0,
+            anchor: egui::Rect::from_min_size(egui::pos2(300.0, 480.0), egui::vec2(60.0, 24.0)),
+        });
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        let popup_rect = super::result_unit_picker::stored_picker_rect(&ctx)
+            .unwrap_or_else(|| panic!("{layout:?}: missing synthetic picker rect"));
+        assert!(
+            popup_rect.min.x >= screen.min.x - 0.5
+                && popup_rect.max.x <= screen.max.x + 0.5
+                && popup_rect.min.y >= screen.min.y - 0.5
+                && popup_rect.max.y <= screen.max.y + 0.5,
+            "{layout:?}: synthetic popup {popup_rect:?} outside {screen:?}"
         );
     }
 }

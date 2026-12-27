@@ -137,7 +137,11 @@ impl LocalCasApp {
                 let pointer_on_next_steps = ui.ctx().pointer_interact_pos().is_some_and(|pos| {
                     super::result_card::next_step_button_contains(ui.ctx(), pos)
                 });
-                let preserve_pointer_focus = pointer_on_inline_help || pointer_on_next_steps;
+                let pointer_on_unit_picker = ui.ctx().pointer_interact_pos().is_some_and(|pos| {
+                    super::result_unit_picker::result_unit_picker_contains(ui.ctx(), pos)
+                });
+                let preserve_pointer_focus =
+                    pointer_on_inline_help || pointer_on_next_steps || pointer_on_unit_picker;
                 let previous_surrender_focus_on = if preserve_pointer_focus {
                     let previous = ui
                         .ctx()
@@ -205,6 +209,10 @@ impl LocalCasApp {
                 } else {
                     (false, false, false, false)
                 };
+                // An open result-card unit picker consumes Escape first, without
+                // disturbing editor input or the editor assist popup.
+                let picker_escape = self.result_unit_picker.is_some() && escape_pressed;
+                let escape_pressed = escape_pressed && !picker_escape;
 
                 let focused = response.has_focus();
                 let vars = session_var_names(&self.session.entries);
@@ -236,7 +244,7 @@ impl LocalCasApp {
                             false,
                         );
                         self.assist_popup = updated;
-                    } else {
+                    } else if !picker_escape {
                         // Clicking a popup row or pressing Esc can surrender
                         // TextEdit focus on the same frame while still
                         // interacting with the popup. Close for focus loss
@@ -418,6 +426,9 @@ impl LocalCasApp {
 
                 self.assist_popup = popup;
 
+                if picker_escape {
+                    refocus = true;
+                }
                 if !self.settings_open && (refocus || self.focus_input) {
                     if !response.has_focus() {
                         response.request_focus();

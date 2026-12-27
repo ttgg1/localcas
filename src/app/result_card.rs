@@ -1,4 +1,5 @@
 use crate::assist::{next_step_actions, NextStepAction};
+use crate::mathlang::units::UnitDimension;
 use crate::mathlang::CalculationKind;
 use crate::render::{decode_png_on_background, MathRenderer, MathStyle};
 use crate::sage::BridgeHandle;
@@ -9,19 +10,17 @@ use super::state::{copy_latex_text, copy_plain_text, outcome_status_label};
 use super::typst::{TypstManager, TypstStatus};
 use super::{HistoryEntry, Outcome, PlotTextures};
 
-/// Derived-input action requested from a rendered result card.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Action requested from a rendered result card.
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum ResultCardRequest {
     ShowSteps(String),
     NextStep(String),
-}
-
-impl ResultCardRequest {
-    pub(super) fn derived_input(self) -> String {
-        match self {
-            Self::ShowSteps(input) | Self::NextStep(input) => input,
-        }
-    }
+    Convert {
+        entry_id: u64,
+        source: String,
+        dimension: UnitDimension,
+        anchor: egui::Rect,
+    },
 }
 
 fn next_step_buttons_id() -> egui::Id {
@@ -282,13 +281,22 @@ pub(super) fn outcome_view(
                 ui.horizontal_wrapped(|ui| {
                     ui.weak("Next steps");
                     for action in next_steps {
-                        let NextStepAction::Submit { label, input, .. } = &action else {
-                            continue;
-                        };
-                        let response = ui.button(*label).on_hover_text(action.tooltip());
+                        let response = ui.button(action.label()).on_hover_text(action.tooltip());
                         buttons.push(response.rect);
                         if response.clicked() {
-                            request = Some(ResultCardRequest::NextStep(input.clone()));
+                            request = Some(match action {
+                                NextStepAction::Submit { input, .. } => {
+                                    ResultCardRequest::NextStep(input)
+                                }
+                                NextStepAction::Convert { source, dimension } => {
+                                    ResultCardRequest::Convert {
+                                        entry_id: entry.id,
+                                        source,
+                                        dimension,
+                                        anchor: response.rect,
+                                    }
+                                }
+                            });
                         }
                     }
                 });
@@ -373,8 +381,8 @@ pub(super) fn outcome_view(
     }
 }
 
-/// Submit-kind next-step actions offered for a successful non-raw/non-plot
-/// entry, derived from the input AST only.
+/// Next-step actions offered for a successful non-raw/non-plot entry,
+/// derived from the input AST only.
 fn next_step_actions_for_entry(entry: &HistoryEntry) -> Vec<NextStepAction> {
     if !matches!(entry.outcome, Outcome::Value { .. }) {
         return Vec::new();
@@ -383,9 +391,6 @@ fn next_step_actions_for_entry(entry: &HistoryEntry) -> Vec<NextStepAction> {
         return Vec::new();
     }
     next_step_actions(&entry.input)
-        .into_iter()
-        .filter(|action| matches!(action, NextStepAction::Submit { .. }))
-        .collect()
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@
 
 use crate::assist::{AssistPopup, AssistRow};
 
-fn row_tooltip(row: &AssistRow) -> String {
+pub(super) fn row_tooltip(row: &AssistRow) -> String {
     let mut lines = Vec::new();
     if !row.signature.is_empty() {
         lines.push(format!("Signature: {}", row.signature));
@@ -19,7 +19,7 @@ fn row_tooltip(row: &AssistRow) -> String {
     lines.join("\n")
 }
 
-fn selected_metadata_ui(ui: &mut egui::Ui, row: &AssistRow) {
+pub(super) fn selected_metadata_ui(ui: &mut egui::Ui, row: &AssistRow) {
     if !row.signature.is_empty() {
         ui.add(egui::Label::new(
             egui::RichText::new(format!("Signature: {}", row.signature)).monospace(),

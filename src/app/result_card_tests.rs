@@ -339,10 +339,15 @@ fn next_step_actions_for_entry_uses_input_ast_and_filters_invalid_states() {
     entry.input = "5 m + 2 s".to_string();
     assert!(next_step_actions_for_entry(&entry).is_empty());
     entry.input = "5 m".to_string();
-    assert!(
-        next_step_actions_for_entry(&entry).is_empty(),
-        "Task 2 renders Submit actions only; Convert is deferred"
+    assert_eq!(
+        next_step_actions_for_entry(&entry),
+        vec![NextStepAction::Convert {
+            source: "5 m".to_string(),
+            dimension: crate::mathlang::units::UnitDimension::LENGTH,
+        }]
     );
+    entry.input = "5 m^-1".to_string();
+    assert!(next_step_actions_for_entry(&entry).is_empty());
 
     for input in ["[1,2;3,4]", "[[1,2],[3,4]]"] {
         entry.input = input.to_string();

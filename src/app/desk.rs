@@ -108,6 +108,7 @@ impl LocalCasApp {
                 self.desk_result_ui(ui);
                 ui.add_space(12.0);
             });
+        self.result_unit_picker_ui(ui.ctx());
     }
 
     fn desk_result_ui(&mut self, ui: &mut egui::Ui) {
@@ -154,7 +155,7 @@ impl LocalCasApp {
             }
         };
         if let Some(request) = result_request {
-            self.submit_derived_input(request.derived_input());
+            self.apply_result_card_request(request);
         }
     }
 
