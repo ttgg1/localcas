@@ -1,3 +1,4 @@
+mod completion_meta;
 mod context;
 pub mod examples;
 pub mod guide;

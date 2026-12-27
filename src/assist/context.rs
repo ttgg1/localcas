@@ -55,10 +55,19 @@ pub fn popup_for_input(
                 return units_popup(unit_context.query, unit_context.replace_start, dimension);
             }
             UnitContextKind::QuantitySuffix => {
-                if explicit_tab {
-                    return units_popup(unit_context.query, unit_context.replace_start, None);
+                if !explicit_tab {
+                    return None;
                 }
-                return None;
+                if !unit_context.query.is_empty() {
+                    let context = completion_context(input, cursor);
+                    return completion_popup(
+                        &unit_context.query,
+                        unit_context.replace_start,
+                        session_vars,
+                        context,
+                    );
+                }
+                return units_popup(unit_context.query, unit_context.replace_start, None);
             }
         }
     }
@@ -599,6 +608,23 @@ mod tests {
                 "ordinary typing `{input}` must not open a popup"
             );
         }
+    }
+
+    #[test]
+    fn completed_quantity_tab_falls_back_to_word_completion() {
+        let catalog = catalog();
+        assert!(popup_for_input("5 m", 3, &catalog, &[], false).is_none());
+        let mut popup = popup_for_input("5 m", 3, &catalog, &[], true)
+            .expect("completed quantity tab should open word completion");
+        assert_eq!(popup.mode, PopupMode::Completion);
+        assert_eq!(popup.replace_start, 2);
+        assert_eq!(popup.query, "m");
+        select_insert(&mut popup, "mm");
+        assert_eq!(popup.accept("5 m", 3), Some(("5 mm".to_string(), 4)));
+
+        let popup = popup_for_input("5 m/", 4, &catalog, &[], true).expect("unit continuation");
+        assert_eq!(popup.mode, PopupMode::Units);
+        assert_eq!(popup.query, "");
     }
 
     #[test]
