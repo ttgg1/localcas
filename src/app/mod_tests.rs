@@ -4200,7 +4200,7 @@ fn click_quick_fix(
 }
 
 #[test]
-fn inline_quick_fix_fot_rewrites_to_ft_focuses_and_refreshes_without_submit_or_history() {
+fn inline_quick_fix_unit_fot_rewrites_to_ft_focuses_and_refreshes_without_submit_or_history() {
     for layout in [LayoutMode::Rail, LayoutMode::Desk] {
         let ctx = egui::Context::default();
         let size = egui::vec2(1100.0, 760.0);
@@ -4208,21 +4208,13 @@ fn inline_quick_fix_fot_rewrites_to_ft_focuses_and_refreshes_without_submit_or_h
         app.settings.layout = layout;
         app.session = Session::new(vec![terminal_entry(74)]);
         app.session.select(Some(74));
-        app.input = "fot".to_string();
-        app.pending_cursor = Some(3);
+        set_editor_input_at(&mut app, "unit(fot)", "unit(fot)".len());
+        assert!(
+            !app.diagnostics.is_empty(),
+            "{layout:?}: `unit(fot)` should produce a parser diagnostic"
+        );
         app.diagnostic_submitted = true;
         app.history_cursor = Some(0);
-        // The friendly parser accepts bare `fot` as a symbolic identifier;
-        // supply the unknown-unit diagnostic this row repairs so the UI path
-        // for the canonical `fot` -> `ft` rewrite is exercised end to end.
-        app.diagnostics = vec![Diagnostic {
-            span: crate::mathlang::diagnostics::Span::new(0, 3),
-            message: "unknown unit `fot`".to_string(),
-            hint: Some(
-                "use a supported unit such as `m`, `kg`, `s`, `ft`, `eV`, or `J/(kg K)`"
-                    .to_string(),
-            ),
-        }];
         let snapshot = app.session.clone();
 
         let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
@@ -4242,7 +4234,10 @@ fn inline_quick_fix_fot_rewrites_to_ft_focuses_and_refreshes_without_submit_or_h
             let _ = render_for_layout(&ctx, &mut app, layout, size, events);
         }
 
-        assert_eq!(app.input, "ft", "{layout:?}: click did not rewrite input");
+        assert_eq!(
+            app.input, "unit(ft)",
+            "{layout:?}: click did not rewrite input"
+        );
         assert!(
             app.diagnostics.is_empty(),
             "{layout:?}: diagnostics not refreshed: {:?}",
@@ -4253,14 +4248,17 @@ fn inline_quick_fix_fot_rewrites_to_ft_focuses_and_refreshes_without_submit_or_h
             .compiled_input
             .as_ref()
             .unwrap_or_else(|| panic!("{layout:?}: live preview missing"));
-        assert_eq!(compiled_text, "ft", "{layout:?}: preview not refreshed");
+        assert_eq!(
+            compiled_text, "unit(ft)",
+            "{layout:?}: preview not refreshed"
+        );
         assert!(
             compiled_result.is_ok(),
             "{layout:?}: preview should compile rewritten input"
         );
         assert_eq!(
             editor_char_cursor_state(&ctx),
-            Some(expected_char_cursor("ft", 2)),
+            Some(expected_char_cursor("unit(ft)", 7)),
             "{layout:?}: cursor should follow replacement end"
         );
         assert!(

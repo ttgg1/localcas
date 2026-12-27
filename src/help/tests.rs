@@ -4678,6 +4678,7 @@ fn docs_and_help_document_quick_fixes_and_reject_stale_wording() {
                 "valid assignments",
                 "phi = const",
                 "explicit `solve(...)`",
+                "`unit(fot)`",
                 "replace fot with ft",
                 "replace simplfy with simplify",
                 "replace with #c",

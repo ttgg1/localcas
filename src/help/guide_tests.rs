@@ -486,6 +486,7 @@ fn guide_content_and_examples_cover_spec_features() {
         "non-square",
         "show steps",
         "quick-fix",
+        "unit(fot)",
         "replace fot with ft",
         "use == to solve",
         "solve for x",

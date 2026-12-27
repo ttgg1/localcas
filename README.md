@@ -589,9 +589,10 @@ Details worth knowing:
   unit/Help/runtime-constant catalogs; no extra worker calls, network access,
   or new dependencies are used, and every candidate rewrite must compile
   through the friendly parser before it is offered. Rules:
-  - **Name typos**: unknown unit `fot` offers `Replace fot with ft` (rewriting
-    `unit(fot)` to `unit(ft)`) and `kgg` offers `Replace kgg with kg`
-    (rewriting `unit(kgg)` to `unit(kg)`); an unknown simple physical constant such as
+  - **Unit and name typos**: in unit positions such as `unit(fot)` or
+    `5 m to fot`, `fot` offers `Replace fot with ft` (rewriting `unit(fot)`
+    to `unit(ft)` and `5 m to fot` to `5 m to ft`), while `unit(kgg)` offers
+    `Replace kgg with kg` (rewriting to `unit(kg)`); an unknown simple physical constant such as
     `#spe` offers `Replace with #c` (rewriting to `#c`) from the loaded SciPy
     catalog; an unknown command/function such as `simplfy(x)` offers
     `Replace simplfy with simplify` (rewriting to `simplify(x)`) using only the
