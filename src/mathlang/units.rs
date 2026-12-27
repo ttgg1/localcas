@@ -386,7 +386,7 @@ impl UnitExponent {
         })
     }
 
-    pub fn from_int(numerator: i64) -> Self {
+    pub const fn from_int(numerator: i64) -> Self {
         Self {
             numerator,
             denominator: 1,
@@ -658,6 +658,826 @@ fn base_order_rank(id: &str) -> usize {
         .iter()
         .position(|candidate| *candidate == id)
         .unwrap_or(BASE_ORDER.len())
+}
+
+/// Seven-dimensional physical dimension vector matching the worker order:
+/// length, mass, time, current, temperature, amount, luminous intensity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct UnitDimension {
+    pub length: UnitExponent,
+    pub mass: UnitExponent,
+    pub time: UnitExponent,
+    pub current: UnitExponent,
+    pub temperature: UnitExponent,
+    pub amount: UnitExponent,
+    pub luminous: UnitExponent,
+}
+
+impl UnitDimension {
+    pub const DIMENSIONLESS: Self = Self::from_int(0, 0, 0, 0, 0, 0, 0);
+    pub const LENGTH: Self = Self::from_int(1, 0, 0, 0, 0, 0, 0);
+    pub const MASS: Self = Self::from_int(0, 1, 0, 0, 0, 0, 0);
+    pub const TIME: Self = Self::from_int(0, 0, 1, 0, 0, 0, 0);
+    pub const CURRENT: Self = Self::from_int(0, 0, 0, 1, 0, 0, 0);
+    pub const TEMPERATURE: Self = Self::from_int(0, 0, 0, 0, 1, 0, 0);
+    pub const AMOUNT: Self = Self::from_int(0, 0, 0, 0, 0, 1, 0);
+    pub const LUMINOUS: Self = Self::from_int(0, 0, 0, 0, 0, 0, 1);
+    pub const FREQUENCY: Self = Self::from_int(0, 0, -1, 0, 0, 0, 0);
+    pub const FORCE: Self = Self::from_int(1, 1, -2, 0, 0, 0, 0);
+    pub const PRESSURE: Self = Self::from_int(-1, 1, -2, 0, 0, 0, 0);
+    pub const ENERGY: Self = Self::from_int(2, 1, -2, 0, 0, 0, 0);
+    pub const POWER: Self = Self::from_int(2, 1, -3, 0, 0, 0, 0);
+    pub const CHARGE: Self = Self::from_int(0, 0, 1, 1, 0, 0, 0);
+    pub const VOLTAGE: Self = Self::from_int(2, 1, -3, -1, 0, 0, 0);
+    pub const CAPACITANCE: Self = Self::from_int(-2, -1, 4, 2, 0, 0, 0);
+    pub const RESISTANCE: Self = Self::from_int(2, 1, -3, -2, 0, 0, 0);
+    pub const CONDUCTANCE: Self = Self::from_int(-2, -1, 3, 2, 0, 0, 0);
+    pub const MAGNETIC_FLUX: Self = Self::from_int(2, 1, -2, -1, 0, 0, 0);
+    pub const MAGNETIC_FIELD: Self = Self::from_int(0, 1, -2, -1, 0, 0, 0);
+    pub const INDUCTANCE: Self = Self::from_int(2, 1, -2, -2, 0, 0, 0);
+    pub const ILLUMINANCE: Self = Self::from_int(-2, 0, 0, 0, 0, 0, 1);
+    pub const DOSE: Self = Self::from_int(2, 0, -2, 0, 0, 0, 0);
+    pub const CATALYTIC_ACTIVITY: Self = Self::from_int(0, 0, -1, 0, 0, 1, 0);
+    pub const VELOCITY: Self = Self::from_int(1, 0, -1, 0, 0, 0, 0);
+    pub const ACCELERATION: Self = Self::from_int(1, 0, -2, 0, 0, 0, 0);
+    pub const VOLUME: Self = Self::from_int(3, 0, 0, 0, 0, 0, 0);
+    pub const AREA: Self = Self::from_int(2, 0, 0, 0, 0, 0, 0);
+    pub const WAVENUMBER: Self = Self::from_int(-1, 0, 0, 0, 0, 0, 0);
+    pub const PERMITTIVITY: Self = Self::from_int(-3, -1, 4, 2, 0, 0, 0);
+    pub const MAGNETIC_FIELD_STRENGTH: Self = Self::from_int(-1, 0, 0, 1, 0, 0, 0);
+
+    pub const fn from_int(
+        length: i64,
+        mass: i64,
+        time: i64,
+        current: i64,
+        temperature: i64,
+        amount: i64,
+        luminous: i64,
+    ) -> Self {
+        Self {
+            length: UnitExponent::from_int(length),
+            mass: UnitExponent::from_int(mass),
+            time: UnitExponent::from_int(time),
+            current: UnitExponent::from_int(current),
+            temperature: UnitExponent::from_int(temperature),
+            amount: UnitExponent::from_int(amount),
+            luminous: UnitExponent::from_int(luminous),
+        }
+    }
+
+    pub fn is_dimensionless(&self) -> bool {
+        self.length.is_zero()
+            && self.mass.is_zero()
+            && self.time.is_zero()
+            && self.current.is_zero()
+            && self.temperature.is_zero()
+            && self.amount.is_zero()
+            && self.luminous.is_zero()
+    }
+
+    pub fn compatible(&self, other: &Self) -> bool {
+        self == other
+    }
+
+    pub fn multiply(&self, other: &Self) -> Option<Self> {
+        Some(Self {
+            length: self.length.added_to(other.length)?,
+            mass: self.mass.added_to(other.mass)?,
+            time: self.time.added_to(other.time)?,
+            current: self.current.added_to(other.current)?,
+            temperature: self.temperature.added_to(other.temperature)?,
+            amount: self.amount.added_to(other.amount)?,
+            luminous: self.luminous.added_to(other.luminous)?,
+        })
+    }
+
+    pub fn divided_by(&self, other: &Self) -> Option<Self> {
+        Some(Self {
+            length: self.length.added_to(other.length.negated()?)?,
+            mass: self.mass.added_to(other.mass.negated()?)?,
+            time: self.time.added_to(other.time.negated()?)?,
+            current: self.current.added_to(other.current.negated()?)?,
+            temperature: self.temperature.added_to(other.temperature.negated()?)?,
+            amount: self.amount.added_to(other.amount.negated()?)?,
+            luminous: self.luminous.added_to(other.luminous.negated()?)?,
+        })
+    }
+
+    pub fn pow(&self, exponent: UnitExponent) -> Option<Self> {
+        Some(Self {
+            length: self.length.multiplied_by(exponent)?,
+            mass: self.mass.multiplied_by(exponent)?,
+            time: self.time.multiplied_by(exponent)?,
+            current: self.current.multiplied_by(exponent)?,
+            temperature: self.temperature.multiplied_by(exponent)?,
+            amount: self.amount.multiplied_by(exponent)?,
+            luminous: self.luminous.multiplied_by(exponent)?,
+        })
+    }
+}
+
+/// Static metadata for one canonical unit id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnitMetadata {
+    pub id: &'static str,
+    pub display_name: &'static str,
+    pub symbol: &'static str,
+    pub description: &'static str,
+    pub family: &'static str,
+    pub dimension: UnitDimension,
+    pub prefixable: bool,
+    pub common_rank: Option<u8>,
+}
+
+pub static UNIT_METADATA: &[UnitMetadata] = &[
+    UnitMetadata {
+        id: "m",
+        display_name: "metre",
+        symbol: "m",
+        description: "Length (metre)",
+        family: "Length",
+        dimension: UnitDimension::LENGTH,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "kg",
+        display_name: "kilogram",
+        symbol: "kg",
+        description: "Mass (kilogram)",
+        family: "Mass",
+        dimension: UnitDimension::MASS,
+        prefixable: false,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "g",
+        display_name: "gram",
+        symbol: "g",
+        description: "Mass (gram)",
+        family: "Mass",
+        dimension: UnitDimension::MASS,
+        prefixable: true,
+        common_rank: Some(1),
+    },
+    UnitMetadata {
+        id: "s",
+        display_name: "second",
+        symbol: "s",
+        description: "Time (second)",
+        family: "Time",
+        dimension: UnitDimension::TIME,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "A",
+        display_name: "ampere",
+        symbol: "A",
+        description: "Current (ampere)",
+        family: "Current",
+        dimension: UnitDimension::CURRENT,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "K",
+        display_name: "kelvin",
+        symbol: "K",
+        description: "Temperature (kelvin)",
+        family: "Temperature",
+        dimension: UnitDimension::TEMPERATURE,
+        prefixable: true,
+        common_rank: Some(2),
+    },
+    UnitMetadata {
+        id: "mol",
+        display_name: "mole",
+        symbol: "mol",
+        description: "Amount (mole)",
+        family: "Amount",
+        dimension: UnitDimension::AMOUNT,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "cd",
+        display_name: "candela",
+        symbol: "cd",
+        description: "Luminous intensity (candela)",
+        family: "Luminous intensity",
+        dimension: UnitDimension::LUMINOUS,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "Hz",
+        display_name: "hertz",
+        symbol: "Hz",
+        description: "Frequency (hertz)",
+        family: "Frequency",
+        dimension: UnitDimension::FREQUENCY,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "N",
+        display_name: "newton",
+        symbol: "N",
+        description: "Force (newton)",
+        family: "Force",
+        dimension: UnitDimension::FORCE,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "Pa",
+        display_name: "pascal",
+        symbol: "Pa",
+        description: "Pressure (pascal)",
+        family: "Pressure",
+        dimension: UnitDimension::PRESSURE,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "J",
+        display_name: "joule",
+        symbol: "J",
+        description: "Energy (joule)",
+        family: "Energy",
+        dimension: UnitDimension::ENERGY,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "W",
+        display_name: "watt",
+        symbol: "W",
+        description: "Power (watt)",
+        family: "Power",
+        dimension: UnitDimension::POWER,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "C",
+        display_name: "coulomb",
+        symbol: "C",
+        description: "Charge (coulomb)",
+        family: "Charge",
+        dimension: UnitDimension::CHARGE,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "V",
+        display_name: "volt",
+        symbol: "V",
+        description: "Voltage (volt)",
+        family: "Voltage",
+        dimension: UnitDimension::VOLTAGE,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "F",
+        display_name: "farad",
+        symbol: "F",
+        description: "Capacitance (farad)",
+        family: "Capacitance",
+        dimension: UnitDimension::CAPACITANCE,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "ohm",
+        display_name: "ohm",
+        symbol: "ohm",
+        description: "Resistance (ohm)",
+        family: "Resistance",
+        dimension: UnitDimension::RESISTANCE,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "S",
+        display_name: "siemens",
+        symbol: "S",
+        description: "Conductance (siemens)",
+        family: "Conductance",
+        dimension: UnitDimension::CONDUCTANCE,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "Wb",
+        display_name: "weber",
+        symbol: "Wb",
+        description: "Magnetic flux (weber)",
+        family: "Magnetic flux",
+        dimension: UnitDimension::MAGNETIC_FLUX,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "T",
+        display_name: "tesla",
+        symbol: "T",
+        description: "Magnetic field (tesla)",
+        family: "Magnetic field",
+        dimension: UnitDimension::MAGNETIC_FIELD,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "H",
+        display_name: "henry",
+        symbol: "H",
+        description: "Inductance (henry)",
+        family: "Inductance",
+        dimension: UnitDimension::INDUCTANCE,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "lm",
+        display_name: "lumen",
+        symbol: "lm",
+        description: "Luminous flux (lumen)",
+        family: "Luminous flux",
+        dimension: UnitDimension::LUMINOUS,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "lx",
+        display_name: "lux",
+        symbol: "lx",
+        description: "Illuminance (lux)",
+        family: "Illuminance",
+        dimension: UnitDimension::ILLUMINANCE,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "Bq",
+        display_name: "becquerel",
+        symbol: "Bq",
+        description: "Frequency (becquerel)",
+        family: "Frequency",
+        dimension: UnitDimension::FREQUENCY,
+        prefixable: true,
+        common_rank: Some(4),
+    },
+    UnitMetadata {
+        id: "Gy",
+        display_name: "gray",
+        symbol: "Gy",
+        description: "Dose (gray)",
+        family: "Dose",
+        dimension: UnitDimension::DOSE,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "Sv",
+        display_name: "sievert",
+        symbol: "Sv",
+        description: "Dose (sievert)",
+        family: "Dose",
+        dimension: UnitDimension::DOSE,
+        prefixable: true,
+        common_rank: Some(1),
+    },
+    UnitMetadata {
+        id: "kat",
+        display_name: "katal",
+        symbol: "kat",
+        description: "Catalytic activity (katal)",
+        family: "Catalytic activity",
+        dimension: UnitDimension::CATALYTIC_ACTIVITY,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "rad",
+        display_name: "radian",
+        symbol: "rad",
+        description: "Angle (radian)",
+        family: "Angle/dimensionless",
+        dimension: UnitDimension::DIMENSIONLESS,
+        prefixable: true,
+        common_rank: Some(1),
+    },
+    UnitMetadata {
+        id: "sr",
+        display_name: "steradian",
+        symbol: "sr",
+        description: "Solid angle (steradian)",
+        family: "Angle/dimensionless",
+        dimension: UnitDimension::DIMENSIONLESS,
+        prefixable: true,
+        common_rank: Some(4),
+    },
+    UnitMetadata {
+        id: "deg",
+        display_name: "degree",
+        symbol: "deg",
+        description: "Angle (degree)",
+        family: "Angle/dimensionless",
+        dimension: UnitDimension::DIMENSIONLESS,
+        prefixable: false,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "degC",
+        display_name: "degree Celsius",
+        symbol: "degC",
+        description: "Temperature (degree Celsius)",
+        family: "Temperature",
+        dimension: UnitDimension::TEMPERATURE,
+        prefixable: false,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "degF",
+        display_name: "degree Fahrenheit",
+        symbol: "degF",
+        description: "Temperature (degree Fahrenheit)",
+        family: "Temperature",
+        dimension: UnitDimension::TEMPERATURE,
+        prefixable: false,
+        common_rank: Some(1),
+    },
+    UnitMetadata {
+        id: "min",
+        display_name: "minute",
+        symbol: "min",
+        description: "Time (minute)",
+        family: "Time",
+        dimension: UnitDimension::TIME,
+        prefixable: false,
+        common_rank: Some(4),
+    },
+    UnitMetadata {
+        id: "h",
+        display_name: "hour",
+        symbol: "h",
+        description: "Time (hour)",
+        family: "Time",
+        dimension: UnitDimension::TIME,
+        prefixable: false,
+        common_rank: Some(5),
+    },
+    UnitMetadata {
+        id: "day",
+        display_name: "day",
+        symbol: "day",
+        description: "Time (day)",
+        family: "Time",
+        dimension: UnitDimension::TIME,
+        prefixable: false,
+        common_rank: Some(6),
+    },
+    UnitMetadata {
+        id: "L",
+        display_name: "litre",
+        symbol: "L",
+        description: "Volume (litre)",
+        family: "Volume",
+        dimension: UnitDimension::VOLUME,
+        prefixable: true,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "t",
+        display_name: "tonne",
+        symbol: "t",
+        description: "Mass (tonne)",
+        family: "Mass",
+        dimension: UnitDimension::MASS,
+        prefixable: true,
+        common_rank: Some(4),
+    },
+    UnitMetadata {
+        id: "ft",
+        display_name: "foot",
+        symbol: "ft",
+        description: "Length (foot)",
+        family: "Length",
+        dimension: UnitDimension::LENGTH,
+        prefixable: false,
+        common_rank: Some(4),
+    },
+    UnitMetadata {
+        id: "in",
+        display_name: "inch",
+        symbol: "in",
+        description: "Length (inch)",
+        family: "Length",
+        dimension: UnitDimension::LENGTH,
+        prefixable: false,
+        common_rank: Some(5),
+    },
+    UnitMetadata {
+        id: "yd",
+        display_name: "yard",
+        symbol: "yd",
+        description: "Length (yard)",
+        family: "Length",
+        dimension: UnitDimension::LENGTH,
+        prefixable: false,
+        common_rank: Some(7),
+    },
+    UnitMetadata {
+        id: "mi",
+        display_name: "mile",
+        symbol: "mi",
+        description: "Length (mile)",
+        family: "Length",
+        dimension: UnitDimension::LENGTH,
+        prefixable: false,
+        common_rank: Some(6),
+    },
+    UnitMetadata {
+        id: "lb",
+        display_name: "pound",
+        symbol: "lb",
+        description: "Mass (pound)",
+        family: "Mass",
+        dimension: UnitDimension::MASS,
+        prefixable: false,
+        common_rank: Some(3),
+    },
+    UnitMetadata {
+        id: "eV",
+        display_name: "electronvolt",
+        symbol: "eV",
+        description: "Energy (electronvolt)",
+        family: "Energy",
+        dimension: UnitDimension::ENERGY,
+        prefixable: true,
+        common_rank: Some(1),
+    },
+    UnitMetadata {
+        id: "angstrom",
+        display_name: "angstrom",
+        symbol: "angstrom",
+        description: "Length (angstrom)",
+        family: "Length",
+        dimension: UnitDimension::LENGTH,
+        prefixable: false,
+        common_rank: Some(10),
+    },
+    UnitMetadata {
+        id: "barn",
+        display_name: "barn",
+        symbol: "barn",
+        description: "Area (barn)",
+        family: "Area",
+        dimension: UnitDimension::AREA,
+        prefixable: false,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "u",
+        display_name: "atomic mass unit",
+        symbol: "u",
+        description: "Mass (atomic mass unit)",
+        family: "Mass",
+        dimension: UnitDimension::MASS,
+        prefixable: false,
+        common_rank: Some(5),
+    },
+    UnitMetadata {
+        id: "au",
+        display_name: "astronomical unit",
+        symbol: "au",
+        description: "Length (astronomical unit)",
+        family: "Length",
+        dimension: UnitDimension::LENGTH,
+        prefixable: false,
+        common_rank: Some(11),
+    },
+    UnitMetadata {
+        id: "ly",
+        display_name: "light-year",
+        symbol: "ly",
+        description: "Length (light-year)",
+        family: "Length",
+        dimension: UnitDimension::LENGTH,
+        prefixable: false,
+        common_rank: Some(12),
+    },
+    UnitMetadata {
+        id: "pc",
+        display_name: "parsec",
+        symbol: "pc",
+        description: "Length (parsec)",
+        family: "Length",
+        dimension: UnitDimension::LENGTH,
+        prefixable: false,
+        common_rank: Some(13),
+    },
+    UnitMetadata {
+        id: "bar",
+        display_name: "bar",
+        symbol: "bar",
+        description: "Pressure (bar)",
+        family: "Pressure",
+        dimension: UnitDimension::PRESSURE,
+        prefixable: true,
+        common_rank: Some(2),
+    },
+    UnitMetadata {
+        id: "atm",
+        display_name: "atmosphere",
+        symbol: "atm",
+        description: "Pressure (atmosphere)",
+        family: "Pressure",
+        dimension: UnitDimension::PRESSURE,
+        prefixable: false,
+        common_rank: Some(3),
+    },
+    UnitMetadata {
+        id: "torr",
+        display_name: "torr",
+        symbol: "torr",
+        description: "Pressure (torr)",
+        family: "Pressure",
+        dimension: UnitDimension::PRESSURE,
+        prefixable: false,
+        common_rank: Some(5),
+    },
+    UnitMetadata {
+        id: "mmHg",
+        display_name: "millimetre of mercury",
+        symbol: "mmHg",
+        description: "Pressure (millimetre of mercury)",
+        family: "Pressure",
+        dimension: UnitDimension::PRESSURE,
+        prefixable: false,
+        common_rank: Some(4),
+    },
+    UnitMetadata {
+        id: "cal",
+        display_name: "calorie",
+        symbol: "cal",
+        description: "Energy (calorie)",
+        family: "Energy",
+        dimension: UnitDimension::ENERGY,
+        prefixable: true,
+        common_rank: Some(5),
+    },
+    UnitMetadata {
+        id: "erg",
+        display_name: "erg",
+        symbol: "erg",
+        description: "Energy (erg)",
+        family: "Energy",
+        dimension: UnitDimension::ENERGY,
+        prefixable: false,
+        common_rank: Some(8),
+    },
+    UnitMetadata {
+        id: "dyn",
+        display_name: "dyne",
+        symbol: "dyn",
+        description: "Force (dyne)",
+        family: "Force",
+        dimension: UnitDimension::FORCE,
+        prefixable: false,
+        common_rank: Some(1),
+    },
+    UnitMetadata {
+        id: "G",
+        display_name: "gauss",
+        symbol: "G",
+        description: "Magnetic field (gauss)",
+        family: "Magnetic field",
+        dimension: UnitDimension::MAGNETIC_FIELD,
+        prefixable: false,
+        common_rank: Some(1),
+    },
+    UnitMetadata {
+        id: "Mx",
+        display_name: "maxwell",
+        symbol: "Mx",
+        description: "Magnetic flux (maxwell)",
+        family: "Magnetic flux",
+        dimension: UnitDimension::MAGNETIC_FLUX,
+        prefixable: false,
+        common_rank: Some(1),
+    },
+    UnitMetadata {
+        id: "Oe",
+        display_name: "oersted",
+        symbol: "Oe",
+        description: "Magnetic field strength (oersted)",
+        family: "Magnetic field strength",
+        dimension: UnitDimension::MAGNETIC_FIELD_STRENGTH,
+        prefixable: false,
+        common_rank: Some(0),
+    },
+    UnitMetadata {
+        id: "arcmin",
+        display_name: "arcminute",
+        symbol: "arcmin",
+        description: "Angle (arcminute)",
+        family: "Angle/dimensionless",
+        dimension: UnitDimension::DIMENSIONLESS,
+        prefixable: false,
+        common_rank: Some(2),
+    },
+    UnitMetadata {
+        id: "arcsec",
+        display_name: "arcsecond",
+        symbol: "arcsec",
+        description: "Angle (arcsecond)",
+        family: "Angle/dimensionless",
+        dimension: UnitDimension::DIMENSIONLESS,
+        prefixable: false,
+        common_rank: Some(3),
+    },
+    UnitMetadata {
+        id: "rpm",
+        display_name: "revolution per minute",
+        symbol: "rpm",
+        description: "Frequency (revolution per minute)",
+        family: "Frequency",
+        dimension: UnitDimension::FREQUENCY,
+        prefixable: false,
+        common_rank: Some(3),
+    },
+    UnitMetadata {
+        id: "mph",
+        display_name: "mile per hour",
+        symbol: "mph",
+        description: "Speed (mile per hour)",
+        family: "Speed",
+        dimension: UnitDimension::VELOCITY,
+        prefixable: false,
+        common_rank: Some(2),
+    },
+    UnitMetadata {
+        id: "Wh",
+        display_name: "watt-hour",
+        symbol: "Wh",
+        description: "Energy (watt-hour)",
+        family: "Energy",
+        dimension: UnitDimension::ENERGY,
+        prefixable: true,
+        common_rank: Some(6),
+    },
+];
+
+/// Look up static metadata for a canonical (unprefixed) unit id.
+pub fn unit_metadata(id: &str) -> Option<&'static UnitMetadata> {
+    UNIT_METADATA.iter().find(|metadata| metadata.id == id)
+}
+
+fn prefixed_unit_dimension(canonical_id: &str) -> Option<UnitDimension> {
+    let mut prefixes: Vec<&str> = UNIT_PREFIXES.iter().map(|(text, _)| *text).collect();
+    prefixes.sort_by(|left, right| right.len().cmp(&left.len()).then_with(|| left.cmp(right)));
+    prefixes.dedup();
+    for prefix in prefixes {
+        let Some(rest) = canonical_id.strip_prefix(prefix) else {
+            continue;
+        };
+        if rest.is_empty() || !is_prefixable_unit(rest) {
+            continue;
+        }
+        if let Some(metadata) = unit_metadata(rest) {
+            return Some(metadata.dimension);
+        }
+    }
+    None
+}
+
+/// Resolve a canonical or immediate SI-prefixed unit id to its dimension.
+pub fn resolve_unit_dimension(id: &str) -> Option<UnitDimension> {
+    if let Some(metadata) = unit_metadata(id) {
+        return Some(metadata.dimension);
+    }
+    let canonical = canonicalize_unit_spelling(id)?;
+    if let Some(metadata) = unit_metadata(&canonical) {
+        return Some(metadata.dimension);
+    }
+    prefixed_unit_dimension(&canonical)
+}
+
+/// Combine the dimensions of all factors in a canonical unit expression.
+/// Returns `None` when any factor is unknown or an exponent overflows.
+pub fn composite_unit_dimension(unit: &UnitExpr) -> Option<UnitDimension> {
+    let mut dimension = UnitDimension::DIMENSIONLESS;
+    for factor in &unit.factors {
+        let base = resolve_unit_dimension(&factor.id)?;
+        let powered = base.pow(factor.exponent)?;
+        dimension = dimension.multiply(&powered)?;
+    }
+    Some(dimension)
 }
 
 #[cfg(test)]
