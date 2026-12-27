@@ -791,6 +791,24 @@ fn worker_unit_catalog_matches_rust_metadata() {
 }
 
 #[test]
+fn extreme_numeric_exponents_return_none_without_panicking() {
+    assert_eq!(parse_number_exponent("1e-2147483648"), None);
+    assert_eq!(parse_number_exponent("1e2147483647"), None);
+    assert_eq!(parse_number_exponent("1e-999999999999999999999"), None);
+
+    let dimension_of = |input: &str| {
+        let calculation = crate::mathlang::parser::parse(input)
+            .unwrap_or_else(|errors| panic!("{input}: {errors:?}"));
+        let crate::mathlang::ast::Calculation::Expression(expr) = calculation else {
+            panic!("{input}: expected expression");
+        };
+        expr_dimension(&expr)
+    };
+    assert_eq!(dimension_of("(5 m)^(1e-2147483648)"), None);
+    assert_eq!(dimension_of("(5 m)^(1e2147483647)"), None);
+}
+
+#[test]
 fn unit_token_metadata_resolves_canonical_aliases_and_prefixed_tokens() {
     let metre = unit_token_metadata("m").expect("metre");
     assert_eq!(metre.id, "m");

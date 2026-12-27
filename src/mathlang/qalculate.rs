@@ -11,14 +11,15 @@ use crate::mathlang::diagnostics::{Diagnostic, Span};
 use crate::mathlang::names::{is_imaginary_unit_name, is_reserved_constant_name};
 use crate::mathlang::units::{
     canonicalize_unit_spelling, composite_unit_dimension, expr_dimension, resolve_unit_dimension,
-    UnitExponent, UnitExpr,
+    UnitExpr,
 };
 
 const PREC_ADD: u8 = 1;
-const PREC_MUL: u8 = 2;
-const PREC_UNARY: u8 = 3;
-const PREC_POW: u8 = 4;
-const PREC_ATOM: u8 = 5;
+const PREC_QUANTITY: u8 = 2;
+const PREC_MUL: u8 = 3;
+const PREC_UNARY: u8 = 4;
+const PREC_POW: u8 = 5;
+const PREC_ATOM: u8 = 6;
 
 const BOUND_VARIABLES: &[&str] = &["x", "y", "z", "n"];
 
@@ -429,7 +430,7 @@ fn math_constant_qalc_name(name: &str) -> Option<&'static str> {
         "pi" => Some("pi"),
         "e" => Some("e"),
         "i" | "I" => Some("i"),
-        "golden_ratio" => Some("golden"),
+        "golden_ratio" | "golden" => Some("golden"),
         "catalan" => Some("catalan"),
         "inf" | "oo" | "infinity" => Some("infinity"),
         _ => None,
@@ -461,20 +462,19 @@ pub fn qalc_constant_name(token: &str) -> Option<&'static str> {
     if token.is_empty() {
         return None;
     }
-    if hashed {
-        if let Some(name) = physical_constant_qalc_name(token) {
+    if !hashed {
+        if let Some(name) = math_constant_qalc_name(token) {
             return Some(name);
         }
-    }
-    if let Some(name) = math_constant_qalc_name(token) {
-        return Some(name);
     }
     if let Some(name) = physical_constant_qalc_name(token) {
         return Some(name);
     }
-    QALCULATE_CONSTANTS
-        .iter()
-        .find_map(|constant| matches_constant(constant, token).then_some(constant.qalc_name))
+    if hashed {
+        math_constant_qalc_name(token)
+    } else {
+        None
+    }
 }
 
 /// Whether `token` names a curated Qalculate! mathematical or physical constant.
@@ -500,10 +500,6 @@ pub fn supported_constant_tokens() -> Vec<&'static str> {
 /// Build the explicit Qalculate! diagnostic for a disabled backend capability.
 pub fn unsupported_diagnostic(feature: BackendFeature, span: Span) -> Diagnostic {
     unsupported_phrase(feature.label(), span)
-}
-
-fn unsupported_feature(feature: BackendFeature, span: Span) -> Diagnostic {
-    unsupported_diagnostic(feature, span)
 }
 
 fn unsupported_phrase(feature: &str, span: Span) -> Diagnostic {
@@ -706,7 +702,7 @@ pub fn calculation_to_qalculate(
             Err(unsupported_constant_declaration(name, *span))
         }
         Calculation::RawSage { span, .. } => {
-            Err(unsupported_feature(BackendFeature::RawCode, *span))
+            Err(unsupported_diagnostic(BackendFeature::RawCode, *span))
         }
     }
 }
@@ -781,18 +777,20 @@ fn lower(expr: &Expr) -> Result<String, Diagnostic> {
                 var
             ))
         }
-        Expr::Plot { span, .. } => Err(unsupported_feature(BackendFeature::Plots, *span)),
+        Expr::Plot { span, .. } => Err(unsupported_diagnostic(BackendFeature::Plots, *span)),
         Expr::Taylor { span, .. } => Err(unsupported_call_form("taylor", *span)),
         Expr::NInt { span, .. } => Err(unsupported_call_form("nint", *span)),
         Expr::FindRoot { span, .. } => Err(unsupported_call_form("find_root", *span)),
         Expr::NSolve { span, .. } => Err(unsupported_call_form("nsolve", *span)),
-        Expr::Vector { span, .. } => Err(unsupported_feature(BackendFeature::Vectors, *span)),
-        Expr::Matrix { span, .. } => Err(unsupported_feature(BackendFeature::Matrices, *span)),
+        Expr::Vector { span, .. } => Err(unsupported_diagnostic(BackendFeature::Vectors, *span)),
+        Expr::Matrix { span, .. } => Err(unsupported_diagnostic(BackendFeature::Matrices, *span)),
         Expr::EquationList { span, .. } => Err(unsupported_phrase("equation lists", *span)),
-        Expr::Prime { span, .. } => Err(unsupported_feature(BackendFeature::Odes, *span)),
-        Expr::Ode { span, .. } => Err(unsupported_feature(BackendFeature::Odes, *span)),
-        Expr::Pde { span, .. } => Err(unsupported_feature(BackendFeature::Pdes, *span)),
-        Expr::Transform { span, .. } => Err(unsupported_feature(BackendFeature::Transforms, *span)),
+        Expr::Prime { span, .. } => Err(unsupported_diagnostic(BackendFeature::Odes, *span)),
+        Expr::Ode { span, .. } => Err(unsupported_diagnostic(BackendFeature::Odes, *span)),
+        Expr::Pde { span, .. } => Err(unsupported_diagnostic(BackendFeature::Pdes, *span)),
+        Expr::Transform { span, .. } => {
+            Err(unsupported_diagnostic(BackendFeature::Transforms, *span))
+        }
         Expr::Quantity { value, unit, .. } => quantity_to_qalculate(value, unit),
         Expr::UnitQuantity { unit, .. } => {
             let unit = unit_to_qalculate(unit);
@@ -816,7 +814,7 @@ fn binary_to_qalculate(
 ) -> Result<String, Diagnostic> {
     match op {
         BinaryOp::Add => {
-            check_add_sub_dimensions(op, lhs, rhs, span)?;
+            check_add_sub_dimensions(lhs, rhs, span)?;
             Ok(format!(
                 "{}+{}",
                 maybe_paren(lhs, PREC_ADD)?,
@@ -824,7 +822,7 @@ fn binary_to_qalculate(
             ))
         }
         BinaryOp::Sub => {
-            check_add_sub_dimensions(op, lhs, rhs, span)?;
+            check_add_sub_dimensions(lhs, rhs, span)?;
             let rhs_rendered = if precedence(rhs) <= PREC_ADD {
                 format!("({})", lower(rhs)?)
             } else {
@@ -858,21 +856,14 @@ fn binary_to_qalculate(
             };
             Ok(format!("{base}^{exponent}"))
         }
-        BinaryOp::Cross => Err(unsupported_feature(BackendFeature::Vectors, span)),
+        BinaryOp::Cross => Err(unsupported_diagnostic(BackendFeature::Vectors, span)),
     }
 }
 
-fn check_add_sub_dimensions(
-    op: BinaryOp,
-    lhs: &Expr,
-    rhs: &Expr,
-    span: Span,
-) -> Result<(), Diagnostic> {
-    if matches!(op, BinaryOp::Add | BinaryOp::Sub) {
-        if let (Some(left), Some(right)) = (expr_dimension(lhs), expr_dimension(rhs)) {
-            if !left.compatible(&right) {
-                return Err(incompatible_arithmetic(span));
-            }
+fn check_add_sub_dimensions(lhs: &Expr, rhs: &Expr, span: Span) -> Result<(), Diagnostic> {
+    if let (Some(left), Some(right)) = (expr_dimension(lhs), expr_dimension(rhs)) {
+        if !left.compatible(&right) {
+            return Err(incompatible_arithmetic(span));
         }
     }
     Ok(())
@@ -924,13 +915,13 @@ fn qalc_unit_name(id: &str) -> &str {
     }
 }
 
-fn unit_atom(name: &str, exponent: UnitExponent) -> String {
-    if exponent.is_one() {
+fn unit_atom(name: &str, numerator: i128, denominator: i64) -> String {
+    if numerator == 1 && denominator == 1 {
         name.to_string()
-    } else if exponent.denominator == 1 {
-        format!("{name}^{}", exponent.numerator)
+    } else if denominator == 1 {
+        format!("{name}^{numerator}")
     } else {
-        format!("{name}^({}/{})", exponent.numerator, exponent.denominator)
+        format!("{name}^({numerator}/{denominator})")
     }
 }
 
@@ -940,13 +931,14 @@ fn unit_to_qalculate(unit: &UnitExpr) -> String {
     for factor in &unit.factors {
         let name = qalc_unit_name(&factor.id);
         if factor.exponent.is_negative() {
-            let magnitude = factor.exponent.abs().unwrap_or(UnitExponent {
-                numerator: i64::MAX,
-                denominator: factor.exponent.denominator,
-            });
-            negative.push(unit_atom(name, magnitude));
+            let magnitude = -i128::from(factor.exponent.numerator);
+            negative.push(unit_atom(name, magnitude, factor.exponent.denominator));
         } else if !factor.exponent.is_zero() {
-            positive.push(unit_atom(name, factor.exponent));
+            positive.push(unit_atom(
+                name,
+                i128::from(factor.exponent.numerator),
+                factor.exponent.denominator,
+            ));
         }
     }
     if positive.is_empty() && negative.is_empty() {
@@ -959,7 +951,13 @@ fn unit_to_qalculate(unit: &UnitExpr) -> String {
         return unit
             .factors
             .iter()
-            .map(|factor| unit_atom(qalc_unit_name(&factor.id), factor.exponent))
+            .map(|factor| {
+                unit_atom(
+                    qalc_unit_name(&factor.id),
+                    i128::from(factor.exponent.numerator),
+                    factor.exponent.denominator,
+                )
+            })
             .collect::<Vec<_>>()
             .join("*");
     }
@@ -1016,9 +1014,10 @@ fn precedence(expr: &Expr) -> u8 {
         | Expr::Prime { .. }
         | Expr::Ode { .. }
         | Expr::Pde { .. }
-        | Expr::Transform { .. }
-        | Expr::Quantity { .. }
-        | Expr::UnitQuantity { .. } => PREC_ATOM,
+        | Expr::Transform { .. } => PREC_ATOM,
+        // Rendered as implicit multiplication, which Qalculate! binds looser
+        // than explicit multiplication, division, and powers.
+        Expr::Quantity { .. } | Expr::UnitQuantity { .. } => PREC_QUANTITY,
     }
 }
 
@@ -1151,14 +1150,18 @@ fn call_to_qalculate(name: &str, args: &[Expr], span: Span) -> Result<String, Di
         "limit" | "taylor" | "nint" | "find_root" | "nsolve" => {
             Err(unsupported_call_form(name, span))
         }
-        "plot" => Err(unsupported_feature(BackendFeature::Plots, span)),
-        "steps" => Err(unsupported_feature(BackendFeature::AdvancedHelpers, span)),
+        "plot" => Err(unsupported_diagnostic(BackendFeature::Plots, span)),
+        "steps" => Err(unsupported_diagnostic(
+            BackendFeature::AdvancedHelpers,
+            span,
+        )),
         "dot" | "cross" | "norm" | "grad" | "div" | "curl" | "laplacian" | "vector" => {
-            Err(unsupported_feature(BackendFeature::Vectors, span))
+            Err(unsupported_diagnostic(BackendFeature::Vectors, span))
         }
-        "physical_constant" | "physical_constants" => {
-            Err(unsupported_feature(BackendFeature::PhysicalConstants, span))
-        }
+        "physical_constant" | "physical_constants" => Err(unsupported_diagnostic(
+            BackendFeature::PhysicalConstants,
+            span,
+        )),
         "normal"
         | "gaussian"
         | "normal_cdf"
@@ -1189,18 +1192,20 @@ fn call_to_qalculate(name: &str, args: &[Expr], span: Span) -> Result<String, Di
         | "geometric_cdf"
         | "geometric_mean"
         | "geometric_variance"
-        | "geometric_stddev" => Err(unsupported_feature(BackendFeature::Distributions, span)),
+        | "geometric_stddev" => Err(unsupported_diagnostic(BackendFeature::Distributions, span)),
         "mean" | "variance" | "stddev" => {
-            Err(unsupported_feature(BackendFeature::Statistics, span))
+            Err(unsupported_diagnostic(BackendFeature::Statistics, span))
         }
-        "boltzmann" | "fermi_dirac" | "bose_einstein" | "maxwell_boltzmann" | "partition" => {
-            Err(unsupported_feature(BackendFeature::AdvancedHelpers, span))
-        }
+        "boltzmann" | "fermi_dirac" | "bose_einstein" | "maxwell_boltzmann" | "partition" => Err(
+            unsupported_diagnostic(BackendFeature::AdvancedHelpers, span),
+        ),
         "laplace" | "inverse_laplace" | "fourier" | "inverse_fourier" => {
-            Err(unsupported_feature(BackendFeature::Transforms, span))
+            Err(unsupported_diagnostic(BackendFeature::Transforms, span))
         }
         "det" | "transpose" | "inverse" | "rank" | "trace" | "rref" | "eigenvalues"
-        | "eigenvectors" | "charpoly" => Err(unsupported_feature(BackendFeature::Matrices, span)),
+        | "eigenvectors" | "charpoly" => {
+            Err(unsupported_diagnostic(BackendFeature::Matrices, span))
+        }
         _ => Err(unsupported_unknown_call(name, span)),
     }
 }

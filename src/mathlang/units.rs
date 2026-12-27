@@ -1702,7 +1702,7 @@ fn numeric_exponent(expr: &Expr) -> Option<UnitExponent> {
     }
 }
 
-pub(crate) fn parse_number_exponent(raw: &str) -> Option<UnitExponent> {
+fn parse_number_exponent(raw: &str) -> Option<UnitExponent> {
     let raw = raw.trim();
     if raw.is_empty() {
         return None;

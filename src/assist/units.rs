@@ -8,7 +8,7 @@ use crate::mathlang::units::{
 pub use crate::mathlang::units::{expr_dimension, UnitTokenMetadata};
 
 #[cfg(test)]
-use crate::mathlang::units::{composite_unit_dimension, parse_number_exponent};
+use crate::mathlang::units::composite_unit_dimension;
 
 struct ExtraUnit {
     expr: &'static str,
@@ -625,15 +625,6 @@ mod tests {
         }
 
         assert!(unit_picker_rows("no-such-unit-xyz", None).is_empty());
-    }
-
-    #[test]
-    fn extreme_numeric_exponents_return_none_without_panicking() {
-        assert_eq!(parse_number_exponent("1e-2147483648"), None);
-        assert_eq!(parse_number_exponent("1e2147483647"), None);
-        assert_eq!(parse_number_exponent("1e-999999999999999999999"), None);
-        assert_eq!(dimension_of("(5 m)^(1e-2147483648)"), None);
-        assert_eq!(dimension_of("(5 m)^(1e2147483647)"), None);
     }
 
     #[test]

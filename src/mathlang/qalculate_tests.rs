@@ -470,6 +470,36 @@ fn qalculate_lowers_units_conversions_and_rejects_dimension_mismatches() {
     };
     assert_eq!(expr_to_qalculate(&parenthesized_value).unwrap(), "(1/2) m");
 
+    for (input, expected) in [
+        ("(5 m)^2", "(5 m)^2"),
+        ("x/(5 m)", "x/(5 m)"),
+        ("(x m)^2", "(x*m)^2"),
+        ("x^(5 m)", "x^(5 m)"),
+        ("2/(unit(m))", "2/(1 m)"),
+        ("x*(5 m)", "x*(5 m)"),
+        ("(5 m)*x", "(5 m)*x"),
+        ("5 m to ft", "5 m to ft"),
+        ("5 m + 2 ft", "5 m+2 ft"),
+        ("5 m/s^2", "5 m/s^2"),
+        ("x m to ft", "x*m to ft"),
+    ] {
+        assert_eq!(qalc(input), expected, "{input}");
+    }
+
+    let huge_negative_unit = Expr::Quantity {
+        value: Box::new(number("1")),
+        unit: UnitExpr::from_factors([
+            UnitFactor::new("m", UnitExponent::from_int(1)),
+            UnitFactor::new("s", UnitExponent::from_int(i64::MIN)),
+        ])
+        .expect("valid unit expression"),
+        span: Span::new(0, 1),
+    };
+    assert_eq!(
+        expr_to_qalculate(&huge_negative_unit).unwrap(),
+        "1 m/s^9223372036854775808"
+    );
+
     for input in ["5 m to s", "5 m + 2 s"] {
         let diagnostic = unsupported(input);
         assert_eq!(diagnostic.span, span_of(&parse(input).unwrap()), "{input}");
