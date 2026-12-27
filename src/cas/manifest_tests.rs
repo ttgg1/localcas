@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::*;
 use crate::cas::worker::{WorkerSpec, HANDSHAKE_TIMEOUT_SECS};
+use crate::cas::BackendLowering;
 use crate::cas::{
     BackendCapabilities, BackendDescriptor, BackendFeature, BackendId, CancellationStrategy,
 };
@@ -175,17 +176,20 @@ fn assert_worker_spec_drift(manifest: &BackendManifest, spec: &WorkerSpec) {
 #[test]
 fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     let manifests = builtin_manifests().expect("built-in manifests must validate");
-    assert_eq!(manifests.len(), 3);
+    assert_eq!(manifests.len(), 4);
     assert_eq!(manifests[0].backend.id, "sage");
     assert_eq!(manifests[1].backend.id, "sympy");
     assert_eq!(manifests[2].backend.id, "maxima");
+    assert_eq!(manifests[3].backend.id, "qalculate");
 
     let sage = load_manifest(SAGE_MANIFEST_TOML).expect("sage manifest");
     let sympy = load_manifest(SYMPY_MANIFEST_TOML).expect("sympy manifest");
     let maxima = load_manifest(MAXIMA_MANIFEST_TOML).expect("maxima manifest");
+    let qalculate = load_manifest(QALCULATE_MANIFEST_TOML).expect("qalculate manifest");
     assert_worker_spec_drift(&sage, &crate::sage::interpreter::SAGE_WORKER_SPEC);
     assert_worker_spec_drift(&sympy, &crate::cas::sympy::SYMPY_WORKER_SPEC);
     assert_worker_spec_drift(&maxima, &crate::cas::maxima::MAXIMA_WORKER_SPEC);
+    assert_worker_spec_drift(&qalculate, &crate::cas::qalculate::QALCULATE_WORKER_SPEC);
 
     assert_eq!(
         sage.worker.entry_point,
@@ -199,6 +203,10 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
         maxima.worker.entry_point,
         WorkerEntryPoint::EmbeddedScript("src/cas/worker/maxima_worker.py".to_string())
     );
+    assert_eq!(
+        qalculate.worker.entry_point,
+        WorkerEntryPoint::EmbeddedScript("src/cas/worker/qalculate_worker.py".to_string())
+    );
     let maxima_script_path = match &maxima.worker.entry_point {
         WorkerEntryPoint::EmbeddedScript(path) => path,
         other => panic!("expected embedded script entry point, got {other:?}"),
@@ -211,10 +219,26 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
         maxima.discovery.probe,
         crate::cas::maxima::MAXIMA_WORKER_SPEC.probe_code
     );
+    let qalculate_script_path = match &qalculate.worker.entry_point {
+        WorkerEntryPoint::EmbeddedScript(path) => path,
+        other => panic!("expected embedded script entry point, got {other:?}"),
+    };
+    let qalculate_script_source =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(qalculate_script_path))
+            .expect("read Qalculate! embedded worker script");
+    assert_eq!(
+        qalculate_script_source,
+        crate::cas::qalculate::WORKER_SCRIPT
+    );
+    assert_eq!(
+        qalculate.discovery.probe,
+        crate::cas::qalculate::QALCULATE_WORKER_SPEC.probe_code
+    );
 
     assert!(sage.descriptor_matches(&BackendDescriptor::sage()));
     assert!(sympy.descriptor_matches(&BackendDescriptor::sympy()));
     assert!(maxima.descriptor_matches(&BackendDescriptor::maxima()));
+    assert!(qalculate.descriptor_matches(&BackendDescriptor::qalculate()));
     assert_eq!(
         sympy.capabilities.to_backend_capabilities(BackendId::SymPy),
         BackendCapabilities::sympy()
@@ -225,18 +249,41 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
             .to_backend_capabilities(BackendId::Maxima),
         BackendCapabilities::maxima()
     );
+    assert_eq!(
+        qalculate
+            .capabilities
+            .to_backend_capabilities(BackendId::Qalculate),
+        BackendCapabilities::qalculate()
+    );
     assert!(maxima.descriptor_matches(&BackendId::Maxima.descriptor()));
+    assert!(qalculate.descriptor_matches(&BackendId::Qalculate.descriptor()));
+    assert_eq!(
+        qalculate.capabilities.cancellation_strategy,
+        CancellationStrategy::KillAndReplay
+    );
     assert!(!sympy.capabilities.supports(BackendFeature::RawCode));
     assert!(!maxima.capabilities.supports(BackendFeature::Plots));
     assert!(!maxima
         .capabilities
         .supports(BackendFeature::PhysicalConstants));
+    assert!(!qalculate.capabilities.supports(BackendFeature::RawCode));
+    assert!(!qalculate.capabilities.supports(BackendFeature::Plots));
+    assert!(!qalculate.capabilities.supports(BackendFeature::Matrices));
+    assert!(!qalculate.capabilities.supports(BackendFeature::Vectors));
+    assert!(qalculate
+        .capabilities
+        .supports(BackendFeature::UnitsConversions));
+    assert!(qalculate
+        .capabilities
+        .supports(BackendFeature::PhysicalConstants));
     assert_eq!(sympy.discovery.candidates.len(), 3);
     assert_eq!(maxima.discovery.candidates.len(), 3);
+    assert_eq!(qalculate.discovery.candidates.len(), 3);
     assert_eq!(sage.discovery.candidates.len(), 4);
     assert_eq!(sage.syntax.raw_prefix, "sage:");
     assert_eq!(sympy.syntax.raw_prefix, "sympy:");
     assert_eq!(maxima.syntax.raw_prefix, "maxima:");
+    assert_eq!(qalculate.syntax.raw_prefix, "qalculate:");
 }
 
 #[test]
@@ -300,6 +347,96 @@ fn builtin_manifests_are_canonical_syntax_examples_for_lowering() {
         .expect_err("Maxima manifest has raw_code disabled");
     assert!(errors[0].message.contains("Maxima backend"));
     assert!(errors[0].message.contains("raw backend code"));
+
+    let qalculate =
+        ManifestLowering::new(load_manifest(QALCULATE_MANIFEST_TOML).expect("qalculate manifest"));
+    assert_eq!(qalculate.backend_id(), Some(BackendId::Qalculate));
+    assert_eq!(qalculate.lower("x^2 + 1").expect("expr").code, "x^2+1");
+    assert_eq!(qalculate.lower("3/4").expect("rational").code, "3/4");
+    assert_eq!(qalculate.lower("pi").expect("pi").code, "pi");
+    assert_eq!(qalculate.lower("i^2").expect("complex").code, "i^2");
+    assert_eq!(qalculate.lower("inf").expect("infinity").code, "infinity");
+    assert_eq!(
+        qalculate.lower("golden_ratio").expect("golden").code,
+        "golden"
+    );
+    assert_eq!(qalculate.lower("sin(x)").expect("sin").code, "sin(x)");
+    assert_eq!(qalculate.lower("ln(x)").expect("ln").code, "ln(x)");
+    assert_eq!(qalculate.lower("log(x)").expect("log").code, "ln(x)");
+    assert_eq!(
+        qalculate.lower("polar(2, pi/3)").expect("polar").code,
+        "2*exp(i*pi/3)"
+    );
+    assert_eq!(
+        qalculate.lower("rect(2, pi/3)").expect("rect").code,
+        "2*cos(pi/3)+i*2*sin(pi/3)"
+    );
+    assert_eq!(
+        qalculate.lower("binom(5, 2)").expect("binom").code,
+        "comb(5, 2)"
+    );
+    assert_eq!(
+        qalculate
+            .lower("falling_factorial(n, k)")
+            .expect("falling factorial")
+            .code,
+        "factorial(n)/factorial(n-k)"
+    );
+    assert_eq!(
+        qalculate
+            .lower("rising_factorial(n, k)")
+            .expect("rising factorial")
+            .code,
+        "gamma(n+k)/gamma(n)"
+    );
+    assert_eq!(
+        qalculate
+            .lower("multinomial(3, 1, 2)")
+            .expect("multinomial")
+            .code,
+        "factorial(3+1+2)/(factorial(3)*factorial(1)*factorial(2))"
+    );
+    assert_eq!(
+        qalculate.lower("simplify(x + x)").expect("simplify").code,
+        "x+x"
+    );
+    assert_eq!(
+        qalculate.lower("expand((x+1)^2)").expect("expand").code,
+        "(x+1)^2"
+    );
+    assert_eq!(
+        qalculate.lower("solve(x^2 = 4, x)").expect("solve").code,
+        "solve(x^2=4, x)"
+    );
+    assert_eq!(qalculate.lower("#c").expect("physical constant").code, "c");
+    let errors = qalculate
+        .lower("qalculate: 1 + 1")
+        .expect_err("Qalculate! manifest has raw_code disabled");
+    assert!(errors[0].message.contains("Qalculate! backend"));
+    assert!(errors[0].message.contains("raw backend code"));
+
+    // Unit lowering and physical-constant aliasing are authoritative in the
+    // pure Qalculate! lowering; the manifest schema has no unit table.
+    let runtime = crate::cas::QalculateLowering::new();
+    assert_eq!(
+        runtime.lower("5 m to ft").expect("runtime units").code,
+        "5 m to ft"
+    );
+    assert_eq!(
+        runtime
+            .lower("#speed_of_light_in_vacuum")
+            .expect("runtime constant")
+            .code,
+        "c"
+    );
+    assert_eq!(
+        runtime.lower("25 °C").expect("runtime temperature").code,
+        "25 celsius"
+    );
+    let manifest_units = qalculate
+        .lower("5 m to ft")
+        .expect_err("manifest schema does not lower units");
+    assert!(manifest_units[0].message.contains("Qalculate! backend"));
 }
 
 #[test]
@@ -338,6 +475,84 @@ fn maxima_manifest_validation_errors_carry_paths_and_spans() {
     ));
     let error = error_at(&missing_worker_script, "worker");
     assert!(error.message.contains("missing worker entry point"));
+}
+
+#[test]
+fn qalculate_manifest_validation_errors_carry_paths_and_spans() {
+    let unknown_key = errors_for(&QALCULATE_MANIFEST_TOML.replace(
+        "thread_prefix = \"qalculate\"",
+        "thread_prefix = \"qalculate\"\nextra = true",
+    ));
+    let error = error_at(&unknown_key, "backend.extra");
+    assert!(error.message.contains("unknown key"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
+
+    let unsupported_schema =
+        errors_for(&QALCULATE_MANIFEST_TOML.replace("schema_version = 1", "schema_version = 2"));
+    let error = error_at(&unsupported_schema, "schema_version");
+    assert!(error.message.contains("unsupported schema_version 2"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
+
+    let invalid_strategy = errors_for(&QALCULATE_MANIFEST_TOML.replace(
+        "cancellation_strategy = \"kill_and_replay\"",
+        "cancellation_strategy = \"restart\"",
+    ));
+    let error = error_at(&invalid_strategy, "capabilities.cancellation_strategy");
+    assert!(error.message.contains("invalid cancellation_strategy"));
+    assert!(error.line.is_some());
+
+    let invalid_capability =
+        errors_for(&QALCULATE_MANIFEST_TOML.replace("matrices = false", "matrices = \"no\""));
+    let error = error_at(&invalid_capability, "capabilities.matrices");
+    assert!(error
+        .message
+        .contains("expected `matrices` to be a boolean"));
+
+    let missing_capability =
+        errors_for(&QALCULATE_MANIFEST_TOML.replace("units_conversions = true\n", ""));
+    let error = error_at(&missing_capability, "capabilities.units_conversions");
+    assert!(error.message.contains("missing required key"));
+
+    let invalid_protocol = errors_for(&QALCULATE_MANIFEST_TOML.replace(
+        "protocol = \"json_lines\"",
+        "protocol = \"length_prefixed\"",
+    ));
+    let error = error_at(&invalid_protocol, "worker.protocol");
+    assert!(error.message.contains("unsupported worker protocol"));
+
+    let zero_timeout = errors_for(
+        &QALCULATE_MANIFEST_TOML.replace("startup_timeout_secs = 60", "startup_timeout_secs = 0"),
+    );
+    let error = error_at(&zero_timeout, "worker.startup_timeout_secs");
+    assert!(error.message.contains("positive integer"));
+
+    let missing_worker_script = errors_for(&QALCULATE_MANIFEST_TOML.replace(
+        "embedded_script = \"src/cas/worker/qalculate_worker.py\"\n",
+        "",
+    ));
+    let error = error_at(&missing_worker_script, "worker");
+    assert!(error.message.contains("missing worker entry point"));
+
+    let invalid_operator = errors_for(
+        &QALCULATE_MANIFEST_TOML.replace("power_operator = \"^\"", "power_operator = \"pow\""),
+    );
+    let error = error_at(&invalid_operator, "syntax.power_operator");
+    assert!(error.message.contains("invalid operator"));
+
+    let invalid_template = errors_for(&QALCULATE_MANIFEST_TOML.replace(
+        "call_template = \"{name}({args})\"",
+        "call_template = \"{name}({arguments})\"",
+    ));
+    let error = error_at(&invalid_template, "syntax.call_template");
+    assert!(error.message.contains("unknown template placeholder"));
+
+    let invalid_function = errors_for(
+        &QALCULATE_MANIFEST_TOML.replace("sin = \"sin({args})\"", "sin = \"sin({arg})\""),
+    );
+    let error = error_at(&invalid_function, "syntax.functions.sin");
+    assert!(error.message.contains("unknown template placeholder"));
 }
 
 #[test]

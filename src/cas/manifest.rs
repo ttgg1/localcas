@@ -5,8 +5,8 @@
 //! metadata, interpreter discovery/probe settings, worker protocol config,
 //! capability table, and a syntax/lowering mapping. Loading is pure: it never
 //! starts workers, runs scripts, or touches the network. Built-in manifests for
-//! SageMath, SymPy, and Maxima live under `src/cas/manifests/` as canonical
-//! schema examples; existing runtime lowering remains the default.
+//! SageMath, SymPy, Maxima, and Qalculate! live under `src/cas/manifests/` as
+//! canonical schema examples; existing runtime lowering remains the default.
 //!
 //! Schema v1 `[discovery]` mirrors the generic [`WorkerSpec`](crate::cas::worker::WorkerSpec)
 //! Python probe, proxy interpreter candidates, and error templates. Backend
@@ -70,6 +70,8 @@ pub const SAGE_MANIFEST_TOML: &str = include_str!("manifests/sage.toml");
 pub const SYMPY_MANIFEST_TOML: &str = include_str!("manifests/sympy.toml");
 /// Canonical Maxima manifest TOML.
 pub const MAXIMA_MANIFEST_TOML: &str = include_str!("manifests/maxima.toml");
+/// Canonical Qalculate! manifest TOML.
+pub const QALCULATE_MANIFEST_TOML: &str = include_str!("manifests/qalculate.toml");
 
 const ROOT_KEYS: &[&str] = &[
     "schema_version",
@@ -446,7 +448,8 @@ pub fn builtin_manifests() -> Result<Vec<BackendManifest>, Vec<ManifestError>> {
     let sage = load_manifest(SAGE_MANIFEST_TOML)?;
     let sympy = load_manifest(SYMPY_MANIFEST_TOML)?;
     let maxima = load_manifest(MAXIMA_MANIFEST_TOML)?;
-    Ok(vec![sage, sympy, maxima])
+    let qalculate = load_manifest(QALCULATE_MANIFEST_TOML)?;
+    Ok(vec![sage, sympy, maxima, qalculate])
 }
 
 /// Parse and validate a manifest from TOML source.

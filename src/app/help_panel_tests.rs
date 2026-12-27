@@ -26,6 +26,29 @@ fn succeeded() -> Outcome {
 }
 
 #[test]
+fn qalculate_backend_support_note_lists_limits_without_units_or_constants() {
+    let note = backend_support_note(crate::cas::BackendId::Qalculate);
+    assert!(note.contains("Active backend: Qalculate!"), "{note}");
+    for unsupported in [
+        "matrices",
+        "ODE solving",
+        "PDE solving",
+        "vectors",
+        "probability distributions",
+        "statistics",
+        "integral transforms",
+        "plots",
+        "raw backend code",
+        "advanced Sage-only helpers",
+    ] {
+        assert!(note.contains(unsupported), "missing {unsupported}: {note}");
+    }
+    assert!(!note.contains("units and conversions"), "{note}");
+    assert!(!note.contains("physical constants catalog"), "{note}");
+    assert!(note.contains("SageMath in Settings"), "{note}");
+}
+
+#[test]
 fn current_word_handles_unicode_and_offsets() {
     assert_eq!(current_word("int x^2", 3), ("int".into(), 0));
     assert_eq!(current_word("sin(x", 3), ("sin".into(), 0));
