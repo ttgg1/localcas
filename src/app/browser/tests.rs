@@ -1838,3 +1838,106 @@ fn constants_tab_handles_narrow_long_text_scheme_changes_and_async_preview() {
         crate::render::MathTextureState::Pending
     ));
 }
+
+#[test]
+fn maxima_constants_are_gated_empty_with_friendly_unavailable_note() {
+    use crate::cas::BackendId;
+
+    let dir = TestDir::new("maxima-constants");
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(state.constants_catalog.sage_entries().count(), 12);
+    assert!(state.constants_catalog.scipy_entries().next().is_some());
+
+    state.set_active_backend(BackendId::Maxima);
+    assert!(!state.constants_supported());
+    state.reset_constants_for_backend_switch();
+    assert!(state.constants_catalog.entries.is_empty());
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+    match &state.constants_status {
+        ConstantsLoadState::Unavailable(message) => {
+            assert!(message.contains("Maxima"), "{message}");
+            assert!(message.contains("SageMath"), "{message}");
+            assert!(message.contains("Settings"), "{message}");
+        }
+        other => panic!("expected unavailable constants state, got {other:?}"),
+    }
+
+    // Even a stale/available catalog outcome cannot leak entries into Maxima.
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert!(state.constants_catalog.entries.is_empty());
+    match &state.constants_status {
+        ConstantsLoadState::Unavailable(message) => {
+            assert!(message.contains("Maxima"), "{message}");
+        }
+        other => panic!("expected unavailable constants state, got {other:?}"),
+    }
+
+    // The worker's UnsupportedCapability response also carries no entries.
+    let response = Response::Constants {
+        id: 1,
+        ok: true,
+        available: false,
+        codata: None,
+        entries: vec![],
+        error: Some(ErrorInfo {
+            kind: "UnsupportedCapability".into(),
+            message: crate::cas::maxima::constants_unavailable_message().into(),
+        }),
+    };
+    let catalog = ConstantsCatalog::from_response(response).unwrap();
+    state.set_constants_outcome(Ok(catalog));
+    assert!(state.constants_catalog.entries.is_empty());
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Unavailable(
+            crate::cas::maxima::constants_unavailable_message().to_string()
+        )
+    );
+
+    state.set_constants_bridge_error("worker failed".into());
+    assert!(state.constants_catalog.entries.is_empty());
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Error("worker failed".into())
+    );
+
+    // Switching back to Sage restores the static Sage catalog.
+    state.set_active_backend(BackendId::Sage);
+    assert!(state.constants_supported());
+    state.reset_constants_for_backend_switch();
+    assert_eq!(state.constants_catalog.sage_entries().count(), 12);
+    assert_eq!(state.constants_status, ConstantsLoadState::Loading);
+}
+
+#[test]
+fn maxima_constants_tab_shows_unavailable_note_without_rendering_stale_rows() {
+    use crate::cas::BackendId;
+
+    let dir = TestDir::new("maxima-constants-ui");
+    let ctx = egui::Context::default();
+    let mut renderer = MathRenderer::new(&ctx);
+    let style = crate::app::scheme::math_style(&crate::app::scheme::default_scheme(), 1.0);
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    state.set_active_backend(BackendId::Maxima);
+    state.reset_constants_for_backend_switch();
+    state.open_constants();
+    let size = egui::vec2(900.0, 1200.0);
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _action, _copied) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        all.contains(crate::cas::maxima::constants_unavailable_message()),
+        "{all}"
+    );
+    assert!(!all.contains("golden_ratio"), "{all}");
+    assert!(!all.contains("SciPy"), "{all}");
+}

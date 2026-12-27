@@ -462,17 +462,45 @@ impl LocalCasApp {
                     refocus = true;
                 }
 
-                if let Some(mut help) =
-                    inline_help(&self.input, cursor, &self.browser.constants_catalog)
+                let capabilities = self.active_capabilities();
+                let mut inline = inline_help(&self.input, cursor, &self.browser.constants_catalog);
+                if inline.is_none()
+                    && !capabilities.supports(BackendFeature::PhysicalConstants)
                 {
-                    let capabilities = self.active_capabilities();
-                    if help.kind == AssistKind::Unit
-                        && !capabilities.supports(BackendFeature::UnitsConversions)
-                    {
+                    if let Some(token) = unsupported_constant_token(&self.input, cursor) {
+                        let message = capabilities
+                            .unsupported_message(BackendFeature::PhysicalConstants);
+                        inline = Some(crate::assist::InlineHelp {
+                            token: token.clone(),
+                            kind: AssistKind::Constant,
+                            signature: None,
+                            description: message.clone(),
+                            example: None,
+                            value: None,
+                            units: None,
+                            value_units: None,
+                            provenance: None,
+                            text: token,
+                        });
+                    }
+                }
+                if let Some(mut help) = inline {
+                    let unsupported_feature = match help.kind {
+                        AssistKind::Unit
+                            if !capabilities.supports(BackendFeature::UnitsConversions) =>
+                        {
+                            Some(BackendFeature::UnitsConversions)
+                        }
+                        AssistKind::Constant
+                            if !capabilities.supports(BackendFeature::PhysicalConstants) =>
+                        {
+                            Some(BackendFeature::PhysicalConstants)
+                        }
+                        _ => None,
+                    };
+                    if let Some(feature) = unsupported_feature {
                         help.text.push_str(" · ");
-                        help.text.push_str(
-                            &capabilities.unsupported_message(BackendFeature::UnitsConversions),
-                        );
+                        help.text.push_str(&capabilities.unsupported_message(feature));
                     }
                     ui.add_space(2.0);
                     let strip = ui.add(
@@ -704,6 +732,14 @@ impl LocalCasApp {
             plot_style: plot_style_field,
         });
     }
+}
+
+fn unsupported_constant_token(input: &str, cursor: usize) -> Option<String> {
+    let (word, start) = help_panel::current_word(input, cursor);
+    if word.is_empty() {
+        return None;
+    }
+    input[..start].ends_with('#').then(|| format!("#{word}"))
 }
 
 fn eval_target(kind: &CalculationKind) -> (EvalKind, Option<String>) {

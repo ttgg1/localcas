@@ -578,10 +578,9 @@ fn call_to_maxima(name: &str, args: &[Expr], span: Span) -> Result<String, Diagn
         )),
         "sin" | "cos" | "tan" | "cot" | "sec" | "csc" | "sinh" | "cosh" | "tanh" | "asinh"
         | "acosh" | "atanh" | "exp" | "sqrt" | "abs" | "factor" | "expand" | "transpose"
-        | "rank" | "eigenvalues" | "eigenvectors" | "charpoly" | "gamma" => {
-            renamed_call(name, args)
-        }
-        "ln" | "log" => renamed_call("log", args),
+        | "rank" | "eigenvalues" | "eigenvectors" | "gamma" => renamed_call(name, args),
+        "charpoly" => charpoly_to_maxima(args, span),
+        "ln" | "log" => log_to_maxima(args, span),
         "asin" | "arcsin" => renamed_call("asin", args),
         "acos" | "arccos" => renamed_call("acos", args),
         "atan" | "arctan" => renamed_call("atan", args),
@@ -590,8 +589,8 @@ fn call_to_maxima(name: &str, args: &[Expr], span: Span) -> Result<String, Diagn
         "real_part" | "re" => renamed_call("realpart", args),
         "imag_part" | "im" => renamed_call("imagpart", args),
         "arg" => renamed_call("carg", args),
-        "polar" => renamed_call("polarform", args),
-        "rect" => renamed_call("rectform", args),
+        "polar" => phasor_call("polarform", "polar", args, span),
+        "rect" => phasor_call("rectform", "rect", args, span),
         "binom" | "choose" => renamed_call("binomial", args),
         "factorial" | "Factorial" => renamed_call("factorial", args),
         "perm" | "arrangements" | "falling_factorial" => renamed_call("lc_falling", args),
@@ -602,6 +601,42 @@ fn call_to_maxima(name: &str, args: &[Expr], span: Span) -> Result<String, Diagn
         "trace" => renamed_call("lc_trace", args),
         "rref" => renamed_call("lc_rref", args),
         _ => Err(unsupported_unknown_call(name, span)),
+    }
+}
+
+fn log_to_maxima(args: &[Expr], span: Span) -> Result<String, Diagnostic> {
+    match args {
+        [expr] => Ok(format!("log({})", lower(expr)?)),
+        [expr, base] => Ok(format!("log({})/log({})", lower(expr)?, lower(base)?)),
+        _ => Err(unsupported_call_form("log", span)),
+    }
+}
+
+fn phasor_call(
+    native: &str,
+    call_name: &str,
+    args: &[Expr],
+    span: Span,
+) -> Result<String, Diagnostic> {
+    match args {
+        [radius, angle] => {
+            let radius = maybe_paren(radius, PREC_MUL)?;
+            let angle = lower(angle)?;
+            Ok(format!("{native}({radius}*%e^(%i*({angle})))"))
+        }
+        _ => Err(unsupported_call_form(call_name, span)),
+    }
+}
+
+fn charpoly_to_maxima(args: &[Expr], span: Span) -> Result<String, Diagnostic> {
+    match args {
+        [matrix] => Ok(format!("lc_charpoly({})", lower(matrix)?)),
+        [matrix, variable] => Ok(format!(
+            "charpoly({}, {})",
+            lower(matrix)?,
+            symbol_argument("charpoly", variable)?
+        )),
+        _ => Err(unsupported_call_form("charpoly", span)),
     }
 }
 

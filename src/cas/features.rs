@@ -8,7 +8,7 @@
 use crate::mathlang::ast::{BinaryOp, Calculation, Expr};
 use crate::mathlang::diagnostics::Diagnostic;
 
-use super::{BackendCapabilities, BackendFeature};
+use super::{BackendCapabilities, BackendFeature, BackendId};
 
 /// Lower-level primitive friendly functions that SymPy-compatible backends
 /// implement directly and that do not imply an advanced feature family.
@@ -145,9 +145,44 @@ pub fn required_features(input: &str) -> Result<Vec<BackendFeature>, Vec<Diagnos
     Ok(calculation_required_features(&calculation))
 }
 
+/// Parse friendly input and classify every feature it requires for `backend`.
+///
+/// Most friendly constructs map to the same feature families on every
+/// backend. Constructs implemented by a backend-specific helper (for example
+/// `nsolve` on SymPy but not Maxima) are annotated with the correct
+/// capability family for that backend without changing Sage/SymPy results.
+pub fn required_features_for_backend(
+    input: &str,
+    backend: BackendId,
+) -> Result<Vec<BackendFeature>, Vec<Diagnostic>> {
+    let calculation = crate::mathlang::parse(input)?;
+    Ok(calculation_required_features_for_backend(
+        &calculation,
+        backend,
+    ))
+}
+
 /// Classify a parsed friendly calculation.
 pub fn calculation_required_features(calculation: &Calculation) -> Vec<BackendFeature> {
-    let mut features = FeatureSet::default();
+    calculation_required_features_with_backend(calculation, None)
+}
+
+/// Classify a parsed friendly calculation for a specific backend.
+pub fn calculation_required_features_for_backend(
+    calculation: &Calculation,
+    backend: BackendId,
+) -> Vec<BackendFeature> {
+    calculation_required_features_with_backend(calculation, Some(backend))
+}
+
+fn calculation_required_features_with_backend(
+    calculation: &Calculation,
+    backend: Option<BackendId>,
+) -> Vec<BackendFeature> {
+    let mut features = FeatureSet {
+        backend,
+        ..FeatureSet::default()
+    };
     match calculation {
         Calculation::Expression(expr) => {
             features.add(BackendFeature::SymbolicEvaluation);
@@ -180,6 +215,16 @@ pub fn expr_required_features(expr: &Expr) -> Vec<BackendFeature> {
     features.finish()
 }
 
+/// Classify a friendly expression tree for a specific backend.
+pub fn expr_required_features_for_backend(expr: &Expr, backend: BackendId) -> Vec<BackendFeature> {
+    let mut features = FeatureSet {
+        backend: Some(backend),
+        ..FeatureSet::default()
+    };
+    features.collect_expr(expr);
+    features.finish()
+}
+
 /// Return required features that `capabilities` does not support, in stable
 /// feature-family order.
 pub fn missing_features(
@@ -198,6 +243,7 @@ pub fn missing_features(
 #[derive(Default)]
 struct FeatureSet {
     features: Vec<BackendFeature>,
+    backend: Option<BackendId>,
 }
 
 impl FeatureSet {
@@ -323,8 +369,7 @@ impl FeatureSet {
             Expr::NSolve {
                 equation, guess, ..
             } => {
-                self.add(BackendFeature::Solve);
-                self.add(BackendFeature::NumericEvaluation);
+                self.add_nsolve_feature();
                 self.collect_expr(equation);
                 self.collect_expr(guess);
             }
@@ -373,6 +418,18 @@ impl FeatureSet {
         }
     }
 
+    /// `nsolve` is supported by SageMath and the SymPy helper, but Maxima
+    /// lowering rejects it as an advanced helper. Keep the backend-neutral
+    /// classification unchanged for Sage/SymPy while flagging Maxima.
+    fn add_nsolve_feature(&mut self) {
+        if self.backend == Some(BackendId::Maxima) {
+            self.add(BackendFeature::AdvancedHelpers);
+        } else {
+            self.add(BackendFeature::Solve);
+            self.add(BackendFeature::NumericEvaluation);
+        }
+    }
+
     fn collect_call(&mut self, name: &str, args: &[Expr]) {
         match name {
             "solve" => {
@@ -407,9 +464,15 @@ impl FeatureSet {
                     self.collect_expr(arg);
                 }
             }
-            "find_root" | "nsolve" => {
+            "find_root" => {
                 self.add(BackendFeature::Solve);
                 self.add(BackendFeature::NumericEvaluation);
+                for arg in args {
+                    self.collect_expr(arg);
+                }
+            }
+            "nsolve" => {
+                self.add_nsolve_feature();
                 for arg in args {
                     self.collect_expr(arg);
                 }

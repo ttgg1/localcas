@@ -141,8 +141,8 @@ fn maxima_lowers_complex_and_combinatorics_calls() {
         ("im(3 + 4i)", "imagpart(3+4*%i)"),
         ("imag_part(x)", "imagpart(x)"),
         ("arg(i)", "carg(%i)"),
-        ("polar(2, pi/3)", "polarform(2, %pi/3)"),
-        ("rect(2, pi/3)", "rectform(2, %pi/3)"),
+        ("polar(2, pi/3)", "polarform(2*%e^(%i*(%pi/3)))"),
+        ("rect(2, pi/3)", "rectform(2*%e^(%i*(%pi/3)))"),
         ("binom(n,k)", "binomial(n, k)"),
         ("choose(n, k)", "binomial(n, k)"),
         ("factorial(n)", "factorial(n)"),
@@ -251,7 +251,7 @@ fn maxima_lowers_matrices_and_helpers() {
         ),
         (
             "charpoly([[2,-1],[-1,2]])",
-            "charpoly(matrix([2, -1], [-1, 2]))",
+            "lc_charpoly(matrix([2, -1], [-1, 2]))",
         ),
     ] {
         assert_eq!(maxima(input), expected, "{input}");

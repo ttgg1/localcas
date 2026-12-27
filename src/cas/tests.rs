@@ -64,8 +64,15 @@ fn backend_ids_have_stable_string_ids_display_names_and_serde() {
     assert_eq!(BackendId::default(), BackendId::Sage);
     assert_eq!(BackendId::Sage.as_str(), "sage");
     assert_eq!(BackendId::SymPy.as_str(), "sympy");
+    assert_eq!(BackendId::Maxima.as_str(), "maxima");
     assert_eq!(BackendId::Sage.display_name(), "SageMath");
     assert_eq!(BackendId::SymPy.display_name(), "SymPy");
+    assert_eq!(BackendId::Maxima.display_name(), "Maxima");
+    assert_eq!(BackendId::Maxima.code_label(), "Maxima");
+    assert_eq!(
+        BackendId::ALL,
+        [BackendId::Sage, BackendId::SymPy, BackendId::Maxima]
+    );
 
     assert_eq!(
         serde_json::to_string(&BackendId::Sage).unwrap(),
@@ -83,6 +90,19 @@ fn backend_ids_have_stable_string_ids_display_names_and_serde() {
         serde_json::from_str::<BackendId>(r#""sympy""#).unwrap(),
         BackendId::SymPy
     );
+    assert_eq!(
+        serde_json::to_string(&BackendId::Maxima).unwrap(),
+        r#""maxima""#
+    );
+    assert_eq!(
+        serde_json::from_str::<BackendId>(r#""maxima""#).unwrap(),
+        BackendId::Maxima
+    );
+    assert_eq!(
+        BackendId::from_stable_id(" MAXIMA "),
+        Some(BackendId::Maxima)
+    );
+    assert_eq!("maxima".parse::<BackendId>().unwrap(), BackendId::Maxima);
     assert_eq!(BackendId::from_stable_id(" Sage "), Some(BackendId::Sage));
     assert_eq!(BackendId::from_stable_id("unknown"), None);
     assert_eq!("sympy".parse::<BackendId>().unwrap(), BackendId::SymPy);
@@ -95,6 +115,61 @@ fn backend_ids_have_stable_string_ids_display_names_and_serde() {
     assert_eq!(sympy.id, BackendId::SymPy);
     assert_eq!(sympy.display_name, "SymPy");
     assert_eq!(sympy.capabilities, BackendCapabilities::sympy());
+    let maxima = BackendId::Maxima.descriptor();
+    assert_eq!(maxima.id, BackendId::Maxima);
+    assert_eq!(maxima.display_name, "Maxima");
+    assert_eq!(maxima.capabilities, BackendCapabilities::maxima());
+}
+
+#[test]
+fn capabilities_report_maxima_subset_and_unsupported_remediation() {
+    let maxima = BackendCapabilities::maxima();
+    assert_eq!(maxima.backend, BackendId::Maxima);
+    assert_eq!(maxima, BackendCapabilities::for_backend(BackendId::Maxima));
+    assert_eq!(
+        maxima.cancellation_strategy,
+        CancellationStrategy::KillAndReplay
+    );
+    for feature in [
+        BackendFeature::SymbolicEvaluation,
+        BackendFeature::NumericEvaluation,
+        BackendFeature::ExactRationals,
+        BackendFeature::Calculus,
+        BackendFeature::Matrices,
+        BackendFeature::Solve,
+        BackendFeature::Complex,
+        BackendFeature::Combinatorics,
+        BackendFeature::SessionAssignments,
+        BackendFeature::Replay,
+    ] {
+        assert!(
+            maxima.supports(feature),
+            "Maxima should support {feature:?}"
+        );
+    }
+    for feature in [
+        BackendFeature::Odes,
+        BackendFeature::Pdes,
+        BackendFeature::Vectors,
+        BackendFeature::Distributions,
+        BackendFeature::Statistics,
+        BackendFeature::Transforms,
+        BackendFeature::UnitsConversions,
+        BackendFeature::PhysicalConstants,
+        BackendFeature::Plots,
+        BackendFeature::RawCode,
+        BackendFeature::AdvancedHelpers,
+    ] {
+        assert!(
+            !maxima.supports(feature),
+            "Maxima must not claim support for {feature:?}"
+        );
+        let message = maxima.unsupported_message(feature);
+        assert!(message.contains("Maxima"), "{message}");
+        assert!(message.contains("SageMath"), "{message}");
+        assert!(message.contains("Settings"), "{message}");
+        assert!(message.contains(feature.label()), "{message}");
+    }
 }
 
 #[test]
@@ -176,6 +251,12 @@ fn fake_lifecycle_reports_ready_version_and_descriptor() {
     assert_eq!(sympy.descriptor().display_name, "SymPy");
     assert_eq!(sympy.capabilities(), BackendCapabilities::sympy());
     expect_startup_ready(&sympy, "1.14.0");
+
+    let (maxima, _control) = BackendHandle::fake(FakeConfig::maxima());
+    assert_eq!(maxima.id(), BackendId::Maxima);
+    assert_eq!(maxima.descriptor().display_name, "Maxima");
+    assert_eq!(maxima.capabilities(), BackendCapabilities::maxima());
+    expect_startup_ready(&maxima, "Maxima 5.50.0");
 }
 
 #[test]

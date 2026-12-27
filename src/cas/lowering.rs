@@ -106,6 +106,36 @@ impl BackendLowering for SymPyLowering {
     }
 }
 
+/// Maxima backend lowering: shared friendly parse/LaTeX preview plus explicit
+/// Maxima call generation and capability diagnostics.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MaximaLowering;
+
+impl MaximaLowering {
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl BackendLowering for MaximaLowering {
+    fn id(&self) -> BackendId {
+        BackendId::Maxima
+    }
+
+    fn lower(&self, input: &str) -> Result<LoweredCalculation, Vec<Diagnostic>> {
+        let (calculation, latex, input) = parse_and_preview(input)?;
+        let (display, code, kind) = crate::mathlang::maxima::calculation_to_maxima(&calculation)
+            .map_err(|diagnostic| vec![diagnostic])?;
+        Ok(LoweredCalculation {
+            input,
+            latex,
+            display,
+            code,
+            kind,
+        })
+    }
+}
+
 #[cfg(test)]
 #[path = "lowering_tests.rs"]
 mod tests;

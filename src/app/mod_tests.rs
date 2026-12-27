@@ -5355,7 +5355,7 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
     type SpawnRecord = (BackendId, Option<String>, Option<String>);
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
-    app.backend_factory = Arc::new(move |id, sage_python, sympy_python| {
+    app.backend_factory = Arc::new(move |id, sage_python, sympy_python, _maxima_path| {
         spawns_clone
             .lock()
             .unwrap()
@@ -5385,8 +5385,10 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         "CAS backend",
         "SageMath (default)",
         "SymPy",
+        "Maxima",
         "SymPy Python interpreter",
         "Sage Python interpreter",
+        "Maxima executable",
         "Active: Starting…",
     ] {
         assert!(all.contains(needle), "settings missing {needle:?}: {all}");
@@ -5534,6 +5536,20 @@ fn status_header_shows_active_backend_name_version_and_error_states() {
             BackendId::Sage,
             BackendStatus::Error("full probe details".to_string()),
             "SageMath error — check Settings",
+        ),
+        (
+            BackendId::Maxima,
+            BackendStatus::Ready {
+                version: "Maxima 5.50.0".to_string(),
+            },
+            "● Maxima 5.50.0",
+        ),
+        (
+            BackendId::Maxima,
+            BackendStatus::Error(
+                "failed to find a Maxima interpreter: install Maxima or set the Maxima executable path in Settings".to_string(),
+            ),
+            "Maxima not found — check Settings",
         ),
     ] {
         let mut app = LocalCasApp::test_app(&ctx);
@@ -6009,4 +6025,99 @@ fn desk_history_tooltip_uses_entry_backend_code_label() {
             "{backend:?}: history tooltip leaked `{leaked}`; saw {hovered:?}"
         );
     }
+}
+
+#[test]
+fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
+    use crate::cas::fake::FakeConfig;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("settings-maxima-swap");
+    let config = dir.join("config");
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config.clone();
+    type SpawnRecord = (BackendId, Option<String>, Option<String>, Option<String>);
+    let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_clone = spawns.clone();
+    app.backend_factory = Arc::new(move |id, sage_python, sympy_python, maxima_path| {
+        spawns_clone
+            .lock()
+            .unwrap()
+            .push((id, sage_python, sympy_python, maxima_path));
+        BackendHandle::fake(FakeConfig::new(id)).0
+    });
+
+    let size = egui::vec2(1000.0, 1000.0);
+    let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+
+    app.open_settings(&ctx);
+    app.settings_backend = BackendId::Maxima;
+    app.settings_maxima_path = "/custom/maxima".to_string();
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Maxima supports:"), "{all}");
+    assert!(all.contains("Unavailable in Maxima:"), "{all}");
+    assert!(all.contains("physical constants catalog"), "{all}");
+    assert!(
+        all.contains("Save switches the active backend to Maxima."),
+        "{all}"
+    );
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(app.settings.backend, BackendId::Maxima);
+    assert_eq!(app.settings.maxima_path.as_deref(), Some("/custom/maxima"));
+    assert_eq!(app.active_backend, BackendId::Maxima);
+    assert_eq!(app.bridge.id(), BackendId::Maxima);
+    assert_eq!(
+        spawns.lock().unwrap().as_slice(),
+        &[(
+            BackendId::Maxima,
+            None,
+            None,
+            Some("/custom/maxima".to_string())
+        )]
+    );
+    let loaded = load_settings(&config);
+    assert_eq!(loaded.backend, BackendId::Maxima);
+    assert_eq!(loaded.maxima_path.as_deref(), Some("/custom/maxima"));
+
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "Maxima 5.50.0".to_string()
+        }
+    );
+    let header = render_header(&ctx, &mut app, size, vec![]);
+    assert!(
+        header.iter().any(|(text, _)| text == "● Maxima 5.50.0"),
+        "header: {:?}",
+        header.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+
+    app.submit_derived_input("int x dx".to_string());
+    let submitted = app.session.entries.last().expect("submitted");
+    assert_eq!(submitted.backend, BackendId::Maxima);
+    assert_eq!(submitted.sage_display, "integrate(x, x)");
+    app.poll_bridge_events();
+    assert!(matches!(
+        app.session.entries.last().map(|entry| &entry.outcome),
+        Some(Outcome::Value { .. })
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
 }

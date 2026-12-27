@@ -10,6 +10,7 @@ use crate::constants::ConstantsCatalog;
 pub mod features;
 pub mod lowering;
 pub mod manifest;
+pub mod maxima;
 pub mod protocol;
 pub mod sympy;
 pub mod worker;
@@ -20,14 +21,19 @@ pub mod fake;
 mod tests;
 
 pub use features::{
-    calculation_required_features, expr_required_features, missing_features, required_features,
+    calculation_required_features, calculation_required_features_for_backend,
+    expr_required_features, expr_required_features_for_backend, missing_features,
+    required_features, required_features_for_backend,
 };
-pub use lowering::{BackendLowering, LoweredCalculation, SageLowering, SymPyLowering};
+pub use lowering::{
+    BackendLowering, LoweredCalculation, MaximaLowering, SageLowering, SymPyLowering,
+};
 pub use manifest::{
     builtin_manifests, load_manifest, load_manifest_file, load_manifests_from_dir, BackendManifest,
     ManifestCapabilities, ManifestDirectoryLoad, ManifestError, ManifestFileError,
     ManifestLowering, SAGE_MANIFEST_TOML, SCHEMA_VERSION, SYMPY_MANIFEST_TOML,
 };
+pub use maxima::MaximaHandle;
 pub use protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
 pub use sympy::SymPyHandle;
 
@@ -41,16 +47,19 @@ pub enum BackendId {
     Sage,
     #[serde(rename = "sympy")]
     SymPy,
+    #[serde(rename = "maxima")]
+    Maxima,
 }
 
 impl BackendId {
-    pub const ALL: [BackendId; 2] = [BackendId::Sage, BackendId::SymPy];
+    pub const ALL: [BackendId; 3] = [BackendId::Sage, BackendId::SymPy, BackendId::Maxima];
 
     /// Stable persisted identifier (also used in serde wire JSON).
     pub const fn as_str(self) -> &'static str {
         match self {
             BackendId::Sage => "sage",
             BackendId::SymPy => "sympy",
+            BackendId::Maxima => "maxima",
         }
     }
 
@@ -59,6 +68,7 @@ impl BackendId {
         match self {
             BackendId::Sage => "SageMath",
             BackendId::SymPy => "SymPy",
+            BackendId::Maxima => "Maxima",
         }
     }
 
@@ -67,6 +77,7 @@ impl BackendId {
         match self {
             BackendId::Sage => "Sage",
             BackendId::SymPy => "SymPy",
+            BackendId::Maxima => "Maxima",
         }
     }
 
@@ -74,6 +85,7 @@ impl BackendId {
         match value.trim().to_ascii_lowercase().as_str() {
             "sage" => Some(Self::Sage),
             "sympy" => Some(Self::SymPy),
+            "maxima" => Some(Self::Maxima),
             _ => None,
         }
     }
@@ -273,10 +285,45 @@ impl BackendCapabilities {
         }
     }
 
+    /// Honest subset for the local Maxima backend: symbolic/numeric
+    /// evaluation, exact rationals, calculus, matrices, solving, complex
+    /// numbers, combinatorics, and persistent session assignments/replay.
+    /// Sage-only families (ODEs/PDEs, vectors, distributions/statistics,
+    /// transforms, units/conversions, physical constants, plots, raw code,
+    /// advanced helpers) are disabled.
+    pub const fn maxima() -> Self {
+        Self {
+            backend: BackendId::Maxima,
+            symbolic_evaluation: true,
+            numeric_evaluation: true,
+            exact_rationals: true,
+            calculus: true,
+            matrices: true,
+            solve: true,
+            odes: false,
+            pdes: false,
+            vectors: false,
+            complex: true,
+            combinatorics: true,
+            distributions: false,
+            statistics: false,
+            transforms: false,
+            units_conversions: false,
+            physical_constants: false,
+            plots: false,
+            raw_code: false,
+            session_assignments: true,
+            replay: true,
+            advanced_helpers: false,
+            cancellation_strategy: CancellationStrategy::KillAndReplay,
+        }
+    }
+
     pub fn for_backend(id: BackendId) -> Self {
         match id {
             BackendId::Sage => Self::sage(),
             BackendId::SymPy => Self::sympy(),
+            BackendId::Maxima => Self::maxima(),
         }
     }
 
@@ -311,7 +358,7 @@ impl BackendCapabilities {
     pub fn unsupported_message(&self, feature: BackendFeature) -> String {
         let backend = self.backend.display_name();
         let feature = feature.label();
-        if self.backend == BackendId::SymPy {
+        if matches!(self.backend, BackendId::SymPy | BackendId::Maxima) {
             format!(
                 "unsupported by {backend} backend: {feature}; select SageMath in Settings for {feature}."
             )
@@ -345,6 +392,10 @@ impl BackendDescriptor {
 
     pub fn sympy() -> Self {
         Self::for_id(BackendId::SymPy)
+    }
+
+    pub fn maxima() -> Self {
+        Self::for_id(BackendId::Maxima)
     }
 }
 
@@ -459,6 +510,15 @@ impl BackendHandle {
         notify: std::sync::Arc<dyn Fn() + Send + Sync>,
     ) -> BackendHandle {
         BackendHandle::new(Box::new(SymPyHandle::spawn(sympy_python, plot_dir, notify)))
+    }
+
+    /// Spawn the local Maxima process backend.
+    pub fn spawn_maxima(
+        maxima_path: Option<String>,
+        plot_dir: std::path::PathBuf,
+        notify: std::sync::Arc<dyn Fn() + Send + Sync>,
+    ) -> BackendHandle {
+        BackendHandle::new(Box::new(MaximaHandle::spawn(maxima_path, plot_dir, notify)))
     }
 
     pub fn id(&self) -> BackendId {

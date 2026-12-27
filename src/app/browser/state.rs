@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use crate::app::typst::TypstManager;
+use crate::cas::{BackendCapabilities, BackendFeature, BackendId};
 use crate::constants::{
     CatalogConstant, CatalogFilter, ConstantCategory, ConstantSource, ConstantsCatalog,
     UNAVAILABLE_SCIPY_MESSAGE,
@@ -317,6 +318,7 @@ pub struct BrowserState {
     pub constants_catalog: ConstantsCatalog,
     pub constants_status: ConstantsLoadState,
     pub constants_message: Option<String>,
+    active_backend: BackendId,
     pub guide_query: String,
     pub guide_topic: Option<String>,
     pub selected_guide_section: Option<GuideSectionSelection>,
@@ -359,6 +361,7 @@ impl BrowserState {
             constants_catalog: static_sage_catalog(),
             constants_status: ConstantsLoadState::Loading,
             constants_message: None,
+            active_backend: BackendId::Sage,
             guide_query: String::new(),
             guide_topic: None,
             selected_guide_section: None,
@@ -568,7 +571,54 @@ impl BrowserState {
     /// Apply a `BridgeEvent::ConstantsLoaded` outcome. Static Sage entries are
     /// retained on errors; a successful unavailable catalog reports missing
     /// SciPy while keeping Sage entries usable.
+    pub fn set_active_backend(&mut self, backend: BackendId) {
+        self.active_backend = backend;
+    }
+
+    pub fn constants_supported(&self) -> bool {
+        BackendCapabilities::for_backend(self.active_backend)
+            .supports(BackendFeature::PhysicalConstants)
+    }
+
+    pub fn constants_unavailable_message(&self) -> String {
+        if self.active_backend == BackendId::Maxima {
+            crate::cas::maxima::constants_unavailable_message().to_string()
+        } else {
+            BackendCapabilities::for_backend(self.active_backend)
+                .unsupported_message(BackendFeature::PhysicalConstants)
+        }
+    }
+
+    fn unsupported_constants_catalog(&self, message: String) -> ConstantsCatalog {
+        ConstantsCatalog {
+            available: false,
+            codata: None,
+            entries: Vec::new(),
+            error: Some(message),
+        }
+    }
+
     pub fn set_constants_outcome(&mut self, outcome: Result<ConstantsCatalog, String>) {
+        if !self.constants_supported() {
+            let fallback = self.constants_unavailable_message();
+            match outcome {
+                Ok(catalog) => {
+                    let message = catalog
+                        .error
+                        .clone()
+                        .filter(|message| !message.trim().is_empty())
+                        .unwrap_or(fallback);
+                    self.constants_catalog = self.unsupported_constants_catalog(message.clone());
+                    self.constants_status = ConstantsLoadState::Unavailable(message);
+                }
+                Err(message) => {
+                    self.constants_catalog = self.unsupported_constants_catalog(message.clone());
+                    self.constants_status = ConstantsLoadState::Error(message);
+                }
+            }
+            self.invalidate_constants_cache();
+            return;
+        }
         match outcome {
             Ok(mut catalog) => {
                 if catalog.available {
@@ -598,10 +648,17 @@ impl BrowserState {
     }
 
     /// Invalidate runtime SciPy entries when the bridge restarts while keeping
-    /// the static Sage constants available and marked as loading.
+    /// the static Sage constants available and marked as loading. Backends
+    /// without a physical constants catalog stay empty/unavailable instead.
     pub fn reset_constants_for_restart(&mut self) {
-        self.constants_catalog = static_sage_catalog();
-        self.constants_status = ConstantsLoadState::Loading;
+        if self.constants_supported() {
+            self.constants_catalog = static_sage_catalog();
+            self.constants_status = ConstantsLoadState::Loading;
+        } else {
+            let message = self.constants_unavailable_message();
+            self.constants_catalog = self.unsupported_constants_catalog(message.clone());
+            self.constants_status = ConstantsLoadState::Unavailable(message);
+        }
         self.constants_message = None;
         self.invalidate_constants_cache();
     }
@@ -613,12 +670,18 @@ impl BrowserState {
     }
 
     /// Surface a bridge-level error (for example interpreter discovery or
-    /// worker crash) while keeping static Sage constants usable.
+    /// worker crash) while keeping static Sage constants usable. Backends
+    /// without a constants catalog never inject stale Sage entries.
     pub fn set_constants_bridge_error(&mut self, message: String) {
+        let entries = if self.constants_supported() {
+            ConstantsCatalog::static_sage_entries()
+        } else {
+            Vec::new()
+        };
         self.constants_catalog = ConstantsCatalog {
             available: false,
             codata: None,
-            entries: ConstantsCatalog::static_sage_entries(),
+            entries,
             error: Some(message.clone()),
         };
         self.constants_status = ConstantsLoadState::Error(message);
