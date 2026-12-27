@@ -257,11 +257,20 @@ fn symbolic_constants_help_entry_context_and_completions() {
         "exact",
         "approximate",
         "collision",
+        "picker",
+        "preferred",
+        "fallback",
+        "unavailable",
         "#c",
+        "#hbar",
         "#e",
         "#m_e",
         "#k_B",
+        "#N_A",
         "#i",
+        "Enter",
+        "`Up`/`Down`",
+        "Esc",
         "SciPy",
         "catalog",
         "Constants tab",
@@ -2534,6 +2543,87 @@ fn quick_start_help_documents_export_controls() {
 }
 
 #[test]
+fn quick_start_and_functions_help_document_in_place_assist_and_keyboard_model() {
+    let quick = quick_start();
+    assert!(
+        quick.summary.contains("picker") && quick.summary.contains("Tab"),
+        "quick_start summary should mention pickers and Tab: {}",
+        quick.summary
+    );
+    let note = quick.note.expect("quick_start note");
+    for needle in [
+        "constants picker",
+        "preferred short aliases",
+        "#c",
+        "#hbar",
+        "#k_B",
+        "#N_A",
+        "specific alias rows",
+        "fallback `#slug`",
+        "friendly unavailable note",
+        "`unit(`",
+        "`to `",
+        "`-> `",
+        "9.81",
+        "grouped by category",
+        "dimension-compatible",
+        "5 m to ",
+        "100 km/h to ",
+        "unknown dimensions",
+        "signature",
+        "description",
+        "example",
+        "contextual ranking",
+        "`Enter` always evaluates",
+        "`Up`/`Down`",
+        "`Tab` or a mouse click",
+        "`Esc` dismisses",
+        "ordinary typing never auto-opens",
+        "Rail and Desk",
+        "color schemes",
+        "narrow windows",
+    ] {
+        assert!(
+            note.contains(needle),
+            "quick_start note missing in-place assist needle {needle:?}"
+        );
+    }
+
+    let functions = entry("functions").expect("functions help entry");
+    assert!(
+        functions.summary.contains("signature")
+            && functions.summary.contains("description")
+            && functions.summary.contains("example"),
+        "functions summary should mention enriched completion details: {}",
+        functions.summary
+    );
+    let functions_note = functions.note.expect("functions note");
+    for needle in [
+        "signature",
+        "description",
+        "example",
+        "contextually",
+        "commands first at top level",
+        "functions first in function contexts",
+        "units first at unit positions",
+        "constants after `#`",
+        "Ordinary typing never opens",
+        "`Tab`",
+        "`Up`/`Down`",
+        "`Enter`",
+        "`Esc`",
+        "Rail and Desk",
+        "color schemes",
+        "narrow windows",
+    ] {
+        assert!(
+            functions_note.contains(needle),
+            "functions note missing completion/keyboard needle {needle:?}"
+        );
+    }
+}
+
+#[test]
 fn prefix_plot_help_readme_context_and_completions() {
     let plot = entry("plot").expect("plot help entry");
     assert!(
@@ -2885,6 +2975,17 @@ fn units_help_entry_context_and_completions() {
         "10 significant digits",
         "approx",
         "N",
+        "picker",
+        "Tab",
+        "9.81",
+        "dimension-compatible",
+        "100 km/h to",
+        "grouped by category",
+        "Enter",
+        "`Up`/`Down`",
+        "Esc",
+        "both layouts",
+        "narrow windows",
         "incompatible",
         "dimension",
         "non-scalar",
@@ -3282,4 +3383,187 @@ fn readme_documents_units_and_conversions() {
         !readme.contains("units and conversions are not implemented"),
         "README still has stale units note"
     );
+}
+
+#[test]
+fn readme_and_guides_document_in_place_assist_and_keyboard_model() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    let readme = include_str!("../../README.md");
+    let readme_lower = normalize(&readme.to_lowercase());
+    for needle in [
+        "in-place assist and completion",
+        "constants picker",
+        "preferred",
+        "#c",
+        "#hbar",
+        "#k_b",
+        "#n_a",
+        "specific alias",
+        "fallback",
+        "#slug",
+        "static sage",
+        "unavailable note",
+        "unit(",
+        "to ",
+        "-> ",
+        "9.81",
+        "dimension-compatible",
+        "5 m to",
+        "100 km/h to",
+        "temperature",
+        "unknown",
+        "grouped by category",
+        "signature",
+        "description",
+        "example",
+        "contextual",
+        "`enter` always evaluates",
+        "up`/`down`",
+        "`tab` or a mouse click",
+        "`esc` dismisses",
+        "typing filters",
+        "ordinary typing never",
+        "rail",
+        "desk",
+        "color schemes",
+        "narrow windows",
+    ] {
+        assert!(
+            readme_lower.contains(needle),
+            "README missing in-place assist needle {needle:?}"
+        );
+    }
+
+    for (path, doc, needles) in [
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+            &[
+                "constants picker",
+                "unit picker",
+                "signature, description, and example",
+                "contextually",
+                "`enter` always evaluates",
+                "up`/`down`",
+                "`tab` or a mouse click",
+                "`esc` dismisses",
+                "ordinary typing never opens",
+                "rail",
+                "desk",
+                "color schemes",
+                "narrow windows",
+            ][..],
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            include_str!("../../docs/guide/constants-and-units.md"),
+            &[
+                "constants picker",
+                "preferred conventional short alias",
+                "#c",
+                "#hbar",
+                "#k_b",
+                "#n_a",
+                "specific alias row",
+                "fallback `#slug`",
+                "friendly unavailable note",
+                "unit pickers",
+                "`unit(`",
+                "`to `",
+                "`-> `",
+                "9.81",
+                "grouped by category",
+                "dimension-compatible",
+                "5 m to",
+                "100 km/h to",
+                "temperature",
+                "cannot be inferred",
+                "signature, description, and example",
+                "`enter` always evaluates",
+                "up`/`down`",
+                "`tab` or a mouse click",
+                "`esc` dismisses",
+                "ordinary typing never opens",
+                "narrow windows",
+            ][..],
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+            &[
+                "keyboard shortcuts",
+                "`enter` evaluates",
+                "`esc` dismisses the tour",
+                "up`/`down` move the highlighted suggestion",
+                "`tab` opens the completion/unit picker",
+                "typing filters an open list",
+                "ordinary typing never auto-opens completion",
+                "constants picker on `#`",
+                "unit pickers after `unit(`",
+                "9.81",
+                "signature/description/example",
+                "rail",
+                "desk",
+                "color schemes",
+                "narrow windows",
+                "clamp horizontally",
+            ][..],
+        ),
+    ] {
+        let lower = normalize(&doc.to_lowercase());
+        for needle in needles {
+            assert!(
+                lower.contains(needle),
+                "{path} missing in-place assist needle {needle:?}"
+            );
+        }
+    }
+
+    let stale_needles = [
+        "tab-only",
+        "tab only",
+        "tab cycles",
+        "cycle the completion",
+        "open/cycle",
+        "shift+tab",
+        "tab-driven",
+        "sole candidate is accepted immediately",
+        "completion popup is tab-only",
+    ];
+    let mut docs: Vec<(&str, &str)> = vec![("README.md", readme)];
+    docs.extend(
+        GUIDE_SOURCES
+            .iter()
+            .map(|source| (source.path, source.markdown)),
+    );
+    for (path, text) in docs {
+        let lower = normalize(&text.to_lowercase());
+        for stale in stale_needles {
+            assert!(
+                !lower.contains(stale),
+                "{path} still contains stale completion wording {stale:?}"
+            );
+        }
+    }
+    for key in ["quick_start", "constants", "units", "functions"] {
+        let entry = entry(key).unwrap_or_else(|| panic!("missing {key} help entry"));
+        let text = normalize(
+            &format!(
+                "{} {} {}",
+                entry.summary,
+                entry.note.unwrap_or_default(),
+                entry.syntax.join(" ")
+            )
+            .to_lowercase(),
+        );
+        for stale in stale_needles {
+            assert!(
+                !text.contains(stale),
+                "help entry {key} still contains stale completion wording {stale:?}"
+            );
+        }
+    }
 }

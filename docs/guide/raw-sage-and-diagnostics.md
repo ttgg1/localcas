@@ -18,7 +18,7 @@ Raw Sage is the escape hatch for Sage features outside friendly calculator notat
 - Raw code can define functions, use multiple statements, create general lists/matrices, inequalities, nonlinear systems, or other Sage features not in friendly notation.
 - Friendly input is single-line; raw Sage is the place for multi-statement code, definitions, and general programming.
 - Cancellation replay uses a strict namespace so dependencies fail loudly instead of becoming symbolic placeholders. A replay entry that still fails is reported and dropped, affected queued work gets an error outcome, and later calculations continue normally.
-- Command completion and help cover friendly constructs; raw `sage:` remains useful for Sage-specific APIs and introspection.
+- Command/function completion (with signature, description, and example details) and help cover friendly constructs; raw `sage:` remains useful for Sage-specific APIs and introspection.
 
 ## Sage equivalents
 

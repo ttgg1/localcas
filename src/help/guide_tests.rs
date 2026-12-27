@@ -449,6 +449,15 @@ fn guide_content_and_examples_cover_spec_features() {
         "formula collection",
         "clickable",
         "no network",
+        "in-place",
+        "constants picker",
+        "unit picker",
+        "preferred conventional short alias",
+        "dimension-compatible",
+        "signature, description, and example",
+        "highlighted suggestion",
+        "ordinary typing never",
+        "narrow windows",
     ] {
         assert!(
             text.contains(needle),
