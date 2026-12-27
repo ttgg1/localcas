@@ -7,6 +7,7 @@ pub mod ast;
 pub mod diagnostics;
 pub mod latex;
 pub mod lexer;
+pub mod maxima;
 pub mod names;
 pub mod parser;
 pub mod sage;
@@ -14,6 +15,7 @@ pub mod sympy;
 pub mod units;
 
 pub use ast::CalculationKind;
+pub use maxima::expr_to_maxima;
 pub use sage::expr_to_sage;
 pub use sympy::expr_to_sympy;
 
