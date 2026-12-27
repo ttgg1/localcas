@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::{HistoryEntry, Outcome};
+use crate::assist::PopupMode;
 use crate::mathlang::CalculationKind;
 
 fn entry_with_input(id: u64, input: &str) -> HistoryEntry {
@@ -76,185 +77,239 @@ fn constant_kind_submits_as_assignment_with_name() {
     );
 }
 
+fn assist_catalog() -> crate::constants::ConstantsCatalog {
+    use crate::sage::protocol::{ConstantEntry, Response};
+    crate::constants::ConstantsCatalog::from_response(Response::Constants {
+        id: 1,
+        ok: true,
+        available: true,
+        codata: Some("CODATA 2022".into()),
+        entries: vec![ConstantEntry {
+            name: "speed_of_light_in_vacuum".into(),
+            title: "speed of light in vacuum".into(),
+            aliases: vec!["c".into(), "speed_of_light".into()],
+            scipy_key: "speed of light in vacuum".into(),
+            value: "299792458.0".into(),
+            unit: "m s^-1".into(),
+            uncertainty: "0.0".into(),
+            relative_uncertainty: "0.0".into(),
+        }],
+        error: None,
+    })
+    .expect("fixture catalog")
+}
+
 #[test]
-fn completion_keys_enter_always_submits_without_opening_or_accepting() {
-    let vars = vec!["a".to_string()];
-    for input in ["pi", "e", "a", "s", "inf"] {
-        let mut completion = None;
-        let action = route_completion_keys(
+fn assist_keys_enter_always_submits_and_closes_popup() {
+    let catalog = assist_catalog();
+    for input in ["pi", "e", "a", "s", "inf", "#c", "5 m to "] {
+        let mut popup = popup_for_input(input, input.len(), &catalog, &[], false);
+        if matches!(input, "#c" | "5 m to ") {
+            assert!(popup.is_some(), "`{input}` should have a popup open");
+        }
+        let action = route_assist_keys(
             input,
             input.len(),
-            &mut completion,
-            CompletionKeys {
+            &mut popup,
+            AssistKeys {
                 enter: true,
                 ..Default::default()
             },
-            &vars,
         );
         assert_eq!(
             action,
-            CompletionKeyAction::Submit,
+            AssistKeyAction::Submit,
             "`{input}` + Enter must evaluate, not complete"
         );
         assert!(
-            completion.is_none(),
-            "`{input}` + Enter must not open a completion popup"
+            popup.is_none(),
+            "`{input}` + Enter must close any open popup"
         );
     }
 }
 
 #[test]
-fn completion_keys_tab_cycles_accepts_and_escape_dismisses() {
-    // Multiple candidates: Tab opens the popup and selects the first one.
-    let mut completion = None;
-    let action = route_completion_keys(
+fn assist_keys_tab_accepts_open_popup_and_escape_dismisses_then_clears() {
+    let catalog = assist_catalog();
+
+    // Tab with no popup is handled by the caller (opens explicitly); the pure
+    // routing never auto-accepts a sole candidate or cycles candidates.
+    let mut closed = None;
+    assert_eq!(
+        route_assist_keys(
+            "s",
+            1,
+            &mut closed,
+            AssistKeys {
+                tab: true,
+                ..Default::default()
+            }
+        ),
+        AssistKeyAction::None
+    );
+    assert!(closed.is_none());
+
+    let popup = popup_for_input("s", 1, &catalog, &[], true).expect("explicit Tab opens popup");
+    assert_eq!(popup.mode, PopupMode::Completion);
+    assert!(popup.rows.len() > 1);
+    let mut state = Some(popup);
+
+    // Up/Shift+Tab move backward; Down moves forward; selection wraps.
+    let len = state.as_ref().unwrap().rows.len();
+    assert_eq!(
+        route_assist_keys(
+            "s",
+            1,
+            &mut state,
+            AssistKeys {
+                up: true,
+                ..Default::default()
+            }
+        ),
+        AssistKeyAction::None
+    );
+    assert_eq!(state.as_ref().unwrap().selected, len - 1);
+    assert_eq!(
+        route_assist_keys(
+            "s",
+            1,
+            &mut state,
+            AssistKeys {
+                backtab: true,
+                ..Default::default()
+            }
+        ),
+        AssistKeyAction::None
+    );
+    assert_eq!(state.as_ref().unwrap().selected, len - 2);
+    assert_eq!(
+        route_assist_keys(
+            "s",
+            1,
+            &mut state,
+            AssistKeys {
+                down: true,
+                ..Default::default()
+            }
+        ),
+        AssistKeyAction::None
+    );
+    assert_eq!(state.as_ref().unwrap().selected, len - 1);
+
+    state.as_mut().unwrap().selected = 0;
+    let selected = state.as_ref().unwrap().rows[0].insert_text.clone();
+    let action = route_assist_keys(
         "s",
         1,
-        &mut completion,
-        CompletionKeys {
+        &mut state,
+        AssistKeys {
             tab: true,
             ..Default::default()
         },
-        &[],
-    );
-    assert_eq!(action, CompletionKeyAction::None);
-    let opened = completion.clone().expect("Tab opens popup for `s`");
-    assert!(opened.candidates.len() > 1);
-    assert_eq!(opened.selected, 0);
-
-    route_completion_keys(
-        "s",
-        1,
-        &mut completion,
-        CompletionKeys {
-            tab: true,
-            ..Default::default()
-        },
-        &[],
-    );
-    assert_eq!(completion.as_ref().unwrap().selected, 1);
-    route_completion_keys(
-        "s",
-        1,
-        &mut completion,
-        CompletionKeys {
-            backtab: true,
-            ..Default::default()
-        },
-        &[],
-    );
-    assert_eq!(completion.as_ref().unwrap().selected, 0);
-
-    // Escape dismisses before clearing; a second Escape clears.
-    let action = route_completion_keys(
-        "s",
-        1,
-        &mut completion,
-        CompletionKeys {
-            escape: true,
-            ..Default::default()
-        },
-        &[],
-    );
-    assert_eq!(action, CompletionKeyAction::None);
-    assert!(completion.is_none());
-    let action = route_completion_keys(
-        "s",
-        1,
-        &mut completion,
-        CompletionKeys {
-            escape: true,
-            ..Default::default()
-        },
-        &[],
-    );
-    assert_eq!(action, CompletionKeyAction::ClearInput);
-
-    // Single candidate: Tab accepts the identical candidate directly.
-    let mut completion = None;
-    let action = route_completion_keys(
-        "oo",
-        2,
-        &mut completion,
-        CompletionKeys {
-            tab: true,
-            ..Default::default()
-        },
-        &[],
     );
     assert_eq!(
         action,
-        CompletionKeyAction::Accept {
-            input: "oo".to_string(),
-            cursor: 2
+        AssistKeyAction::Accept {
+            input: selected.clone(),
+            cursor: selected.len(),
         }
     );
-    assert!(completion.is_none());
+    assert!(state.is_none());
 
-    // `pi`: sole candidate, Tab accepts identical text.
-    let mut completion = None;
-    let action = route_completion_keys(
+    // A single candidate still requires an explicit open, then Tab accepts.
+    let popup = popup_for_input("pi", 2, &catalog, &[], true).expect("pi popup");
+    assert_eq!(popup.mode, PopupMode::Completion);
+    assert!(popup.rows.iter().any(|row| row.insert_text == "pi"));
+    let mut state = Some(popup);
+    let action = route_assist_keys(
         "pi",
         2,
-        &mut completion,
-        CompletionKeys {
+        &mut state,
+        AssistKeys {
             tab: true,
             ..Default::default()
         },
-        &[],
     );
     assert_eq!(
         action,
-        CompletionKeyAction::Accept {
+        AssistKeyAction::Accept {
             input: "pi".to_string(),
-            cursor: 2
+            cursor: 2,
         }
     );
 
-    // `e`: Tab opens the candidate list (including `e` itself).
-    let mut completion = None;
-    let action = route_completion_keys(
-        "e",
-        1,
-        &mut completion,
-        CompletionKeys {
-            tab: true,
-            ..Default::default()
-        },
-        &[],
-    );
-    assert_eq!(action, CompletionKeyAction::None);
-    let popup = completion.expect("Tab opens popup for `e`");
-    assert!(popup.candidates.iter().any(|c| c.text == "e"));
-
-    // Session variable `a`: typing still never opens a popup; Tab exposes it.
+    // Session variable `a` opens via explicit Tab and Enter submits.
     let vars = vec!["a".to_string()];
-    let mut completion = None;
-    let action = route_completion_keys(
-        "a",
-        1,
-        &mut completion,
-        CompletionKeys {
-            enter: true,
-            ..Default::default()
-        },
-        &vars,
+    let popup = popup_for_input("a", 1, &catalog, &vars, true).expect("session variable popup");
+    assert!(popup.rows.iter().any(|row| row.insert_text == "a"));
+    let mut closed = None;
+    assert_eq!(
+        route_assist_keys(
+            "a",
+            1,
+            &mut closed,
+            AssistKeys {
+                enter: true,
+                ..Default::default()
+            }
+        ),
+        AssistKeyAction::Submit
     );
-    assert_eq!(action, CompletionKeyAction::Submit);
-    assert!(completion.is_none());
 
-    let mut completion = None;
-    let action = route_completion_keys(
-        "a",
-        1,
-        &mut completion,
-        CompletionKeys {
-            tab: true,
-            ..Default::default()
-        },
-        &vars,
+    // Escape dismisses before clearing; a second Escape clears.
+    let popup = popup_for_input("5 m to ", 7, &catalog, &[], false).expect("unit popup");
+    let mut state = Some(popup);
+    assert_eq!(
+        route_assist_keys(
+            "5 m to ",
+            7,
+            &mut state,
+            AssistKeys {
+                escape: true,
+                ..Default::default()
+            }
+        ),
+        AssistKeyAction::Dismiss
     );
-    assert_eq!(action, CompletionKeyAction::None);
-    let popup = completion.expect("Tab opens popup for session variable `a`");
-    assert!(popup.candidates.iter().any(|c| c.text == "a"));
+    assert!(state.is_none());
+    assert_eq!(
+        route_assist_keys(
+            "5 m to ",
+            7,
+            &mut state,
+            AssistKeys {
+                escape: true,
+                ..Default::default()
+            }
+        ),
+        AssistKeyAction::ClearInput
+    );
+}
+
+#[test]
+fn ordinary_typing_never_opens_popup_while_triggers_do() {
+    let catalog = assist_catalog();
+    for input in [
+        "s", "pi", "e", "a", "x", "x ", "5 m", "9.81 ", "2 + 3", "sin(x)", "5 m to",
+    ] {
+        assert!(
+            popup_for_input(input, input.len(), &catalog, &[], false).is_none(),
+            "ordinary typing `{input}` must not open a popup"
+        );
+    }
+    for (input, expected) in [
+        ("#", PopupMode::Constants),
+        ("#spe", PopupMode::Constants),
+        ("unit(", PopupMode::Units),
+        ("5 m to ", PopupMode::Units),
+        ("5 m -> ", PopupMode::Units),
+    ] {
+        let popup = popup_for_input(input, input.len(), &catalog, &[], false)
+            .unwrap_or_else(|| panic!("`{input}` should open a popup"));
+        assert_eq!(popup.mode, expected, "`{input}` popup mode");
+    }
+    let popup = popup_for_input("9.81 ", 5, &catalog, &[], true).expect("Tab opens units");
+    assert_eq!(popup.mode, PopupMode::Units);
+    let popup = popup_for_input("5 m", 3, &catalog, &[], true).expect("Tab opens completion");
+    assert_eq!(popup.mode, PopupMode::Completion);
 }

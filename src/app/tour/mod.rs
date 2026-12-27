@@ -148,8 +148,8 @@ static RAIL_STEPS: [TourStep; 8] = [
     TourStep {
         id: "rail-enter-tab",
         target: TourTarget::InputCard,
-        title: "Enter evaluates, Tab completes",
-        body: "Press Enter to evaluate, queuing behind any running calculation. Completion is Tab-only: press Tab to open the completion popup, Shift+Tab to move backward, and Enter always evaluates instead of accepting a completion.",
+        title: "Enter evaluates, Tab accepts suggestions",
+        body: "Press Enter to evaluate, queuing behind any running calculation. Typing # opens the constants picker, and unit( or to opens unit pickers. Tab opens the completion popup or accepts the highlighted row, Up/Down move the selection, and Escape dismisses the popup before clearing the input. Enter always evaluates.",
         demo_input: None,
     },
     TourStep {
@@ -170,7 +170,7 @@ static RAIL_STEPS: [TourStep; 8] = [
         id: "rail-session-vars",
         target: TourTarget::RailHistory,
         title: "Session variables and symbolic constants",
-        body: "Assign a value with a = 5 and reuse it in later calculations, or declare a symbolic constant with phi = const. Session variables and constants are available in Tab completion and history.",
+        body: "Assign a value with a = 5 and reuse it in later calculations, or declare a symbolic constant with phi = const. Session variables and constants are available in the suggestion popup and history.",
         demo_input: None,
     },
     TourStep {
@@ -207,8 +207,8 @@ static DESK_STEPS: [TourStep; 8] = [
     TourStep {
         id: "desk-enter-tab",
         target: TourTarget::InputCard,
-        title: "Enter evaluates, Tab completes",
-        body: "Press Enter to evaluate, queuing behind any running calculation. Completion is Tab-only: press Tab to open the completion popup, Shift+Tab to move backward, and Enter always evaluates instead of accepting a completion.",
+        title: "Enter evaluates, Tab accepts suggestions",
+        body: "Press Enter to evaluate, queuing behind any running calculation. Typing # opens the constants picker, and unit( or to opens unit pickers. Tab opens the completion popup or accepts the highlighted row, Up/Down move the selection, and Escape dismisses the popup before clearing the input. Enter always evaluates.",
         demo_input: None,
     },
     TourStep {
@@ -229,7 +229,7 @@ static DESK_STEPS: [TourStep; 8] = [
         id: "desk-session-vars",
         target: TourTarget::DeskHistory,
         title: "Session variables and symbolic constants",
-        body: "Assign a value with a = 5 and reuse it later, or declare a symbolic constant with phi = const. Successful assignments and constants appear in the History sidebar and in Tab completion.",
+        body: "Assign a value with a = 5 and reuse it later, or declare a symbolic constant with phi = const. Successful assignments and constants appear in the History sidebar and in the suggestion popup.",
         demo_input: None,
     },
     TourStep {

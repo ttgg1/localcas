@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::{HistoryEntry, Outcome};
+use crate::assist::{completion_popup, update_popup, AssistPopup, CompletionContext};
 use crate::help::{all_entries, templates};
 use crate::mathlang::CalculationKind;
 
@@ -209,73 +210,81 @@ fn session_var_names_extracts_unique_successful_assignments_in_order() {
         CalculationKind::Constant { name: "phi".into() },
         succeeded(),
     )]);
-    let completion = build_completion_state("ph", 0, &names).expect("phi completion");
-    assert_eq!(completion.candidates.len(), 1);
-    assert_eq!(completion.candidates[0].text, "phi");
-    assert_eq!(completion.candidates[0].detail, "Session variable");
+    let completion =
+        completion_popup("ph", 0, &names, CompletionContext::TopLevel).expect("phi completion");
+    assert_eq!(completion.rows.len(), 1);
+    assert_eq!(completion.rows[0].insert_text, "phi");
+    assert_eq!(completion.rows[0].detail, "Session variable");
 }
 
 #[test]
-fn completion_cycles_and_accepts_replacing_word() {
+fn completion_popup_moves_selection_and_accepts_replacing_word() {
     let vars = vec!["alpha".to_string()];
-    let mut state = build_completion_state("si", 0, &vars).expect("si completions");
-    let first = state
-        .selected_completion()
+    let mut popup =
+        completion_popup("si", 0, &vars, CompletionContext::TopLevel).expect("si completions");
+    let first = popup
+        .selected_row()
         .expect("first candidate")
-        .text
+        .insert_text
         .clone();
     assert!(first.starts_with("si"));
-    let len = state.candidates.len();
+    let len = popup.rows.len();
     assert!(len > 1);
 
-    state.cycle(true);
-    assert_eq!(state.selected, len - 1);
-    state.cycle(false);
-    assert_eq!(state.selected, 0);
+    popup.move_selection(true);
+    assert_eq!(popup.selected, len - 1);
+    popup.move_selection(false);
+    assert_eq!(popup.selected, 0);
 
-    state.selected = state
-        .candidates
+    popup.selected = popup
+        .rows
         .iter()
-        .position(|c| c.text == "sin")
+        .position(|row| row.insert_text == "sin")
         .expect("sin candidate");
-    assert_eq!(state.accept("si(x)", 2), Some(("sin(x)".to_string(), 3)));
-    assert_eq!(state.accept("si + 1", 2), Some(("sin + 1".to_string(), 3)));
+    assert_eq!(popup.accept("si(x)", 2), Some(("sin(x)".to_string(), 3)));
+    assert_eq!(popup.accept("si + 1", 2), Some(("sin + 1".to_string(), 3)));
 }
 
 #[test]
-fn completion_state_handles_empty_and_variables() {
-    assert_eq!(build_completion_state("zz", 0, &[]), None);
+fn completion_popup_handles_empty_and_variables() {
+    assert!(completion_popup("zz", 0, &[], CompletionContext::TopLevel).is_none());
     let vars = vec!["alpha".to_string()];
-    let state = build_completion_state("al", 0, &vars).expect("alpha completion");
-    assert_eq!(state.candidates.len(), 1);
-    assert_eq!(state.candidates[0].text, "alpha");
-    assert_eq!(state.candidates[0].detail, "Session variable");
+    let popup =
+        completion_popup("al", 0, &vars, CompletionContext::TopLevel).expect("alpha completion");
+    assert_eq!(popup.rows.len(), 1);
+    assert_eq!(popup.rows[0].insert_text, "alpha");
+    assert_eq!(popup.rows[0].detail, "Session variable");
     assert_eq!(
-        state.accept("al + 1", 2),
+        popup.accept("al + 1", 2),
         Some(("alpha + 1".to_string(), 5))
     );
 
-    let mut empty = CompletionState::default();
-    empty.cycle(false);
-    empty.cycle(true);
+    let empty = AssistPopup::default();
     assert_eq!(empty.selected, 0);
     assert_eq!(empty.accept("x", 1), None);
 }
 
 #[test]
-fn update_completion_state_preserves_selection_for_same_candidates() {
-    let mut initial = build_completion_state("si", 0, &[]).expect("si completions");
+fn update_popup_preserves_selection_for_same_candidates() {
+    let catalog = crate::constants::ConstantsCatalog {
+        available: false,
+        codata: None,
+        entries: Vec::new(),
+        error: None,
+    };
+    let mut initial =
+        completion_popup("si", 0, &[], CompletionContext::TopLevel).expect("si completions");
     initial.selected = 1;
-    let updated = update_completion_state(Some(initial.clone()), "si", 0, &[])
-        .expect("unchanged completions");
+    let updated =
+        update_popup(Some(&initial), "si", 2, &catalog, &[], false).expect("unchanged completions");
     assert_eq!(updated.selected, 1);
 
-    let narrowed = update_completion_state(Some(initial.clone()), "sin", 0, &[])
-        .expect("narrowed completions");
+    let narrowed =
+        update_popup(Some(&initial), "sin", 3, &catalog, &[], false).expect("narrowed completions");
     assert_eq!(narrowed.selected, 0);
-    assert_ne!(narrowed.candidates, initial.candidates);
+    assert_ne!(narrowed.rows, initial.rows);
 
-    assert!(update_completion_state(Some(initial), "zz", 0, &[]).is_none());
+    assert!(update_popup(Some(&initial), "zz", 2, &catalog, &[], false).is_none());
 }
 
 #[test]

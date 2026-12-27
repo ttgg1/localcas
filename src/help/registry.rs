@@ -5,7 +5,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "quick_start",
         title: "Quick Start",
         category: "Getting started",
-        summary: "Type a calculation in friendly notation and press Enter; Tab completes names and F1 opens this help.",
+        summary: "Type a calculation in friendly notation and press Enter; Tab shows or accepts suggestions and F1 opens this help.",
         syntax: &[
             "<expression>",
             "name = <expression>",

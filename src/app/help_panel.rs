@@ -1,4 +1,4 @@
-use crate::help::{self, Completion, Template};
+use crate::help::{self, Template};
 use crate::mathlang::CalculationKind;
 
 use super::{HistoryEntry, Outcome};
@@ -34,45 +34,6 @@ pub struct HelpActions {
     pub open_constants: bool,
     pub open_guide: bool,
     pub start_tour: bool,
-}
-
-/// Completion popup state for the current input word.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct CompletionState {
-    pub candidates: Vec<Completion>,
-    pub selected: usize,
-    pub word_start: usize,
-}
-
-impl CompletionState {
-    pub fn selected_completion(&self) -> Option<&Completion> {
-        self.candidates.get(self.selected)
-    }
-
-    /// Move the selection forward or backward, wrapping at the ends.
-    pub fn cycle(&mut self, backwards: bool) {
-        let len = self.candidates.len();
-        if len == 0 {
-            return;
-        }
-        self.selected %= len;
-        if backwards {
-            self.selected = (self.selected + len - 1) % len;
-        } else {
-            self.selected = (self.selected + 1) % len;
-        }
-    }
-
-    /// Replace the current word up to the cursor with the selected candidate.
-    pub fn accept(&self, input: &str, cursor_byte: usize) -> Option<(String, usize)> {
-        let candidate = self.selected_completion()?;
-        Some(replace_completion(
-            input,
-            cursor_byte,
-            self.word_start,
-            &candidate.text,
-        ))
-    }
 }
 
 /// Render the shared contextual help panel.
@@ -273,120 +234,6 @@ pub fn session_var_names(entries: &[HistoryEntry]) -> Vec<String> {
         }
     }
     names
-}
-
-/// Build a completion popup state for `word`, or `None` if nothing matches.
-pub fn build_completion_state(
-    word: &str,
-    word_start: usize,
-    session_vars: &[String],
-) -> Option<CompletionState> {
-    let candidates = help::completions(word, session_vars);
-    if candidates.is_empty() {
-        None
-    } else {
-        Some(CompletionState {
-            candidates,
-            selected: 0,
-            word_start,
-        })
-    }
-}
-
-/// Refresh the completion popup while keeping the selection when the word and
-/// candidate list are unchanged (so Tab/arrow cycling survives repaints).
-pub fn update_completion_state(
-    existing: Option<CompletionState>,
-    word: &str,
-    word_start: usize,
-    session_vars: &[String],
-) -> Option<CompletionState> {
-    let next = build_completion_state(word, word_start, session_vars)?;
-    if let Some(mut current) = existing {
-        if current.word_start == next.word_start && current.candidates == next.candidates {
-            current.selected = current
-                .selected
-                .min(current.candidates.len().saturating_sub(1));
-            return Some(current);
-        }
-    }
-    Some(next)
-}
-
-/// Key presses relevant to completion popup routing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct CompletionKeys {
-    pub enter: bool,
-    pub escape: bool,
-    pub tab: bool,
-    pub backtab: bool,
-}
-
-/// Outcome of routing completion-related keys for one editor frame.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CompletionKeyAction {
-    None,
-    Submit,
-    Accept { input: String, cursor: usize },
-    ClearInput,
-}
-
-/// Route completion popup keys without UI state.
-///
-/// Plain typing never opens or accepts completions: the popup is only created
-/// by an explicit Tab/Shift+Tab, and Enter always submits the calculation.
-/// Tab opens the popup or cycles candidates (accepting a sole candidate);
-/// Shift+Tab moves backward; Escape dismisses the popup before clearing input.
-pub fn route_completion_keys(
-    input: &str,
-    cursor_byte: usize,
-    completion: &mut Option<CompletionState>,
-    keys: CompletionKeys,
-    session_vars: &[String],
-) -> CompletionKeyAction {
-    if keys.enter {
-        *completion = None;
-        return CompletionKeyAction::Submit;
-    }
-    if keys.tab || keys.backtab {
-        let backwards = keys.backtab && !keys.tab;
-        if let Some(state) = completion.as_mut() {
-            if state.candidates.len() <= 1 {
-                let accepted = state.accept(input, cursor_byte);
-                *completion = None;
-                return match accepted {
-                    Some((input, cursor)) => CompletionKeyAction::Accept { input, cursor },
-                    None => CompletionKeyAction::None,
-                };
-            }
-            state.cycle(backwards);
-            return CompletionKeyAction::None;
-        }
-        let (word, word_start) = current_word(input, cursor_byte);
-        let Some(mut state) = build_completion_state(&word, word_start, session_vars) else {
-            return CompletionKeyAction::None;
-        };
-        if state.candidates.len() <= 1 {
-            let accepted = state.accept(input, cursor_byte);
-            return match accepted {
-                Some((input, cursor)) => CompletionKeyAction::Accept { input, cursor },
-                None => CompletionKeyAction::None,
-            };
-        }
-        if backwards {
-            state.selected = state.candidates.len() - 1;
-        }
-        *completion = Some(state);
-        return CompletionKeyAction::None;
-    }
-    if keys.escape {
-        if completion.is_some() {
-            *completion = None;
-            return CompletionKeyAction::None;
-        }
-        return CompletionKeyAction::ClearInput;
-    }
-    CompletionKeyAction::None
 }
 
 /// Replace `word_start..cursor` with `replacement`, returning the new text and

@@ -1261,3 +1261,807 @@ fn show_steps_click_submits_pending_steps_entry_without_editing_input() {
         );
     }
 }
+
+fn assist_key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+fn assist_text(text: &str) -> egui::Event {
+    egui::Event::Text(text.to_string())
+}
+
+fn render_for_layout(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    layout: LayoutMode,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> Vec<(String, egui::Rect)> {
+    match layout {
+        LayoutMode::Rail => render_rail(ctx, app, size, events),
+        LayoutMode::Desk => render_desk(ctx, app, size, events),
+    }
+}
+
+/// Warm up two frames so the input card's initial focus request is active.
+fn warm_assist_input(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    layout: LayoutMode,
+    size: egui::Vec2,
+) {
+    let _ = render_for_layout(ctx, app, layout, size, vec![]);
+    let _ = render_for_layout(ctx, app, layout, size, vec![]);
+    assert!(!app.focus_input, "input focus should have been requested");
+}
+
+fn app_with_assist_constants(ctx: &egui::Context) -> LocalCasApp {
+    let mut app = LocalCasApp::test_app(ctx);
+    app.browser
+        .set_constants_outcome(Ok(constants_test_catalog()));
+    app
+}
+
+fn find_row_rect(texts: &[(String, egui::Rect)], prefix: &str) -> egui::Rect {
+    texts
+        .iter()
+        .find(|(text, _)| text.starts_with(prefix))
+        .map(|(_, rect)| *rect)
+        .unwrap_or_else(|| {
+            panic!(
+                "missing popup row {prefix:?}; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            )
+        })
+}
+
+#[test]
+fn assist_constants_hash_opens_filters_and_tab_inserts_short_alias() {
+    let ctx = egui::Context::default();
+    let mut app = app_with_assist_constants(&ctx);
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    // Typing `#` opens the constants picker immediately.
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#")]);
+    assert_eq!(app.input, "#");
+    let popup = app
+        .assist_popup
+        .as_ref()
+        .expect("`#` opens constants popup");
+    assert_eq!(popup.mode, crate::assist::PopupMode::Constants);
+    assert_eq!(popup.replace_start, 0);
+    assert!(popup.rows.iter().any(|row| row.insert_text == "#c"));
+
+    // Continuing to type filters the open picker.
+    let texts = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("spe")]);
+    assert_eq!(app.input, "#spe");
+    let popup = app.assist_popup.as_ref().expect("#spe popup");
+    assert_eq!(popup.query, "spe");
+    let selected = popup.selected_row().expect("selected row");
+    assert_eq!(selected.insert_text, "#c");
+    assert!(selected
+        .description
+        .to_lowercase()
+        .contains("speed of light"));
+    let joined = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        joined.contains("#c  —  speed of light in vacuum"),
+        "{joined}"
+    );
+    assert!(joined.contains("Signature: #c"), "{joined}");
+    assert!(joined.contains("Example: #c"), "{joined}");
+    assert!(joined.contains("299792458.0"), "{joined}");
+    assert!(joined.contains("SciPy · CODATA 2022"), "{joined}");
+
+    // Tab accepts the highlighted row without submitting; focus/cursor stay
+    // usable for continued typing.
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "#c");
+    assert!(app.assist_popup.is_none());
+    assert!(app.session.entries.is_empty(), "accepting must not submit");
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text(" + 1")]);
+    assert_eq!(app.input, "#c + 1", "accept keeps focus and cursor");
+    assert!(app.session.entries.is_empty());
+}
+
+#[test]
+fn assist_constants_click_inserts_selected_row_and_specific_alias() {
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+
+    // Clicking the highlighted primary row inserts `#c`.
+    {
+        let ctx = egui::Context::default();
+        let mut app = app_with_assist_constants(&ctx);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#spe")]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let pos = find_row_rect(&texts, "#c  —").center();
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+        }
+        assert_eq!(app.input, "#c");
+        assert!(app.assist_popup.is_none());
+        assert!(app.session.entries.is_empty());
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text(" + 1")]);
+        assert_eq!(app.input, "#c + 1", "click accept keeps focus and cursor");
+    }
+
+    // Clicking an explicit alias row inserts that alias.
+    {
+        let ctx = egui::Context::default();
+        let mut app = app_with_assist_constants(&ctx);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#spe")]);
+        assert!(app
+            .assist_popup
+            .as_ref()
+            .expect("alias popup")
+            .rows
+            .iter()
+            .any(|row| row.insert_text == "#speed_of_light"));
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let pos = find_row_rect(&texts, "#speed_of_light  —").center();
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+        }
+        assert_eq!(app.input, "#speed_of_light");
+        assert!(app.assist_popup.is_none());
+        assert!(app.session.entries.is_empty());
+    }
+}
+
+#[test]
+fn assist_constants_unavailable_keeps_static_rows_and_friendly_note() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#")]);
+    let popup = app.assist_popup.as_ref().expect("unavailable `#` popup");
+    assert_eq!(popup.mode, crate::assist::PopupMode::Constants);
+    assert!(popup
+        .note
+        .as_deref()
+        .is_some_and(|note| note.contains("SciPy")));
+    assert!(popup.rows.iter().any(|row| row.insert_text == "pi"));
+    assert!(popup
+        .rows
+        .iter()
+        .any(|row| row.insert_text == "golden_ratio"));
+    assert!(!popup
+        .rows
+        .iter()
+        .any(|row| row.insert_text.starts_with('#')));
+
+    let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    let joined = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(joined.contains("pi  —"), "static rows missing: {joined}");
+    assert!(
+        joined.contains("SciPy"),
+        "unavailable note missing: {joined}"
+    );
+    assert!(joined.contains("Sage · exact"), "{joined}");
+
+    // Static constants stay selectable even when SciPy is unavailable.
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "pi");
+    assert!(app.assist_popup.is_none());
+    assert!(app.session.entries.is_empty());
+}
+
+#[test]
+fn assist_conversion_target_filters_length_units_and_click_inserts_ft() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m to ")]);
+    let popup = app.assist_popup.as_ref().expect("conversion target popup");
+    assert_eq!(popup.mode, crate::assist::PopupMode::Units);
+    assert_eq!(popup.replace_start, 7);
+    for unit in ["ft", "in", "km"] {
+        assert!(
+            popup.rows.iter().any(|row| row.insert_text == unit),
+            "missing length unit `{unit}`"
+        );
+    }
+    assert!(!popup.rows.iter().any(|row| row.insert_text == "s"));
+    assert!(popup
+        .rows
+        .iter()
+        .all(|row| row.group.as_deref() == Some("Length")));
+    assert!(popup.rows.iter().any(|row| row.meta.contains("Length")));
+
+    let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    let joined = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(joined.contains("Length"), "group heading missing: {joined}");
+    assert!(
+        joined.contains("Meta: Length"),
+        "unit metadata missing: {joined}"
+    );
+
+    let pos = find_row_rect(&texts, "ft  —").center();
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+    }
+    assert_eq!(app.input, "5 m to ft");
+    assert!(app.assist_popup.is_none());
+    assert!(app.session.entries.is_empty(), "accepting must not submit");
+}
+
+#[test]
+fn assist_arrow_navigation_and_tab_inserts_ft() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let layout = LayoutMode::Desk;
+    let size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m to ")]);
+    assert!(app.assist_popup.is_some());
+    for _ in 0..12 {
+        if app
+            .assist_popup
+            .as_ref()
+            .and_then(|popup| popup.selected_row())
+            .is_some_and(|row| row.insert_text == "ft")
+        {
+            break;
+        }
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::ArrowDown, egui::Modifiers::NONE)],
+        );
+    }
+    assert_eq!(
+        app.assist_popup
+            .as_ref()
+            .and_then(|popup| popup.selected_row())
+            .map(|row| row.insert_text.as_str()),
+        Some("ft")
+    );
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "5 m to ft");
+    assert!(app.assist_popup.is_none());
+    assert!(app.session.entries.is_empty());
+}
+
+#[test]
+fn assist_speed_units_unit_call_and_tab_unit_picker_filter() {
+    // Speed conversion target lists velocity units.
+    {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        let layout = LayoutMode::Rail;
+        let size = egui::vec2(1100.0, 760.0);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_text("100 km/h to ")],
+        );
+        let popup = app.assist_popup.as_ref().expect("speed popup");
+        assert_eq!(popup.mode, crate::assist::PopupMode::Units);
+        for unit in ["m/s", "km/h", "mph"] {
+            assert!(
+                popup.rows.iter().any(|row| row.insert_text == unit),
+                "missing speed unit `{unit}`"
+            );
+        }
+        assert!(!popup.rows.iter().any(|row| row.insert_text == "kg"));
+    }
+
+    // `unit(` opens the all-units picker and typed filtering narrows it.
+    {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        let layout = LayoutMode::Rail;
+        let size = egui::vec2(1100.0, 760.0);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("unit(")]);
+        let popup = app.assist_popup.as_ref().expect("unit( popup");
+        assert_eq!(popup.mode, crate::assist::PopupMode::Units);
+        assert_eq!(popup.replace_start, 5);
+        let all_len = popup.rows.len();
+        assert!(all_len > 20);
+        let groups: std::collections::HashSet<&str> = popup
+            .rows
+            .iter()
+            .filter_map(|row| row.group.as_deref())
+            .collect();
+        assert!(groups.len() > 2, "all units should be grouped");
+
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("k")]);
+        assert_eq!(app.input, "unit(k");
+        let filtered = app.assist_popup.as_ref().expect("filtered unit popup");
+        assert_eq!(filtered.query, "k");
+        assert!(filtered.rows.len() < all_len);
+        assert!(filtered.rows.len() > 1);
+        assert!(filtered.rows.iter().any(|row| row.insert_text == "kg"));
+        assert!(filtered
+            .rows
+            .iter()
+            .all(|row| row.insert_text.to_lowercase().contains('k')
+                || row.description.to_lowercase().contains('k')
+                || row.meta.to_lowercase().contains('k')));
+    }
+
+    // `9.81 ` alone never opens a popup; explicit Tab opens the unit picker.
+    {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        let layout = LayoutMode::Rail;
+        let size = egui::vec2(1100.0, 760.0);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("9.81 ")]);
+        assert_eq!(app.input, "9.81 ");
+        assert!(app.assist_popup.is_none());
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        let popup = app.assist_popup.as_ref().expect("Tab opens unit picker");
+        assert_eq!(popup.mode, crate::assist::PopupMode::Units);
+        assert_eq!(popup.replace_start, 5);
+        assert_eq!(popup.query, "");
+        assert!(popup.rows.iter().any(|row| row.insert_text == "m"));
+    }
+}
+
+#[test]
+fn assist_ordinary_typing_never_opens_popup_and_typing_closes_completion() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m")]);
+    assert_eq!(app.input, "5 m");
+    assert!(
+        app.assist_popup.is_none(),
+        "ordinary typing must not open popup"
+    );
+
+    // Explicit Tab opens completion; typing within the word filters it, then
+    // typing a space closes it when the word/trigger is gone.
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    let popup = app.assist_popup.as_ref().expect("Tab completion popup");
+    assert_eq!(popup.mode, crate::assist::PopupMode::Completion);
+    assert_eq!(popup.query, "m");
+    assert_eq!(popup.replace_start, 2);
+
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("e")]);
+    assert_eq!(app.input, "5 me");
+    let popup = app
+        .assist_popup
+        .as_ref()
+        .expect("filtered completion popup");
+    assert_eq!(popup.query, "me");
+    assert!(popup
+        .rows
+        .iter()
+        .all(|row| row.insert_text.starts_with("me")));
+
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text(" ")]);
+    assert_eq!(app.input, "5 me ");
+    assert!(app.assist_popup.is_none());
+
+    // Clear, then verify deleting an automatic trigger closes its picker.
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "");
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("unit(")]);
+    assert!(app.assist_popup.is_some());
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Backspace, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "unit");
+    assert!(app.assist_popup.is_none());
+
+    // A single completion match still requires explicit Tab to open, then a
+    // second Tab accepts it (no auto-accept/cycling).
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "");
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("pi")]);
+    assert!(app.assist_popup.is_none());
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    let popup = app
+        .assist_popup
+        .as_ref()
+        .expect("single candidate popup opens");
+    assert!(popup.rows.iter().any(|row| row.insert_text == "pi"));
+    assert_eq!(app.input, "pi");
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "pi");
+    assert!(app.assist_popup.is_none());
+    assert!(app.session.entries.is_empty());
+}
+
+#[test]
+fn assist_completion_popup_renders_selected_metadata_and_contextual_ranking() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    // Explicit Tab opens a completion popup with enriched metadata.
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("si")]);
+    assert!(app.assist_popup.is_none());
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    let popup = app.assist_popup.as_ref().expect("completion popup");
+    assert_eq!(popup.mode, crate::assist::PopupMode::Completion);
+    let selected = popup.selected_row().expect("selected completion").clone();
+    assert!(!selected.signature.is_empty());
+    assert!(!selected.description.is_empty());
+    assert!(!selected.example.is_empty());
+    let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    let joined = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        joined.contains(&format!("Signature: {}", selected.signature)),
+        "signature missing: {joined}"
+    );
+    assert!(
+        joined.contains(&selected.description),
+        "description missing: {joined}"
+    );
+    assert!(
+        joined.contains(&format!("Example: {}", selected.example)),
+        "example missing: {joined}"
+    );
+    assert!(
+        joined.contains(&format!("Meta: {}", selected.meta)),
+        "meta missing: {joined}"
+    );
+
+    // Unit-position completion ranks unit rows ahead of functions.
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    warm_assist_input(&ctx, &mut app, layout, size);
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("9.81 m")]);
+    assert!(app.assist_popup.is_none());
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    let popup = app.assist_popup.as_ref().expect("unit position completion");
+    assert_eq!(popup.mode, crate::assist::PopupMode::Completion);
+    let unit_pos = popup
+        .rows
+        .iter()
+        .position(|row| row.insert_text == "m")
+        .expect("unit m");
+    let function_pos = popup
+        .rows
+        .iter()
+        .position(|row| row.insert_text == "mean")
+        .expect("function mean");
+    assert!(
+        unit_pos < function_pos,
+        "unit-position completion should rank units ahead of functions"
+    );
+}
+
+#[test]
+fn assist_up_down_navigate_popup_not_history_then_history_when_closed() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let mut old_one = terminal_entry(1);
+    old_one.input = "9 + 9".into();
+    let mut old_two = terminal_entry(2);
+    old_two.input = "2 + 5".into();
+    app.session = Session::new(vec![old_one, old_two]);
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m to ")]);
+    let popup = app.assist_popup.as_ref().expect("unit popup");
+    let len = popup.rows.len();
+    assert_eq!(popup.selected, 0);
+
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::ArrowDown, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.assist_popup.as_ref().unwrap().selected, 1);
+    assert_eq!(app.input, "5 m to ", "Down must not recall history");
+    assert!(app.history_cursor.is_none());
+
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::ArrowUp, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.assist_popup.as_ref().unwrap().selected, 0);
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::ArrowUp, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.assist_popup.as_ref().unwrap().selected, len - 1);
+    assert_eq!(app.input, "5 m to ", "Up must not recall history");
+    assert!(app.history_cursor.is_none());
+
+    // Escape dismisses the popup; Up/Down now recall history again.
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(app.assist_popup.is_none());
+    assert_eq!(app.input, "5 m to ");
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::ArrowUp, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "2 + 5");
+    assert_eq!(app.history_cursor, Some(1));
+}
+
+#[test]
+fn assist_escape_dismisses_popup_first_then_clears_input() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#spe")]);
+    assert!(app.assist_popup.is_some());
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(app.assist_popup.is_none());
+    assert_eq!(app.input, "#spe", "first Esc dismisses popup only");
+
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(app.assist_popup.is_none());
+    assert_eq!(app.input, "", "second Esc clears input");
+}
+
+#[test]
+fn assist_selection_never_submits_and_enter_evaluates_with_popup_open() {
+    // Selection/click never adds a session entry or bridge submission.
+    {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        let layout = LayoutMode::Rail;
+        let size = egui::vec2(1100.0, 760.0);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        app.session = Session::new(vec![terminal_entry(1)]);
+        app.session.select(Some(1));
+        let snapshot = app.session.clone();
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m")]);
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        assert!(app.assist_popup.is_some());
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let pos = find_row_rect(&texts, "mm  —").center();
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+        }
+        assert_eq!(app.input, "5 mm");
+        assert!(app.assist_popup.is_none());
+        assert_eq!(
+            app.session, snapshot,
+            "click selection must not submit or touch history/selection"
+        );
+    }
+
+    // Enter with a popup open submits exactly once and clears input.
+    {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        let layout = LayoutMode::Rail;
+        let size = egui::vec2(1100.0, 760.0);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m")]);
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        assert!(app.assist_popup.is_some());
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+        );
+        assert!(app.assist_popup.is_none());
+        assert_eq!(app.input, "");
+        assert_eq!(app.session.entries.len(), 1, "Enter submits once");
+        let entry = app.session.entries.last().expect("pending entry");
+        assert_eq!(entry.input, "5 m");
+        assert_eq!(entry.outcome, Outcome::Pending);
+        assert_eq!(app.session.selected, Some(entry.id));
+
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+        );
+        assert_eq!(
+            app.session.entries.len(),
+            1,
+            "empty Enter must not submit again"
+        );
+    }
+}
+
+#[test]
+fn assist_popup_renders_across_layout_schemes_and_window_sizes() {
+    let size_cases = [
+        ("normal", egui::vec2(1100.0, 760.0)),
+        ("narrow", egui::vec2(720.0, 520.0)),
+    ];
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            for (size_label, size) in size_cases {
+                let ctx = egui::Context::default();
+                let scheme = scheme_by_id(scheme_id);
+                apply_visuals(&ctx, &scheme);
+                let mut app = app_with_assist_constants(&ctx);
+                app.settings.layout = layout;
+                warm_assist_input(&ctx, &mut app, layout, size);
+
+                let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#spe")]);
+                assert!(
+                    app.assist_popup.is_some(),
+                    "{scheme_id} {layout:?} {size_label}: popup missing"
+                );
+                let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                let row_rect = find_row_rect(&texts, "#c  —");
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+                assert!(
+                    row_rect.min.x >= screen.min.x - 1.0
+                        && row_rect.min.y >= screen.min.y - 1.0
+                        && row_rect.max.x <= screen.max.x + 1.0
+                        && row_rect.max.y <= screen.max.y + 1.0,
+                    "{scheme_id} {layout:?} {size_label}: popup row overflowed screen: {row_rect:?} in {screen:?}"
+                );
+
+                let pos = row_rect.center();
+                for events in click_positions(egui::PointerButton::Primary, pos) {
+                    let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+                }
+                assert_eq!(
+                    app.input, "#c",
+                    "{scheme_id} {layout:?} {size_label}: popup row not clickable"
+                );
+                assert!(app.session.entries.is_empty());
+            }
+        }
+    }
+}
