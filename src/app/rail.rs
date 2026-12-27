@@ -1,8 +1,9 @@
+use crate::cas::BackendCapabilities;
 use crate::mathlang::CalculationKind;
 use crate::render::{MathRenderer, MathStyle};
 use crate::sage::BridgeHandle;
 
-use super::help_panel::{help_panel, session_var_names, HelpActions};
+use super::help_panel::{help_panel_with_backend, session_var_names, HelpActions};
 use super::preview;
 use super::result_card::{self, ResultCardRequest};
 use super::scheme::math_style;
@@ -32,7 +33,7 @@ impl LocalCasApp {
     pub(super) fn help_rail_ui(&mut self, ui: &mut egui::Ui) {
         let context = self.current_help_context(ui.ctx());
         let mut actions = HelpActions::default();
-        let panel_rect = help_panel(ui, &context, &mut actions);
+        let panel_rect = help_panel_with_backend(ui, &context, &mut actions, self.active_backend);
         self.tour_targets.insert(TourTarget::HelpPanel, panel_rect);
         if let Some(example) = actions.load_example {
             self.apply_example(&example);
@@ -72,6 +73,7 @@ impl LocalCasApp {
         result_card::clear_next_step_buttons(ui.ctx());
         let style = math_style(&self.active_scheme(), ui.ctx().pixels_per_point());
         let session_names = session_var_names(&self.session.entries);
+        let capabilities = self.active_capabilities();
         let entries = &self.session.entries;
         let selected = self.session.selected;
         let renderer = &mut self.renderer;
@@ -111,6 +113,7 @@ impl LocalCasApp {
                         &style,
                         catalog,
                         &session_names,
+                        &capabilities,
                     ) {
                         result_request = Some(request);
                     }
@@ -140,6 +143,7 @@ fn entry_card(
     math_style: &MathStyle,
     catalog: &crate::constants::ConstantsCatalog,
     session_names: &[String],
+    capabilities: &BackendCapabilities,
 ) -> Option<ResultCardRequest> {
     let mut result_request = None;
     ui.allocate_ui_with_layout(
@@ -157,15 +161,18 @@ fn entry_card(
             frame.show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.set_min_height((RAIL_HISTORY_ROW_HEIGHT - 20.0).max(0.0));
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(entry.input.as_str())
-                            .monospace()
-                            .strong(),
+                ui.horizontal(|ui| {
+                    preview::backend_badge(ui, entry.backend);
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(entry.input.as_str())
+                                .monospace()
+                                .strong(),
+                        )
+                        .truncate(),
                     )
-                    .truncate(),
-                )
-                .on_hover_text(entry.input.as_str());
+                    .on_hover_text(entry.input.as_str());
+                });
                 match &entry.kind {
                     CalculationKind::RawSage => {
                         ui.horizontal(|ui| {
@@ -201,6 +208,7 @@ fn entry_card(
                     math_style,
                     catalog,
                     session_names,
+                    capabilities,
                     RAIL_PLOT_MAX_HEIGHT,
                     true,
                 );

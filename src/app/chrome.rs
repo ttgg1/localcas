@@ -2,7 +2,7 @@ use super::{
     all_schemes, apply_visuals, has_exportable_history, help_panel_visible, scheme_by_id, tour,
     ExportFormat, LayoutMode, LocalCasApp,
 };
-use crate::sage::BridgeStatus;
+use crate::cas::{BackendCapabilities, BackendFeature, BackendId, BackendStatus};
 
 /// Logical size of the dedicated header brand mark beside the app title.
 pub(super) const HEADER_MARK_SIZE: f32 = 26.0;
@@ -68,7 +68,7 @@ impl LocalCasApp {
             }
             ui.label(egui::RichText::new("localcas").strong().size(18.0));
             ui.add_space(8.0);
-            status_pill(ui, &self.status);
+            status_pill(ui, self.active_backend, &self.status);
             if let Some(error) = &self.settings_error {
                 ui.colored_label(ui.visuals().error_fg_color, error.as_str());
             }
@@ -175,11 +175,11 @@ impl LocalCasApp {
         let mut start_tour = false;
         let max_scroll_height = (ctx.content_rect().height() - 170.0).max(120.0);
         let modal = egui::Modal::new(egui::Id::unique("localcas_settings")).show(ctx, |ui| {
-            ui.set_width(380.0);
+            ui.set_width(460.0);
             ui.heading("Settings");
             ui.add_space(8.0);
             ui.allocate_ui_with_layout(
-                egui::vec2(380.0, max_scroll_height),
+                egui::vec2(460.0, max_scroll_height),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
                     egui::ScrollArea::vertical()
@@ -189,6 +189,53 @@ impl LocalCasApp {
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
 
+                        ui.strong("CAS backend");
+                        ui.horizontal(|ui| {
+                            ui.radio_value(
+                                &mut self.settings_backend,
+                                BackendId::Sage,
+                                "SageMath (default)",
+                            );
+                            ui.radio_value(&mut self.settings_backend, BackendId::SymPy, "SymPy");
+                        });
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(format!(
+                                    "Active: {}",
+                                    status_text_for_backend(self.active_backend, &self.status)
+                                ))
+                                .small(),
+                            )
+                            .wrap(),
+                        );
+                        if self.settings_backend != self.active_backend {
+                            ui.weak(format!(
+                                "Save switches the active backend to {}.",
+                                self.settings_backend.display_name()
+                            ));
+                        }
+                        if let BackendStatus::Error(details) = &self.status {
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(details.as_str())
+                                        .small()
+                                        .color(ui.visuals().error_fg_color),
+                                )
+                                .wrap(),
+                            );
+                        }
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(backend_capability_summary(
+                                    self.settings_backend,
+                                ))
+                                .small()
+                                .weak(),
+                            )
+                            .wrap(),
+                        );
+
+                        ui.add_space(10.0);
                         ui.strong("Layout");
                         ui.radio_value(
                             &mut self.settings_layout,
@@ -228,8 +275,7 @@ impl LocalCasApp {
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(
-                                    "Optional override for a Python that can import sage.all. \
-                                     Leave blank to auto-detect; takes effect on next launch.",
+                                    "Optional override for a Python that can import sage.all; blank auto-detects.",
                                 )
                                 .weak(),
                             )
@@ -240,16 +286,22 @@ impl LocalCasApp {
                                 .hint_text("Auto-detect")
                                 .desired_width(f32::INFINITY),
                         );
-                        if let BridgeStatus::Error(details) = &self.status {
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(details.as_str())
-                                        .small()
-                                        .color(ui.visuals().error_fg_color),
+                        ui.add_space(10.0);
+                        ui.strong("SymPy Python interpreter");
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(
+                                    "Optional override for a Python that can import sympy; blank auto-detects.",
                                 )
-                                .wrap(),
-                            );
-                        }
+                                .weak(),
+                            )
+                            .wrap(),
+                        );
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.settings_sympy_python)
+                                .hint_text("Auto-detect")
+                                .desired_width(f32::INFINITY),
+                        );
 
                         ui.add_space(10.0);
                         ui.strong("Pandoc executable (Copy Typst)");
@@ -372,20 +424,35 @@ impl LocalCasApp {
             self.close_settings();
             self.start_tour(ctx);
         } else if save {
-            let override_path = self.settings_sage_python.trim();
+            let old_backend = self.settings.backend;
+            let old_sage_python = self.settings.sage_python.clone();
+            let old_sympy_python = self.settings.sympy_python.clone();
+            let sage_override_path = self.settings_sage_python.trim();
+            let sympy_override_path = self.settings_sympy_python.trim();
             let pandoc_path = self.settings_pandoc.trim();
             self.settings.layout = self.settings_layout;
             self.settings.color_scheme = self.settings_scheme.clone();
-            self.settings.sage_python = if override_path.is_empty() {
+            self.settings.backend = self.settings_backend;
+            self.settings.sage_python = if sage_override_path.is_empty() {
                 None
             } else {
-                Some(override_path.to_string())
+                Some(sage_override_path.to_string())
+            };
+            self.settings.sympy_python = if sympy_override_path.is_empty() {
+                None
+            } else {
+                Some(sympy_override_path.to_string())
             };
             self.settings.pandoc = if pandoc_path.is_empty() {
                 None
             } else {
                 Some(pandoc_path.to_string())
             };
+            let active_override_changed = match self.settings.backend {
+                BackendId::Sage => self.settings.sage_python != old_sage_python,
+                BackendId::SymPy => self.settings.sympy_python != old_sympy_python,
+            };
+            let backend_changed = self.settings.backend != old_backend;
             self.settings.export_format = self.settings_export_format;
             self.settings.export_clean = self.settings_export_clean;
             let export_template = self.settings_export_typst_template.trim();
@@ -403,6 +470,11 @@ impl LocalCasApp {
             self.typst.set_pandoc(self.settings.pandoc.clone());
             self.browser.set_pandoc(self.settings.pandoc.clone());
             self.persist_settings();
+            if backend_changed || active_override_changed {
+                let backend = self.settings.backend;
+                let handle = self.spawn_backend_handle(backend);
+                self.switch_backend(backend, handle);
+            }
             self.close_settings();
         } else if cancel || should_close {
             self.close_settings();
@@ -416,47 +488,79 @@ impl LocalCasApp {
     }
 }
 
-pub fn status_text(status: &BridgeStatus) -> String {
+pub fn status_text_for_backend(backend: BackendId, status: &BackendStatus) -> String {
+    let name = backend.display_name();
     match status {
-        BridgeStatus::Starting => "Starting…".to_string(),
-        BridgeStatus::Ready { version } => {
+        BackendStatus::Starting => "Starting…".to_string(),
+        BackendStatus::Ready { version } => {
             let version = version.trim();
             if version.is_empty() {
-                "● Sage".to_string()
+                format!("● {name}")
+            } else if version.starts_with(name) {
+                format!("● {version}")
             } else {
-                format!("● Sage {version}")
+                format!("● {name} {version}")
             }
         }
-        BridgeStatus::Restarting => "Restarting…".to_string(),
-        BridgeStatus::Error(message) => {
+        BackendStatus::Restarting => "Restarting…".to_string(),
+        BackendStatus::Error(message) => {
             let lower = message.to_ascii_lowercase();
             if lower.contains("failed to find")
                 || lower.contains("interpreter")
                 || lower.contains("no python")
                 || lower.contains("failed to spawn worker")
             {
-                "Sage not found — check Settings".to_string()
+                format!("{name} not found — check Settings")
             } else {
-                "Sage error — check Settings".to_string()
+                format!("{name} error — check Settings")
             }
         }
     }
 }
 
+/// Default SageMath status label kept for compatibility with older callers.
+pub fn status_text(status: &BackendStatus) -> String {
+    status_text_for_backend(BackendId::Sage, status)
+}
+
 /// Full diagnostic details (shown as a tooltip and in Settings).
-pub fn status_detail(status: &BridgeStatus) -> Option<&str> {
+pub fn status_detail(status: &BackendStatus) -> Option<&str> {
     match status {
-        BridgeStatus::Error(message) => Some(message.as_str()),
+        BackendStatus::Error(message) => Some(message.as_str()),
         _ => None,
     }
 }
 
-fn status_pill(ui: &mut egui::Ui, status: &BridgeStatus) {
-    let text = status_text(status);
+fn backend_capability_summary(backend: BackendId) -> String {
+    let capabilities = BackendCapabilities::for_backend(backend);
+    let name = backend.display_name();
+    let supported: Vec<&str> = BackendFeature::ALL
+        .iter()
+        .filter(|feature| capabilities.supports(**feature))
+        .map(|feature| feature.label())
+        .collect();
+    let unavailable: Vec<&str> = BackendFeature::ALL
+        .iter()
+        .filter(|feature| !capabilities.supports(**feature))
+        .map(|feature| feature.label())
+        .collect();
+    if unavailable.is_empty() {
+        format!("{name} supports all localcas features.")
+    } else {
+        format!(
+            "{name} supports: {}. Unavailable in {name}: {}. Select SageMath in Settings for unavailable features.",
+            supported.join(", "),
+            unavailable.join(", ")
+        )
+    }
+}
+
+fn status_pill(ui: &mut egui::Ui, backend: BackendId, status: &BackendStatus) {
+    let text = status_text_for_backend(backend, status);
     let text_color = match status {
-        BridgeStatus::Ready { .. } => ui.visuals().text_color(),
-        BridgeStatus::Error(_) => ui.visuals().error_fg_color,
-        BridgeStatus::Starting | BridgeStatus::Restarting => ui.visuals().weak_text_color(),
+        BackendStatus::Ready { .. } => ui.visuals().text_color(),
+        BackendStatus::Error(_) => ui.visuals().error_fg_color,
+        BackendStatus::Starting | BackendStatus::Restarting => ui.visuals().weak_text_color(),
     };
     let response = egui::Frame::new()
         .fill(ui.visuals().faint_bg_color)

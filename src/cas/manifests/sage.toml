@@ -1,0 +1,146 @@
+schema_version = 1
+
+[backend]
+id = "sage"
+display_name = "SageMath"
+raw_code_label = "raw Sage"
+thread_prefix = "sage"
+
+[discovery]
+probe = "import sage.all; from sage.repl.preparse import preparse"
+missing_interpreter_error = "no Python interpreter able to import sage.all was found; tried: {failures}"
+discovery_error = "failed to find a Sage-capable Python interpreter: {err}"
+
+[[discovery.candidates]]
+program = "sage"
+args = ["-python"]
+
+[[discovery.candidates]]
+program = "python3"
+
+[[discovery.candidates]]
+program = "python"
+
+[[discovery.candidates]]
+program = "/usr/bin/python"
+
+[worker]
+protocol = "json_lines"
+embedded_script = "src/sage/worker/60_main.py"
+startup_timeout_secs = 60
+args = []
+
+[capabilities]
+cancellation_strategy = "kill_and_replay"
+symbolic_evaluation = true
+numeric_evaluation = true
+exact_rationals = true
+calculus = true
+matrices = true
+solve = true
+odes = true
+pdes = true
+vectors = true
+complex = true
+combinatorics = true
+distributions = true
+statistics = true
+transforms = true
+units_conversions = true
+physical_constants = true
+plots = true
+raw_code = true
+session_assignments = true
+replay = true
+advanced_helpers = true
+
+[syntax]
+raw_prefix = "sage:"
+assignment_template = "{name} = {value}"
+constant_template = "var('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "__localcas_cross__({lhs}, {rhs})"
+factorial_template = "factorial({expr})"
+physical_constant_template = "__localcas_physical_constant__('{name}')"
+
+[syntax.constants]
+inf = "oo"
+infinity = "oo"
+oo = "oo"
+i = "I"
+I = "I"
+pi = "pi"
+e = "e"
+lambda = "SR.symbol('lambda')"
+
+[syntax.functions]
+sin = "sin({args})"
+cos = "cos({args})"
+tan = "tan({args})"
+cot = "cot({args})"
+sec = "sec({args})"
+csc = "csc({args})"
+sinh = "sinh({args})"
+cosh = "cosh({args})"
+tanh = "tanh({args})"
+ln = "log({args})"
+log = "log({args})"
+exp = "exp({args})"
+sqrt = "sqrt({args})"
+abs = "abs({args})"
+asin = "arcsin({args})"
+arcsin = "arcsin({args})"
+acos = "arccos({args})"
+arccos = "arccos({args})"
+atan = "arctan({args})"
+arctan = "arctan({args})"
+conjugate = "conjugate({args})"
+conj = "conjugate({args})"
+real_part = "real_part({args})"
+re = "real_part({args})"
+imag_part = "imag_part({args})"
+im = "imag_part({args})"
+arg = "arg({args})"
+polar = "__localcas_polar__({args})"
+rect = "__localcas_rect__({args})"
+binom = "binomial({args})"
+choose = "binomial({args})"
+factorial = "factorial({args})"
+perm = "falling_factorial({args})"
+arrangements = "falling_factorial({args})"
+falling_factorial = "falling_factorial({args})"
+rising_factorial = "rising_factorial({args})"
+multinomial = "__localcas_multinomial__({args})"
+gamma = "__localcas_gamma__({args})"
+simplify = "simplify({args})"
+factor = "factor({args})"
+expand = "expand({args})"
+approx = "N({args})"
+solve = "__localcas_solve_auto__({args})"
+integrate = "integrate({args})"
+diff = "diff({args})"
+limit = "limit({args})"
+sum = "sum({args})"
+product = "product({args})"
+det = "__localcas_det__({args})"
+transpose = "__localcas_transpose__({args})"
+inverse = "__localcas_inverse__({args})"
+rank = "__localcas_rank__({args})"
+trace = "__localcas_trace__({args})"
+rref = "__localcas_rref__({args})"
+eigenvalues = "__localcas_eigenvalues__({args})"
+eigenvectors = "__localcas_eigenvectors__({args})"
+charpoly = "__localcas_charpoly__({args})"
+dot = "__localcas_dot__({args})"
+cross = "__localcas_cross__({args})"
+norm = "__localcas_norm__({args})"
+grad = "__localcas_grad__({args})"
+div = "__localcas_div__({args})"
+curl = "__localcas_curl__({args})"
+laplacian = "__localcas_laplacian__({args})"

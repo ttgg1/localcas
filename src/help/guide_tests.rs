@@ -3,6 +3,7 @@ use std::collections::HashSet;
 
 const REQUIRED_TOPICS: &[&str] = &[
     "getting-started",
+    "backends",
     "syntax-and-operators",
     "constants-and-units",
     "calculus-and-steps",
@@ -997,4 +998,216 @@ fn guide_documents_quick_fixes_and_matches_pure_helpers() {
     crate::help::test_support::assert_guide_quick_fix_needles();
     crate::help::test_support::assert_documented_quick_fixes_match_helpers();
     crate::help::test_support::assert_no_stale_quick_fix_wording();
+}
+
+#[test]
+fn guide_documents_backends_selection_switching_and_limitations() {
+    let backends = include_str!("../../docs/guide/backends.md");
+    let backends_normalized = backends.split_whitespace().collect::<Vec<_>>().join(" ");
+    for needle in [
+        "SageMath is the default backend",
+        "second local backend",
+        "CAS backend",
+        "SageMath (default)",
+        "SymPy Python interpreter",
+        "Sage Python interpreter",
+        "import sympy",
+        "import sage.all",
+        "sage -python",
+        "python3",
+        "/usr/bin/python",
+        "Starting…",
+        "Restarting…",
+        "● SageMath",
+        "● SymPy",
+        "SageMath not found — check Settings",
+        "SymPy not found — check Settings",
+        "SageMath error — check Settings",
+        "SymPy error — check Settings",
+        "Active:",
+        "Save switches the active backend to",
+        "cancels pending entries",
+        "preserves completed history",
+        "replay warnings",
+        "12 static Sage mathematical constants",
+        "provenance",
+        "Copy Sage",
+        "Copy SymPy",
+        "SymPy code:",
+        "Sage:",
+        "no unit metadata",
+        "could not be imported",
+        "configured SymPy Python",
+        "mpmath values at default precision",
+        "TOML",
+        "schema_version = 1",
+        "pure integration seam",
+        "not the default app runtime yet",
+        "dynamic backend loading",
+        "#94",
+        "no network",
+    ] {
+        assert!(
+            backends_normalized.contains(needle),
+            "backends guide missing needle {needle:?}"
+        );
+    }
+
+    let checks: [(&str, &str, &[&str]); 13] = [
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+            &[
+                "CAS backend",
+                "SageMath (default)",
+                "SymPy",
+                "Copy SymPy",
+                "capability",
+                "not replayed",
+                "no network",
+                "SageMath in Settings",
+            ],
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+            &[
+                "CAS backend",
+                "SageMath (default)",
+                "SymPy Python interpreter",
+                "status pill",
+                "Save switches the active backend to",
+                "provenance",
+                "Copy SymPy",
+                "12 static Sage mathematical constants",
+                "no network",
+                "#94",
+            ],
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+            &[
+                "requires the default SageMath backend",
+                "SymPy backend rejects raw backend code",
+                "provenance",
+                "no network",
+                "pure schema/lowering seam",
+                "#94",
+            ],
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            include_str!("../../docs/guide/constants-and-units.md"),
+            &[
+                "require the SageMath backend",
+                "SymPy",
+                "mpmath values at default precision",
+                "could not be imported",
+                "configured Python",
+                "12 static Sage mathematical constants",
+                "no unit metadata",
+                "no network",
+                "#94",
+            ],
+        ),
+        (
+            "docs/guide/plots-and-numerics.md",
+            include_str!("../../docs/guide/plots-and-numerics.md"),
+            &[
+                "Plots require the SageMath backend",
+                "SymPy rejects plot",
+                "Plot** next step",
+                "supported on SymPy",
+            ],
+        ),
+        (
+            "docs/guide/ode-pde-transforms.md",
+            include_str!("../../docs/guide/ode-pde-transforms.md"),
+            &[
+                "require the default SageMath backend",
+                "separate SymPy backend",
+                "unsupported diagnostic",
+            ],
+        ),
+        (
+            "docs/guide/calculus-and-steps.md",
+            include_str!("../../docs/guide/calculus-and-steps.md"),
+            &[
+                "require the SageMath backend",
+                "SymPy rejects",
+                "steps(...)",
+                "Plot",
+            ],
+        ),
+        (
+            "docs/guide/combinatorics-and-distributions.md",
+            include_str!("../../docs/guide/combinatorics-and-distributions.md"),
+            &[
+                "require the SageMath backend",
+                "SymPy",
+                "probability distribution",
+            ],
+        ),
+        (
+            "docs/guide/statmechanics-and-formulas.md",
+            include_str!("../../docs/guide/statmechanics-and-formulas.md"),
+            &[
+                "require the SageMath backend",
+                "SymPy",
+                "statistics",
+                "advanced Sage-only helpers",
+            ],
+        ),
+        (
+            "docs/guide/algebra-solve-systems.md",
+            include_str!("../../docs/guide/algebra-solve-systems.md"),
+            &["SageMath", "SymPy", "Copy SymPy", "provenance"],
+        ),
+        (
+            "docs/guide/vectors-matrices.md",
+            include_str!("../../docs/guide/vectors-matrices.md"),
+            &[
+                "supported on both SageMath and SymPy",
+                "Copy Sage",
+                "Copy SymPy",
+                "provenance",
+                "re-lowers",
+            ],
+        ),
+        (
+            "docs/guide/complex-numbers.md",
+            include_str!("../../docs/guide/complex-numbers.md"),
+            &[
+                "supported on both SageMath and SymPy",
+                "raw backend code",
+                "unsupported diagnostic naming SageMath in Settings",
+            ],
+        ),
+        (
+            "docs/guide/syntax-and-operators.md",
+            include_str!("../../docs/guide/syntax-and-operators.md"),
+            &[
+                "SageMath default",
+                "SymPy",
+                "unsupported diagnostic naming SageMath in Settings",
+                "CAS backends",
+            ],
+        ),
+    ];
+    let normalize = |text: &str| {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
+    for (path, doc, needles) in checks {
+        let lower = normalize(doc);
+        for needle in needles {
+            assert!(
+                lower.contains(&normalize(needle)),
+                "{path} missing backend documentation needle {needle:?}"
+            );
+        }
+    }
 }

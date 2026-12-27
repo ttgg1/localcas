@@ -1,3 +1,4 @@
+use crate::cas::{BackendCapabilities, BackendFeature, BackendId};
 use crate::help::{self, Template};
 use crate::mathlang::CalculationKind;
 
@@ -46,14 +47,33 @@ pub fn help_panel(
     context: &HelpContext,
     actions: &mut HelpActions,
 ) -> egui::Rect {
+    help_panel_with_backend(ui, context, actions, BackendId::Sage)
+}
+
+/// Render the shared contextual help panel with a short active-backend
+/// capability note. Existing Sage help content is always retained.
+pub fn help_panel_with_backend(
+    ui: &mut egui::Ui,
+    context: &HelpContext,
+    actions: &mut HelpActions,
+    backend: BackendId,
+) -> egui::Rect {
     let entry = help::entry(context.key).unwrap_or_else(help::quick_start);
+    let support_note = backend_support_note(backend);
 
     let output = egui::ScrollArea::vertical()
         .id_salt("localcas_help_panel")
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.heading(entry.title);
-            ui.weak(entry.category);
+            ui.weak(format!(
+                "{} · backend: {}",
+                entry.category,
+                backend.display_name()
+            ));
+            if backend != BackendId::Sage {
+                ui.add(egui::Label::new(egui::RichText::new(&support_note).small().weak()).wrap());
+            }
             ui.add_space(2.0);
             ui.add(egui::Label::new(entry.summary).wrap());
 
@@ -142,8 +162,33 @@ pub fn help_panel(
                     }
                 }
             });
+
+            if backend == BackendId::Sage {
+                ui.add_space(8.0);
+                ui.separator();
+                ui.add(egui::Label::new(egui::RichText::new(support_note).small().weak()).wrap());
+            }
         });
     output.inner_rect
+}
+
+/// Short capability note shown at the top of the shared help panel.
+pub fn backend_support_note(backend: BackendId) -> String {
+    let capabilities = BackendCapabilities::for_backend(backend);
+    let name = backend.display_name();
+    let unsupported: Vec<&str> = BackendFeature::ALL
+        .iter()
+        .filter(|feature| !capabilities.supports(**feature))
+        .map(|feature| feature.label())
+        .collect();
+    if unsupported.is_empty() {
+        format!("Active backend: {name} — all localcas features are supported.")
+    } else {
+        format!(
+            "Active backend: {name} — unavailable features: {}. Select SageMath in Settings to use them.",
+            unsupported.join(", ")
+        )
+    }
 }
 
 /// Clamp a byte offset to the nearest char boundary at or before it.

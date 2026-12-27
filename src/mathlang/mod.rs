@@ -10,10 +10,12 @@ pub mod lexer;
 pub mod names;
 pub mod parser;
 pub mod sage;
+pub mod sympy;
 pub mod units;
 
 pub use ast::CalculationKind;
 pub use sage::expr_to_sage;
+pub use sympy::expr_to_sympy;
 
 /// Return the free symbolic variables of an expression with their source spans.
 pub fn expression_free_variables(expr: &Expr) -> Vec<(String, Span)> {

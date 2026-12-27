@@ -1,6 +1,6 @@
 # Algebra, solve, and systems
 
-Friendly algebraic manipulation covers simplification, factoring, expansion, approximation, explicit single-equation solve, top-level `==` auto-solve shorthand, and linear systems.
+Friendly algebraic manipulation covers simplification, factoring, expansion, approximation, explicit single-equation solve, top-level `==` auto-solve shorthand, and linear systems. These operations are supported on both SageMath and SymPy, except that `sage:`-based fallbacks require the SageMath backend (SymPy rejects raw backend code).
 
 ## Canonical syntax
 
@@ -14,7 +14,7 @@ Friendly algebraic manipulation covers simplification, factoring, expansion, app
 - Linear systems: `solve([x + y == 3, x - y == 1], [x, y])` or `solve([x + y = 3, x - y = 1], [x, y])`.
 - Assignments use a single `=`: `a = 5` stores a session value, while `name = const` declares a symbolic constant.
 - Top-level single-`=` equation quick fix: `x^2 = 4` shows the inline button `Use == to solve`, which rewrites the editor at the `=` span to `x^2 == 4` without auto-evaluating or submitting. Valid assignments (`x = 4`, `a = 5`), symbolic constants (`phi = const`), explicit `solve(...)` calls, and nested equals never get this quick fix.
-- Error-card auto-solve quick fixes: a top-level `==` equation with two or more free unknowns after filtering session names and constants, such as `x + y == 3`, shows `Solve for x` and `Solve for y` next to **Copy Sage**. `Solve for x` rewrites the whole trimmed input to `solve(x + y == 3, x)`, and `Solve for y` rewrites it to `solve(x + y == 3, y)`; zero-unknown and single-unknown auto-solve equations show no solve quick fix, and explicit `solve(...)` or assignments stay untouched.
+- Error-card auto-solve quick fixes: a top-level `==` equation with two or more free unknowns after filtering session names and constants, such as `x + y == 3`, shows `Solve for x` and `Solve for y` next to the entry's backend copy action (**Copy Sage** on SageMath entries, **Copy SymPy** on SymPy entries). `Solve for x` rewrites the whole trimmed input to `solve(x + y == 3, x)`, and `Solve for y` rewrites it to `solve(x + y == 3, y)`; zero-unknown and single-unknown auto-solve equations show no solve quick fix, and explicit `solve(...)` or assignments stay untouched.
 - Quick-fix buttons share the click, tooltip, layout, and suppression behavior in Getting started; raw `sage:` suppresses all quick fixes.
 - Successful scalar unit-free result cards with one free variable offer a **Solve = 0** next step deriving `expr == 0` (for example `x^2 - 1` derives `x^2 - 1 == 0`, which submits through the top-level auto-solve path).
 
@@ -27,7 +27,8 @@ Friendly algebraic manipulation covers simplification, factoring, expansion, app
 - The omitted-variable-list system form infers all free symbols, including declared constants; pass `[x, y]` for parameterized systems.
 - Consistent redundant overdetermined systems are accepted; inconsistent, underdetermined, or malformed systems return friendly errors.
 - Results flow through existing solve solution typesetting (for example `x = 2, y = 1` or a list of roots); Copy Sage, plain text, replay, worker errors, and worker survival behave like existing `solve(...)`.
-- Non-linear systems and general algebraic structures outside this scope can use raw `sage:`.
+- Non-linear systems and general algebraic structures outside this scope can use raw `sage:` on SageMath; the SymPy backend rejects raw backend code and some advanced call forms with an unsupported diagnostic naming SageMath in Settings.
+- Backend provenance is kept per entry: SageMath entries use `Copy Sage` and SymPy entries use `Copy SymPy`; switching backends preserves completed history and selection, cancels pending entries, clears stale replay warnings, resets the constants catalog, and does not replay old history into the new backend.
 - Result-card **Next steps** are derived from the input AST only and never add worker calls. The **Solve = 0** action appears only for scalar unit-free expressions with exactly one free variable and is offered alongside **Plot**, **Differentiate**, and **Integrate** in that order; expression inputs and assignment right-hand sides can offer actions, while existing equation inputs (`x^2 - 5x + 6 == 0`), multi-variable expressions, matrices/vectors, constant declarations, raw `sage:`, and non-value outcomes show no scalar solve action. Clicking **Solve = 0** submits the derived equation as a new pending, selected history entry without clearing or replacing the editor input, diagnostics, assist popups, or focus.
 
 ## Sage equivalents

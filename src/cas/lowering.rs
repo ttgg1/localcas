@@ -1,0 +1,111 @@
+//! Backend-neutral lowering seam.
+//!
+//! Friendly input is parsed once with the shared parser and LaTeX preview.
+//! Each backend lowering converts the parsed calculation into that backend's
+//! execution code while keeping the neutral preview metadata.
+
+use crate::mathlang::ast::Calculation;
+use crate::mathlang::diagnostics::Diagnostic;
+use crate::mathlang::latex::calculation_to_latex;
+use crate::mathlang::{CalculationKind, CompiledCalculation};
+
+use super::BackendId;
+
+/// Backend-neutral result of parsing and lowering one friendly input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoweredCalculation {
+    pub input: String,
+    pub latex: Option<String>,
+    pub display: String,
+    pub code: String,
+    pub kind: CalculationKind,
+}
+
+impl LoweredCalculation {
+    /// Adapt the existing Sage-friendly compile result without changing its
+    /// fields or lowering output.
+    pub fn from_compiled(compiled: CompiledCalculation) -> Self {
+        Self {
+            input: compiled.input,
+            latex: compiled.latex,
+            display: compiled.sage_display,
+            code: compiled.sage_code,
+            kind: compiled.kind,
+        }
+    }
+}
+
+/// Pure backend lowering contract. Implementations must not spawn workers or
+/// touch UI state; the app dispatches lowering by active backend.
+pub trait BackendLowering: Send + Sync {
+    fn id(&self) -> BackendId;
+
+    fn lower(&self, input: &str) -> Result<LoweredCalculation, Vec<Diagnostic>>;
+}
+
+/// Shared neutral parsing and LaTeX preview used by all backend lowerings.
+///
+/// Returns the parsed calculation, its LaTeX preview, and the trimmed input.
+pub fn parse_and_preview(
+    input: &str,
+) -> Result<(Calculation, Option<String>, String), Vec<Diagnostic>> {
+    let calculation = crate::mathlang::parse(input)?;
+    let latex = calculation_to_latex(&calculation);
+    let trimmed_input = input.trim().to_string();
+    Ok((calculation, latex, trimmed_input))
+}
+
+/// Default localcas backend lowering using the existing friendly-to-Sage
+/// compilation path.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SageLowering;
+
+impl SageLowering {
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl BackendLowering for SageLowering {
+    fn id(&self) -> BackendId {
+        BackendId::Sage
+    }
+
+    fn lower(&self, input: &str) -> Result<LoweredCalculation, Vec<Diagnostic>> {
+        crate::mathlang::compile(input).map(LoweredCalculation::from_compiled)
+    }
+}
+
+/// SymPy backend lowering: shared friendly parse/LaTeX preview plus explicit
+/// SymPy call generation and capability diagnostics.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SymPyLowering;
+
+impl SymPyLowering {
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl BackendLowering for SymPyLowering {
+    fn id(&self) -> BackendId {
+        BackendId::SymPy
+    }
+
+    fn lower(&self, input: &str) -> Result<LoweredCalculation, Vec<Diagnostic>> {
+        let (calculation, latex, input) = parse_and_preview(input)?;
+        let (display, code, kind) = crate::mathlang::sympy::calculation_to_sympy(&calculation)
+            .map_err(|diagnostic| vec![diagnostic])?;
+        Ok(LoweredCalculation {
+            input,
+            latex,
+            display,
+            code,
+            kind,
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "lowering_tests.rs"]
+mod tests;

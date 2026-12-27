@@ -1,3 +1,4 @@
+use crate::cas::BackendId;
 use crate::help;
 use crate::help::Template;
 
@@ -118,6 +119,7 @@ impl LocalCasApp {
         let scheme = self.active_scheme();
         let style = math_style(&scheme, ui.ctx().pixels_per_point());
         let session_names = super::help_panel::session_var_names(&self.session.entries);
+        let capabilities = self.active_capabilities();
         let result_request = {
             let LocalCasApp {
                 session,
@@ -142,6 +144,7 @@ impl LocalCasApp {
                         &scheme,
                         &browser.constants_catalog,
                         &session_names,
+                        &capabilities,
                     );
                     tour_targets.insert(TourTarget::DeskResult, rect);
                     request
@@ -217,9 +220,19 @@ fn history_row(
         entry.input.as_str()
     };
     let tooltip = if entry.sage_display.is_empty() {
-        entry.input.clone()
+        format!("{}\nBackend: {}", entry.input, entry.backend.display_name())
     } else {
-        format!("{}\nSage: {}", entry.input, entry.sage_display)
+        let code_prefix = match entry.backend {
+            BackendId::Sage => "Sage:",
+            BackendId::SymPy => "SymPy code:",
+        };
+        format!(
+            "{}\nBackend: {}\n{} {}",
+            entry.input,
+            entry.backend.display_name(),
+            code_prefix,
+            entry.sage_display
+        )
     };
 
     let mut child = ui.new_child(
@@ -230,6 +243,7 @@ fn history_row(
     );
     child.style_mut().interaction.selectable_labels = false;
     result_card::status_dot(&mut child, &entry.outcome, scheme);
+    preview::backend_badge(&mut child, entry.backend);
     let label = egui::Label::new(egui::RichText::new(row_text).monospace().color(text_color))
         .truncate()
         .selectable(false);

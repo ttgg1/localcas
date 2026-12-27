@@ -602,7 +602,14 @@ impl BrowserState {
     pub fn reset_constants_for_restart(&mut self) {
         self.constants_catalog = static_sage_catalog();
         self.constants_status = ConstantsLoadState::Loading;
+        self.constants_message = None;
         self.invalidate_constants_cache();
+    }
+
+    /// Clear any runtime catalog from the previous backend and show the static
+    /// fallback while the newly selected backend loads its own catalog.
+    pub fn reset_constants_for_backend_switch(&mut self) {
+        self.reset_constants_for_restart();
     }
 
     /// Surface a bridge-level error (for example interpreter discovery or

@@ -1,0 +1,149 @@
+schema_version = 1
+
+[backend]
+id = "sympy"
+display_name = "SymPy"
+raw_code_label = "raw SymPy code"
+thread_prefix = "sympy"
+
+[discovery]
+probe = "import sympy"
+missing_interpreter_error = "no Python interpreter able to import sympy was found; install sympy or set the SymPy Python path in Settings; tried: {failures}"
+discovery_error = "failed to find a SymPy-capable Python interpreter: {err}"
+
+[[discovery.candidates]]
+program = "python3"
+
+[[discovery.candidates]]
+program = "python"
+
+[[discovery.candidates]]
+program = "/usr/bin/python"
+
+[worker]
+protocol = "json_lines"
+embedded_script = "src/cas/worker/sympy_worker.py"
+startup_timeout_secs = 60
+args = []
+
+[capabilities]
+cancellation_strategy = "kill_and_replay"
+symbolic_evaluation = true
+numeric_evaluation = true
+exact_rationals = true
+calculus = true
+matrices = true
+solve = true
+odes = false
+pdes = false
+vectors = true
+complex = true
+combinatorics = true
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = true
+plots = false
+raw_code = false
+session_assignments = true
+replay = true
+advanced_helpers = false
+
+[syntax]
+raw_prefix = "sympy:"
+assignment_template = "{name} = {value}"
+constant_template = "var('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "**"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "factorial({expr})"
+physical_constant_template = "__localcas_physical_constant__('{name}')"
+
+[syntax.constants]
+inf = "oo"
+infinity = "oo"
+oo = "oo"
+i = "I"
+I = "I"
+pi = "pi"
+e = "e"
+golden_ratio = "golden_ratio"
+euler_gamma = "euler_gamma"
+catalan = "catalan"
+log2 = "log2"
+khinchin = "khinchin"
+glaisher = "glaisher"
+twinprime = "twinprime"
+mertens = "mertens"
+
+[syntax.functions]
+sin = "sin({args})"
+cos = "cos({args})"
+tan = "tan({args})"
+cot = "cot({args})"
+sec = "sec({args})"
+csc = "csc({args})"
+sinh = "sinh({args})"
+cosh = "cosh({args})"
+tanh = "tanh({args})"
+ln = "log({args})"
+log = "log({args})"
+exp = "exp({args})"
+sqrt = "sqrt({args})"
+abs = "abs({args})"
+asin = "asin({args})"
+arcsin = "asin({args})"
+acos = "acos({args})"
+arccos = "acos({args})"
+atan = "atan({args})"
+arctan = "atan({args})"
+conjugate = "conjugate({args})"
+conj = "conjugate({args})"
+real_part = "re({args})"
+re = "re({args})"
+imag_part = "im({args})"
+im = "im({args})"
+arg = "arg({args})"
+polar = "polar({args})"
+rect = "rect({args})"
+binom = "binomial({args})"
+choose = "binomial({args})"
+factorial = "factorial({args})"
+perm = "falling_factorial({args})"
+arrangements = "falling_factorial({args})"
+falling_factorial = "falling_factorial({args})"
+rising_factorial = "rising_factorial({args})"
+multinomial = "multinomial({args})"
+gamma = "__localcas_gamma__({args})"
+simplify = "simplify({args})"
+factor = "factor({args})"
+expand = "expand({args})"
+approx = "N({args})"
+solve = "solve({args})"
+integrate = "integrate({args})"
+diff = "diff({args})"
+limit = "limit({args})"
+sum = "sum({args})"
+product = "product({args})"
+det = "det({args})"
+transpose = "transpose({args})"
+inverse = "inverse({args})"
+rank = "rank({args})"
+trace = "trace({args})"
+rref = "rref({args})"
+eigenvalues = "eigenvalues({args})"
+eigenvectors = "eigenvectors({args})"
+charpoly = "charpoly({args})"
+dot = "dot({args})"
+cross = "cross({args})"
+norm = "norm({args})"
+grad = "grad({args})"
+div = "div({args})"
+curl = "curl({args})"
+laplacian = "laplacian({args})"

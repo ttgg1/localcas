@@ -9,26 +9,57 @@ fn status_text_matches_bridge_states() {
         status_text(&BridgeStatus::Ready {
             version: "10.10".to_string()
         }),
-        "● Sage 10.10"
+        "● SageMath 10.10"
     );
     assert_eq!(
         status_text(&BridgeStatus::Ready {
             version: String::new()
         }),
-        "● Sage"
+        "● SageMath"
+    );
+    assert_eq!(
+        status_text_for_backend(
+            BackendId::SymPy,
+            &BackendStatus::Ready {
+                version: "1.14.0".to_string()
+            }
+        ),
+        "● SymPy 1.14.0"
+    );
+    assert_eq!(
+        status_text_for_backend(
+            BackendId::SymPy,
+            &BackendStatus::Ready {
+                version: "SymPy 1.14.0".to_string()
+            }
+        ),
+        "● SymPy 1.14.0"
     );
     assert_eq!(status_text(&BridgeStatus::Restarting), "Restarting…");
     assert_eq!(
         status_text(&BridgeStatus::Error(
             "no Python interpreter able to import sage.all was found; tried: ...".to_string()
         )),
-        "Sage not found — check Settings"
+        "SageMath not found — check Settings"
+    );
+    assert_eq!(
+        status_text_for_backend(
+            BackendId::SymPy,
+            &BackendStatus::Error(
+                "no Python interpreter able to import sympy was found; tried: ...".to_string()
+            )
+        ),
+        "SymPy not found — check Settings"
     );
     let error = BridgeStatus::Error("full probe details".to_string());
     assert_eq!(
         status_text(&error),
-        "Sage error — check Settings",
+        "SageMath error — check Settings",
         "non-discovery errors also stay concise"
+    );
+    assert_eq!(
+        status_text_for_backend(BackendId::SymPy, &error),
+        "SymPy error — check Settings"
     );
     assert_eq!(status_detail(&error), Some("full probe details"));
     assert_eq!(status_detail(&BridgeStatus::Starting), None);
@@ -414,6 +445,7 @@ fn chrome_texts(
 fn terminal_entry(id: u64) -> HistoryEntry {
     HistoryEntry {
         id,
+        backend: crate::cas::BackendId::Sage,
         input: "2 + 5".to_string(),
         latex: Some("2 + 5".to_string()),
         sage_display: "2 + 5".to_string(),
@@ -932,7 +964,7 @@ fn help_constants_catalog_button_opens_constants_tab_in_rail_and_desk() {
         app.settings.layout = layout;
         app.help_open = true;
         app.help_explicit_narrow = false;
-        let size = egui::vec2(1280.0, 2000.0);
+        let size = egui::vec2(1280.0, 3200.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let texts = render_chrome_frame(&ctx, &mut app, size, vec![]);
@@ -969,7 +1001,7 @@ fn guide_reference_help_button_opens_guide_tab_in_rail_and_desk() {
         app.settings.layout = layout;
         app.help_open = true;
         app.help_explicit_narrow = false;
-        let size = egui::vec2(1280.0, 2000.0);
+        let size = egui::vec2(1280.0, 3200.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let texts = render_chrome_frame(&ctx, &mut app, size, vec![]);
@@ -1152,6 +1184,7 @@ fn applying_browser_insert_action_loads_constant_without_running_or_auto_focus_l
 fn integral_value_entry(id: u64, input: &str) -> HistoryEntry {
     HistoryEntry {
         id,
+        backend: crate::cas::BackendId::Sage,
         input: input.to_string(),
         latex: Some(r"\int x^{2}\,dx".to_string()),
         sage_display: "integrate(x**2, x)".to_string(),
@@ -1214,6 +1247,7 @@ fn show_steps_ui_is_hidden_for_non_integrals_and_existing_steps_input() {
 fn next_steps_entry(id: u64, input: &str) -> HistoryEntry {
     HistoryEntry {
         id,
+        backend: crate::cas::BackendId::Sage,
         input: input.to_string(),
         latex: None,
         sage_display: format!("sage_display_{id}"),
@@ -4741,6 +4775,7 @@ fn inline_quick_fix_row_wraps_multiple_buttons_in_narrow_windows() {
 fn error_result_entry(id: u64, input: &str, message: &str) -> HistoryEntry {
     HistoryEntry {
         id,
+        backend: crate::cas::BackendId::Sage,
         input: input.to_string(),
         latex: None,
         sage_display: format!("sage_display_{id}"),
@@ -5304,5 +5339,674 @@ fn rail_fixed_height_does_not_clip_wrapped_error_quick_fix_actions() {
                 "`{text}` clipped: rect {rect:?} vs clip {clip:?}"
             );
         }
+    }
+}
+
+#[test]
+fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
+    use crate::cas::fake::FakeConfig;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("settings-backend-swap");
+    let config = dir.join("config");
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config.clone();
+    type SpawnRecord = (BackendId, Option<String>, Option<String>);
+    let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_clone = spawns.clone();
+    app.backend_factory = Arc::new(move |id, sage_python, sympy_python| {
+        spawns_clone
+            .lock()
+            .unwrap()
+            .push((id, sage_python, sympy_python));
+        BackendHandle::fake(FakeConfig::new(id)).0
+    });
+
+    let size = egui::vec2(1000.0, 1000.0);
+    let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+
+    app.open_settings(&ctx);
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    for needle in [
+        "CAS backend",
+        "SageMath (default)",
+        "SymPy",
+        "SymPy Python interpreter",
+        "Sage Python interpreter",
+        "Active: Starting…",
+    ] {
+        assert!(all.contains(needle), "settings missing {needle:?}: {all}");
+    }
+
+    // Selecting SymPy updates the draft and shows its capability summary.
+    let sympy_pos = button_center(&texts, "SymPy");
+    for events in click_positions(egui::PointerButton::Primary, sympy_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(app.settings_backend, BackendId::SymPy);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("SymPy supports:"), "{all}");
+    assert!(all.contains("Unavailable in SymPy:"), "{all}");
+    assert!(all.contains("units and conversions"), "{all}");
+    assert!(all.contains("SageMath in Settings"), "{all}");
+    assert!(
+        all.contains("Save switches the active backend to SymPy."),
+        "{all}"
+    );
+
+    // Cancel restores drafts and leaves settings/backend untouched.
+    let cancel_pos = button_center(&texts, "Cancel");
+    for events in click_positions(egui::PointerButton::Primary, cancel_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert!(!app.settings_open);
+    assert_eq!(app.settings.backend, BackendId::Sage);
+    assert_eq!(app.settings_backend, BackendId::Sage);
+    assert_eq!(app.active_backend, BackendId::Sage);
+    assert_eq!(app.bridge.id(), BackendId::Sage);
+    assert!(spawns.lock().unwrap().is_empty());
+
+    // Save applies backend + SymPy interpreter draft, persists them, and spawns
+    // the selected backend with its override.
+    app.open_settings(&ctx);
+    app.settings_backend = BackendId::SymPy;
+    app.settings_sympy_python = "/custom/sympy-python".to_string();
+    app.status = BackendStatus::Error("full probe details".to_string());
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("full probe details"), "{all}");
+    assert!(all.contains("SageMath error — check Settings"), "{all}");
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert!(!app.settings_open);
+    assert_eq!(app.settings.backend, BackendId::SymPy);
+    assert_eq!(
+        app.settings.sympy_python.as_deref(),
+        Some("/custom/sympy-python")
+    );
+    assert_eq!(app.active_backend, BackendId::SymPy);
+    assert_eq!(app.bridge.id(), BackendId::SymPy);
+    assert_eq!(
+        spawns.lock().unwrap().as_slice(),
+        &[(
+            BackendId::SymPy,
+            None,
+            Some("/custom/sympy-python".to_string())
+        )]
+    );
+    let loaded = load_settings(&config);
+    assert_eq!(loaded.backend, BackendId::SymPy);
+    assert_eq!(loaded.sympy_python.as_deref(), Some("/custom/sympy-python"));
+
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "1.14.0".to_string()
+        }
+    );
+    let header = render_header(&ctx, &mut app, size, vec![]);
+    assert!(
+        header.iter().any(|(text, _)| text == "● SymPy 1.14.0"),
+        "header: {:?}",
+        header.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+
+    // Saving a changed active interpreter restarts the active backend.
+    app.open_settings(&ctx);
+    app.settings_sympy_python = "/second/sympy-python".to_string();
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(spawns.lock().unwrap().len(), 2);
+    assert_eq!(
+        spawns.lock().unwrap().last().cloned(),
+        Some((
+            BackendId::SymPy,
+            None,
+            Some("/second/sympy-python".to_string())
+        ))
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn status_header_shows_active_backend_name_version_and_error_states() {
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1100.0, 760.0);
+    for (backend, status, expected) in [
+        (
+            BackendId::Sage,
+            BackendStatus::Ready {
+                version: "10.10".to_string(),
+            },
+            "● SageMath 10.10",
+        ),
+        (
+            BackendId::SymPy,
+            BackendStatus::Ready {
+                version: "1.14.0".to_string(),
+            },
+            "● SymPy 1.14.0",
+        ),
+        (
+            BackendId::Sage,
+            BackendStatus::Error(
+                "no Python interpreter able to import sage.all was found; tried: ...".to_string(),
+            ),
+            "SageMath not found — check Settings",
+        ),
+        (
+            BackendId::SymPy,
+            BackendStatus::Error("worker crashed".to_string()),
+            "SymPy error — check Settings",
+        ),
+        (
+            BackendId::Sage,
+            BackendStatus::Error("full probe details".to_string()),
+            "SageMath error — check Settings",
+        ),
+    ] {
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.active_backend = backend;
+        app.status = status;
+        let texts = render_header(&ctx, &mut app, size, vec![]);
+        assert!(
+            texts.iter().any(|(text, _)| text == expected),
+            "{backend:?}: missing {expected:?}; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn history_provenance_badges_render_for_mixed_backends_in_all_surfaces() {
+    use crate::cas::fake::FakeConfig;
+
+    let size = egui::vec2(520.0, 1300.0);
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            let mut app = LocalCasApp::test_app(&ctx);
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.help_open = false;
+            app.settings.layout = layout;
+            let mut sage = terminal_entry(1);
+            sage.input = "2 + 5".to_string();
+            let mut sympy = terminal_entry(2);
+            sympy.backend = BackendId::SymPy;
+            sympy.input = "x^2".to_string();
+            app.session = Session::new(vec![sage, sympy]);
+            app.session.select(Some(2));
+            // Switching the active backend must not erase per-entry badges.
+            let handle = BackendHandle::fake(FakeConfig::sympy()).0;
+            app.switch_backend(BackendId::SymPy, handle);
+
+            let _ = chrome_texts(&ctx, &mut app, size);
+            let texts = chrome_texts(&ctx, &mut app, size);
+            let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+            assert!(
+                all.contains(&"SageMath"),
+                "{scheme_id} {layout:?}: missing SageMath badge; texts: {all:?}"
+            );
+            assert!(
+                all.contains(&"SymPy"),
+                "{scheme_id} {layout:?}: missing SymPy badge; texts: {all:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn switching_backend_preserves_history_cancels_pending_and_uses_new_lowering() {
+    use crate::cas::fake::{FakeBehavior, FakeConfig};
+
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let (old_handle, old_control) =
+        BackendHandle::fake(FakeConfig::sage().with_behavior(FakeBehavior::manual_ok()));
+    app.bridge = old_handle;
+    app.bridge.submit(crate::cas::BackendRequest {
+        id: 99,
+        kind: crate::cas::EvalKind::Expression,
+        code: "1".to_string(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+    });
+
+    let mut completed_sage = terminal_entry(1);
+    completed_sage.backend = BackendId::Sage;
+    completed_sage.input = "2 + 5".to_string();
+    let mut pending_sage = pending_entry(2);
+    pending_sage.backend = BackendId::Sage;
+    let mut completed_sympy = terminal_entry(3);
+    completed_sympy.backend = BackendId::SymPy;
+    completed_sympy.input = "x^2".to_string();
+    app.session = Session::new(vec![
+        completed_sage.clone(),
+        pending_sage.clone(),
+        completed_sympy.clone(),
+    ]);
+    app.session.select(Some(2));
+    app.replay_warning = Some("stale replay warning".to_string());
+    app.browser
+        .set_constants_outcome(Ok(constants_test_catalog()));
+    assert!(app
+        .browser
+        .select_constant("scipy:speed_of_light_in_vacuum"));
+    app.result_unit_picker = Some(crate::app::ResultUnitPickerState {
+        entry_id: 1,
+        source: "5 m".to_string(),
+        dimension: crate::mathlang::units::UnitDimension::LENGTH,
+        query: String::new(),
+        selected: 0,
+        anchor: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(20.0, 10.0)),
+    });
+    set_editor_input_at(&mut app, "int x dx", 8);
+    let sage_compiled = app
+        .compiled_input
+        .as_ref()
+        .expect("compiled")
+        .1
+        .as_ref()
+        .expect("ok");
+    assert_eq!(sage_compiled.sage_display, "integrate(x, x)");
+
+    let (new_handle, _new_control) = BackendHandle::fake(FakeConfig::sympy());
+    app.switch_backend(BackendId::SymPy, new_handle);
+    assert_eq!(app.active_backend, BackendId::SymPy);
+    assert_eq!(app.bridge.id(), BackendId::SymPy);
+    assert_eq!(app.status, BackendStatus::Starting);
+    assert_eq!(app.session.entries.len(), 3);
+    assert_eq!(app.session.entries[0], completed_sage);
+    assert_eq!(app.session.entries[1].backend, BackendId::Sage);
+    assert_eq!(app.session.entries[1].outcome, Outcome::Cancelled);
+    assert_eq!(app.session.entries[2], completed_sympy);
+    assert_eq!(app.session.selected, Some(2));
+    assert_eq!(app.replay_warning, None);
+    assert_eq!(app.browser.constants_status, ConstantsLoadState::Loading);
+    assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 0);
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 12);
+    assert!(app.browser.selected_constant_id.is_none());
+    assert!(app.result_unit_picker.is_none());
+    assert!(
+        !old_control.complete_running(Err("late".to_string())),
+        "old backend worker must be shut down on switch"
+    );
+
+    // The live preview is re-lowered for the new active backend.
+    let sympy_compiled = app
+        .compiled_input
+        .as_ref()
+        .expect("compiled")
+        .1
+        .as_ref()
+        .expect("ok");
+    assert_eq!(sympy_compiled.sage_display, "integrate(x, var('x'))");
+
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "1.14.0".to_string()
+        }
+    );
+
+    // New submissions use the active SymPy lowering and stamp provenance.
+    app.submit_derived_input("int y dy".to_string());
+    assert_eq!(app.session.entries.len(), 4);
+    let submitted = app.session.entries.last().expect("submitted");
+    assert_eq!(submitted.backend, BackendId::SymPy);
+    assert_eq!(submitted.input, "int y dy");
+    assert_eq!(submitted.sage_display, "integrate(y, var('y'))");
+    assert_eq!(submitted.outcome, Outcome::Pending);
+    assert_eq!(app.bridge.submitted_count(), 1);
+    app.poll_bridge_events();
+    assert!(matches!(
+        app.session.entries.last().map(|entry| &entry.outcome),
+        Some(Outcome::Value { .. })
+    ));
+}
+
+#[test]
+fn constants_catalog_reloads_and_falls_back_for_active_backend_after_switch() {
+    use crate::cas::fake::{FakeConfig, FakeConstants};
+
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.browser
+        .set_constants_outcome(Ok(constants_test_catalog()));
+    assert_eq!(app.browser.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 1);
+    assert!(app
+        .browser
+        .select_constant("scipy:speed_of_light_in_vacuum"));
+
+    // Switching to a SymPy worker with its own catalog clears the old Sage
+    // worker's SciPy entries and loads the new active catalog.
+    let sympy_entry = crate::cas::ConstantEntry {
+        name: "electron_mass".into(),
+        title: "electron mass".into(),
+        aliases: vec!["m_e".into()],
+        scipy_key: "electron mass".into(),
+        value: "9.1093837015e-31".into(),
+        unit: "kg".into(),
+        uncertainty: "0.0".into(),
+        relative_uncertainty: "0.0".into(),
+    };
+    let sympy_ready = FakeConfig::sympy()
+        .with_constants(FakeConstants::available("CODATA SymPy", vec![sympy_entry]));
+    let handle = BackendHandle::fake(sympy_ready).0;
+    app.switch_backend(BackendId::SymPy, handle);
+    assert_eq!(app.browser.constants_status, ConstantsLoadState::Loading);
+    assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 0);
+    assert!(app.browser.selected_constant_id.is_none());
+    app.poll_bridge_events();
+    assert_eq!(app.browser.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 1);
+    let ids: Vec<&str> = app
+        .browser
+        .constants_catalog
+        .scipy_entries()
+        .map(|constant| constant.id.as_str())
+        .collect();
+    assert_eq!(ids, vec!["scipy:electron_mass"]);
+    assert!(app.browser.constants_catalog.codata.as_deref() == Some("CODATA SymPy"));
+
+    // Offline fallback: unavailable SciPy keeps static constants and reports a
+    // friendly unavailable state naming the active SymPy backend's Python.
+    let fallback = FakeConfig::sympy().with_constants(FakeConstants::unavailable(
+        "SciPy is not available in the configured SymPy Python; physical constants are unavailable.",
+    ));
+    let handle = BackendHandle::fake(fallback).0;
+    app.switch_backend(BackendId::SymPy, handle);
+    app.poll_bridge_events();
+    assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 0);
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 12);
+    match &app.browser.constants_status {
+        ConstantsLoadState::Unavailable(message) => {
+            assert!(message.contains("SymPy Python"), "{message}");
+            assert!(message.contains("SciPy"), "{message}");
+        }
+        other => panic!("expected unavailable constants state, got {other:?}"),
+    }
+}
+
+#[test]
+fn unsupported_sympy_features_report_friendly_input_diagnostics_without_worker_calls() {
+    use crate::cas::fake::FakeConfig;
+
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let handle = BackendHandle::fake(FakeConfig::sympy()).0;
+    app.switch_backend(BackendId::SymPy, handle);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+
+    for (input, feature) in [
+        ("5 m", "units and conversions"),
+        ("5 m to ft", "units and conversions"),
+        ("plot x^2 0 2", "plots"),
+        ("sage: 1 + 1", "raw backend code"),
+        ("steps(int x^2 dx)", "advanced Sage-only helpers"),
+    ] {
+        set_editor_input_at(&mut app, input, input.len());
+        app.diagnostic_submitted = false;
+        let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            LayoutMode::Rail,
+            size,
+            vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+        );
+        assert_eq!(
+            app.bridge.submitted_count(),
+            0,
+            "`{input}` must not call worker"
+        );
+        assert!(
+            app.session.entries.is_empty(),
+            "`{input}` must not create history"
+        );
+        assert_eq!(app.input, input, "`{input}` editor input must stay intact");
+        assert!(
+            app.diagnostic_submitted,
+            "`{input}` must show submitted error tone"
+        );
+        let diagnostic = app
+            .diagnostics
+            .first()
+            .unwrap_or_else(|| panic!("`{input}` missing diagnostics"));
+        let message = &diagnostic.message;
+        assert!(
+            message.contains("unsupported by SymPy backend"),
+            "`{input}`: {message}"
+        );
+        assert!(message.contains(feature), "`{input}`: {message}");
+        assert!(message.contains("SageMath"), "`{input}`: {message}");
+        assert!(message.contains("Settings"), "`{input}`: {message}");
+        assert!(!message.contains("Traceback"), "`{input}`: {message}");
+        assert!(!message.contains("eval("), "`{input}`: {message}");
+    }
+}
+
+#[test]
+fn sympy_capability_notes_in_next_steps_unit_picker_and_convert_picker() {
+    use crate::cas::fake::FakeConfig;
+
+    let size = egui::vec2(1100.0, 760.0);
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        let handle = BackendHandle::fake(FakeConfig::sympy()).0;
+        app.switch_backend(BackendId::SymPy, handle);
+        app.help_open = false;
+        app.settings.layout = layout;
+        app.session = Session::new(vec![next_steps_entry(110, "5 m")]);
+        app.session.select(Some(110));
+        warm_assist_input(&ctx, &mut app, layout, size);
+
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            !all.contains(&"Convert to…"),
+            "{layout:?}: Convert action must be omitted for SymPy; texts: {all:?}"
+        );
+        let note = texts
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .find(|text| text.contains("unsupported by SymPy backend"))
+            .unwrap_or_else(|| panic!("{layout:?}: missing capability note; texts: {all:?}"));
+        assert!(note.contains("units and conversions"), "{note}");
+        assert!(note.contains("SageMath"), "{note}");
+        assert!(note.contains("Settings"), "{note}");
+
+        // Editor unit picker still opens with an explicit capability note.
+        app.input.clear();
+        app.assist_popup = None;
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("unit(")]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .unwrap_or_else(|| panic!("{layout:?}: unit picker did not open"));
+        assert_eq!(popup.mode, crate::assist::PopupMode::Units);
+        assert!(
+            popup.rows.is_empty(),
+            "{layout:?}: units should be unavailable"
+        );
+        assert!(popup
+            .note
+            .as_deref()
+            .is_some_and(|note| note.contains("SymPy") && note.contains("Settings")));
+        assert!(
+            texts
+                .iter()
+                .any(|(text, _)| text.contains("unsupported by SymPy backend")
+                    && text.contains("units and conversions")),
+            "{layout:?}: popup note missing; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+
+        // The result-card Convert-to picker surface also names the limitation.
+        app.assist_popup = None;
+        app.result_unit_picker = Some(crate::app::ResultUnitPickerState {
+            entry_id: 110,
+            source: "5 m".to_string(),
+            dimension: crate::mathlang::units::UnitDimension::LENGTH,
+            query: String::new(),
+            selected: 0,
+            anchor: egui::Rect::from_min_size(egui::pos2(40.0, 60.0), egui::vec2(80.0, 24.0)),
+        });
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.iter().any(|text| text.contains("Convert to")),
+            "{layout:?}: picker header missing; texts: {all:?}"
+        );
+        assert!(
+            all.iter()
+                .any(|text| text.contains("unsupported by SymPy backend")
+                    && text.contains("SageMath")
+                    && text.contains("Settings")),
+            "{layout:?}: Convert picker note missing; texts: {all:?}"
+        );
+        assert!(
+            all.contains(&"No compatible units available in this backend."),
+            "{layout:?}: Convert picker unavailable message missing; texts: {all:?}"
+        );
+        assert!(
+            !all.iter().any(|text| text.starts_with("ft  —")),
+            "{layout:?}: unsupported unit rows should not be listed; texts: {all:?}"
+        );
+    }
+}
+
+#[test]
+fn help_panel_shows_active_backend_limitations_and_keeps_sage_help() {
+    use crate::cas::fake::FakeConfig;
+
+    let ctx = egui::Context::default();
+    let size = egui::vec2(360.0, 3200.0);
+    let mut sage_app = LocalCasApp::test_app(&ctx);
+    let texts = render_help_rail(&ctx, &mut sage_app, size, vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.iter()
+            .any(|text| text.contains("Active backend: SageMath")
+                && text.contains("all localcas features")),
+        "Sage help note missing: {all:?}"
+    );
+    assert!(all.contains(&"Sage:"), "Sage help content removed: {all:?}");
+
+    let mut sympy_app = LocalCasApp::test_app(&ctx);
+    let handle = BackendHandle::fake(FakeConfig::sympy()).0;
+    sympy_app.switch_backend(BackendId::SymPy, handle);
+    let texts = render_help_rail(&ctx, &mut sympy_app, size, vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    let note = all
+        .iter()
+        .find(|text| text.contains("Active backend: SymPy"))
+        .unwrap_or_else(|| panic!("SymPy help note missing: {all:?}"));
+    assert!(note.contains("units and conversions"), "{note}");
+    assert!(note.contains("plots"), "{note}");
+    assert!(note.contains("SageMath in Settings"), "{note}");
+    assert!(
+        all.contains(&"Sage:"),
+        "Sage help content must remain: {all:?}"
+    );
+}
+
+#[test]
+fn desk_history_tooltip_uses_entry_backend_code_label() {
+    let size = egui::vec2(1100.0, 760.0);
+    for (backend, expected, leaked) in [
+        (BackendId::Sage, "Sage: x**2", "SymPy code: x**2"),
+        (BackendId::SymPy, "SymPy code: x**2", "Sage: x**2"),
+    ] {
+        let ctx = egui::Context::default();
+        ctx.all_styles_mut(|style| {
+            style.interaction.tooltip_delay = 0.0;
+            style.interaction.show_tooltips_only_when_still = false;
+        });
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = LayoutMode::Desk;
+        let mut entry = terminal_entry(201);
+        entry.backend = backend;
+        entry.input = "x^2".to_string();
+        entry.sage_display = "x**2".to_string();
+        app.session = Session::new(vec![entry]);
+        app.session.select(Some(201));
+
+        let _ = chrome_texts(&ctx, &mut app, size);
+        let texts = chrome_texts(&ctx, &mut app, size);
+        let pos = texts
+            .iter()
+            .filter(|(text, _)| text == "x^2")
+            .min_by(|a, b| a.1.min.x.total_cmp(&b.1.min.x))
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| {
+                panic!(
+                    "{backend:?}: missing history row text; texts: {:?}",
+                    texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                )
+            });
+
+        let mut hovered = Vec::new();
+        for _ in 0..3 {
+            let output = ctx.run_ui(
+                raw_input(size, vec![egui::Event::PointerMoved(pos)]),
+                |ui| {
+                    let available_width = ui.ctx().content_rect().width();
+                    app.chrome_ui(ui, available_width);
+                },
+            );
+            hovered.extend(rendered_texts(&output).into_iter().map(|(text, _)| text));
+            output.drop_without_applying_deltas();
+        }
+        assert!(
+            hovered.iter().any(|text| text.contains(expected)),
+            "{backend:?}: missing history tooltip `{expected}`; saw {hovered:?}"
+        );
+        assert!(
+            hovered.iter().all(|text| !text.contains(leaked)),
+            "{backend:?}: history tooltip leaked `{leaked}`; saw {hovered:?}"
+        );
     }
 }

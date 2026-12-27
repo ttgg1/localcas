@@ -1,5 +1,3 @@
-use serde::{Deserialize, Serialize};
-
 /// Colors that theme the egui chrome for a scheme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UiPalette {
@@ -52,19 +50,6 @@ pub struct ColorScheme {
     /// RGBA foreground for live preview and typeset results.
     pub math_color: [u8; 4],
     pub plot: PlotPalette,
-}
-
-/// Plot style carried to the Sage worker and stored with plot outcomes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct PlotStyle {
-    pub background: [u8; 3],
-    pub curve: [u8; 3],
-    pub axes: [u8; 3],
-    pub axes_label: [u8; 3],
-    pub tick_label: [u8; 3],
-    pub grid: [u8; 3],
-    pub grid_width: u32,
-    pub axes_width: u32,
 }
 
 const RAMP_DARK_LABORATORY: &[[u8; 3]] = &[

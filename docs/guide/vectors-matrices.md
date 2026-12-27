@@ -1,6 +1,6 @@
 # Vectors and matrices
 
-Localcas supports vector literals and vector calculus, nested and MATLAB-style semicolon matrices, matrix algebra, eigenvalues and eigenvectors, and linear systems.
+Localcas supports vector literals and vector calculus, nested and MATLAB-style semicolon matrices, matrix algebra, eigenvalues and eigenvectors, and linear systems. These operations are supported on both SageMath and SymPy; the numeric representation and display follow the active backend, and `Copy Sage`/`Copy SymPy` copy the entry's active-backend lowering. Switching backends preserves completed history with provenance badges, cancels pending entries, and re-lowers the live preview.
 
 ## Canonical syntax
 
@@ -18,7 +18,7 @@ Localcas supports vector literals and vector calculus, nested and MATLAB-style s
 
 ## Alternatives and assumptions
 
-- `[1, 2, 3]` is a vector, whereas `[1; 2; 3]` is a 3x1 column matrix. Nested rows `[[...], [...]]` and semicolon rows `[a, b; c, d]` produce the same matrix AST over Sage's symbolic ring.
+- `[1, 2, 3]` is a vector, whereas `[1; 2; 3]` is a 3x1 column matrix. Nested rows `[[...], [...]]` and semicolon rows `[a, b; c, d]` produce the same matrix AST, evaluated over Sage's symbolic ring on SageMath and as SymPy matrices on SymPy.
 - In single-bracket literals, commas separate entries within a row and top-level semicolons separate rows. Rows must be non-empty and equal length, and entries must be scalar friendly expressions.
 - Existing nested matrix row syntax and diagnostics are preserved. `[1,2;3,4]`, `[[1,2],[3,4]]`, and `[1,2,3]` coexist with the binomial shortcut `(5; 2)`.
 - Vector `+` and `-` are elementwise. `u * v` between two vectors is the dot product; scalar scaling works on either side (`2*[1,2,3]`, `[1,2,3]*2`, `x*[1,2,3]`).

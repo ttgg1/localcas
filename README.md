@@ -4,19 +4,21 @@
 
 # localcas
 
-**Friendly calculator math, typeset live and computed locally by SageMath.**
+**Friendly calculator math, typeset live and computed locally by SageMath (default) or SymPy.**
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Release: nightly](https://img.shields.io/badge/release-nightly-blue.svg)](https://github.com/ttgg1/localcas/releases/tag/nightly)
 [![Repository: ttgg1/localcas](https://img.shields.io/badge/repository-ttgg1%2Flocalcas-181717.svg)](https://github.com/ttgg1/localcas)
 
-`localcas` is a native desktop calculator front end for a local
-[SageMath](https://www.sagemath.org/) installation. You type friendly,
-calculator-style math (such as `int x^2 sin(x) dx` or
-`solve(x^2 - 5x + 6 = 0, x)`), see it typeset live in LaTeX as you type, and
-press Enter to evaluate it with Sage in a persistent session. Sage remains the
-source of truth for every calculation; `localcas` handles input, live preview,
-typeset results, and contextual help.
+`localcas` is a native desktop calculator front end for local computer algebra
+backends. SageMath is the default backend and supports the full localcas
+feature set; SymPy is an optional second local backend that supports a
+documented subset. You type friendly, calculator-style math (such as
+`int x^2 sin(x) dx` or `solve(x^2 - 5x + 6 = 0, x)`), see it typeset live in
+LaTeX as you type, and press Enter to evaluate it in the active backend's
+persistent local worker. The active backend remains the source of truth for
+each calculation; `localcas` handles input, live preview, typeset results, and
+contextual help.
 
 Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com/ttgg1/localcas/releases> · License: [GPL-3.0-or-later](LICENSE)
 
@@ -30,14 +32,21 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   conversions, vectors and vector calculus, matrices and linear systems,
   complex numbers and phasors, plots, assignments, symbolic constants,
   and a raw `sage:` escape hatch.
-- **Local SageMath engine**: calculations run in your installed SageMath
-  process in a persistent session, with cancellation and worker recovery that
-  replay prior assignments. localcas itself uses no network connection at
+- **Local CAS engines (SageMath default, optional SymPy)**: SageMath is the
+  default backend and supports every localcas feature; SymPy is a second local
+  backend with a documented capability subset (common symbolic/numeric
+  calculus, solve, matrices, vectors, complex numbers, combinatorics, physical
+  constants, and replay). Calculations run in the active backend's installed
+  local process in a persistent session, with cancellation and worker recovery
+  that replay prior assignments. Selecting a backend or editing an interpreter
+  override happens in Settings. localcas itself uses no network connection at
   runtime (optional export tools such as Typst may consult their own package
-  caches if you supply a custom template that imports packages).
+  caches if you supply a custom template that imports packages). See
+  [CAS backends](#cas-backends).
 - **Typeset results and contextual help**: RaTeX-rendered LaTeX previews and
-  results, diagnostics, a cursor-aware help panel, template chips, clickable
-  examples, a guided first-run tour, and shared result-card actions (**Show
+  results, diagnostics, a cursor-aware help panel with an active-backend
+  capability note, template chips, clickable examples, a guided first-run
+  tour, backend provenance badges, and shared result-card actions (**Show
   steps** and a wrapped **Next steps** row with derived actions and a
   compatible-unit **Convert to…** picker).
 - **In-place assist and pickers**: a quiet read-only inline help strip shows
@@ -54,18 +63,21 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   show signature, description, and example details with contextual ranking;
   F1 or Help still opens the full contextual Help panel.
 - **Examples & Formulas browser**: curated friendly examples (including units
-  and conversions), 500+ independently written standard physics and math
-  formulas, and a Constants catalog of static Sage mathematical constants plus
-  runtime SciPy physical constants, with search, filters, favorites, recent
-  items, and user-added custom formulas.
+  and conversions on SageMath), 500+ independently written standard physics and
+  math formulas, and a Constants catalog of 12 static Sage mathematical
+  constants plus runtime SciPy physical constants loaded from the active
+  backend's Python, with search, filters, favorites, recent items, and
+  user-added custom formulas.
 - **Calculation history export**: one shared-header **Export** button in both
   layouts for the current session history — as PDF (default, rendered through
   Typst), Typst, or LaTeX — with Settings-controlled format, optional Typst
   template/LaTeX preamble overrides, a bundled grape-suite-inspired template,
   and a **Clean export (typeset only)** option.
 - **Two layouts and polished desktop integration**: REPL + help rail and
-  Calculator desk layouts, curated color schemes, copy as LaTeX/Typst/Sage,
-  keyboard shortcuts, persistent history/settings, desktop entry, and SVG icon.
+  Calculator desk layouts, curated color schemes, copy as LaTeX/Typst/backend
+  code (`Copy Sage` or `Copy SymPy`), keyboard shortcuts, persistent
+  history/settings with per-entry backend provenance, desktop entry, and SVG
+  icon.
 
 ## Project status
 
@@ -74,14 +86,17 @@ binaries are published as a rolling `nightly` pre-release at
 <https://github.com/ttgg1/localcas/releases/tag/nightly>, rebuilt nightly and
 on every push to `main`. Other platforms are not packaged in v1. The runtime
 prerequisites below still apply: the binary includes its helper code and fonts,
-but you need a local SageMath installation and a Sage-capable Python
-interpreter.
+but the default SageMath backend needs a local SageMath installation and a
+Sage-capable Python interpreter; the optional SymPy backend needs a local
+Python that can import SymPy.
 
 ## Contents
 
 - [Features](#features)
 - [Project status](#project-status)
 - [Prerequisites](#prerequisites)
+- [CAS backends](#cas-backends)
+- [Architecture](#architecture)
 - [Install](#install)
   - [Quick install](#quick-install)
   - [Install script (from a clone)](#install-script-from-a-clone)
@@ -108,19 +123,41 @@ interpreter.
   need a Linux desktop with the toolchain and Sage below.
 - **A local SageMath installation** (tested with Sage 10.10) plus a Python
   interpreter that can `import sage.all` and
-  `from sage.repl.preparse import preparse`.
+  `from sage.repl.preparse import preparse`. This is required for the default
+  SageMath backend and all SageMath-specific features.
   - `localcas` discovers an interpreter automatically at startup by probing,
     in order: the Settings override, `sage -python`, `python3`, `python`, and
-    `/usr/bin/python`, using the first one that can import `sage.all`.
+    `/usr/bin/python`, using the first one that can import `sage.all` and
+    `sage.repl.preparse.preparse`.
   - On a typical Linux install where Sage is exposed through system Python
     (e.g. `/usr/bin/python` imports `sage.all`), discovery succeeds with no
     configuration.
   - If auto-discovery fails or you want a specific interpreter, open
     **Settings** (the header's **Settings** button or `Ctrl+,`) and set **Sage Python
     interpreter** to the path of a Python executable that can import
-    `sage.all`. The override takes effect on the next launch. The header
-    status pill shows the connection state (e.g. `● Sage 10.10`) or an error
-    if no interpreter is found.
+    `sage.all`. Saving Settings applies a change to the active backend's
+    interpreter override by restarting or switching the worker. The header
+    status pill shows the connection state (e.g. `● SageMath 10.10`),
+    `SageMath not found — check Settings`, or `SageMath error — check
+    Settings`; full details appear in the tooltip and Settings dialog.
+- **Optional: local SymPy** (second backend) plus a Python interpreter that can
+  `import sympy`. Select **SymPy** under **CAS backend** in **Settings**.
+  - `localcas` discovers a SymPy interpreter automatically by probing, in
+    order: the Settings override, `python3`, `python`, and `/usr/bin/python`,
+    using the first one that can `import sympy`.
+  - If auto-discovery fails or you want a specific interpreter, set **SymPy
+    Python interpreter** in **Settings** to the path of a Python executable
+    that can import `sympy`; leave it blank to auto-detect.
+  - SciPy in that same interpreter is optional. When present, it supplies the
+    runtime `#name` physical constants and the Constants catalog's SciPy
+    entries. When absent, `#name` evaluation gives a friendly error stating
+    that SciPy (`scipy.constants`) could not be imported, static mathematical
+    constants remain usable, and the catalog shows an unavailable state with
+    **Retry** and a message naming the active SymPy Python.
+  - The SymPy backend supports a documented subset of features; see
+    [CAS backends](#cas-backends) for the capability table and limitations.
+    SymPy itself is not bundled; the installed package and Python must be
+    present at runtime.
 - **Optional: `pandoc`** for **Copy Typst** and Typst/PDF history export
   (tested with pandoc 3.11). It calls `pandoc -f latex -t typst` locally to
   convert result LaTeX to Typst math. By default it runs `pandoc` from `PATH`;
@@ -138,7 +175,186 @@ interpreter.
   so a syntactically invalid custom preamble is not caught until you compile
   the `.tex` with `pdflatex`/TeX.
 
-Sage itself is not bundled; the installed Sage must be present at runtime.
+Neither backend is bundled; the installed Sage or SymPy environment must be
+present at runtime.
+
+## CAS backends
+
+Localcas selects one active local CAS backend. **SageMath** is the default and
+supports every localcas feature. **SymPy** is a second local backend that
+supports a documented subset and rejects unavailable feature families with a
+friendly diagnostic before calling its worker. Both workers run as local
+processes; backend discovery, execution, manifests, and constants loading make
+no network access.
+
+### Selection, discovery, and status
+
+- Open **Settings** (`Ctrl+,` or the header's **Settings** button), choose a
+  **CAS backend** (`SageMath (default)` or `SymPy`), and press **Save**.
+  **Cancel** discards drafts. Settings shows `Active: <status>`, the red
+  error details when the active backend is in error, a capability summary, and
+  `Save switches the active backend to <backend>.` when the draft backend
+  differs from the active one.
+- **SageMath discovery** probes `import sage.all; from sage.repl.preparse
+  import preparse` against, in order: the **Sage Python interpreter** override
+  from Settings, `sage -python`, `python3`, `python`, and `/usr/bin/python`.
+- **SymPy discovery** probes `import sympy` against, in order: the **SymPy
+  Python interpreter** override from Settings, `python3`, `python`, and
+  `/usr/bin/python`.
+- Blank interpreter fields mean auto-detect. Saving applies a backend change
+  or an active backend interpreter-override change by spawning/switching the
+  worker; changing only the inactive backend's override persists for the next
+  time that backend is selected.
+- The header status pill shows `Starting…`, `Restarting…`, `● SageMath
+  <version>` or `● SymPy <version>`, `SageMath not found — check Settings` or
+  `SymPy not found — check Settings` (for discovery or spawn failures), or
+  `SageMath error — check Settings` or `SymPy error — check Settings` (for
+  other errors). Hovering shows full diagnostic details, which also appear in
+  red in Settings when present.
+- `settings.json` persists `backend` (`"sage"` default or `"sympy"`),
+  `sage_python`, and `sympy_python`. Legacy settings without `backend` and
+  unknown backend ids fall back to SageMath without failing startup.
+
+### Capability table
+
+| Capability | SageMath (default) | SymPy |
+|---|---|---|
+| symbolic evaluation | yes | yes |
+| numeric evaluation | yes | yes |
+| exact rationals | yes | yes |
+| calculus | yes | yes |
+| matrices | yes | yes |
+| solving equations | yes | yes |
+| ODE solving | yes | no |
+| PDE solving | yes | no |
+| vectors | yes | yes |
+| complex numbers | yes | yes |
+| combinatorics | yes | yes |
+| probability distributions | yes | no |
+| statistics | yes | no |
+| integral transforms | yes | no |
+| units and conversions | yes | no |
+| physical constants catalog | yes | yes |
+| plots | yes | no |
+| raw backend code | yes | no |
+| session assignments | yes | yes |
+| session replay after cancel or restart | yes | yes |
+| advanced Sage-only helpers | yes | no |
+
+The Settings capability summary and Help panel active-backend note are derived
+from the same capability metadata as this table. SymPy unavailable input fails
+before worker dispatch with diagnostics such as `unsupported by SymPy backend:
+plots; select SageMath in Settings for plots.` or `unsupported by SymPy
+backend: units and conversions; select SageMath in Settings for units and
+conversions.`
+
+### SymPy limitations
+
+- **Units and conversions**: `5 m`, `unit(...)`, `to`, and unit-bearing
+  physical-constant composition are unsupported on SymPy. Unit picker rows are
+  withheld with a capability note, the result-card **Convert to…** action is
+  omitted, conversion quick fixes are filtered, and inline help appends the
+  capability note when the cursor is on a unit.
+- **Plots**: `plot(...)` and prefix plot shorthand are rejected before worker
+  dispatch, and the **Plot** Next step is hidden on SymPy.
+- **Raw code**: raw `sage:` input and raw backend code are rejected with
+  `unsupported by SymPy backend: raw backend code; select SageMath in Settings
+  for raw backend code.` There is no raw SymPy input escape hatch in the app
+  runtime yet.
+- **ODE/PDE/transforms**: `y' == ...`, `ode(...)`, PDE suffix shorthand, and
+  `laplace`/`inverse_laplace`/`fourier`/`inverse_fourier` are rejected on
+  SymPy even though the SageMath backend's own worker uses SymPy libraries
+  internally for those commands. Select SageMath in Settings to use them.
+- **Distributions and statistics**: probability distribution helpers and list
+  statistics (`mean`, `variance`, `stddev`) are rejected on SymPy.
+- **Advanced helpers**: `steps(...)`, **Show steps**, and
+  statistical-mechanics helpers (`boltzmann`, `fermi_dirac`, `bose_einstein`,
+  `maxwell_boltzmann`, `partition`) are rejected or hidden on SymPy under
+  advanced Sage-only helpers.
+- **What works on SymPy**: ordinary arithmetic, exact rationals, numeric
+  approximation, integrals, derivatives, limits, sums/products, Taylor
+  expansions, `nint`/`find_root`/`nsolve`, `solve` and systems, vectors and
+  vector calculus, matrices, complex numbers and phasors, combinatorics,
+  physical constants, assignments, symbolic constants, replay after
+  cancel/restart, and `approx` work on SymPy. `Show steps` and the Plot next
+  step are omitted; Differentiate/Integrate/Solve = 0 next steps remain
+  available.
+
+### Constants across backends
+
+- Both backends support the friendly built-in mathematical constant names.
+  SageMath copies Sage's exact/symbolic constants. SymPy maps `pi`, `e`,
+  `golden_ratio`, `euler_gamma`, `catalan`, and `log2` to SymPy constants and
+  uses mpmath values at default precision where available for `khinchin`,
+  `glaisher`, `twinprime`, and `mertens`.
+- `#name` physical constants and the Constants catalog use `scipy.constants`
+  from the active backend's Python. They are approximate runtime floats with
+  CODATA provenance; no SciPy numeric values are hardcoded.
+- The Constants catalog always starts with 12 static Sage mathematical
+  constants. On a backend switch, old runtime SciPy entries are cleared, those
+  12 static entries remain available while the new backend loads, and then the
+  runtime catalog is requested from the new backend.
+- When SciPy is missing, the catalog shows a friendly unavailable warning with
+  **Retry** naming the active Python (for example `SciPy is not available in
+  the configured SymPy Python; physical constants are unavailable.`), the
+  `#` picker keeps static entries with an unavailable note for physical
+  constants, and `#name` evaluation reports a friendly error such as
+  `physical constants are unavailable because SciPy (scipy.constants) could not
+  be imported: ...` while the worker survives.
+- Unit-bearing `#name` constants compose with unit conversions only on the
+  SageMath backend. On SymPy, `#name` values are scalar approximate floats
+  without unit metadata because units and conversions are unsupported.
+
+### Switching and history provenance
+
+- Saving a backend change shuts down the old worker and spawns the new one.
+  Pending entries are marked cancelled (`Cancelled`) while completed history
+  and selection are preserved.
+- Switching clears stale replay warnings, clears the result-card unit picker
+  and assist popup, clears the old runtime constants catalog, and re-lowers
+  the live input preview for the new backend.
+- Completed history is not replayed into another backend, and session
+  variables do not transfer; each backend worker starts a fresh namespace.
+- Every history entry stores its producing `backend` in `history.json`
+  (legacy entries default to SageMath). Rail cards, Desk result cards, and
+  Desk history rows show a `SageMath` or `SymPy` provenance badge.
+- Result-card copy labels follow the entry's backend: `Copy Sage` or `Copy
+  SymPy`. Desk history tooltips use `Sage:` or `SymPy code:` prefixes.
+  Selecting an older entry after switching keeps its original label, badge,
+  and copied code.
+- The Help panel shows `backend: SageMath` or `backend: SymPy` and an active
+  capability note; for SymPy it lists unavailable feature families and points
+  to SageMath in Settings while retaining the existing Sage-oriented help
+  content.
+
+### TOML backend manifests
+
+`src/cas/manifest.rs` defines a pure, offline TOML manifest schema
+(`schema_version = 1`) with built-in examples
+`src/cas/manifests/sage.toml` and `src/cas/manifests/sympy.toml`. Schema 1
+tables are `[backend]` (id, display name, raw code label, thread prefix),
+`[discovery]` (probe, ordered interpreter candidates, error templates),
+`[worker]` (JSON-lines protocol, startup timeout, args, one entry point),
+`[capabilities]` (every `BackendFeature` boolean plus cancellation strategy),
+and `[syntax]` (raw prefix, operators, templates, constant and function
+maps). Unknown keys are rejected; diagnostics include TOML paths and
+line/column when available; loading is deterministic and never runs workers,
+scripts, or network calls.
+
+Manifest lowering is a pure integration seam, not the default app runtime yet:
+the app still dispatches through the existing Sage and SymPy lowering paths.
+There is no dynamic backend loading UI or automatic manifest-driven backend
+dropdown in this release; that work remains issue #94 (the SymPy manifest's
+`raw_prefix = "sympy:"` is canonical metadata, while runtime SymPy raw code
+remains disabled).
+
+## Architecture
+
+- [ADR 0001: Multiple local CAS backends](docs/adr/0001-multiple-cas-backends.md)
+  documents the backend contract, capability metadata, worker lifecycle,
+  lowering seam, TOML manifest schema, history provenance, and offline rules.
+- The original design is in
+  [docs/superpowers/specs/2026-12-18-localcas-design.md](docs/superpowers/specs/2026-12-18-localcas-design.md).
 
 ## Install
 
@@ -312,7 +528,11 @@ worker process, so the UI stays responsive while Sage computes.
 
 Friendly input is whitespace-insensitive, single-line math. The live preview
 above the input shows how your input is parsed, and every result can be copied
-as LaTeX, Typst (via local pandoc), or as its equivalent Sage command.
+as LaTeX, Typst (via local pandoc), or as its equivalent backend code (`Copy
+Sage` or `Copy SymPy`). The examples below assume the default SageMath backend;
+SymPy supports the subset listed in [CAS backends](#cas-backends) and rejects
+unsupported constructs with a friendly diagnostic instead of claiming they
+work.
 
 | Construct | Examples | Sage equivalent |
 |---|---|---|
@@ -401,7 +621,12 @@ Details worth knowing:
   integrals, derivatives, limits, sums/products, taylor, plot, solve, numerical
   methods, ODEs, PDEs, or transforms; `i`/`I` keep their imaginary-unit
   diagnostics. There are no uppercase Sage class aliases (`GoldenRatio`),
-  no `NaN`, and no `golden`/`phi` aliases; use raw `sage:` as the escape hatch.
+  no `NaN`, and no `golden`/`phi` aliases; use raw `sage:` as the escape hatch
+  on SageMath. On the SymPy backend the same friendly built-in names are
+  available: `pi`, `e`, `golden_ratio`, `euler_gamma`, `catalan`, and `log2`
+  map to SymPy constants, while `khinchin`, `glaisher`, `twinprime`, and
+  `mertens` use mpmath values at default precision when available (otherwise
+  stay symbolic).
 - **Physical constants (`#name`)**: prefix a SciPy physical constant with `#`
   to keep it distinct from ordinary variables: `#c` → `299792458 m/s`,
   `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`. Supported names are the
@@ -431,12 +656,18 @@ Details worth knowing:
   with friendly unit conversions such as `#hbar * #c to eV nm` and
   `#k_B * 300 K to eV`;
   dimensionless constants remain ordinary scalars. Values/arithmetic,
-  `approx`, calculus, plots, session replay, and Copy Sage work; the constants
-  are also available in the runtime SciPy constants catalog (no numeric SciPy
-  values or physical-constant tables are hardcoded in Rust/JSON). `#` syntax
+  `approx`, calculus, plots, session replay, and Copy Sage work on SageMath;
+  `#name` values, arithmetic, and `approx` work on SymPy as scalar floats
+  without unit metadata because units and plots require SageMath. The
+  constants are also available in the runtime SciPy constants catalog loaded
+  from the active backend's Python (no numeric SciPy values or
+  physical-constant tables are hardcoded in Rust/JSON). `#` syntax
   is `case-sensitive` and no sampling/rvs helpers are provided. If SciPy is
-  missing, `#name` evaluation gives a friendly error and the worker survives
-  while Sage constants remain usable; raw `sage:` code is untouched.
+  missing, `#name` evaluation gives a friendly error stating that SciPy
+  (`scipy.constants`) could not be imported and the worker survives while Sage
+  constants remain usable; the Constants catalog instead shows an unavailable
+  warning naming the active backend's Python. Raw `sage:` code is untouched on
+  SageMath and rejected on SymPy.
 - **Constants picker (`#`)**: typing `#` opens an in-place, searchable
   constants picker that filters aliases, titles, slugs, symbols, values, and
   descriptions as you type. Selecting a physical constant inserts its
@@ -505,7 +736,11 @@ Details worth knowing:
   example `1 in = 0.0254 m`, `1 eV = 1.602176634e-19 J`, `1 kWh = 3.6 MJ`,
   `0 °C = 273.15 K`), while `#name` physical constants are approximate runtime
   values with CODATA provenance from the installed SciPy `scipy.constants`
-  database.
+  database. **Units and conversions require the SageMath backend**: on SymPy,
+  unit quantities, `unit(...)`, conversions, and unit-bearing physical-constant
+  composition are rejected before worker dispatch, unit picker rows are
+  withheld with a capability note, and the result-card **Convert to…** action
+  is omitted.
 - **Unit and conversion picker**: unit suggestions open automatically after
   `unit(` and after `to ` / `-> ` with trailing whitespace; explicit `Tab` at a
   unit position such as `9.81 ` opens the full searchable unit picker grouped
@@ -576,7 +811,8 @@ Details worth knowing:
     calculation. Existing copy actions and **Show steps** remain unchanged.
 - **Inline and error-card quick fixes**: deterministic quick-fix buttons
   appear inline in the input card with the active input diagnostic and hint,
-  and on error result cards next to **Copy Sage**. Each button is a native,
+  and on error result cards next to the backend copy action (**Copy Sage** on
+  SageMath entries, **Copy SymPy** on SymPy entries). Each button is a native,
   keyboard-accessible control with a hover tooltip that states the exact
   rewrite and that the input is only rewritten and will not be evaluated until
   you press Enter or submit. Clicking one rewrites the editor at the exact
@@ -634,8 +870,10 @@ Details worth knowing:
   Desk layouts and active light/dark/editor color schemes. Hovering a button
   does not steal focus from the editor; clicking it focuses the editor, and
   keyboard/mouse handling for popups and **Next steps** is unchanged.
-- **Step-by-step integration**: `steps(...)` wraps exactly one integral argument
-  in any of the three `int` forms: `steps(int x^2 dx)`,
+- **Step-by-step integration**: `steps(...)` and **Show steps** require the
+  SageMath backend (advanced Sage-only helpers); on SymPy they are rejected or
+  hidden. On SageMath, `steps(...)` wraps exactly one integral argument in any
+  of the three `int` forms: `steps(int x^2 dx)`,
   `steps(int x^2 dx, x=0..1)`, and `steps(int 0..1 x^2 dx)` (for example
   `steps(int x*exp(x) dx)` for integration by parts). The worker runs SymPy's
   `manualintegrate` rule tree and lists each step with its rule label (constant
@@ -712,7 +950,9 @@ Details worth knowing:
   still need them to resolve to numbers; an unresolved symbolic constant
   gives a friendly error, and reassigning it to a number (`phi = 2`) makes it
   usable.
-- **Differential equations**: `'` is a postfix derivative on the dependent
+- **Differential equations**: ODEs require the SageMath backend; the separate
+  SymPy backend rejects `y' == ...` and `ode(...)` with an unsupported
+  diagnostic. `'` is a postfix derivative on the dependent
   name: `y'` is the first derivative with respect to the default independent
   variable `x`, `y''` is second order, and `y'(t)`/`y''(t)` name an explicit
   independent variable `t`. Prime is distinct from factorial `!`
@@ -744,7 +984,9 @@ Details worth knowing:
   `dsolve` because Sage 10.10's `desolve` is brittle for unconstrained
   second-order parameters; the equivalent Sage form for reference is
   `desolve(diff(y(x), x) == k*y(x), y(x))`.
-- **Partial differential equations**: textbook suffix shorthand works inside
+- **Partial differential equations**: PDEs require the SageMath backend; the
+  separate SymPy backend rejects PDE suffix shorthand with an unsupported
+  diagnostic. Textbook suffix shorthand works inside
   top-level `==` PDE equations: `u_t` is ∂u/∂t, `u_x` is ∂u/∂x, repeated or
   mixed suffix letters mean higher or mixed partial derivatives (`u_tt`,
   `u_xx`, `u_xy`), and bare `u` in the same equation refers to the dependent
@@ -773,7 +1015,9 @@ Details worth knowing:
   friendly error stating that only first-order PDEs are currently supported;
   raw `sage:` remains the escape hatch. See SymPy's PDE documentation:
   https://docs.sympy.org/latest/modules/solvers/pde.html.
-- **Laplace and Fourier transforms**: four three-argument commands are
+- **Laplace and Fourier transforms**: transforms require the SageMath backend;
+  the separate SymPy backend rejects them with an unsupported diagnostic. Four
+  three-argument commands are
   available: `laplace(expr, t, s)`, `inverse_laplace(expr, s, t)`,
   `fourier(expr, x, k)`, and `inverse_fourier(expr, k, x)`. The first argument
   must be a scalar expression (equations, vectors, matrices, and lists are
@@ -837,7 +1081,9 @@ Details worth knowing:
   Combinatorics helpers reject vectors, matrices, lists, and equations with
   positioned parser diagnostics; runtime non-scalars give friendly worker
   errors. Double factorial and Stirling numbers are out of scope.
-- **Probability distributions**: direct scalar PDF/PMF helpers with companion
+- **Probability distributions**: distribution helpers require the SageMath
+  backend; the SymPy backend rejects them with an unsupported diagnostic.
+  Direct scalar PDF/PMF helpers with companion
   `<family>_cdf`, `<family>_mean`, `<family>_variance`, and `<family>_stddev`
   functions (no distribution objects; help category Statistics). Families are
   `normal` (also the `gaussian` PDF alias), `binomial`, `poisson`,
@@ -861,7 +1107,11 @@ Details worth knowing:
   returned expressions. All arguments are scalar (vectors, matrices, lists,
   and equations are rejected with positioned parser diagnostics or friendly
   worker errors, and the worker survives); sampling/`rvs` is deferred in v1.
-- **Statistics and statistical mechanics**: list statistics `mean(v)`,
+- **Statistics and statistical mechanics**: list statistics and
+  statistical-mechanics helpers require the SageMath backend; the SymPy
+  backend rejects `mean`/`variance`/`stddev` as statistics and `boltzmann`,
+  `fermi_dirac`, `bose_einstein`, `maxwell_boltzmann`, and `partition` as
+  advanced Sage-only helpers. List statistics `mean(v)`,
   `variance(v)`, and `stddev(v)` take one vector/list of scalar values and use
   the population convention `1/n` (population variance divides by `n`), e.g.
   `mean([1, 2, 3, 4])` → `5/2`, `variance([1, 2, 3, 4])` → `5/4`,
@@ -1031,7 +1281,10 @@ Details worth knowing:
   built-in `abs`, so non-scalar `abs` arguments give Sage's usual error).
   Helper arity is enforced at parse time (`polar`/`rect` take two arguments;
   unary helpers take one).
-- **Raw Sage**: lines starting with `sage:` are sent to Sage with Sage's
+- **Raw Sage**: raw backend code requires the SageMath backend; the SymPy
+  backend rejects `sage:` input with `unsupported by SymPy backend: raw
+  backend code; select SageMath in Settings for raw backend code.` On
+  SageMath, lines starting with `sage:` are sent to Sage with Sage's
   preparser applied and share the same session namespace. They have no
   friendly LaTeX preview; the result is typeset via Sage's `latex()` when
   possible, otherwise plain text/stdout is shown. Raw statements that produce
@@ -1056,14 +1309,15 @@ Open the non-modal, resizable **Examples & Formulas** window (titled
 **Examples** button (available in both the REPL + help rail and Calculator desk
 layouts) or from the Help panel buttons **Browse examples**, **Formula
 collection**, **Constants catalog**, and **Guide & reference**. The window is color-scheme aware,
-does not block calculations or the Sage bridge, and its filters/selection
+does not block calculations or the active backend worker, and its filters/selection
 survive closing the window, layout switches, and scheme changes while the app
 runs.
 
 ### Examples tab
 
 The Examples tab is a curated catalog covering every implemented friendly
-feature: arithmetic and implicit multiplication, functions/constants,
+feature of the full SageMath backend: arithmetic and implicit multiplication,
+functions/constants,
 assignment, symbolic constants, units and conversions (length, speed, force,
 energy, affine temperature, physical-constant composition, area square roots,
 angles, and the `unit(...)` escape), integrals, derivatives, limits, sums and
@@ -1209,10 +1463,13 @@ the runtime catalog: title, `#slug` insert name, aliases, runtime value, units
 (or dimensionless), uncertainty and relative precision, CODATA provenance,
 SciPy key, and Python equivalent. **No SciPy numeric values or
 physical-constant tables are hardcoded in Rust/JSON** and the app makes
-**no network** access: the worker builds the catalog at runtime from the
-installed `scipy.constants` (see the Physical constants (`#name`) notes above).
-Exact mathematical constants stay static Sage values; physical constants are
-approximate runtime floats.
+**no network** access: the active backend's worker builds the catalog at
+runtime from the `scipy.constants` installed in its Python (see the Physical
+constants (`#name`) notes above and [CAS backends](#cas-backends)). Exact
+mathematical constants stay the 12 static Sage values for browsing and
+insertion on either backend; physical constants are approximate runtime floats
+from the active Python. On the SymPy backend, runtime physical constants are
+scalar values without unit metadata.
 
 The tab provides **search** (matching name/alias/title/description/units/value
 and related fields), a source filter with **All**, **Sage**, and **SciPy**, a
@@ -1241,13 +1498,16 @@ SciPy physical constants.
 
 Status states cover **Loading** physical constants (static Sage entries are
 usable immediately), a missing SciPy **unavailable** warning with the friendly
-reason and a **Retry** action while Sage entries remain usable, transport or
-protocol **errors** with a friendly message and **Retry**, and an explicit
-**Refresh** action for manual reload. SciPy catalog cache lifetime follows the
-**worker generation**: on worker restart the runtime SciPy entries are cleared
-and re-requested automatically when the new worker becomes ready, while the
-**static Sage** constants remain listed and usable offline. A Retry/Refresh
-after an unavailable/error state re-attempts loading when the bridge recovers.
+reason and a **Retry** action while Sage entries remain usable (the message
+names the active Python, for example `SciPy is not available in the configured
+SymPy Python; physical constants are unavailable.`), transport or protocol
+**errors** with a friendly message and **Retry**, and an explicit **Refresh**
+action for manual reload. SciPy catalog cache lifetime follows the
+**worker generation**: on worker restart, backend switch, or recovery the runtime SciPy
+entries are cleared and re-requested automatically from the active backend
+when the new worker becomes ready, while the **static Sage** constants remain
+listed and usable offline. A Retry/Refresh after an unavailable/error state
+re-attempts loading when the bridge recovers.
 
 ### Guide tab
 
@@ -1317,6 +1577,7 @@ Every canonical topic covers canonical syntax, alternatives and assumptions,
 Sage equivalents, pitfalls and diagnostics, and clickable examples:
 
 - [Getting started](docs/guide/getting-started.md)
+- [CAS backends](docs/guide/backends.md)
 - [Syntax and operators](docs/guide/syntax-and-operators.md)
 - [Constants and units](docs/guide/constants-and-units.md)
 - [Calculus and steps](docs/guide/calculus-and-steps.md)
@@ -1343,11 +1604,12 @@ pending work, and help state.
   preview and input line in the center, template buttons
   (`∫`, `d/dx`, `lim`, `Σ`, `solve`, `simplify`, `factor`, `expand`, `approx`,
   `plot`), a result card with **Copy LaTeX** / **Copy Typst** / **Copy Sage**
-  / **Copy text** buttons (Copy Typst appears when the result has LaTeX),
-  **Show steps** and the wrapped **Next steps** row (with **Convert to…**
-  compatible-unit picker) when applicable, and a collapsible help drawer.
-  The same result-card action rows render in the REPL + help rail history
-  cards.
+  or **Copy SymPy** / **Copy text** buttons (Copy Typst appears when the result
+  has LaTeX; the code copy label follows the entry's backend), **Show steps**
+  and the wrapped **Next steps** row (with **Convert to…** compatible-unit
+  picker) when applicable and supported by the active backend, and a
+  collapsible help drawer. The same result-card action rows and backend
+  provenance badges render in the REPL + help rail history cards.
 
 The help panel shows the construct currently under the cursor (or Quick Start
 when the input is empty): meaning, syntax forms, the equivalent Sage command,
@@ -1356,10 +1618,14 @@ examples**, **Formula collection**, **Constants catalog**, and **Guide &
 reference** buttons that open the Examples & Formulas browser (the Constants
 catalog button opens the Constants tab, and Guide & reference opens the Guide
 tab), and template chips that insert a snippet with the cursor in the
-first blank. It also has a **Guided tour** button to replay the tour. A quiet
-read-only inline help strip in the input card previews recognized
-command/function/constant/unit metadata while you type, while F1 or the Help
-button still opens this full panel.
+first blank. The panel header shows `backend: SageMath` or `backend: SymPy`,
+and an active-backend capability note is shown for the active backend:
+SageMath reports all localcas features are supported; SymPy lists unavailable
+feature families and points to SageMath in Settings. Existing Sage-oriented
+help content stays available on both backends. It also has a **Guided tour**
+button to replay the tour. A quiet read-only inline help strip in the input
+card previews recognized command/function/constant/unit metadata while you
+type, while F1 or the Help button still opens this full panel.
 
 ### In-place assist and completion
 
@@ -1392,9 +1658,10 @@ button still opens this full panel.
   both the REPL + help rail and Calculator desk layouts and active
   light/dark/editor color schemes.
 - **Quick fixes**: deterministic quick-fix buttons appear inline with input
-  diagnostics and on error result cards next to **Copy Sage**; see **Inline
-  and error-card quick fixes** above for rule details, exact labels, click
-  behavior, and suppression cases. Examples include `Replace fot with ft`,
+  diagnostics and on error result cards next to the backend copy action
+  (**Copy Sage** on SageMath entries, **Copy SymPy** on SymPy entries); see
+  **Inline and error-card quick fixes** above for rule details, exact labels,
+  click behavior, and suppression cases. Examples include `Replace fot with ft`,
   `Replace kgg with kg`, `Add )`, `Use == to solve`, `Replace simplfy with
   simplify`, `Replace s with m`, `Solve for x`, and `Replace with #c`; valid
   assignments (`x = 4`, `phi = const`), explicit `solve(...)`, and raw `sage:`
@@ -1439,11 +1706,15 @@ settings), localcas automatically starts a short guided tour after the window
 opens. The tour has 8 steps in both layouts (REPL + help rail and Calculator
 desk), walking through the header/status/logo, the input card and live typeset
 preview, Enter evaluation with `#`/unit pickers and Tab-accepted suggestions,
-results and **Copy LaTeX** / **Copy Typst** / **Copy Sage**, contextual help
+results and copy actions (the guided-tour text currently lists **Copy Sage**;
+actual result-card copy labels follow each entry's backend: **Copy Sage** or
+**Copy SymPy**, while **Copy LaTeX** and **Copy Typst** stay available),
+contextual help
 and clickable
 examples and templates, session variables and symbolic constants (`a = 5`,
-`phi = const`), Settings (layout switch, color schemes, Sage/Pandoc overrides)
-and the Examples/formulas/constants browser, and plots/raw Sage. The callout shows
+`phi = const`), Settings (layout switch, color schemes, backend and
+Sage/SymPy/Pandoc interpreter and tool overrides) and the
+Examples/formulas/constants browser, and plots/raw Sage. The callout shows
 progress (for example `2 / 8`) and **Back** / **Next** / **Skip** / **Finish**
 controls; **Finish** appears on the last step, and **Esc** dismisses the tour
 first (before the result-card **Convert to…** picker, the assist/completion popup,
@@ -1539,7 +1810,8 @@ If `pandoc` is missing or the command fails, an inline
 stays available so you can retry after fixing the issue. A hung `pandoc`
 process is stopped after 10 seconds and reported as a failure. Changing the
 pandoc executable invalidates cached finished conversions. **Copy LaTeX**,
-**Copy Sage**, and **Copy text** continue to work independently. To use a
+the backend copy action (**Copy Sage** or **Copy SymPy**, matching the entry's
+backend), and **Copy text** continue to work independently. To use a
 different pandoc executable, set **Pandoc executable (Copy Typst)** in
 **Settings**; leave it blank to use `pandoc` on `PATH`.
 
@@ -1679,8 +1951,10 @@ Settings and history are stored as JSON under the standard XDG directories
 fallbacks):
 
 - `$XDG_CONFIG_HOME/localcas/settings.json` — layout, color scheme id
-  (`color_scheme`, default `"dark_laboratory"`), optional Sage Python
-  interpreter override, optional pandoc executable override for Copy Typst
+  (`color_scheme`, default `"dark_laboratory"`), selected CAS backend
+  (`backend`, `"sage"` default or `"sympy"`; missing legacy values and unknown
+  ids fall back to `"sage"`), optional `sage_python` and `sympy_python`
+  interpreter overrides, optional pandoc executable override for Copy Typst
   (`pandoc`), guided-tour onboarding state (`tour_completed`, default `false`;
   missing in legacy files means `false`, so the tour auto-starts), and history
   export settings: `export_format` (`Pdf` default, `Typst`, `Latex`),
@@ -1688,7 +1962,9 @@ fallbacks):
   (optional path or inline text), and `export_clean` (default `false`).
   Missing export fields in legacy files use these defaults.
 - `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
-  200 entries; pending calculations are not saved).
+  200 entries; pending calculations are not saved). Each entry persists its
+  producing backend (`backend`: `sage` or `sympy`; legacy entries default to
+  SageMath) for provenance badges and `Copy Sage`/`Copy SymPy` labels.
 - `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formula
   definitions (same schema as built-ins; built-ins themselves are embedded
   read-only in the binary). Written atomically via a temp file and rename.
@@ -1698,11 +1974,13 @@ fallbacks):
 - `$XDG_CACHE_HOME/localcas/` — cache/plot artifacts.
 
 Missing or corrupt JSON files fall back to defaults without failing startup.
-The Sage variable namespace starts fresh on each launch; history persists.
+The active backend's variable namespace starts fresh on each launch; switching
+backends starts a fresh namespace for the new backend and does not replay old
+history; history persists.
 
 ## Testing and development
 
-Fast routine development checks (do not launch real Sage):
+Fast routine development checks (do not launch real Sage or SymPy):
 
 ```sh
 cargo build
@@ -1711,29 +1989,39 @@ cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 ```
 
-`cargo test` includes unit tests for the parser/LaTeX/Sage lowering, renderer,
-help registry, and app state, plus the fast `cli_version` and `install_script`
+`cargo test` includes unit tests for the parser/LaTeX/Sage/SymPy lowering,
+backend contract, manifest loader, renderer, help registry and docs drift
+checks, and app state, plus the fast `cli_version` and `install_script`
 integration tests. The real-Sage integration targets (`worker_protocol` and
 `sage_bridge`) are gated behind the `sage-tests` feature because Sage
-interpreter startup dominates test runtime.
+interpreter startup dominates test runtime; the real-SymPy integration target
+(`sympy_backend`) is gated behind `sympy-tests`.
 
 Full suite (required before commit/merge/PR):
 
 ```sh
 CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests
 cargo fmt --all -- --check
-cargo clippy --all-targets --features sage-tests -- -D warnings
+cargo clippy --all-targets --features sage-tests,sympy-tests -- -D warnings
 ```
 
-Targeted real-Sage runs:
+Targeted real-Sage and SymPy runs:
 
 ```sh
 cargo test --test worker_protocol --features sage-tests
 cargo test --test sage_bridge --features sage-tests
+cargo test --test sympy_backend --features sympy-tests
 ```
 
-Those integration tests require Sage: if no Sage-capable Python interpreter is
-found they fail with a clear message rather than being skipped.
+The real-Sage integration tests require Sage: if no Sage-capable Python
+interpreter is found they fail with a clear message rather than being skipped.
+The `sympy_backend` integration tests skip gracefully (printing `skipping SymPy
+backend integration tests: ...` with the discovery error) when no Python
+interpreter can `import sympy`; when SymPy is present they run against the
+real local worker. The manifest tests and default doc/drift tests always run
+in the fast suite.
 
 Installer and packaging scripts also have standalone shell tests (the packaging
 test needs `makepkg` on an Arch-family system):
@@ -1756,20 +2044,23 @@ Issues and pull requests are welcome on GitHub:
 
 - **Reporting a bug**: include the input (or example/formula), what you
   expected, what happened instead, your OS and architecture, the localcas
-  version (`localcas --version`), and your Sage version (shown in the header
-  status pill or `sage --version`). For UI issues, mention the layout and color
-  scheme when relevant.
+  version (`localcas --version`), the active CAS backend, and its version
+  (shown in the header status pill; for SageMath also `sage --version`). For
+  UI issues, mention the layout and color scheme when relevant.
 - **Feature requests**: describe the math or workflow you want and an example
-  input if possible. Check whether the raw `sage:` escape hatch already covers
-  it.
+  input if possible. On SageMath, check whether the raw `sage:` escape hatch
+  already covers it; on SymPy, check the [CAS backends](#cas-backends)
+  limitations and whether the SageMath backend provides the feature.
 - **Pull requests**: keep changes focused, add or update tests where behavior
   changes, and follow the [Testing and development](#testing-and-development)
   workflow: run the fast routine checks while developing, then the full suite
   before commit/merge/PR (`CARGO_BUILD_JOBS=$(nproc) cargo test --features
-  sage-tests`, `cargo fmt --all -- --check`,
-  `cargo clippy --all-targets --features sage-tests -- -D warnings`). Use the
-  standalone shell checks as targeted checks when changing the installer or
-  packaging. Do not include secrets, credentials, or unrelated generated files.
+  sage-tests`, `CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests`,
+  `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests`,
+  `cargo fmt --all -- --check`, `cargo clippy --all-targets --features
+  sage-tests,sympy-tests -- -D warnings`). Use the standalone shell checks as
+  targeted checks when changing the installer or packaging. Do not include
+  secrets, credentials, or unrelated generated files.
 - Contributions are accepted under the project's GPL-3.0-or-later license; by
   submitting a pull request you agree your contribution is licensed under the
   same terms (see [`LICENSE`](LICENSE)).

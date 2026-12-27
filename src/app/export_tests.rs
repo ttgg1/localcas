@@ -50,6 +50,7 @@ fn calc(
 ) -> HistoryEntry {
     HistoryEntry {
         id,
+        backend: crate::cas::BackendId::Sage,
         input: input.to_string(),
         latex: latex.map(str::to_string),
         sage_display: format!("sage:{input}"),

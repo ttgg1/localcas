@@ -21,9 +21,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::assist::AssistPopup;
+use crate::cas::{
+    BackendCapabilities, BackendEvent, BackendFeature, BackendHandle, BackendId, BackendLowering,
+    BackendStatus, LoweredCalculation, SageLowering, SymPyLowering,
+};
 use crate::mathlang::diagnostics::Diagnostic;
 use crate::mathlang::CompiledCalculation;
 use crate::render::MathRenderer;
+#[cfg(test)]
 use crate::sage::{BridgeEvent, BridgeHandle, BridgeStatus};
 use typst::TypstManager;
 
@@ -33,15 +38,15 @@ pub use browser::{
 };
 #[cfg(test)]
 use chrome::HEADER_MARK_SIZE;
-pub use chrome::{status_detail, status_text};
+pub use chrome::{status_detail, status_text, status_text_for_backend};
 pub use export::{
     has_exportable_history, resolve_downloads_dir, resolve_latex_preamble, resolve_typst_template,
     ExportManager, ExportOutputConfig, ExportRequest, BUNDLED_TYPST_TEMPLATE,
     DEFAULT_LATEX_PREAMBLE, DEFAULT_TYPST_PROGRAM, TYPST_TEMPLATE_MARKER,
 };
 pub use help_panel::{
-    context_key_for, current_word, insert_template, replace_completion, session_var_names,
-    HelpActions, HelpContext,
+    backend_support_note, context_key_for, current_word, insert_template, replace_completion,
+    session_var_names, HelpActions, HelpContext,
 };
 pub use input::recall_history;
 pub use paths::{cache_dir, config_dir, data_dir};
@@ -49,10 +54,47 @@ pub use result_unit_picker::ResultUnitPickerState;
 use scheme::{all_schemes, apply_visuals, math_style, plot_style, scheme_by_id, ColorScheme};
 pub use state::ExportFormat;
 pub use state::{
-    load_history, load_settings, outcome_from_result, outcome_from_result_with_background,
-    save_history, save_settings, selected_entry, HistoryEntry, LayoutMode, Outcome, Session,
-    Settings, HISTORY_CAP,
+    load_history, load_settings, outcome_from_result, outcome_from_result_for_backend,
+    outcome_from_result_with_background, save_history, save_settings, selected_entry, HistoryEntry,
+    LayoutMode, Outcome, Session, Settings, HISTORY_CAP,
 };
+
+/// Spawn function injected into the app (real process runtime or a test fake).
+pub(super) type BackendFactory =
+    Arc<dyn Fn(BackendId, Option<String>, Option<String>) -> BackendHandle + Send + Sync>;
+
+fn spawn_process_backend(
+    backend: BackendId,
+    sage_python: Option<String>,
+    sympy_python: Option<String>,
+    plot_dir: PathBuf,
+    notify: Arc<dyn Fn() + Send + Sync>,
+) -> BackendHandle {
+    match backend {
+        BackendId::Sage => BackendHandle::spawn_sage(sage_python, plot_dir, notify),
+        BackendId::SymPy => BackendHandle::spawn_sympy(sympy_python, plot_dir, notify),
+    }
+}
+
+pub(super) fn lower_input_for_backend(
+    backend: BackendId,
+    input: &str,
+) -> Result<LoweredCalculation, Vec<Diagnostic>> {
+    match backend {
+        BackendId::Sage => SageLowering::new().lower(input),
+        BackendId::SymPy => SymPyLowering::new().lower(input),
+    }
+}
+
+pub(super) fn compiled_from_lowered(lowered: LoweredCalculation) -> CompiledCalculation {
+    CompiledCalculation {
+        input: lowered.input,
+        latex: lowered.latex,
+        sage_display: lowered.display,
+        sage_code: lowered.code,
+        kind: lowered.kind,
+    }
+}
 
 pub type PlotTextures = HashMap<(PathBuf, [u8; 3]), Result<egui::TextureHandle, String>>;
 
@@ -106,7 +148,9 @@ pub struct LocalCasApp {
     pub settings_open: bool,
     pub settings_layout: LayoutMode,
     pub settings_scheme: String,
+    pub settings_backend: BackendId,
     pub settings_sage_python: String,
+    pub settings_sympy_python: String,
     pub settings_pandoc: String,
     pub settings_export_format: ExportFormat,
     pub settings_export_typst_template: String,
@@ -129,9 +173,11 @@ pub struct LocalCasApp {
     pub renderer: MathRenderer,
     pub render_generation: u64,
     pub last_scheme_id: String,
-    pub bridge: BridgeHandle,
+    pub backend_factory: BackendFactory,
+    pub active_backend: BackendId,
+    pub bridge: BackendHandle,
     pub typst: TypstManager,
-    pub status: BridgeStatus,
+    pub status: BackendStatus,
     pub plot_textures: PlotTextures,
     pub plot_dir: PathBuf,
     pub pending_plot_backgrounds: HashMap<u64, [u8; 3]>,
@@ -153,7 +199,9 @@ impl LocalCasApp {
         let settings = load_settings(&config_dir);
         let settings_layout = settings.layout;
         let settings_scheme = settings.color_scheme.clone();
+        let settings_backend = settings.backend;
         let settings_sage_python = settings.sage_python.clone().unwrap_or_default();
+        let settings_sympy_python = settings.sympy_python.clone().unwrap_or_default();
         let settings_pandoc = settings.pandoc.clone().unwrap_or_default();
         let settings_export_format = settings.export_format;
         let settings_export_typst_template =
@@ -174,11 +222,29 @@ impl LocalCasApp {
 
         let repaint_ctx = cc.egui_ctx.clone();
         let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(move || repaint_ctx.request_repaint());
-        let bridge = BridgeHandle::spawn(settings.sage_python.clone(), plot_dir.clone(), notify);
+        let backend_factory: BackendFactory = {
+            let plot_dir = plot_dir.clone();
+            let notify = notify.clone();
+            Arc::new(move |id, sage_python, sympy_python| {
+                spawn_process_backend(
+                    id,
+                    sage_python,
+                    sympy_python,
+                    plot_dir.clone(),
+                    notify.clone(),
+                )
+            })
+        };
+        let bridge = (backend_factory)(
+            settings.backend,
+            settings.sage_python.clone(),
+            settings.sympy_python.clone(),
+        );
         let mut typst = TypstManager::new();
         typst.set_pandoc(settings.pandoc.clone());
         let mut browser = BrowserState::new(config_dir.clone());
         browser.set_pandoc(settings.pandoc.clone());
+        browser.reset_constants_for_backend_switch();
         let logo_texture = branding::load_logo_texture(&cc.egui_ctx).ok();
         let header_mark_texture = branding::load_header_mark_texture(&cc.egui_ctx).ok();
         let tour = if tour::should_auto_start(&settings) {
@@ -194,7 +260,9 @@ impl LocalCasApp {
             settings_open: false,
             settings_layout,
             settings_scheme,
+            settings_backend,
             settings_sage_python,
+            settings_sympy_python,
             settings_pandoc,
             settings_export_format,
             settings_export_typst_template,
@@ -217,9 +285,11 @@ impl LocalCasApp {
             renderer,
             render_generation: 1,
             last_scheme_id: initial_scheme.id.to_string(),
+            backend_factory,
+            active_backend: settings_backend,
             bridge,
             typst,
-            status: BridgeStatus::Starting,
+            status: BackendStatus::Starting,
             plot_textures: HashMap::new(),
             plot_dir,
             pending_plot_backgrounds: HashMap::new(),
@@ -258,12 +328,18 @@ impl LocalCasApp {
         apply_visuals(ctx, &initial_scheme);
         let mut renderer = MathRenderer::new(ctx);
         renderer.set_generation(1);
+        let backend_factory: BackendFactory = Arc::new(|id, _sage_python, _sympy_python| {
+            BackendHandle::fake(crate::cas::fake::FakeConfig::new(id)).0
+        });
+        let bridge = (backend_factory)(BackendId::Sage, None, None);
         Self {
             settings,
             settings_open: false,
             settings_layout: LayoutMode::Rail,
             settings_scheme: initial_scheme.id.to_string(),
+            settings_backend: BackendId::Sage,
             settings_sage_python: String::new(),
+            settings_sympy_python: String::new(),
             settings_pandoc: String::new(),
             settings_export_format,
             settings_export_typst_template: String::new(),
@@ -290,9 +366,11 @@ impl LocalCasApp {
             renderer,
             render_generation: 1,
             last_scheme_id: initial_scheme.id.to_string(),
-            bridge: BridgeHandle::disconnected(),
+            backend_factory,
+            active_backend: BackendId::Sage,
+            bridge,
             typst: TypstManager::new(),
-            status: BridgeStatus::Starting,
+            status: BackendStatus::Starting,
             plot_textures: HashMap::new(),
             plot_dir: PathBuf::from("/nonexistent/localcas-test-plots"),
             pending_plot_backgrounds: HashMap::new(),
@@ -397,53 +475,95 @@ impl LocalCasApp {
         let mut terminal_outcome = false;
         while let Ok(event) = self.bridge.events().try_recv() {
             match event {
-                BridgeEvent::Status(status) => {
+                BackendEvent::Status(status) => {
                     match &status {
-                        BridgeStatus::Starting | BridgeStatus::Restarting => {
+                        BackendStatus::Starting | BackendStatus::Restarting => {
                             self.browser.reset_constants_for_restart();
                         }
-                        BridgeStatus::Error(message) => {
+                        BackendStatus::Error(message) => {
                             self.browser.set_constants_bridge_error(message.clone());
                         }
-                        BridgeStatus::Ready { .. } => {}
+                        BackendStatus::Ready { .. } => {}
                     }
                     self.status = status;
                 }
                 // Started carries no status payload; the entry stays Pending
                 // until a Completed/Cancelled event arrives.
-                BridgeEvent::Started { .. } => {}
-                BridgeEvent::Completed { id, outcome } => {
-                    let kind = self
+                BackendEvent::Started { .. } => {}
+                BackendEvent::Completed { id, outcome } => {
+                    let target = self
                         .session
                         .entries
                         .iter()
                         .find(|entry| entry.id == id)
-                        .map(|entry| entry.kind.clone());
-                    if let Some(kind) = kind {
+                        .map(|entry| (entry.kind.clone(), entry.backend));
+                    if let Some((kind, backend)) = target {
                         let background = self
                             .pending_plot_backgrounds
                             .remove(&id)
                             .unwrap_or_else(|| plot_style(&scheme::default_scheme()).background);
                         let mapped =
-                            outcome_from_result_with_background(&kind, outcome, background);
+                            outcome_from_result_for_backend(&kind, outcome, background, backend);
                         self.session.complete(id, mapped);
                         terminal_outcome = true;
                     }
                 }
-                BridgeEvent::Cancelled { id } => {
+                BackendEvent::Cancelled { id } => {
                     self.pending_plot_backgrounds.remove(&id);
                     self.session.cancel(id);
                     terminal_outcome = true;
                 }
-                BridgeEvent::ReplayWarning { message } => {
+                BackendEvent::ReplayWarning { message } => {
                     self.replay_warning = Some(message);
                 }
-                BridgeEvent::ConstantsLoaded { outcome } => {
+                BackendEvent::ConstantsLoaded { outcome } => {
                     self.browser.set_constants_outcome(outcome);
                 }
             }
         }
         if terminal_outcome {
+            let _ = save_history(&data_dir(), &self.session.history_for_save());
+        }
+    }
+
+    pub fn active_capabilities(&self) -> BackendCapabilities {
+        BackendCapabilities::for_backend(self.active_backend)
+    }
+
+    pub fn active_backend_supports(&self, feature: BackendFeature) -> bool {
+        self.active_capabilities().supports(feature)
+    }
+
+    fn spawn_backend_handle(&self, backend: BackendId) -> BackendHandle {
+        (self.backend_factory)(
+            backend,
+            self.settings.sage_python.clone(),
+            self.settings.sympy_python.clone(),
+        )
+    }
+
+    /// Replace the active backend worker and apply backend-switch semantics:
+    /// shutdown the previous worker, mark pending entries cancelled while
+    /// preserving completed history and selection, clear stale replay warnings
+    /// and constants catalogs, and invalidate backend-dependent previews.
+    pub(crate) fn switch_backend(&mut self, backend: BackendId, handle: BackendHandle) {
+        let previous = std::mem::replace(&mut self.bridge, handle);
+        previous.shutdown();
+        self.active_backend = backend;
+        self.status = BackendStatus::Starting;
+        let cancelled = self.session.cancel_pending();
+        self.pending_plot_backgrounds.clear();
+        self.replay_warning = None;
+        self.browser.reset_constants_for_backend_switch();
+        self.result_unit_picker = None;
+        self.assist_popup = None;
+        self.compiled_input = None;
+        self.diagnostics.clear();
+        self.diagnostic_submitted = false;
+        if !self.input.trim().is_empty() {
+            self.refresh_diagnostics();
+        }
+        if cancelled {
             let _ = save_history(&data_dir(), &self.session.history_for_save());
         }
     }
@@ -464,7 +584,9 @@ impl LocalCasApp {
         ctx.memory_mut(|memory| memory.surrender_focus(input::input_id()));
         self.settings_layout = self.settings.layout;
         self.settings_scheme = self.settings.color_scheme.clone();
+        self.settings_backend = self.settings.backend;
         self.settings_sage_python = self.settings.sage_python.clone().unwrap_or_default();
+        self.settings_sympy_python = self.settings.sympy_python.clone().unwrap_or_default();
         self.settings_pandoc = self.settings.pandoc.clone().unwrap_or_default();
         self.settings_export_format = self.settings.export_format;
         self.settings_export_typst_template = self
@@ -485,7 +607,9 @@ impl LocalCasApp {
         self.settings_open = false;
         self.settings_layout = self.settings.layout;
         self.settings_scheme = self.settings.color_scheme.clone();
+        self.settings_backend = self.settings.backend;
         self.settings_sage_python = self.settings.sage_python.clone().unwrap_or_default();
+        self.settings_sympy_python = self.settings.sympy_python.clone().unwrap_or_default();
         self.settings_pandoc = self.settings.pandoc.clone().unwrap_or_default();
         self.settings_export_format = self.settings.export_format;
         self.settings_export_typst_template = self

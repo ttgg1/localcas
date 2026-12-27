@@ -1,4 +1,7 @@
-use crate::assist::{next_step_actions, quick_fixes_for_error, NextStepAction};
+use crate::assist::{
+    next_step_actions, quick_fixes_for_error, NextStepAction, NextStepKind, QuickFixKind,
+};
+use crate::cas::{BackendCapabilities, BackendFeature};
 use crate::constants::ConstantsCatalog;
 use crate::mathlang::units::UnitDimension;
 use crate::mathlang::CalculationKind;
@@ -88,6 +91,7 @@ pub(super) fn result_card(
     scheme: &ColorScheme,
     catalog: &ConstantsCatalog,
     session_names: &[String],
+    capabilities: &BackendCapabilities,
 ) -> (egui::Rect, Option<ResultCardRequest>) {
     let mut request = None;
     let response = egui::Frame::group(ui.style())
@@ -101,6 +105,7 @@ pub(super) fn result_card(
                         .monospace()
                         .strong(),
                 );
+                preview::backend_badge(ui, entry.backend);
             });
             ui.separator();
             request = outcome_view(
@@ -113,11 +118,21 @@ pub(super) fn result_card(
                 math_style,
                 catalog,
                 session_names,
+                capabilities,
                 320.0,
                 false,
             );
         });
     (response.response.rect, request)
+}
+
+fn copy_code_button(ui: &mut egui::Ui, entry: &HistoryEntry) {
+    if ui
+        .button(format!("Copy {}", entry.backend.code_label()))
+        .clicked()
+    {
+        ui.ctx().copy_text(entry.sage_display.clone());
+    }
 }
 
 /// Copy/action row for a value outcome, including the guided Copy Typst flow.
@@ -182,9 +197,7 @@ fn copy_actions(
                 }
             }
         }
-        if ui.button("Copy Sage").clicked() {
-            ui.ctx().copy_text(entry.sage_display.clone());
-        }
+        copy_code_button(ui, entry);
         if ui.button("Copy text").clicked() {
             ui.ctx().copy_text(copy_plain_text(latex, text, stdout));
         }
@@ -214,22 +227,40 @@ fn copy_actions(
     show_steps_clicked
 }
 
-/// Error-card action row: Copy Sage plus any runtime quick-fix rewrite buttons.
+/// Error-card action row: backend code copy plus any runtime quick-fix rewrite buttons.
 ///
 /// Quick fixes only rewrite and focus the editor through the shared
 /// result-card request path; they never submit or change history.
+#[cfg(test)]
 fn error_actions(
     ui: &mut egui::Ui,
     entry: &HistoryEntry,
     catalog: &ConstantsCatalog,
     session_names: &[String],
 ) -> Option<ResultCardRequest> {
+    error_actions_with_capabilities(
+        ui,
+        entry,
+        catalog,
+        session_names,
+        &BackendCapabilities::sage(),
+    )
+}
+
+fn error_actions_with_capabilities(
+    ui: &mut egui::Ui,
+    entry: &HistoryEntry,
+    catalog: &ConstantsCatalog,
+    session_names: &[String],
+    capabilities: &BackendCapabilities,
+) -> Option<ResultCardRequest> {
     let mut request = None;
-    let fixes = quick_fixes_for_error(&entry.input, catalog, session_names);
+    let mut fixes = quick_fixes_for_error(&entry.input, catalog, session_names);
+    if !capabilities.supports(BackendFeature::UnitsConversions) {
+        fixes.retain(|fix| fix.kind != QuickFixKind::ConversionTarget);
+    }
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Copy Sage").clicked() {
-            ui.ctx().copy_text(entry.sage_display.clone());
-        }
+        copy_code_button(ui, entry);
         let accent = ui.visuals().hyperlink_color;
         for fix in &fixes {
             let response = ui
@@ -262,6 +293,7 @@ pub(super) fn outcome_view(
     math_style: &MathStyle,
     catalog: &ConstantsCatalog,
     session_names: &[String],
+    capabilities: &BackendCapabilities,
     max_plot_height: f32,
     compact_failure: bool,
 ) -> Option<ResultCardRequest> {
@@ -306,6 +338,8 @@ pub(super) fn outcome_view(
             }
 
             let show_steps_input = show_steps_input(entry);
+            let show_steps_available = show_steps_input.is_some()
+                && capabilities.supports(BackendFeature::AdvancedHelpers);
             let show_steps_clicked = copy_actions(
                 ui,
                 entry,
@@ -314,13 +348,18 @@ pub(super) fn outcome_view(
                 stdout.as_str(),
                 typst,
                 compact_failure,
-                show_steps_input.is_some(),
+                show_steps_available,
             );
             let mut request = show_steps_clicked
                 .then_some(show_steps_input)
                 .flatten()
                 .map(ResultCardRequest::ShowSteps);
-            let next_steps = next_step_actions_for_entry(entry);
+            let all_next_steps = next_step_actions(entry.input.as_str());
+            let has_conversion = all_next_steps
+                .iter()
+                .any(|action| matches!(action, NextStepAction::Convert { .. }));
+            let next_steps =
+                filter_next_step_capabilities(next_step_actions_for_entry(entry), capabilities);
             if !next_steps.is_empty() {
                 let mut buttons = Vec::new();
                 ui.horizontal_wrapped(|ui| {
@@ -352,6 +391,18 @@ pub(super) fn outcome_view(
                     rects.extend(buttons);
                     data.insert_temp(next_step_buttons_id(), rects);
                 });
+            }
+            if has_conversion && !capabilities.supports(BackendFeature::UnitsConversions) {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(
+                            capabilities.unsupported_message(BackendFeature::UnitsConversions),
+                        )
+                        .small()
+                        .weak(),
+                    )
+                    .wrap(),
+                );
             }
             request
         }
@@ -398,9 +449,7 @@ pub(super) fn outcome_view(
                 }
             }
             ui.horizontal(|ui| {
-                if ui.button("Copy Sage").clicked() {
-                    ui.ctx().copy_text(entry.sage_display.clone());
-                }
+                copy_code_button(ui, entry);
             });
             None
         }
@@ -412,7 +461,7 @@ pub(super) fn outcome_view(
                 .show(ui, |ui| {
                     ui.colored_label(ui.visuals().error_fg_color, message.as_str());
                 });
-            error_actions(ui, entry, catalog, session_names)
+            error_actions_with_capabilities(ui, entry, catalog, session_names, capabilities)
         }
         Outcome::Cancelled => {
             ui.weak("Cancelled");
@@ -422,15 +471,50 @@ pub(super) fn outcome_view(
 }
 
 /// Next-step actions offered for a successful non-raw/non-plot entry,
-/// derived from the input AST only.
+/// derived from the input AST only (default SageMath capability view).
 fn next_step_actions_for_entry(entry: &HistoryEntry) -> Vec<NextStepAction> {
+    next_step_actions_for_entry_with_capabilities(entry, &BackendCapabilities::sage())
+}
+
+fn next_step_actions_for_entry_with_capabilities(
+    entry: &HistoryEntry,
+    capabilities: &BackendCapabilities,
+) -> Vec<NextStepAction> {
     if !matches!(entry.outcome, Outcome::Value { .. }) {
         return Vec::new();
     }
     if matches!(entry.kind, CalculationKind::RawSage | CalculationKind::Plot) {
         return Vec::new();
     }
-    next_step_actions(&entry.input)
+    filter_next_step_capabilities(next_step_actions(&entry.input), capabilities)
+}
+
+fn filter_next_step_capabilities(
+    actions: Vec<NextStepAction>,
+    capabilities: &BackendCapabilities,
+) -> Vec<NextStepAction> {
+    actions
+        .into_iter()
+        .filter(|action| match action {
+            NextStepAction::Convert { .. } => {
+                capabilities.supports(BackendFeature::UnitsConversions)
+            }
+            NextStepAction::Submit { kind, .. } => {
+                let feature = match kind {
+                    NextStepKind::Plot => BackendFeature::Plots,
+                    NextStepKind::Differentiate | NextStepKind::Integrate => {
+                        BackendFeature::Calculus
+                    }
+                    NextStepKind::SolveZero => BackendFeature::Solve,
+                    NextStepKind::Det
+                    | NextStepKind::Inverse
+                    | NextStepKind::Eigenvalues
+                    | NextStepKind::Transpose => BackendFeature::Matrices,
+                };
+                capabilities.supports(feature)
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@ autotests = false
 [features]
 default = []
 sage-tests = []
+sympy-tests = []
 
 [[test]]
 name = "cli_version"
@@ -30,11 +31,17 @@ name = "sage_bridge"
 path = "tests/sage_bridge.rs"
 required-features = ["sage-tests"]
 
+[[test]]
+name = "sympy_backend"
+path = "tests/sympy_backend.rs"
+required-features = ["sympy-tests"]
+
 [dependencies]
 eframe = "0.38"
 egui = "0.38"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
 ratex-parser = "0.1.16"
 ratex-layout = "0.1.16"
 ratex-render = { version = "0.1.16", features = ["embed-fonts"] }

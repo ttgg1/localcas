@@ -1,4 +1,5 @@
-use super::definitions::{ColorScheme, PlotStyle};
+use super::definitions::ColorScheme;
+use crate::cas::PlotStyle;
 use crate::render::MathStyle;
 
 /// sRGB channel to linear light, the WCAG relative-luminance transfer curve.

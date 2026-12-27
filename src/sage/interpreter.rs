@@ -1,7 +1,11 @@
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
 
-const WORKER_SCRIPT_CHUNK_BYTES: usize = 60 * 1024;
-const WORKER_BOOTSTRAP: &str = "import sys; _a=sys.argv[1:]; sys.argv=sys.argv[:1]; exec(compile(\"\".join(_a), \"<localcas-worker>\", \"exec\"))";
+#[cfg(test)]
+use crate::cas::worker::WORKER_SCRIPT_CHUNK_BYTES as CHUNK_BYTES;
+use crate::cas::worker::{self, InterpreterCandidate, WorkerSpec};
+use crate::cas::{BackendCapabilities, BackendId};
+
+pub use crate::cas::worker::Interpreter;
 
 pub const WORKER_SCRIPT: &str = concat!(
     include_str!("worker/00_prelude.py"),
@@ -22,11 +26,35 @@ pub const WORKER_SCRIPT: &str = concat!(
 
 const SAGE_PROBE: &str = "import sage.all; from sage.repl.preparse import preparse";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Interpreter {
-    pub program: String,
-    pub prefix_args: Vec<String>,
+const SAGE_DEFAULT_CANDIDATES: &[InterpreterCandidate] = &[
+    InterpreterCandidate::new("sage", &["-python"]),
+    InterpreterCandidate::new("python3", &[]),
+    InterpreterCandidate::new("python", &[]),
+    InterpreterCandidate::new("/usr/bin/python", &[]),
+];
+
+fn sage_missing_interpreter_error(failures: &str) -> String {
+    format!("no Python interpreter able to import sage.all was found; tried: {failures}")
 }
+
+fn sage_discovery_error(err: &str) -> String {
+    format!("failed to find a Sage-capable Python interpreter: {err}")
+}
+
+pub(crate) static SAGE_WORKER_SPEC: WorkerSpec = WorkerSpec {
+    id: BackendId::Sage,
+    capabilities: BackendCapabilities::sage(),
+    probe_code: SAGE_PROBE,
+    default_candidates: SAGE_DEFAULT_CANDIDATES,
+    missing_interpreter_error: sage_missing_interpreter_error,
+    discovery_error: sage_discovery_error,
+    spawn_worker,
+    thread_prefix: "sage",
+    raw_code_label: "raw Sage",
+};
+
+#[cfg(test)]
+const WORKER_SCRIPT_CHUNK_BYTES: usize = CHUNK_BYTES;
 
 /// Find a Python interpreter that can import `sage.all`.
 ///
@@ -34,67 +62,12 @@ pub struct Interpreter {
 /// executable), `sage -python`, `python3`, `python`, and `/usr/bin/python`.
 /// Failed candidates are skipped; the first successful probe wins.
 pub fn discover_interpreter(override_exe: Option<&str>) -> Result<Interpreter, String> {
-    let mut candidates = Vec::new();
-    if let Some(exe) = override_exe {
-        candidates.push(Interpreter {
-            program: exe.to_string(),
-            prefix_args: Vec::new(),
-        });
-    }
-    candidates.push(Interpreter {
-        program: "sage".to_string(),
-        prefix_args: vec!["-python".to_string()],
-    });
-    for program in ["python3", "python", "/usr/bin/python"] {
-        candidates.push(Interpreter {
-            program: program.to_string(),
-            prefix_args: Vec::new(),
-        });
-    }
-
-    let mut failures = Vec::new();
-    for candidate in &candidates {
-        match probe(candidate) {
-            Ok(()) => return Ok(candidate.clone()),
-            Err(err) => failures.push(format!(
-                "{} {}: {}",
-                candidate.program,
-                candidate.prefix_args.join(" "),
-                err
-            )),
-        }
-    }
-
-    Err(format!(
-        "no Python interpreter able to import sage.all was found; tried: {}",
-        failures.join("; ")
-    ))
-}
-
-fn probe(interp: &Interpreter) -> Result<(), String> {
-    let output = Command::new(&interp.program)
-        .args(&interp.prefix_args)
-        .arg("-c")
-        .arg(SAGE_PROBE)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|err| err.to_string())?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let detail = stderr.trim();
-        if detail.is_empty() {
-            Err(format!("probe exited with {}", output.status))
-        } else {
-            Err(format!("probe exited with {}: {detail}", output.status))
-        }
-    }
+    worker::discover_interpreter(&SAGE_WORKER_SPEC, override_exe)
 }
 
 /// Spawn the long-lived Python worker with piped stdio.
 pub fn spawn_worker(interp: &Interpreter) -> Result<Child, String> {
-    spawn_worker_with_env(interp, &[])
+    worker::spawn_python_worker(interp, WORKER_SCRIPT)
 }
 
 /// Spawn the long-lived Python worker with optional environment overrides.
@@ -103,39 +76,12 @@ pub fn spawn_worker(interp: &Interpreter) -> Result<Child, String> {
 /// small Python bootstrap so the combined script does not hit Linux's
 /// per-argument limit and no temporary script file is created.
 pub fn spawn_worker_with_env(interp: &Interpreter, envs: &[(&str, &str)]) -> Result<Child, String> {
-    let mut command = Command::new(&interp.program);
-    command
-        .args(&interp.prefix_args)
-        .arg("-u")
-        .arg("-c")
-        .arg(WORKER_BOOTSTRAP);
-    for chunk in worker_script_chunks() {
-        command.arg(chunk);
-    }
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    for (key, value) in envs {
-        command.env(key, value);
-    }
-    command
-        .spawn()
-        .map_err(|err| format!("failed to spawn worker with {}: {err}", interp.program))
+    worker::spawn_python_worker_with_env(interp, WORKER_SCRIPT, envs)
 }
 
+#[cfg(test)]
 fn worker_script_chunks() -> Vec<&'static str> {
-    let mut chunks = Vec::new();
-    let mut start = 0;
-    while start < WORKER_SCRIPT.len() {
-        let mut end = (start + WORKER_SCRIPT_CHUNK_BYTES).min(WORKER_SCRIPT.len());
-        while end > start && !WORKER_SCRIPT.is_char_boundary(end) {
-            end -= 1;
-        }
-        chunks.push(&WORKER_SCRIPT[start..end]);
-        start = end;
-    }
-    chunks
+    worker::worker_script_chunks(WORKER_SCRIPT)
 }
 
 #[cfg(test)]

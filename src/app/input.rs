@@ -1,9 +1,10 @@
 use crate::assist::{
     inline_help, popup_for_input, quick_fixes_for_diagnostics, route_assist_keys, update_popup,
-    AssistKeyAction, AssistKeys,
+    AssistKeyAction, AssistKeys, AssistKind, AssistPopup, PopupMode, QuickFixKind,
 };
+use crate::cas::BackendFeature;
 use crate::help::Template;
-use crate::mathlang::{compile, CalculationKind};
+use crate::mathlang::CalculationKind;
 use crate::sage::{EvalKind, EvalRequest};
 
 use super::assist_popup;
@@ -12,7 +13,7 @@ use super::help_panel::{
 };
 use super::preview;
 use super::scheme::{math_style, plot_style};
-use super::{HistoryEntry, LocalCasApp};
+use super::{compiled_from_lowered, lower_input_for_backend, HistoryEntry, LocalCasApp};
 
 pub(super) fn input_id() -> egui::Id {
     egui::Id::unique("localcas-input")
@@ -243,7 +244,7 @@ impl LocalCasApp {
                         &vars,
                         false,
                     );
-                    self.assist_popup = updated;
+                    self.assist_popup = self.capability_filtered_popup(updated);
                 } else if self.assist_popup.is_some() {
                     // Cursor-only movement does not change the text, so
                     // validate an open popup every frame. Never open a popup
@@ -258,7 +259,7 @@ impl LocalCasApp {
                             &vars,
                             false,
                         );
-                        self.assist_popup = updated;
+                        self.assist_popup = self.capability_filtered_popup(updated);
                     } else if !picker_escape {
                         // Clicking a popup row or pressing Esc can surrender
                         // TextEdit focus on the same frame while still
@@ -324,13 +325,13 @@ impl LocalCasApp {
                             // auto-accepting. Shift+Tab with no popup is
                             // intentionally ignored.
                             if keys.tab && !had_popup && popup.is_none() {
-                                popup = popup_for_input(
+                                popup = self.capability_filtered_popup(popup_for_input(
                                     &self.input,
                                     cursor,
                                     &self.browser.constants_catalog,
                                     &vars,
                                     true,
-                                );
+                                ));
                             }
                             refocus = true;
                         }
@@ -415,7 +416,7 @@ impl LocalCasApp {
                     }
                 }
 
-                let quick_fixes = if self.diagnostics.is_empty() {
+                let mut quick_fixes = if self.diagnostics.is_empty() {
                     Vec::new()
                 } else {
                     quick_fixes_for_diagnostics(
@@ -424,6 +425,9 @@ impl LocalCasApp {
                         &self.browser.constants_catalog,
                     )
                 };
+                if !self.active_backend_supports(BackendFeature::UnitsConversions) {
+                    quick_fixes.retain(|fix| fix.kind != QuickFixKind::ConversionTarget);
+                }
                 let mut clicked_quick_fix = None;
                 if !quick_fixes.is_empty() {
                     ui.add_space(2.0);
@@ -458,9 +462,18 @@ impl LocalCasApp {
                     refocus = true;
                 }
 
-                if let Some(help) =
+                if let Some(mut help) =
                     inline_help(&self.input, cursor, &self.browser.constants_catalog)
                 {
+                    let capabilities = self.active_capabilities();
+                    if help.kind == AssistKind::Unit
+                        && !capabilities.supports(BackendFeature::UnitsConversions)
+                    {
+                        help.text.push_str(" · ");
+                        help.text.push_str(
+                            &capabilities.unsupported_message(BackendFeature::UnitsConversions),
+                        );
+                    }
                     ui.add_space(2.0);
                     let strip = ui.add(
                         egui::Label::new(egui::RichText::new(help.text()).weak())
@@ -510,8 +523,40 @@ impl LocalCasApp {
             .map(|(text, _)| text != &self.input)
             .unwrap_or(true)
         {
-            self.compiled_input = Some((self.input.clone(), compile(&self.input)));
+            let lowered = self.lower_active(&self.input).map(compiled_from_lowered);
+            self.compiled_input = Some((self.input.clone(), lowered));
         }
+    }
+
+    fn lower_active(
+        &self,
+        input: &str,
+    ) -> Result<crate::cas::LoweredCalculation, Vec<crate::mathlang::diagnostics::Diagnostic>> {
+        lower_input_for_backend(self.active_backend, input)
+    }
+
+    fn capability_filtered_popup(&self, popup: Option<AssistPopup>) -> Option<AssistPopup> {
+        let capabilities = self.active_capabilities();
+        if capabilities.supports(BackendFeature::UnitsConversions) {
+            return popup;
+        }
+        let mut popup = popup?;
+        if popup.mode == PopupMode::Units {
+            popup.rows.clear();
+            popup.selected = 0;
+            popup.note = Some(capabilities.unsupported_message(BackendFeature::UnitsConversions));
+            return Some(popup);
+        }
+        popup.rows.retain(|row| row.kind != AssistKind::Unit);
+        if popup.rows.is_empty() && popup.note.is_none() {
+            return None;
+        }
+        if popup.selected >= popup.rows.len() && !popup.rows.is_empty() {
+            popup.selected = popup.rows.len() - 1;
+        } else if popup.rows.is_empty() {
+            popup.selected = 0;
+        }
+        Some(popup)
     }
 
     pub(super) fn current_help_context(&self, ctx: &egui::Context) -> help_panel::HelpContext {
@@ -595,7 +640,7 @@ impl LocalCasApp {
             self.diagnostic_submitted = false;
             return;
         }
-        match compile(&trimmed) {
+        match self.lower_active(&trimmed).map(compiled_from_lowered) {
             Ok(compiled) => {
                 self.submit_compiled(trimmed, compiled);
                 self.clear_input();
@@ -616,7 +661,7 @@ impl LocalCasApp {
         if trimmed.is_empty() {
             return;
         }
-        if let Ok(compiled) = compile(&trimmed) {
+        if let Ok(compiled) = self.lower_active(&trimmed).map(compiled_from_lowered) {
             self.submit_compiled(trimmed, compiled);
         }
     }
@@ -647,7 +692,9 @@ impl LocalCasApp {
             None
         };
 
-        self.session.push_pending(id, trimmed, &compiled);
+        let backend = self.active_backend;
+        self.session
+            .push_pending_for_backend(id, trimmed, &compiled, backend);
         self.bridge.submit(EvalRequest {
             id,
             kind,
