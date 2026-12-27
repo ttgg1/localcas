@@ -4739,3 +4739,572 @@ fn inline_quick_fix_row_wraps_multiple_buttons_in_narrow_windows() {
         }
     }
 }
+
+fn error_result_entry(id: u64, input: &str, message: &str) -> HistoryEntry {
+    HistoryEntry {
+        id,
+        input: input.to_string(),
+        latex: None,
+        sage_display: format!("sage_display_{id}"),
+        kind: crate::mathlang::CalculationKind::Expression,
+        outcome: Outcome::Error {
+            message: message.to_string(),
+        },
+        created_at_secs: id,
+    }
+}
+
+fn error_quick_fix_constant_catalog() -> crate::constants::ConstantsCatalog {
+    use crate::sage::protocol::{ConstantEntry, Response};
+    let entry =
+        |name: &str, title: &str, aliases: &[&str], value: &str, unit: &str| ConstantEntry {
+            name: name.into(),
+            title: title.into(),
+            aliases: aliases.iter().map(|alias| (*alias).to_string()).collect(),
+            scipy_key: title.into(),
+            value: value.into(),
+            unit: unit.into(),
+            uncertainty: "0.0".into(),
+            relative_uncertainty: "0.0".into(),
+        };
+    let response = Response::Constants {
+        id: 9,
+        ok: true,
+        available: true,
+        codata: Some("CODATA 2022".into()),
+        entries: vec![
+            entry(
+                "speed_of_light_in_vacuum",
+                "speed of light in vacuum",
+                &["c", "speed_of_light"],
+                "299792458.0",
+                "m s^-1",
+            ),
+            entry("foo_bar", "Foo bar constant", &["foo_b"], "42.0", ""),
+        ],
+        error: None,
+    };
+    crate::constants::ConstantsCatalog::from_response(response).expect("error quick-fix catalog")
+}
+
+#[test]
+fn error_card_conversion_quick_fix_rewrites_editor_focuses_without_submit_or_history() {
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            let size = egui::vec2(1100.0, 760.0);
+            let mut app = app_with_assist_constants(&ctx);
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.help_open = false;
+            app.settings.layout = layout;
+            let id = 130;
+            app.session = Session::new(vec![error_result_entry(
+                id,
+                "5 m to s",
+                "cannot convert length to time",
+            )]);
+            app.session.select(Some(id));
+            let snapshot = app.session.clone();
+            let fixes = crate::assist::quick_fixes_for_error(
+                "5 m to s",
+                &app.browser.constants_catalog,
+                &session_var_names(&app.session.entries),
+            );
+            let labels: Vec<&str> = fixes.iter().map(|fix| fix.label.as_str()).collect();
+            assert_eq!(
+                labels,
+                vec!["Replace s with m", "Replace s with km", "Replace s with cm"],
+                "{scheme_id} {layout:?}"
+            );
+            let target = fixes
+                .iter()
+                .find(|fix| fix.replacement == "km")
+                .expect("km replacement");
+
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+            assert!(
+                all.contains(&"Copy Sage"),
+                "{scheme_id} {layout:?}: {all:?}"
+            );
+            assert!(
+                all.contains(&"cannot convert length to time"),
+                "{scheme_id} {layout:?}: error text changed; {all:?}"
+            );
+            for label in &labels {
+                assert!(
+                    all.contains(label),
+                    "{scheme_id} {layout:?}: missing `{label}`; {all:?}"
+                );
+            }
+            assert!(
+                !all.contains(&"Next steps"),
+                "{scheme_id} {layout:?}: Next steps must stay hidden for errors; {all:?}"
+            );
+
+            click_quick_fix(&ctx, &mut app, layout, size, &target.label);
+            let context = format!("{scheme_id} {layout:?}");
+            assert_eq!(app.input, target.new_input, "{context}");
+            assert_eq!(app.input, "5 m to km", "{context}");
+            assert_eq!(
+                editor_char_cursor_state(&ctx),
+                Some(expected_char_cursor(&target.new_input, target.cursor)),
+                "{context}: cursor"
+            );
+            assert!(input_has_focus(&ctx), "{context}: editor should refocus");
+            let (compiled_text, compiled_result) = app
+                .compiled_input
+                .as_ref()
+                .unwrap_or_else(|| panic!("{context}: live preview missing"));
+            assert_eq!(compiled_text, &target.new_input, "{context}");
+            assert!(compiled_result.is_ok(), "{context}: preview should compile");
+            assert_eq!(app.session, snapshot, "{context}: session changed");
+            assert_eq!(
+                app.bridge.submitted_count(),
+                0,
+                "{context}: bridge submitted"
+            );
+            assert!(app.result_unit_picker.is_none(), "{context}: picker opened");
+        }
+    }
+}
+
+#[test]
+fn error_card_solve_for_unknowns_rewrites_exact_solve_calls() {
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            for (label, expected_input) in [
+                ("Solve for x", "solve(x + y == 3, x)"),
+                ("Solve for y", "solve(x + y == 3, y)"),
+            ] {
+                let ctx = egui::Context::default();
+                let size = egui::vec2(1100.0, 760.0);
+                let mut app = app_with_assist_constants(&ctx);
+                set_test_scheme(&ctx, &mut app, scheme_id);
+                app.help_open = false;
+                app.settings.layout = layout;
+                let id = 131;
+                app.session = Session::new(vec![error_result_entry(
+                    id,
+                    "x + y == 3",
+                    "solve returned multiple unknowns",
+                )]);
+                app.session.select(Some(id));
+                let snapshot = app.session.clone();
+                let fixes = crate::assist::quick_fixes_for_error(
+                    "x + y == 3",
+                    &app.browser.constants_catalog,
+                    &session_var_names(&app.session.entries),
+                );
+                assert_eq!(
+                    fixes
+                        .iter()
+                        .map(|fix| fix.label.as_str())
+                        .collect::<Vec<_>>(),
+                    vec!["Solve for x", "Solve for y"],
+                    "{scheme_id} {layout:?}"
+                );
+
+                let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                assert!(
+                    all.contains(&"Copy Sage"),
+                    "{scheme_id} {layout:?}: {all:?}"
+                );
+                assert!(
+                    all.contains(&"Solve for x"),
+                    "{scheme_id} {layout:?}: {all:?}"
+                );
+                assert!(
+                    all.contains(&"Solve for y"),
+                    "{scheme_id} {layout:?}: {all:?}"
+                );
+                assert!(
+                    all.iter().position(|text| *text == "Solve for x")
+                        < all.iter().position(|text| *text == "Solve for y"),
+                    "{scheme_id} {layout:?}: solve order changed; {all:?}"
+                );
+                assert!(
+                    !all.contains(&"Next steps"),
+                    "{scheme_id} {layout:?}: Next steps leaked; {all:?}"
+                );
+
+                click_quick_fix(&ctx, &mut app, layout, size, label);
+                let context = format!("{scheme_id} {layout:?} `{label}`");
+                assert_eq!(app.input, expected_input, "{context}");
+                assert_eq!(
+                    editor_char_cursor_state(&ctx),
+                    Some(expected_char_cursor(expected_input, expected_input.len())),
+                    "{context}: cursor"
+                );
+                assert!(input_has_focus(&ctx), "{context}: editor should refocus");
+                let (compiled_text, compiled_result) = app
+                    .compiled_input
+                    .as_ref()
+                    .unwrap_or_else(|| panic!("{context}: live preview missing"));
+                assert_eq!(compiled_text, expected_input, "{context}");
+                assert!(compiled_result.is_ok(), "{context}: preview should compile");
+                assert_eq!(app.session, snapshot, "{context}: session changed");
+                assert_eq!(
+                    app.bridge.submitted_count(),
+                    0,
+                    "{context}: bridge submitted"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn error_card_function_typo_quick_fix_rewrites_simplify() {
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            let size = egui::vec2(1100.0, 760.0);
+            let mut app = app_with_assist_constants(&ctx);
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.help_open = false;
+            app.settings.layout = layout;
+            let id = 132;
+            app.session = Session::new(vec![error_result_entry(
+                id,
+                "simplfy(x)",
+                "name 'simplfy' is not defined",
+            )]);
+            app.session.select(Some(id));
+            let snapshot = app.session.clone();
+
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+            assert!(
+                all.contains(&"Copy Sage"),
+                "{scheme_id} {layout:?}: {all:?}"
+            );
+            assert!(
+                all.contains(&"Replace simplfy with simplify"),
+                "{scheme_id} {layout:?}: {all:?}"
+            );
+
+            click_quick_fix(
+                &ctx,
+                &mut app,
+                layout,
+                size,
+                "Replace simplfy with simplify",
+            );
+            let context = format!("{scheme_id} {layout:?}");
+            assert_eq!(app.input, "simplify(x)", "{context}");
+            assert_eq!(
+                editor_char_cursor_state(&ctx),
+                Some(expected_char_cursor("simplify(x)", "simplify".len())),
+                "{context}: cursor"
+            );
+            assert!(input_has_focus(&ctx), "{context}: editor should refocus");
+            assert_eq!(app.session, snapshot, "{context}: session changed");
+            assert_eq!(
+                app.bridge.submitted_count(),
+                0,
+                "{context}: bridge submitted"
+            );
+        }
+    }
+}
+
+#[test]
+fn error_card_unknown_constant_quick_fix_uses_loaded_catalog_only() {
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            let size = egui::vec2(1100.0, 760.0);
+            let mut app = LocalCasApp::test_app(&ctx);
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.browser
+                .set_constants_outcome(Ok(error_quick_fix_constant_catalog()));
+            app.help_open = false;
+            app.settings.layout = layout;
+            let id = 133;
+            app.session = Session::new(vec![error_result_entry(
+                id,
+                "#foo",
+                "unknown physical constant #foo",
+            )]);
+            app.session.select(Some(id));
+            let snapshot = app.session.clone();
+            let fixes = crate::assist::quick_fixes_for_error(
+                "#foo",
+                &app.browser.constants_catalog,
+                &session_var_names(&app.session.entries),
+            );
+            assert_eq!(fixes.len(), 1, "{scheme_id} {layout:?}: {fixes:?}");
+            assert_eq!(fixes[0].label, "Replace with #foo_bar");
+            assert_eq!(fixes[0].new_input, "#foo_bar");
+
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+            assert!(
+                all.contains(&"Copy Sage"),
+                "{scheme_id} {layout:?}: {all:?}"
+            );
+            assert!(
+                all.contains(&"Replace with #foo_bar"),
+                "{scheme_id} {layout:?}: {all:?}"
+            );
+
+            click_quick_fix(&ctx, &mut app, layout, size, "Replace with #foo_bar");
+            let context = format!("{scheme_id} {layout:?}");
+            assert_eq!(app.input, "#foo_bar", "{context}");
+            assert_eq!(
+                editor_char_cursor_state(&ctx),
+                Some(expected_char_cursor("#foo_bar", "#foo_bar".len())),
+                "{context}: cursor"
+            );
+            assert!(input_has_focus(&ctx), "{context}: editor should refocus");
+            assert_eq!(app.session, snapshot, "{context}: session changed");
+            assert_eq!(
+                app.bridge.submitted_count(),
+                0,
+                "{context}: bridge submitted"
+            );
+        }
+    }
+
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            let mut app = LocalCasApp::test_app(&ctx);
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            let id = 134;
+            app.session = Session::new(vec![error_result_entry(
+                id,
+                "#foo",
+                "unknown physical constant #foo",
+            )]);
+            app.session.select(Some(id));
+            app.browser.set_constants_outcome(Err(
+                "SciPy is not available in the configured Sage Python; physical constants are unavailable."
+                    .to_string(),
+            ));
+            assert!(
+                crate::assist::quick_fixes_for_error(
+                    "#foo",
+                    &app.browser.constants_catalog,
+                    &session_var_names(&app.session.entries),
+                )
+                .is_empty(),
+                "unavailable catalog must not suggest physical constants"
+            );
+            app.settings.layout = layout;
+            app.help_open = false;
+            let size = egui::vec2(1100.0, 760.0);
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+            assert!(
+                all.contains(&"Copy Sage"),
+                "{scheme_id} {layout:?}: {all:?}"
+            );
+            assert!(
+                all.iter().all(|text| !text.starts_with("Replace with #")),
+                "{scheme_id} {layout:?}: constant quick fix leaked without catalog; {all:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn error_card_quick_fixes_hidden_for_zero_unknown_equations_raw_sage_and_unrelated_errors() {
+    let cases = [
+        ("1 + 2 == 3", "no free variables"),
+        ("x^2 == 4", "single unknown auto-solve"),
+        ("sage: simplfy(x)", "sage returned an error"),
+        ("  sage: x + y == 3", "sage returned an error"),
+        ("x + 1", "division by zero"),
+        ("foo(x)", "unrelated runtime error"),
+    ];
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            for (input, message) in cases {
+                let ctx = egui::Context::default();
+                let size = egui::vec2(1100.0, 760.0);
+                let mut app = app_with_assist_constants(&ctx);
+                set_test_scheme(&ctx, &mut app, scheme_id);
+                app.help_open = false;
+                app.settings.layout = layout;
+                let id = 135;
+                app.session = Session::new(vec![error_result_entry(id, input, message)]);
+                app.session.select(Some(id));
+                let fixes = crate::assist::quick_fixes_for_error(
+                    input,
+                    &app.browser.constants_catalog,
+                    &session_var_names(&app.session.entries),
+                );
+                assert!(
+                    fixes.is_empty(),
+                    "{scheme_id} {layout:?} `{input}`: unexpected fixes {fixes:?}"
+                );
+
+                let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                assert!(
+                    all.contains(&"Copy Sage"),
+                    "{scheme_id} {layout:?}: {all:?}"
+                );
+                assert!(
+                    all.contains(&message),
+                    "{scheme_id} {layout:?} `{input}`: error text missing; {all:?}"
+                );
+                assert!(
+                    all.iter().all(|text| !text.starts_with("Replace ")
+                        && !text.starts_with("Solve for ")
+                        && *text != "Use == to solve"
+                        && *text != "Add )"
+                        && *text != "Add ]"
+                        && *text != "Remove )"
+                        && *text != "Remove ]"),
+                    "{scheme_id} {layout:?} `{input}`: unexpected quick-fix button; {all:?}"
+                );
+                assert!(
+                    !all.contains(&"Next steps"),
+                    "{scheme_id} {layout:?} `{input}`: Next steps leaked; {all:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn error_card_quick_fix_actions_wrap_and_remain_clickable_in_narrow_rail_and_desk() {
+    let size = egui::vec2(360.0, 900.0);
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            let mut app = app_with_assist_constants(&ctx);
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.help_open = false;
+            app.settings.layout = layout;
+            let id = 136;
+            app.session = Session::new(vec![error_result_entry(
+                id,
+                "5 m to s",
+                "cannot convert length to time",
+            )]);
+            app.session.select(Some(id));
+            let snapshot = app.session.clone();
+            let fixes = crate::assist::quick_fixes_for_error(
+                "5 m to s",
+                &app.browser.constants_catalog,
+                &session_var_names(&app.session.entries),
+            );
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            let context = format!("{scheme_id} {layout:?}");
+
+            let mut action_rects = Vec::new();
+            for label in ["Copy Sage"]
+                .into_iter()
+                .chain(fixes.iter().map(|fix| fix.label.as_str()))
+            {
+                let rect = inline_text_rect(&texts, label).unwrap_or_else(|| {
+                    panic!(
+                        "{context}: missing `{label}`; texts: {:?}",
+                        texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                    )
+                });
+                assert!(
+                    rect.min.x >= screen.min.x - 1.0
+                        && rect.min.y >= screen.min.y - 1.0
+                        && rect.max.x <= screen.max.x + 1.0
+                        && rect.max.y <= screen.max.y + 1.0,
+                    "{context}: `{label}` at {rect:?} escaped narrow screen {screen:?}"
+                );
+                action_rects.push(rect);
+            }
+            let min_y = action_rects
+                .iter()
+                .map(|rect| rect.min.y)
+                .fold(f32::INFINITY, f32::min);
+            let max_y = action_rects
+                .iter()
+                .map(|rect| rect.min.y)
+                .fold(f32::NEG_INFINITY, f32::max);
+            assert!(
+                max_y - min_y >= 8.0,
+                "{context}: error quick-fix row should wrap in narrow layout; {action_rects:?}"
+            );
+
+            let target = fixes
+                .iter()
+                .find(|fix| fix.replacement == "km")
+                .expect("km replacement");
+            let pos = button_center(&texts, &target.label);
+            for events in click_positions(egui::PointerButton::Primary, pos) {
+                let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+            }
+            assert_eq!(app.input, target.new_input, "{context}");
+            assert_eq!(
+                editor_char_cursor_state(&ctx),
+                Some(expected_char_cursor(&target.new_input, target.cursor)),
+                "{context}: cursor"
+            );
+            assert!(input_has_focus(&ctx), "{context}: editor focus lost");
+            assert_eq!(app.session, snapshot, "{context}: session changed");
+            assert_eq!(app.bridge.submitted_count(), 0, "{context}: submitted");
+        }
+    }
+}
+
+#[test]
+fn rail_fixed_height_does_not_clip_wrapped_error_quick_fix_actions() {
+    let ctx = egui::Context::default();
+    let mut app = app_with_assist_constants(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+    let id = 137;
+    app.session = Session::new(vec![error_result_entry(
+        id,
+        "5 m to s",
+        "cannot convert length to time",
+    )]);
+    app.session.select(Some(id));
+    let fixes = crate::assist::quick_fixes_for_error(
+        "5 m to s",
+        &app.browser.constants_catalog,
+        &session_var_names(&app.session.entries),
+    );
+    let size = egui::vec2(360.0, 520.0);
+    let _ = render_rail(&ctx, &mut app, size, vec![]);
+    let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| app.rail_view(ui));
+    });
+    let mut texts = Vec::new();
+    for clipped in &output.shapes {
+        collect_clipped_texts(&clipped.shape, clipped.clip_rect, &mut texts);
+    }
+    output.drop_without_applying_deltas();
+    for label in ["Copy Sage"]
+        .into_iter()
+        .chain(fixes.iter().map(|fix| fix.label.as_str()))
+    {
+        let matches: Vec<_> = texts.iter().filter(|(text, _, _)| text == label).collect();
+        assert!(
+            !matches.is_empty(),
+            "missing `{label}`; texts: {:?}",
+            texts.iter().map(|(text, _, _)| text).collect::<Vec<_>>()
+        );
+        for (text, rect, clip) in matches {
+            assert!(
+                rect.min.y >= clip.min.y - 0.5
+                    && rect.max.y <= clip.max.y + 0.5
+                    && rect.min.x >= clip.min.x - 0.5
+                    && rect.max.x <= clip.max.x + 0.5,
+                "`{text}` clipped: rect {rect:?} vs clip {clip:?}"
+            );
+        }
+    }
+}

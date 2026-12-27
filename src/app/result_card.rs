@@ -1,4 +1,5 @@
-use crate::assist::{next_step_actions, NextStepAction};
+use crate::assist::{next_step_actions, quick_fixes_for_error, NextStepAction};
+use crate::constants::ConstantsCatalog;
 use crate::mathlang::units::UnitDimension;
 use crate::mathlang::CalculationKind;
 use crate::render::{decode_png_on_background, MathRenderer, MathStyle};
@@ -20,6 +21,10 @@ pub(super) enum ResultCardRequest {
         source: String,
         dimension: UnitDimension,
         anchor: egui::Rect,
+    },
+    QuickFix {
+        new_input: String,
+        cursor: usize,
     },
 }
 
@@ -81,6 +86,8 @@ pub(super) fn result_card(
     typst: &mut TypstManager,
     math_style: &MathStyle,
     scheme: &ColorScheme,
+    catalog: &ConstantsCatalog,
+    session_names: &[String],
 ) -> (egui::Rect, Option<ResultCardRequest>) {
     let mut request = None;
     let response = egui::Frame::group(ui.style())
@@ -104,6 +111,8 @@ pub(super) fn result_card(
                 bridge,
                 typst,
                 math_style,
+                catalog,
+                session_names,
                 320.0,
                 false,
             );
@@ -205,6 +214,40 @@ fn copy_actions(
     show_steps_clicked
 }
 
+/// Error-card action row: Copy Sage plus any runtime quick-fix rewrite buttons.
+///
+/// Quick fixes only rewrite and focus the editor through the shared
+/// result-card request path; they never submit or change history.
+fn error_actions(
+    ui: &mut egui::Ui,
+    entry: &HistoryEntry,
+    catalog: &ConstantsCatalog,
+    session_names: &[String],
+) -> Option<ResultCardRequest> {
+    let mut request = None;
+    let fixes = quick_fixes_for_error(&entry.input, catalog, session_names);
+    ui.horizontal_wrapped(|ui| {
+        if ui.button("Copy Sage").clicked() {
+            ui.ctx().copy_text(entry.sage_display.clone());
+        }
+        let accent = ui.visuals().hyperlink_color;
+        for fix in &fixes {
+            let response = ui
+                .add(egui::Button::new(
+                    egui::RichText::new(fix.label.as_str()).color(accent),
+                ))
+                .on_hover_text(fix.tooltip.as_str());
+            if response.clicked() {
+                request = Some(ResultCardRequest::QuickFix {
+                    new_input: fix.new_input.clone(),
+                    cursor: fix.cursor,
+                });
+            }
+        }
+    });
+    request
+}
+
 /// Shared rendering of a history entry's outcome.
 ///
 /// Used by the REPL rail history cards and the Calculator desk result card.
@@ -217,6 +260,8 @@ pub(super) fn outcome_view(
     bridge: &BridgeHandle,
     typst: &mut TypstManager,
     math_style: &MathStyle,
+    catalog: &ConstantsCatalog,
+    session_names: &[String],
     max_plot_height: f32,
     compact_failure: bool,
 ) -> Option<ResultCardRequest> {
@@ -367,12 +412,7 @@ pub(super) fn outcome_view(
                 .show(ui, |ui| {
                     ui.colored_label(ui.visuals().error_fg_color, message.as_str());
                 });
-            ui.horizontal(|ui| {
-                if ui.button("Copy Sage").clicked() {
-                    ui.ctx().copy_text(entry.sage_display.clone());
-                }
-            });
-            None
+            error_actions(ui, entry, catalog, session_names)
         }
         Outcome::Cancelled => {
             ui.weak("Cancelled");

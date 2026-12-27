@@ -2,7 +2,7 @@ use crate::mathlang::CalculationKind;
 use crate::render::{MathRenderer, MathStyle};
 use crate::sage::BridgeHandle;
 
-use super::help_panel::{help_panel, HelpActions};
+use super::help_panel::{help_panel, session_var_names, HelpActions};
 use super::preview;
 use super::result_card::{self, ResultCardRequest};
 use super::scheme::math_style;
@@ -13,13 +13,18 @@ use super::{HistoryEntry, LocalCasApp, PlotTextures};
 /// Reserve for a wrapped Next steps row (up to three button rows) plus its
 /// spacing above the following rows.
 const RAIL_NEXT_STEPS_WORST_CASE_HEIGHT: f32 = 60.0;
+/// Reserve for a wrapped error-card quick-fix action row (up to three button
+/// rows alongside Copy Sage) plus its spacing above the following rows.
+const RAIL_ERROR_QUICK_FIX_WORST_CASE_HEIGHT: f32 = 60.0;
 /// Fixed height (points) for each virtualized rail history row.
 ///
 /// Sized for the worst case: input preview (60), result/plot preview (100),
 /// copy/Show steps action buttons, one compact inline Copy Typst failure line,
-/// and a wrapped Next steps row, with room for frame margins and item spacing
-/// so row content never overlaps cards below or hides the action controls.
-const RAIL_HISTORY_ROW_HEIGHT: f32 = 290.0 + RAIL_NEXT_STEPS_WORST_CASE_HEIGHT;
+/// a wrapped Next steps row, and a wrapped error quick-fix row, with room for
+/// frame margins and item spacing so row content never overlaps cards below
+/// or hides the action controls.
+const RAIL_HISTORY_ROW_HEIGHT: f32 =
+    290.0 + RAIL_NEXT_STEPS_WORST_CASE_HEIGHT + RAIL_ERROR_QUICK_FIX_WORST_CASE_HEIGHT;
 /// Maximum height reserved for a plot thumbnail in the rail history.
 const RAIL_PLOT_MAX_HEIGHT: f32 = 100.0;
 
@@ -66,12 +71,14 @@ impl LocalCasApp {
     fn history_view(&mut self, ui: &mut egui::Ui) {
         result_card::clear_next_step_buttons(ui.ctx());
         let style = math_style(&self.active_scheme(), ui.ctx().pixels_per_point());
+        let session_names = session_var_names(&self.session.entries);
         let entries = &self.session.entries;
         let selected = self.session.selected;
         let renderer = &mut self.renderer;
         let plot_textures = &mut self.plot_textures;
         let bridge = &self.bridge;
         let typst = &mut self.typst;
+        let catalog = &self.browser.constants_catalog;
         let total = entries.len();
         let mut result_request = None;
 
@@ -102,6 +109,8 @@ impl LocalCasApp {
                         bridge,
                         typst,
                         &style,
+                        catalog,
+                        &session_names,
                     ) {
                         result_request = Some(request);
                     }
@@ -129,6 +138,8 @@ fn entry_card(
     bridge: &BridgeHandle,
     typst: &mut TypstManager,
     math_style: &MathStyle,
+    catalog: &crate::constants::ConstantsCatalog,
+    session_names: &[String],
 ) -> Option<ResultCardRequest> {
     let mut result_request = None;
     ui.allocate_ui_with_layout(
@@ -188,6 +199,8 @@ fn entry_card(
                     bridge,
                     typst,
                     math_style,
+                    catalog,
+                    session_names,
                     RAIL_PLOT_MAX_HEIGHT,
                     true,
                 );

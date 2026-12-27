@@ -416,3 +416,248 @@ fn show_steps_button_renders_in_action_row_only_when_requested() {
         );
     }
 }
+
+fn error_entry(input: &str, message: &str) -> HistoryEntry {
+    HistoryEntry {
+        input: input.to_string(),
+        outcome: Outcome::Error {
+            message: message.to_string(),
+        },
+        ..sample_entry(60)
+    }
+}
+
+fn empty_catalog() -> ConstantsCatalog {
+    ConstantsCatalog {
+        available: false,
+        codata: None,
+        entries: Vec::new(),
+        error: None,
+    }
+}
+
+fn collect_error_action_texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect, bool)>) {
+    match shape {
+        egui::Shape::Text(text) => out.push((
+            text.galley.text().to_string(),
+            text.visual_bounding_rect(),
+            text.galley.elided,
+        )),
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_error_action_texts(shape, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn error_actions_render_copy_sage_and_runtime_quick_fixes() {
+    let catalog = empty_catalog();
+    for (input, expected_labels) in [
+        (
+            "5 m to s",
+            vec![
+                "Replace s with m".to_string(),
+                "Replace s with km".to_string(),
+                "Replace s with cm".to_string(),
+            ],
+        ),
+        (
+            "x + y == 3",
+            vec!["Solve for x".to_string(), "Solve for y".to_string()],
+        ),
+        (
+            "simplfy(x)",
+            vec!["Replace simplfy with simplify".to_string()],
+        ),
+        ("1 + 2 == 3", Vec::new()),
+        ("x^2 == 4", Vec::new()),
+        ("sage: simplfy(x)", Vec::new()),
+        ("  sage: x + y == 3", Vec::new()),
+        ("x + 1", Vec::new()),
+    ] {
+        let fixes = quick_fixes_for_error(input, &catalog, &[]);
+        let labels: Vec<String> = fixes.iter().map(|fix| fix.label.clone()).collect();
+        assert_eq!(
+            labels, expected_labels,
+            "helper fixtures for `{input}` should be deterministic"
+        );
+
+        let ctx = egui::Context::default();
+        let entry = error_entry(input, "runtime failure");
+        let output = ctx.run_ui(Default::default(), |ui| {
+            let _ = error_actions(ui, &entry, &catalog, &[]);
+        });
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect_error_action_texts(&clipped.shape, &mut texts);
+        }
+        output.drop_without_applying_deltas();
+        let visible: Vec<&str> = texts.iter().map(|(text, _, _)| text.as_str()).collect();
+        assert!(
+            visible.contains(&"Copy Sage"),
+            "`{input}`: Copy Sage must stay present; texts: {visible:?}"
+        );
+        for label in &labels {
+            assert!(
+                visible.contains(&label.as_str()),
+                "`{input}`: missing quick-fix label `{label}`; texts: {visible:?}"
+            );
+        }
+        if labels.is_empty() {
+            assert!(
+                visible
+                    .iter()
+                    .all(|text| !text.starts_with("Replace ") && !text.starts_with("Solve for ")),
+                "`{input}`: unexpected quick-fix button; texts: {visible:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn error_quick_fix_row_wraps_without_truncation_and_exposes_accessible_labels_and_tooltips() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    ctx.all_styles_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let width = 180.0;
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 300.0));
+    let entry = error_entry("5 m to s", "incompatible units");
+    let catalog = empty_catalog();
+    let fixes = quick_fixes_for_error("5 m to s", &catalog, &[]);
+    assert_eq!(
+        fixes.len(),
+        3,
+        "fixture should offer three compatible targets"
+    );
+
+    let output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| {
+            ui.set_width(width);
+            let _ = error_actions(ui, &entry, &catalog, &[]);
+        },
+    );
+
+    let mut texts = Vec::new();
+    for clipped in &output.shapes {
+        collect_error_action_texts(&clipped.shape, &mut texts);
+    }
+    for label in ["Copy Sage"]
+        .into_iter()
+        .chain(fixes.iter().map(|fix| fix.label.as_str()))
+    {
+        let (_, rect, elided) = texts
+            .iter()
+            .find(|(text, _, _)| text == label)
+            .unwrap_or_else(|| panic!("missing `{label}`; texts: {texts:?}"));
+        assert!(!elided, "`{label}` must not be elided");
+        assert!(
+            rect.min.x >= screen.min.x - 1.0 && rect.max.x <= screen.max.x + 1.0,
+            "`{label}` at {rect:?} should remain within narrow row {screen:?}"
+        );
+    }
+    let action_rects: Vec<egui::Rect> = ["Copy Sage"]
+        .into_iter()
+        .chain(fixes.iter().map(|fix| fix.label.as_str()))
+        .map(|label| {
+            texts
+                .iter()
+                .find(|(text, _, _)| text == label)
+                .map(|(_, rect, _)| *rect)
+                .expect("label rect")
+        })
+        .collect();
+    let min_y = action_rects
+        .iter()
+        .map(|rect| rect.min.y)
+        .fold(f32::INFINITY, f32::min);
+    let max_y = action_rects
+        .iter()
+        .map(|rect| rect.min.y)
+        .fold(f32::NEG_INFINITY, f32::max);
+    assert!(
+        max_y - min_y >= 8.0,
+        "narrow error action row should wrap across rows: {action_rects:?}"
+    );
+
+    let update = output
+        .platform_output
+        .accesskit_update
+        .clone()
+        .expect("accesskit update");
+    let buttons: Vec<(String, Option<String>)> = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == egui::accesskit::Role::Button)
+        .filter_map(|(_, node)| {
+            node.label()
+                .map(|label| (label.to_string(), node.description().map(str::to_string)))
+        })
+        .collect();
+    assert!(
+        buttons.iter().any(|(label, _)| label == "Copy Sage"),
+        "Copy Sage missing from accessibility tree: {buttons:?}"
+    );
+    for fix in &fixes {
+        let (_, description) = buttons
+            .iter()
+            .find(|(label, _)| label == &fix.label)
+            .unwrap_or_else(|| {
+                panic!(
+                    "quick-fix button `{}` missing from accessibility tree: {buttons:?}",
+                    fix.label
+                )
+            });
+        assert_eq!(
+            description.as_deref(),
+            Some(fix.tooltip.as_str()),
+            "quick-fix tooltip should be the accessible description for `{}`",
+            fix.label
+        );
+    }
+    output.drop_without_applying_deltas();
+
+    // Hovering the first quick-fix button shows its explanatory tooltip.
+    let label = fixes[0].label.as_str();
+    let pos = texts
+        .iter()
+        .find(|(text, _, _)| text == label)
+        .map(|(_, rect, _)| rect.center())
+        .expect("first quick-fix button position");
+    let mut hovered_texts = Vec::new();
+    for _ in 0..3 {
+        let hovered = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                events: vec![egui::Event::PointerMoved(pos)],
+                ..Default::default()
+            },
+            |ui| {
+                ui.set_width(width);
+                let _ = error_actions(ui, &entry, &catalog, &[]);
+            },
+        );
+        let mut visible = Vec::new();
+        for clipped in &hovered.shapes {
+            collect_error_action_texts(&clipped.shape, &mut visible);
+        }
+        hovered.drop_without_applying_deltas();
+        hovered_texts.extend(visible.into_iter().map(|(text, _, _)| text));
+    }
+    assert!(
+        hovered_texts
+            .iter()
+            .any(|text| text.contains(&fixes[0].tooltip)),
+        "missing tooltip `{}`; saw {hovered_texts:?}",
+        fixes[0].tooltip
+    );
+}

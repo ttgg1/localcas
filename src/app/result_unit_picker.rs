@@ -108,12 +108,17 @@ fn unit_row_label(row: &AssistRow) -> String {
 
 impl LocalCasApp {
     /// Apply one result-card request. Derived inputs submit through the normal
-    /// bridge path; Convert opens/toggles the app-level unit picker.
+    /// bridge path; Convert opens/toggles the app-level unit picker; QuickFix
+    /// only rewrites and focuses the editor through the shared rewrite helper.
     pub(super) fn apply_result_card_request(&mut self, request: ResultCardRequest) {
         match request {
             ResultCardRequest::ShowSteps(input) | ResultCardRequest::NextStep(input) => {
                 self.result_unit_picker = None;
                 self.submit_derived_input(input);
+            }
+            ResultCardRequest::QuickFix { new_input, cursor } => {
+                self.result_unit_picker = None;
+                self.apply_quick_fix_edit(&new_input, cursor);
             }
             ResultCardRequest::Convert {
                 entry_id,
