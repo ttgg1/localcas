@@ -62,6 +62,14 @@ impl BackendId {
         }
     }
 
+    /// Short label for backend-lowered code in labels and copy actions.
+    pub const fn code_label(self) -> &'static str {
+        match self {
+            BackendId::Sage => "Sage",
+            BackendId::SymPy => "SymPy",
+        }
+    }
+
     pub fn from_stable_id(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
             "sage" => Some(Self::Sage),

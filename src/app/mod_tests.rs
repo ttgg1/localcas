@@ -5951,3 +5951,62 @@ fn help_panel_shows_active_backend_limitations_and_keeps_sage_help() {
         "Sage help content must remain: {all:?}"
     );
 }
+
+#[test]
+fn desk_history_tooltip_uses_entry_backend_code_label() {
+    let size = egui::vec2(1100.0, 760.0);
+    for (backend, expected, leaked) in [
+        (BackendId::Sage, "Sage: x**2", "SymPy code: x**2"),
+        (BackendId::SymPy, "SymPy code: x**2", "Sage: x**2"),
+    ] {
+        let ctx = egui::Context::default();
+        ctx.all_styles_mut(|style| {
+            style.interaction.tooltip_delay = 0.0;
+            style.interaction.show_tooltips_only_when_still = false;
+        });
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = LayoutMode::Desk;
+        let mut entry = terminal_entry(201);
+        entry.backend = backend;
+        entry.input = "x^2".to_string();
+        entry.sage_display = "x**2".to_string();
+        app.session = Session::new(vec![entry]);
+        app.session.select(Some(201));
+
+        let _ = chrome_texts(&ctx, &mut app, size);
+        let texts = chrome_texts(&ctx, &mut app, size);
+        let pos = texts
+            .iter()
+            .filter(|(text, _)| text == "x^2")
+            .min_by(|a, b| a.1.min.x.total_cmp(&b.1.min.x))
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| {
+                panic!(
+                    "{backend:?}: missing history row text; texts: {:?}",
+                    texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                )
+            });
+
+        let mut hovered = Vec::new();
+        for _ in 0..3 {
+            let output = ctx.run_ui(
+                raw_input(size, vec![egui::Event::PointerMoved(pos)]),
+                |ui| {
+                    let available_width = ui.ctx().content_rect().width();
+                    app.chrome_ui(ui, available_width);
+                },
+            );
+            hovered.extend(rendered_texts(&output).into_iter().map(|(text, _)| text));
+            output.drop_without_applying_deltas();
+        }
+        assert!(
+            hovered.iter().any(|text| text.contains(expected)),
+            "{backend:?}: missing history tooltip `{expected}`; saw {hovered:?}"
+        );
+        assert!(
+            hovered.iter().all(|text| !text.contains(leaked)),
+            "{backend:?}: history tooltip leaked `{leaked}`; saw {hovered:?}"
+        );
+    }
+}

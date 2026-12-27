@@ -1,3 +1,4 @@
+use crate::cas::BackendId;
 use crate::help;
 use crate::help::Template;
 
@@ -221,10 +222,15 @@ fn history_row(
     let tooltip = if entry.sage_display.is_empty() {
         format!("{}\nBackend: {}", entry.input, entry.backend.display_name())
     } else {
+        let code_prefix = match entry.backend {
+            BackendId::Sage => "Sage:",
+            BackendId::SymPy => "SymPy code:",
+        };
         format!(
-            "{}\nBackend: {}\nSage: {}",
+            "{}\nBackend: {}\n{} {}",
             entry.input,
             entry.backend.display_name(),
+            code_prefix,
             entry.sage_display
         )
     };

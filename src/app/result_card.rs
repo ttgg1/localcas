@@ -126,6 +126,15 @@ pub(super) fn result_card(
     (response.response.rect, request)
 }
 
+fn copy_code_button(ui: &mut egui::Ui, entry: &HistoryEntry) {
+    if ui
+        .button(format!("Copy {}", entry.backend.code_label()))
+        .clicked()
+    {
+        ui.ctx().copy_text(entry.sage_display.clone());
+    }
+}
+
 /// Copy/action row for a value outcome, including the guided Copy Typst flow.
 #[allow(clippy::too_many_arguments)]
 fn copy_actions(
@@ -188,9 +197,7 @@ fn copy_actions(
                 }
             }
         }
-        if ui.button("Copy Sage").clicked() {
-            ui.ctx().copy_text(entry.sage_display.clone());
-        }
+        copy_code_button(ui, entry);
         if ui.button("Copy text").clicked() {
             ui.ctx().copy_text(copy_plain_text(latex, text, stdout));
         }
@@ -220,7 +227,7 @@ fn copy_actions(
     show_steps_clicked
 }
 
-/// Error-card action row: Copy Sage plus any runtime quick-fix rewrite buttons.
+/// Error-card action row: backend code copy plus any runtime quick-fix rewrite buttons.
 ///
 /// Quick fixes only rewrite and focus the editor through the shared
 /// result-card request path; they never submit or change history.
@@ -253,9 +260,7 @@ fn error_actions_with_capabilities(
         fixes.retain(|fix| fix.kind != QuickFixKind::ConversionTarget);
     }
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Copy Sage").clicked() {
-            ui.ctx().copy_text(entry.sage_display.clone());
-        }
+        copy_code_button(ui, entry);
         let accent = ui.visuals().hyperlink_color;
         for fix in &fixes {
             let response = ui
@@ -444,9 +449,7 @@ pub(super) fn outcome_view(
                 }
             }
             ui.horizontal(|ui| {
-                if ui.button("Copy Sage").clicked() {
-                    ui.ctx().copy_text(entry.sage_display.clone());
-                }
+                copy_code_button(ui, entry);
             });
             None
         }

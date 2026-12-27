@@ -662,3 +662,156 @@ fn error_quick_fix_row_wraps_without_truncation_and_exposes_accessible_labels_an
         fixes[0].tooltip
     );
 }
+
+fn click_action_copies(
+    entry: &HistoryEntry,
+    label: &str,
+    expected_code: &str,
+    render: impl Fn(&mut egui::Ui, &HistoryEntry),
+) {
+    let ctx = egui::Context::default();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 300.0));
+    let positioned = |output: &egui::FullOutput| {
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect_error_action_texts(&clipped.shape, &mut texts);
+        }
+        texts
+    };
+    let output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| render(ui, entry),
+    );
+    let texts = positioned(&output);
+    let visible: Vec<&str> = texts.iter().map(|(text, _, _)| text.as_str()).collect();
+    assert!(
+        visible.contains(&label),
+        "missing `{label}`; texts: {visible:?}"
+    );
+    let pos = texts
+        .iter()
+        .find(|(text, _, _)| text == label)
+        .map(|(_, rect, _)| rect.center())
+        .expect("copy button center");
+    output.drop_without_applying_deltas();
+
+    let mut copied = false;
+    let steps = [
+        vec![egui::Event::PointerMoved(pos)],
+        vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![],
+    ];
+    for events in steps {
+        let output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            },
+            |ui| render(ui, entry),
+        );
+        copied |= output.platform_output.commands.iter().any(|command| {
+            matches!(
+                command,
+                egui::OutputCommand::CopyText(text) if text == expected_code
+            )
+        });
+        output.drop_without_applying_deltas();
+    }
+    assert!(copied, "`{label}` did not copy `{expected_code}`");
+}
+
+#[test]
+fn copy_actions_labels_and_copied_code_follow_entry_backend() {
+    use crate::cas::BackendId;
+
+    for (backend, expected_label, leaked_label, code) in [
+        (BackendId::Sage, "Copy Sage", "Copy SymPy", "sage x + 1"),
+        (BackendId::SymPy, "Copy SymPy", "Copy Sage", "x + 1"),
+    ] {
+        let entry = HistoryEntry {
+            backend,
+            sage_display: code.to_string(),
+            ..sample_entry(71)
+        };
+        let ctx = egui::Context::default();
+        let mut typst = TypstManager::new();
+        let texts = render_actions(&ctx, &entry, None, &mut typst);
+        assert!(
+            texts.iter().any(|text| text == expected_label),
+            "{backend:?}: missing `{expected_label}`; texts: {texts:?}"
+        );
+        assert!(
+            texts.iter().all(|text| text != leaked_label),
+            "{backend:?}: leaked `{leaked_label}`; texts: {texts:?}"
+        );
+        click_action_copies(&entry, expected_label, code, |ui, entry| {
+            let mut typst = TypstManager::new();
+            copy_actions(ui, entry, None, "fallback", "out", &mut typst, false, false);
+        });
+    }
+}
+
+#[test]
+fn error_actions_labels_and_copied_code_follow_entry_backend() {
+    use crate::cas::BackendId;
+
+    let catalog = empty_catalog();
+    for (backend, expected_label, leaked_label, code) in [
+        (BackendId::Sage, "Copy Sage", "Copy SymPy", "sage: x + 1"),
+        (BackendId::SymPy, "Copy SymPy", "Copy Sage", "x + 1"),
+    ] {
+        let entry = HistoryEntry {
+            backend,
+            sage_display: code.to_string(),
+            ..error_entry("x + 1", "runtime failure")
+        };
+        let ctx = egui::Context::default();
+        let output = ctx.run_ui(Default::default(), |ui| {
+            let _ = error_actions_with_capabilities(
+                ui,
+                &entry,
+                &catalog,
+                &[],
+                &BackendCapabilities::for_backend(backend),
+            );
+        });
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect_error_action_texts(&clipped.shape, &mut texts);
+        }
+        output.drop_without_applying_deltas();
+        let visible: Vec<&str> = texts.iter().map(|(text, _, _)| text.as_str()).collect();
+        assert!(
+            visible.contains(&expected_label),
+            "{backend:?}: missing `{expected_label}`; texts: {visible:?}"
+        );
+        assert!(
+            visible.iter().all(|text| *text != leaked_label),
+            "{backend:?}: leaked `{leaked_label}`; texts: {visible:?}"
+        );
+        click_action_copies(&entry, expected_label, code, |ui, entry| {
+            let _ = error_actions_with_capabilities(
+                ui,
+                entry,
+                &catalog,
+                &[],
+                &BackendCapabilities::for_backend(backend),
+            );
+        });
+    }
+}
