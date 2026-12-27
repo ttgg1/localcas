@@ -10,12 +10,16 @@ pub mod lexer;
 pub mod maxima;
 pub mod names;
 pub mod parser;
+pub mod qalculate;
 pub mod sage;
 pub mod sympy;
 pub mod units;
 
 pub use ast::CalculationKind;
 pub use maxima::expr_to_maxima;
+pub use qalculate::{
+    calculation_to_qalculate, expr_to_qalculate, QalculateConstant, QALCULATE_CONSTANTS,
+};
 pub use sage::expr_to_sage;
 pub use sympy::expr_to_sympy;
 
