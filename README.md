@@ -38,11 +38,17 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
 - **Typeset results and contextual help**: RaTeX-rendered LaTeX previews and
   results, diagnostics, a cursor-aware help panel, template chips, clickable
   examples, and a guided first-run tour.
-- **In-place assist and pickers**: typing `#` opens a searchable constants
-  picker; `unit(` and `to `/`-> ` open unit/conversion pickers with
-  dimension-compatible filtering for conversions, and explicit `Tab` at a unit
-  position opens the full searchable unit picker; enriched completions show
-  signature, description, and example details with contextual ranking.
+- **In-place assist and pickers**: a quiet read-only inline help strip shows
+  the recognized command, function, constant, or unit under the cursor (for
+  example `mean(list) — arithmetic mean · example: mean([1, 2, 3, 4])`,
+  `#c — speed of light in vacuum · 299792458 m s^-1`, or
+  `m — length (metre) · prefixable unit`) without inserting text or stealing
+  focus; typing `#` opens a searchable constants picker; `unit(` and `to `/`-> `
+  open unit/conversion pickers with dimension-compatible filtering for
+  conversions, and explicit `Tab` at a unit position opens the full searchable
+  unit picker; enriched completions show signature, description, and example
+  details with contextual ranking; F1 or Help still opens the full contextual
+  Help panel.
 - **Examples & Formulas browser**: curated friendly examples (including units
   and conversions), 500+ independently written standard physics and math
   formulas, and a Constants catalog of static Sage mathematical constants plus
@@ -1209,7 +1215,10 @@ examples**, **Formula collection**, **Constants catalog**, and **Guide &
 reference** buttons that open the Examples & Formulas browser (the Constants
 catalog button opens the Constants tab, and Guide & reference opens the Guide
 tab), and template chips that insert a snippet with the cursor in the
-first blank. It also has a **Guided tour** button to replay the tour.
+first blank. It also has a **Guided tour** button to replay the tour. A quiet
+read-only inline help strip in the input card previews recognized
+command/function/constant/unit metadata while you type, while F1 or the Help
+button still opens this full panel.
 
 ### In-place assist and completion
 
@@ -1225,6 +1234,22 @@ first blank. It also has a **Guided tour** button to replay the tour.
   example details and rank contextually — commands first at top level,
   functions in function contexts, units at unit positions and conversion
   targets, and constants after `#`.
+- **Inline help strip**: when the cursor is on or immediately adjacent to a
+  recognized command, function, constant, or unit in friendly input, the shared
+  input card renders a quiet read-only single-line strip with a weak label. It
+  shows the canonical name/token plus the signature, concise description, and
+  compile-checked example for commands and functions; the canonical token,
+  description, value, and units for constants; or the description and
+  prefixable/unit marker for units. It is inert: hovering or clicking never
+  inserts or replaces input, opens a popup, steals focus, or submits. Moving
+  the cursor off the token (onto whitespace, operators, an unrelated token, raw
+  `sage:`, an assignment target, or an ordinary variable) hides it, and
+  recognized names match exactly (`meanings` does not trigger `mean`). It never
+  replaces the full Help panel: F1 or the Help button still opens the full
+  contextual Help panel with syntax, examples, and templates. The strip stays
+  on one line and truncates with an ellipsis in narrow windows, and works in
+  both the REPL + help rail and Calculator desk layouts and active
+  light/dark/editor color schemes.
 - **Unified keyboard model**: `Enter` always evaluates; `Up`/`Down` move the
   highlighted suggestion while a popup is open (and recall history when no
   popup is open); `Tab` or a mouse click accepts the highlighted suggestion
@@ -1235,6 +1260,16 @@ first blank. It also has a **Guided tour** button to replay the tour.
   help rail and Calculator desk layouts, active light/dark/editor color
   schemes, and narrow windows (clamped horizontally inside the window so rows
   stay reachable).
+
+When the cursor is on or immediately adjacent to a recognized token, the inline
+help strip reads, for example:
+
+```text
+mean(list) — arithmetic mean · example: mean([1, 2, 3, 4])
+normal(mu, sigma, x) — normal probability density · example: normal(0, 1, x)
+#c — speed of light in vacuum · 299792458 m s^-1
+m — length (metre) · prefixable unit
+```
 
 ### Guided tour (first-run onboarding)
 
@@ -1294,7 +1329,12 @@ open filters it; moving away, deleting the trigger, or losing focus closes it.
 recalling history while the popup is open, `Tab` or a mouse click accepts the
 highlighted suggestion, and `Esc` dismisses the popup before clearing input on
 a second press. Popups work in both layouts, active color schemes, and narrow
-windows.
+windows. The inline help strip described above follows the cursor while typing;
+it is read-only and non-blocking (hovering or clicking it never inserts text,
+steals focus, or submits), disappears when the cursor leaves the token,
+truncates with an ellipsis in narrow windows, works in both layouts and active
+color schemes, and never replaces the full contextual Help panel opened by
+`F1` or the Help button.
 
 ### Color schemes
 

@@ -3722,3 +3722,378 @@ fn readme_and_guides_document_in_place_assist_and_keyboard_model() {
         }
     }
 }
+
+const INLINE_HELP_DOC_LINES: &[&str] = &[
+    "mean(list) — arithmetic mean · example: mean([1, 2, 3, 4])",
+    "normal(mu, sigma, x) — normal probability density · example: normal(0, 1, x)",
+    "#c — speed of light in vacuum · 299792458 m s^-1",
+    "m — length (metre) · prefixable unit",
+];
+
+fn inline_help_doc_test_catalog() -> crate::constants::ConstantsCatalog {
+    use crate::sage::protocol::{ConstantEntry, Response};
+    let response = Response::Constants {
+        id: 1,
+        ok: true,
+        available: true,
+        codata: Some("CODATA 2022".into()),
+        entries: vec![ConstantEntry {
+            name: "speed_of_light_in_vacuum".into(),
+            title: "speed of light in vacuum".into(),
+            aliases: vec!["c".into(), "speed_of_light".into()],
+            scipy_key: "speed of light in vacuum".into(),
+            value: "299792458.0".into(),
+            unit: "m s^-1".into(),
+            uncertainty: "0.0".into(),
+            relative_uncertainty: "0.0".into(),
+        }],
+        error: None,
+    };
+    crate::constants::ConstantsCatalog::from_response(response).expect("fixture catalog")
+}
+
+#[test]
+fn inline_help_documented_examples_match_resolver_output() {
+    let catalog = inline_help_doc_test_catalog();
+    let cases: [(&str, usize, &str); 4] = [
+        ("mean([1, 2, 3, 4])", 2, INLINE_HELP_DOC_LINES[0]),
+        ("normal(0, 1, x)", 3, INLINE_HELP_DOC_LINES[1]),
+        ("#c ", 1, INLINE_HELP_DOC_LINES[2]),
+        ("5 m", 3, INLINE_HELP_DOC_LINES[3]),
+    ];
+    for (input, cursor, expected) in cases {
+        let help = crate::assist::inline_help(input, cursor, &catalog)
+            .unwrap_or_else(|| panic!("expected inline help for {input:?} at {cursor}"));
+        assert_eq!(
+            help.text, expected,
+            "documented inline help example drifted for {input:?}"
+        );
+        assert_eq!(help.text(), expected);
+    }
+}
+
+#[test]
+fn docs_and_help_document_inline_help_strip() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    let readme_raw = include_str!("../../README.md");
+    let readme = normalize(&readme_raw.to_lowercase());
+    for needle in [
+        "inline help strip",
+        "on or immediately adjacent",
+        "recognized command, function, constant, or unit",
+        "canonical name/token",
+        "signature",
+        "concise description",
+        "compile-checked example",
+        "value, and units",
+        "prefixable/unit marker",
+        "read-only",
+        "never inserts or replaces input",
+        "steals focus",
+        "submits",
+        "disappears",
+        "off the token",
+        "truncates with an ellipsis",
+        "narrow windows",
+        "rail",
+        "desk",
+        "active light/dark/editor color schemes",
+        "raw `sage:`",
+        "meanings",
+        "full contextual help panel",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing inline help needle {needle:?}"
+        );
+    }
+    for line in INLINE_HELP_DOC_LINES {
+        assert!(
+            readme_raw.contains(line),
+            "README missing exact inline help example {line:?}"
+        );
+    }
+
+    let guide_checks: [(&str, &str, &[&str], &[&str]); 4] = [
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+            &[
+                "inline help strip",
+                "on or immediately adjacent",
+                "recognized command, function, constant, or unit",
+                "signature, concise description, and compile-checked example",
+                "value, and units",
+                "prefixable/unit marker",
+                "read-only",
+                "never inserts or replaces input",
+                "steals focus",
+                "submits",
+                "moving the cursor off the token hides it",
+                "truncates with an ellipsis",
+                "narrow windows",
+                "rail",
+                "desk",
+                "color schemes",
+                "f1/help",
+                "full contextual help panel",
+                "raw `sage:`",
+                "meanings",
+            ],
+            &[
+                INLINE_HELP_DOC_LINES[0],
+                INLINE_HELP_DOC_LINES[1],
+                INLINE_HELP_DOC_LINES[2],
+                INLINE_HELP_DOC_LINES[3],
+            ],
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            include_str!("../../docs/guide/constants-and-units.md"),
+            &[
+                "inline help strip",
+                "on or immediately adjacent to a recognized constant or unit",
+                "canonical token, description, and value with units",
+                "prefixable/unit marker",
+                "read-only",
+                "never inserts text",
+                "steals focus",
+                "submits",
+                "disappears when the cursor moves off the token",
+                "truncates with an ellipsis",
+                "narrow windows",
+                "rail and desk",
+                "color schemes",
+                "f1/help",
+                "full contextual help panel",
+                "raw `sage:`",
+                "meanings",
+                "scipy is unavailable",
+            ],
+            &[INLINE_HELP_DOC_LINES[2], INLINE_HELP_DOC_LINES[3]],
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+            &[
+                "inline help strip",
+                "on or immediately adjacent",
+                "recognized command, function, constant, or unit",
+                "canonical name/token",
+                "signature, concise description, and compile-checked example",
+                "constant value/units",
+                "prefixable marker",
+                "truncates with an ellipsis",
+                "narrow windows",
+                "disappears off-token",
+                "never inserts text, steals focus, or submits",
+                "inert",
+                "f1 or help",
+                "full contextual help panel",
+                "rail and desk",
+                "color schemes",
+            ],
+            &[
+                INLINE_HELP_DOC_LINES[0],
+                INLINE_HELP_DOC_LINES[1],
+                INLINE_HELP_DOC_LINES[2],
+                INLINE_HELP_DOC_LINES[3],
+            ],
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+            &[
+                "inline help strip",
+                "suppresses the inline help strip",
+                "never shows the inline help strip",
+                "read-only",
+            ],
+            &[],
+        ),
+    ];
+    for (path, doc_raw, needles, exact_lines) in guide_checks {
+        let lower = normalize(&doc_raw.to_lowercase());
+        for needle in needles {
+            assert!(
+                lower.contains(needle),
+                "{path} missing inline help needle {needle:?}"
+            );
+        }
+        for line in exact_lines {
+            assert!(
+                doc_raw.contains(line),
+                "{path} missing exact inline help example {line:?}"
+            );
+        }
+    }
+
+    let quick = quick_start();
+    let quick_text =
+        normalize(&format!("{} {}", quick.summary, quick.note.unwrap_or_default()).to_lowercase());
+    for needle in [
+        "inline help strip",
+        "read-only",
+        "single-line",
+        "recognized command/function/constant/unit",
+        "at the cursor",
+        "never inserts text",
+        "steals focus",
+        "submits",
+        "disappears off-token",
+        "f1/help",
+        "full contextual help panel",
+    ] {
+        assert!(
+            quick_text.contains(needle),
+            "quick_start help missing inline help needle {needle:?}"
+        );
+    }
+
+    let entry_checks: [(&str, &[&str], &[&str]); 3] = [
+        (
+            "functions",
+            &[
+                "inline help strip",
+                "read-only",
+                "never inserts or replaces text",
+                "steals focus",
+                "submits",
+                "disappears when the cursor leaves the token",
+                "truncates with an ellipsis",
+                "narrow windows",
+                "rail and desk",
+                "active color schemes",
+                "f1/help",
+                "full contextual help panel",
+            ],
+            &[
+                INLINE_HELP_DOC_LINES[0],
+                INLINE_HELP_DOC_LINES[1],
+                INLINE_HELP_DOC_LINES[2],
+                INLINE_HELP_DOC_LINES[3],
+            ],
+        ),
+        (
+            "units",
+            &[
+                "inline help strip",
+                "read-only",
+                "never inserts or replaces text",
+                "steals focus",
+                "submits",
+                "disappears when the cursor leaves the token",
+                "truncates with an ellipsis",
+                "narrow windows",
+                "rail and desk",
+                "active color schemes",
+                "f1/help",
+                "full contextual help panel",
+                "prefixable unit",
+                "`· unit`",
+                "5 m",
+                "unit(m)",
+            ],
+            &[INLINE_HELP_DOC_LINES[3]],
+        ),
+        (
+            "constants",
+            &[
+                "inline help strip",
+                "read-only",
+                "never inserts or replaces text",
+                "steals focus",
+                "submits",
+                "disappears when the cursor moves off the token",
+                "truncates with an ellipsis",
+                "narrow windows",
+                "rail and desk",
+                "active color schemes",
+                "f1/help",
+                "full contextual help panel",
+                "static sage constants",
+                "scipy is unavailable",
+            ],
+            &[INLINE_HELP_DOC_LINES[2]],
+        ),
+    ];
+    for (key, needles, exact_lines) in entry_checks {
+        let entry = entry(key).unwrap_or_else(|| panic!("missing {key} help entry"));
+        let note = entry.note.unwrap_or_default();
+        let text = normalize(&format!("{} {}", entry.summary, note).to_lowercase());
+        for needle in needles {
+            assert!(
+                text.contains(needle),
+                "help entry {key} missing inline help needle {needle:?}"
+            );
+        }
+        for line in exact_lines {
+            assert!(
+                note.contains(line),
+                "help entry {key} missing exact inline help example {line:?}"
+            );
+        }
+    }
+
+    let stale_needles = [
+        "no inline help",
+        "inline help is not implemented",
+        "inline help strip is interactive",
+        "inline help strip is editable",
+        "inline help replaces f1",
+        "inline help replaces the help panel",
+        "inline help inserts text",
+        "clicking the inline help strip inserts",
+        "inline help opens a popup",
+        "inline help steals focus",
+    ];
+    let mut docs: Vec<(&str, String)> = vec![
+        ("README.md", readme_raw.to_string()),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md").to_string(),
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            include_str!("../../docs/guide/constants-and-units.md").to_string(),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md").to_string(),
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md").to_string(),
+        ),
+    ];
+    for (path, text) in docs.drain(..) {
+        let lower = normalize(&text.to_lowercase());
+        for stale in stale_needles {
+            assert!(
+                !lower.contains(stale),
+                "{path} still contains stale inline help wording {stale:?}"
+            );
+        }
+    }
+    for key in ["quick_start", "constants", "units", "functions"] {
+        let entry = entry(key).unwrap_or_else(|| panic!("missing {key} help entry"));
+        let text = normalize(
+            &format!(
+                "{} {} {}",
+                entry.summary,
+                entry.note.unwrap_or_default(),
+                entry.syntax.join(" ")
+            )
+            .to_lowercase(),
+        );
+        for stale in stale_needles {
+            assert!(
+                !text.contains(stale),
+                "help entry {key} still contains stale inline help wording {stale:?}"
+            );
+        }
+    }
+}
