@@ -3,8 +3,9 @@
 mod definitions;
 mod styling;
 
+pub use crate::cas::PlotStyle;
 pub use definitions::{
-    all_schemes, default_scheme, scheme_by_id, ColorScheme, PlotPalette, PlotStyle, UiPalette,
+    all_schemes, default_scheme, scheme_by_id, ColorScheme, PlotPalette, UiPalette,
 };
 pub use styling::{
     apply_visuals, color32, math_style, plot_style, scale_percent_for_dpr, selection_text_color,

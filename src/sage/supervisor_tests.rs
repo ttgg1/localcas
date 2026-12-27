@@ -1,4 +1,4 @@
-use super::*;
+use crate::sage::{BridgeEvent, BridgeHandle, BridgeStatus};
 
 #[test]
 fn disconnected_refresh_constants_is_noop() {

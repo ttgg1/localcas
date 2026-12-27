@@ -2,18 +2,21 @@ use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin};
-#[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::app::scheme::PlotStyle;
+use crate::cas::protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
+use crate::cas::{
+    BackendCapabilities, BackendDescriptor, BackendEvent as BridgeEvent, BackendHandle, BackendId,
+    BackendRequest as EvalRequest, BackendResult as BridgeResult, BackendStatus as BridgeStatus,
+    CasBackend,
+};
 use crate::constants::ConstantsCatalog;
 
 use super::interpreter::{discover_interpreter, spawn_worker, Interpreter};
-use super::protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Request id used only for supervisor-internal requests (handshake, replay,
@@ -23,75 +26,19 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
 /// worker generation independently of user evals.
 const INTERNAL_ID: u64 = u64::MAX;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BridgeStatus {
-    Starting,
-    Ready { version: String },
-    Restarting,
-    Error(String),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeResult {
-    pub ok: bool,
-    pub latex: Option<String>,
-    pub text: Option<String>,
-    pub stdout: String,
-    pub stderr: String,
-    pub image_path: Option<String>,
-    pub error: Option<ErrorInfo>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EvalRequest {
-    pub id: u64,
-    pub kind: EvalKind,
-    pub code: String,
-    pub name: Option<String>,
-    pub plot_path: Option<String>,
-    pub plot_style: Option<PlotStyle>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BridgeEvent {
-    Status(BridgeStatus),
-    Started {
-        id: u64,
-    },
-    Completed {
-        id: u64,
-        outcome: Result<BridgeResult, String>,
-    },
-    Cancelled {
-        id: u64,
-    },
-    /// Session state (raw Sage or assignment) could not be restored during
-    /// replay and was dropped; the message describes what was lost.
-    ReplayWarning {
-        message: String,
-    },
-    /// Runtime physical constants catalog loaded (or failed to load) for a
-    /// worker generation. `Ok` may still be an unavailable catalog carrying
-    /// the friendly missing-SciPy reason.
-    ConstantsLoaded {
-        outcome: Result<ConstantsCatalog, String>,
-    },
-}
-
-pub struct BridgeHandle {
+struct SageBackend {
     commands: Sender<Message>,
     events: Receiver<BridgeEvent>,
     thread: Mutex<Option<JoinHandle<()>>>,
-    #[cfg(test)]
     submitted: Arc<AtomicUsize>,
 }
 
-impl BridgeHandle {
-    pub fn spawn(
+impl SageBackend {
+    fn spawn(
         sage_python: Option<String>,
         plot_dir: PathBuf,
         notify: Arc<dyn Fn() + Send + Sync>,
-    ) -> BridgeHandle {
+    ) -> SageBackend {
         let (commands, command_rx) = mpsc::channel();
         let (event_tx, event_rx) = mpsc::channel();
         let supervisor = Supervisor::new(
@@ -106,33 +53,15 @@ impl BridgeHandle {
             .name("localcas-sage-supervisor".to_string())
             .spawn(move || supervisor.run())
             .expect("failed to spawn Sage supervisor thread");
-        BridgeHandle {
+        SageBackend {
             commands,
             events: event_rx,
             thread: Mutex::new(Some(thread)),
-            #[cfg(test)]
             submitted: Arc::new(AtomicUsize::new(0)),
         }
     }
 
-    pub fn submit(&self, request: EvalRequest) {
-        #[cfg(test)]
-        self.submitted.fetch_add(1, Ordering::SeqCst);
-        let _ = self.commands.send(Message::Submit(request));
-    }
-
-    pub fn cancel(&self, id: u64) {
-        let _ = self.commands.send(Message::Cancel(id));
-    }
-
-    /// Request a fresh runtime constants catalog. A disconnected/disabled
-    /// handle is a no-op; concurrent refresh requests coalesce in the
-    /// supervisor.
-    pub fn refresh_constants(&self) {
-        let _ = self.commands.send(Message::RefreshConstants);
-    }
-
-    pub fn shutdown(&self) {
+    fn shutdown_backend(&self) {
         let _ = self.commands.send(Message::Shutdown);
         let handle = self.thread.lock().ok().and_then(|mut guard| guard.take());
         if let Some(handle) = handle {
@@ -141,52 +70,57 @@ impl BridgeHandle {
             }
         }
     }
+}
 
-    pub fn events(&self) -> &Receiver<BridgeEvent> {
+impl CasBackend for SageBackend {
+    fn id(&self) -> BackendId {
+        BackendId::Sage
+    }
+
+    fn descriptor(&self) -> BackendDescriptor {
+        BackendDescriptor::sage()
+    }
+
+    fn capabilities(&self) -> BackendCapabilities {
+        BackendCapabilities::sage()
+    }
+
+    fn submit(&self, request: EvalRequest) {
+        self.submitted.fetch_add(1, Ordering::SeqCst);
+        let _ = self.commands.send(Message::Submit(request));
+    }
+
+    fn cancel(&self, id: u64) {
+        let _ = self.commands.send(Message::Cancel(id));
+    }
+
+    /// Request a fresh runtime constants catalog. A disconnected/disabled
+    /// handle is a no-op; concurrent refresh requests coalesce in the
+    /// supervisor.
+    fn refresh_constants(&self) {
+        let _ = self.commands.send(Message::RefreshConstants);
+    }
+
+    fn shutdown(&self) {
+        self.shutdown_backend();
+    }
+
+    fn events(&self) -> &Receiver<BridgeEvent> {
         &self.events
     }
 
-    #[cfg(test)]
-    pub fn disconnected() -> Self {
-        let (commands, _command_rx) = mpsc::channel();
-        let (_event_tx, events) = mpsc::channel();
-        Self {
-            commands,
-            events,
-            thread: Mutex::new(None),
-            #[cfg(test)]
-            submitted: Arc::new(AtomicUsize::new(0)),
-        }
-    }
-
-    /// Test-only handle whose event channel can be driven directly by tests
-    /// exercising app-level bridge event polling.
-    #[cfg(test)]
-    pub fn test_channel() -> (Self, Sender<BridgeEvent>) {
-        let (commands, _command_rx) = mpsc::channel();
-        let (event_tx, events) = mpsc::channel();
-        (
-            Self {
-                commands,
-                events,
-                thread: Mutex::new(None),
-                #[cfg(test)]
-                submitted: Arc::new(AtomicUsize::new(0)),
-            },
-            event_tx,
-        )
-    }
-
-    /// Test-only count of submitted evaluation requests.
-    #[cfg(test)]
-    pub fn submitted_count(&self) -> usize {
+    fn submitted_count(&self) -> usize {
         self.submitted.load(Ordering::SeqCst)
     }
 }
 
-impl Drop for BridgeHandle {
-    fn drop(&mut self) {
-        self.shutdown();
+impl BackendHandle {
+    pub fn spawn(
+        sage_python: Option<String>,
+        plot_dir: PathBuf,
+        notify: Arc<dyn Fn() + Send + Sync>,
+    ) -> BackendHandle {
+        BackendHandle::new(Box::new(SageBackend::spawn(sage_python, plot_dir, notify)))
     }
 }
 
