@@ -364,7 +364,7 @@ impl Drop for WorkerConn {
         // remove temporary state such as proxy temp directories) before the
         // supervisor falls back to killing a still-running process.
         drop(self.stdin.take());
-        let deadline = Instant::now() + Duration::from_millis(200);
+        let deadline = Instant::now() + Duration::from_millis(500);
         loop {
             match self.child.try_wait() {
                 Ok(Some(_)) => return,

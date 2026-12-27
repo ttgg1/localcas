@@ -680,6 +680,16 @@ impl BrowserState {
             self.constants_catalog = self.unsupported_constants_catalog(message.clone());
             self.constants_status = ConstantsLoadState::Unavailable(message);
         }
+        if let Some(source) = self.constants_source {
+            let source_present = self
+                .constants_catalog
+                .entries
+                .iter()
+                .any(|entry| entry.source == source);
+            if !source_present {
+                self.constants_source = None;
+            }
+        }
         self.constants_message = None;
         self.invalidate_constants_cache();
     }

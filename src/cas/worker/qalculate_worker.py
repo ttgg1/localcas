@@ -12,12 +12,14 @@ import atexit
 import ctypes
 import json
 import os
+import queue
 import re
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 _PROTO_OUT = sys.__stdout__
@@ -75,7 +77,7 @@ ALLOWED_FUNCTIONS = {
     "sin", "cos", "tan", "cot", "sec", "csc",
     "asin", "acos", "atan", "sinh", "cosh", "tanh",
     "asinh", "acosh", "atanh",
-    "ln", "log", "exp", "sqrt", "abs", "round", "floor", "ceil", "sgn",
+    "ln", "exp", "sqrt", "abs", "round", "floor", "ceil", "sgn",
     "gcd", "lcm", "mod", "gamma", "erf",
     "conj", "re", "im", "arg",
     "comb", "perm", "factorial",
@@ -115,6 +117,7 @@ _ASSIGNMENT_HISTORY = []
 _WORK_ENV = None
 _WORK_DIR = None
 _ACTIVE_PROC = None
+_SHUTDOWN = threading.Event()
 
 
 class _QalculateFailure(Exception):
@@ -122,6 +125,10 @@ class _QalculateFailure(Exception):
         super().__init__(message)
         self.kind = kind
         self.message = message
+
+
+class _ShutdownRequested(BaseException):
+    """Raised inside an active evaluation when worker stdin reaches EOF."""
 
 
 def _set_pdeathsig():
@@ -361,20 +368,32 @@ def _run_qalc(expression, latex, prelude, timeout_ms):
             )
         _ACTIVE_PROC = proc
         try:
-            try:
-                stdout, stderr = proc.communicate(timeout=(timeout_ms / 1000.0) + 1.0)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+            deadline = time.monotonic() + (timeout_ms / 1000.0) + 1.0
+            while True:
+                if _SHUTDOWN.is_set():
+                    proc.kill()
+                    try:
+                        proc.communicate(timeout=1.0)
+                    except Exception:
+                        pass
+                    raise _ShutdownRequested()
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    proc.kill()
+                    try:
+                        proc.communicate(timeout=1.0)
+                    except Exception:
+                        pass
+                    raise _QalculateFailure(
+                        "Timeout",
+                        "Qalculate! evaluation timed out after %d ms (aborted)"
+                        % (timeout_ms,),
+                    )
                 try:
-                    proc.communicate(timeout=1.0)
-                except Exception:
-                    pass
-                raise _QalculateFailure(
-                    "Timeout",
-                    "Qalculate! evaluation timed out after %d ms (aborted)"
-                    % (timeout_ms,),
-                )
-            return proc.returncode, stdout, stderr
+                    stdout, stderr = proc.communicate(timeout=min(0.02, remaining))
+                    return proc.returncode, stdout, stderr
+                except subprocess.TimeoutExpired:
+                    continue
         finally:
             _ACTIVE_PROC = None
             try:
@@ -396,6 +415,13 @@ def _normalize_text(value):
     text = text.replace("\u00b0C", "degC").replace("\u00b0F", "degF")
     text = re.sub(r"(?<![A-Za-z])oC(?![A-Za-z])", "degC", text)
     text = re.sub(r"(?<![A-Za-z])oF(?![A-Za-z])", "degF", text)
+    # Render qalc's raw E notation (for example 1.267650600E30) as readable
+    # scientific text while leaving exact fractions and identifiers untouched.
+    text = re.sub(
+        r"(?<![A-Za-z0-9_.])([+-]?(?:\d+(?:\.\d*)?|\.\d+))[eE]([+-]?\d+)(?![A-Za-z0-9_])",
+        lambda match: "%s \u00d7 10^%d" % (match.group(1), int(match.group(2))),
+        text,
+    )
     return text
 
 
@@ -739,8 +765,23 @@ def _write_response(response):
 
 
 def _handle_signal(signum, _frame):
+    _SHUTDOWN.set()
     _cleanup_worker_dirs()
     os._exit(0)
+
+
+def _stdin_reader(lines):
+    try:
+        while True:
+            line = sys.stdin.readline()
+            if not line:
+                break
+            lines.put(line)
+    except Exception:
+        pass
+    finally:
+        _SHUTDOWN.set()
+        lines.put(None)
 
 
 def main():
@@ -752,10 +793,17 @@ def main():
         pass
     executable = _qalculate_executable()
     version = _detect_qalculate_version(executable)
+    requests = queue.Queue()
+    threading.Thread(
+        target=_stdin_reader,
+        args=(requests,),
+        name="localcas-qalculate-stdin",
+        daemon=True,
+    ).start()
     try:
         while True:
-            line = sys.stdin.readline()
-            if not line:
+            line = requests.get()
+            if line is None:
                 break
             line = line.strip()
             if not line:
@@ -785,15 +833,18 @@ def main():
                     _write_response(_constants_response(request_id))
                 else:
                     raise ValueError("unknown request type: %r" % (request_type,))
+            except _ShutdownRequested:
+                raise
             except (BrokenPipeError, KeyboardInterrupt):
                 raise
             except BaseException as exc:
                 _write_response(
                     _error_result(request_id, type(exc).__name__, str(exc))
                 )
-    except (BrokenPipeError, KeyboardInterrupt):
+    except (_ShutdownRequested, BrokenPipeError, KeyboardInterrupt):
         pass
     finally:
+        _SHUTDOWN.set()
         _cleanup_worker_dirs()
     return 0
 

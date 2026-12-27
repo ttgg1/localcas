@@ -2050,6 +2050,50 @@ fn qalculate_constants_use_built_in_catalog_without_stale_sage_or_scipy_rows() {
 }
 
 #[test]
+fn qalculate_backend_switch_clears_stale_constants_source_filter() {
+    use crate::cas::BackendId;
+
+    for source in [ConstantSource::Sage, ConstantSource::SciPy] {
+        let dir = TestDir::new("qalculate-stale-source");
+        let ctx = egui::Context::default();
+        let mut renderer = MathRenderer::new(&ctx);
+        let style = crate::app::scheme::math_style(&crate::app::scheme::default_scheme(), 1.0);
+        let mut state = BrowserState::new(dir.path());
+        state.set_constants_outcome(Ok(fixture_constants_catalog()));
+        state.constants_source = Some(source);
+        assert!(state
+            .constants_catalog
+            .qalculate_catalog_entries()
+            .next()
+            .is_none());
+
+        state.set_active_backend(BackendId::Qalculate);
+        state.reset_constants_for_backend_switch();
+        assert_eq!(state.constants_source, None, "{source:?}");
+        state.open_constants();
+        let size = egui::vec2(900.0, 1200.0);
+        let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+        let (texts, _, _) =
+            render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+        let all = texts
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(all.contains("Speed of light in vacuum"), "{all}");
+        assert!(all.contains("#c"), "{all}");
+        assert!(!all.contains("No constants match"), "{all}");
+        assert!(!all.contains("euler_gamma"), "{all}");
+        assert!(!all.contains("Sage ·"), "{all}");
+        assert!(!all.contains("SciPy ·"), "{all}");
+        assert!(state
+            .constants_entries
+            .iter()
+            .any(|id| id == "qalculate:speed_of_light_in_vacuum"));
+    }
+}
+
+#[test]
 fn qalculate_constants_tab_renders_built_in_catalog_without_sage_rows() {
     use crate::cas::BackendId;
 
