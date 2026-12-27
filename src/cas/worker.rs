@@ -26,7 +26,8 @@ use crate::constants::ConstantsCatalog;
 pub(crate) const WORKER_SCRIPT_CHUNK_BYTES: usize = 60 * 1024;
 const WORKER_BOOTSTRAP: &str = "import sys; _a=sys.argv[1:]; sys.argv=sys.argv[:1]; exec(compile(\"\".join(_a), \"<localcas-worker>\", \"exec\"))";
 
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const HANDSHAKE_TIMEOUT_SECS: u64 = 60;
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(HANDSHAKE_TIMEOUT_SECS);
 /// Request id used only for supervisor-internal requests (handshake, replay,
 /// and the constants catalog). User-visible requests always complete or are
 /// cancelled before a replay starts, so this id can never collide with an

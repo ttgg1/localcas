@@ -9,6 +9,7 @@ use crate::constants::ConstantsCatalog;
 
 pub mod features;
 pub mod lowering;
+pub mod manifest;
 pub mod protocol;
 pub mod sympy;
 pub mod worker;
@@ -22,6 +23,11 @@ pub use features::{
     calculation_required_features, expr_required_features, missing_features, required_features,
 };
 pub use lowering::{BackendLowering, LoweredCalculation, SageLowering, SymPyLowering};
+pub use manifest::{
+    builtin_manifests, load_manifest, load_manifest_file, load_manifests_from_dir, BackendManifest,
+    ManifestCapabilities, ManifestDirectoryLoad, ManifestError, ManifestFileError,
+    ManifestLowering, SAGE_MANIFEST_TOML, SCHEMA_VERSION, SYMPY_MANIFEST_TOML,
+};
 pub use protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
 pub use sympy::SymPyHandle;
 
