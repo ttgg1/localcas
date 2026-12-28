@@ -3,6 +3,7 @@ mod branding;
 mod browser;
 mod chrome;
 mod desk;
+pub mod discovery;
 mod export;
 pub mod help_panel;
 pub mod input;
@@ -30,6 +31,8 @@ use crate::mathlang::CompiledCalculation;
 use crate::render::MathRenderer;
 #[cfg(test)]
 use crate::sage::{BridgeEvent, BridgeHandle, BridgeStatus};
+use discovery::normalize_override_exe;
+pub use discovery::{BackendAvailability, DiscoveryManager, DiscoveryProbe, DiscoveryRequest};
 use typst::TypstManager;
 
 pub use browser::{
@@ -65,6 +68,57 @@ pub use state::{
 pub(super) type BackendFactory =
     Arc<dyn for<'a> Fn(BackendId, &'a BTreeMap<String, String>) -> BackendHandle + Send + Sync>;
 
+fn manifest_unavailable_message(backend: BackendId) -> String {
+    format!(
+        "backend `{}` is not available in loaded manifests; check Settings or remove it from settings.json",
+        backend.as_str()
+    )
+}
+
+fn production_discovery_probe(registry: Arc<BackendRegistry>) -> DiscoveryProbe {
+    Arc::new(move |backend, override_exe| {
+        let Some(manifest) = registry.get(backend) else {
+            return Err(manifest_unavailable_message(backend));
+        };
+        crate::cas::probe_manifest(manifest, override_exe.as_deref())
+    })
+}
+
+fn discovery_entries(
+    registry: &BackendRegistry,
+    overrides: &BTreeMap<String, String>,
+) -> Vec<(BackendId, Option<String>)> {
+    registry
+        .manifests()
+        .into_iter()
+        .filter_map(|manifest| {
+            let id = manifest.backend_id()?;
+            let override_exe = normalize_override_exe(
+                overrides
+                    .get(&manifest.backend.override_key)
+                    .map(String::as_str),
+            );
+            Some((id, override_exe))
+        })
+        .collect()
+}
+
+fn availability_from_status(status: &BackendStatus) -> BackendAvailability {
+    match status {
+        BackendStatus::Starting | BackendStatus::Restarting => BackendAvailability::Checking,
+        BackendStatus::Ready { version } => {
+            let version = normalize_override_exe(Some(version.as_str()));
+            BackendAvailability::Available {
+                version,
+                detail: None,
+            }
+        }
+        BackendStatus::Error(message) => BackendAvailability::Unavailable {
+            message: message.clone(),
+        },
+    }
+}
+
 fn spawn_manifest_backend(
     registry: &BackendRegistry,
     backend: BackendId,
@@ -73,13 +127,7 @@ fn spawn_manifest_backend(
     notify: Arc<dyn Fn() + Send + Sync>,
 ) -> BackendHandle {
     let Some(manifest) = registry.get(backend) else {
-        return BackendHandle::spawn_error(
-            backend,
-            format!(
-                "backend `{}` is not available in loaded manifests; check Settings or remove it from settings.json",
-                backend.as_str()
-            ),
-        );
+        return BackendHandle::spawn_error(backend, manifest_unavailable_message(backend));
     };
     let override_exe = overrides.get(&manifest.backend.override_key).cloned();
     let manifest_dir = registry
@@ -209,6 +257,8 @@ pub struct LocalCasApp {
     pub last_scheme_id: String,
     pub registry: Arc<BackendRegistry>,
     pub backend_factory: BackendFactory,
+    pub discovery_probe: DiscoveryProbe,
+    pub discovery: DiscoveryManager,
     pub active_backend: BackendId,
     pub bridge: BackendHandle,
     pub typst: TypstManager,
@@ -268,7 +318,10 @@ impl LocalCasApp {
                 spawn_manifest_backend(&registry, id, overrides, plot_dir.clone(), notify.clone())
             })
         };
+        let discovery_probe = production_discovery_probe(registry.clone());
         let bridge = (backend_factory)(settings.backend, &settings_overrides);
+        let mut discovery = DiscoveryManager::with_wake(discovery_probe.clone(), Some(notify));
+        discovery.refresh(&discovery_entries(&registry, &settings_overrides));
         let mut typst = TypstManager::new();
         typst.set_pandoc(settings.pandoc.clone());
         let mut browser = BrowserState::new(config_dir.clone());
@@ -319,6 +372,8 @@ impl LocalCasApp {
             last_scheme_id: initial_scheme.id.to_string(),
             registry,
             backend_factory,
+            discovery_probe,
+            discovery,
             active_backend: settings_backend,
             bridge,
             typst,
@@ -341,6 +396,23 @@ impl LocalCasApp {
 
     #[cfg(test)]
     fn test_app(ctx: &egui::Context) -> Self {
+        let probe: DiscoveryProbe = Arc::new(|id: BackendId, override_exe: Option<String>| {
+            let suffix = override_exe
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(|value| format!(" ({value})"))
+                .unwrap_or_default();
+            Ok(crate::cas::ManifestProbe {
+                version: Some(format!("{} 1.0{suffix}", id.display_name())),
+                detail: Some(format!("fake discovery for {}", id.as_str())),
+            })
+        });
+        Self::test_app_with_probe(ctx, probe)
+    }
+
+    #[cfg(test)]
+    fn test_app_with_probe(ctx: &egui::Context, discovery_probe: DiscoveryProbe) -> Self {
         let settings = Settings {
             tour_completed: true,
             ..Default::default()
@@ -374,7 +446,8 @@ impl LocalCasApp {
         if let Some(manifest) = registry.get(BackendId::Sage) {
             browser.set_active_manifest(manifest);
         }
-        Self {
+        let wake_ctx = ctx.clone();
+        let mut app = Self {
             settings,
             settings_open: false,
             settings_layout: LayoutMode::Rail,
@@ -409,6 +482,11 @@ impl LocalCasApp {
             last_scheme_id: initial_scheme.id.to_string(),
             registry,
             backend_factory,
+            discovery_probe: discovery_probe.clone(),
+            discovery: DiscoveryManager::with_wake(
+                discovery_probe,
+                Some(Arc::new(move || wake_ctx.request_repaint())),
+            ),
             active_backend: BackendId::Sage,
             bridge,
             typst: TypstManager::new(),
@@ -426,7 +504,9 @@ impl LocalCasApp {
             tour_layout: LayoutMode::Rail,
             tour_targets: HashMap::new(),
             tour_callout_size: tour::default_callout_size(),
-        }
+        };
+        app.refresh_discovery();
+        app
     }
 
     pub(super) fn start_tour(&mut self, ctx: &egui::Context) {
@@ -512,6 +592,49 @@ impl LocalCasApp {
             &self.settings.color_scheme
         };
         scheme_by_id(id)
+    }
+
+    /// Re-probe every registered backend using the current draft overrides.
+    pub fn refresh_discovery(&mut self) {
+        let entries = discovery_entries(&self.registry, &self.settings_overrides);
+        self.discovery.refresh(&entries);
+    }
+
+    /// Drain completed discovery results and report whether a repaint is needed.
+    pub(super) fn poll_discovery(&mut self) -> bool {
+        self.discovery.poll()
+    }
+
+    /// Invalidate cached discovery for one draft override edit.
+    pub fn invalidate_discovery(&mut self, id: BackendId) {
+        self.discovery.invalidate(id);
+    }
+
+    /// Availability for a backend entry.
+    ///
+    /// The active backend uses live worker status while the draft override
+    /// matches the saved override; other entries, or edited drafts, use the
+    /// discovery cache for the draft key.
+    pub fn availability_for(
+        &self,
+        id: BackendId,
+        draft_override: Option<&str>,
+    ) -> BackendAvailability {
+        if self.registry.get(id).is_none() {
+            return BackendAvailability::Unavailable {
+                message: manifest_unavailable_message(id),
+            };
+        }
+        let draft = normalize_override_exe(draft_override);
+        if id == self.active_backend {
+            if let Some(metadata) = self.registry.metadata(id) {
+                let saved = self.settings.effective_override(&metadata.override_key);
+                if draft == saved {
+                    return availability_from_status(&self.status);
+                }
+            }
+        }
+        self.discovery.availability(id, draft.as_deref())
     }
 
     pub fn poll_bridge_events(&mut self) {
@@ -688,6 +811,7 @@ impl LocalCasApp {
             .unwrap_or_default();
         self.settings_export_clean = self.settings.export_clean;
         self.settings_open = true;
+        self.refresh_discovery();
     }
 
     fn close_settings(&mut self) {
@@ -737,6 +861,9 @@ impl eframe::App for LocalCasApp {
         self.export.poll();
 
         let ctx = ui.ctx().clone();
+        if self.poll_discovery() {
+            ctx.request_repaint();
+        }
         let active_scheme = self.active_scheme();
         if active_scheme.id != self.last_scheme_id {
             self.last_scheme_id = active_scheme.id.to_string();

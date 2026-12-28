@@ -9392,3 +9392,312 @@ fn add_backend_config_dir_reports_per_file_errors_and_rejects_unsafe_scripts() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn wait_for_app_discovery(app: &mut LocalCasApp) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        app.poll_discovery();
+        if !app.discovery.has_in_flight() {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "discovery did not settle within timeout"
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+type DiscoveryCallLog = std::sync::Mutex<Vec<(BackendId, Option<String>)>>;
+
+fn recording_discovery_probe(calls: &Arc<DiscoveryCallLog>) -> DiscoveryProbe {
+    let calls = calls.clone();
+    Arc::new(move |id, override_exe| {
+        calls.lock().unwrap().push((id, override_exe.clone()));
+        let suffix = override_exe
+            .as_deref()
+            .map(|value| format!("@{value}"))
+            .unwrap_or_else(|| "@auto".to_string());
+        Ok(crate::cas::ManifestProbe {
+            version: Some(format!("{} probe{suffix}", id.display_name())),
+            detail: Some(format!("detail for {}", id.as_str())),
+        })
+    })
+}
+
+#[test]
+fn discovery_startup_probes_all_registered_backends_and_polls_results() {
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let probe = recording_discovery_probe(&calls);
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+
+    // Requests start immediately in Checking state for every registered id.
+    for manifest in app.registry.manifests() {
+        let id = manifest.backend_id().unwrap();
+        assert_eq!(
+            app.discovery.availability(id, None),
+            BackendAvailability::Checking
+        );
+    }
+    assert_eq!(app.discovery.generation(), 1);
+
+    wait_for_app_discovery(&mut app);
+    let mut recorded = calls.lock().unwrap().clone();
+    recorded.sort_by_key(|(id, _)| *id);
+    let mut expected_ids: Vec<BackendId> = app
+        .registry
+        .manifests()
+        .into_iter()
+        .filter_map(|manifest| manifest.backend_id())
+        .collect();
+    expected_ids.sort();
+    assert_eq!(
+        recorded,
+        expected_ids
+            .into_iter()
+            .map(|id| (id, None))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(app.discovery.generation(), 1);
+    assert_eq!(
+        app.availability_for(BackendId::SymPy, None),
+        BackendAvailability::Available {
+            version: Some("SymPy probe@auto".to_string()),
+            detail: Some("detail for sympy".to_string()),
+        }
+    );
+    // The active backend overlays live status (Starting here), not probe cache.
+    assert_eq!(
+        app.availability_for(BackendId::Sage, None),
+        BackendAvailability::Checking
+    );
+}
+
+#[test]
+fn opening_settings_refreshes_discovery_with_current_overrides() {
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let probe = recording_discovery_probe(&calls);
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    wait_for_app_discovery(&mut app);
+    assert_eq!(calls.lock().unwrap().len(), app.registry.len());
+
+    app.settings
+        .set_override("sage_python", Some("/saved/sage-python"));
+    app.settings
+        .set_override("maxima_path", Some("/saved/maxima"));
+    app.open_settings(&ctx);
+    assert_eq!(app.discovery.generation(), 2);
+    wait_for_app_discovery(&mut app);
+
+    let recorded = calls.lock().unwrap().clone();
+    let refreshed = &recorded[app.registry.len()..];
+    let mut refreshed_sorted = refreshed.to_vec();
+    refreshed_sorted.sort_by_key(|(id, _)| *id);
+    let by_id = |id: BackendId| {
+        refreshed_sorted
+            .iter()
+            .find(|(recorded_id, _)| *recorded_id == id)
+            .map(|(_, override_exe)| override_exe.clone())
+            .unwrap()
+    };
+    assert_eq!(
+        by_id(BackendId::Sage),
+        Some("/saved/sage-python".to_string())
+    );
+    assert_eq!(by_id(BackendId::Maxima), Some("/saved/maxima".to_string()));
+    assert_eq!(by_id(BackendId::SymPy), None);
+    assert_eq!(by_id(BackendId::Qalculate), None);
+    assert_eq!(by_id(BackendId::PariGp), None);
+    assert_eq!(
+        app.availability_for(BackendId::Maxima, Some("/saved/maxima")),
+        BackendAvailability::Available {
+            version: Some("Maxima probe@/saved/maxima".to_string()),
+            detail: Some("detail for maxima".to_string()),
+        }
+    );
+}
+
+#[test]
+fn override_edit_invalidates_discovery_and_refresh_uses_new_override() {
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let probe = recording_discovery_probe(&calls);
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    wait_for_app_discovery(&mut app);
+    assert_eq!(
+        app.availability_for(BackendId::SymPy, None),
+        BackendAvailability::Available {
+            version: Some("SymPy probe@auto".to_string()),
+            detail: Some("detail for sympy".to_string()),
+        }
+    );
+
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    let calls_after_open = calls.lock().unwrap().len();
+
+    let size = egui::vec2(1000.0, 1000.0);
+    let render_settings = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+    let _ = render_settings(&mut app, vec![]);
+    let editor_id = egui::Id::unique(("localcas_backend_override", "sympy"));
+    ctx.memory_mut(|memory| memory.request_focus(editor_id));
+    let _ = render_settings(&mut app, vec![]);
+    let _ = render_settings(&mut app, vec![egui::Event::Text("/new/sympy".to_string())]);
+    assert_eq!(
+        app.settings_overrides
+            .get("sympy_python")
+            .map(String::as_str),
+        Some("/new/sympy")
+    );
+    // Editing the draft invalidates the old key without launching a probe.
+    assert_eq!(
+        app.availability_for(BackendId::SymPy, Some("/new/sympy")),
+        BackendAvailability::Unknown
+    );
+    assert_eq!(calls.lock().unwrap().len(), calls_after_open);
+    wait_for_app_discovery(&mut app);
+
+    // Refresh bumps generation and probes the new draft override.
+    let generation_before = app.discovery.generation();
+    app.refresh_discovery();
+    assert_eq!(app.discovery.generation(), generation_before + 1);
+    wait_for_app_discovery(&mut app);
+    let recorded = calls.lock().unwrap().clone();
+    assert!(recorded.iter().any(|(id, override_exe)| {
+        *id == BackendId::SymPy && override_exe.as_deref() == Some("/new/sympy")
+    }));
+    assert_eq!(
+        app.availability_for(BackendId::SymPy, Some("/new/sympy")),
+        BackendAvailability::Available {
+            version: Some("SymPy probe@/new/sympy".to_string()),
+            detail: Some("detail for sympy".to_string()),
+        }
+    );
+}
+
+#[test]
+fn active_backend_live_status_overlay_and_unknown_id_fallback() {
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let probe = recording_discovery_probe(&calls);
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    wait_for_app_discovery(&mut app);
+
+    app.status = BackendStatus::Starting;
+    assert_eq!(
+        app.availability_for(BackendId::Sage, None),
+        BackendAvailability::Checking
+    );
+    app.status = BackendStatus::Restarting;
+    assert_eq!(
+        app.availability_for(BackendId::Sage, None),
+        BackendAvailability::Checking
+    );
+    app.status = BackendStatus::Ready {
+        version: "11.1".to_string(),
+    };
+    assert_eq!(
+        app.availability_for(BackendId::Sage, None),
+        BackendAvailability::Available {
+            version: Some("11.1".to_string()),
+            detail: None,
+        }
+    );
+    app.status = BackendStatus::Error("worker boom".to_string());
+    assert_eq!(
+        app.availability_for(BackendId::Sage, None),
+        BackendAvailability::Unavailable {
+            message: "worker boom".to_string(),
+        }
+    );
+
+    // A differing draft override uses discovery cache instead of live status.
+    assert_eq!(
+        app.availability_for(BackendId::Sage, Some("/draft/sage")),
+        BackendAvailability::Unknown
+    );
+    // Draft comparison trims and matches saved override, so live status wins.
+    app.settings
+        .set_override("sage_python", Some("/saved/sage"));
+    assert_eq!(
+        app.availability_for(BackendId::Sage, Some("  /saved/sage  ")),
+        BackendAvailability::Unavailable {
+            message: "worker boom".to_string(),
+        }
+    );
+
+    // Non-active backends come from the discovery cache.
+    assert_eq!(
+        app.availability_for(BackendId::SymPy, None),
+        BackendAvailability::Available {
+            version: Some("SymPy probe@auto".to_string()),
+            detail: Some("detail for sympy".to_string()),
+        }
+    );
+
+    // Unknown custom ids fail cleanly without probing.
+    let missing = BackendId::from_stable_id("unknown_manifest").unwrap();
+    assert_eq!(
+        app.availability_for(missing, None),
+        BackendAvailability::Unavailable {
+            message: super::manifest_unavailable_message(missing),
+        }
+    );
+    let production_probe = production_discovery_probe(Arc::new(
+        BackendRegistry::builtins().expect("builtin registry"),
+    ));
+    let err = production_probe(missing, None).expect_err("missing manifest probe error");
+    assert!(err.contains("backend `unknown_manifest` is not available in loaded manifests"));
+}
+
+#[test]
+fn refresh_never_spawns_workers_or_mutates_history_and_selection() {
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let probe = recording_discovery_probe(&calls);
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    wait_for_app_discovery(&mut app);
+
+    let spawns: Arc<Mutex<Vec<BackendId>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_clone = spawns.clone();
+    app.backend_factory = Arc::new(
+        move |id: BackendId, _overrides: &BTreeMap<String, String>| {
+            spawns_clone.lock().unwrap().push(id);
+            BackendHandle::fake(crate::cas::fake::FakeConfig::new(id)).0
+        },
+    );
+    app.session.entries.clear();
+    app.session.selected = None;
+
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    app.refresh_discovery();
+    wait_for_app_discovery(&mut app);
+
+    assert!(spawns.lock().unwrap().is_empty());
+    assert_eq!(app.active_backend, BackendId::Sage);
+    assert_eq!(app.bridge.id(), BackendId::Sage);
+    assert!(app.session.entries.is_empty());
+    assert_eq!(app.session.selected, None);
+    assert_eq!(app.settings.backend, BackendId::Sage);
+    assert_eq!(calls.lock().unwrap().len(), app.registry.len() * 3);
+}

@@ -347,35 +347,49 @@ impl LocalCasApp {
                             .filter(|entry| entry.show_override && !entry.override_key.is_empty())
                         {
                             ui.add_space(6.0);
-                            let value = self
-                                .settings_overrides
-                                .entry(entry.override_key.clone())
-                                .or_default();
-                            if entry.python_style {
-                                ui.strong(entry.override_label.as_str());
-                                ui.add(
-                                    egui::Label::new(
-                                        egui::RichText::new(entry.override_tooltip.as_str())
-                                            .weak(),
-                                    )
-                                    .wrap(),
-                                );
-                                ui.add(
-                                    egui::TextEdit::singleline(value)
-                                        .hint_text("Auto-detect")
-                                        .desired_width(f32::INFINITY),
-                                );
-                            } else {
-                                ui.horizontal(|ui| {
-                                    ui.strong(entry.override_label.as_str()).on_hover_text(
-                                        entry.override_tooltip.as_str(),
+                            let override_changed = {
+                                let value = self
+                                    .settings_overrides
+                                    .entry(entry.override_key.clone())
+                                    .or_default();
+                                let editor_id = egui::Id::unique((
+                                    "localcas_backend_override",
+                                    entry.id.as_str(),
+                                ));
+                                if entry.python_style {
+                                    ui.strong(entry.override_label.as_str());
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(entry.override_tooltip.as_str())
+                                                .weak(),
+                                        )
+                                        .wrap(),
                                     );
                                     ui.add(
                                         egui::TextEdit::singleline(value)
+                                            .id(editor_id)
                                             .hint_text("Auto-detect")
                                             .desired_width(f32::INFINITY),
-                                    );
-                                });
+                                    )
+                                    .changed()
+                                } else {
+                                    ui.horizontal(|ui| {
+                                        ui.strong(entry.override_label.as_str()).on_hover_text(
+                                            entry.override_tooltip.as_str(),
+                                        );
+                                        ui.add(
+                                            egui::TextEdit::singleline(value)
+                                                .id(editor_id)
+                                                .hint_text("Auto-detect")
+                                                .desired_width(f32::INFINITY),
+                                        )
+                                        .changed()
+                                    })
+                                    .inner
+                                }
+                            };
+                            if override_changed {
+                                self.invalidate_discovery(entry.id);
                             }
                         }
 
