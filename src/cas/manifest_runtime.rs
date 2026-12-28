@@ -13,29 +13,539 @@
 //! own any text/LaTeX normalization or wrapper stripping in their scripts.
 
 use std::fs;
+use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use crate::cas::manifest::{
     builtin_manifests, builtin_worker_script, BackendManifest, DiscoveryMode, DiscoveryTarget,
-    Template, VersionSource, WorkerEntryPoint,
+    NormalizationRule, OneshotConfig, OneshotInputMode, OutputFraming, Template, VersionSource,
+    WorkerEntryPoint, WorkerProtocol,
 };
+use crate::cas::protocol::ErrorInfo;
+use crate::cas::regex_lite::RegexLite;
 use crate::cas::worker::{self, Interpreter, RuntimeWorkerSpec, WorkerBackend};
-use crate::cas::{BackendHandle, BackendId};
+use crate::cas::{BackendHandle, BackendId, BackendResult};
 
 /// Result of manifest discovery.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ManifestDiscovery {
     Python(Interpreter),
     Direct,
+    /// Direct discovery with an optional validated target executable and its
+    /// bound environment variables (for example program/version env bindings).
+    DirectTarget(Interpreter),
 }
 
 enum ResolvedEntry {
     EmbeddedPython(Arc<String>),
     ExternalScript { path: PathBuf, relative: String },
     Command(Vec<String>),
+}
+
+enum OneshotProgram {
+    External { path: PathBuf },
+    Command(Vec<String>),
+}
+
+pub(crate) fn configure_child_process_group(command: &mut Command) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+}
+
+/// Kill a spawned child and, on Unix, its whole process group so wrappers that
+/// spawn helpers do not leak descendants on cancellation or timeout.
+pub(crate) fn kill_child_tree(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn kill(pid: i32, signal: i32) -> i32;
+        }
+        let pid = child.id() as i32;
+        unsafe {
+            let _ = kill(-pid, 9);
+        }
+    }
+    let _ = child.kill();
+}
+
+static NEXT_TEMP_PRELUDE: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) enum OneshotRunOutcome {
+    Completed(BackendResult),
+    Cancelled,
+}
+
+pub(crate) struct OneshotRuntime {
+    display_name: String,
+    program: OneshotProgram,
+    static_args: Vec<String>,
+    args_template: Option<Vec<String>>,
+    manifest_env: Vec<(String, String)>,
+    working_dir: Option<PathBuf>,
+    timeout: Duration,
+    config: OneshotConfig,
+    spawn_error: Option<Template>,
+}
+
+struct PreludeTempDir {
+    path: PathBuf,
+}
+
+impl Drop for PreludeTempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+impl OneshotRuntime {
+    fn failed_result(
+        &self,
+        kind: &str,
+        message: String,
+        stdout: String,
+        stderr: String,
+    ) -> BackendResult {
+        BackendResult {
+            ok: false,
+            latex: None,
+            text: None,
+            stdout,
+            stderr,
+            image_path: None,
+            error: Some(ErrorInfo {
+                kind: kind.to_string(),
+                message,
+            }),
+        }
+    }
+
+    pub(crate) fn run(
+        &self,
+        code: &str,
+        interpreter: &Interpreter,
+        stop: &AtomicBool,
+        child_slot: &Mutex<Option<Child>>,
+    ) -> OneshotRunOutcome {
+        let terminator = self.config.line_endings.terminator();
+        let mut args: Vec<String> = self.static_args.clone();
+        if let Some(template) = &self.args_template {
+            for part in template {
+                args.push(part.replace("{input}", code));
+            }
+        }
+        let prelude_text = if self.config.prelude.is_empty() {
+            String::new()
+        } else {
+            let mut text = String::new();
+            for line in &self.config.prelude {
+                text.push_str(line);
+                text.push_str(terminator);
+            }
+            text
+        };
+        let mut temp_prelude: Option<PreludeTempDir> = None;
+        if let Some(prelude_args) = &self.config.prelude_args {
+            let counter = NEXT_TEMP_PRELUDE.fetch_add(1, Ordering::Relaxed);
+            let dir_path = std::env::temp_dir()
+                .join(format!("localcas-oneshot-{}-{counter}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir_path);
+            if let Err(err) = fs::create_dir(&dir_path) {
+                return OneshotRunOutcome::Completed(self.failed_result(
+                    "SpawnError",
+                    format!(
+                        "{} failed to create prelude temporary directory: {err}",
+                        self.display_name
+                    ),
+                    String::new(),
+                    String::new(),
+                ));
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(&dir_path, fs::Permissions::from_mode(0o700));
+            }
+            let prelude_path = dir_path.join("prelude.txt");
+            let write_result = (|| -> std::io::Result<()> {
+                let mut options = fs::OpenOptions::new();
+                options.write(true).create_new(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.mode(0o600);
+                }
+                let mut file = options.open(&prelude_path)?;
+                file.write_all(prelude_text.as_bytes())
+            })();
+            if let Err(err) = write_result {
+                let _ = fs::remove_dir_all(&dir_path);
+                return OneshotRunOutcome::Completed(self.failed_result(
+                    "SpawnError",
+                    format!(
+                        "{} failed to write prelude temporary file: {err}",
+                        self.display_name
+                    ),
+                    String::new(),
+                    String::new(),
+                ));
+            }
+            temp_prelude = Some(PreludeTempDir { path: dir_path });
+            let prelude_path_string = prelude_path.to_string_lossy().into_owned();
+            for part in prelude_args {
+                args.push(part.replace("{prelude_file}", &prelude_path_string));
+            }
+        }
+        let stdin_input = match self.config.input {
+            OneshotInputMode::Stdin => {
+                let mut input = if self.config.prelude_args.is_some() {
+                    String::new()
+                } else {
+                    prelude_text.clone()
+                };
+                input.push_str(code);
+                if !matches!(
+                    self.config.line_endings,
+                    crate::cas::manifest::OneshotLineEndings::None
+                ) {
+                    input.push_str(terminator);
+                }
+                input
+            }
+            OneshotInputMode::Arg => {
+                if self.config.prelude_args.is_some() {
+                    String::new()
+                } else {
+                    prelude_text.clone()
+                }
+            }
+        };
+
+        let (program, base_args): (String, Vec<String>) = match &self.program {
+            OneshotProgram::External { path } => (path.to_string_lossy().into_owned(), Vec::new()),
+            OneshotProgram::Command(argv) => {
+                if argv.is_empty() {
+                    return OneshotRunOutcome::Completed(self.failed_result(
+                        "SpawnError",
+                        format!("{} worker command is empty", self.display_name),
+                        String::new(),
+                        String::new(),
+                    ));
+                }
+                (argv[0].clone(), argv[1..].to_vec())
+            }
+        };
+        let mut command = Command::new(&program);
+        command.args(&base_args).args(&args);
+        if let Some(dir) = &self.working_dir {
+            command.current_dir(dir);
+        }
+        for (key, value) in &self.manifest_env {
+            command.env(key, value);
+        }
+        for (key, value) in &interpreter.env {
+            command.env(key, value);
+        }
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        configure_child_process_group(&mut command);
+        if stop.load(Ordering::SeqCst) {
+            return OneshotRunOutcome::Cancelled;
+        }
+        let mut child = match command.spawn() {
+            Ok(child) => child,
+            Err(err) => {
+                let err_text = err.to_string();
+                let message = self
+                    .spawn_error
+                    .as_ref()
+                    .and_then(|template| {
+                        template.render(&[("program", &program), ("err", &err_text)])
+                    })
+                    .unwrap_or_else(|| {
+                        format!(
+                            "failed to start {} worker with {program}: {err_text}",
+                            self.display_name
+                        )
+                    });
+                return OneshotRunOutcome::Completed(self.failed_result(
+                    "SpawnError",
+                    message,
+                    String::new(),
+                    String::new(),
+                ));
+            }
+        };
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(stdin_input.as_bytes());
+            let _ = stdin.flush();
+        }
+        let stdout_pipe = child.stdout.take();
+        let stderr_pipe = child.stderr.take();
+        if let Ok(mut slot) = child_slot.lock() {
+            *slot = Some(child);
+        }
+        let stdout_reader = std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut stdout) = stdout_pipe {
+                use std::io::Read as _;
+                let _ = stdout.read_to_end(&mut bytes);
+            }
+            bytes
+        });
+        let stderr_reader = std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut stderr) = stderr_pipe {
+                use std::io::Read as _;
+                let _ = stderr.read_to_end(&mut bytes);
+            }
+            bytes
+        });
+        let deadline = Instant::now() + self.timeout;
+        let mut timed_out = false;
+        let mut cancelled = false;
+        let mut wait_error: Option<String> = None;
+        let status = loop {
+            if stop.load(Ordering::SeqCst) {
+                cancelled = true;
+                if let Ok(mut slot) = child_slot.lock() {
+                    if let Some(mut child) = slot.take() {
+                        kill_child_tree(&mut child);
+                        let _ = child.wait();
+                    }
+                }
+                break None;
+            }
+            let poll = {
+                let Ok(mut slot) = child_slot.lock() else {
+                    break None;
+                };
+                let Some(child) = slot.as_mut() else {
+                    break None;
+                };
+                match child.try_wait() {
+                    Ok(Some(status)) => {
+                        slot.take();
+                        Some(Ok(Some(status)))
+                    }
+                    Ok(None) => Some(Ok(None)),
+                    Err(err) => {
+                        slot.take();
+                        Some(Err(err))
+                    }
+                }
+            };
+            match poll {
+                Some(Ok(Some(status))) => break Some(status),
+                Some(Ok(None)) => {
+                    if Instant::now() >= deadline {
+                        timed_out = true;
+                        if let Ok(mut slot) = child_slot.lock() {
+                            if let Some(mut child) = slot.take() {
+                                kill_child_tree(&mut child);
+                                let _ = child.wait();
+                            }
+                        }
+                        break None;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Some(Err(err)) => {
+                    wait_error = Some(err.to_string());
+                    break None;
+                }
+                None => break None,
+            }
+        };
+        if let Some(err) = wait_error {
+            let stdout_bytes = stdout_reader.join().unwrap_or_default();
+            let stderr_bytes = stderr_reader.join().unwrap_or_default();
+            return OneshotRunOutcome::Completed(self.failed_result(
+                "ProcessError",
+                format!(
+                    "{} failed to wait for worker process: {err}",
+                    self.display_name
+                ),
+                String::from_utf8_lossy(&stdout_bytes).into_owned(),
+                String::from_utf8_lossy(&stderr_bytes).into_owned(),
+            ));
+        }
+        let stdout_bytes = stdout_reader.join().unwrap_or_default();
+        let stderr_bytes = stderr_reader.join().unwrap_or_default();
+        let _ = &mut temp_prelude;
+        if cancelled {
+            return OneshotRunOutcome::Cancelled;
+        }
+        let stdout = String::from_utf8_lossy(&stdout_bytes).into_owned();
+        let stderr = String::from_utf8_lossy(&stderr_bytes).into_owned();
+        if timed_out {
+            return OneshotRunOutcome::Completed(self.failed_result(
+                "Timeout",
+                format!(
+                    "{} evaluation timed out after {} s",
+                    self.display_name,
+                    self.timeout.as_secs()
+                ),
+                stdout,
+                stderr,
+            ));
+        }
+        let Some(status) = status else {
+            return OneshotRunOutcome::Completed(self.failed_result(
+                "ProcessError",
+                format!(
+                    "{} worker process terminated unexpectedly",
+                    self.display_name
+                ),
+                stdout,
+                stderr,
+            ));
+        };
+        let exit_code = status.code();
+        let is_listed_error =
+            exit_code.is_some_and(|code| self.config.error_exit_codes.contains(&code));
+        if is_listed_error || (!status.success() && !is_listed_error) {
+            let detail = if !stderr.trim().is_empty() {
+                stderr.trim().to_string()
+            } else if let Ok(text) = self.extract_output(&stdout) {
+                text.trim().to_string()
+            } else {
+                String::new()
+            };
+            let code = exit_code
+                .map(|code| code.to_string())
+                .unwrap_or_else(|| status.to_string());
+            if is_listed_error {
+                let message = if detail.is_empty() {
+                    format!("command exited with status {code}")
+                } else {
+                    detail
+                };
+                return OneshotRunOutcome::Completed(self.failed_result(
+                    "EvaluationError",
+                    message,
+                    stdout,
+                    stderr,
+                ));
+            }
+            let message = if detail.is_empty() {
+                format!("command exited with status {code}")
+            } else {
+                format!("command exited with status {code}: {detail}")
+            };
+            return OneshotRunOutcome::Completed(self.failed_result(
+                "ProcessError",
+                message,
+                stdout,
+                stderr,
+            ));
+        }
+        if self.config.stderr_is_error && !stderr.trim().is_empty() {
+            return OneshotRunOutcome::Completed(self.failed_result(
+                "StderrError",
+                stderr.trim().to_string(),
+                stdout,
+                stderr,
+            ));
+        }
+        let extracted = match self.extract_output(&stdout) {
+            Ok(text) => text,
+            Err(message) => {
+                return OneshotRunOutcome::Completed(self.failed_result(
+                    "OutputFormatError",
+                    message,
+                    stdout,
+                    stderr,
+                ))
+            }
+        };
+        let normalized = self.normalize_output(&extracted);
+        OneshotRunOutcome::Completed(BackendResult {
+            ok: true,
+            latex: None,
+            text: Some(normalized),
+            stdout,
+            stderr,
+            image_path: None,
+            error: None,
+        })
+    }
+
+    fn extract_output(&self, stdout: &str) -> Result<String, String> {
+        let trimmed = stdout.trim_end_matches(['\r', '\n']);
+        match &self.config.output_framing {
+            OutputFraming::WholeStdout => Ok(trimmed.to_string()),
+            OutputFraming::LastLine => Ok(trimmed
+                .rsplit('\n')
+                .next()
+                .unwrap_or("")
+                .trim_end_matches('\r')
+                .to_string()),
+            OutputFraming::Markers { begin, end } => {
+                let Some(begin_index) = stdout.find(begin) else {
+                    return Err(format!(
+                        "{} output is missing begin marker `{begin}`",
+                        self.display_name
+                    ));
+                };
+                let rest = &stdout[begin_index + begin.len()..];
+                let Some(end_index) = rest.find(end) else {
+                    return Err(format!(
+                        "{} output is missing end marker `{end}`",
+                        self.display_name
+                    ));
+                };
+                let mut content = &rest[..end_index];
+                if let Some(stripped) = content.strip_prefix("\r\n") {
+                    content = stripped;
+                } else if let Some(stripped) = content.strip_prefix('\n') {
+                    content = stripped;
+                }
+                if let Some(stripped) = content.strip_suffix("\r\n") {
+                    content = stripped;
+                } else if let Some(stripped) = content.strip_suffix('\n') {
+                    content = stripped;
+                }
+                Ok(content.to_string())
+            }
+        }
+    }
+
+    fn normalize_output(&self, text: &str) -> String {
+        let mut value = text.to_string();
+        for rule in &self.config.output_rules {
+            value = match rule {
+                NormalizationRule::Trim => value.trim().to_string(),
+                NormalizationRule::StripPrefix(prefix) => value
+                    .strip_prefix(prefix.as_str())
+                    .map(str::to_string)
+                    .unwrap_or(value),
+                NormalizationRule::StripSuffix(suffix) => value
+                    .strip_suffix(suffix.as_str())
+                    .map(str::to_string)
+                    .unwrap_or(value),
+                NormalizationRule::Replace {
+                    pattern,
+                    replacement,
+                } => value.replace(pattern.as_str(), replacement.as_str()),
+                NormalizationRule::RegexReplace {
+                    pattern,
+                    replacement,
+                } => RegexLite::compile(pattern)
+                    .map(|regex| regex.replace_all(&value, replacement))
+                    .unwrap_or(value),
+            };
+        }
+        value
+    }
 }
 
 static BUILTIN_MANIFESTS: OnceLock<Vec<BackendManifest>> = OnceLock::new();
@@ -136,18 +646,81 @@ pub fn discover_manifest_target(
     Err(rendered)
 }
 
+fn run_probe_command(
+    program: &str,
+    args: &[String],
+    timeout: Duration,
+) -> Result<(std::process::ExitStatus, Vec<u8>, Vec<u8>), String> {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    configure_child_process_group(&mut command);
+    let mut child = command.spawn().map_err(|err| err.to_string())?;
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let stdout_reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut stdout) = stdout {
+            use std::io::Read as _;
+            let _ = stdout.read_to_end(&mut bytes);
+        }
+        bytes
+    });
+    let stderr_reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut stderr) = stderr {
+            use std::io::Read as _;
+            let _ = stderr.read_to_end(&mut bytes);
+        }
+        bytes
+    });
+    let deadline = std::time::Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    kill_child_tree(&mut child);
+                    let _ = child.wait();
+                    let _ = stdout_reader.join();
+                    let _ = stderr_reader.join();
+                    return Err(format!("timed out after {}s", timeout.as_secs()));
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(err) => {
+                kill_child_tree(&mut child);
+                let _ = child.wait();
+                let _ = stdout_reader.join();
+                let _ = stderr_reader.join();
+                return Err(err.to_string());
+            }
+        }
+    };
+    let stdout = stdout_reader.join().unwrap_or_default();
+    let stderr = stderr_reader.join().unwrap_or_default();
+    Ok((status, stdout, stderr))
+}
+
 fn probe_target_version(
     path: &str,
     target: &DiscoveryTarget,
     display_name: &str,
 ) -> Result<String, String> {
-    let output = Command::new(path)
-        .args(&target.version_args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|err| err.to_string())?;
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let timeout = Duration::from_secs(target.probe_timeout_secs.max(1));
+    let (status, stdout_bytes, stderr_bytes) =
+        run_probe_command(path, &target.version_args, timeout).map_err(|err| {
+            target
+                .startup_error
+                .as_ref()
+                .and_then(|template| template.render(&[("path", path), ("err", &err)]))
+                .unwrap_or(err)
+        })?;
+    let stdout = String::from_utf8_lossy(&stdout_bytes);
+    let stderr = String::from_utf8_lossy(&stderr_bytes);
     let mut combined = stdout.to_string();
     if !stderr.is_empty() {
         if !combined.is_empty() {
@@ -172,23 +745,28 @@ fn probe_target_version(
         })
         .unwrap_or(path);
     let args = target.version_args.join(" ");
-    if !output.status.success() {
+    if !status.success() {
         let detail = combined.trim();
         return Err(if detail.is_empty() {
-            format!("{label} {args} exited with {}", output.status)
+            format!("{label} {args} exited with {status}")
         } else {
-            format!("{label} {args} exited with {}: {detail}", output.status)
+            format!("{label} {args} exited with {status}: {detail}")
         });
     }
-    let token =
-        parse_target_version(&selected, target.version_marker.as_deref()).ok_or_else(|| {
-            let detail = combined.trim();
-            if detail.is_empty() {
-                format!("{label} {args} produced no version output")
-            } else {
-                format!("unexpected {label} {args} output: {detail}")
-            }
-        })?;
+    let token = match target.version_regex.as_deref() {
+        Some(pattern) => RegexLite::compile(pattern)
+            .ok()
+            .and_then(|regex| regex.first_capture(&selected)),
+        None => parse_target_version(&selected, target.version_marker.as_deref()),
+    }
+    .ok_or_else(|| {
+        let detail = combined.trim();
+        if detail.is_empty() {
+            format!("{label} {args} produced no version output")
+        } else {
+            format!("unexpected {label} {args} output: {detail}")
+        }
+    })?;
     Ok(format!("{display_name} {token}"))
 }
 
@@ -202,7 +780,25 @@ pub fn discover_manifest(
     override_exe: Option<&str>,
 ) -> Result<ManifestDiscovery, String> {
     match manifest.discovery.mode {
-        DiscoveryMode::Direct => Ok(ManifestDiscovery::Direct),
+        DiscoveryMode::Direct => match &manifest.discovery.target {
+            Some(target) => {
+                let display = manifest.backend.display_name.as_str();
+                let (path, version) = discover_manifest_target(target, display, override_exe)?;
+                let mut env = Vec::new();
+                if let Some(key) = &target.program_env {
+                    env.push((key.clone(), path.clone()));
+                }
+                if let Some(key) = &target.version_env {
+                    env.push((key.clone(), version));
+                }
+                Ok(ManifestDiscovery::DirectTarget(Interpreter {
+                    program: path,
+                    prefix_args: Vec::new(),
+                    env,
+                }))
+            }
+            None => Ok(ManifestDiscovery::Direct),
+        },
         DiscoveryMode::PythonProbe => {
             discover_python_probe(manifest, override_exe).map(ManifestDiscovery::Python)
         }
@@ -289,7 +885,7 @@ pub fn discover_manifest_interpreter(
     let display = manifest.backend.display_name.as_str();
     match discover_manifest(manifest, override_exe)? {
         ManifestDiscovery::Python(interpreter) => Ok(interpreter),
-        ManifestDiscovery::Direct => Err(format!(
+        ManifestDiscovery::Direct | ManifestDiscovery::DirectTarget(_) => Err(format!(
             "{display} uses direct discovery and has no Python interpreter to discover"
         )),
     }
@@ -414,6 +1010,44 @@ fn resolve_confined_file(
     if !metadata.is_file() {
         return Err(format!(
             "{display} {kind} `{relative}` is not a regular file"
+        ));
+    }
+    Ok(resolved)
+}
+
+fn resolve_confined_dir(
+    manifest_dir: Option<&Path>,
+    relative: &str,
+    display: &str,
+) -> Result<PathBuf, String> {
+    let Some(manifest_dir) = manifest_dir else {
+        return Err(format!(
+            "{display} worker.working_dir `{relative}` requires a manifest directory"
+        ));
+    };
+    let base = fs::canonicalize(manifest_dir).map_err(|err| {
+        format!(
+            "{display} manifest directory `{}` cannot be resolved: {err}",
+            manifest_dir.display()
+        )
+    })?;
+    let candidate = base.join(relative);
+    let resolved = fs::canonicalize(&candidate).map_err(|err| {
+        format!(
+            "{display} worker.working_dir `{relative}` cannot be resolved from the manifest directory: {err}"
+        )
+    })?;
+    if !resolved.starts_with(&base) {
+        return Err(format!(
+            "{display} worker.working_dir `{relative}` escapes the manifest directory"
+        ));
+    }
+    let metadata = fs::metadata(&resolved).map_err(|err| {
+        format!("{display} worker.working_dir `{relative}` cannot be inspected: {err}")
+    })?;
+    if !metadata.is_dir() {
+        return Err(format!(
+            "{display} worker.working_dir `{relative}` is not a directory"
         ));
     }
     Ok(resolved)
@@ -585,6 +1219,43 @@ pub fn manifest_runtime_spec(
     let args = manifest.worker.args.clone();
     let spawn_error_template = manifest.worker.spawn_error.clone();
     let entry = resolve_entry(manifest, manifest_dir, &display)?;
+    let oneshot = match manifest.worker.protocol {
+        WorkerProtocol::JsonLines => None,
+        WorkerProtocol::OneshotCli => {
+            let config = manifest.worker.oneshot.clone().ok_or_else(|| {
+                format!("{display} oneshot_cli worker is missing its declared oneshot config")
+            })?;
+            if config.timeout_secs == 0 {
+                return Err(format!("{display} worker.timeout_secs must be at least 1"));
+            }
+            let working_dir = match &config.working_dir {
+                Some(relative) => Some(resolve_confined_dir(manifest_dir, relative, &display)?),
+                None => None,
+            };
+            let program = match &entry {
+                ResolvedEntry::ExternalScript { path, .. } => {
+                    OneshotProgram::External { path: path.clone() }
+                }
+                ResolvedEntry::Command(argv) => OneshotProgram::Command(argv.clone()),
+                ResolvedEntry::EmbeddedPython(_) => {
+                    return Err(format!(
+                        "{display} oneshot_cli worker does not support embedded Python scripts"
+                    ))
+                }
+            };
+            Some(Arc::new(OneshotRuntime {
+                display_name: display.clone(),
+                program,
+                static_args: args.clone(),
+                args_template: config.args_template.clone(),
+                manifest_env: manifest_env.clone(),
+                working_dir,
+                timeout: Duration::from_secs(config.timeout_secs),
+                config,
+                spawn_error: spawn_error_template.clone(),
+            }))
+        }
+    };
 
     let discovery_manifest = manifest.clone();
     let discover = Box::new(move |override_exe: Option<&str>| {
@@ -595,6 +1266,7 @@ pub fn manifest_runtime_spec(
                 prefix_args: Vec::new(),
                 env: Vec::new(),
             }),
+            ManifestDiscovery::DirectTarget(interpreter) => Ok(interpreter),
         }
     });
     let discovery_error = Box::new(discovery_error_formatter(manifest));
@@ -675,6 +1347,7 @@ pub fn manifest_runtime_spec(
         discover,
         discovery_error,
         spawn,
+        oneshot,
     )))
 }
 

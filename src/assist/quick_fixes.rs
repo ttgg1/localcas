@@ -2234,4 +2234,113 @@ physical_constant_template = "const('{name}')"
                 .is_empty()
         );
     }
+    #[test]
+    fn external_manifest_constants_feed_quick_fixes() {
+        let unique = format!(
+            "localcas-quickfix-external-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or(0)
+        );
+        let dir = std::env::temp_dir().join(unique);
+        std::fs::create_dir_all(&dir).expect("create dir");
+        std::fs::write(
+            dir.join("constants.toml"),
+            r#"[[constants]]
+slug = "c"
+token = "c"
+title = "Toy speed of light"
+description = "Toy physical constant."
+value = "299792458"
+units = "m s^-1"
+physical = true
+category = "physical"
+aliases = ["speed_of_light"]
+provenance = "Toy external constants"
+"#,
+        )
+        .expect("write external toml catalog");
+        let source = r##"schema_version = 2
+
+[backend]
+id = "toy_quick_external"
+display_name = "Toy Quick External"
+code_label = "Toy"
+error_label = "Toy error"
+raw_code_label = "raw toy"
+thread_prefix = "toy"
+override_key = "toy_external_quick_path"
+override_env = ""
+
+[discovery]
+mode = "direct"
+
+[worker]
+protocol = "json_lines"
+startup_timeout_secs = 5
+command = ["/bin/true"]
+args = []
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = false
+exact_rationals = true
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = true
+plots = false
+raw_code = false
+session_assignments = true
+replay = false
+advanced_helpers = false
+
+[catalog]
+kind = "external"
+path = "constants.toml"
+
+[syntax]
+raw_prefix = "toy:"
+assignment_template = "{name} := {value}"
+constant_template = "const('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "fact({expr})"
+physical_constant_template = "const('{name}')"
+
+[syntax.constants]
+
+[syntax.functions]
+"##;
+        let manifest_path = dir.join("toy_quick_external.toml");
+        std::fs::write(&manifest_path, source).expect("write manifest");
+        let manifest = crate::cas::load_manifest_file(&manifest_path).expect("external manifest");
+        let catalog = ConstantsCatalog::manifest_catalog(&manifest);
+        let fixes = quick_fixes_for_error_with_prefix("#sped_of_light", &catalog, &[], "toy:");
+        let fix = fixes
+            .iter()
+            .find(|fix| fix.kind == QuickFixKind::UnknownConstant)
+            .expect("external manifest constant typo fix");
+        assert_eq!(fix.label, "Replace with #c");
+        assert_eq!(fix.new_input, "#c");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

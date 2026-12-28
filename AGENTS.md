@@ -47,16 +47,23 @@ line/column diagnostics). The canonical built-in manifests live in
 - **Add-a-backend workflow** (no Rust changes): place `<id>.toml` and any
   optional embedded/external script in the user manifest directory, restart
   localcas, select the backend in Settings, and evaluate. Manifests
-  declare `[backend]` metadata, `[discovery]` (`python_probe` with optional
-  `[discovery.target]` executable validation, or `direct`), `[worker]`
-  (`json_lines`, startup timeout, args/env, exactly one of `embedded_script`,
-  `embedded_scripts`, `external_script`, or `command`), `[capabilities]`
-  (21 feature booleans plus `cancellation_strategy`), optional `[catalog]`
-  (`worker`/`none`/`inline`/`qalculate`, with `[[catalog.constants]]` for
-  `inline`), and `[syntax]` (lowering mode, operators/templates, constants,
-  functions, units/aliases/prefixes). Schema v2 has no manifest result
+  declare `[backend]` metadata, `[discovery]` (`python_probe` or `direct`,
+  both with optional `[discovery.target]` executable/version validation,
+  regex/marker extraction, env bindings, probe timeout, and error templates),
+  `[worker]` (`json_lines` startup timeout, args/env, exactly one of
+  `embedded_script`, `embedded_scripts`, `external_script`, or `command`; or
+  declarative stateless `oneshot_cli` with one `external_script`/`command`,
+  input/args template/prelude/framing/timeout/kill/output rules and no
+  assignment/replay/worker catalog), `[capabilities]` (21 feature booleans plus
+  `cancellation_strategy`), optional `[catalog]`
+  (`worker`/`none`/`inline`/`qalculate`/`external`, with inline entries or a
+  directory-confined bounded `.json`/`.toml` metadata path for `external`),
+  and `[syntax]` (lowering mode, operators/templates, constants, functions,
+  units/aliases/prefixes). Schema v2 JSON-lines workers have no manifest result
   normalization rules: external/embedded/command workers speak the existing
-  JSON-lines protocol and own any text/LaTeX normalization.
+  JSON-lines protocol and own any text/LaTeX normalization; `oneshot_cli`
+  workers use the generic adapter's framing and optionally bounded output
+  normalization rules.
 - **Security**: loading/validation never executes scripts or processes and
   never touches the network. Manifest command/script launch uses
   `std::process::Command` argv only with no shell interpolation; rejects NUL

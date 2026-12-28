@@ -1993,6 +1993,49 @@ fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
         );
     }
 
+    // Task 6 schema additions (steps/targets/external/oneshot) are documented
+    // across README/ADR/guides with accurate validation constraints.
+    for (path, doc) in [
+        ("README.md", &readme),
+        ("docs/adr/0001-multiple-cas-backends.md", &adr),
+        ("docs/guide/backends.md", &backends),
+    ] {
+        for needle in [
+            "oneshot_cli",
+            "prelude_args",
+            "prelude_file",
+            "output_framing",
+            "[[worker.output_rules]]",
+            "version_regex",
+            "probe_timeout_secs",
+            "startup_error",
+            "kind = \"external\"",
+            "`catalog.path`",
+            "256 KiB",
+        ] {
+            assert!(
+                doc.contains(&normalize(needle)),
+                "{path} missing Task 6 schema documentation needle {needle:?}"
+            );
+        }
+    }
+    for (path, doc) in [
+        ("README.md", &readme),
+        ("docs/guide/backends.md", &backends),
+        ("docs/guide/constants-and-units.md", &constants),
+        ("docs/guide/browser-settings-export.md", &browser),
+    ] {
+        for needle in ["external", "256"] {
+            assert!(
+                doc.contains(needle),
+                "{path} missing external catalog documentation needle {needle:?}"
+            );
+        }
+    }
+    assert!(normalize(&readme).contains("session_assignments = false"));
+    assert!(normalize(&backends).contains("session_assignments = false"));
+    assert!(normalize(&adr).contains("session_assignments = false"));
+
     // Custom manifest provenance, copy labels, tooltips, and catalog reset
     // rules are documented in the secondary guides too.
     for needle in [

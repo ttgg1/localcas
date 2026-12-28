@@ -1883,13 +1883,17 @@ fn discovery_mode_conditional_rules_and_target_validation() {
         assert!(error.message.contains("not allowed"), "{path}: {error:?}");
     }
     let direct_source = direct_toy_manifest_toml("toy_direct");
-    let direct_with_target = errors_for(&direct_source.replace(
+    let direct_with_target = load_manifest(&direct_source.replace(
         "[worker]\n",
         "[discovery.target]\nprogram_candidates = [\"toy\"]\nversion_args = [\"--version\"]\nmissing_error = \"{failures}\"\n\n[worker]\n",
-    ));
-    assert!(error_at(&direct_with_target, "discovery.target")
-        .message
-        .contains("not allowed"));
+    ))
+    .expect("direct discovery allows optional target metadata");
+    let direct_target = direct_with_target
+        .discovery
+        .target
+        .expect("direct discovery target parsed");
+    assert_eq!(direct_target.program_candidates, vec!["toy"]);
+    assert_eq!(direct_target.probe_timeout_secs, 5);
 
     let missing_probe =
         errors_for(&toy_manifest_toml("toy").replace("probe = \"import toy\"\n", ""));
@@ -2010,6 +2014,24 @@ override_error = "bad override `{path}`: {err}"
             "override_error = \"bad override `{path}`: {nope}\"",
             "discovery.target.override_error",
             "unknown template placeholder",
+        ),
+        (
+            "version_marker = \"Toy\"",
+            "version_marker = \"Toy\"\nversion_regex = \"(unclosed\"",
+            "discovery.target.version_regex",
+            "unclosed",
+        ),
+        (
+            "version_marker = \"Toy\"",
+            "version_marker = \"Toy\"\nstartup_error = \"bad {path}\"",
+            "discovery.target.startup_error",
+            "missing required placeholder",
+        ),
+        (
+            "version_marker = \"Toy\"",
+            "version_marker = \"Toy\"\nprobe_timeout_secs = 0",
+            "discovery.target.probe_timeout_secs",
+            "positive integer",
         ),
     ] {
         let source = with_target.replace(needle, replacement);
@@ -3453,4 +3475,796 @@ fn unit_prefix_fallback_requires_safe_prefix_mapping_or_symbolic_base() {
             .code,
         "q(5, cm)"
     );
+}
+
+fn oneshot_manifest_toml(id: &str, worker_extra: &str) -> String {
+    format!(
+        r#"schema_version = 2
+
+[backend]
+id = "{id}"
+display_name = "Toy Oneshot"
+code_label = "ToyOS"
+error_label = "Toy Oneshot error"
+raw_code_label = "raw toy oneshot"
+thread_prefix = "toyos"
+override_key = "{id}_override"
+override_env = ""
+
+[discovery]
+mode = "direct"
+
+[worker]
+protocol = "oneshot_cli"
+startup_timeout_secs = 5
+external_script = "worker.sh"
+{worker_extra}
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = true
+exact_rationals = true
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = false
+plots = false
+raw_code = false
+session_assignments = false
+replay = false
+advanced_helpers = false
+
+[syntax]
+raw_prefix = "toyos:"
+assignment_template = "{{name}} := {{value}}"
+constant_template = "const('{{name}}')"
+call_template = "{{name}}({{args}})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({{lhs}}, {{rhs}})"
+factorial_template = "fact({{expr}})"
+physical_constant_template = "const('{{name}}')"
+
+[syntax.constants]
+
+[syntax.functions]
+"#
+    )
+}
+
+#[test]
+fn oneshot_cli_manifest_parses_validated_declarative_config() {
+    let extra = r#"input = "arg"
+args = ["--batch"]
+args_template = ["--eval", "{input}"]
+timeout_secs = 7
+working_dir = "work"
+prelude = ["base = 10", "scale = 2"]
+prelude_args = ["--prelude", "{prelude_file}"]
+line_endings = "crlf"
+output_framing = "markers"
+begin_marker = "<<<"
+end_marker = ">>>"
+stderr_is_error = false
+error_exit_codes = [1, 2]
+
+[[worker.output_rules]]
+kind = "trim"
+
+[[worker.output_rules]]
+kind = "strip_prefix"
+pattern = "ans:"
+
+[[worker.output_rules]]
+kind = "strip_suffix"
+pattern = ";"
+
+[[worker.output_rules]]
+kind = "replace"
+pattern = "px"
+replacement = "pt"
+
+[[worker.output_rules]]
+kind = "regex_replace"
+pattern = "([0-9]+)pt"
+replacement = "$1 unit"
+"#;
+    let manifest = load_manifest(&oneshot_manifest_toml("toy_oneshot", extra))
+        .expect("valid oneshot manifest");
+    assert_eq!(manifest.worker.protocol, WorkerProtocol::OneshotCli);
+    let oneshot = manifest.worker.oneshot.expect("oneshot parsed");
+    assert_eq!(oneshot.input, OneshotInputMode::Arg);
+    assert_eq!(
+        oneshot.args_template.as_deref(),
+        Some(&["--eval".to_string(), "{input}".to_string()][..])
+    );
+    assert_eq!(oneshot.timeout_secs, 7);
+    assert_eq!(oneshot.working_dir.as_deref(), Some("work"));
+    assert_eq!(oneshot.prelude, vec!["base = 10", "scale = 2"]);
+    assert_eq!(
+        oneshot.prelude_args.as_deref(),
+        Some(&["--prelude".to_string(), "{prelude_file}".to_string()][..])
+    );
+    assert_eq!(oneshot.line_endings, OneshotLineEndings::Crlf);
+    assert_eq!(
+        oneshot.output_framing,
+        OutputFraming::Markers {
+            begin: "<<<".to_string(),
+            end: ">>>".to_string()
+        }
+    );
+    assert!(!oneshot.stderr_is_error);
+    assert_eq!(oneshot.error_exit_codes, vec![1, 2]);
+    assert_eq!(
+        oneshot.output_rules,
+        vec![
+            NormalizationRule::Trim,
+            NormalizationRule::StripPrefix("ans:".to_string()),
+            NormalizationRule::StripSuffix(";".to_string()),
+            NormalizationRule::Replace {
+                pattern: "px".to_string(),
+                replacement: "pt".to_string()
+            },
+            NormalizationRule::RegexReplace {
+                pattern: "([0-9]+)pt".to_string(),
+                replacement: "$1 unit".to_string()
+            },
+        ]
+    );
+
+    let stdin_default = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_stdin",
+        "input = \"stdin\"\n",
+    ))
+    .expect("stdin defaults");
+    let config = stdin_default.worker.oneshot.expect("oneshot parsed");
+    assert_eq!(config.input, OneshotInputMode::Stdin);
+    assert_eq!(config.timeout_secs, 30);
+    assert_eq!(config.line_endings, OneshotLineEndings::Lf);
+    assert_eq!(config.output_framing, OutputFraming::WholeStdout);
+    assert!(config.stderr_is_error);
+    assert!(config.error_exit_codes.is_empty());
+    assert!(config.output_rules.is_empty());
+    assert!(config.args_template.is_none());
+}
+
+#[test]
+fn oneshot_cli_validation_rejects_unsafe_or_conflicting_fields_with_spans() {
+    let cases: Vec<(String, &str, &str)> = vec![
+        (
+            oneshot_manifest_toml("toy_oneshot_missing_input", ""),
+            "worker.input",
+            "missing required key",
+        ),
+        (
+            oneshot_manifest_toml("toy_oneshot_bad_input", "input = \"file\"\n"),
+            "worker.input",
+            "unsupported oneshot input mode",
+        ),
+        (
+            oneshot_manifest_toml("toy_oneshot_arg_missing_template", "input = \"arg\"\n"),
+            "worker.args_template",
+            "requires `args_template`",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_arg_no_placeholder",
+                "input = \"arg\"\nargs_template = [\"--eval\", \"2+2\"]\n",
+            ),
+            "worker.args_template",
+            "exactly once",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_arg_two_placeholders",
+                "input = \"arg\"\nargs_template = [\"{input}\", \"{input}\"]\n",
+            ),
+            "worker.args_template",
+            "exactly once",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_unknown_placeholder",
+                "input = \"arg\"\nargs_template = [\"--{expr}\"]\n",
+            ),
+            "worker.args_template[0]",
+            "unknown template placeholder",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_shell_interpolation",
+                "input = \"arg\"\nargs_template = [\"$(echo {input})\"]\n",
+            ),
+            "worker.args_template[0]",
+            "shell interpolation",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_empty_template",
+                "input = \"arg\"\nargs_template = [\"\"]\n",
+            ),
+            "worker.args_template[0]",
+            "must not be empty",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_stdin_template",
+                "input = \"stdin\"\nargs_template = [\"{input}\"]\n",
+            ),
+            "worker.args_template",
+            "only allowed when worker.input = \"arg\"",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_timeout_zero",
+                "input = \"stdin\"\ntimeout_secs = 0\n",
+            ),
+            "worker.timeout_secs",
+            "positive integer",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_timeout_negative",
+                "input = \"stdin\"\ntimeout_secs = -3\n",
+            ),
+            "worker.timeout_secs",
+            "positive integer",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_abs_dir",
+                "input = \"stdin\"\nworking_dir = \"/tmp\"\n",
+            ),
+            "worker.working_dir",
+            "relative to the manifest directory",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_parent_dir",
+                "input = \"stdin\"\nworking_dir = \"../outside\"\n",
+            ),
+            "worker.working_dir",
+            "parent, or root",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_cur_dir",
+                "input = \"stdin\"\nworking_dir = \"./sub\"\n",
+            ),
+            "worker.working_dir",
+            "parent, or root",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_prelude_args_no_prelude",
+                "input = \"stdin\"\nprelude_args = [\"--prelude\", \"{prelude_file}\"]\n",
+            ),
+            "worker.prelude_args",
+            "requires a non-empty `prelude`",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_prelude_args_missing_placeholder",
+                "input = \"stdin\"\nprelude = [\"x = 1\"]\nprelude_args = [\"--prelude\"]\n",
+            ),
+            "worker.prelude_args",
+            "exactly once",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_bad_line_endings",
+                "input = \"stdin\"\nline_endings = \"cr\"\n",
+            ),
+            "worker.line_endings",
+            "unsupported line_endings",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_bad_framing",
+                "input = \"stdin\"\noutput_framing = \"tail\"\n",
+            ),
+            "worker.output_framing",
+            "unsupported output_framing",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_markers_missing",
+                "input = \"stdin\"\noutput_framing = \"markers\"\nbegin_marker = \"BEGIN\"\n",
+            ),
+            "worker.output_framing",
+            "requires both",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_markers_same",
+                "input = \"stdin\"\noutput_framing = \"markers\"\nbegin_marker = \"X\"\nend_marker = \"X\"\n",
+            ),
+            "worker.output_framing",
+            "must differ",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_marker_with_whole",
+                "input = \"stdin\"\nbegin_marker = \"BEGIN\"\n",
+            ),
+            "worker.begin_marker",
+            "only allowed when worker.output_framing = \"markers\"",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_bad_stderr_bool",
+                "input = \"stdin\"\nstderr_is_error = \"yes\"\n",
+            ),
+            "worker.stderr_is_error",
+            "expected `stderr_is_error` to be a boolean",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_exit_not_array",
+                "input = \"stdin\"\nerror_exit_codes = 1\n",
+            ),
+            "worker.error_exit_codes",
+            "array of integers",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_exit_zero",
+                "input = \"stdin\"\nerror_exit_codes = [0]\n",
+            ),
+            "worker.error_exit_codes[0]",
+            "between 1 and 255",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_exit_large",
+                "input = \"stdin\"\nerror_exit_codes = [256]\n",
+            ),
+            "worker.error_exit_codes[0]",
+            "between 1 and 255",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_exit_dup",
+                "input = \"stdin\"\nerror_exit_codes = [2, 2]\n",
+            ),
+            "worker.error_exit_codes[1]",
+            "duplicate error exit code",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_bad_rule",
+                "input = \"stdin\"\n\n[[worker.output_rules]]\nkind = \"explode\"\n",
+            ),
+            "worker.output_rules[0].kind",
+            "unsupported output rule kind",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_rule_missing_pattern",
+                "input = \"stdin\"\n\n[[worker.output_rules]]\nkind = \"strip_prefix\"\n",
+            ),
+            "worker.output_rules[0].pattern",
+            "requires `pattern`",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_rule_bad_regex",
+                "input = \"stdin\"\n\n[[worker.output_rules]]\nkind = \"regex_replace\"\npattern = \"(bad\"\n",
+            ),
+            "worker.output_rules[0].pattern",
+            "unclosed",
+        ),
+        (
+            oneshot_manifest_toml(
+                "toy_oneshot_rule_extra_field",
+                "input = \"stdin\"\n\n[[worker.output_rules]]\nkind = \"trim\"\npattern = \"x\"\n",
+            ),
+            "worker.output_rules[0].pattern",
+            "not allowed for kind = \"trim\"",
+        ),
+    ];
+    for (source, path, message) in cases {
+        let errors = errors_for(&source);
+        let error = error_at(&errors, path);
+        assert!(
+            error.message.contains(message),
+            "{path}: expected {:?}, got {:?}",
+            message,
+            error.message
+        );
+        assert!(
+            error.line.is_some() && error.column.is_some(),
+            "{path}: missing source span: {error:?}"
+        );
+    }
+
+    let embedded = oneshot_manifest_toml("toy_oneshot_embedded", "input = \"stdin\"\n").replace(
+        "external_script = \"worker.sh\"\n",
+        "embedded_script = \"worker.py\"\n",
+    );
+    let errors = errors_for(&embedded);
+    assert!(error_at(&errors, "worker.embedded_script")
+        .message
+        .contains("not supported when worker.protocol = \"oneshot_cli\""));
+
+    let both = oneshot_manifest_toml("toy_oneshot_both", "input = \"stdin\"\n").replace(
+        "external_script = \"worker.sh\"\n",
+        "external_script = \"worker.sh\"\ncommand = [\"/bin/true\"]\n",
+    );
+    let errors = errors_for(&both);
+    assert!(error_at(&errors, "worker")
+        .message
+        .contains("ambiguous worker entry point"));
+
+    let no_entry = oneshot_manifest_toml("toy_oneshot_no_entry", "input = \"stdin\"\n")
+        .replace("external_script = \"worker.sh\"\n", "");
+    let errors = errors_for(&no_entry);
+    assert!(error_at(&errors, "worker")
+        .message
+        .contains("missing worker entry point"));
+
+    let json_with_oneshot_field = toy_manifest_toml("toy_oneshot_field_on_json").replace(
+        "args = [\"--stdio\"]\n",
+        "args = [\"--stdio\"]\ninput = \"stdin\"\n",
+    );
+    let errors = errors_for(&json_with_oneshot_field);
+    assert!(error_at(&errors, "worker.input")
+        .message
+        .contains("only allowed when worker.protocol = \"oneshot_cli\""));
+}
+
+#[test]
+fn oneshot_cli_rejects_dishonest_capability_and_catalog_configuration() {
+    let base = oneshot_manifest_toml("toy_oneshot_caps", "input = \"stdin\"\n");
+    let assignment_source =
+        base.replace("session_assignments = false", "session_assignments = true");
+    let errors = errors_for(&assignment_source);
+    assert!(error_at(&errors, "capabilities.session_assignments")
+        .message
+        .contains("must be false for the stateless oneshot_cli"));
+    let replay_source = base.replace("replay = false", "replay = true");
+    let errors = errors_for(&replay_source);
+    assert!(error_at(&errors, "capabilities.replay")
+        .message
+        .contains("must be false for the stateless oneshot_cli"));
+    let cancel_source = base.replace(
+        "cancellation_strategy = \"none\"",
+        "cancellation_strategy = \"kill_and_replay\"",
+    );
+    let errors = errors_for(&cancel_source);
+    assert!(error_at(&errors, "capabilities.cancellation_strategy")
+        .message
+        .contains("must be \"none\" for the stateless oneshot_cli"));
+    let worker_catalog = with_catalog(&base, "[catalog]\nkind = \"worker\"");
+    let errors = errors_for(&worker_catalog);
+    assert!(error_at(&errors, "catalog.kind")
+        .message
+        .contains("not supported with worker.protocol = \"oneshot_cli\""));
+
+    // Inline/external catalogs remain allowed for oneshot manifests.
+    let inline = load_manifest(&with_catalog(
+        &base,
+        "[catalog]\nkind = \"inline\"\n\n[[catalog.constants]]\nslug = \"c\"\ntoken = \"#c\"\ntitle = \"C\"\ndescription = \"Speed\"\nvalue = \"299\"\naliases = []\n",
+    ))
+    .expect("oneshot inline catalog");
+    assert_eq!(inline.catalog.unwrap().kind, CatalogKind::Inline);
+}
+
+#[test]
+fn catalog_external_manifest_validation_and_loading_are_safe() {
+    let base = toy_manifest_toml("toy_external");
+    let manifest = load_manifest(&with_catalog(
+        &base,
+        "[catalog]\nkind = \"external\"\npath = \"data/constants.json\"",
+    ))
+    .expect("external path syntax validates without file access");
+    let catalog = manifest.catalog.expect("catalog parsed");
+    assert_eq!(catalog.kind, CatalogKind::External);
+    assert_eq!(catalog.path.as_deref(), Some("data/constants.json"));
+    assert!(catalog.constants.is_empty());
+
+    for (block, path, message) in [
+        (
+            "[catalog]\nkind = \"external\"",
+            "catalog.path",
+            "missing required key",
+        ),
+        (
+            "[catalog]\nkind = \"external\"\npath = \"/tmp/constants.json\"",
+            "catalog.path",
+            "relative to the manifest directory",
+        ),
+        (
+            "[catalog]\nkind = \"external\"\npath = \"../constants.json\"",
+            "catalog.path",
+            "parent, or root",
+        ),
+        (
+            "[catalog]\nkind = \"external\"\npath = \"./constants.json\"",
+            "catalog.path",
+            "parent, or root",
+        ),
+        (
+            "[catalog]\nkind = \"external\"\npath = \"constants.txt\"",
+            "catalog.path",
+            "must end with `.toml` or `.json`",
+        ),
+    ] {
+        let errors = errors_for(&with_catalog(&base, block));
+        let error = error_at(&errors, path);
+        assert!(
+            error.message.contains(message),
+            "{path}: expected {message:?}, got {:?}",
+            error.message
+        );
+        assert!(error.line.is_some() && error.column.is_some());
+    }
+    let constants_on_external = errors_for(&with_catalog(
+        &base,
+        "[catalog]\nkind = \"external\"\npath = \"constants.json\"\n\n[[catalog.constants]]\nslug = \"c\"",
+    ));
+    assert!(error_at(&constants_on_external, "catalog.constants")
+        .message
+        .contains("only allowed when catalog.kind = \"inline\""));
+    let path_on_inline = errors_for(&with_catalog(
+        &base,
+        "[catalog]\nkind = \"inline\"\npath = \"constants.json\"",
+    ));
+    assert!(error_at(&path_on_inline, "catalog.path")
+        .message
+        .contains("only allowed when catalog.kind = \"external\""));
+
+    let dir = fresh_dir("external-catalog");
+    std::fs::create_dir_all(dir.join("data")).expect("create data dir");
+    let manifest_path = dir.join("toy.toml");
+    std::fs::write(
+        &manifest_path,
+        with_catalog(
+            &base,
+            "[catalog]\nkind = \"external\"\npath = \"data/constants.json\"",
+        ),
+    )
+    .expect("write manifest");
+    let json = r##"{
+      "constants": [
+        {
+          "slug": "c",
+          "token": "#c",
+          "title": "Speed of light",
+          "description": "Speed of light in vacuum",
+          "value": "299792458",
+          "units": "m s^-1",
+          "aliases": ["speed_of_light"],
+          "physical": true,
+          "category": "physical",
+          "latex": "c",
+          "provenance": "JSON catalog"
+        },
+        {
+          "slug": "golden_ratio",
+          "token": "golden_ratio",
+          "title": "Golden ratio",
+          "description": "Golden ratio",
+          "value": "1.618",
+          "aliases": [],
+          "physical": false,
+          "category": "mathematical"
+        }
+      ]
+    }"##;
+    std::fs::write(dir.join("data/constants.json"), json).expect("write json catalog");
+    let loaded =
+        crate::cas::manifest::load_manifest_file(&manifest_path).expect("json catalog loads");
+    let catalog = loaded.catalog.expect("catalog");
+    assert_eq!(catalog.constants.len(), 2);
+    assert_eq!(catalog.constants[0].slug, "c");
+    assert!(catalog.constants[0].physical);
+    assert_eq!(catalog.constants[0].category.as_deref(), Some("physical"));
+    assert_eq!(catalog.constants[0].units.as_deref(), Some("m s^-1"));
+    assert_eq!(
+        catalog.constants[0].provenance.as_deref(),
+        Some("JSON catalog")
+    );
+    assert_eq!(catalog.constants[1].slug, "golden_ratio");
+    assert_eq!(
+        catalog.constants[1].category.as_deref(),
+        Some("mathematical")
+    );
+
+    // TOML external metadata uses the same entry schema and validation.
+    std::fs::write(
+        dir.join("data/constants.toml"),
+        r#"[[constants]]
+slug = "h"
+token = "h"
+title = "Planck"
+description = "Planck constant"
+value = "6.626"
+units = "J s"
+physical = true
+category = "physical"
+aliases = ["planck"]
+provenance = "TOML catalog"
+"#,
+    )
+    .expect("write toml catalog");
+    let toml_manifest = with_catalog(
+        &base
+            .replace("toy_external", "toy_external_toml")
+            .replace("toy_override", "toy_external_toml_override"),
+        "[catalog]\nkind = \"external\"\npath = \"data/constants.toml\"",
+    );
+    let toml_path = dir.join("toy_toml.toml");
+    std::fs::write(&toml_path, toml_manifest).expect("write toml manifest");
+    let loaded = crate::cas::manifest::load_manifest_file(&toml_path).expect("toml catalog loads");
+    assert_eq!(loaded.catalog.unwrap().constants[0].slug, "h");
+
+    // Missing, malformed, invalid entry, oversized, and traversal files fail
+    // per manifest with catalog.path diagnostics and never execute anything.
+    let missing_path = dir.join("missing.toml");
+    std::fs::write(
+        &missing_path,
+        with_catalog(
+            &base
+                .replace("toy_external", "toy_missing")
+                .replace("toy_override", "toy_missing_override"),
+            "[catalog]\nkind = \"external\"\npath = \"data/nope.json\"",
+        ),
+    )
+    .expect("write missing manifest");
+    let err = crate::cas::manifest::load_manifest_file(&missing_path).expect_err("missing file");
+    assert_eq!(err.errors[0].path, "catalog.path");
+    assert!(err.errors[0].message.contains("cannot be resolved"));
+
+    let bad_json_path = dir.join("bad_json.toml");
+    std::fs::write(
+        &bad_json_path,
+        with_catalog(
+            &base
+                .replace("toy_external", "toy_bad")
+                .replace("toy_override", "toy_bad_override"),
+            "[catalog]\nkind = \"external\"\npath = \"data/bad.json\"",
+        ),
+    )
+    .expect("write bad json manifest");
+    std::fs::write(dir.join("data/bad.json"), "{ not json").expect("write bad json");
+    let err = crate::cas::manifest::load_manifest_file(&bad_json_path).expect_err("malformed json");
+    assert_eq!(err.errors[0].path, "catalog.path");
+    assert!(err.errors[0].message.contains("malformed JSON"));
+
+    std::fs::write(
+        dir.join("data/bad.json"),
+        r#"{"constants":[{"slug":"bad slug","token":"x","title":"T","description":"D","value":"1","aliases":[],"unknown":true}]}"#,
+    )
+    .expect("write invalid entry json");
+    let err =
+        crate::cas::manifest::load_manifest_file(&bad_json_path).expect_err("invalid json entry");
+    assert!(err.errors.iter().all(|error| error.path == "catalog.path"));
+    assert!(err
+        .errors
+        .iter()
+        .any(|error| error.message.contains("slug")));
+    assert!(err
+        .errors
+        .iter()
+        .any(|error| error.message.contains("unknown key")));
+
+    let oversized = format!(
+        "{{\"constants\":[]}}//{}",
+        "x".repeat(MAX_EXTERNAL_CATALOG_BYTES as usize)
+    );
+    std::fs::write(dir.join("data/oversized.json"), oversized).expect("write oversized");
+    let oversized_path = dir.join("oversized.toml");
+    std::fs::write(
+        &oversized_path,
+        with_catalog(
+            &base
+                .replace("toy_external", "toy_big")
+                .replace("toy_override", "toy_big_override"),
+            "[catalog]\nkind = \"external\"\npath = \"data/oversized.json\"",
+        ),
+    )
+    .expect("write oversized manifest");
+    let err = crate::cas::manifest::load_manifest_file(&oversized_path).expect_err("oversized");
+    assert!(err.errors[0].message.contains("maximum is"));
+
+    #[cfg(unix)]
+    {
+        let outside_dir = fresh_dir("external-catalog-outside");
+        let outside = outside_dir.join("outside.json");
+        std::fs::write(&outside, json).expect("write outside catalog");
+        std::os::unix::fs::symlink(&outside, dir.join("data/link.json")).expect("symlink");
+        let link_manifest = dir.join("link.toml");
+        std::fs::write(
+            &link_manifest,
+            with_catalog(
+                &base
+                    .replace("toy_external", "toy_link")
+                    .replace("toy_override", "toy_link_override"),
+                "[catalog]\nkind = \"external\"\npath = \"data/link.json\"",
+            ),
+        )
+        .expect("write symlink manifest");
+        let err =
+            crate::cas::manifest::load_manifest_file(&link_manifest).expect_err("symlink escape");
+        assert!(err.errors[0]
+            .message
+            .contains("escapes the manifest directory"));
+        let _ = std::fs::remove_dir_all(&outside_dir);
+    }
+
+    let too_many_entries = (0..=MAX_EXTERNAL_CATALOG_ENTRIES)
+        .map(|index| {
+            format!(
+                "{{\"slug\":\"c{index}\",\"token\":\"t{index}\",\"title\":\"T\",\"description\":\"D\",\"value\":\"1\",\"aliases\":[]}}"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let too_many = format!("{{\"constants\":[{too_many_entries}]}}");
+    std::fs::write(dir.join("data/many.json"), too_many).expect("write many");
+    let many_path = dir.join("many.toml");
+    std::fs::write(
+        &many_path,
+        with_catalog(
+            &base
+                .replace("toy_external", "toy_many")
+                .replace("toy_override", "toy_many_override"),
+            "[catalog]\nkind = \"external\"\npath = \"data/many.json\"",
+        ),
+    )
+    .expect("write many manifest");
+    let err = crate::cas::manifest::load_manifest_file(&many_path).expect_err("too many");
+    assert!(err.errors[0].message.contains("maximum is"));
+
+    // Registry surfaces a bad external metadata file as a per-file error while
+    // keeping other valid user manifests and built-ins loaded.
+    let config = dir.join("config");
+    let manifests = config.join("manifests");
+    std::fs::create_dir_all(&manifests).expect("create manifests dir");
+    std::fs::copy(&bad_json_path, manifests.join("a_bad.toml")).expect("copy bad manifest");
+    std::fs::write(
+        manifests.join("b_good.toml"),
+        with_catalog(
+            &base
+                .replace("toy_external", "toy_good")
+                .replace("toy_override", "toy_good_override"),
+            "[catalog]\nkind = \"external\"\npath = \"data/constants.json\"",
+        ),
+    )
+    .expect("write good manifest");
+    std::fs::create_dir_all(manifests.join("data")).expect("create data under manifests");
+    std::fs::write(manifests.join("data/bad.json"), "{ not json").expect("write bad json copy");
+    std::fs::copy(
+        dir.join("data/constants.json"),
+        manifests.join("data/constants.json"),
+    )
+    .expect("copy good json");
+    let registry = BackendRegistry::load_from_config_dir(&config).expect("registry");
+    assert!(registry
+        .get(BackendId::custom("toy_good").unwrap())
+        .is_some());
+    assert!(registry
+        .user_errors()
+        .iter()
+        .any(|error| error.file.ends_with("a_bad.toml")));
+    assert!(registry.user_errors().iter().any(|error| error
+        .errors
+        .iter()
+        .any(|inner| inner.path == "catalog.path")));
+    let _ = std::fs::remove_dir_all(&dir);
 }

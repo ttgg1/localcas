@@ -612,8 +612,8 @@ impl BrowserState {
             .map(|catalog| catalog.kind)
             .unwrap_or(CatalogKind::None);
         self.active_catalog_kind = kind;
-        self.inline_catalog =
-            (kind == CatalogKind::Inline).then(|| ConstantsCatalog::manifest_catalog(manifest));
+        self.inline_catalog = matches!(kind, CatalogKind::Inline | CatalogKind::External)
+            .then(|| ConstantsCatalog::manifest_catalog(manifest));
     }
 
     /// Active backend display name from manifest metadata (raw id fallback).
@@ -636,7 +636,7 @@ impl BrowserState {
     pub fn constants_supported(&self) -> bool {
         match self.active_catalog_kind {
             CatalogKind::None => false,
-            CatalogKind::Inline => true,
+            CatalogKind::Inline | CatalogKind::External => true,
             CatalogKind::Worker | CatalogKind::Qalculate => self
                 .active_capabilities
                 .supports(BackendFeature::PhysicalConstants),
@@ -699,7 +699,7 @@ impl BrowserState {
                 self.invalidate_constants_cache();
                 return;
             }
-            CatalogKind::Inline => {
+            CatalogKind::Inline | CatalogKind::External => {
                 let mut catalog = self.inline_catalog_or_empty();
                 match outcome {
                     Ok(_) => {
@@ -799,7 +799,7 @@ impl BrowserState {
                 self.constants_catalog = ConstantsCatalog::static_qalculate_catalog();
                 self.constants_status = ConstantsLoadState::Ready;
             }
-            CatalogKind::Inline => {
+            CatalogKind::Inline | CatalogKind::External => {
                 let mut catalog = self.inline_catalog_or_empty();
                 catalog.available = true;
                 catalog.error = None;
@@ -848,7 +848,7 @@ impl BrowserState {
     pub fn set_constants_bridge_error(&mut self, message: String) {
         let entries = match self.active_catalog_kind {
             CatalogKind::Qalculate => ConstantsCatalog::qalculate_entries(),
-            CatalogKind::Inline => self.inline_catalog_or_empty().entries,
+            CatalogKind::Inline | CatalogKind::External => self.inline_catalog_or_empty().entries,
             CatalogKind::Worker if self.constants_supported() => {
                 ConstantsCatalog::static_sage_entries()
             }

@@ -29,6 +29,7 @@ program = "/usr/bin/python"
 program_candidates = ["maxima", "/usr/bin/maxima"]
 version_args = ["--version"]
 version_marker = "Maxima"
+probe_timeout_secs = 5
 version_source = "both"
 program_env = "LOCALCAS_MAXIMA_PATH"
 version_env = "LOCALCAS_MAXIMA_VERSION"

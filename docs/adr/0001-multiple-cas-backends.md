@@ -318,37 +318,57 @@ Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
   `[[discovery.candidates]]` (`program`, optional `args`),
   `missing_interpreter_error` (`{failures}`), and `discovery_error` (`{err}`).
   Optional `[discovery.target]` declares executable validation metadata for a
-  Python-proxy backend: required `program_candidates`, `version_args`, and
+  probe or direct backend: required `program_candidates`, `version_args`, and
   `missing_error`, plus optional `version_marker`, `version_source = "stdout"
   | "stderr" | "both"` (default `"both"`), `program_env`, `version_env`,
-  `override_error`, and `command_label`. Generic version extraction and env
-  binding now drive Maxima (`maxima --version`), Qalculate! (`qalc
-  --version`), and PARI/GP (`gp --version`) target validation instead of
+  `override_error`, and `command_label`, plus bounded `version_regex`,
+  `startup_error`, and `probe_timeout_secs` (default `5`). Generic version
+  extraction and env binding drive Maxima (`maxima --version`), Qalculate!
+  (`qalc --version`), and PARI/GP (`gp --version`) target validation instead of
   per-backend Rust discovery hooks; the generic runtime still preserves the
-  legacy error/status messages. Direct manifests launch a declared script or
-  command without interpreter probing.
+  legacy error/status messages. Direct manifests may declare target validation
+  and env bindings, and otherwise launch a declared script or command without
+  interpreter probing.
 - **Worker launch and protocol**: `[worker]` requires
-  `protocol = "json_lines"`, `startup_timeout_secs >= 1`, optional `args` and
-  `env`, optional `spawn_error` (`{program}`, `{err}`), and exactly one entry
-  point: relative `embedded_script`, relative `embedded_scripts` (concatenated
-  in order), relative `external_script`, or non-empty `command` argv. The
-  generic launcher validates argv/env/scripts, resolves built-in embedded
-  scripts from the compile-time script map, and resolves user scripts strictly
-  inside the manifest directory. The supervisor uses the manifest startup
-  timeout, merges manifest/target/proxy environment, and speaks the existing
-  JSON-lines wire format (`ping`/`pong` with `Pong.sage_version`, `eval`,
-  `constants`, `result`) so built-in behavior and external adapters stay
-  protocol-compatible. Embedded Python chunks launch through the Python probe;
-  external scripts execute directly with their executable bit checked; command
-  entry points execute argv directly.
+  `protocol = "json_lines" | "oneshot_cli"`, `startup_timeout_secs >= 1`,
+  optional `args` and `env`, optional `spawn_error` (`{program}`, `{err}`), and
+  exactly one entry point: relative `embedded_script`, relative
+  `embedded_scripts` (concatenated in order), relative `external_script`, or
+  non-empty `command` argv. The generic launcher validates argv/env/scripts,
+  resolves built-in embedded scripts from the compile-time script map, and
+  resolves user scripts strictly inside the manifest directory. The supervisor
+  uses the manifest startup timeout, merges manifest/target/proxy environment,
+  and speaks the existing JSON-lines wire format (`ping`/`pong` with
+  `Pong.sage_version`, `eval`, `constants`, `result`) so built-in behavior and
+  external adapters stay protocol-compatible. Embedded Python chunks launch
+  through the Python probe; external scripts execute directly with their
+  executable bit checked; command entry points execute argv directly.
+  `oneshot_cli` adds a generic declarative one-shot adapter: one argv-only
+  child process per evaluation, `input = "stdin" | "arg"` (`args_template` with
+  `{input}` exactly once), static args/env, relative `working_dir`, prelude
+  lines either prepended to stdin or written to a cleaned-up temp file via
+  `prelude_args` (`{prelude_file}`), `line_endings`, `output_framing`
+  (`whole_stdout`, `last_line`, or `begin_marker`/`end_marker` `markers`),
+  `stderr_is_error`, `error_exit_codes`, per-request `timeout_secs`, bounded
+  `[[worker.output_rules]]` (`trim`, `strip_prefix`, `strip_suffix`, `replace`,
+  `regex_replace`), and process-group kill/cleanup on timeout or cancel. The
+  generic one-shot adapter is stateless: validation requires
+  `session_assignments = false`, `replay = false`, `cancellation_strategy =
+  "none"`, and no `worker` catalog; assignments/replay remain available through
+  `json_lines` adapters.
 - **Capabilities and catalogs**: `[capabilities]` keeps all 21 feature
   booleans plus `cancellation_strategy`. Optional `[catalog] kind` is `worker`
   (runtime SciPy catalog), `none`, `qalculate` (built-in Qalculate! static
-  catalog), or `inline` with one or more `[[catalog.constants]]` entries
-  (`slug`, `token`, `title`, `description`, `value`, `aliases`, and optional
-  `units`, `physical`, `latex`, `provenance`). Inline entries become static
+  catalog), `inline` with one or more `[[catalog.constants]]` entries (`slug`,
+  `token`, `title`, `description`, `value`, `aliases`, and optional `units`,
+  `physical`, `latex`, `provenance`), or `kind = "external"` with a relative `path`
+  (`.json`/`.toml`) confined to the manifest directory, bounded to 256 entries
+  and 256 KiB, and parsed purely at `load_manifest_file`/registry load. Both
+  inline and external entries may include optional `category = "mathematical"
+  | "physical"` consistent with `physical`; entries become static
   `ConstantSource::Manifest` catalog rows used by the browser, picker, inline
-  help, and quick fixes; non-worker catalog kinds never leak stale Sage/SciPy
+  help, and quick fixes, and external load errors report per manifest/file
+  under `catalog.path`. Non-worker catalog kinds never leak stale Sage/SciPy
   rows.
 - **Lowering**: `[syntax]` keeps raw prefix, operators, call/assignment/
   constant templates, constants/functions maps, and adds optional templates
@@ -386,12 +406,15 @@ Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
   interpolation; user script paths are canonicalized and must stay inside the
   manifest directory (symlink escapes rejected), external scripts must be
   executable, and command programs reject empty/`.`/`..`/control values.
-  Schema v2 has no manifest result-normalization rules: generic external,
-  embedded, and command workers must return already-normalized JSON-lines
-  results; normalization remains the responsibility of the adapter script (or
-  built-in proxy/transitional Rust adapter). User manifests are trusted local
-  configuration because selecting one can execute its declared local
-  script/command.
+  Schema v2 JSON-lines workers have no manifest result-normalization rules:
+  generic external, embedded, and command JSON-lines workers must return
+  already-normalized results; normalization remains the responsibility of the
+  adapter script (or built-in proxy/transitional Rust adapter). Declarative
+  `oneshot_cli` workers use the generic adapter's optional output rules and
+  framing, while complex quirks stay in adapter scripts. External catalog
+  metadata is size/path confined and parsed without execution or network.
+  User manifests are trusted local configuration because selecting one can
+  execute its declared local script/command.
 
 ### Settings and history provenance
 
@@ -436,9 +459,9 @@ Switching the active backend:
   lowering preview diagnostics;
 - resets the constants catalog from the newly active manifest: `worker`
   keeps the SageMath/SymPy SciPy behavior (12 static Sage constants remain
-  usable while loading), `inline` installs the manifest-defined catalog ready,
-  `qalculate` installs the built-in Qalculate! catalog ready, and `none` shows
-  the capability-aware unavailable note with no stale rows;
+  usable while loading), `inline` and `external` install the manifest-defined
+  catalog ready, `qalculate` installs the built-in Qalculate! catalog ready,
+  and `none` shows the capability-aware unavailable note with no stale rows;
 - re-lowers the live preview for the new backend.
 
 Completed history is not replayed into the new backend. Each backend worker
@@ -498,6 +521,7 @@ installation scripts.
   `O(...)` syntax; constants and units are unavailable and must not show stale
   rows. Built-in manifests still use the transitional `builtin_adapter`
   lowering path and proxy/Rust normalization for complex quirks; schema v2
-  has no manifest result-normalization rules, so external adapter scripts own
-  their output shaping. Selecting a user manifest executes its declared local
-  script/command, so users must only install manifests they trust.
+  JSON-lines workers have no manifest result-normalization rules, so external
+  adapter scripts own their output shaping (declarative `oneshot_cli` workers
+  use optional output rules). Selecting a user manifest executes its declared
+  local script/command, so users must only install manifests they trust.

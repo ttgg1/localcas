@@ -49,8 +49,11 @@ impl LocalCasApp {
         }
         let display_name = self.active_display_name();
         let capabilities = self.active_capabilities();
-        let manifest_note = (self.browser.active_catalog_kind() == CatalogKind::Inline)
-            .then(|| format!("Constants: manifest-defined catalog for {display_name}."));
+        let manifest_note = matches!(
+            self.browser.active_catalog_kind(),
+            CatalogKind::Inline | CatalogKind::External
+        )
+        .then(|| format!("Constants: manifest-defined catalog for {display_name}."));
         let panel_rect = help_panel_with_backend_metadata_and_note(
             ui,
             &context,

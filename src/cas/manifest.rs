@@ -10,10 +10,11 @@
 //! remains the default.
 //!
 //! Schema v2 `[discovery]` supports the generic Python probe mode and a
-//! `direct` probe-free mode, plus optional `[discovery.target]` metadata for
-//! validating a backend executable (for example `maxima --version`, `qalc
-//! --version`, or `gp --version`) before Python proxy discovery. Loading stays
-//! pure metadata: no processes are executed.
+//! `direct` probe-free mode. Both modes may declare optional
+//! `[discovery.target]` metadata for validating a backend executable (for
+//! example `maxima --version`, `qalc --version`, or `gp --version`) with
+//! marker or `version_regex` extraction, env bindings, probe timeouts, and
+//! error templates. Loading stays pure metadata: no processes are executed.
 //!
 //! # Schema version 2
 //!
@@ -26,21 +27,38 @@
 //!   `python_probe`). Python-probe discovery requires `probe`, ordered
 //!   `[[discovery.candidates]]` tables (`program` and optional `args`),
 //!   `missing_interpreter_error` (`{failures}`), and `discovery_error`
-//!   (`{err}`), and may declare `[discovery.target]` program/version
-//!   validation metadata (`program_candidates`, `version_args`,
+//!   (`{err}`), and either mode may declare `[discovery.target]`
+//!   program/version validation metadata (`program_candidates`, `version_args`,
 //!   `version_marker`, `version_source`, `program_env`, `version_env`,
-//!   `missing_error`, plus optional `command_label` and `override_error` with
-//!   `{path}`/`{err}` placeholders). Direct mode allows only `mode`.
-//! - `[worker]`: `protocol = "json_lines"`, `startup_timeout_secs >= 1`,
-//!   optional `args` (default `[]`), optional `env` table, and exactly one
-//!   entry point: relative `embedded_script`, relative `embedded_scripts`
-//!   list, relative `external_script`, or a non-empty `command` string array.
+//!   `missing_error`, plus optional `version_regex`, `command_label`,
+//!   `override_error`, `startup_error` (`{path}`/`{err}` placeholders), and
+//!   `probe_timeout_secs` default `5`). Direct mode allows `mode` and optional
+//!   `target`.
+//! - `[worker]`: `protocol = "json_lines" | "oneshot_cli"`,
+//!   `startup_timeout_secs >= 1`, optional `args` (default `[]`), optional
+//!   `env` table, and exactly one entry point. `json_lines` accepts relative
+//!   `embedded_script`, relative `embedded_scripts` list, relative
+//!   `external_script`, or a non-empty `command` string array. `oneshot_cli`
+//!   accepts one relative `external_script` or `command` (argv only, no
+//!   shell), requires `input = "stdin" | "arg"` (`arg` requires
+//!   `args_template` with `{input}` exactly once), and supports optional
+//!   `timeout_secs`, relative `working_dir`, `prelude` lines, `prelude_args`
+//!   with `{prelude_file}`, `line_endings = "lf" | "crlf" | "none"`,
+//!   `output_framing = "whole_stdout" | "last_line" | "markers"` with
+//!   `begin_marker`/`end_marker`, `stderr_is_error`, `error_exit_codes`, and
+//!   `[[worker.output_rules]]` normalization rules (`trim`, `strip_prefix`,
+//!   `strip_suffix`, `replace`, `regex_replace`). Stateless oneshot manifests
+//!   must disable `session_assignments`/`replay`, use
+//!   `cancellation_strategy = "none"`, and cannot use `catalog.kind = "worker"`.
 //! - `[capabilities]`: every [`BackendFeature`] snake_case key as a boolean plus
 //!   `cancellation_strategy` (`"kill_and_replay"` or `"none"`).
-//! - `[catalog]` optional: `kind = "worker" | "none" | "inline" | "qalculate"`;
-//!   `inline` requires one or more `[[catalog.constants]]` entries with
-//!   `slug`, `token`, `title`, `description`, `value`, `aliases`, and optional
-//!   `units`, `physical`, `latex`, `provenance`.
+//! - `[catalog]` optional: `kind = "worker" | "none" | "inline" | "qalculate" |
+//!   "external"`; `inline` requires one or more `[[catalog.constants]]`
+//!   entries with `slug`, `token`, `title`, `description`, `value`, `aliases`,
+//!   and optional `units`, `physical`, `category`, `latex`, `provenance`.
+//!   `external` requires a relative `path` confined to the manifest directory
+//!   (`.json` or `.toml`, size/entry bounded) containing the same constants
+//!   metadata; it is loaded purely at file/registry load.
 //! - `[syntax]`: optional `lowering = "manifest" | "builtin_adapter"`
 //!   (default `manifest`), optional `adapter` (required for
 //!   `builtin_adapter`, must match a built-in backend id), `raw_prefix`,
@@ -67,6 +85,7 @@ use toml_edit::{Document, Table};
 
 use crate::cas::features::call_feature_family;
 use crate::cas::lowering::{parse_and_preview, LoweredCalculation};
+use crate::cas::regex_lite::RegexLite;
 use crate::cas::{
     BackendCapabilities, BackendDescriptor, BackendFeature, BackendId, CancellationStrategy,
 };
@@ -89,6 +108,13 @@ pub const MAXIMA_MANIFEST_TOML: &str = include_str!("manifests/maxima.toml");
 pub const QALCULATE_MANIFEST_TOML: &str = include_str!("manifests/qalculate.toml");
 /// Canonical PARI/GP manifest TOML.
 pub const PARI_GP_MANIFEST_TOML: &str = include_str!("manifests/pari_gp.toml");
+
+/// Maximum external constants metadata file size accepted by external catalogs.
+pub const MAX_EXTERNAL_CATALOG_BYTES: u64 = 256 * 1024;
+/// Maximum number of constant entries accepted by an external catalog file.
+pub const MAX_EXTERNAL_CATALOG_ENTRIES: usize = 256;
+/// Maximum number of declarative output-normalization rules per oneshot worker.
+pub const MAX_WORKER_OUTPUT_RULES: usize = 32;
 
 const ROOT_KEYS: &[&str] = &[
     "schema_version",
@@ -121,12 +147,15 @@ const DISCOVERY_TARGET_KEYS: &[&str] = &[
     "program_candidates",
     "version_args",
     "version_marker",
+    "version_regex",
     "version_source",
     "program_env",
     "version_env",
     "missing_error",
     "override_error",
+    "startup_error",
     "command_label",
+    "probe_timeout_secs",
 ];
 const CANDIDATE_KEYS: &[&str] = &["program", "args"];
 const WORKER_KEYS: &[&str] = &[
@@ -139,8 +168,37 @@ const WORKER_KEYS: &[&str] = &[
     "external_script",
     "command",
     "spawn_error",
+    "input",
+    "args_template",
+    "timeout_secs",
+    "working_dir",
+    "prelude",
+    "prelude_args",
+    "line_endings",
+    "output_framing",
+    "begin_marker",
+    "end_marker",
+    "stderr_is_error",
+    "error_exit_codes",
+    "output_rules",
 ];
-const CATALOG_KEYS: &[&str] = &["kind", "constants"];
+const ONESHOT_ONLY_WORKER_KEYS: &[&str] = &[
+    "input",
+    "args_template",
+    "timeout_secs",
+    "working_dir",
+    "prelude",
+    "prelude_args",
+    "line_endings",
+    "output_framing",
+    "begin_marker",
+    "end_marker",
+    "stderr_is_error",
+    "error_exit_codes",
+    "output_rules",
+];
+const OUTPUT_RULE_KEYS: &[&str] = &["kind", "pattern", "replacement"];
+const CATALOG_KEYS: &[&str] = &["kind", "constants", "path"];
 const CATALOG_CONSTANT_KEYS: &[&str] = &[
     "slug",
     "token",
@@ -149,6 +207,7 @@ const CATALOG_CONSTANT_KEYS: &[&str] = &[
     "value",
     "units",
     "physical",
+    "category",
     "aliases",
     "latex",
     "provenance",
@@ -349,6 +408,9 @@ pub struct DiscoveryTarget {
     pub program_candidates: Vec<String>,
     pub version_args: Vec<String>,
     pub version_marker: Option<String>,
+    /// Optional bounded regex used to extract the version label from the
+    /// selected probe stream (takes precedence over `version_marker`).
+    pub version_regex: Option<String>,
     pub version_source: VersionSource,
     pub program_env: Option<String>,
     pub version_env: Option<String>,
@@ -356,9 +418,14 @@ pub struct DiscoveryTarget {
     /// Optional exact template for an invalid explicit target override, with
     /// `{path}` and `{err}` placeholders.
     pub override_error: Option<Template>,
+    /// Optional template wrapping a target probe spawn failure, with `{path}`
+    /// and `{err}` placeholders.
+    pub startup_error: Option<Template>,
     /// Optional canonical command label used in probe diagnostics (for
     /// example `qalc` instead of the override path basename).
     pub command_label: Option<String>,
+    /// Per-probe timeout in seconds (default 5).
+    pub probe_timeout_secs: u64,
 }
 
 /// Interpreter discovery and probe settings.
@@ -377,12 +444,14 @@ pub struct DiscoveryConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkerProtocol {
     JsonLines,
+    OneshotCli,
 }
 
 impl WorkerProtocol {
     pub const fn as_str(self) -> &'static str {
         match self {
             WorkerProtocol::JsonLines => "json_lines",
+            WorkerProtocol::OneshotCli => "oneshot_cli",
         }
     }
 }
@@ -408,6 +477,100 @@ pub struct WorkerConfig {
     /// Optional launch-error template with `{program}` and `{err}`
     /// placeholders; absent uses the generic backend-named error wrapper.
     pub spawn_error: Option<Template>,
+    /// Declarative one-shot CLI adapter settings for `protocol = "oneshot_cli"`.
+    pub oneshot: Option<OneshotConfig>,
+}
+
+/// Input transport for a declarative one-shot CLI worker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OneshotInputMode {
+    Stdin,
+    Arg,
+}
+
+impl OneshotInputMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            OneshotInputMode::Stdin => "stdin",
+            OneshotInputMode::Arg => "arg",
+        }
+    }
+}
+
+/// Line ending appended to one-shot stdin/prelude lines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OneshotLineEndings {
+    Lf,
+    Crlf,
+    None,
+}
+
+impl OneshotLineEndings {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            OneshotLineEndings::Lf => "lf",
+            OneshotLineEndings::Crlf => "crlf",
+            OneshotLineEndings::None => "none",
+        }
+    }
+
+    pub const fn terminator(self) -> &'static str {
+        match self {
+            OneshotLineEndings::Lf => "\n",
+            OneshotLineEndings::Crlf => "\r\n",
+            OneshotLineEndings::None => "",
+        }
+    }
+}
+
+/// How one-shot stdout is framed into the result text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OutputFraming {
+    WholeStdout,
+    LastLine,
+    Markers { begin: String, end: String },
+}
+
+impl OutputFraming {
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            OutputFraming::WholeStdout => "whole_stdout",
+            OutputFraming::LastLine => "last_line",
+            OutputFraming::Markers { .. } => "markers",
+        }
+    }
+}
+
+/// One declarative output normalization rule for one-shot results.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NormalizationRule {
+    Trim,
+    StripPrefix(String),
+    StripSuffix(String),
+    Replace {
+        pattern: String,
+        replacement: String,
+    },
+    RegexReplace {
+        pattern: String,
+        replacement: String,
+    },
+}
+
+/// Declarative one-shot CLI worker behavior.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OneshotConfig {
+    pub input: OneshotInputMode,
+    pub args_template: Option<Vec<String>>,
+    pub timeout_secs: u64,
+    pub working_dir: Option<String>,
+    pub prelude: Vec<String>,
+    pub prelude_args: Option<Vec<String>>,
+    pub line_endings: OneshotLineEndings,
+    pub output_framing: OutputFraming,
+    pub stderr_is_error: bool,
+    pub error_exit_codes: Vec<i32>,
+    pub output_rules: Vec<NormalizationRule>,
 }
 
 /// Kind of constants catalog provided by a backend.
@@ -417,6 +580,7 @@ pub enum CatalogKind {
     None,
     Inline,
     Qalculate,
+    External,
 }
 
 impl CatalogKind {
@@ -426,6 +590,7 @@ impl CatalogKind {
             CatalogKind::None => "none",
             CatalogKind::Inline => "inline",
             CatalogKind::Qalculate => "qalculate",
+            CatalogKind::External => "external",
         }
     }
 }
@@ -440,6 +605,8 @@ pub struct CatalogConstant {
     pub value: String,
     pub units: Option<String>,
     pub physical: bool,
+    /// Optional explicit category (`mathematical` or `physical`).
+    pub category: Option<String>,
     pub aliases: Vec<String>,
     pub latex: Option<String>,
     pub provenance: Option<String>,
@@ -450,6 +617,8 @@ pub struct CatalogConstant {
 pub struct CatalogConfig {
     pub kind: CatalogKind,
     pub constants: Vec<CatalogConstant>,
+    /// Relative metadata file path for `kind = "external"`.
+    pub path: Option<String>,
 }
 
 /// Syntax lowering mode selected by a manifest.
@@ -814,6 +983,12 @@ pub fn load_manifest(source: &str) -> Result<BackendManifest, Vec<ManifestError>
     let catalog = validator.parse_catalog(root);
     let syntax = validator.parse_syntax(root);
     validator.validate_lowering_reference(backend.as_ref(), syntax.as_ref());
+    validator.validate_oneshot_consistency(
+        root,
+        worker.as_ref(),
+        capabilities.as_ref(),
+        catalog.as_ref(),
+    );
 
     if validator.errors.is_empty() {
         if let (
@@ -847,20 +1022,474 @@ pub fn load_manifest(source: &str) -> Result<BackendManifest, Vec<ManifestError>
 
 /// Load and validate one manifest file.
 pub fn load_manifest_file(path: &Path) -> Result<BackendManifest, ManifestFileError> {
-    match std::fs::read_to_string(path) {
-        Ok(source) => load_manifest(&source).map_err(|errors| ManifestFileError {
-            file: path.to_path_buf(),
-            errors,
-        }),
-        Err(err) => Err(ManifestFileError {
-            file: path.to_path_buf(),
-            errors: vec![ManifestError {
-                path: String::new(),
-                line: None,
-                column: None,
-                message: format!("failed to read manifest file: {err}"),
-            }],
-        }),
+    let source = match std::fs::read_to_string(path) {
+        Ok(source) => source,
+        Err(err) => {
+            return Err(ManifestFileError {
+                file: path.to_path_buf(),
+                errors: vec![ManifestError {
+                    path: String::new(),
+                    line: None,
+                    column: None,
+                    message: format!("failed to read manifest file: {err}"),
+                }],
+            })
+        }
+    };
+    let mut manifest = match load_manifest(&source) {
+        Ok(manifest) => manifest,
+        Err(errors) => {
+            return Err(ManifestFileError {
+                file: path.to_path_buf(),
+                errors,
+            })
+        }
+    };
+    if let Some(catalog) = manifest.catalog.as_mut() {
+        if catalog.kind == CatalogKind::External {
+            let manifest_dir = path
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            let relative = catalog.path.clone().unwrap_or_default();
+            match load_external_catalog_file(manifest_dir, &relative) {
+                Ok(constants) => catalog.constants = constants,
+                Err(errors) => {
+                    return Err(ManifestFileError {
+                        file: path.to_path_buf(),
+                        errors,
+                    })
+                }
+            }
+        }
+    }
+    Ok(manifest)
+}
+
+/// Load and validate an external constants metadata file (`JSON` or `TOML`)
+/// confined to the manifest directory. Pure: never executes scripts or
+/// processes and never touches the network.
+pub fn load_external_catalog_file(
+    manifest_dir: &Path,
+    relative: &str,
+) -> Result<Vec<CatalogConstant>, Vec<ManifestError>> {
+    let fail = |message: String| ManifestError {
+        path: "catalog.path".to_string(),
+        line: None,
+        column: None,
+        message,
+    };
+    if let Err(message) = validate_external_catalog_path(relative) {
+        return Err(vec![fail(message)]);
+    }
+    let base = std::fs::canonicalize(manifest_dir).map_err(|err| {
+        vec![fail(format!(
+            "external catalog `{relative}`: manifest directory `{}` cannot be resolved: {err}",
+            manifest_dir.display()
+        ))]
+    })?;
+    let candidate = base.join(relative);
+    let resolved = std::fs::canonicalize(&candidate).map_err(|err| {
+        vec![fail(format!(
+            "external catalog `{relative}` cannot be resolved from the manifest directory: {err}"
+        ))]
+    })?;
+    if !resolved.starts_with(&base) {
+        return Err(vec![fail(format!(
+            "external catalog `{relative}` escapes the manifest directory"
+        ))]);
+    }
+    let metadata = std::fs::metadata(&resolved).map_err(|err| {
+        vec![fail(format!(
+            "external catalog `{relative}` cannot be inspected: {err}"
+        ))]
+    })?;
+    if !metadata.is_file() {
+        return Err(vec![fail(format!(
+            "external catalog `{relative}` is not a regular file"
+        ))]);
+    }
+    if metadata.len() > MAX_EXTERNAL_CATALOG_BYTES {
+        return Err(vec![fail(format!(
+            "external catalog `{relative}` is {} bytes; maximum is {MAX_EXTERNAL_CATALOG_BYTES} bytes",
+            metadata.len()
+        ))]);
+    }
+    let source = std::fs::read_to_string(&resolved).map_err(|err| {
+        vec![fail(format!(
+            "external catalog `{relative}` cannot be read: {err}"
+        ))]
+    })?;
+    if source.len() as u64 > MAX_EXTERNAL_CATALOG_BYTES {
+        return Err(vec![fail(format!(
+            "external catalog `{relative}` is {} bytes; maximum is {MAX_EXTERNAL_CATALOG_BYTES} bytes",
+            source.len()
+        ))]);
+    }
+    match resolved.extension().and_then(|ext| ext.to_str()) {
+        Some("toml") => {
+            let mut validator = Validator::new(&source);
+            let document = match Document::parse(&source) {
+                Ok(document) => document,
+                Err(err) => {
+                    let (line, column) = err
+                        .span()
+                        .map(|span| line_column(&source, span.start))
+                        .map(|(line, column)| (Some(line), Some(column)))
+                        .unwrap_or((None, None));
+                    return Err(vec![ManifestError {
+                        path: "catalog.path".to_string(),
+                        line,
+                        column,
+                        message: format!(
+                            "external catalog `{relative}` has malformed TOML: {}",
+                            err.message()
+                        ),
+                    }]);
+                }
+            };
+            let root = document.as_table();
+            validator.reject_unknown_keys(root, "", &["constants"]);
+            let constants = validator.parse_catalog_constants_at(
+                root,
+                "constants",
+                "missing required key `constants`",
+                "an external catalog requires at least one constant entry",
+            );
+            if !validator.errors.is_empty() {
+                return Err(validator
+                    .errors
+                    .into_iter()
+                    .map(|error| ManifestError {
+                        path: "catalog.path".to_string(),
+                        line: error.line,
+                        column: error.column,
+                        message: format!(
+                            "external catalog `{relative}`: {}: {}",
+                            error.path, error.message
+                        ),
+                    })
+                    .collect());
+            }
+            Ok(constants.unwrap_or_default())
+        }
+        Some("json") => parse_external_catalog_json(&source, relative),
+        _ => Err(vec![fail("invalid external catalog path".to_string())]),
+    }
+}
+
+fn parse_external_catalog_json(
+    source: &str,
+    relative: &str,
+) -> Result<Vec<CatalogConstant>, Vec<ManifestError>> {
+    let value: serde_json::Value = serde_json::from_str(source).map_err(|err| {
+        vec![ManifestError {
+            path: "catalog.path".to_string(),
+            line: Some(err.line()),
+            column: Some(err.column()),
+            message: format!("external catalog `{relative}` has malformed JSON: {err}"),
+        }]
+    })?;
+    let mut errors: Vec<ManifestError> = Vec::new();
+    let push_error = |errors: &mut Vec<ManifestError>, detail: String| {
+        errors.push(ManifestError {
+            path: "catalog.path".to_string(),
+            line: None,
+            column: None,
+            message: format!("external catalog `{relative}`: {detail}"),
+        });
+    };
+    let Some(root) = value.as_object() else {
+        push_error(
+            &mut errors,
+            "expected a JSON object with a `constants` array".to_string(),
+        );
+        return Err(errors);
+    };
+    let mut keys: Vec<&String> = root.keys().collect();
+    keys.sort();
+    for key in keys {
+        if key != "constants" {
+            push_error(&mut errors, format!("unknown key `{key}`"));
+        }
+    }
+    let Some(entries) = root.get("constants").and_then(|value| value.as_array()) else {
+        push_error(
+            &mut errors,
+            "missing required array `constants`".to_string(),
+        );
+        return Err(errors);
+    };
+    if entries.is_empty() {
+        push_error(
+            &mut errors,
+            "an external catalog requires at least one constant entry".to_string(),
+        );
+        return Err(errors);
+    }
+    if entries.len() > MAX_EXTERNAL_CATALOG_ENTRIES {
+        push_error(
+            &mut errors,
+            format!(
+                "catalog declares {} constants; maximum is {MAX_EXTERNAL_CATALOG_ENTRIES}",
+                entries.len()
+            ),
+        );
+        return Err(errors);
+    }
+    let mut constants = Vec::with_capacity(entries.len());
+    let mut seen_slugs = BTreeSet::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let entry_path = format!("constants[{index}]");
+        let Some(object) = entry.as_object() else {
+            push_error(&mut errors, format!("{entry_path}: expected an object"));
+            continue;
+        };
+        let mut entry_keys: Vec<&String> = object.keys().collect();
+        entry_keys.sort();
+        for key in entry_keys {
+            if !CATALOG_CONSTANT_KEYS.contains(&key.as_str()) {
+                push_error(
+                    &mut errors,
+                    format!("{entry_path}.{key}: unknown key `{key}`"),
+                );
+            }
+        }
+        let slug = json_required_string(
+            object,
+            "slug",
+            &entry_path,
+            validate_catalog_slug,
+            &mut errors,
+            &push_error,
+        );
+        let token = json_required_string(
+            object,
+            "token",
+            &entry_path,
+            |value| validate_non_empty_text(value, "token"),
+            &mut errors,
+            &push_error,
+        );
+        let title = json_required_string(
+            object,
+            "title",
+            &entry_path,
+            |value| validate_non_empty_text(value, "title"),
+            &mut errors,
+            &push_error,
+        );
+        let description = json_required_string(
+            object,
+            "description",
+            &entry_path,
+            |value| validate_non_empty_text(value, "description"),
+            &mut errors,
+            &push_error,
+        );
+        let value = json_required_string(
+            object,
+            "value",
+            &entry_path,
+            |value| validate_non_empty_text(value, "value"),
+            &mut errors,
+            &push_error,
+        );
+        let units = json_optional_string(
+            object,
+            "units",
+            &entry_path,
+            |value| validate_non_empty_text(value, "units"),
+            &mut errors,
+            &push_error,
+        );
+        let physical = match object.get("physical") {
+            None => false,
+            Some(serde_json::Value::Bool(value)) => *value,
+            Some(_) => {
+                push_error(
+                    &mut errors,
+                    format!("{entry_path}.physical: expected `physical` to be a boolean"),
+                );
+                false
+            }
+        };
+        let category = json_optional_string(
+            object,
+            "category",
+            &entry_path,
+            validate_catalog_category,
+            &mut errors,
+            &push_error,
+        );
+        if let Some(category) = category.as_deref() {
+            if physical != (category == "physical") {
+                push_error(
+                    &mut errors,
+                    format!(
+                        "{entry_path}.category: catalog constant category must agree with `physical`"
+                    ),
+                );
+            }
+        }
+        let aliases = match object.get("aliases") {
+            None => {
+                push_error(
+                    &mut errors,
+                    format!("{entry_path}.aliases: missing required key `aliases`"),
+                );
+                None
+            }
+            Some(serde_json::Value::Array(items)) => {
+                let mut aliases = Vec::with_capacity(items.len());
+                let mut valid = true;
+                for (alias_index, item) in items.iter().enumerate() {
+                    match item {
+                        serde_json::Value::String(text)
+                            if !text.chars().any(|ch| ch == '\0' || ch.is_control()) =>
+                        {
+                            aliases.push(text.clone());
+                        }
+                        serde_json::Value::String(_) => {
+                            push_error(
+                                &mut errors,
+                                format!(
+                                    "{entry_path}.aliases[{alias_index}]: string must not contain control characters"
+                                ),
+                            );
+                            valid = false;
+                        }
+                        _ => {
+                            push_error(
+                                &mut errors,
+                                format!("{entry_path}.aliases[{alias_index}]: expected a string"),
+                            );
+                            valid = false;
+                        }
+                    }
+                }
+                valid.then_some(aliases)
+            }
+            Some(_) => {
+                push_error(
+                    &mut errors,
+                    format!("{entry_path}.aliases: expected `aliases` to be an array of strings"),
+                );
+                None
+            }
+        };
+        let latex = json_optional_string(
+            object,
+            "latex",
+            &entry_path,
+            |value| validate_non_empty_text(value, "latex"),
+            &mut errors,
+            &push_error,
+        );
+        let provenance = json_optional_string(
+            object,
+            "provenance",
+            &entry_path,
+            |value| validate_non_empty_text(value, "provenance"),
+            &mut errors,
+            &push_error,
+        );
+        if let Some(slug) = &slug {
+            if !seen_slugs.insert(slug.clone()) {
+                push_error(
+                    &mut errors,
+                    format!("{entry_path}.slug: duplicate catalog constant slug `{slug}`"),
+                );
+            }
+        }
+        if let (
+            Some(slug),
+            Some(token),
+            Some(title),
+            Some(description),
+            Some(value),
+            Some(aliases),
+        ) = (slug, token, title, description, value, aliases)
+        {
+            constants.push(CatalogConstant {
+                slug,
+                token,
+                title,
+                description,
+                value,
+                units,
+                physical,
+                category,
+                aliases,
+                latex,
+                provenance,
+            });
+        }
+    }
+    if errors.is_empty() {
+        Ok(constants)
+    } else {
+        Err(errors)
+    }
+}
+
+fn json_required_string(
+    object: &serde_json::Map<String, serde_json::Value>,
+    key: &str,
+    entry_path: &str,
+    validate: impl FnOnce(&str) -> Result<(), String>,
+    errors: &mut Vec<ManifestError>,
+    push_error: &impl Fn(&mut Vec<ManifestError>, String),
+) -> Option<String> {
+    match object.get(key) {
+        None => {
+            push_error(
+                errors,
+                format!("{entry_path}.{key}: missing required key `{key}`"),
+            );
+            None
+        }
+        Some(serde_json::Value::String(text)) => match validate(text) {
+            Ok(()) => Some(text.clone()),
+            Err(message) => {
+                push_error(errors, format!("{entry_path}.{key}: {message}"));
+                None
+            }
+        },
+        Some(_) => {
+            push_error(
+                errors,
+                format!("{entry_path}.{key}: expected `{key}` to be a string"),
+            );
+            None
+        }
+    }
+}
+
+fn json_optional_string(
+    object: &serde_json::Map<String, serde_json::Value>,
+    key: &str,
+    entry_path: &str,
+    validate: impl FnOnce(&str) -> Result<(), String>,
+    errors: &mut Vec<ManifestError>,
+    push_error: &impl Fn(&mut Vec<ManifestError>, String),
+) -> Option<String> {
+    match object.get(key) {
+        None => None,
+        Some(serde_json::Value::String(text)) => match validate(text) {
+            Ok(()) => Some(text.clone()),
+            Err(message) => {
+                push_error(errors, format!("{entry_path}.{key}: {message}"));
+                None
+            }
+        },
+        Some(_) => {
+            push_error(
+                errors,
+                format!("{entry_path}.{key}: expected `{key}` to be a string"),
+            );
+            None
+        }
     }
 }
 
@@ -2441,6 +3070,40 @@ impl<'a> Validator<'a> {
         }
     }
 
+    fn optional_validated_integer<F>(
+        &mut self,
+        table: &Table,
+        parent_path: &str,
+        key: &str,
+        default: i64,
+        validate: F,
+    ) -> Option<i64>
+    where
+        F: FnOnce(i64) -> Result<(), String>,
+    {
+        if table.get(key).is_none() {
+            return Some(default);
+        }
+        let path = join_path(parent_path, key);
+        match table.get(key).and_then(|item| item.as_integer()) {
+            Some(value) => match validate(value) {
+                Ok(()) => Some(value),
+                Err(message) => {
+                    let span = key_span(table, key)
+                        .or_else(|| table.get(key).and_then(|item| item.span()));
+                    self.push(path, span, message);
+                    None
+                }
+            },
+            None => {
+                let span =
+                    key_span(table, key).or_else(|| table.get(key).and_then(|item| item.span()));
+                self.push(path, span, format!("expected `{key}` to be an integer"));
+                None
+            }
+        }
+    }
+
     fn require_string_array(
         &mut self,
         table: &Table,
@@ -2572,13 +3235,11 @@ impl<'a> Validator<'a> {
         };
 
         if mode == DiscoveryMode::Direct {
-            let mut allowed = vec!["mode"];
             for key in [
                 "probe",
                 "candidates",
                 "missing_interpreter_error",
                 "discovery_error",
-                "target",
             ] {
                 if table.get(key).is_some() {
                     let path = join_path("discovery", key);
@@ -2590,9 +3251,13 @@ impl<'a> Validator<'a> {
                         format!("`{key}` is not allowed when discovery.mode = \"direct\""),
                     );
                 }
-                allowed.push(key);
             }
-            self.reject_unknown_keys(table, "discovery", &allowed);
+            self.reject_unknown_keys(table, "discovery", DISCOVERY_KEYS);
+            let target = if table.get("target").is_some() {
+                self.parse_discovery_target(table)
+            } else {
+                None
+            };
             if self.errors.len() != errors_before {
                 return None;
             }
@@ -2602,7 +3267,7 @@ impl<'a> Validator<'a> {
                 candidates: Vec::new(),
                 missing_interpreter_error: None,
                 discovery_error: None,
-                target: None,
+                target,
             });
         }
 
@@ -2690,6 +3355,11 @@ impl<'a> Validator<'a> {
                 validate_non_empty_text(value, "version_marker")
             })
             .flatten();
+        let version_regex = self
+            .optional_validated_string(table, path, "version_regex", |value| {
+                RegexLite::compile(value).map(|_| ())
+            })
+            .flatten();
         let version_source = match table.get("version_source") {
             None => Some(VersionSource::Both),
             Some(_) => self
@@ -2724,11 +3394,31 @@ impl<'a> Validator<'a> {
                 },
             )
             .flatten();
+        let startup_error = self
+            .optional_template(
+                table,
+                path,
+                "startup_error",
+                TemplateKind::Named {
+                    allowed: &["path", "err"],
+                    required: &["path", "err"],
+                },
+            )
+            .flatten();
         let command_label = self
             .optional_validated_string(table, path, "command_label", |value| {
                 validate_non_empty_text(value, "command_label")
             })
             .flatten();
+        let probe_timeout_secs = self
+            .optional_validated_integer(table, path, "probe_timeout_secs", 5, |value| {
+                if value > 0 {
+                    Ok(())
+                } else {
+                    Err("probe_timeout_secs must be a positive integer (>= 1)".to_string())
+                }
+            })
+            .and_then(|value| u64::try_from(value).ok());
 
         if self.errors.len() != errors_before {
             return None;
@@ -2737,12 +3427,15 @@ impl<'a> Validator<'a> {
             program_candidates: program_candidates?,
             version_args: version_args?,
             version_marker,
+            version_regex,
             version_source: version_source?,
             program_env,
             version_env,
             missing_error: missing_error?,
             override_error,
+            startup_error,
             command_label,
+            probe_timeout_secs: probe_timeout_secs?,
         })
     }
 
@@ -2816,20 +3509,18 @@ impl<'a> Validator<'a> {
 
         let protocol = self
             .validated_string(table, "worker", "protocol", |value| {
-                if value == "json_lines" {
+                if matches!(value, "json_lines" | "oneshot_cli") {
                     Ok(())
                 } else {
                     Err(format!(
-                        "unsupported worker protocol `{value}`; expected `json_lines`"
+                        "unsupported worker protocol `{value}`; expected `json_lines` or `oneshot_cli`"
                     ))
                 }
             })
-            .and_then(|value| {
-                if value == "json_lines" {
-                    Some(WorkerProtocol::JsonLines)
-                } else {
-                    None
-                }
+            .and_then(|value| match value.as_str() {
+                "json_lines" => Some(WorkerProtocol::JsonLines),
+                "oneshot_cli" => Some(WorkerProtocol::OneshotCli),
+                _ => None,
             });
         let startup_timeout_secs = self
             .validated_integer(table, "worker", "startup_timeout_secs", |value| {
@@ -2860,41 +3551,107 @@ impl<'a> Validator<'a> {
             "external_script",
             "command",
         ];
-        let present: Vec<&str> = entry_keys
-            .iter()
-            .copied()
-            .filter(|key| table.get(key).is_some())
-            .collect();
-        let entry_point = if present.is_empty() {
-            self.push(
-                "worker",
-                table.span(),
-                "missing worker entry point: set exactly one of `embedded_script`, `embedded_scripts`, `external_script`, or `command`",
-            );
-            None
-        } else if present.len() > 1 {
-            self.push(
-                "worker",
-                table.span(),
-                format!(
-                    "ambiguous worker entry point: set exactly one of `embedded_script`, `embedded_scripts`, `external_script`, or `command` (found {})",
-                    present.join(", ")
-                ),
-            );
-            None
+        let oneshot = match protocol {
+            Some(WorkerProtocol::OneshotCli) => self.parse_oneshot_config(table, &entry_keys),
+            Some(WorkerProtocol::JsonLines) => {
+                for key in ONESHOT_ONLY_WORKER_KEYS {
+                    if table.get(key).is_some() {
+                        let path = join_path("worker", key);
+                        let span = key_span(table, key)
+                            .or_else(|| table.get(key).and_then(|item| item.span()));
+                        self.push(
+                            path,
+                            span,
+                            format!(
+                                "`{key}` is only allowed when worker.protocol = \"oneshot_cli\""
+                            ),
+                        );
+                    }
+                }
+                None
+            }
+            None => None,
+        };
+
+        let entry_point = if protocol == Some(WorkerProtocol::OneshotCli) {
+            let mut present: Vec<&str> = Vec::new();
+            for key in ["embedded_script", "embedded_scripts"] {
+                if table.get(key).is_some() {
+                    let path = join_path("worker", key);
+                    let span = key_span(table, key)
+                        .or_else(|| table.get(key).and_then(|item| item.span()));
+                    self.push(
+                        path,
+                        span,
+                        format!("`{key}` is not supported when worker.protocol = \"oneshot_cli\""),
+                    );
+                }
+            }
+            for key in ["external_script", "command"] {
+                if table.get(key).is_some() {
+                    present.push(key);
+                }
+            }
+            if present.is_empty() {
+                self.push(
+                    "worker",
+                    table.span(),
+                    "missing worker entry point: oneshot_cli requires exactly one of `external_script` or `command`",
+                );
+                None
+            } else if present.len() > 1 {
+                self.push(
+                    "worker",
+                    table.span(),
+                    "ambiguous worker entry point: oneshot_cli requires exactly one of `external_script` or `command` (found external_script, command)",
+                );
+                None
+            } else {
+                match present[0] {
+                    "external_script" => self
+                        .validated_string(table, "worker", "external_script", validate_script_path)
+                        .map(WorkerEntryPoint::ExternalScript),
+                    "command" => self.parse_worker_command(table),
+                    _ => None,
+                }
+            }
         } else {
-            match present[0] {
-                "embedded_script" => self
-                    .validated_string(table, "worker", "embedded_script", validate_script_path)
-                    .map(WorkerEntryPoint::EmbeddedScript),
-                "embedded_scripts" => self
-                    .parse_script_list(table, "worker", "embedded_scripts")
-                    .map(WorkerEntryPoint::EmbeddedScripts),
-                "external_script" => self
-                    .validated_string(table, "worker", "external_script", validate_script_path)
-                    .map(WorkerEntryPoint::ExternalScript),
-                "command" => self.parse_worker_command(table),
-                _ => None,
+            let present: Vec<&str> = entry_keys
+                .iter()
+                .copied()
+                .filter(|key| table.get(key).is_some())
+                .collect();
+            if present.is_empty() {
+                self.push(
+                    "worker",
+                    table.span(),
+                    "missing worker entry point: set exactly one of `embedded_script`, `embedded_scripts`, `external_script`, or `command`",
+                );
+                None
+            } else if present.len() > 1 {
+                self.push(
+                    "worker",
+                    table.span(),
+                    format!(
+                        "ambiguous worker entry point: set exactly one of `embedded_script`, `embedded_scripts`, `external_script`, or `command` (found {})",
+                        present.join(", ")
+                    ),
+                );
+                None
+            } else {
+                match present[0] {
+                    "embedded_script" => self
+                        .validated_string(table, "worker", "embedded_script", validate_script_path)
+                        .map(WorkerEntryPoint::EmbeddedScript),
+                    "embedded_scripts" => self
+                        .parse_script_list(table, "worker", "embedded_scripts")
+                        .map(WorkerEntryPoint::EmbeddedScripts),
+                    "external_script" => self
+                        .validated_string(table, "worker", "external_script", validate_script_path)
+                        .map(WorkerEntryPoint::ExternalScript),
+                    "command" => self.parse_worker_command(table),
+                    _ => None,
+                }
             }
         };
 
@@ -2908,7 +3665,412 @@ impl<'a> Validator<'a> {
             args,
             env: env?,
             spawn_error: spawn_error.flatten(),
+            oneshot,
         })
+    }
+
+    fn parse_oneshot_config(
+        &mut self,
+        table: &Table,
+        _entry_keys: &[&str],
+    ) -> Option<OneshotConfig> {
+        let errors_before = self.errors.len();
+        let input = self
+            .validated_string(table, "worker", "input", |value| {
+                parse_oneshot_input(value).map(|_| ())
+            })
+            .and_then(|value| parse_oneshot_input(&value).ok());
+        let args_template =
+            self.optional_placeholder_templates(table, "worker", "args_template", "input");
+        if input == Some(OneshotInputMode::Arg)
+            && args_template.as_ref().is_some_and(Option::is_none)
+        {
+            let span = table.span();
+            self.push(
+                "worker.args_template",
+                span,
+                "worker.input = \"arg\" requires `args_template` with `{input}` exactly once",
+            );
+        } else if input == Some(OneshotInputMode::Stdin)
+            && args_template.as_ref().is_some_and(Option::is_some)
+        {
+            let span = key_span(table, "args_template")
+                .or_else(|| table.get("args_template").and_then(|item| item.span()));
+            self.push(
+                "worker.args_template",
+                span,
+                "`args_template` is only allowed when worker.input = \"arg\"",
+            );
+        }
+        let timeout_secs =
+            self.optional_validated_integer(table, "worker", "timeout_secs", 30, |value| {
+                if value > 0 {
+                    Ok(())
+                } else {
+                    Err("timeout_secs must be a positive integer (>= 1)".to_string())
+                }
+            });
+        let working_dir = self
+            .optional_validated_string(table, "worker", "working_dir", |value| {
+                validate_working_dir(value)
+            })
+            .flatten();
+        let prelude = self
+            .optional_string_array(table, "worker", "prelude")
+            .unwrap_or_default();
+        let prelude_args =
+            self.optional_placeholder_templates(table, "worker", "prelude_args", "prelude_file");
+        if prelude.is_empty() && prelude_args.as_ref().is_some_and(Option::is_some) {
+            let span = key_span(table, "prelude_args")
+                .or_else(|| table.get("prelude_args").and_then(|item| item.span()));
+            self.push(
+                "worker.prelude_args",
+                span,
+                "`prelude_args` requires a non-empty `prelude`",
+            );
+        }
+        let line_endings = self
+            .optional_validated_string(table, "worker", "line_endings", |value| {
+                parse_line_endings(value).map(|_| ())
+            })
+            .flatten()
+            .map(|value| parse_line_endings(&value).unwrap_or(OneshotLineEndings::Lf))
+            .unwrap_or(OneshotLineEndings::Lf);
+        let framing_kind = self
+            .optional_validated_string(table, "worker", "output_framing", |value| {
+                parse_framing_kind(value).map(|_| ())
+            })
+            .flatten();
+        let begin_marker = self
+            .optional_validated_string(table, "worker", "begin_marker", |value| {
+                validate_non_empty_text(value, "begin_marker")
+            })
+            .flatten();
+        let end_marker = self
+            .optional_validated_string(table, "worker", "end_marker", |value| {
+                validate_non_empty_text(value, "end_marker")
+            })
+            .flatten();
+        let output_framing = match framing_kind.as_deref() {
+            None | Some("whole_stdout") | Some("last_line") => {
+                for (key, present) in [
+                    ("begin_marker", begin_marker.is_some()),
+                    ("end_marker", end_marker.is_some()),
+                ] {
+                    if present {
+                        let span = key_span(table, key)
+                            .or_else(|| table.get(key).and_then(|item| item.span()));
+                        self.push(
+                            join_path("worker", key),
+                            span,
+                            format!(
+                                "`{key}` is only allowed when worker.output_framing = \"markers\""
+                            ),
+                        );
+                    }
+                }
+                if framing_kind.as_deref() == Some("last_line") {
+                    Some(OutputFraming::LastLine)
+                } else {
+                    Some(OutputFraming::WholeStdout)
+                }
+            }
+            Some("markers") => match (begin_marker, end_marker) {
+                (Some(begin), Some(end)) => {
+                    if begin == end {
+                        self.push(
+                            "worker.output_framing",
+                            table.get("output_framing").and_then(|item| item.span()),
+                            "`begin_marker` and `end_marker` must differ",
+                        );
+                        None
+                    } else {
+                        Some(OutputFraming::Markers { begin, end })
+                    }
+                }
+                _ => {
+                    let span = table.get("output_framing").and_then(|item| item.span());
+                    self.push(
+                        "worker.output_framing",
+                        span,
+                        "markers framing requires both `begin_marker` and `end_marker`",
+                    );
+                    None
+                }
+            },
+            Some(_) => None,
+        };
+        let stderr_is_error = self
+            .optional_bool(table, "worker", "stderr_is_error", true)
+            .unwrap_or(true);
+        let error_exit_codes = self.parse_error_exit_codes(table);
+        let output_rules = self.parse_output_rules(table);
+
+        if self.errors.len() != errors_before {
+            return None;
+        }
+        Some(OneshotConfig {
+            input: input?,
+            args_template: args_template.flatten(),
+            timeout_secs: u64::try_from(timeout_secs?).ok()?,
+            working_dir,
+            prelude,
+            prelude_args: prelude_args.flatten(),
+            line_endings,
+            output_framing: output_framing?,
+            stderr_is_error,
+            error_exit_codes: error_exit_codes?,
+            output_rules: output_rules?,
+        })
+    }
+
+    fn optional_placeholder_templates(
+        &mut self,
+        table: &Table,
+        parent_path: &str,
+        key: &str,
+        placeholder: &str,
+    ) -> Option<Option<Vec<String>>> {
+        let path = join_path(parent_path, key);
+        if table.get(key).is_none() {
+            return Some(None);
+        }
+        let item = table.get(key)?;
+        let Some(array) = item.as_array() else {
+            self.push(
+                path,
+                key_span(table, key).or_else(|| item.span()),
+                format!("expected `{key}` to be an array of strings"),
+            );
+            return None;
+        };
+        if array.is_empty() {
+            self.push(
+                path,
+                key_span(table, key).or_else(|| item.span()),
+                format!("`{key}` must contain at least one template argument"),
+            );
+            return None;
+        }
+        let errors_before = self.errors.len();
+        let mut values = Vec::with_capacity(array.len());
+        let mut placeholder_count = 0usize;
+        for (index, value) in array.iter().enumerate() {
+            let entry_path = format!("{path}[{index}]");
+            let Some(text) = value.as_str() else {
+                self.push(entry_path, value.span(), "expected a string");
+                continue;
+            };
+            match validate_placeholder_template(text, placeholder) {
+                Ok(count) => {
+                    placeholder_count += count;
+                    values.push(text.to_string());
+                }
+                Err(message) => self.push(entry_path, value.span(), message),
+            }
+        }
+        if placeholder_count != 1 {
+            self.push(
+                path,
+                key_span(table, key).or_else(|| item.span()),
+                format!("`{key}` must contain the placeholder `{{{placeholder}}}` exactly once"),
+            );
+        }
+        if self.errors.len() == errors_before {
+            Some(Some(values))
+        } else {
+            None
+        }
+    }
+
+    fn parse_error_exit_codes(&mut self, table: &Table) -> Option<Vec<i32>> {
+        let path = "worker.error_exit_codes";
+        let Some(item) = table.get("error_exit_codes") else {
+            return Some(Vec::new());
+        };
+        let Some(array) = item.as_array() else {
+            self.push(
+                path,
+                key_span(table, "error_exit_codes").or_else(|| item.span()),
+                "expected `error_exit_codes` to be an array of integers",
+            );
+            return None;
+        };
+        let errors_before = self.errors.len();
+        let mut codes = Vec::with_capacity(array.len());
+        let mut seen = BTreeSet::new();
+        for (index, value) in array.iter().enumerate() {
+            let entry_path = format!("{path}[{index}]");
+            let Some(code) = value.as_integer() else {
+                self.push(entry_path, value.span(), "expected an integer");
+                continue;
+            };
+            if !(1..=255).contains(&code) {
+                self.push(
+                    entry_path,
+                    value.span(),
+                    "error exit code must be between 1 and 255",
+                );
+                continue;
+            }
+            let code = code as i32;
+            if !seen.insert(code) {
+                self.push(
+                    entry_path,
+                    value.span(),
+                    format!("duplicate error exit code {code}"),
+                );
+                continue;
+            }
+            codes.push(code);
+        }
+        if self.errors.len() == errors_before {
+            Some(codes)
+        } else {
+            None
+        }
+    }
+
+    fn parse_output_rules(&mut self, table: &Table) -> Option<Vec<NormalizationRule>> {
+        let path = "worker.output_rules";
+        let Some(item) = table.get("output_rules") else {
+            return Some(Vec::new());
+        };
+        let Some(array) = item.as_array_of_tables() else {
+            self.push(
+                path,
+                key_span(table, "output_rules").or_else(|| item.span()),
+                "expected an array of tables (`[[worker.output_rules]]`)",
+            );
+            return None;
+        };
+        if array.len() > MAX_WORKER_OUTPUT_RULES {
+            self.push(
+                path,
+                key_span(table, "output_rules").or_else(|| item.span()),
+                format!("at most {MAX_WORKER_OUTPUT_RULES} output normalization rules are allowed"),
+            );
+            return None;
+        }
+        let errors_before = self.errors.len();
+        let mut rules = Vec::with_capacity(array.len());
+        for (index, rule_table) in array.iter().enumerate() {
+            let rule_path = format!("{path}[{index}]");
+            self.reject_unknown_keys(rule_table, &rule_path, OUTPUT_RULE_KEYS);
+            let kind = self
+                .validated_string(rule_table, &rule_path, "kind", |value| {
+                    parse_output_rule_kind(value).map(|_| ())
+                })
+                .unwrap_or_default();
+            let pattern = self
+                .optional_validated_string(rule_table, &rule_path, "pattern", |value| {
+                    validate_non_empty_text(value, "pattern")
+                })
+                .flatten();
+            let replacement = self
+                .optional_validated_string(rule_table, &rule_path, "replacement", |value| {
+                    validate_non_empty_text(value, "replacement")
+                })
+                .flatten();
+            match kind.as_str() {
+                "trim" => {
+                    for key in ["pattern", "replacement"] {
+                        if rule_table.get(key).is_some() {
+                            let span = key_span(rule_table, key)
+                                .or_else(|| rule_table.get(key).and_then(|item| item.span()));
+                            self.push(
+                                format!("{rule_path}.{key}"),
+                                span,
+                                format!("`{key}` is not allowed for kind = \"trim\""),
+                            );
+                        }
+                    }
+                    rules.push(NormalizationRule::Trim);
+                }
+                "strip_prefix" | "strip_suffix" => {
+                    if pattern.is_none() {
+                        let span = rule_table
+                            .get("pattern")
+                            .and_then(|item| item.span())
+                            .or_else(|| rule_table.span());
+                        self.push(
+                            format!("{rule_path}.pattern"),
+                            span,
+                            format!("kind = \"{kind}\" requires `pattern`"),
+                        );
+                    }
+                    if rule_table.get("replacement").is_some() {
+                        let span = key_span(rule_table, "replacement")
+                            .or_else(|| rule_table.get("replacement").and_then(|item| item.span()));
+                        self.push(
+                            format!("{rule_path}.replacement"),
+                            span,
+                            format!("`replacement` is not allowed for kind = \"{kind}\""),
+                        );
+                    }
+                    if let Some(pattern) = pattern {
+                        if kind == "strip_prefix" {
+                            rules.push(NormalizationRule::StripPrefix(pattern));
+                        } else {
+                            rules.push(NormalizationRule::StripSuffix(pattern));
+                        }
+                    }
+                }
+                "replace" | "regex_replace" => {
+                    if pattern.is_none() {
+                        let span = rule_table
+                            .get("pattern")
+                            .and_then(|item| item.span())
+                            .or_else(|| rule_table.span());
+                        self.push(
+                            format!("{rule_path}.pattern"),
+                            span,
+                            format!("kind = \"{kind}\" requires `pattern`"),
+                        );
+                    }
+                    if kind == "regex_replace" {
+                        if let Some(pattern) = &pattern {
+                            if let Err(message) = RegexLite::compile(pattern) {
+                                let span = rule_table.get("pattern").and_then(|item| item.span());
+                                self.push(format!("{rule_path}.pattern"), span, message);
+                            }
+                        }
+                    }
+                    if let Some(pattern) = pattern {
+                        rules.push(if kind == "replace" {
+                            NormalizationRule::Replace {
+                                pattern,
+                                replacement: replacement.unwrap_or_default(),
+                            }
+                        } else {
+                            NormalizationRule::RegexReplace {
+                                pattern,
+                                replacement: replacement.unwrap_or_default(),
+                            }
+                        });
+                    }
+                }
+                "" => {}
+                other => {
+                    let span = rule_table
+                        .get("kind")
+                        .and_then(|item| item.span())
+                        .or_else(|| rule_table.span());
+                    self.push(
+                        format!("{rule_path}.kind"),
+                        span,
+                        format!(
+                            "unsupported output rule kind `{other}`; expected trim, strip_prefix, strip_suffix, replace, or regex_replace"
+                        ),
+                    );
+                }
+            }
+        }
+        if self.errors.len() == errors_before {
+            Some(rules)
+        } else {
+            None
+        }
     }
 
     fn parse_script_list(
@@ -3105,45 +4267,93 @@ impl<'a> Validator<'a> {
             self.reject_unknown_keys(table, path, CATALOG_KEYS);
             return None;
         };
-        if kind == CatalogKind::Inline {
-            self.reject_unknown_keys(table, path, CATALOG_KEYS);
-            let constants = self.parse_catalog_constants(table);
-            if self.errors.len() != errors_before {
-                return None;
-            }
-            Some(CatalogConfig {
-                kind,
-                constants: constants?,
-            })
-        } else {
-            if table.get("constants").is_some() {
-                let span = key_span(table, "constants");
-                self.push(
-                    format!("{path}.constants"),
-                    span,
-                    "`constants` is only allowed when catalog.kind = \"inline\"",
+        self.reject_unknown_keys(table, path, CATALOG_KEYS);
+        match kind {
+            CatalogKind::Inline => {
+                if table.get("path").is_some() {
+                    let span = key_span(table, "path")
+                        .or_else(|| table.get("path").and_then(|item| item.span()));
+                    self.push(
+                        format!("{path}.path"),
+                        span,
+                        "`path` is only allowed when catalog.kind = \"external\"",
+                    );
+                }
+                let constants = self.parse_catalog_constants_at(
+                    table,
+                    "catalog.constants",
+                    "missing required key `constants` for an inline catalog",
+                    "an inline catalog requires at least one constant entry",
                 );
+                if self.errors.len() != errors_before {
+                    return None;
+                }
+                Some(CatalogConfig {
+                    kind,
+                    constants: constants?,
+                    path: None,
+                })
             }
-            let allowed = ["kind", "constants"];
-            self.reject_unknown_keys(table, path, &allowed);
-            if self.errors.len() != errors_before {
-                return None;
+            CatalogKind::External => {
+                if table.get("constants").is_some() {
+                    let span = key_span(table, "constants");
+                    self.push(
+                        format!("{path}.constants"),
+                        span,
+                        "`constants` is only allowed when catalog.kind = \"inline\"",
+                    );
+                }
+                let path_value = self.validated_string(table, path, "path", |value| {
+                    validate_external_catalog_path(value)
+                });
+                if self.errors.len() != errors_before {
+                    return None;
+                }
+                Some(CatalogConfig {
+                    kind,
+                    constants: Vec::new(),
+                    path: Some(path_value?),
+                })
             }
-            Some(CatalogConfig {
-                kind,
-                constants: Vec::new(),
-            })
+            CatalogKind::Worker | CatalogKind::None | CatalogKind::Qalculate => {
+                if table.get("constants").is_some() {
+                    let span = key_span(table, "constants");
+                    self.push(
+                        format!("{path}.constants"),
+                        span,
+                        "`constants` is only allowed when catalog.kind = \"inline\"",
+                    );
+                }
+                if table.get("path").is_some() {
+                    let span = key_span(table, "path")
+                        .or_else(|| table.get("path").and_then(|item| item.span()));
+                    self.push(
+                        format!("{path}.path"),
+                        span,
+                        "`path` is only allowed when catalog.kind = \"external\"",
+                    );
+                }
+                if self.errors.len() != errors_before {
+                    return None;
+                }
+                Some(CatalogConfig {
+                    kind,
+                    constants: Vec::new(),
+                    path: None,
+                })
+            }
         }
     }
 
-    fn parse_catalog_constants(&mut self, catalog: &Table) -> Option<Vec<CatalogConstant>> {
-        let path = "catalog.constants";
+    fn parse_catalog_constants_at(
+        &mut self,
+        catalog: &Table,
+        path: &str,
+        missing_message: &str,
+        empty_message: &str,
+    ) -> Option<Vec<CatalogConstant>> {
         let Some(item) = catalog.get("constants") else {
-            self.push(
-                path,
-                catalog.span(),
-                "missing required key `constants` for an inline catalog",
-            );
+            self.push(path, catalog.span(), missing_message);
             return None;
         };
         let Some(array) = item.as_array_of_tables() else {
@@ -3158,7 +4368,18 @@ impl<'a> Validator<'a> {
             self.push(
                 path,
                 key_span(catalog, "constants").or_else(|| item.span()),
-                "an inline catalog requires at least one constant entry",
+                empty_message,
+            );
+            return None;
+        }
+        if array.len() > MAX_EXTERNAL_CATALOG_ENTRIES {
+            self.push(
+                path,
+                key_span(catalog, "constants").or_else(|| item.span()),
+                format!(
+                    "catalog declares {} constants; maximum is {MAX_EXTERNAL_CATALOG_ENTRIES}",
+                    array.len()
+                ),
             );
             return None;
         }
@@ -3189,6 +4410,11 @@ impl<'a> Validator<'a> {
             let physical = self
                 .optional_bool(entry, &entry_path, "physical", false)
                 .unwrap_or(false);
+            let category = self
+                .optional_validated_string(entry, &entry_path, "category", |value| {
+                    validate_catalog_category(value)
+                })
+                .flatten();
             let aliases = self.require_string_array(entry, &entry_path, "aliases");
             let latex = self
                 .optional_validated_string(entry, &entry_path, "latex", |value| {
@@ -3200,6 +4426,18 @@ impl<'a> Validator<'a> {
                     validate_non_empty_text(value, "provenance")
                 })
                 .flatten();
+            if let Some(category) = category.as_deref() {
+                let category_physical = category == "physical";
+                if physical != category_physical {
+                    let span = key_span(entry, "category")
+                        .or_else(|| entry.get("category").and_then(|item| item.span()));
+                    self.push(
+                        format!("{entry_path}.category"),
+                        span,
+                        "catalog constant category must agree with `physical`",
+                    );
+                }
+            }
             if let Some(slug) = &slug {
                 if !seen_slugs.insert(slug.clone()) {
                     let span = key_span(entry, "slug")
@@ -3229,6 +4467,7 @@ impl<'a> Validator<'a> {
                     value,
                     units,
                     physical,
+                    category,
                     aliases,
                     latex,
                     provenance,
@@ -3270,6 +4509,62 @@ impl<'a> Validator<'a> {
             features,
             cancellation_strategy: cancellation?,
         })
+    }
+
+    fn validate_oneshot_consistency(
+        &mut self,
+        root: &Table,
+        worker: Option<&WorkerConfig>,
+        capabilities: Option<&ManifestCapabilities>,
+        catalog: Option<&CatalogConfig>,
+    ) {
+        let Some(worker) = worker else {
+            return;
+        };
+        if worker.protocol != WorkerProtocol::OneshotCli {
+            return;
+        }
+        if let Some(capabilities) = capabilities {
+            let cap_table = root.get("capabilities").and_then(|item| item.as_table());
+            for (feature, key, message) in [
+                (
+                    BackendFeature::SessionAssignments,
+                    "session_assignments",
+                    "`session_assignments` must be false for the stateless oneshot_cli worker protocol",
+                ),
+                (
+                    BackendFeature::Replay,
+                    "replay",
+                    "`replay` must be false for the stateless oneshot_cli worker protocol",
+                ),
+            ] {
+                if capabilities.supports(feature) {
+                    let span = cap_table.and_then(|table| key_span(table, key));
+                    self.push(format!("capabilities.{key}"), span, message);
+                }
+            }
+            if capabilities.cancellation_strategy != CancellationStrategy::None {
+                let span = cap_table.and_then(|table| key_span(table, "cancellation_strategy"));
+                self.push(
+                    "capabilities.cancellation_strategy",
+                    span,
+                    "`cancellation_strategy` must be \"none\" for the stateless oneshot_cli worker protocol",
+                );
+            }
+        }
+        if let Some(catalog) = catalog {
+            if catalog.kind == CatalogKind::Worker {
+                let span = root
+                    .get("catalog")
+                    .and_then(|item| item.as_table())
+                    .and_then(|table| key_span(table, "kind"));
+                self.push(
+                    "catalog.kind",
+                    span,
+                    "`catalog.kind = \"worker\"` is not supported with worker.protocol = \"oneshot_cli\"",
+                );
+            }
+        }
     }
 
     fn validate_lowering_reference(
@@ -3960,6 +5255,156 @@ fn validate_catalog_slug(value: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_catalog_category(value: &str) -> Result<(), String> {
+    match value {
+        "mathematical" | "physical" => Ok(()),
+        other => Err(format!(
+            "invalid catalog constant category `{other}`; expected `mathematical` or `physical`"
+        )),
+    }
+}
+
+fn validate_external_catalog_path(value: &str) -> Result<(), String> {
+    if value.trim().is_empty() {
+        return Err("catalog path must not be empty".to_string());
+    }
+    if value.chars().any(|ch| ch == '\0' || ch.is_control()) {
+        return Err("catalog path must not contain control characters".to_string());
+    }
+    let path = Path::new(value);
+    if path.is_absolute() {
+        return Err(format!(
+            "catalog path `{value}` must be relative to the manifest directory"
+        ));
+    }
+    if path.components().any(|component| {
+        matches!(
+            component,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) | Component::CurDir
+        )
+    }) {
+        return Err(format!(
+            "catalog path `{value}` must not contain current, parent, or root path components"
+        ));
+    }
+    match path.extension().and_then(|ext| ext.to_str()) {
+        Some("toml") | Some("json") => Ok(()),
+        _ => Err(format!(
+            "catalog path `{value}` must end with `.toml` or `.json`"
+        )),
+    }
+}
+
+fn parse_oneshot_input(value: &str) -> Result<OneshotInputMode, String> {
+    match value {
+        "stdin" => Ok(OneshotInputMode::Stdin),
+        "arg" => Ok(OneshotInputMode::Arg),
+        other => Err(format!(
+            "unsupported oneshot input mode `{other}`; expected `stdin` or `arg`"
+        )),
+    }
+}
+
+fn parse_line_endings(value: &str) -> Result<OneshotLineEndings, String> {
+    match value {
+        "lf" => Ok(OneshotLineEndings::Lf),
+        "crlf" => Ok(OneshotLineEndings::Crlf),
+        "none" => Ok(OneshotLineEndings::None),
+        other => Err(format!(
+            "unsupported line_endings `{other}`; expected `lf`, `crlf`, or `none`"
+        )),
+    }
+}
+
+fn parse_framing_kind(value: &str) -> Result<(), String> {
+    match value {
+        "whole_stdout" | "last_line" | "markers" => Ok(()),
+        other => Err(format!(
+            "unsupported output_framing `{other}`; expected `whole_stdout`, `last_line`, or `markers`"
+        )),
+    }
+}
+
+fn parse_output_rule_kind(value: &str) -> Result<(), String> {
+    match value {
+        "trim" | "strip_prefix" | "strip_suffix" | "replace" | "regex_replace" => Ok(()),
+        other => Err(format!(
+            "unsupported output rule kind `{other}`; expected trim, strip_prefix, strip_suffix, replace, or regex_replace"
+        )),
+    }
+}
+
+fn validate_working_dir(value: &str) -> Result<(), String> {
+    if value.trim().is_empty() {
+        return Err("working_dir must not be empty".to_string());
+    }
+    if value.chars().any(|ch| ch == '\0' || ch.is_control()) {
+        return Err("working_dir must not contain control characters".to_string());
+    }
+    let path = Path::new(value);
+    if path.is_absolute() {
+        return Err(format!(
+            "working_dir `{value}` must be relative to the manifest directory"
+        ));
+    }
+    if path.components().any(|component| {
+        matches!(
+            component,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) | Component::CurDir
+        )
+    }) {
+        return Err(format!(
+            "working_dir `{value}` must not contain current, parent, or root path components"
+        ));
+    }
+    Ok(())
+}
+
+fn validate_placeholder_template(value: &str, placeholder: &str) -> Result<usize, String> {
+    if value.is_empty() {
+        return Err("template argument must not be empty".to_string());
+    }
+    if value.chars().any(|ch| ch == '\0' || ch.is_control()) {
+        return Err("template argument must not contain control characters".to_string());
+    }
+    if value.contains('`') || value.contains("$(") || value.contains("${") {
+        return Err(
+            "shell interpolation (`$(`/`${`/backticks) is not supported in one-shot templates"
+                .to_string(),
+        );
+    }
+    let mut count = 0usize;
+    let chars: Vec<char> = value.chars().collect();
+    let mut index = 0usize;
+    while index < chars.len() {
+        match chars[index] {
+            '{' => {
+                let Some(relative_end) = chars[index + 1..].iter().position(|ch| *ch == '}') else {
+                    return Err(format!(
+                        "unclosed `{{` in template `{value}`; expected `{{{placeholder}}}`"
+                    ));
+                };
+                let end = index + 1 + relative_end;
+                let name: String = chars[index + 1..end].iter().collect();
+                if name != placeholder {
+                    return Err(format!(
+                        "unknown template placeholder `{{{name}}}`; expected `{{{placeholder}}}`"
+                    ));
+                }
+                count += 1;
+                index = end + 1;
+            }
+            '}' => {
+                return Err(format!(
+                    "unexpected `}}` in template `{value}`; expected `{{{placeholder}}}`"
+                ));
+            }
+            _ => index += 1,
+        }
+    }
+    Ok(count)
+}
+
 fn parse_discovery_mode(value: &str) -> Result<DiscoveryMode, String> {
     match value {
         "python_probe" => Ok(DiscoveryMode::PythonProbe),
@@ -3987,8 +5432,9 @@ fn parse_catalog_kind(value: &str) -> Result<CatalogKind, String> {
         "none" => Ok(CatalogKind::None),
         "inline" => Ok(CatalogKind::Inline),
         "qalculate" => Ok(CatalogKind::Qalculate),
+        "external" => Ok(CatalogKind::External),
         other => Err(format!(
-            "unsupported catalog kind `{other}`; expected `worker`, `none`, `inline`, or `qalculate`"
+            "unsupported catalog kind `{other}`; expected `worker`, `none`, `inline`, `qalculate`, or `external`"
         )),
     }
 }

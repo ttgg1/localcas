@@ -29,6 +29,7 @@ program = "/usr/bin/python"
 program_candidates = ["qalc", "/usr/bin/qalc"]
 version_args = ["--version"]
 version_marker = "Qalculate!"
+probe_timeout_secs = 5
 version_source = "both"
 program_env = "LOCALCAS_QALC_PATH"
 version_env = "LOCALCAS_QALC_VERSION"

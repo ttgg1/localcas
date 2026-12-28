@@ -871,7 +871,7 @@ impl ConstantsCatalog {
         let Some(catalog) = manifest.catalog.as_ref() else {
             return Vec::new();
         };
-        if catalog.kind != CatalogKind::Inline {
+        if !matches!(catalog.kind, CatalogKind::Inline | CatalogKind::External) {
             return Vec::new();
         }
         let label = manifest.backend.display_name.clone();
@@ -881,11 +881,12 @@ impl ConstantsCatalog {
             .constants
             .iter()
             .map(|constant| {
-                let category = if constant.physical {
-                    ConstantCategory::Physical
-                } else {
-                    ConstantCategory::Mathematical
-                };
+                let category =
+                    if constant.physical || constant.category.as_deref() == Some("physical") {
+                        ConstantCategory::Physical
+                    } else {
+                        ConstantCategory::Mathematical
+                    };
                 let insert = normalize_manifest_token(&constant.token, constant.physical);
                 CatalogConstant {
                     id: format!("manifest:{backend_id}:{}", constant.slug),

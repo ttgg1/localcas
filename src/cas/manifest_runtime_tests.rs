@@ -1274,3 +1274,749 @@ fn builtin_manifests_compile_into_runtime_specs() {
         assert_eq!(spec.handshake_timeout(), Duration::from_secs(60));
     }
 }
+
+fn oneshot_manifest_toml(id: &str, discovery: &str, worker_extra: &str) -> String {
+    format!(
+        r#"schema_version = 2
+
+[backend]
+id = "{id}"
+display_name = "Toy Oneshot"
+code_label = "ToyOS"
+error_label = "Toy Oneshot error"
+raw_code_label = "raw toy oneshot"
+thread_prefix = "{id}"
+override_key = "{id}_override"
+override_env = ""
+
+[discovery]
+{discovery}
+
+[worker]
+protocol = "oneshot_cli"
+startup_timeout_secs = 5
+{worker_extra}
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = true
+exact_rationals = true
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = false
+plots = false
+raw_code = false
+session_assignments = false
+replay = false
+advanced_helpers = false
+
+[catalog]
+kind = "none"
+
+[syntax]
+raw_prefix = "toyos:"
+assignment_template = "{{name}} := {{value}}"
+constant_template = "const('{{name}}')"
+call_template = "{{name}}({{args}})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({{lhs}}, {{rhs}})"
+factorial_template = "fact({{expr}})"
+physical_constant_template = "const('{{name}}')"
+
+[syntax.constants]
+
+[syntax.functions]
+"#
+    )
+}
+
+fn submit_and_wait(handle: &BackendHandle, id: u64, code: &str) -> crate::cas::BackendResult {
+    handle.submit(request(id, EvalKind::Expression, code, None));
+    wait_for_event(
+        handle,
+        "Started",
+        |event| matches!(event, BackendEvent::Started { id: got } if *got == id),
+    );
+    match wait_for_event(
+        handle,
+        "Completed",
+        |event| matches!(event, BackendEvent::Completed { id: got, .. } if *got == id),
+    ) {
+        BackendEvent::Completed { outcome, .. } => outcome.expect("oneshot completed result"),
+        _ => unreachable!(),
+    }
+}
+
+#[test]
+fn oneshot_cli_stdin_prelude_framing_normalization_end_to_end() {
+    let dir = TempDir::new("oneshot-stdin");
+    let meta = dir.path.join("meta");
+    std::fs::create_dir_all(&meta).expect("create meta");
+    let script = dir.path.join("worker.sh");
+    write_executable(
+        &script,
+        &format!(
+            r#"#!/bin/sh
+cat > '{meta}/input.txt'
+input=$(cat '{meta}/input.txt')
+case "$input" in
+  *marker_case*) printf 'noise\n<<<BEGIN>>>\n  ans: result  \n<<<END>>>\ntrailing\n' ;;
+  *last_case*) printf 'first\nsecond\nthird\n' ;;
+  *whole_case*) printf '  hello world  \n' ;;
+  *) printf 'ok:%s\n' "$input" ;;
+esac
+"#,
+            meta = meta.display()
+        ),
+    );
+    let manifest = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_stdin",
+        "mode = \"direct\"\n",
+        &format!(
+            r#"external_script = "worker.sh"
+input = "stdin"
+prelude = ["prelude_line = 1"]
+timeout_secs = 5
+output_framing = "markers"
+begin_marker = "<<<BEGIN>>>"
+end_marker = "<<<END>>>"
+
+[worker.env]
+TOY_META = "{}"
+
+[[worker.output_rules]]
+kind = "trim"
+
+[[worker.output_rules]]
+kind = "strip_prefix"
+pattern = "ans:"
+
+[[worker.output_rules]]
+kind = "trim"
+
+[[worker.output_rules]]
+kind = "replace"
+pattern = "result"
+replacement = "42"
+"#,
+            meta.display()
+        ),
+    ))
+    .expect("stdin oneshot manifest");
+    let handle = BackendHandle::spawn_manifest(
+        &manifest,
+        Some(&dir.path),
+        None,
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("spawn oneshot stdin");
+    wait_for_event(&handle, "Starting", |event| {
+        matches!(event, BackendEvent::Status(BackendStatus::Starting))
+    });
+    wait_ready(&handle, "Toy Oneshot (oneshot)");
+    let result = submit_and_wait(&handle, 1, "marker_case");
+    assert!(result.ok, "{result:?}");
+    assert_eq!(result.text.as_deref(), Some("42"));
+    assert!(result.stdout.contains("<<<BEGIN>>>"));
+    let input = std::fs::read_to_string(meta.join("input.txt")).expect("input");
+    assert!(input.contains("prelude_line = 1\n"), "{input:?}");
+    assert!(input.contains("marker_case\n"), "{input:?}");
+    assert_eq!(
+        input, "prelude_line = 1\nmarker_case\n",
+        "stdin carries prelude lines before the input"
+    );
+    handle.shutdown();
+
+    // last_line framing
+    let last_manifest = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_last",
+        "mode = \"direct\"\n",
+        &format!(
+            "external_script = \"worker.sh\"\ninput = \"stdin\"\noutput_framing = \"last_line\"\n\n[worker.env]\nTOY_META = \"{}\"\n",
+            meta.display()
+        ),
+    ))
+    .expect("last line manifest");
+    let handle = BackendHandle::spawn_manifest(
+        &last_manifest,
+        Some(&dir.path),
+        None,
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("spawn last line");
+    {
+        let result = submit_and_wait(&handle, 2, "last_case");
+        assert!(result.ok, "{result:?}");
+        assert_eq!(result.text.as_deref(), Some("third"));
+    }
+    handle.shutdown();
+
+    // whole_stdout framing, CRLF line endings, regex normalization.
+    let whole_manifest = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_whole",
+        "mode = \"direct\"\n",
+        &format!(
+            r#"external_script = "worker.sh"
+input = "stdin"
+line_endings = "crlf"
+output_framing = "whole_stdout"
+
+[worker.env]
+TOY_META = "{}"
+
+[[worker.output_rules]]
+kind = "trim"
+
+[[worker.output_rules]]
+kind = "strip_suffix"
+pattern = "world"
+
+[[worker.output_rules]]
+kind = "trim"
+
+[[worker.output_rules]]
+kind = "regex_replace"
+pattern = "(hello)"
+replacement = "$1, normalized"
+"#,
+            meta.display()
+        ),
+    ))
+    .expect("whole stdout manifest");
+    let handle = BackendHandle::spawn_manifest(
+        &whole_manifest,
+        Some(&dir.path),
+        None,
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("spawn whole stdout");
+    {
+        let result = submit_and_wait(&handle, 3, "whole_case");
+        assert!(result.ok, "{result:?}");
+        assert_eq!(result.text.as_deref(), Some("hello, normalized"));
+        let input = std::fs::read_to_string(meta.join("input.txt")).expect("input crlf");
+        assert_eq!(input, "whole_case\r\n");
+    }
+    handle.shutdown();
+}
+
+#[test]
+fn oneshot_cli_arg_mode_prelude_file_args_env_working_dir_and_cleanup() {
+    let dir = TempDir::new("oneshot-arg");
+    let meta = dir.path.join("meta");
+    std::fs::create_dir_all(&meta).expect("create meta");
+    let work = dir.path.join("work");
+    std::fs::create_dir_all(&work).expect("create work");
+    let script = dir.path.join("worker.sh");
+    write_executable(
+        &script,
+        &format!(
+            r#"#!/bin/sh
+pwd > '{meta}/pwd.txt'
+printf '%s\n' "$@" > '{meta}/args.txt'
+printf 'ENV=%s\n' "$TOY_MODE" > '{meta}/env.txt'
+input=""
+prelude_file=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --eval) input="$2"; shift 2 ;;
+    --prelude) prelude_file="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ -n "$prelude_file" ]; then
+  printf '%s\n' "$prelude_file" > '{meta}/prelude_path.txt'
+  cp "$prelude_file" '{meta}/prelude.txt'
+fi
+printf 'eval:%s\n' "$input"
+"#,
+            meta = meta.display()
+        ),
+    );
+    let manifest = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_arg",
+        "mode = \"direct\"\n",
+        &format!(
+            r#"external_script = "worker.sh"
+input = "arg"
+args = ["--batch"]
+args_template = ["--eval", "{{input}}"]
+prelude = ["x := 1", "y := 2"]
+prelude_args = ["--prelude", "{{prelude_file}}"]
+working_dir = "work"
+timeout_secs = 5
+
+[worker.env]
+TOY_MODE = "strict"
+TOY_META = "{}"
+"#,
+            meta.display()
+        ),
+    ))
+    .expect("arg oneshot manifest");
+    let handle = BackendHandle::spawn_manifest(
+        &manifest,
+        Some(&dir.path),
+        None,
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("spawn arg oneshot");
+    let result = submit_and_wait(&handle, 1, "1 + 2");
+    assert!(result.ok, "{result:?}");
+    assert_eq!(result.text.as_deref(), Some("eval:1 + 2"));
+    let pwd = std::fs::read_to_string(meta.join("pwd.txt")).expect("pwd");
+    assert_eq!(
+        std::fs::canonicalize(pwd.trim()).expect("canonical pwd"),
+        std::fs::canonicalize(&work).expect("canonical work")
+    );
+    let args = std::fs::read_to_string(meta.join("args.txt")).expect("args");
+    assert!(args.contains("--batch\n"), "{args:?}");
+    assert!(args.contains("--eval\n1 + 2\n"), "{args:?}");
+    assert!(args.contains("--prelude\n"), "{args:?}");
+    let env = std::fs::read_to_string(meta.join("env.txt")).expect("env");
+    assert_eq!(env, "ENV=strict\n");
+    let prelude = std::fs::read_to_string(meta.join("prelude.txt")).expect("prelude copy");
+    assert_eq!(prelude, "x := 1\ny := 2\n");
+    let prelude_path = std::fs::read_to_string(meta.join("prelude_path.txt"))
+        .expect("prelude path")
+        .trim()
+        .to_string();
+    assert!(
+        !Path::new(&prelude_path).exists(),
+        "temporary prelude file must be cleaned up: {prelude_path}"
+    );
+    let parent = Path::new(&prelude_path)
+        .parent()
+        .expect("prelude parent")
+        .to_path_buf();
+    assert!(
+        !parent.exists(),
+        "temporary prelude directory must be cleaned up: {}",
+        parent.display()
+    );
+    handle.shutdown();
+}
+
+#[test]
+fn oneshot_cli_maps_exit_codes_stderr_and_spawn_failures() {
+    let dir = TempDir::new("oneshot-errors");
+    let script = dir.path.join("worker.sh");
+    write_executable(
+        &script,
+        r#"#!/bin/sh
+case "$2" in
+  listed) echo "bad syntax" >&2; exit 2 ;;
+  other) echo "tool broke" >&2; exit 7 ;;
+  stderr) echo "answer 4"; echo "warning only" >&2; exit 0 ;;
+  ok) echo "4" ;;
+esac
+"#,
+    );
+    let manifest = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_errors",
+        "mode = \"direct\"\n",
+        r#"external_script = "worker.sh"
+input = "arg"
+args_template = ["--eval", "{input}"]
+error_exit_codes = [2]
+stderr_is_error = true
+"#,
+    ))
+    .expect("error manifest");
+    let handle = BackendHandle::spawn_manifest(
+        &manifest,
+        Some(&dir.path),
+        None,
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("spawn error oneshot");
+    let listed = submit_and_wait(&handle, 1, "listed");
+    assert!(!listed.ok);
+    assert_eq!(
+        listed.error.as_ref().map(|e| e.kind.as_str()),
+        Some("EvaluationError")
+    );
+    assert_eq!(
+        listed.error.as_ref().map(|e| e.message.as_str()),
+        Some("bad syntax")
+    );
+    assert_eq!(listed.stderr, "bad syntax\n");
+
+    let other = submit_and_wait(&handle, 2, "other");
+    assert!(!other.ok);
+    assert_eq!(
+        other.error.as_ref().map(|e| e.kind.as_str()),
+        Some("ProcessError")
+    );
+    let message = &other.error.as_ref().expect("error").message;
+    assert!(message.contains("exited with status 7"), "{message}");
+    assert!(message.contains("tool broke"), "{message}");
+
+    let stderr_error = submit_and_wait(&handle, 3, "stderr");
+    assert!(!stderr_error.ok);
+    assert_eq!(
+        stderr_error.error.as_ref().map(|e| e.kind.as_str()),
+        Some("StderrError")
+    );
+    assert_eq!(
+        stderr_error.error.as_ref().map(|e| e.message.as_str()),
+        Some("warning only")
+    );
+    assert_eq!(stderr_error.stdout, "answer 4\n");
+    handle.shutdown();
+
+    let lenient = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_lenient",
+        "mode = \"direct\"\n",
+        r#"external_script = "worker.sh"
+input = "arg"
+args_template = ["--eval", "{input}"]
+error_exit_codes = [2]
+stderr_is_error = false
+"#,
+    ))
+    .expect("lenient manifest");
+    let handle = BackendHandle::spawn_manifest(
+        &lenient,
+        Some(&dir.path),
+        None,
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("spawn lenient oneshot");
+    let ok = submit_and_wait(&handle, 4, "stderr");
+    assert!(ok.ok, "{ok:?}");
+    assert_eq!(ok.text.as_deref(), Some("answer 4"));
+    assert_eq!(ok.stderr, "warning only\n");
+    handle.shutdown();
+
+    let spawn_missing = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_spawn_missing",
+        "mode = \"direct\"\n",
+        r#"command = ["/nonexistent/localcas-oneshot-missing"]
+input = "arg"
+args_template = ["{input}"]
+"#,
+    ))
+    .expect("spawn failure manifest");
+    let handle = BackendHandle::spawn_manifest(
+        &spawn_missing,
+        Some(&dir.path),
+        None,
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("compile spawn missing");
+    let failed = submit_and_wait(&handle, 5, "1+1");
+    assert!(!failed.ok);
+    assert_eq!(
+        failed.error.as_ref().map(|e| e.kind.as_str()),
+        Some("SpawnError")
+    );
+    assert!(failed
+        .error
+        .as_ref()
+        .expect("spawn error")
+        .message
+        .contains("failed to start Toy Oneshot worker with /nonexistent/localcas-oneshot-missing"));
+    // A per-request spawn failure leaves the stateless backend ready for later requests.
+    let failed_again = submit_and_wait(&handle, 6, "2+2");
+    assert!(!failed_again.ok);
+    handle.shutdown();
+}
+
+#[test]
+fn oneshot_cli_timeout_and_cancel_kill_process_and_stay_usable() {
+    let dir = TempDir::new("oneshot-timeout");
+    let meta = dir.path.join("meta");
+    std::fs::create_dir_all(&meta).expect("create meta");
+    let script = dir.path.join("worker.sh");
+    write_executable(
+        &script,
+        &format!(
+            r#"#!/bin/sh
+case "$2" in
+  sleep_timeout) exec sleep 10 ;;
+  sleep_cancel) echo $$ > '{meta}/pid.txt'; exec sleep 10 ;;
+  *) echo "alive:$2" ;;
+esac
+"#,
+            meta = meta.display()
+        ),
+    );
+    let manifest = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_timeout",
+        "mode = \"direct\"\n",
+        &format!(
+            r#"external_script = "worker.sh"
+input = "arg"
+args_template = ["--eval", "{{input}}"]
+timeout_secs = 1
+
+[worker.env]
+TOY_META = "{}"
+"#,
+            meta.display()
+        ),
+    ))
+    .expect("timeout manifest");
+    let handle = BackendHandle::spawn_manifest(
+        &manifest,
+        Some(&dir.path),
+        None,
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("spawn timeout oneshot");
+    let started = Instant::now();
+    handle.submit(request(1, EvalKind::Expression, "sleep_timeout", None));
+    let timed_out = match wait_for_event(&handle, "timeout completed", |event| {
+        matches!(event, BackendEvent::Completed { id: 1, .. })
+    }) {
+        BackendEvent::Completed { outcome, .. } => outcome.expect("timeout result"),
+        _ => unreachable!(),
+    };
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(!timed_out.ok);
+    assert_eq!(
+        timed_out.error.as_ref().map(|e| e.kind.as_str()),
+        Some("Timeout")
+    );
+    assert!(timed_out
+        .error
+        .as_ref()
+        .expect("timeout error")
+        .message
+        .contains("timed out after 1 s"));
+
+    let alive = submit_and_wait(&handle, 2, "next");
+    assert!(alive.ok, "{alive:?}");
+    assert_eq!(alive.text.as_deref(), Some("alive:next"));
+
+    handle.submit(request(3, EvalKind::Expression, "sleep_cancel", None));
+    wait_for_event(&handle, "started cancel", |event| {
+        matches!(event, BackendEvent::Started { id: 3 })
+    });
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !meta.join("pid.txt").exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let pid = std::fs::read_to_string(meta.join("pid.txt"))
+        .expect("pid file")
+        .trim()
+        .to_string();
+    handle.cancel(3);
+    wait_for_event(&handle, "cancelled", |event| {
+        matches!(event, BackendEvent::Cancelled { id: 3 })
+    });
+    let alive = submit_and_wait(&handle, 4, "after_cancel");
+    assert!(alive.ok, "{alive:?}");
+    assert_eq!(alive.text.as_deref(), Some("alive:after_cancel"));
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Command::new("kill")
+        .args(["-0", &pid])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+        && Instant::now() < deadline
+    {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let still_alive = Command::new("kill")
+        .args(["-0", &pid])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    assert!(!still_alive, "cancelled child process {pid} must be killed");
+    handle.shutdown();
+}
+
+#[test]
+fn direct_discovery_target_regex_timeout_startup_errors_and_env_binding() {
+    let dir = TempDir::new("direct-target");
+    let target = dir.path.join("target.sh");
+    write_executable(
+        &target,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then\n  printf 'banner\\nToyTool 3.4.5 (release)\\n'\n  exit 0\nfi\nexit 1\n",
+    );
+    let worker = dir.path.join("worker.sh");
+    write_executable(
+        &worker,
+        "#!/bin/sh\nprintf 'path=%s version=%s\\n' \"$LOCALCAS_TOY_DIRECT_PATH\" \"$LOCALCAS_TOY_DIRECT_VERSION\"\n",
+    );
+    let discovery = r#"mode = "direct"
+
+[discovery.target]
+program_candidates = ["/nonexistent/localcas-toy-target"]
+version_args = ["--version"]
+version_regex = "ToyTool ([0-9]+\\.[0-9]+\\.[0-9]+)"
+version_source = "stdout"
+program_env = "LOCALCAS_TOY_DIRECT_PATH"
+version_env = "LOCALCAS_TOY_DIRECT_VERSION"
+missing_error = "missing target: {failures}"
+startup_error = "startup failed for {path}: {err}"
+probe_timeout_secs = 2
+"#;
+    let manifest = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_target",
+        discovery,
+        "external_script = \"worker.sh\"\ninput = \"stdin\"\n",
+    ))
+    .expect("direct target manifest");
+    let handle = BackendHandle::spawn_manifest(
+        &manifest,
+        Some(&dir.path),
+        Some(target.display().to_string()),
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("spawn direct target oneshot");
+    wait_ready(&handle, "Toy Oneshot (oneshot)");
+    let result = submit_and_wait(&handle, 1, "2+2");
+    assert!(result.ok, "{result:?}");
+    assert_eq!(
+        result.text.as_deref(),
+        Some(format!("path={} version=Toy Oneshot 3.4.5", target.display()).as_str())
+    );
+    handle.shutdown();
+
+    let missing = discover_manifest(&manifest, None).expect_err("missing target");
+    assert!(missing.starts_with("missing target:"), "{missing}");
+    assert!(
+        missing.contains("/nonexistent/localcas-toy-target"),
+        "{missing}"
+    );
+    let invalid_override = discover_manifest(&manifest, Some("/nonexistent/localcas-override"))
+        .expect_err("bad override");
+    assert!(
+        invalid_override.contains("/nonexistent/localcas-override"),
+        "{invalid_override}"
+    );
+
+    let bad_output = dir.path.join("bad-output.sh");
+    write_executable(&bad_output, "#!/bin/sh\necho 'no version here'\nexit 0\n");
+    let err = discover_manifest(&manifest, Some(&bad_output.display().to_string()))
+        .expect_err("bad version output");
+    assert!(err.contains("unexpected"), "{err}");
+
+    let slow = dir.path.join("slow.sh");
+    write_executable(
+        &slow,
+        "#!/bin/sh\necho starting\nsleep 5\necho 'ToyTool 1.0.0'\n",
+    );
+    let slow_discovery = r#"mode = "direct"
+
+[discovery.target]
+program_candidates = ["/nonexistent/slow"]
+version_args = ["--version"]
+version_marker = "ToyTool"
+missing_error = "missing: {failures}"
+probe_timeout_secs = 1
+"#;
+    let slow_manifest = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_target_slow",
+        slow_discovery,
+        "external_script = \"worker.sh\"\ninput = \"stdin\"\n",
+    ))
+    .expect("slow target manifest");
+    let start = Instant::now();
+    let err = discover_manifest(&slow_manifest, Some(&slow.display().to_string()))
+        .expect_err("probe timeout");
+    assert!(start.elapsed() < Duration::from_secs(4));
+    assert!(err.contains("timed out after 1s"), "{err}");
+
+    let startup_discovery = r#"mode = "direct"
+
+[discovery.target]
+program_candidates = ["/nonexistent/localcas-toy-startup"]
+version_args = ["--version"]
+missing_error = "missing: {failures}"
+startup_error = "startup failed for {path}: {err}"
+"#;
+    let startup_manifest = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_target_startup",
+        startup_discovery,
+        "external_script = \"worker.sh\"\ninput = \"stdin\"\n",
+    ))
+    .expect("startup target manifest");
+    let target_meta = startup_manifest.discovery.target.as_ref().expect("target");
+    let err = discover_manifest_target(target_meta, "Toy Oneshot", None)
+        .expect_err("startup error template");
+    assert!(err.starts_with("missing:"), "{err}");
+    assert!(
+        err.contains("startup failed for /nonexistent/localcas-toy-startup"),
+        "{err}"
+    );
+}
+
+#[test]
+fn oneshot_cli_command_argv_is_never_evaluated_by_a_shell() {
+    let dir = TempDir::new("oneshot-noshell");
+    let marker = dir.path.join("shell-injection-marker");
+    let manifest = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_noshell",
+        "mode = \"direct\"\n",
+        r#"command = ["/bin/echo"]
+input = "arg"
+args_template = ["{input}"]
+"#,
+    ))
+    .expect("noshell manifest");
+    let handle = BackendHandle::spawn_manifest(
+        &manifest,
+        Some(&dir.path),
+        None,
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("spawn noshell");
+    let injection = format!("$(touch {}) ; touch {}", marker.display(), marker.display());
+    let result = submit_and_wait(&handle, 1, &injection);
+    assert!(result.ok, "{result:?}");
+    assert_eq!(result.text.as_deref(), Some(injection.as_str()));
+    assert!(
+        !marker.exists(),
+        "command argv must not be interpreted by a shell"
+    );
+    handle.shutdown();
+
+    // Runtime working_dir confinement rejects symlink escapes.
+    #[cfg(unix)]
+    {
+        let outside = TempDir::new("oneshot-work-outside");
+        std::os::unix::fs::symlink(&outside.path, dir.path.join("escape"))
+            .expect("symlink working dir");
+        let escape_manifest = load_manifest(&oneshot_manifest_toml(
+            "toy_oneshot_work_escape",
+            "mode = \"direct\"\n",
+            "command = [\"/bin/echo\"]\ninput = \"arg\"\nargs_template = [\"{input}\"]\nworking_dir = \"escape\"\n",
+        ))
+        .expect("escape manifest");
+        let err = manifest_runtime_spec(&escape_manifest, Some(&dir.path))
+            .expect_err("symlink working_dir escape rejected");
+        assert!(err.contains("escapes the manifest directory"), "{err}");
+    }
+}

@@ -19,6 +19,7 @@ pub mod maxima;
 pub mod pari_gp;
 pub mod protocol;
 pub mod qalculate;
+pub mod regex_lite;
 pub mod registry;
 pub mod sympy;
 pub mod worker;
@@ -38,12 +39,14 @@ pub use lowering::{
     PariGpLowering, QalculateLowering, SageLowering, SymPyLowering,
 };
 pub use manifest::{
-    builtin_manifests, builtin_worker_script, load_manifest, load_manifest_file,
-    load_manifests_from_dir, BackendManifest, BackendMetadata, BuiltinAdapter, CatalogConfig,
-    CatalogConstant, CatalogKind, DiscoveryConfig, DiscoveryMode, DiscoveryTarget, LoweringKind,
-    ManifestCandidate, ManifestCapabilities, ManifestDirectoryLoad, ManifestError,
-    ManifestFileError, ManifestLowering, SyntaxMapping, Template, VersionSource, WorkerConfig,
-    WorkerEntryPoint, WorkerProtocol, MAXIMA_MANIFEST_TOML, PARI_GP_MANIFEST_TOML,
+    builtin_manifests, builtin_worker_script, load_external_catalog_file, load_manifest,
+    load_manifest_file, load_manifests_from_dir, BackendManifest, BackendMetadata, BuiltinAdapter,
+    CatalogConfig, CatalogConstant, CatalogKind, DiscoveryConfig, DiscoveryMode, DiscoveryTarget,
+    LoweringKind, ManifestCandidate, ManifestCapabilities, ManifestDirectoryLoad, ManifestError,
+    ManifestFileError, ManifestLowering, NormalizationRule, OneshotConfig, OneshotInputMode,
+    OneshotLineEndings, OutputFraming, SyntaxMapping, Template, VersionSource, WorkerConfig,
+    WorkerEntryPoint, WorkerProtocol, MAXIMA_MANIFEST_TOML, MAX_EXTERNAL_CATALOG_BYTES,
+    MAX_EXTERNAL_CATALOG_ENTRIES, MAX_WORKER_OUTPUT_RULES, PARI_GP_MANIFEST_TOML,
     QALCULATE_MANIFEST_TOML, SAGE_MANIFEST_TOML, SCHEMA_VERSION, SYMPY_MANIFEST_TOML,
 };
 pub use manifest_runtime::{

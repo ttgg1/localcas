@@ -2658,3 +2658,99 @@ fn manifest_inline_catalog_ui_renders_only_manifest_entries() {
     assert!(!all.contains("SciPy key"), "{all}");
     assert!(!all.contains("Qalculate!"), "{all}");
 }
+
+#[test]
+fn manifest_external_catalog_loads_rows_and_handles_restart_errors() {
+    use crate::cas::load_manifest_file;
+
+    let dir = TestDir::new("manifest-external-catalog");
+    let source = inline_manifest_toml("toy_external", "Toy External", "inline");
+    let catalog_start = source.find("[catalog]").expect("catalog table");
+    let syntax_start = source.find("\n[syntax]\n").expect("syntax table");
+    let external_source = format!(
+        "{}[catalog]\nkind = \"external\"\npath = \"constants.toml\"\n{}",
+        &source[..catalog_start],
+        &source[syntax_start..]
+    );
+    let manifest_path = dir.path().join("toy_external.toml");
+    fs::write(&manifest_path, external_source).expect("write external manifest");
+    fs::write(
+        dir.path().join("constants.toml"),
+        r##"[[constants]]
+slug = "c"
+token = "#c"
+title = "Toy speed of light"
+description = "Toy physical constant from external TOML."
+value = "299792458"
+units = "m s^-1"
+physical = true
+category = "physical"
+aliases = ["speed_of_light"]
+provenance = "Toy external file"
+
+[[constants]]
+slug = "golden_ratio"
+token = "golden_ratio"
+title = "Toy golden ratio"
+description = "Toy mathematical constant from external TOML."
+value = "1.618"
+physical = false
+category = "mathematical"
+aliases = ["phi_toy"]
+"##,
+    )
+    .expect("write external catalog");
+    let manifest = load_manifest_file(&manifest_path).expect("external manifest loads");
+
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    state.set_active_manifest(&manifest);
+    assert!(state.constants_supported());
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        2
+    );
+    let c = state
+        .constants_catalog
+        .get("manifest:toy_external:c")
+        .expect("external c row");
+    assert_eq!(c.source, ConstantSource::Manifest("Toy External".into()));
+    assert_eq!(c.insert, "#c");
+    assert_eq!(c.value, "299792458");
+    assert_eq!(c.codata.as_deref(), Some("Toy external file"));
+    let rows = crate::assist::constant_picker_rows(&state.constants_catalog, "speed_of_light");
+    assert!(rows.iter().any(|row| row.insert_text == "#speed_of_light"));
+    let fixes = crate::assist::quick_fixes_for_error_with_prefix(
+        "#sped_of_light",
+        &state.constants_catalog,
+        &[],
+        "toy:",
+    );
+    assert!(fixes.iter().any(|fix| fix.new_input == "#c"));
+
+    // Worker/stale outcomes do not leak rows; errors preserve external rows.
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        2
+    );
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    state.set_constants_outcome(Err("transport failed".into()));
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        2
+    );
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Error("transport failed".into())
+    );
+    state.reset_constants_for_restart();
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        2
+    );
+}

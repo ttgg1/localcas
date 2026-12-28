@@ -10,12 +10,13 @@ use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use crate::cas::manifest_runtime::{kill_child_tree, OneshotRunOutcome, OneshotRuntime};
 use crate::cas::protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
 use crate::cas::{
     BackendCapabilities, BackendDescriptor, BackendEvent, BackendId, BackendRequest, BackendResult,
@@ -85,6 +86,7 @@ pub struct RuntimeWorkerSpec {
     pub(crate) discover: RuntimeDiscoveryFn,
     pub(crate) discovery_error: RuntimeDiscoveryErrorFn,
     pub(crate) spawn: RuntimeSpawnFn,
+    pub(crate) oneshot: Option<Arc<OneshotRuntime>>,
 }
 
 impl std::fmt::Debug for RuntimeWorkerSpec {
@@ -96,6 +98,7 @@ impl std::fmt::Debug for RuntimeWorkerSpec {
             .field("raw_code_label", &self.raw_code_label)
             .field("thread_prefix", &self.thread_prefix)
             .field("handshake_timeout", &self.handshake_timeout)
+            .field("oneshot", &self.oneshot.is_some())
             .finish()
     }
 }
@@ -112,6 +115,7 @@ impl RuntimeWorkerSpec {
         discover: RuntimeDiscoveryFn,
         discovery_error: RuntimeDiscoveryErrorFn,
         spawn: RuntimeSpawnFn,
+        oneshot: Option<Arc<OneshotRuntime>>,
     ) -> Self {
         Self {
             id,
@@ -123,6 +127,7 @@ impl RuntimeWorkerSpec {
             discover,
             discovery_error,
             spawn,
+            oneshot,
         }
     }
 
@@ -147,6 +152,7 @@ impl RuntimeWorkerSpec {
             discover,
             discovery_error,
             spawn,
+            oneshot: None,
         }
     }
 
@@ -531,6 +537,13 @@ enum Message {
     Shutdown,
     WorkerResponse { generation: u64, response: Response },
     WorkerClosed { generation: u64, reason: String },
+    OneshotOutcome { id: u64, outcome: OneshotRunOutcome },
+}
+
+struct ActiveOneshot {
+    id: u64,
+    stop: Arc<AtomicBool>,
+    child: Arc<Mutex<Option<Child>>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -651,6 +664,10 @@ impl Supervisor {
     }
 
     fn run(mut self) {
+        if self.spec.oneshot.is_some() {
+            self.run_oneshot();
+            return;
+        }
         let _ = std::fs::create_dir_all(&self.plot_dir);
         self.emit(BackendEvent::Status(BackendStatus::Starting));
         self.begin_handshake(false);
@@ -691,9 +708,195 @@ impl Supervisor {
                 Message::WorkerClosed { generation, reason } => {
                     self.on_worker_closed(generation, reason)
                 }
+                Message::OneshotOutcome { .. } => {}
             }
         }
         self.kill_worker();
+    }
+
+    fn run_oneshot(mut self) {
+        let _ = std::fs::create_dir_all(&self.plot_dir);
+        self.emit(BackendEvent::Status(BackendStatus::Starting));
+        let mut ready = false;
+        let mut running: Option<ActiveOneshot> = None;
+        let mut queue: VecDeque<BackendRequest> = VecDeque::new();
+        let mut constants_emitted = false;
+        let Some(runtime) = self.spec.oneshot.clone() else {
+            return;
+        };
+        let display_name = self.spec.descriptor.display_name.clone();
+        let discover_and_ready = |this: &mut Supervisor,
+                                  ready: &mut bool,
+                                  constants_emitted: &mut bool|
+         -> Result<(), String> {
+            match (this.spec.discover)(this.interpreter_override.as_deref()) {
+                Ok(interpreter) => {
+                    this.interpreter = Some(interpreter);
+                    *ready = true;
+                    let version = format!("{display_name} (oneshot)");
+                    this.emit(BackendEvent::Status(BackendStatus::Ready { version }));
+                    if !*constants_emitted {
+                        *constants_emitted = true;
+                        this.emit(BackendEvent::ConstantsLoaded {
+                            outcome: Ok(ConstantsCatalog {
+                                available: false,
+                                codata: None,
+                                entries: Vec::new(),
+                                error: None,
+                            }),
+                        });
+                    }
+                    Ok(())
+                }
+                Err(err) => {
+                    let message = (this.spec.discovery_error)(&err);
+                    this.emit(BackendEvent::Status(BackendStatus::Error(message.clone())));
+                    Err(message)
+                }
+            }
+        };
+        let _ = discover_and_ready(&mut self, &mut ready, &mut constants_emitted);
+        while let Ok(message) = self.input_rx.recv() {
+            match message {
+                Message::Shutdown => {
+                    if let Some(active) = running.take() {
+                        active.stop.store(true, Ordering::SeqCst);
+                        if let Ok(mut slot) = active.child.lock() {
+                            if let Some(mut child) = slot.take() {
+                                kill_child_tree(&mut child);
+                                let _ = child.wait();
+                            }
+                        }
+                    }
+                    break;
+                }
+                Message::Submit(request) => {
+                    if !ready {
+                        match discover_and_ready(&mut self, &mut ready, &mut constants_emitted) {
+                            Ok(()) => {
+                                queue.push_back(request);
+                                self.pump_oneshot(
+                                    &runtime,
+                                    &mut queue,
+                                    &mut running,
+                                    &display_name,
+                                );
+                            }
+                            Err(message) => {
+                                self.emit(BackendEvent::Completed {
+                                    id: request.id,
+                                    outcome: Err(message),
+                                });
+                            }
+                        }
+                        continue;
+                    }
+                    queue.push_back(request);
+                    self.pump_oneshot(&runtime, &mut queue, &mut running, &display_name);
+                }
+                Message::Cancel(id) => {
+                    if let Some(position) = queue.iter().position(|request| request.id == id) {
+                        queue.remove(position);
+                        self.emit(BackendEvent::Cancelled { id });
+                    } else if running.as_ref().is_some_and(|active| active.id == id) {
+                        if let Some(active) = running.take() {
+                            active.stop.store(true, Ordering::SeqCst);
+                            if let Ok(mut slot) = active.child.lock() {
+                                if let Some(mut child) = slot.take() {
+                                    kill_child_tree(&mut child);
+                                    let _ = child.wait();
+                                }
+                            }
+                        }
+                        self.emit(BackendEvent::Cancelled { id });
+                        self.pump_oneshot(&runtime, &mut queue, &mut running, &display_name);
+                    }
+                }
+                Message::RefreshConstants => {
+                    self.emit(BackendEvent::ConstantsLoaded {
+                        outcome: Ok(ConstantsCatalog {
+                            available: false,
+                            codata: None,
+                            entries: Vec::new(),
+                            error: None,
+                        }),
+                    });
+                }
+                Message::OneshotOutcome { id, outcome } => {
+                    if running.as_ref().is_some_and(|active| active.id == id) {
+                        running = None;
+                        match outcome {
+                            OneshotRunOutcome::Cancelled => {
+                                self.emit(BackendEvent::Cancelled { id });
+                            }
+                            OneshotRunOutcome::Completed(result) => {
+                                self.emit(BackendEvent::Completed {
+                                    id,
+                                    outcome: Ok(result),
+                                });
+                            }
+                        }
+                        self.pump_oneshot(&runtime, &mut queue, &mut running, &display_name);
+                    } else if matches!(outcome, OneshotRunOutcome::Completed(_)) {
+                        // Late outcome from a cancelled request: ignore.
+                    }
+                }
+                Message::WorkerResponse { .. } | Message::WorkerClosed { .. } => {}
+            }
+        }
+    }
+
+    fn pump_oneshot(
+        &self,
+        runtime: &Arc<OneshotRuntime>,
+        queue: &mut VecDeque<BackendRequest>,
+        running: &mut Option<ActiveOneshot>,
+        display_name: &str,
+    ) {
+        if running.is_some() {
+            return;
+        }
+        let Some(request) = queue.pop_front() else {
+            return;
+        };
+        let Some(interpreter) = self.interpreter.clone() else {
+            self.emit(BackendEvent::Completed {
+                id: request.id,
+                outcome: Err(format!(
+                    "{display_name} oneshot worker has no discovery result"
+                )),
+            });
+            return;
+        };
+        let id = request.id;
+        let stop = Arc::new(AtomicBool::new(false));
+        let child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
+        let runtime = runtime.clone();
+        let stop_thread = stop.clone();
+        let child_thread = child.clone();
+        let commands = self.commands.clone();
+        let evaluator = move || {
+            let outcome = runtime.run(&request.code, &interpreter, &stop_thread, &child_thread);
+            let _ = commands.send(Message::OneshotOutcome { id, outcome });
+        };
+        let thread_name = format!("localcas-{}-oneshot", self.spec.thread_prefix);
+        match std::thread::Builder::new()
+            .name(thread_name)
+            .spawn(evaluator)
+        {
+            Ok(_) => {
+                self.emit(BackendEvent::Started { id });
+                *running = Some(ActiveOneshot { id, stop, child });
+            }
+            Err(err) => {
+                self.emit(BackendEvent::Completed {
+                    id,
+                    outcome: Err(format!(
+                        "{display_name} failed to spawn oneshot request thread: {err}"
+                    )),
+                });
+            }
+        }
     }
 
     fn begin_handshake(&mut self, replay_after: bool) {

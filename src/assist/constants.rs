@@ -1422,4 +1422,157 @@ physical_constant_template = "const('{name}')"
         assert!(rows.iter().any(|row| row.insert_text == "#c"), "{rows:?}");
         assert!(rows.iter().all(|row| row.insert_text != "c"), "{rows:?}");
     }
+    fn write_external_manifest(
+        dir: &std::path::Path,
+        filename: &str,
+    ) -> crate::cas::BackendManifest {
+        std::fs::create_dir_all(dir).expect("create external manifest dir");
+        std::fs::write(
+            dir.join("constants.json"),
+            r##"{
+  "constants": [
+    {
+      "slug": "c",
+      "token": "#c",
+      "title": "Toy speed of light",
+      "description": "Toy physical constant from an external file.",
+      "value": "299792458",
+      "units": "m s^-1",
+      "physical": true,
+      "category": "physical",
+      "aliases": ["speed_of_light", "light"],
+      "latex": "c",
+      "provenance": "Toy external catalog"
+    },
+    {
+      "slug": "golden_ratio",
+      "token": "golden_ratio",
+      "title": "Toy golden ratio",
+      "description": "Toy mathematical constant from an external file.",
+      "value": "1.618033988749895",
+      "physical": false,
+      "category": "mathematical",
+      "aliases": ["phi_toy"]
+    }
+  ]
+}"##,
+        )
+        .expect("write external catalog");
+        let source = r##"schema_version = 2
+
+[backend]
+id = "toy_external_cas"
+display_name = "Toy External CAS"
+code_label = "Toy"
+error_label = "Toy error"
+raw_code_label = "raw toy"
+thread_prefix = "toy"
+override_key = "toy_external_path"
+override_env = ""
+
+[discovery]
+mode = "direct"
+
+[worker]
+protocol = "json_lines"
+startup_timeout_secs = 5
+command = ["/bin/true"]
+args = []
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = false
+exact_rationals = true
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = true
+plots = false
+raw_code = false
+session_assignments = true
+replay = false
+advanced_helpers = false
+
+[catalog]
+kind = "external"
+path = "constants.json"
+
+[syntax]
+raw_prefix = "toy:"
+assignment_template = "{name} := {value}"
+constant_template = "const('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "fact({expr})"
+physical_constant_template = "const('{name}')"
+
+[syntax.constants]
+
+[syntax.functions]
+"##;
+        let path = dir.join(filename);
+        std::fs::write(&path, source).expect("write manifest");
+        crate::cas::load_manifest_file(&path).expect("external manifest loads")
+    }
+
+    #[test]
+    fn external_manifest_catalog_loads_picker_inline_and_provenance() {
+        let unique = format!(
+            "localcas-assist-external-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or(0)
+        );
+        let dir = std::env::temp_dir().join(unique);
+        let manifest = write_external_manifest(&dir, "toy_external.toml");
+        let catalog = ConstantsCatalog::manifest_catalog(&manifest);
+        assert!(catalog.available);
+        assert_eq!(catalog.manifest_catalog_entries().count(), 2);
+        let c = catalog
+            .get("manifest:toy_external_cas:c")
+            .expect("external constant c");
+        assert_eq!(
+            c.source,
+            ConstantSource::Manifest("Toy External CAS".into())
+        );
+        assert_eq!(c.category, ConstantCategory::Physical);
+        assert_eq!(c.insert, "#c");
+        assert_eq!(c.units.as_deref(), Some("m s^-1"));
+        assert_eq!(c.codata.as_deref(), Some("Toy external catalog"));
+        let golden = catalog
+            .get("manifest:toy_external_cas:golden_ratio")
+            .expect("external golden ratio");
+        assert_eq!(golden.category, ConstantCategory::Mathematical);
+        assert_eq!(golden.insert, "golden_ratio");
+
+        let rows = constant_picker_rows(&catalog, "speed_of_light");
+        assert!(rows.iter().any(|row| row.insert_text == "#speed_of_light"));
+        let rows = constant_picker_rows(&catalog, "phi_toy");
+        assert!(rows.iter().any(|row| row.insert_text == "phi_toy"));
+        let details = constant_for_token(&catalog, "#c").expect("#c external lookup");
+        assert_eq!(details.token, "#c");
+        assert_eq!(details.value_units, "299792458 m s^-1");
+        assert_eq!(details.provenance, "Toy external catalog");
+        let math = constant_for_token(&catalog, "golden_ratio").expect("external bare token");
+        assert_eq!(math.token, "golden_ratio");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

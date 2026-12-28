@@ -284,9 +284,9 @@ calling its worker. Localcas also loads user-defined TOML backend manifests
 from `$XDG_CONFIG_HOME/localcas/manifests` (schema `schema_version = 2`); user
 backends appear in Settings after the five built-ins sorted by manifest file
 name and drive their own metadata, capabilities, lowering templates, catalogs,
-and generic JSON-lines worker launch. All workers run as local processes;
-backend discovery, execution, manifests, and constants loading make no network
-access.
+and generic JSON-lines or declarative `oneshot_cli` worker launch. All workers
+run as local processes; backend discovery, execution, manifests, and constants
+loading make no network access.
 
 ### Selection, discovery, and status
 
@@ -688,12 +688,14 @@ SageMath in Settings for units and conversions.`
   PARI/GP reject physical constants and units entirely. A custom manifest can
   declare `[catalog] kind = "inline"` with `[[catalog.constants]]` entries
   (`slug`, `token`, `title`, `description`, `value`, `aliases`, and optional
-  `units`, `physical`, `latex`, `provenance`); these become static
-  `ConstantSource::Manifest` rows in the browser, `#` picker, inline help,
-  and quick fixes with the manifest display name as provenance. `kind =
-  "worker"` loads runtime SciPy constants, `kind = "qalculate"` uses the
-  built-in Qalculate! catalog, and `kind = "none"` (the custom default) shows
-  a capability-aware unavailable state with no stale rows.
+  `units`, `physical`, `category`, `latex`, `provenance`), or `kind =
+  "external"` with a relative `.json`/`.toml` metadata `path` confined to the
+  manifest directory; both become static `ConstantSource::Manifest` rows in
+  the browser, `#` picker, inline help, and quick fixes with the manifest
+  display name as provenance. `kind = "worker"` loads runtime SciPy constants,
+  `kind = "qalculate"` uses the built-in Qalculate! catalog, and `kind =
+  "none"` (the custom default) shows a capability-aware unavailable state with
+  no stale rows.
 
 ### Switching and history provenance
 
@@ -754,22 +756,40 @@ Schema v2 tables are:
   `python_probe`). `python_probe` requires `probe`, ordered
   `[[discovery.candidates]]` (`program`, optional `args`),
   `missing_interpreter_error` (`{failures}`), and `discovery_error` (`{err}`),
-  and may declare `[discovery.target]` executable validation metadata: required
-  `program_candidates`, `version_args`, `missing_error`, and optional
-  `version_marker`, `version_source = "stdout" | "stderr" | "both"` (default
-  `"both"`), `program_env`, `version_env`, `override_error`, and
-  `command_label`. `direct` allows only `mode`.
-- `[worker]`: `protocol = "json_lines"`, `startup_timeout_secs >= 1`, optional
-  `args`/`env`/`spawn_error`, and exactly one entry point: relative
-  `embedded_script`, relative `embedded_scripts` list, relative
-  `external_script`, or non-empty `command` argv.
+  and either mode may declare `[discovery.target]` executable validation
+  metadata: required `program_candidates`, `version_args`, `missing_error`,
+  and optional `version_marker`, `version_source = "stdout" | "stderr" |
+  "both"` (default `"both"`), `program_env`, `version_env`, `override_error`,
+  and `command_label`, plus `version_regex` (bounded dependency-free regex),
+  `startup_error` (`{path}`/`{err}`), and `probe_timeout_secs` (default `5`).
+  `direct` allows `mode` and optional `target`; runtime validates the target
+  executable/version and binds its env to launches.
+- `[worker]`: `protocol = "json_lines" | "oneshot_cli"`,
+  `startup_timeout_secs >= 1`, optional `args`/`env`/`spawn_error`, and exactly
+  one entry point: for `json_lines` relative `embedded_script`, relative
+  `embedded_scripts` list, relative `external_script`, or non-empty `command`
+  argv; for `oneshot_cli` one relative `external_script` or `command` argv
+  plus `input = "stdin" | "arg"` (`arg` needs `args_template` containing
+  `{input}` exactly once), optional `timeout_secs`, relative `working_dir`,
+  `prelude` lines, `prelude_args` containing `{prelude_file}`, `line_endings =
+  "lf" | "crlf" | "none"`, `output_framing = "whole_stdout" | "last_line" |
+  "markers"` with `begin_marker`/`end_marker`, `stderr_is_error`,
+  `error_exit_codes`, and `[[worker.output_rules]]` (`trim`, `strip_prefix`,
+  `strip_suffix`, `replace`, `regex_replace`). One-shot CLI workers spawn one
+  argv-only process per evaluation, enforce timeout/kill on cancel, and are
+  stateless: their manifests require `session_assignments = false`, `replay =
+  false`, `cancellation_strategy = "none"`, and no `worker` catalog.
 - `[capabilities]`: all 21 backend feature booleans plus
   `cancellation_strategy` (`"kill_and_replay"` or `"none"`).
-- `[catalog]` optional: `kind = "worker" | "none" | "inline" | "qalculate"`
-  (`none` default for custom manifests); `inline` requires
-  `[[catalog.constants]]` entries with `slug`, `token`, `title`, `description`,
-  `value`, `aliases`, and optional `units`, `physical`, `latex`,
-  `provenance`.
+- `[catalog]` optional: `kind = "worker" | "none" | "inline" | "qalculate" |
+  "external"` (`none` default for custom manifests); `inline` requires
+  `[[catalog.constants]]` entries (`slug`, `token`, `title`, `description`,
+  `value`, `aliases`, and optional `units`, `physical`, `latex`, `provenance`)
+  that may also declare optional `category = "mathematical" | "physical"`
+  consistent with `physical`; `external` requires a relative `path` (`.json` or `.toml`)
+  confined to the manifest directory, bounded to 256 entries and 256 KiB,
+  loaded purely at file/registry load into the same `ConstantSource::Manifest`
+  catalog rows with errors reported per manifest/file under `catalog.path`.
 - `[syntax]`: `lowering = "manifest" | "builtin_adapter"` (default
   `manifest`), optional `adapter`, raw prefix/operators, templates for
   assignment/constants/calls and calculus/solve/matrix/vector/unit/conversion/
@@ -803,9 +823,12 @@ JSON-lines protocol unchanged: requests are `{"type":"ping","id":...}`,
 or `{"type":"result","id":...,"ok":false,"error":{"kind":...,"message":...}}`,
 and `{"type":"constants","id":...,"ok":true,"available":false,"entries":[]}`.
 Startup honors `startup_timeout_secs`; `kill_and_replay` replays successful
-assignment/raw requests in order after cancel/crash. Schema v2 has no manifest
+assignment/raw requests in order after cancel/crash. Schema v2 JSON-lines workers have no manifest
 result-normalization rules, so external/embedded/command adapters must return
-already-normalized text/LaTeX and own parsing/wrapper stripping.
+already-normalized text/LaTeX and own parsing/wrapper stripping; declarative
+`oneshot_cli` workers perform framing, exit-code/stderr mapping, kill-on-
+cancel/timeout, and optional `[[worker.output_rules]]` normalization in the
+generic adapter.
 
 **Built-in transitional adapters and lowering**: built-in manifests declare
 `lowering = "builtin_adapter"` with `adapter = "sage" | "sympy" | "maxima" |

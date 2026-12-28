@@ -32,6 +32,7 @@ program = "/usr/bin/python"
 program_candidates = ["gp", "/usr/bin/gp"]
 version_args = ["--version"]
 version_marker = "GP/PARI CALCULATOR Version"
+probe_timeout_secs = 5
 version_source = "stderr"
 program_env = "LOCALCAS_GP_PATH"
 version_env = "LOCALCAS_GP_VERSION"
