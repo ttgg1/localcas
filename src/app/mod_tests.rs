@@ -1284,6 +1284,106 @@ fn button_center(texts: &[(String, egui::Rect)], label: &str) -> egui::Pos2 {
         })
 }
 
+fn render_settings_dialog(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> Vec<(String, egui::Rect)> {
+    let output = ctx.run_ui(raw_input(size, events), |ui| {
+        app.settings_dialog_ui(ui.ctx());
+    });
+    let texts = rendered_texts(&output);
+    output.drop_without_applying_deltas();
+    texts
+}
+
+fn backend_selector_label(registry: &BackendRegistry, id: BackendId) -> String {
+    let name = registry.display_name(id);
+    if id == BackendId::Sage {
+        format!("{name} (default)")
+    } else {
+        name
+    }
+}
+
+fn find_backend_option(
+    texts: &[(String, egui::Rect)],
+    label: &str,
+) -> Option<(String, egui::Rect)> {
+    let prefix = format!("{label} — ");
+    texts
+        .iter()
+        .find(|(text, _)| text.starts_with(&prefix))
+        .cloned()
+}
+
+fn open_backend_dropdown(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+) -> Vec<(String, egui::Rect)> {
+    let _ = render_settings_dialog(ctx, app, size, vec![]);
+    let texts = render_settings_dialog(ctx, app, size, vec![]);
+    let any_other_option = app
+        .registry
+        .manifests()
+        .into_iter()
+        .filter_map(|manifest| manifest.backend_id())
+        .filter(|id| *id != app.settings_backend)
+        .any(|id| {
+            find_backend_option(&texts, &backend_selector_label(&app.registry, id)).is_some()
+        });
+    if any_other_option {
+        return texts;
+    }
+    let label = backend_selector_label(&app.registry, app.settings_backend);
+    let selected = find_backend_option(&texts, &label).unwrap_or_else(|| {
+        panic!(
+            "missing backend dropdown `{label}`; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        )
+    });
+    for events in click_positions(egui::PointerButton::Primary, selected.1.center()) {
+        let _ = render_settings_dialog(ctx, app, size, events);
+    }
+    let _ = render_settings_dialog(ctx, app, size, vec![]);
+    let texts = render_settings_dialog(ctx, app, size, vec![]);
+    assert!(
+        app.registry
+            .manifests()
+            .into_iter()
+            .filter_map(|manifest| manifest.backend_id())
+            .filter(|id| *id != app.settings_backend)
+            .any(|id| {
+                find_backend_option(&texts, &backend_selector_label(&app.registry, id)).is_some()
+            }),
+        "backend dropdown did not open; texts: {:?}",
+        texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+    texts
+}
+
+fn select_backend_option(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+    label: &str,
+) -> Vec<(String, egui::Rect)> {
+    let texts = open_backend_dropdown(ctx, app, size);
+    let option = find_backend_option(&texts, label).unwrap_or_else(|| {
+        panic!(
+            "missing backend option `{label}`; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        )
+    });
+    for events in click_positions(egui::PointerButton::Primary, option.1.center()) {
+        let _ = render_settings_dialog(ctx, app, size, events);
+    }
+    let _ = render_settings_dialog(ctx, app, size, vec![]);
+    render_settings_dialog(ctx, app, size, vec![])
+}
+
 #[test]
 fn next_steps_render_expected_submit_actions_across_layouts_schemes_and_sizes() {
     let cases: [(&str, &[&str]); 6] = [
@@ -5387,8 +5487,7 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
     };
 
     app.open_settings(&ctx);
-    let _ = render(&mut app, vec![]);
-    let texts = render(&mut app, vec![]);
+    let texts = open_backend_dropdown(&ctx, &mut app, size);
     let all = texts
         .iter()
         .map(|(text, _)| text.as_str())
@@ -5396,25 +5495,27 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         .join("\n");
     for needle in [
         "CAS backend",
-        "SageMath (default)",
-        "SymPy",
-        "Maxima",
+        "SageMath (default) — ",
+        "SymPy — ",
+        "Maxima — ",
+        "Qalculate! — ",
+        "PARI/GP — ",
+        "Refresh",
         "SymPy Python interpreter",
         "Sage Python interpreter",
         "Maxima executable",
         "Qalculate! executable",
         "PARI/GP executable",
-        "PARI/GP",
         "Active: Starting…",
+        "Auto-detected at startup",
+        "Refresh re-probes",
+        "overrides take precedence",
     ] {
         assert!(all.contains(needle), "settings missing {needle:?}: {all}");
     }
 
     // Selecting SymPy updates the draft and shows its capability summary.
-    let sympy_pos = button_center(&texts, "SymPy");
-    for events in click_positions(egui::PointerButton::Primary, sympy_pos) {
-        let _ = render(&mut app, events);
-    }
+    let _ = select_backend_option(&ctx, &mut app, size, "SymPy");
     assert_eq!(app.settings_backend, BackendId::SymPy);
     let texts = render(&mut app, vec![]);
     let all = texts
@@ -8917,14 +9018,13 @@ fn add_backend_toml_fixture_end_to_end_without_rust_changes() {
         texts
     };
     app.open_settings(&ctx);
-    let _ = render_settings(&mut app, vec![]);
-    let texts = render_settings(&mut app, vec![]);
+    let texts = open_backend_dropdown(&ctx, &mut app, egui::vec2(1000.0, 1000.0));
     let all = texts
         .iter()
         .map(|(text, _)| text.as_str())
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(all.contains("Toy Fixture"), "{all}");
+    assert!(all.contains("Toy Fixture — "), "{all}");
     assert!(
         !all.contains("Toy Fixture executable"),
         "direct discovery without a target must not show an executable override: {all}"
@@ -9700,4 +9800,693 @@ fn refresh_never_spawns_workers_or_mutates_history_and_selection() {
     assert_eq!(app.session.selected, None);
     assert_eq!(app.settings.backend, BackendId::Sage);
     assert_eq!(calls.lock().unwrap().len(), app.registry.len() * 3);
+}
+
+#[test]
+fn settings_dropdown_lists_builtins_and_custom_manifest_with_statuses() {
+    use crate::cas::ManifestProbe;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("settings-dropdown-population");
+    let config = dir.join("config");
+    write_user_manifest(&config, "toy_cas.toml", &custom_manifest_toml());
+    let registry = load_app_registry(&config);
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let calls_probe = calls.clone();
+    let probe: DiscoveryProbe = Arc::new(move |id, override_exe| {
+        calls_probe.lock().unwrap().push((id, override_exe));
+        match id {
+            BackendId::Sage => Ok(ManifestProbe {
+                version: Some("SageMath 10.10".to_string()),
+                detail: Some("sage probe detail".to_string()),
+            }),
+            BackendId::SymPy => Ok(ManifestProbe {
+                version: Some("SymPy 1.14.0".to_string()),
+                detail: Some("sympy probe detail".to_string()),
+            }),
+            BackendId::Maxima => Ok(ManifestProbe {
+                version: None,
+                detail: Some("Maxima Python probe detail".to_string()),
+            }),
+            BackendId::Qalculate => Ok(ManifestProbe {
+                version: Some("Qalculate! 5.13.1".to_string()),
+                detail: Some("qalculate probe detail".to_string()),
+            }),
+            BackendId::PariGp => Err("failed to find PARI/GP: install pari-gp".to_string()),
+            _ => Ok(ManifestProbe {
+                version: Some("Toy CAS 2.5".to_string()),
+                detail: Some("toy probe detail".to_string()),
+            }),
+        }
+    });
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    app.config_dir = config.clone();
+    app.registry = registry;
+    app.browser
+        .set_active_manifest(app.registry.get(BackendId::Sage).unwrap());
+    app.refresh_discovery();
+    wait_for_app_discovery(&mut app);
+    // The active backend row uses live worker status, not the probe cache.
+    app.status = BackendStatus::Ready {
+        version: "SageMath 10.11".to_string(),
+    };
+
+    let size = egui::vec2(1000.0, 1000.0);
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    let texts = open_backend_dropdown(&ctx, &mut app, size);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    for expected in [
+        "SageMath (default) — SageMath 10.11",
+        "SymPy — SymPy 1.14.0",
+        "Maxima — Available",
+        "Qalculate! — Qalculate! 5.13.1",
+        "PARI/GP — Unavailable",
+        "Toy CAS — Toy CAS 2.5",
+    ] {
+        assert!(
+            all.contains(&expected),
+            "dropdown missing option {expected:?}; texts: {all:?}"
+        );
+    }
+    assert!(
+        texts.iter().any(|(text, _)| text == "SageMath 10.11"),
+        "selected active availability detail line missing: {all:?}"
+    );
+    assert!(
+        calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(id, _)| *id == BackendId::custom("toy_cas").unwrap()),
+        "custom manifest backend must be discovered with the registry entries"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn settings_refresh_button_reprobes_and_updates_versions_and_errors() {
+    use crate::cas::ManifestProbe;
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let counts: Arc<Mutex<HashMap<BackendId, usize>>> = Arc::new(Mutex::new(HashMap::new()));
+    let counts_probe = counts.clone();
+    let probe: DiscoveryProbe = Arc::new(move |id, _override_exe| {
+        let mut counts = counts_probe.lock().unwrap();
+        let count = counts.entry(id).or_insert(0);
+        let call = *count;
+        *count += 1;
+        match (id, call) {
+            (BackendId::Maxima, 0..=1) => Ok(ManifestProbe {
+                version: Some("Maxima 5.50.0".to_string()),
+                detail: Some("old Maxima".to_string()),
+            }),
+            (BackendId::Maxima, _) => Ok(ManifestProbe {
+                version: Some("Maxima 5.60.0".to_string()),
+                detail: Some("new Maxima".to_string()),
+            }),
+            (BackendId::Qalculate, 0..=1) => Ok(ManifestProbe {
+                version: Some("Qalculate! 5.13.1".to_string()),
+                detail: Some("old Qalculate!".to_string()),
+            }),
+            (BackendId::Qalculate, _) => {
+                Err("Qalculate! disappeared after refresh: install qalc".to_string())
+            }
+            _ => Ok(ManifestProbe {
+                version: Some(format!("{} ready", id.display_name())),
+                detail: Some(format!("detail for {}", id.as_str())),
+            }),
+        }
+    });
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    wait_for_app_discovery(&mut app);
+    app.status = BackendStatus::Ready {
+        version: "SageMath 10.10".to_string(),
+    };
+    assert_eq!(
+        app.availability_for(BackendId::Maxima, None),
+        BackendAvailability::Available {
+            version: Some("Maxima 5.50.0".to_string()),
+            detail: Some("old Maxima".to_string()),
+        }
+    );
+    assert_eq!(app.discovery.generation(), 1);
+    let total_calls = |counts: &Arc<Mutex<HashMap<BackendId, usize>>>| -> usize {
+        counts.lock().unwrap().values().sum()
+    };
+    assert_eq!(total_calls(&counts), app.registry.len());
+
+    // Opening Settings probes again while keeping the startup results.
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    assert_eq!(app.discovery.generation(), 2);
+    assert_eq!(total_calls(&counts), app.registry.len() * 2);
+    assert_eq!(
+        app.availability_for(BackendId::Maxima, None),
+        BackendAvailability::Available {
+            version: Some("Maxima 5.50.0".to_string()),
+            detail: Some("old Maxima".to_string()),
+        }
+    );
+
+    let size = egui::vec2(1000.0, 1000.0);
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let texts = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let refresh_pos = button_center(&texts, "Refresh");
+    for events in click_positions(egui::PointerButton::Primary, refresh_pos) {
+        let _ = render_settings_dialog(&ctx, &mut app, size, events);
+    }
+    assert_eq!(app.discovery.generation(), 3);
+    wait_for_app_discovery(&mut app);
+    assert_eq!(total_calls(&counts), app.registry.len() * 3);
+
+    let texts = open_backend_dropdown(&ctx, &mut app, size);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.contains(&"Maxima — Maxima 5.60.0"),
+        "refreshed Maxima status missing: {all:?}"
+    );
+    assert!(
+        all.contains(&"Qalculate! — Unavailable"),
+        "refreshed Qalculate! error missing: {all:?}"
+    );
+}
+
+#[test]
+fn settings_override_edit_invalidates_and_refresh_button_probes_new_override() {
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let probe = recording_discovery_probe(&calls);
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    wait_for_app_discovery(&mut app);
+    app.status = BackendStatus::Ready {
+        version: "SageMath 10.10".to_string(),
+    };
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    let size = egui::vec2(1000.0, 1000.0);
+
+    let _ = select_backend_option(&ctx, &mut app, size, "SymPy");
+    assert_eq!(app.settings_backend, BackendId::SymPy);
+    let calls_after_open = calls.lock().unwrap().len();
+
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let editor_id = egui::Id::unique(("localcas_backend_override", "sympy"));
+    ctx.memory_mut(|memory| memory.request_focus(editor_id));
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let _ = render_settings_dialog(
+        &ctx,
+        &mut app,
+        size,
+        vec![egui::Event::Text("/new/sympy".to_string())],
+    );
+    assert_eq!(
+        app.settings_overrides
+            .get("sympy_python")
+            .map(String::as_str),
+        Some("/new/sympy")
+    );
+    assert_eq!(
+        app.availability_for(BackendId::SymPy, Some("/new/sympy")),
+        BackendAvailability::Unknown
+    );
+    assert_eq!(
+        calls.lock().unwrap().len(),
+        calls_after_open,
+        "editing an override must not spawn a probe per keystroke"
+    );
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let texts = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.contains(&"SymPy — Checking…"),
+        "edited override should show stale/checking status: {all:?}"
+    );
+    assert!(
+        all.iter().filter(|text| **text == "Checking…").count() >= 1,
+        "selected detail line should show checking: {all:?}"
+    );
+
+    let refresh_pos = button_center(&texts, "Refresh");
+    for events in click_positions(egui::PointerButton::Primary, refresh_pos) {
+        let _ = render_settings_dialog(&ctx, &mut app, size, events);
+    }
+    wait_for_app_discovery(&mut app);
+    assert!(
+        calls.lock().unwrap().iter().any(|(id, override_exe)| {
+            *id == BackendId::SymPy && override_exe.as_deref() == Some("/new/sympy")
+        }),
+        "Refresh must probe the edited override"
+    );
+    assert_eq!(
+        app.availability_for(BackendId::SymPy, Some("/new/sympy")),
+        BackendAvailability::Available {
+            version: Some("SymPy probe@/new/sympy".to_string()),
+            detail: Some("detail for sympy".to_string()),
+        }
+    );
+    let texts = open_backend_dropdown(&ctx, &mut app, size);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.contains(&"SymPy — SymPy probe@/new/sympy"),
+        "dropdown should show refreshed override result: {all:?}"
+    );
+    assert!(
+        all.contains(&"SymPy probe@/new/sympy — detail for sympy"),
+        "selected availability detail line should expose the probe detail: {all:?}"
+    );
+}
+
+#[test]
+fn settings_unavailable_backend_is_selectable_shows_detail_and_tooltip() {
+    use crate::cas::ManifestProbe;
+    use std::sync::Arc;
+
+    let ctx = egui::Context::default();
+    ctx.all_styles_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let message =
+        "failed to find Maxima: install maxima or set the Maxima executable override in Settings";
+    let probe: DiscoveryProbe = Arc::new(move |id, _override_exe| match id {
+        BackendId::Maxima => Err(message.to_string()),
+        _ => Ok(ManifestProbe {
+            version: Some(format!("{} 1.0", id.display_name())),
+            detail: Some(format!("detail for {}", id.as_str())),
+        }),
+    });
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    wait_for_app_discovery(&mut app);
+    app.status = BackendStatus::Ready {
+        version: "SageMath 10.10".to_string(),
+    };
+    let spawns: Arc<std::sync::Mutex<Vec<BackendId>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let spawns_factory = spawns.clone();
+    app.backend_factory = Arc::new(move |id, _overrides| {
+        spawns_factory.lock().unwrap().push(id);
+        BackendHandle::fake(crate::cas::fake::FakeConfig::new(id)).0
+    });
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    let size = egui::vec2(1000.0, 1000.0);
+    let texts = open_backend_dropdown(&ctx, &mut app, size);
+    let option = find_backend_option(&texts, "Maxima").expect("Maxima option");
+    assert_eq!(option.0, "Maxima — Unavailable");
+
+    // Hovering the unavailable option exposes the full actionable message.
+    let mut hovered = Vec::new();
+    for _ in 0..4 {
+        let frame = render_settings_dialog(
+            &ctx,
+            &mut app,
+            size,
+            vec![egui::Event::PointerMoved(option.1.center())],
+        );
+        hovered.extend(frame.into_iter().map(|(text, _)| text));
+    }
+    assert!(
+        hovered.iter().any(|text| text.contains(message)),
+        "unavailable option tooltip missing full error: {hovered:?}"
+    );
+
+    // Unavailable options remain selectable and update only the draft.
+    for events in click_positions(egui::PointerButton::Primary, option.1.center()) {
+        let _ = render_settings_dialog(&ctx, &mut app, size, events);
+    }
+    assert_eq!(app.settings_backend, BackendId::Maxima);
+    assert_eq!(app.settings.backend, BackendId::Sage);
+    assert_eq!(app.active_backend, BackendId::Sage);
+    assert_eq!(app.bridge.id(), BackendId::Sage);
+    assert!(spawns.lock().unwrap().is_empty());
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let texts = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.contains(&"Maxima — Unavailable"),
+        "selected dropdown should show unavailable: {all:?}"
+    );
+    let detail = format!("Unavailable — {message}");
+    assert!(
+        all.contains(&detail.as_str()),
+        "selected unavailable detail line missing: {all:?}"
+    );
+    assert!(
+        all.iter()
+            .any(|text| text.contains("Save switches the active backend to Maxima.")),
+        "switch note missing: {all:?}"
+    );
+}
+
+#[test]
+fn settings_long_unavailable_error_wraps_and_reaches_detail_line() {
+    use crate::cas::ManifestProbe;
+    use std::sync::Arc;
+
+    let ctx = egui::Context::default();
+    let long_message = "failed to find Qalculate!: install qalculate-gtk or set the Qalculate! executable override in Settings; checked /usr/bin/qalc, /usr/local/bin/qalc, /opt/qalculate/bin/qalc, /snap/bin/qalc, and every PATH candidate without finding a usable Qalculate! interpreter";
+    let message = long_message.to_string();
+    let probe: DiscoveryProbe = Arc::new(move |id, _override_exe| match id {
+        BackendId::Qalculate => Err(message.clone()),
+        _ => Ok(ManifestProbe {
+            version: Some(format!("{} 1.0", id.display_name())),
+            detail: Some(format!("detail for {}", id.as_str())),
+        }),
+    });
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    wait_for_app_discovery(&mut app);
+    app.status = BackendStatus::Ready {
+        version: "SageMath 10.10".to_string(),
+    };
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    let size = egui::vec2(720.0, 520.0);
+    let texts = select_backend_option(&ctx, &mut app, size, "Qalculate!");
+    let detail = format!("Unavailable — {long_message}");
+    let detail_shape = texts
+        .iter()
+        .find(|(text, _)| text == &detail)
+        .or_else(|| texts.iter().find(|(text, _)| text.contains(long_message)))
+        .unwrap_or_else(|| {
+            panic!(
+                "long unavailable detail line missing; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            )
+        });
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+    assert!(
+        detail_shape.1.min.x >= screen.min.x - 0.5 && detail_shape.1.max.x <= screen.max.x + 0.5,
+        "long error escaped narrow screen: {:?} vs {screen:?}",
+        detail_shape.1
+    );
+    assert!(
+        detail_shape.1.height() > 20.0,
+        "long error should wrap onto multiple lines: {:?}",
+        detail_shape.1
+    );
+}
+
+#[test]
+fn settings_dropdown_selection_changes_draft_only_until_save_preserves_history_provenance() {
+    use crate::cas::fake::FakeConfig;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let probe = recording_discovery_probe(&calls);
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    wait_for_app_discovery(&mut app);
+    app.status = BackendStatus::Ready {
+        version: "SageMath 10.10".to_string(),
+    };
+    let spawns: Arc<Mutex<Vec<BackendId>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_factory = spawns.clone();
+    app.backend_factory = Arc::new(move |id, _overrides| {
+        spawns_factory.lock().unwrap().push(id);
+        BackendHandle::fake(FakeConfig::new(id)).0
+    });
+    let mut sage_entry = terminal_entry(1);
+    sage_entry.backend = BackendId::Sage;
+    sage_entry.input = "2 + 5".to_string();
+    let snapshot = Session::new(vec![sage_entry.clone()]);
+    app.session = snapshot.clone();
+    app.session.select(Some(1));
+
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    let size = egui::vec2(1000.0, 1000.0);
+    let texts = select_backend_option(&ctx, &mut app, size, "Maxima");
+    assert_eq!(app.settings_backend, BackendId::Maxima);
+    assert_eq!(app.settings.backend, BackendId::Sage);
+    assert_eq!(app.active_backend, BackendId::Sage);
+    assert_eq!(app.bridge.id(), BackendId::Sage);
+    assert!(spawns.lock().unwrap().is_empty());
+    assert_eq!(app.session.entries, snapshot.entries);
+    assert_eq!(app.session.selected, Some(1));
+    assert!(texts
+        .iter()
+        .any(|(text, _)| text.contains("Save switches the active backend to Maxima.")));
+    assert!(texts
+        .iter()
+        .any(|(text, _)| text.contains("Maxima supports:")));
+
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let texts = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render_settings_dialog(&ctx, &mut app, size, events);
+    }
+    assert!(!app.settings_open);
+    assert_eq!(app.settings.backend, BackendId::Maxima);
+    assert_eq!(app.active_backend, BackendId::Maxima);
+    assert_eq!(app.bridge.id(), BackendId::Maxima);
+    assert_eq!(spawns.lock().unwrap().as_slice(), &[BackendId::Maxima]);
+    assert_eq!(app.session.entries, snapshot.entries);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert_eq!(app.session.selected, Some(1));
+}
+
+#[test]
+fn settings_refresh_button_never_spawns_backends_or_mutates_history() {
+    use crate::cas::fake::FakeConfig;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let probe = recording_discovery_probe(&calls);
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    wait_for_app_discovery(&mut app);
+    app.status = BackendStatus::Ready {
+        version: "SageMath 10.10".to_string(),
+    };
+    let spawns: Arc<Mutex<Vec<BackendId>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_factory = spawns.clone();
+    app.backend_factory = Arc::new(move |id, _overrides| {
+        spawns_factory.lock().unwrap().push(id);
+        BackendHandle::fake(FakeConfig::new(id)).0
+    });
+    let entry = terminal_entry(7);
+    let snapshot = Session::new(vec![entry]);
+    app.session = snapshot.clone();
+    app.session.select(Some(7));
+
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    let calls_before = calls.lock().unwrap().len();
+    let generation_before = app.discovery.generation();
+    let size = egui::vec2(1000.0, 1000.0);
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let texts = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let refresh_pos = button_center(&texts, "Refresh");
+    for events in click_positions(egui::PointerButton::Primary, refresh_pos) {
+        let _ = render_settings_dialog(&ctx, &mut app, size, events);
+    }
+    assert_eq!(app.discovery.generation(), generation_before + 1);
+    wait_for_app_discovery(&mut app);
+    assert_eq!(
+        calls.lock().unwrap().len(),
+        calls_before + app.registry.len()
+    );
+    assert!(spawns.lock().unwrap().is_empty());
+    assert_eq!(app.active_backend, BackendId::Sage);
+    assert_eq!(app.bridge.id(), BackendId::Sage);
+    assert_eq!(app.settings.backend, BackendId::Sage);
+    assert_eq!(app.session.entries, snapshot.entries);
+    assert_eq!(app.session.selected, Some(7));
+}
+
+#[test]
+fn settings_unknown_custom_backend_shows_warning_selected_fallback_and_persists() {
+    use crate::cas::fake::FakeConfig;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("settings-unknown-custom");
+    let config = dir.join("config");
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let probe = recording_discovery_probe(&calls);
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    wait_for_app_discovery(&mut app);
+    app.config_dir = config.clone();
+    let spawns: Arc<Mutex<Vec<BackendId>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_factory = spawns.clone();
+    app.backend_factory = Arc::new(move |id, _overrides| {
+        spawns_factory.lock().unwrap().push(id);
+        BackendHandle::fake(FakeConfig::new(id)).0
+    });
+    let unknown = BackendId::custom("ghost_backend").unwrap();
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    app.settings_backend = unknown;
+    let size = egui::vec2(1000.0, 1000.0);
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let texts = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.contains(&"ghost_backend — Unavailable"),
+        "unknown custom id must show in selected fallback: {all:?}"
+    );
+    assert!(
+        all.contains(&"Selected backend `ghost_backend` is not available in loaded manifests."),
+        "unknown custom warning missing: {all:?}"
+    );
+    let detail = "Unavailable — backend `ghost_backend` is not available in loaded manifests; check Settings or remove it from settings.json";
+    assert!(
+        all.contains(&detail),
+        "unknown custom actionable detail missing: {all:?}"
+    );
+
+    let dropdown = open_backend_dropdown(&ctx, &mut app, size);
+    let dropdown_all: Vec<&str> = dropdown.iter().map(|(text, _)| text.as_str()).collect();
+    for label in [
+        "SageMath (default)",
+        "SymPy",
+        "Maxima",
+        "Qalculate!",
+        "PARI/GP",
+    ] {
+        assert!(
+            dropdown_all
+                .iter()
+                .any(|text| text.starts_with(&format!("{label} — "))),
+            "known option {label:?} missing from unknown draft dropdown: {dropdown_all:?}"
+        );
+    }
+
+    // Close the dropdown by clicking its selected button again, then Save
+    // keeps the unknown id persisted through the clean switch path.
+    let selected =
+        find_backend_option(&dropdown, "ghost_backend").expect("unknown selected button");
+    for events in click_positions(egui::PointerButton::Primary, selected.1.center()) {
+        let _ = render_settings_dialog(&ctx, &mut app, size, events);
+    }
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let texts = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render_settings_dialog(&ctx, &mut app, size, events);
+    }
+    assert!(!app.settings_open);
+    assert_eq!(app.settings.backend, unknown);
+    assert_eq!(app.active_backend, unknown);
+    assert_eq!(app.bridge.id(), unknown);
+    assert_eq!(spawns.lock().unwrap().as_slice(), &[unknown]);
+    assert_eq!(load_settings(&config).backend, unknown);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn hidden_direct_manifest_override_is_not_passed_to_discovery_probe() {
+    use crate::cas::ManifestProbe;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("hidden-direct-override-discovery");
+    let config = dir.join("config");
+    write_user_manifest(
+        &config,
+        "toy_fixture.toml",
+        &add_backend_fixture_manifest_toml("toy_fixture", "toy_fixture_path", "worker.sh"),
+    );
+    let registry = load_app_registry(&config);
+    let custom = BackendId::custom("toy_fixture").unwrap();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let calls_probe = calls.clone();
+    let probe: DiscoveryProbe = Arc::new(move |id, override_exe| {
+        calls_probe.lock().unwrap().push((id, override_exe));
+        Ok(ManifestProbe {
+            version: Some("ok 1.0".to_string()),
+            detail: None,
+        })
+    });
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    app.config_dir = config.clone();
+    app.registry = registry;
+    app.settings_overrides.insert(
+        "toy_fixture_path".to_string(),
+        "/stale/override".to_string(),
+    );
+    app.refresh_discovery();
+    wait_for_app_discovery(&mut app);
+    let recorded = calls.lock().unwrap().clone();
+    assert!(
+        recorded
+            .iter()
+            .any(|(id, override_exe)| *id == custom && override_exe.is_none()),
+        "hidden direct override must not reach discovery: {recorded:?}"
+    );
+    assert!(
+        recorded
+            .iter()
+            .all(|(_, override_exe)| override_exe.as_deref() != Some("/stale/override")),
+        "stale hidden override leaked to discovery: {recorded:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn settings_dropdown_layouts_schemes_and_narrow_remain_accessible() {
+    use crate::cas::ManifestProbe;
+    use std::sync::Arc;
+
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            for size in [egui::vec2(1100.0, 760.0), egui::vec2(720.0, 520.0)] {
+                let ctx = egui::Context::default();
+                let probe: DiscoveryProbe = Arc::new(|id, _override_exe| {
+                    Ok(ManifestProbe {
+                        version: Some(format!("{} 1.0", id.display_name())),
+                        detail: Some(format!("detail for {}", id.as_str())),
+                    })
+                });
+                let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+                wait_for_app_discovery(&mut app);
+                app.status = BackendStatus::Ready {
+                    version: "SageMath 10.10".to_string(),
+                };
+                set_test_scheme(&ctx, &mut app, scheme_id);
+                app.settings.layout = layout;
+                app.open_settings(&ctx);
+                wait_for_app_discovery(&mut app);
+                let texts = open_backend_dropdown(&ctx, &mut app, size);
+                let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                for needle in [
+                    "CAS backend",
+                    "Refresh",
+                    "SageMath (default) — SageMath 10.10",
+                    "SymPy — SymPy 1.0",
+                    "Maxima — Maxima 1.0",
+                    "Qalculate! — Qalculate! 1.0",
+                    "PARI/GP — PARI/GP 1.0",
+                ] {
+                    assert!(
+                        all.contains(&needle),
+                        "{scheme_id} {layout:?} {size:?}: missing {needle:?}; texts: {all:?}"
+                    );
+                }
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+                for label in ["CAS backend", "Refresh"] {
+                    let rect = texts
+                        .iter()
+                        .find(|(text, _)| text == label)
+                        .map(|(_, rect)| *rect)
+                        .unwrap_or_else(|| {
+                            panic!("{scheme_id} {layout:?} {size:?}: missing {label:?}")
+                        });
+                    assert!(
+                        rect.min.x >= screen.min.x - 0.5
+                            && rect.max.x <= screen.max.x + 0.5
+                            && rect.min.y >= screen.min.y - 0.5
+                            && rect.max.y <= screen.max.y + 0.5,
+                        "{scheme_id} {layout:?} {size:?}: {label} rect {rect:?} outside {screen:?}"
+                    );
+                }
+            }
+        }
+    }
 }

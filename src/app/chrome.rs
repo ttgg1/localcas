@@ -1,6 +1,6 @@
 use super::{
     all_schemes, apply_visuals, has_exportable_history, help_panel_visible, scheme_by_id, tour,
-    ExportFormat, LayoutMode, LocalCasApp,
+    BackendAvailability, ExportFormat, LayoutMode, LocalCasApp,
 };
 use crate::cas::{BackendCapabilities, BackendFeature, BackendId, BackendStatus};
 
@@ -199,7 +199,7 @@ impl LocalCasApp {
         let modal = egui::Modal::new(egui::Id::unique("localcas_settings")).show(ctx, |ui| {
             ui.set_width(460.0);
             ui.heading("Settings");
-            ui.add_space(8.0);
+            ui.add_space(4.0);
             ui.allocate_ui_with_layout(
                 egui::vec2(460.0, max_scroll_height),
                 egui::Layout::top_down(egui::Align::Min),
@@ -211,16 +211,104 @@ impl LocalCasApp {
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
 
-                        ui.strong("CAS backend");
-                        ui.horizontal_wrapped(|ui| {
-                            for entry in &entries {
-                                ui.radio_value(
-                                    &mut self.settings_backend,
-                                    entry.id,
-                                    entry.radio_label.as_str(),
-                                );
+                        let selected_entry = entries
+                            .iter()
+                            .find(|entry| entry.id == self.settings_backend);
+                        let selected_name = selected_entry
+                            .map(|entry| entry.display_name.clone())
+                            .unwrap_or_else(|| registry.display_name(self.settings_backend));
+                        let selected_label = selected_entry
+                            .map(|entry| entry.label.clone())
+                            .unwrap_or_else(|| selected_name.clone());
+                        let selected_override = selected_entry
+                            .map(|entry| {
+                                draft_override_for_entry(&self.settings_overrides, entry)
+                            })
+                            .unwrap_or(None);
+                        let selected_availability = self.availability_for(
+                            self.settings_backend,
+                            selected_override.as_deref(),
+                        );
+                        let selected_text = format!(
+                            "{} — {}",
+                            selected_label,
+                            selected_availability.status_text()
+                        );
+                        ui.horizontal(|ui| {
+                            ui.label("CAS backend");
+                            let combo_width = (ui.available_width() - 82.0).max(150.0);
+                            let combo = egui::ComboBox::from_id_salt(
+                                "localcas_settings_cas_backend",
+                            )
+                            .selected_text(selected_text.as_str())
+                            .width(combo_width)
+                            .show_ui(ui, |ui| {
+                                for entry in &entries {
+                                    let draft_override = draft_override_for_entry(
+                                        &self.settings_overrides,
+                                        entry,
+                                    );
+                                    let availability = self.availability_for(
+                                        entry.id,
+                                        draft_override.as_deref(),
+                                    );
+                                    let option_text = format!(
+                                        "{} — {}",
+                                        entry.label,
+                                        availability.status_text()
+                                    );
+                                    let tooltip = backend_availability_tooltip(
+                                        entry.label.as_str(),
+                                        &availability,
+                                    );
+                                    ui.selectable_value(
+                                        &mut self.settings_backend,
+                                        entry.id,
+                                        option_text,
+                                    )
+                                    .on_hover_text(tooltip);
+                                }
+                            });
+                            combo.response.on_hover_text(backend_availability_tooltip(
+                                selected_label.as_str(),
+                                &selected_availability,
+                            ));
+                            if ui
+                                .button("Refresh")
+                                .on_hover_text(
+                                    "Re-probe all registered backends using the current overrides",
+                                )
+                                .clicked()
+                            {
+                                self.refresh_discovery();
                             }
                         });
+                        let (selected_detail, selected_is_error) =
+                            backend_availability_detail(&selected_availability);
+                        let detail_color = if selected_is_error {
+                            ui.visuals().error_fg_color
+                        } else {
+                            ui.visuals().weak_text_color()
+                        };
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(selected_detail.as_str())
+                                    .small()
+                                    .color(detail_color),
+                            )
+                            .wrap(),
+                        )
+                        .on_hover_text(selected_detail.as_str());
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(
+                                    "Auto-detected at startup; Refresh re-probes; overrides take precedence.",
+                                )
+                                .small()
+                                .weak(),
+                            )
+                            .wrap(),
+                        );
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(format!(
@@ -231,11 +319,6 @@ impl LocalCasApp {
                             )
                             .wrap(),
                         );
-                        let selected_name = entries
-                            .iter()
-                            .find(|entry| entry.id == self.settings_backend)
-                            .map(|entry| entry.display_name.clone())
-                            .unwrap_or_else(|| registry.display_name(self.settings_backend));
                         if !entries
                             .iter()
                             .any(|entry| entry.id == self.settings_backend)
@@ -307,7 +390,7 @@ impl LocalCasApp {
                             }
                         }
 
-                        ui.add_space(4.0);
+                        ui.add_space(2.0);
                         ui.strong("Layout");
                         ui.radio_value(
                             &mut self.settings_layout,
@@ -320,7 +403,7 @@ impl LocalCasApp {
                             "Calculator desk",
                         );
 
-                        ui.add_space(4.0);
+                        ui.add_space(2.0);
                         ui.strong("Color scheme");
                         egui::Grid::new("localcas_settings_color_scheme")
                             .num_columns(2)
@@ -346,7 +429,7 @@ impl LocalCasApp {
                             .iter()
                             .filter(|entry| entry.show_override && !entry.override_key.is_empty())
                         {
-                            ui.add_space(6.0);
+                            ui.add_space(3.0);
                             let override_changed = {
                                 let value = self
                                     .settings_overrides
@@ -393,7 +476,7 @@ impl LocalCasApp {
                             }
                         }
 
-                        ui.add_space(8.0);
+                        ui.add_space(4.0);
                         ui.strong("Pandoc executable (Copy Typst)");
                         ui.add(
                             egui::Label::new(
@@ -410,7 +493,7 @@ impl LocalCasApp {
                                 .desired_width(f32::INFINITY),
                         );
 
-                        ui.add_space(4.0);
+                        ui.add_space(2.0);
                         ui.strong("Export format");
                         ui.horizontal(|ui| {
                             ui.radio_value(&mut self.settings_export_format, ExportFormat::Pdf, "PDF");
@@ -596,12 +679,57 @@ impl LocalCasApp {
 struct BackendSettingsEntry {
     id: BackendId,
     display_name: String,
-    radio_label: String,
+    label: String,
     override_key: String,
     override_label: String,
     override_tooltip: String,
     python_style: bool,
     show_override: bool,
+}
+
+fn draft_override_for_entry(
+    overrides: &std::collections::BTreeMap<String, String>,
+    entry: &BackendSettingsEntry,
+) -> Option<String> {
+    if !entry.show_override || entry.override_key.is_empty() {
+        return None;
+    }
+    overrides
+        .get(&entry.override_key)
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
+fn backend_availability_tooltip(label: &str, availability: &BackendAvailability) -> String {
+    let status = availability.status_text();
+    match availability.detail_text() {
+        Some(detail) => format!("{label} — {status}\n{detail}"),
+        None => format!("{label} — {status}"),
+    }
+}
+
+/// Status/detail line shown below the backend dropdown.
+fn backend_availability_detail(availability: &BackendAvailability) -> (String, bool) {
+    match availability {
+        BackendAvailability::Unavailable { .. } => (
+            format!(
+                "Unavailable — {}",
+                availability.detail_text().unwrap_or("probe failed")
+            ),
+            true,
+        ),
+        BackendAvailability::Available { .. } => {
+            let status = availability.status_text();
+            match availability.detail_text() {
+                Some(detail) => (format!("{status} — {detail}"), false),
+                None => (status, false),
+            }
+        }
+        BackendAvailability::Unknown | BackendAvailability::Checking => {
+            (availability.status_text(), false)
+        }
+    }
 }
 
 fn settings_backend_entries(registry: &crate::cas::BackendRegistry) -> Vec<BackendSettingsEntry> {
@@ -613,7 +741,7 @@ fn settings_backend_entries(registry: &crate::cas::BackendRegistry) -> Vec<Backe
             let id = manifest.backend_id()?;
             let metadata = &manifest.backend;
             let display_name = metadata.display_name.clone();
-            let radio_label = if id == BackendId::Sage {
+            let label = if id == BackendId::Sage {
                 format!("{display_name} (default)")
             } else {
                 display_name.clone()
@@ -686,7 +814,7 @@ fn settings_backend_entries(registry: &crate::cas::BackendRegistry) -> Vec<Backe
             Some(BackendSettingsEntry {
                 id,
                 display_name,
-                radio_label,
+                label,
                 override_key: metadata.override_key.clone(),
                 override_label,
                 override_tooltip,

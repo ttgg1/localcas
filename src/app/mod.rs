@@ -84,6 +84,11 @@ fn production_discovery_probe(registry: Arc<BackendRegistry>) -> DiscoveryProbe 
     })
 }
 
+fn manifest_uses_override(manifest: &BackendManifest) -> bool {
+    manifest.discovery.target.is_some()
+        || manifest.discovery.mode == crate::cas::DiscoveryMode::PythonProbe
+}
+
 fn discovery_entries(
     registry: &BackendRegistry,
     overrides: &BTreeMap<String, String>,
@@ -93,11 +98,15 @@ fn discovery_entries(
         .into_iter()
         .filter_map(|manifest| {
             let id = manifest.backend_id()?;
-            let override_exe = normalize_override_exe(
-                overrides
-                    .get(&manifest.backend.override_key)
-                    .map(String::as_str),
-            );
+            let override_exe = if manifest_uses_override(manifest) {
+                normalize_override_exe(
+                    overrides
+                        .get(&manifest.backend.override_key)
+                        .map(String::as_str),
+                )
+            } else {
+                None
+            };
             Some((id, override_exe))
         })
         .collect()
@@ -129,7 +138,11 @@ fn spawn_manifest_backend(
     let Some(manifest) = registry.get(backend) else {
         return BackendHandle::spawn_error(backend, manifest_unavailable_message(backend));
     };
-    let override_exe = overrides.get(&manifest.backend.override_key).cloned();
+    let override_exe = if manifest_uses_override(manifest) {
+        overrides.get(&manifest.backend.override_key).cloned()
+    } else {
+        None
+    };
     let manifest_dir = registry
         .manifest_source(backend)
         .and_then(std::path::Path::parent);
