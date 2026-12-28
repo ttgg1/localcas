@@ -1141,3 +1141,33 @@ mod qalculate_tests {
         assert!(constant_picker_rows(&unavailable, "#c").is_empty());
     }
 }
+
+#[cfg(test)]
+mod pari_gp_tests {
+    use super::*;
+    use crate::constants::ConstantsCatalog;
+
+    fn pari_gp_unavailable_catalog() -> ConstantsCatalog {
+        ConstantsCatalog {
+            available: false,
+            codata: None,
+            entries: Vec::new(),
+            error: Some(crate::cas::pari_gp::constants_unavailable_message().to_string()),
+        }
+    }
+
+    #[test]
+    fn pari_gp_picker_is_empty_and_reports_unavailable_note() {
+        let catalog = pari_gp_unavailable_catalog();
+        assert_eq!(
+            constant_note(&catalog).as_deref(),
+            Some(crate::cas::pari_gp::constants_unavailable_message())
+        );
+        for query in ["", "pi", "c", "#c", "#speed_of_light", "golden_ratio"] {
+            assert!(
+                constant_picker_rows(&catalog, query).is_empty(),
+                "PARI/GP picker must be empty for query {query:?}"
+            );
+        }
+    }
+}

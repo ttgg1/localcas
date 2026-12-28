@@ -66,6 +66,8 @@ pub struct Settings {
     #[serde(default)]
     pub qalc_path: Option<String>,
     #[serde(default)]
+    pub gp_path: Option<String>,
+    #[serde(default)]
     pub pandoc: Option<String>,
     #[serde(default)]
     pub tour_completed: bool,
@@ -89,6 +91,7 @@ impl Default for Settings {
             sympy_python: None,
             maxima_path: None,
             qalc_path: None,
+            gp_path: None,
             pandoc: None,
             tour_completed: false,
             export_format: ExportFormat::Pdf,
@@ -117,6 +120,9 @@ impl Settings {
             .and_then(|value| normalize_interpreter_override(&value));
         self.qalc_path = self
             .qalc_path
+            .and_then(|value| normalize_interpreter_override(&value));
+        self.gp_path = self
+            .gp_path
             .and_then(|value| normalize_interpreter_override(&value));
         self
     }
@@ -398,6 +404,7 @@ pub fn outcome_from_result_for_backend(
                     BackendId::SymPy => "SymPy error".to_string(),
                     BackendId::Maxima => "Maxima error".to_string(),
                     BackendId::Qalculate => "Qalculate! error".to_string(),
+                    BackendId::PariGp => "PARI/GP error".to_string(),
                 }),
         },
         Ok(result) => {

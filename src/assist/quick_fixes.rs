@@ -2062,3 +2062,25 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pari_gp_tests {
+    use super::*;
+    use crate::constants::ConstantsCatalog;
+
+    fn pari_gp_unavailable_catalog() -> ConstantsCatalog {
+        ConstantsCatalog {
+            available: false,
+            codata: None,
+            entries: Vec::new(),
+            error: Some(crate::cas::pari_gp::constants_unavailable_message().to_string()),
+        }
+    }
+
+    #[test]
+    fn pari_gp_unavailable_catalog_suggests_no_constant_quick_fixes() {
+        let catalog = pari_gp_unavailable_catalog();
+        assert!(quick_fixes_for_error("#sped_of_light", &catalog, &[]).is_empty());
+        assert!(quick_fixes_for_error("#c", &catalog, &[]).is_empty());
+    }
+}

@@ -132,6 +132,7 @@ impl FakeConfig {
             BackendId::SymPy => "1.14.0",
             BackendId::Maxima => "Maxima 5.50.0",
             BackendId::Qalculate => "Qalculate! 5.13.1",
+            BackendId::PariGp => "PARI/GP 2.19.1",
         };
         Self {
             id,
@@ -156,6 +157,10 @@ impl FakeConfig {
 
     pub fn qalculate() -> Self {
         Self::new(BackendId::Qalculate)
+    }
+
+    pub fn pari_gp() -> Self {
+        Self::new(BackendId::PariGp)
     }
 
     pub fn with_version(mut self, version: impl Into<String>) -> Self {

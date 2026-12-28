@@ -322,3 +322,121 @@ fn qalculate_required_features_allow_units_constants_and_reject_disabled_familie
     assert!(neutral.contains(&BackendFeature::Solve));
     assert!(!neutral.contains(&BackendFeature::AdvancedHelpers));
 }
+
+#[test]
+fn pari_gp_required_features_cover_supported_calls_and_reject_disabled_families() {
+    let pari_gp = BackendCapabilities::pari_gp();
+    for input in [
+        "1/2",
+        "x^2 + 1",
+        "sin(pi/2)",
+        "sqrt(4)",
+        "round(2.5)",
+        "floor(2.5)",
+        "ceil(2.5)",
+        "sgn(-3)",
+        "asinh(1)",
+        "acosh(2)",
+        "atanh(1/2)",
+        "simplify((x^2 - 1)/(x - 1))",
+        "expand((x + 1)^2)",
+        "factor(x^2 - 1)",
+        "gcd(12, 18)",
+        "lcm(4, 6)",
+        "mod(17, 5)",
+        "isprime(97)",
+        "nextprime(10)",
+        "precprime(100)",
+        "prime(10)",
+        "primepi(100)",
+        "eulerphi(36)",
+        "numdiv(36)",
+        "moebius(30)",
+        "valuation(360, 2)",
+        "polresultant(x^2 - 1, x - 1)",
+        "poldegree(x^3 + 1)",
+        "polcoeff(x^3 + 2*x + 1, 1)",
+        "pollead(x^3 + 1)",
+        "subst(x^2 + 1, x, 3)",
+        "polroots(x^2 - 1)",
+        "det([[1,2],[3,4]])",
+        "transpose([[1,2],[3,4]])",
+        "inverse([[1,2],[3,4]])",
+        "rank([[1,2],[3,4]])",
+        "trace([[1,2],[3,4]])",
+        "charpoly([[2,-1],[-1,2]])",
+        "eigenvalues([[1,2],[3,4]])",
+        "conjugate(3 + 4i)",
+        "polar(2, pi/3)",
+        "rect(2, pi/3)",
+        "binom(5,2)",
+        "n!",
+        "x = 4",
+    ] {
+        let required = required_features_for_backend(input, BackendId::PariGp)
+            .unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        let missing = missing_features(&pari_gp, &required);
+        assert!(
+            missing.is_empty(),
+            "{input}: PARI/GP capabilities reject supported input {missing:?}"
+        );
+    }
+
+    for (input, expected) in [
+        ("int x dx", BackendFeature::Calculus),
+        ("d/dx sin(x)", BackendFeature::Calculus),
+        ("solve(x^2 = 4, x)", BackendFeature::Solve),
+        ("y' == k*y", BackendFeature::Odes),
+        ("u_t + c*u_x == 0", BackendFeature::Pdes),
+        ("[1,2,3]", BackendFeature::Vectors),
+        ("norm([1, 2])", BackendFeature::Vectors),
+        ("normal(0, 1, x)", BackendFeature::Distributions),
+        ("mean([1, 2])", BackendFeature::Statistics),
+        ("laplace(1, t, s)", BackendFeature::Transforms),
+        ("5 m", BackendFeature::UnitsConversions),
+        ("#c", BackendFeature::PhysicalConstants),
+        ("plot x^2 0 2", BackendFeature::Plots),
+        ("sage: 1 + 1", BackendFeature::RawCode),
+        ("boltzmann(E, T)", BackendFeature::AdvancedHelpers),
+        ("steps(int x^2 dx)", BackendFeature::AdvancedHelpers),
+        ("foo(x)", BackendFeature::AdvancedHelpers),
+        ("nsolve(cos(x) = x, x=0.7)", BackendFeature::AdvancedHelpers),
+    ] {
+        let required = required_features_for_backend(input, BackendId::PariGp)
+            .unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        assert!(
+            required.contains(&expected),
+            "{input}: expected {expected:?} in {required:?}"
+        );
+        let missing = missing_features(&pari_gp, &required);
+        assert!(
+            missing.contains(&expected),
+            "{input}: expected missing {expected:?} in {missing:?}"
+        );
+        assert!(!pari_gp.supports(expected));
+        let message = pari_gp.unsupported_message(expected);
+        assert!(message.contains("PARI/GP"), "{message}");
+        assert!(message.contains("SageMath"), "{message}");
+        assert!(message.contains("Settings"), "{message}");
+    }
+
+    // Backend-aware PARI/GP annotation leaves neutral and other backend
+    // classifications unchanged.
+    let neutral = features("gcd(x, y)");
+    assert!(neutral.contains(&BackendFeature::AdvancedHelpers));
+    assert!(!neutral.contains(&BackendFeature::ExactRationals));
+    let sage = required_features_for_backend("gcd(x, y)", BackendId::Sage).unwrap();
+    assert!(missing_features(&BackendCapabilities::sage(), &sage).is_empty());
+    let sympy_gcd = required_features_for_backend("gcd(x, y)", BackendId::SymPy).unwrap();
+    assert!(sympy_gcd.contains(&BackendFeature::AdvancedHelpers));
+    let pari_gcd = required_features_for_backend("gcd(x, y)", BackendId::PariGp).unwrap();
+    assert!(pari_gcd.contains(&BackendFeature::ExactRationals));
+    assert!(!pari_gcd.contains(&BackendFeature::AdvancedHelpers));
+    let pari_nsolve =
+        required_features_for_backend("nsolve(cos(x) = x, x=0.7)", BackendId::PariGp).unwrap();
+    assert!(pari_nsolve.contains(&BackendFeature::AdvancedHelpers));
+    let sage_nsolve =
+        required_features_for_backend("nsolve(cos(x) = x, x=0.7)", BackendId::Sage).unwrap();
+    assert!(sage_nsolve.contains(&BackendFeature::Solve));
+    assert!(!sage_nsolve.contains(&BackendFeature::AdvancedHelpers));
+}

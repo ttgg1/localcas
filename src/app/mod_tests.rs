@@ -5358,17 +5358,19 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<String>,
     );
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path| {
+        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
             spawns_clone.lock().unwrap().push((
                 id,
                 sage_python,
                 sympy_python,
                 maxima_path,
                 qalc_path,
+                gp_path,
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -5401,6 +5403,8 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         "Sage Python interpreter",
         "Maxima executable",
         "Qalculate! executable",
+        "PARI/GP executable",
+        "PARI/GP",
         "Active: Starting…",
     ] {
         assert!(all.contains(needle), "settings missing {needle:?}: {all}");
@@ -5473,6 +5477,7 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
             None,
             Some("/custom/sympy-python".to_string()),
             None,
+            None,
             None
         )]
     );
@@ -5510,6 +5515,7 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
             BackendId::SymPy,
             None,
             Some("/second/sympy-python".to_string()),
+            None,
             None,
             None
         ))
@@ -5585,6 +5591,25 @@ fn status_header_shows_active_backend_name_version_and_error_states() {
             BackendId::Qalculate,
             BackendStatus::Error("worker crashed".to_string()),
             "Qalculate! error — check Settings",
+        ),
+        (
+            BackendId::PariGp,
+            BackendStatus::Ready {
+                version: "PARI/GP 2.19.1".to_string(),
+            },
+            "● PARI/GP 2.19.1",
+        ),
+        (
+            BackendId::PariGp,
+            BackendStatus::Error(
+                "failed to find a PARI/GP interpreter: install PARI/GP or set the PARI/GP executable path in Settings".to_string(),
+            ),
+            "PARI/GP not found — check Settings",
+        ),
+        (
+            BackendId::PariGp,
+            BackendStatus::Error("failed to start PARI/GP proxy worker: detail".to_string()),
+            "PARI/GP error — check Settings",
         ),
     ] {
         let mut app = LocalCasApp::test_app(&ctx);
@@ -6037,6 +6062,11 @@ fn desk_history_tooltip_uses_entry_backend_code_label() {
             "Qalculate! code: x**2",
             "Maxima code: x**2",
         ),
+        (
+            BackendId::PariGp,
+            "PARI/GP code: x**2",
+            "Qalculate! code: x**2",
+        ),
     ] {
         let ctx = egui::Context::default();
         ctx.all_styles_mut(|style| {
@@ -6106,17 +6136,19 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<String>,
     );
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path| {
+        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
             spawns_clone.lock().unwrap().push((
                 id,
                 sage_python,
                 sympy_python,
                 maxima_path,
                 qalc_path,
+                gp_path,
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -6164,6 +6196,7 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
             None,
             None,
             Some("/custom/maxima".to_string()),
+            None,
             None
         )]
     );
@@ -6214,6 +6247,7 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
             None,
             None,
             Some("/second/maxima".to_string()),
+            None,
             None
         ))
     );
@@ -6540,17 +6574,19 @@ fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering()
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<String>,
     );
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path| {
+        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
             spawns_clone.lock().unwrap().push((
                 id,
                 sage_python,
                 sympy_python,
                 maxima_path,
                 qalc_path,
+                gp_path,
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -6613,7 +6649,8 @@ fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering()
             None,
             None,
             None,
-            Some("/custom/qalc".to_string())
+            Some("/custom/qalc".to_string()),
+            None
         )]
     );
     let loaded = load_settings(&config);
@@ -6662,7 +6699,8 @@ fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering()
             None,
             None,
             None,
-            Some("/second/qalc".to_string())
+            Some("/second/qalc".to_string()),
+            None
         ))
     );
     assert_eq!(
@@ -7052,4 +7090,172 @@ fn qalculate_sage_switching_preserves_provenance_resets_constants_and_renders_al
             }
         }
     }
+}
+
+#[test]
+fn pari_gp_backend_selection_saves_path_persists_and_uses_pari_gp_lowering() {
+    use crate::cas::fake::FakeConfig;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("settings-pari-gp-swap");
+    let config = dir.join("config");
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config.clone();
+    type SpawnRecord = (
+        BackendId,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_clone = spawns.clone();
+    app.backend_factory = Arc::new(
+        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
+            spawns_clone.lock().unwrap().push((
+                id,
+                sage_python,
+                sympy_python,
+                maxima_path,
+                qalc_path,
+                gp_path,
+            ));
+            BackendHandle::fake(FakeConfig::new(id)).0
+        },
+    );
+
+    let size = egui::vec2(1000.0, 1000.0);
+    let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+
+    app.open_settings(&ctx);
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("PARI/GP"), "{all}");
+    assert!(all.contains("PARI/GP executable"), "{all}");
+
+    app.settings_backend = BackendId::PariGp;
+    app.settings_gp_path = "  /custom/gp  ".to_string();
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("PARI/GP supports:"), "{all}");
+    assert!(all.contains("Unavailable in PARI/GP:"), "{all}");
+    assert!(all.contains("matrices"), "{all}");
+    assert!(!all.contains("Unavailable in PARI/GP: matrices"), "{all}");
+    assert!(all.contains("calculus"), "{all}");
+    assert!(
+        all.contains("Save switches the active backend to PARI/GP."),
+        "{all}"
+    );
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(app.settings.backend, BackendId::PariGp);
+    assert_eq!(app.settings.gp_path.as_deref(), Some("/custom/gp"));
+    assert_eq!(app.active_backend, BackendId::PariGp);
+    assert_eq!(app.bridge.id(), BackendId::PariGp);
+    assert_eq!(
+        spawns.lock().unwrap().as_slice(),
+        &[(
+            BackendId::PariGp,
+            None,
+            None,
+            None,
+            None,
+            Some("/custom/gp".to_string())
+        )]
+    );
+    let loaded = load_settings(&config);
+    assert_eq!(loaded.backend, BackendId::PariGp);
+    assert_eq!(loaded.gp_path.as_deref(), Some("/custom/gp"));
+
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "PARI/GP 2.19.1".to_string()
+        }
+    );
+    assert_eq!(
+        app.browser.constants_status,
+        ConstantsLoadState::Unavailable(
+            crate::cas::pari_gp::constants_unavailable_message().to_string()
+        )
+    );
+    assert!(app.browser.constants_catalog.entries.is_empty());
+    let header = render_header(&ctx, &mut app, size, vec![]);
+    assert!(
+        header.iter().any(|(text, _)| text == "● PARI/GP 2.19.1"),
+        "header: {:?}",
+        header.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+
+    app.submit_derived_input("x^2 + 1".to_string());
+    let submitted = app.session.entries.last().expect("submitted");
+    assert_eq!(submitted.backend, BackendId::PariGp);
+    assert_eq!(submitted.sage_display, "x^2+1");
+    app.poll_bridge_events();
+    assert!(matches!(
+        app.session.entries.last().map(|entry| &entry.outcome),
+        Some(Outcome::Value { .. })
+    ));
+
+    // Saving a changed PARI/GP executable restarts the active worker; saving
+    // it unchanged does not respawn.
+    app.open_settings(&ctx);
+    app.settings_gp_path = "  /second/gp  ".to_string();
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(spawns.lock().unwrap().len(), 2);
+    assert_eq!(
+        spawns.lock().unwrap().last().cloned(),
+        Some((
+            BackendId::PariGp,
+            None,
+            None,
+            None,
+            None,
+            Some("/second/gp".to_string())
+        ))
+    );
+    assert_eq!(
+        load_settings(&config).gp_path.as_deref(),
+        Some("/second/gp")
+    );
+    app.open_settings(&ctx);
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(
+        spawns.lock().unwrap().len(),
+        2,
+        "saving an unchanged PARI/GP executable must not respawn"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

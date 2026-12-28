@@ -203,6 +203,11 @@ impl LocalCasApp {
                                 BackendId::Qalculate,
                                 "Qalculate!",
                             );
+                            ui.radio_value(
+                                &mut self.settings_backend,
+                                BackendId::PariGp,
+                                "PARI/GP",
+                            );
                         });
                         ui.add(
                             egui::Label::new(
@@ -334,6 +339,19 @@ impl LocalCasApp {
                             );
                         });
 
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.strong("PARI/GP executable")
+                                .on_hover_text(
+                                    "Optional override for the gp executable (validated with gp --version); blank auto-detects gp or /usr/bin/gp. A Python 3 interpreter is used for the stdlib-only PARI/GP proxy. LOCALCAS_GP_PATH is also honored.",
+                                );
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.settings_gp_path)
+                                    .hint_text("Auto-detect")
+                                    .desired_width(f32::INFINITY),
+                            );
+                        });
+
                         ui.add_space(8.0);
                         ui.strong("Pandoc executable (Copy Typst)");
                         ui.add(
@@ -460,10 +478,12 @@ impl LocalCasApp {
             let old_sympy_python = self.settings.sympy_python.clone();
             let old_maxima_path = self.settings.maxima_path.clone();
             let old_qalc_path = self.settings.qalc_path.clone();
+            let old_gp_path = self.settings.gp_path.clone();
             let sage_override_path = self.settings_sage_python.trim();
             let sympy_override_path = self.settings_sympy_python.trim();
             let maxima_override_path = self.settings_maxima_path.trim();
             let qalc_override_path = self.settings_qalc_path.trim();
+            let gp_override_path = self.settings_gp_path.trim();
             let pandoc_path = self.settings_pandoc.trim();
             self.settings.layout = self.settings_layout;
             self.settings.color_scheme = self.settings_scheme.clone();
@@ -488,6 +508,11 @@ impl LocalCasApp {
             } else {
                 Some(qalc_override_path.to_string())
             };
+            self.settings.gp_path = if gp_override_path.is_empty() {
+                None
+            } else {
+                Some(gp_override_path.to_string())
+            };
             self.settings.pandoc = if pandoc_path.is_empty() {
                 None
             } else {
@@ -498,6 +523,7 @@ impl LocalCasApp {
                 BackendId::SymPy => self.settings.sympy_python != old_sympy_python,
                 BackendId::Maxima => self.settings.maxima_path != old_maxima_path,
                 BackendId::Qalculate => self.settings.qalc_path != old_qalc_path,
+                BackendId::PariGp => self.settings.gp_path != old_gp_path,
             };
             let backend_changed = self.settings.backend != old_backend;
             self.settings.export_format = self.settings_export_format;

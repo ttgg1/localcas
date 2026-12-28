@@ -1200,3 +1200,27 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod pari_gp_tests {
+    use super::*;
+    use crate::constants::ConstantsCatalog;
+
+    #[test]
+    fn pari_gp_unavailable_constants_omit_hash_tokens() {
+        let catalog = ConstantsCatalog {
+            available: false,
+            codata: None,
+            entries: Vec::new(),
+            error: Some(crate::cas::pari_gp::constants_unavailable_message().to_string()),
+        };
+        for token in ["#c", "#speed_of_light", "#hbar", "#k_B", "#N_A"] {
+            assert!(
+                inline_help(token, token.len(), &catalog).is_none(),
+                "PARI/GP inline help must omit {token}"
+            );
+        }
+        assert!(inline_help("pi", 0, &catalog).is_some());
+        assert!(inline_help("sqrt", 0, &catalog).is_some());
+    }
+}

@@ -167,6 +167,36 @@ impl BackendLowering for QalculateLowering {
     }
 }
 
+/// PARI/GP backend lowering: shared friendly parse/LaTeX preview plus explicit
+/// PARI/GP call generation and capability diagnostics.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PariGpLowering;
+
+impl PariGpLowering {
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl BackendLowering for PariGpLowering {
+    fn id(&self) -> BackendId {
+        BackendId::PariGp
+    }
+
+    fn lower(&self, input: &str) -> Result<LoweredCalculation, Vec<Diagnostic>> {
+        let (calculation, latex, input) = parse_and_preview(input)?;
+        let (display, code, kind) = crate::mathlang::pari_gp::calculation_to_pari_gp(&calculation)
+            .map_err(|diagnostic| vec![diagnostic])?;
+        Ok(LoweredCalculation {
+            input,
+            latex,
+            display,
+            code,
+            kind,
+        })
+    }
+}
+
 #[cfg(test)]
 #[path = "lowering_tests.rs"]
 mod tests;

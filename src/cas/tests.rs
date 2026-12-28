@@ -66,19 +66,23 @@ fn backend_ids_have_stable_string_ids_display_names_and_serde() {
     assert_eq!(BackendId::SymPy.as_str(), "sympy");
     assert_eq!(BackendId::Maxima.as_str(), "maxima");
     assert_eq!(BackendId::Qalculate.as_str(), "qalculate");
+    assert_eq!(BackendId::PariGp.as_str(), "pari_gp");
     assert_eq!(BackendId::Sage.display_name(), "SageMath");
     assert_eq!(BackendId::SymPy.display_name(), "SymPy");
     assert_eq!(BackendId::Maxima.display_name(), "Maxima");
     assert_eq!(BackendId::Qalculate.display_name(), "Qalculate!");
+    assert_eq!(BackendId::PariGp.display_name(), "PARI/GP");
     assert_eq!(BackendId::Maxima.code_label(), "Maxima");
     assert_eq!(BackendId::Qalculate.code_label(), "Qalculate");
+    assert_eq!(BackendId::PariGp.code_label(), "PARI/GP");
     assert_eq!(
         BackendId::ALL,
         [
             BackendId::Sage,
             BackendId::SymPy,
             BackendId::Maxima,
-            BackendId::Qalculate
+            BackendId::Qalculate,
+            BackendId::PariGp
         ]
     );
 
@@ -123,6 +127,19 @@ fn backend_ids_have_stable_string_ids_display_names_and_serde() {
         Some(BackendId::Qalculate)
     );
     assert_eq!(
+        serde_json::to_string(&BackendId::PariGp).unwrap(),
+        r#""pari_gp""#
+    );
+    assert_eq!(
+        serde_json::from_str::<BackendId>(r#""pari_gp""#).unwrap(),
+        BackendId::PariGp
+    );
+    assert_eq!(
+        BackendId::from_stable_id(" PARI_GP "),
+        Some(BackendId::PariGp)
+    );
+    assert_eq!("pari_gp".parse::<BackendId>().unwrap(), BackendId::PariGp);
+    assert_eq!(
         "qalculate".parse::<BackendId>().unwrap(),
         BackendId::Qalculate
     );
@@ -147,6 +164,61 @@ fn backend_ids_have_stable_string_ids_display_names_and_serde() {
     assert_eq!(qalculate.id, BackendId::Qalculate);
     assert_eq!(qalculate.display_name, "Qalculate!");
     assert_eq!(qalculate.capabilities, BackendCapabilities::qalculate());
+    let pari_gp = BackendId::PariGp.descriptor();
+    assert_eq!(pari_gp.id, BackendId::PariGp);
+    assert_eq!(pari_gp.display_name, "PARI/GP");
+    assert_eq!(pari_gp.capabilities, BackendCapabilities::pari_gp());
+}
+
+#[test]
+fn capabilities_report_pari_gp_subset_and_unsupported_remediation() {
+    let pari_gp = BackendCapabilities::pari_gp();
+    assert_eq!(pari_gp.backend, BackendId::PariGp);
+    assert_eq!(pari_gp, BackendCapabilities::for_backend(BackendId::PariGp));
+    assert_eq!(
+        pari_gp.cancellation_strategy,
+        CancellationStrategy::KillAndReplay
+    );
+    for feature in [
+        BackendFeature::SymbolicEvaluation,
+        BackendFeature::NumericEvaluation,
+        BackendFeature::ExactRationals,
+        BackendFeature::Matrices,
+        BackendFeature::Complex,
+        BackendFeature::Combinatorics,
+        BackendFeature::SessionAssignments,
+        BackendFeature::Replay,
+    ] {
+        assert!(
+            pari_gp.supports(feature),
+            "PARI/GP should support {feature:?}"
+        );
+    }
+    for feature in [
+        BackendFeature::Calculus,
+        BackendFeature::Solve,
+        BackendFeature::Odes,
+        BackendFeature::Pdes,
+        BackendFeature::Vectors,
+        BackendFeature::Distributions,
+        BackendFeature::Statistics,
+        BackendFeature::Transforms,
+        BackendFeature::UnitsConversions,
+        BackendFeature::PhysicalConstants,
+        BackendFeature::Plots,
+        BackendFeature::RawCode,
+        BackendFeature::AdvancedHelpers,
+    ] {
+        assert!(
+            !pari_gp.supports(feature),
+            "PARI/GP must not claim support for {feature:?}"
+        );
+        let message = pari_gp.unsupported_message(feature);
+        assert!(message.contains("PARI/GP"), "{message}");
+        assert!(message.contains("SageMath"), "{message}");
+        assert!(message.contains("Settings"), "{message}");
+        assert!(message.contains(feature.label()), "{message}");
+    }
 }
 
 #[test]
@@ -345,6 +417,12 @@ fn fake_lifecycle_reports_ready_version_and_descriptor() {
     assert_eq!(qalculate.descriptor().display_name, "Qalculate!");
     assert_eq!(qalculate.capabilities(), BackendCapabilities::qalculate());
     expect_startup_ready(&qalculate, "Qalculate! 5.13.1");
+
+    let (pari_gp, _control) = BackendHandle::fake(FakeConfig::pari_gp());
+    assert_eq!(pari_gp.id(), BackendId::PariGp);
+    assert_eq!(pari_gp.descriptor().display_name, "PARI/GP");
+    assert_eq!(pari_gp.capabilities(), BackendCapabilities::pari_gp());
+    expect_startup_ready(&pari_gp, "PARI/GP 2.19.1");
 }
 
 #[test]

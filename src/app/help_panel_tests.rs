@@ -66,6 +66,43 @@ fn qalculate_backend_support_note_lists_limits_and_keeps_supported_features() {
     }
 }
 
+#[test]
+fn pari_gp_backend_support_note_lists_limits_and_keeps_supported_features() {
+    use crate::cas::{BackendCapabilities, BackendFeature, BackendId};
+
+    let note = backend_support_note(BackendId::PariGp);
+    assert!(note.contains("Active backend: PARI/GP"), "{note}");
+    assert!(note.contains("SageMath in Settings"), "{note}");
+    let capabilities = BackendCapabilities::pari_gp();
+    assert!(capabilities.matrices);
+    assert!(capabilities.complex);
+    assert!(capabilities.combinatorics);
+    for feature in BackendFeature::ALL {
+        let label = feature.label();
+        if capabilities.supports(feature) {
+            assert!(
+                !note.contains(&format!("unavailable features: {label}"))
+                    && !(features_list_contains_unavailable(&note, label)),
+                "supported feature listed as unavailable: {label}: {note}"
+            );
+        } else {
+            assert!(
+                note.contains(label),
+                "missing unavailable feature {label}: {note}"
+            );
+        }
+    }
+    assert!(!note.contains("matrices"), "{note}");
+    assert!(!note.contains("complex numbers"), "{note}");
+    assert!(!note.contains("combinatorics"), "{note}");
+    assert!(note.contains("calculus"), "{note}");
+    assert!(note.contains("solving equations"), "{note}");
+    assert!(note.contains("physical constants catalog"), "{note}");
+    assert!(note.contains("plots"), "{note}");
+    assert!(note.contains("raw backend code"), "{note}");
+    assert!(note.contains("advanced Sage-only helpers"), "{note}");
+}
+
 fn features_list_contains_unavailable(note: &str, label: &str) -> bool {
     let Some(list) = note
         .split("unavailable features: ")

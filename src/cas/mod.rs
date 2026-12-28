@@ -11,6 +11,7 @@ pub mod features;
 pub mod lowering;
 pub mod manifest;
 pub mod maxima;
+pub mod pari_gp;
 pub mod protocol;
 pub mod qalculate;
 pub mod sympy;
@@ -27,8 +28,8 @@ pub use features::{
     required_features, required_features_for_backend,
 };
 pub use lowering::{
-    BackendLowering, LoweredCalculation, MaximaLowering, QalculateLowering, SageLowering,
-    SymPyLowering,
+    BackendLowering, LoweredCalculation, MaximaLowering, PariGpLowering, QalculateLowering,
+    SageLowering, SymPyLowering,
 };
 pub use manifest::{
     builtin_manifests, load_manifest, load_manifest_file, load_manifests_from_dir, BackendManifest,
@@ -37,6 +38,7 @@ pub use manifest::{
     SCHEMA_VERSION, SYMPY_MANIFEST_TOML,
 };
 pub use maxima::MaximaHandle;
+pub use pari_gp::PariGpHandle;
 pub use protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
 pub use qalculate::QalculateHandle;
 pub use sympy::SymPyHandle;
@@ -55,14 +57,17 @@ pub enum BackendId {
     Maxima,
     #[serde(rename = "qalculate")]
     Qalculate,
+    #[serde(rename = "pari_gp")]
+    PariGp,
 }
 
 impl BackendId {
-    pub const ALL: [BackendId; 4] = [
+    pub const ALL: [BackendId; 5] = [
         BackendId::Sage,
         BackendId::SymPy,
         BackendId::Maxima,
         BackendId::Qalculate,
+        BackendId::PariGp,
     ];
 
     /// Stable persisted identifier (also used in serde wire JSON).
@@ -72,6 +77,7 @@ impl BackendId {
             BackendId::SymPy => "sympy",
             BackendId::Maxima => "maxima",
             BackendId::Qalculate => "qalculate",
+            BackendId::PariGp => "pari_gp",
         }
     }
 
@@ -82,6 +88,7 @@ impl BackendId {
             BackendId::SymPy => "SymPy",
             BackendId::Maxima => "Maxima",
             BackendId::Qalculate => "Qalculate!",
+            BackendId::PariGp => "PARI/GP",
         }
     }
 
@@ -92,6 +99,7 @@ impl BackendId {
             BackendId::SymPy => "SymPy",
             BackendId::Maxima => "Maxima",
             BackendId::Qalculate => "Qalculate",
+            BackendId::PariGp => "PARI/GP",
         }
     }
 
@@ -101,6 +109,7 @@ impl BackendId {
             "sympy" => Some(Self::SymPy),
             "maxima" => Some(Self::Maxima),
             "qalculate" => Some(Self::Qalculate),
+            "pari_gp" => Some(Self::PariGp),
             _ => None,
         }
     }
@@ -368,12 +377,46 @@ impl BackendCapabilities {
         }
     }
 
+    /// Honest subset for the local PARI/GP backend: symbolic and numeric
+    /// evaluation, exact rationals, matrices, complex numbers, combinatorics,
+    /// and persistent session assignments/replay. Calculus, solving,
+    /// ODEs/PDEs, vectors, distributions/statistics/transforms, units,
+    /// physical constants, plots, raw code, and advanced helpers are disabled.
+    pub const fn pari_gp() -> Self {
+        Self {
+            backend: BackendId::PariGp,
+            symbolic_evaluation: true,
+            numeric_evaluation: true,
+            exact_rationals: true,
+            calculus: false,
+            matrices: true,
+            solve: false,
+            odes: false,
+            pdes: false,
+            vectors: false,
+            complex: true,
+            combinatorics: true,
+            distributions: false,
+            statistics: false,
+            transforms: false,
+            units_conversions: false,
+            physical_constants: false,
+            plots: false,
+            raw_code: false,
+            session_assignments: true,
+            replay: true,
+            advanced_helpers: false,
+            cancellation_strategy: CancellationStrategy::KillAndReplay,
+        }
+    }
+
     pub fn for_backend(id: BackendId) -> Self {
         match id {
             BackendId::Sage => Self::sage(),
             BackendId::SymPy => Self::sympy(),
             BackendId::Maxima => Self::maxima(),
             BackendId::Qalculate => Self::qalculate(),
+            BackendId::PariGp => Self::pari_gp(),
         }
     }
 
@@ -410,7 +453,7 @@ impl BackendCapabilities {
         let feature = feature.label();
         if matches!(
             self.backend,
-            BackendId::SymPy | BackendId::Maxima | BackendId::Qalculate
+            BackendId::SymPy | BackendId::Maxima | BackendId::Qalculate | BackendId::PariGp
         ) {
             format!(
                 "unsupported by {backend} backend: {feature}; select SageMath in Settings for {feature}."
@@ -453,6 +496,10 @@ impl BackendDescriptor {
 
     pub fn qalculate() -> Self {
         Self::for_id(BackendId::Qalculate)
+    }
+
+    pub fn pari_gp() -> Self {
+        Self::for_id(BackendId::PariGp)
     }
 }
 
@@ -587,6 +634,15 @@ impl BackendHandle {
         BackendHandle::new(Box::new(QalculateHandle::spawn(
             qalc_path, plot_dir, notify,
         )))
+    }
+
+    /// Spawn the local PARI/GP process backend.
+    pub fn spawn_pari_gp(
+        gp_path: Option<String>,
+        plot_dir: std::path::PathBuf,
+        notify: std::sync::Arc<dyn Fn() + Send + Sync>,
+    ) -> BackendHandle {
+        BackendHandle::new(Box::new(PariGpHandle::spawn(gp_path, plot_dir, notify)))
     }
 
     pub fn id(&self) -> BackendId {

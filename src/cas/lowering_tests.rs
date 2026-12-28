@@ -342,3 +342,88 @@ fn qalculate_lowering_propagates_parse_diagnostics_and_keeps_shared_latex() {
     assert_eq!(qalculate.code, "integrate(x^2, 0, 1, x)");
     assert_eq!(qalculate.kind, CalculationKind::Expression);
 }
+
+#[test]
+fn pari_gp_lowering_reports_pari_gp_and_generates_explicit_code() {
+    let lowering = super::PariGpLowering::new();
+    assert_eq!(lowering.id(), BackendId::PariGp);
+
+    let expr = lowering.lower("  x^2 + 1  ").expect("expression lowers");
+    assert_eq!(expr.input, "x^2 + 1");
+    assert_eq!(expr.display, "x^2+1");
+    assert_eq!(expr.code, "x^2+1");
+    assert_eq!(expr.kind, CalculationKind::Expression);
+    assert_eq!(expr.latex, Some("x^{2} + 1".to_string()));
+
+    let assignment = lowering.lower("  x = 4  ").expect("assignment lowers");
+    assert_eq!(assignment.input, "x = 4");
+    assert_eq!(assignment.display, "x = 4");
+    assert_eq!(assignment.code, "4");
+    assert_eq!(
+        assignment.kind,
+        CalculationKind::Assignment { name: "x".into() }
+    );
+    assert!(assignment.latex.is_some());
+
+    let factorial = lowering.lower("factorial(5)").expect("factorial lowers");
+    assert_eq!(factorial.code, "(5)!");
+    let matrix = lowering.lower("det([1, 2; 3, 4])").expect("matrix lowers");
+    assert_eq!(matrix.code, "matdet([1, 2; 3, 4])");
+    let pi = lowering.lower("pi").expect("pi lowers");
+    assert_eq!(pi.code, "Pi");
+}
+
+#[test]
+fn pari_gp_lowering_rejects_raw_and_unsupported_constructs_with_diagnostics() {
+    let lowering = super::PariGpLowering::new();
+    for input in [
+        "sage: 1 + 1",
+        "phi = const",
+        "5 m",
+        "plot x^2 0 2",
+        "y' == k*y",
+        "u_t + c*u_x == 0",
+        "laplace(1, t, s)",
+        "normal(0, 1, x)",
+        "mean([1, 2])",
+        "boltzmann(E, T)",
+        "steps(int x^2 dx)",
+        "nsolve(cos(x) = x, x=0.7)",
+        "rref([[1, 2], [3, 4]])",
+        "eigenvectors([[1, 2], [3, 4]])",
+        "sin(x)",
+    ] {
+        let diagnostics = lowering
+            .lower(input)
+            .expect_err(&format!("{input} must be unsupported"));
+        assert!(!diagnostics.is_empty());
+        for diagnostic in diagnostics {
+            assert!(
+                diagnostic.message.contains("PARI/GP"),
+                "{input}: {}",
+                diagnostic.message
+            );
+            assert!(
+                diagnostic.message.contains("SageMath") && diagnostic.message.contains("Settings"),
+                "{input}: {}",
+                diagnostic.message
+            );
+        }
+    }
+}
+
+#[test]
+fn pari_gp_lowering_propagates_parse_diagnostics_and_keeps_shared_latex() {
+    let error = super::PariGpLowering
+        .lower("x +")
+        .expect_err("invalid input should fail with diagnostics");
+    assert!(error
+        .iter()
+        .any(|diagnostic| !diagnostic.message.is_empty()));
+
+    let sage = SageLowering.lower("x^2 + 1").unwrap();
+    let pari_gp = super::PariGpLowering.lower("x^2 + 1").unwrap();
+    assert_eq!(sage.latex, pari_gp.latex);
+    assert_eq!(pari_gp.code, "x^2+1");
+    assert_eq!(pari_gp.kind, CalculationKind::Expression);
+}

@@ -45,6 +45,7 @@ const GENERIC_FUNCTIONS: &[&str] = &[
     "binom",
     "choose",
     "factorial",
+    "Factorial",
     "multinomial",
     "perm",
     "arrangements",
@@ -60,6 +61,7 @@ const COMBINATORICS_FUNCTIONS: &[&str] = &[
     "binom",
     "choose",
     "factorial",
+    "Factorial",
     "multinomial",
     "perm",
     "arrangements",
@@ -138,6 +140,37 @@ const STATMECH_FUNCTIONS: &[&str] = &[
 ];
 
 const TRANSFORM_FUNCTIONS: &[&str] = &["laplace", "inverse_laplace", "fourier", "inverse_fourier"];
+
+/// PARI/GP-verified elementary, number-theory, and polynomial calls that its
+/// lowering implements directly and does not gate behind advanced helpers.
+/// These stay on their existing classification for other backends.
+const PARI_GP_EXACT_FUNCTIONS: &[&str] = &[
+    "gcd",
+    "lcm",
+    "mod",
+    "isprime",
+    "nextprime",
+    "precprime",
+    "prime",
+    "primepi",
+    "eulerphi",
+    "numdiv",
+    "moebius",
+    "valuation",
+    "polresultant",
+    "poldegree",
+    "polcoeff",
+    "pollead",
+    "subst",
+    "polroots",
+    "round",
+    "floor",
+    "ceil",
+    "sgn",
+    "asinh",
+    "acosh",
+    "atanh",
+];
 
 /// Parse friendly input and classify every backend feature it requires.
 pub fn required_features(input: &str) -> Result<Vec<BackendFeature>, Vec<Diagnostic>> {
@@ -423,7 +456,10 @@ impl FeatureSet {
     /// backend-neutral classification unchanged for Sage/SymPy while flagging
     /// Maxima and Qalculate!.
     fn add_nsolve_feature(&mut self) {
-        if matches!(self.backend, Some(BackendId::Maxima | BackendId::Qalculate)) {
+        if matches!(
+            self.backend,
+            Some(BackendId::Maxima | BackendId::Qalculate | BackendId::PariGp)
+        ) {
             self.add(BackendFeature::AdvancedHelpers);
         } else {
             self.add(BackendFeature::Solve);
@@ -551,6 +587,14 @@ impl FeatureSet {
                 }
             }
             _ if GENERIC_FUNCTIONS.contains(&name) => {
+                for arg in args {
+                    self.collect_expr(arg);
+                }
+            }
+            _ if self.backend == Some(BackendId::PariGp)
+                && PARI_GP_EXACT_FUNCTIONS.contains(&name) =>
+            {
+                self.add(BackendFeature::ExactRationals);
                 for arg in args {
                     self.collect_expr(arg);
                 }
