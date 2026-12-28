@@ -72,7 +72,8 @@ fn pari_gp_backend_support_note_lists_limits_and_keeps_supported_features() {
 
     let note = backend_support_note(BackendId::PariGp);
     assert!(note.contains("Active backend: PARI/GP"), "{note}");
-    assert!(note.contains("SageMath in Settings"), "{note}");
+    assert!(note.contains("unavailable features:"), "{note}");
+    assert!(note.contains("Select SageMath in Settings"), "{note}");
     let capabilities = BackendCapabilities::pari_gp();
     assert!(capabilities.matrices);
     assert!(capabilities.complex);

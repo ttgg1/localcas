@@ -1,6 +1,6 @@
 # Complex numbers and phasors
 
-Localcas supports the imaginary unit, complex arithmetic, conjugate and part helpers, argument, absolute value, and phasor helpers. These operations are supported on both SageMath and SymPy and also on Maxima (where `i`/`I` lowers to `%i`) and Qalculate! (where `i`/`I` lowers to `i`, `conjugate`/`conj` to `conj`, `real_part`/`re` to `re`, `imag_part`/`im` to `im`, `arg` to `arg`, and `polar`/`rect` to `exp`/`cos`/`sin` formulas); raw `sage:` input requires SageMath and is rejected as raw backend code on SymPy, Maxima, and Qalculate!.
+Localcas supports the imaginary unit, complex arithmetic, conjugate and part helpers, argument, absolute value, and phasor helpers. These operations are supported on both SageMath and SymPy and also on Maxima (where `i`/`I` lowers to `%i`), Qalculate! (where `i`/`I` lowers to `i`, `conjugate`/`conj` to `conj`, `real_part`/`re` to `re`, `imag_part`/`im` to `im`, `arg` to `arg`, and `polar`/`rect` to `exp`/`cos`/`sin` formulas), and PARI/GP (where `i`/`I` lowers to `I`, `conjugate`/`conj` to `conj`, `real_part`/`re` to `real`, `imag_part`/`im` to `imag`, `arg` to `arg`, and numeric `polar`/`rect` to `exp`/`cos`/`sin` formulas); raw `sage:` input requires SageMath and is rejected as raw backend code on SymPy, Maxima, Qalculate!, and PARI/GP.
 
 ## Canonical syntax
 
@@ -23,14 +23,14 @@ Localcas supports the imaginary unit, complex arithmetic, conjugate and part hel
 - Declared symbolic constants such as `phi = const` stay symbolic in complex expressions.
 - `polar` and `rect` require scalar operands. Vector/matrix literals are rejected at parse time, and non-scalar runtime values produce a friendly worker error.
 - Unary helpers (`abs`, `arg`, `conjugate`/`conj`, `real_part`/`re`, `imag_part`/`im`) reject vector/matrix operands with a friendly worker error; helper arity is enforced at parse time.
-- Raw `sage:` input is unchanged on SageMath and uses Sage's `I` and `var('i')` semantics directly; on SymPy, Maxima, and Qalculate! raw backend code is rejected with an unsupported diagnostic naming SageMath in Settings.
+- Raw `sage:` input is unchanged on SageMath and uses Sage's `I` and `var('i')` semantics directly; on SymPy, Maxima, Qalculate!, and PARI/GP raw backend code is rejected with an unsupported diagnostic naming SageMath in Settings. On PARI/GP, complex numbers and numeric phasors work, but symbolic transcendental calls such as `exp(i*theta)` (and `polar`/`rect` with symbolic/assigned free arguments) are rejected in favor of numeric or constant arguments; named Sage constants are rejected, free variables are ASCII GP identifiers, and output is normalized without GP syntax leaks (`I^2` → `-1`, `(1 + 2*I)^2` → `-3 + 4*I`).
 
 ## Sage equivalents
 
 - `(1 + 2i) * (3 - i)` lowers to `(1+2*I)*(3-I)`.
 - `abs(3 + 4i)` lowers to `abs(3+4*I)`; `arg(i)` lowers to `arg(I)`.
 - `conjugate(3 + 4i)` lowers to `conjugate(3+4*I)`; aliases lower to `conjugate`, `real_part`, and `imag_part`.
-- `polar(r, theta)` lowers to `r*exp(I*theta)`. On Maxima, `i`/`I` lowers to `%i`, `conjugate` stays `conjugate`, `real_part`/`imag_part` map to `realpart`/`imagpart`, `arg` maps to `carg`, and `polar`/`rect` map to `polarform`/`rectform` of `r*%e^(%i*(theta))`. On Qalculate!, `i`/`I` lowers to `i`, `conjugate`/`conj` to `conj`, `real_part`/`re` to `re`, `imag_part`/`im` to `im`, `arg` to `arg`, `polar(r, theta)` to `r*exp(i*theta)`, and `rect(r, theta)` to `r*cos(theta)+i*r*sin(theta)`.
+- `polar(r, theta)` lowers to `r*exp(I*theta)`. On Maxima, `i`/`I` lowers to `%i`, `conjugate` stays `conjugate`, `real_part`/`imag_part` map to `realpart`/`imagpart`, `arg` maps to `carg`, and `polar`/`rect` map to `polarform`/`rectform` of `r*%e^(%i*(theta))`. On Qalculate!, `i`/`I` lowers to `i`, `conjugate`/`conj` to `conj`, `real_part`/`re` to `re`, `imag_part`/`im` to `im`, `arg` to `arg`, `polar(r, theta)` to `r*exp(i*theta)`, and `rect(r, theta)` to `r*cos(theta)+i*r*sin(theta)`. On PARI/GP, `i`/`I` lowers to `I`, `conjugate`/`conj` to `conj`, `real_part`/`re` to `real`, `imag_part`/`im` to `imag`, `arg` to `arg`, numeric `polar(r, theta)` to `r*exp(I*(theta))`, and numeric `rect(r, theta)` to `r*cos(theta)+I*r*sin(theta)` (copied with `Copy PARI/GP`).
 - `rect(r, theta)` lowers to `r*cos(theta) + I*r*sin(theta)`.
 - Previews render `i` as `\mathrm{i}` and use normal Sage-compatible LaTeX.
 
@@ -41,7 +41,7 @@ Localcas supports the imaginary unit, complex arithmetic, conjugate and part hel
 - `j` is not a friendly imaginary suffix or alias; `j + 1` is an ordinary symbolic expression.
 - `polar`/`rect` with vector or matrix literals are rejected at parse time rather than producing a non-scalar worker error.
 - `abs` remains Sage's `abs`; non-scalar arguments produce Sage's usual friendly worker error and the worker survives.
-- `arg(0)` and branch conventions follow the active backend's complex functions (`Sage`/SymPy on their backends, Maxima `carg` on Maxima, Qalculate! `arg` on Qalculate!); use raw `sage:` on SageMath for special branch or formatting needs. Maxima and Qalculate! have no raw input escape hatch. Qalculate! phasor arguments use its free/bound namespace (`x`, `y`, `z`, `n` unassigned; assign other names first), and Qalculate! rejects `approx(...)` and named Sage constants other than `pi`, `e`, `i`/`I`, `golden_ratio`, `catalan`, and `inf`.
+- `arg(0)` and branch conventions follow the active backend's complex functions (`Sage`/SymPy on their backends, Maxima `carg` on Maxima, Qalculate! `arg` on Qalculate!, PARI/GP `arg` on PARI/GP); use raw `sage:` on SageMath for special branch or formatting needs. Maxima, Qalculate!, and PARI/GP have no raw input escape hatch. Qalculate! phasor arguments use its free/bound namespace (`x`, `y`, `z`, `n` unassigned; assign other names first), and Qalculate! rejects `approx(...)` and named Sage constants other than `pi`, `e`, `i`/`I`, `golden_ratio`, `catalan`, and `inf`. PARI/GP supports numeric complex/phasor expressions and rejects symbolic transcendentals such as `exp(i*theta)`, named Sage constants, and free variables that collide with GP keywords/functions/helpers; its output is normalized (for example `arg(3 + 4*I)` → `0.927295218001612`).
 - Symbolic variables such as `theta` remain symbolic in `exp(i*theta)`, `polar`, and `rect`.
 
 ## Examples

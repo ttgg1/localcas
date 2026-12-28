@@ -4,7 +4,7 @@
 
 # localcas
 
-**Friendly calculator math, typeset live and computed locally by SageMath (default), SymPy, Maxima, or Qalculate!.**
+**Friendly calculator math, typeset live and computed locally by SageMath (default), SymPy, Maxima, Qalculate!, or PARI/GP.**
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Release: nightly](https://img.shields.io/badge/release-nightly-blue.svg)](https://github.com/ttgg1/localcas/releases/tag/nightly)
@@ -15,7 +15,9 @@ backends. SageMath is the default backend and supports the full localcas
 feature set; SymPy is an optional second local backend that supports a
 documented subset; Maxima is an optional third local backend with a smaller
 documented subset; Qalculate! is an optional fourth local backend with a
-calculator-focused documented subset. You type friendly, calculator-style math (such as
+calculator-focused documented subset; PARI/GP is an optional fifth local
+backend with an exact-arithmetic and algebraic documented subset. You type
+friendly, calculator-style math (such as
 `int x^2 sin(x) dx` or `solve(x^2 - 5x + 6 = 0, x)`), see it typeset live in
 LaTeX as you type, and press Enter to evaluate it in the active backend's
 persistent local worker. The active backend remains the source of truth for
@@ -34,7 +36,7 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   conversions, vectors and vector calculus, matrices and linear systems,
   complex numbers and phasors, plots, assignments, symbolic constants,
   and a raw `sage:` escape hatch.
-- **Local CAS engines (SageMath default, optional SymPy, optional Maxima, optional Qalculate!)**:
+- **Local CAS engines (SageMath default, optional SymPy, optional Maxima, optional Qalculate!, optional PARI/GP)**:
   SageMath is the default backend and supports every localcas feature; SymPy
   is a second local backend with a documented capability subset (common
   symbolic/numeric calculus, solve, matrices, vectors, complex numbers,
@@ -45,11 +47,15 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   calculator-focused subset (symbolic/numeric evaluation, exact rationals,
   calculus, single-equation solve, complex numbers, combinatorics, units and
   conversions, a curated built-in physical-constants catalog, session
-  assignments, and replay). Calculations run in the active backend's
+  assignments, and replay); PARI/GP is a fifth local backend with an
+  exact-arithmetic and algebraic subset (symbolic polynomial/rational
+  evaluation, numeric evaluation, exact rationals, factor and number theory,
+  matrices, complex numbers, combinatorics, assignments, and replay).
+  Calculations run in the active backend's
   installed local process in a persistent session, with cancellation and
   worker recovery that replay prior assignments. Selecting a backend or editing
-  an interpreter, Maxima executable, or Qalculate! executable override happens
-  in Settings. localcas
+  an interpreter, Maxima executable, Qalculate! executable, or PARI/GP
+  executable override happens in Settings. localcas
   itself uses no network connection at runtime (optional export tools such as
   Typst may consult their own package caches if you supply a custom template
   that imports packages). See [CAS backends](#cas-backends).
@@ -78,8 +84,8 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   Sage mathematical constants plus runtime SciPy physical constants loaded from
   the active backend's Python, Qalculate! lists its built-in `Qalculate!`
   catalog of 5 mathematical plus 19 physical constants with no Sage or SciPy
-  rows, and Maxima shows a friendly unavailable note with no rows; search,
-  filters, favorites, recent items, and user-added custom formulas are
+  rows, and Maxima and PARI/GP show a friendly unavailable note with no rows;
+  search, filters, favorites, recent items, and user-added custom formulas are
   included.
 - **Calculation history export**: one shared-header **Export** button in both
   layouts for the current session history — as PDF (default, rendered through
@@ -88,7 +94,7 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   and a **Clean export (typeset only)** option.
 - **Two layouts and polished desktop integration**: REPL + help rail and
   Calculator desk layouts, curated color schemes, copy as LaTeX/Typst/backend
-  code (`Copy Sage`, `Copy SymPy`, `Copy Maxima`, or `Copy Qalculate`), keyboard shortcuts,
+  code (`Copy Sage`, `Copy SymPy`, `Copy Maxima`, `Copy Qalculate`, or `Copy PARI/GP`), keyboard shortcuts,
   persistent history/settings with per-entry backend provenance, desktop
   entry, and SVG icon.
 
@@ -103,6 +109,7 @@ but the default SageMath backend needs a local SageMath installation and a
 Sage-capable Python interpreter; the optional SymPy backend needs a local
 Python that can import SymPy; the optional Maxima backend needs a local Maxima
 executable and Python 3; the optional Qalculate! backend needs a local `qalc`
+executable and Python 3; the optional PARI/GP backend needs a local `gp`
 executable and Python 3.
 
 ## Contents
@@ -209,6 +216,27 @@ executable and Python 3.
     [CAS backends](#cas-backends) for the capability table and limitations.
     Qalculate! itself is not bundled; the `qalc` executable and Python 3 must
     be present at runtime.
+- **Optional: local PARI/GP** (fifth backend) plus a Python 3 interpreter for
+  the proxy worker. Select **PARI/GP** under **CAS backend** in **Settings**.
+  - `localcas` discovers PARI/GP by validating **PARI/GP executable** from
+    Settings (or `LOCALCAS_GP_PATH`) with `gp --version`, otherwise it tries
+    `gp` and `/usr/bin/gp`. It then probes `python3`, `python`, and
+    `/usr/bin/python` for a stdlib Python 3 proxy that owns a persistent
+    `gp -f -q` child process in an isolated temporary `HOME` with `LC_ALL=C`.
+    Set **PARI/GP executable** in **Settings** to override the executable path;
+    leave it blank to auto-detect. `LOCALCAS_GP_VERSION` passes the validated
+    version label (`PARI/GP <version>`) to the proxy. Each evaluation is
+    bounded by `LOCALCAS_GP_TIMEOUT_MS` (default `5000` ms); a timeout kills
+    and restarts `gp` and replays recorded assignments.
+  - The header status pill shows `● PARI/GP 2.19.1` (or the detected
+    `PARI/GP <version>`), `PARI/GP not found — check Settings` for
+    discovery/spawn failures (including `failed to find a PARI/GP
+    interpreter`), or `PARI/GP error — check Settings` for other errors; full
+    details appear in the tooltip and Settings.
+  - The PARI/GP backend supports a documented subset of features; see
+    [CAS backends](#cas-backends) for the capability table and limitations.
+    PARI/GP itself is not bundled; the `gp` executable and Python 3 must be
+    present at runtime.
 - **Optional: `pandoc`** for **Copy Typst** and Typst/PDF history export
   (tested with pandoc 3.11). It calls `pandoc -f latex -t typst` locally to
   convert result LaTeX to Typst math. By default it runs `pandoc` from `PATH`;
@@ -226,8 +254,8 @@ executable and Python 3.
   so a syntactically invalid custom preamble is not caught until you compile
   the `.tex` with `pdflatex`/TeX.
 
-None of the backends is bundled; the installed Sage, SymPy, Maxima, or
-Qalculate! environment must be present at runtime.
+None of the backends is bundled; the installed Sage, SymPy, Maxima,
+Qalculate!, or PARI/GP environment must be present at runtime.
 
 ## CAS backends
 
@@ -238,15 +266,18 @@ friendly diagnostic before calling its worker. **Maxima** is a third local
 backend with a smaller documented subset; it also rejects unavailable feature
 families before calling its worker. **Qalculate!** is a fourth local backend
 with a calculator-focused documented subset; it also rejects unavailable feature
-families with positioned diagnostics before calling its worker. All workers run
-as local processes; backend discovery, execution, manifests, and constants
-loading make no network access.
+families with positioned diagnostics before calling its worker. **PARI/GP** is
+a fifth local backend with an exact-arithmetic and algebraic documented subset;
+it rejects unavailable feature families with positioned diagnostics before
+calling its worker. All workers run as local processes; backend discovery,
+execution, manifests, and constants loading make no network access.
 
 ### Selection, discovery, and status
 
 - Open **Settings** (`Ctrl+,` or the header's **Settings** button), choose a
-  **CAS backend** (`SageMath (default)`, `SymPy`, `Maxima`, or `Qalculate!`),
-  and press **Save**. **Cancel** discards drafts. Settings shows `Active: <status>`, the
+  **CAS backend** (`SageMath (default)`, `SymPy`, `Maxima`, `Qalculate!`, or
+  `PARI/GP`), and press **Save**. **Cancel** discards drafts. Settings shows
+  `Active: <status>`, the
   red error details when the active backend is in error, a capability summary,
   and `Save switches the active backend to <backend>.` when the draft backend
   differs from the active one.
@@ -274,58 +305,73 @@ loading make no network access.
   and assignment tokens. Qalculate! requires both the `qalc` executable and
   Python 3; Qalculate! custom executable discovery is runtime-only in the
   schema v1 manifest.
+- **PARI/GP discovery** validates **PARI/GP executable** from Settings (or
+  `LOCALCAS_GP_PATH`) with `gp --version`, otherwise tries `gp` and
+  `/usr/bin/gp`; the detected version is shown as `PARI/GP <version>`. It then
+  probes `python3`, `python`, and `/usr/bin/python` for a stdlib Python 3 proxy
+  that owns a persistent `gp -f -q` child process in an isolated temporary
+  `HOME` with `LC_ALL=C`. `LOCALCAS_GP_PATH` and `LOCALCAS_GP_VERSION` pass
+  the validated executable and `PARI/GP <version>` label to the proxy.
+  `LOCALCAS_GP_TIMEOUT_MS` overrides the per-evaluation timeout (default
+  `5000` ms); timeouts kill and restart `gp` and replay recorded assignments.
+  PARI/GP requires both the `gp` executable and Python 3; PARI/GP custom
+  executable discovery is runtime-only in the schema v1 manifest.
 - Blank interpreter/executable fields mean auto-detect. Saving applies a
   backend change or an active backend interpreter/Maxima executable/Qalculate!
-  executable override change by spawning/switching the worker; changing only
-  the inactive backend's override persists for the next time that backend is
-  selected.
+  executable/PARI/GP executable override change by spawning/switching the
+  worker; changing only the inactive backend's override persists for the next
+  time that backend is selected.
 - The header status pill shows `Starting…`, `Restarting…`, `● SageMath
-  <version>`, `● SymPy <version>`, `● Maxima <version>`, or `● Qalculate!
-  <version>` (for example `● Maxima 5.50.0` or `● Qalculate! 5.13.1`),
+  <version>`, `● SymPy <version>`, `● Maxima <version>`, `● Qalculate!
+  <version>`, or `● PARI/GP <version>` (for example `● Maxima 5.50.0`,
+  `● Qalculate! 5.13.1`, or `● PARI/GP 2.19.1`),
   `SageMath not found — check Settings`, `SymPy not found — check Settings`,
-  `Maxima not found — check Settings`, or `Qalculate! not found — check
-  Settings` (for discovery or spawn failures), or `SageMath error — check
-  Settings`, `SymPy error — check Settings`, `Maxima error — check Settings`,
-  or `Qalculate! error — check Settings` (for other errors). Hovering shows full
-  diagnostic details, which also appear in red in Settings when present.
+  `Maxima not found — check Settings`, `Qalculate! not found — check
+  Settings`, or `PARI/GP not found — check Settings` (for discovery or spawn
+  failures), or `SageMath error — check Settings`, `SymPy error — check
+  Settings`, `Maxima error — check Settings`, `Qalculate! error — check
+  Settings`, or `PARI/GP error — check Settings` (for other errors). Hovering
+  shows full diagnostic details, which also appear in red in Settings when
+  present.
 - `settings.json` persists `backend` (`"sage"` default, `"sympy"`, `"maxima"`,
-  or `"qalculate"`), `sage_python`, `sympy_python`, `maxima_path`, and
-  `qalc_path`. Legacy settings without `backend` and unknown backend ids fall
-  back to SageMath without failing startup.
+  `"qalculate"`, or `"pari_gp"`), `sage_python`, `sympy_python`,
+  `maxima_path`, `qalc_path`, and `gp_path`. Legacy settings without `backend`
+  and unknown backend ids fall back to SageMath without failing startup.
 
 ### Capability table
 
-| Capability | SageMath (default) | SymPy | Maxima | Qalculate! |
-|---|---|---|---|---|
-| symbolic evaluation | yes | yes | yes | yes |
-| numeric evaluation | yes | yes | yes | yes |
-| exact rationals | yes | yes | yes | yes |
-| calculus | yes | yes | yes | yes |
-| matrices | yes | yes | yes | no |
-| solving equations | yes | yes | yes | yes |
-| ODE solving | yes | no | no | no |
-| PDE solving | yes | no | no | no |
-| vectors | yes | yes | no | no |
-| complex numbers | yes | yes | yes | yes |
-| combinatorics | yes | yes | yes | yes |
-| probability distributions | yes | no | no | no |
-| statistics | yes | no | no | no |
-| integral transforms | yes | no | no | no |
-| units and conversions | yes | no | no | yes |
-| physical constants catalog | yes | yes | no | yes |
-| plots | yes | no | no | no |
-| raw backend code | yes | no | no | no |
-| session assignments | yes | yes | yes | yes |
-| session replay after cancel or restart | yes | yes | yes | yes |
-| advanced Sage-only helpers | yes | no | no | no |
+| Capability | SageMath (default) | SymPy | Maxima | Qalculate! | PARI/GP |
+|---|---|---|---|---|---|
+| symbolic evaluation | yes | yes | yes | yes | yes |
+| numeric evaluation | yes | yes | yes | yes | yes |
+| exact rationals | yes | yes | yes | yes | yes |
+| calculus | yes | yes | yes | yes | no |
+| matrices | yes | yes | yes | no | yes |
+| solving equations | yes | yes | yes | yes | no |
+| ODE solving | yes | no | no | no | no |
+| PDE solving | yes | no | no | no | no |
+| vectors | yes | yes | no | no | no |
+| complex numbers | yes | yes | yes | yes | yes |
+| combinatorics | yes | yes | yes | yes | yes |
+| probability distributions | yes | no | no | no | no |
+| statistics | yes | no | no | no | no |
+| integral transforms | yes | no | no | no | no |
+| units and conversions | yes | no | no | yes | no |
+| physical constants catalog | yes | yes | no | yes | no |
+| plots | yes | no | no | no | no |
+| raw backend code | yes | no | no | no | no |
+| session assignments | yes | yes | yes | yes | yes |
+| session replay after cancel or restart | yes | yes | yes | yes | yes |
+| advanced Sage-only helpers | yes | no | no | no | no |
 
 The Settings capability summary and Help panel active-backend note are derived
-from the same capability metadata as this table. SymPy, Maxima, and Qalculate!
-unavailable input fails before worker dispatch with diagnostics such as
+from the same capability metadata as this table. SymPy, Maxima, Qalculate!, and
+PARI/GP unavailable input fails before worker dispatch with diagnostics such as
 `unsupported by SymPy backend: plots; select SageMath in Settings for plots.`,
 `unsupported by Maxima backend: plots; select SageMath in Settings for plots.`,
 `unsupported by Qalculate! backend: plots; select SageMath in Settings for
-plots.`, or `unsupported by SymPy backend: units and conversions; select
+plots.`, `unsupported by PARI/GP backend: plots; select SageMath in Settings
+for plots.`, or `unsupported by SymPy backend: units and conversions; select
 SageMath in Settings for units and conversions.`
 
 ### SymPy limitations
@@ -386,11 +432,13 @@ SageMath in Settings for units and conversions.`
   backend: vectors; select SageMath in Settings for vectors.`, and `unsupported
   by Maxima backend: physical constants catalog; select SageMath in Settings
   for physical constants catalog.`
-- **Plot next step**: on SymPy, Maxima, and Qalculate! the **Plot** action is
-  hidden while supported **Differentiate**, **Integrate**, and **Solve = 0**
-  actions remain (Qalculate! supports calculus and scalar solve). Unit picker
-  rows are withheld and the **Convert to…** action is omitted on Maxima;
-  Qalculate! keeps unit pickers and **Convert to…** because it supports units.
+- **Plot next step**: on SymPy, Maxima, Qalculate!, and PARI/GP the **Plot**
+  action is hidden while supported **Differentiate**, **Integrate**, and
+  **Solve = 0** actions remain on SymPy, Maxima, and Qalculate! (Qalculate!
+  supports calculus and scalar solve); PARI/GP hides all four scalar next
+  steps while matrix actions remain. Unit picker rows are withheld and the
+  **Convert to…** action is omitted on Maxima, SymPy, and PARI/GP; Qalculate!
+  keeps unit pickers and **Convert to…** because it supports units.
 - **Constants catalog**: Maxima has no physical-constants catalog or static
   Sage fallback rows; the Constants tab shows a friendly unavailable note
   (`Physical constants are unavailable in the Maxima backend; select SageMath
@@ -470,6 +518,88 @@ SageMath in Settings for units and conversions.`
   Qalculate! has no raw input escape hatch in the app runtime and hides the
   Plot and Show steps actions.
 
+### PARI/GP limitations
+
+- **What works on PARI/GP**: ordinary arithmetic and exact rationals, arbitrary
+  integers, symbolic polynomial/rational algebra (`simplify`, `expand`,
+  `factor`, `subst`, polynomial functions), factor and number theory (`factor`,
+  `gcd`, `lcm`, `mod`, `isprime`, `nextprime`, `precprime`, `prime`,
+  `primepi`, `eulerphi`, `numdiv`, `moebius`, `valuation`, `polresultant`,
+  `poldegree`, `polcoeff`, `pollead`, `polroots`), matrices
+  (`det`, `transpose`, `inverse`, `rank`, `trace`, `charpoly`, and
+  `eigenvalues`; literals and matrix multiplication work, while `rref` and
+  `eigenvectors` are not implemented and produce a PARI/GP diagnostic),
+  complex numbers and phasors, combinatorics and factorials (`binom`, `choose`,
+  `factorial`, `n!`, `multinomial`, `perm`, `arrangements`,
+  `falling_factorial`, `rising_factorial`, `gamma`), built-in constants
+  `pi`/`π`, `e`, `i`/`I`, and `inf`/`oo`/`infinity`, session assignments, and
+  replay after cancel or restart. Cancellation kills the worker and restarts
+  `gp`, replaying recorded assignments in order.
+- **Unsupported families**: `calculus` (integrals, derivatives, limits,
+  sums/products, Taylor series, `nint`, `find_root`, and `approx`), `solving
+  equations` (`solve`, `nsolve`, top-level `==` auto-solve, equation lists),
+  `ODE solving`, `PDE solving`, `vectors` and vector calculus, probability
+  distributions, statistics, integral transforms, units and conversions,
+  physical constants catalog, plots, raw backend code, and advanced Sage-only
+  helpers (`steps(...)`, statistical-mechanics helpers, and unknown functions)
+  are rejected with positioned PARI/GP diagnostics naming SageMath in Settings
+  before worker dispatch. Examples: `unsupported by PARI/GP backend: plots;
+  select SageMath in Settings for plots.`, `unsupported by PARI/GP backend:
+  calculus; select SageMath in Settings for calculus.`, and `unsupported by
+  PARI/GP backend: solving equations; select SageMath in Settings for solving
+  equations.` Symbolic constant declarations (`phi = const`) and named Sage
+  constants (`golden_ratio`, `euler_gamma`, `catalan`, `log2`, `khinchin`,
+  `glaisher`, `twinprime`, `mertens`) are rejected; only the basic constants
+  above are available.
+- **Symbolic transcendentals**: PARI/GP's `sin(x)`, `cos(x)`, `tan(x)`,
+  `exp(x)`, `log(x)`, `sqrt(x)`, and related transcendental functions return
+  truncated power series for symbolic arguments (`O(x^17)`). Localcas rejects
+  symbolic transcendental calls in lowering with a PARI/GP diagnostic naming
+  SageMath in Settings instead of exposing series output; numeric or constant
+  arguments such as `sin(pi/6)`, `sqrt(2)`, `log(8, 2)`, `exp(1)`, and
+  `polar(2, pi/3)` remain supported. `log(x, base)` is supported for numeric
+  arguments; `cot`, `sec`, `csc`, and `erf` are rejected as unavailable
+  functions.
+- **Matrix and symbolic variable scope**: free identifiers are validated GP
+  identifiers (ASCII letters, digits, and underscores) and cannot collide with
+  GP reserved keywords, functions, or worker helpers; GP reserved keywords and
+  dangerous functions are rejected. Expressions use GP `=` for assignments and
+  `==` for equality predicates, while top-level equation auto-solve remains
+  unsupported. Matrix `rref`/`eigenvectors` are rejected as not implemented;
+  the supported matrix **Next steps** (`det`, `inverse`, `eigenvalues`,
+  `transpose`) work, while scalar **Next steps** (Plot, Differentiate,
+  Integrate, Solve = 0) and **Convert to…** are hidden.
+- **Output normalization**: the worker normalizes GP output before displaying
+  it and never leaks GP syntax such as `Mat(...)`, `~` column-vector marks,
+  `O(...)` series terms, `Mod(...)`, raw `***` stderr blocks, or 38-digit
+  fixed reals; factor matrices display as products (for example `factor(12)` →
+  `2^2 * 3`), tiny `0.E-...*I` imaginary parts are dropped, modular values
+  render as `a mod m`, and errors become structured `PARI/GP error (...)`
+  messages (syntax errors as `PARI/GP syntax error: ...`) while the worker
+  survives.
+- **Constants, units, and stale catalog**: PARI/GP has no physical-constants
+  catalog and no units/conversions support. `#name` physical constants and
+  `unit(...)`/`5 m`/`to` conversions are rejected before worker dispatch; the
+  Constants tab shows `Physical constants are unavailable in the PARI/GP
+  backend; select SageMath in Settings for physical constants.` with no rows
+  (no stale Sage, SciPy, or Qalculate! entries), the `#` picker stays empty
+  with the capability note, and inline `#name` help names the limitation.
+- **Timeout and replay**: `LOCALCAS_GP_TIMEOUT_MS` controls the per-evaluation
+  timeout (default `5000` ms). On timeout or unexpected `gp` exit the proxy
+  kills and restarts `gp`, replays successful assignments in order, and returns
+  a structured `Timeout` or `PARI/GP error` message such as `PARI/GP evaluation
+  timed out after 5000 ms; gp was restarted and session assignments were
+  replayed.` Failed assignments do not enter the replay log. The proxy runs
+  `gp -f -q` in a temporary `HOME` with `LC_ALL=C` and no network access.
+- **Provenance and manifest**: result-card copy labels follow the entry's
+  backend (`Copy PARI/GP`), and Desk history tooltips use the `PARI/GP code:`
+  prefix. `src/cas/manifests/pari_gp.toml` is the built-in schema v1 manifest
+  (`pari_gp` id, display name `PARI/GP`, thread prefix `pari_gp`, Python 3
+  proxy candidates, `raw_prefix = "pari_gp:"` metadata). As with Maxima and
+  Qalculate!, `gp` executable validation (`gp --version`) and proxy timeout
+  behavior are runtime-only in schema v1; manifest syntax entries are metadata
+  while `PariGpLowering` remains the runtime lowering contract.
+
 ### Constants across backends
 
 - SageMath, SymPy, and Qalculate! support friendly built-in mathematical
@@ -482,7 +612,10 @@ SageMath in Settings for units and conversions.`
   supports `pi`, `e`, `i`/`I`, `golden_ratio`, `catalan`, and
   `inf`/`oo`/`infinity` (golden ratio lowers to Qalculate `golden`; other named
   Sage constants such as `euler_gamma`, `log2`, `khinchin`, `glaisher`,
-  `twinprime`, and `mertens` are rejected).
+  `twinprime`, and `mertens` are rejected). PARI/GP supports `pi`/`π` (`Pi`),
+  `e` (`exp(1)`), `i`/`I` (`I`), and
+  `inf`/`oo`/`infinity` (`oo`), and rejects the named Sage constants with a
+  PARI/GP diagnostic.
 - `#name` physical constants on SageMath and SymPy use `scipy.constants` from
   the active backend's Python. They are approximate runtime floats with CODATA
   provenance; no SciPy numeric values are hardcoded. Qalculate! instead uses
@@ -494,7 +627,12 @@ SageMath in Settings for units and conversions.`
   descriptions, and `Qalculate! built-in catalog` provenance; `#Wien` and
   unknown constants are rejected in lowering. Maxima has no physical
   constants: `#name` input is rejected before worker dispatch, and the catalog
-  shows its friendly unavailable note with no rows.
+  shows its friendly unavailable note with no rows. PARI/GP also has no
+  physical constants or constants catalog: `#name` input is rejected before
+  worker dispatch (`unsupported by PARI/GP backend: physical constants catalog;
+  select SageMath in Settings for physical constants catalog.`), and the
+  catalog shows `Physical constants are unavailable in the PARI/GP backend;
+  select SageMath in Settings for physical constants.` with no rows.
 - On SageMath and SymPy the Constants catalog starts with 12 static Sage
   mathematical constants; a missing SciPy leaves those 12 static entries usable
   and shows a friendly unavailable warning with **Retry** naming the active
@@ -503,7 +641,8 @@ SageMath in Settings for units and conversions.`
   entries are cleared and the runtime catalog reloads from the new backend;
   SageMath and SymPy keep the 12 static entries during loading, Qalculate!
   installs its built-in `Qalculate!` catalog as Ready immediately with no Sage
-  or SciPy rows, and Maxima shows the unavailable state.
+  or SciPy rows, and Maxima and PARI/GP show the unavailable state with no rows
+  (no stale Sage, SciPy, or Qalculate! entries).
 - When SciPy is missing on SageMath/SymPy, the `#` picker keeps static entries
   with an unavailable note for physical constants, and `#name` evaluation
   reports a friendly error such as `physical constants are unavailable because
@@ -515,8 +654,8 @@ SageMath in Settings for units and conversions.`
   Qalculate! catalog Ready; no worker call is needed at display time.
 - Unit-bearing `#name` constants compose with unit conversions on SageMath and
   Qalculate!. On SymPy, `#name` values are scalar approximate floats without
-  unit metadata because units and conversions are unsupported, and Maxima
-  rejects physical constants entirely.
+  unit metadata because units and conversions are unsupported, and Maxima and
+  PARI/GP reject physical constants and units entirely.
 
 ### Switching and history provenance
 
@@ -527,31 +666,33 @@ SageMath in Settings for units and conversions.`
   and assist popup, clears the old runtime constants catalog, restores the 12
   static Sage mathematical constants fallback on SageMath/SymPy, installs the
   built-in Qalculate! catalog as Ready on Qalculate! (no Sage or SciPy rows),
-  shows the unavailable note on Maxima, and re-lowers the live input preview
-  for the new backend.
+  shows the unavailable note with no rows on Maxima and PARI/GP, and re-lowers
+  the live input preview for the new backend.
 - Completed history is not replayed into another backend, and session
   variables do not transfer; each backend worker starts a fresh namespace.
 - Every history entry stores its producing `backend` in `history.json`
   (legacy entries default to SageMath). Rail cards, Desk result cards, and
-  Desk history rows show a `SageMath`, `SymPy`, `Maxima`, or `Qalculate!`
-  provenance badge.
+  Desk history rows show a `SageMath`, `SymPy`, `Maxima`, `Qalculate!`, or
+  `PARI/GP` provenance badge.
 - Result-card copy labels follow the entry's backend: `Copy Sage`,
-  `Copy SymPy`, `Copy Maxima`, or `Copy Qalculate`. Desk history tooltips use
-  `Sage:`, `SymPy code:`, `Maxima code:`, or `Qalculate! code:` prefixes.
+  `Copy SymPy`, `Copy Maxima`, `Copy Qalculate`, or `Copy PARI/GP`. Desk
+  history tooltips use `Sage:`, `SymPy code:`, `Maxima code:`,
+  `Qalculate! code:`, or `PARI/GP code:` prefixes.
   Selecting an older entry after switching keeps its original label, badge,
   and copied code.
 - The Help panel shows `backend: SageMath`, `backend: SymPy`, `backend:
-  Maxima`, or `backend: Qalculate!` and an active capability note; for SymPy,
-  Maxima, and Qalculate! it lists unavailable feature families and points to
-  SageMath in Settings while retaining the existing Sage-oriented help content.
+  Maxima`, `backend: Qalculate!`, or `backend: PARI/GP` and an active
+  capability note; for SymPy, Maxima, Qalculate!, and PARI/GP it lists
+  unavailable feature families and points to SageMath in Settings while
+  retaining the existing Sage-oriented help content.
 
 ### TOML backend manifests
 
 `src/cas/manifest.rs` defines a pure, offline TOML manifest schema
 (`schema_version = 1`) with built-in examples
 `src/cas/manifests/sage.toml`, `src/cas/manifests/sympy.toml`,
-`src/cas/manifests/maxima.toml`, and
-`src/cas/manifests/qalculate.toml`. Schema 1 tables are `[backend]` (id,
+`src/cas/manifests/maxima.toml`, `src/cas/manifests/qalculate.toml`, and
+`src/cas/manifests/pari_gp.toml`. Schema 1 tables are `[backend]` (id,
 display name, raw code label, thread prefix), `[discovery]` (probe, ordered
 interpreter candidates, error templates), `[worker]` (JSON-lines protocol,
 startup timeout, args, one entry point), `[capabilities]` (every
@@ -563,18 +704,20 @@ line/column when available; loading is deterministic and never runs workers,
 scripts, or network calls.
 
 Manifest lowering is a pure integration seam, not the default app runtime yet:
-the app still dispatches through the existing Sage, SymPy, Maxima, and
-Qalculate! lowering paths (`MaximaLowering`, `QalculateLowering`, and runtime
-Maxima/Qalculate! discovery remain authoritative). Schema v1 `[discovery]`
-models the generic Python proxy probe and candidates; Maxima's separate
-executable validation and Qalculate!'s `qalc --version` executable validation
-are runtime-only, and manifest `[syntax]` mappings are metadata while runtime
-lowering enforces capability gates. There is no dynamic backend loading UI or
-automatic manifest-driven backend dropdown in this release; that work remains
-issue #94 (the SymPy manifest's `raw_prefix = "sympy:"`, the Maxima manifest's
-`raw_prefix = "maxima:"`, and the Qalculate! manifest's `raw_prefix =
-"qalculate:"` are canonical metadata, while runtime raw code remains disabled
-on all three).
+the app still dispatches through the existing Sage, SymPy, Maxima, Qalculate!,
+and PARI/GP lowering paths (`MaximaLowering`, `QalculateLowering`,
+`PariGpLowering`, and runtime Maxima/Qalculate!/PARI/GP discovery remain
+authoritative). Schema v1 `[discovery]` models the generic Python proxy probe
+and candidates; Maxima's separate executable validation, Qalculate!'s
+`qalc --version` executable validation, and PARI/GP's `gp --version` executable
+validation and proxy timeout are runtime-only, and manifest `[syntax]` mappings
+are metadata while runtime lowering enforces capability gates. There is no
+dynamic backend loading UI or automatic manifest-driven backend dropdown in
+this release; that work remains issue #94 (the SymPy manifest's `raw_prefix =
+"sympy:"`, the Maxima manifest's `raw_prefix = "maxima:"`, the Qalculate!
+manifest's `raw_prefix = "qalculate:"`, and the PARI/GP manifest's `raw_prefix =
+"pari_gp:"` are canonical metadata, while runtime raw code remains disabled
+on all four).
 
 ## Architecture
 
@@ -758,8 +901,9 @@ backend computes.
 Friendly input is whitespace-insensitive, single-line math. The live preview
 above the input shows how your input is parsed, and every result can be copied
 as LaTeX, Typst (via local pandoc), or as its equivalent backend code (`Copy
-Sage`, `Copy SymPy`, `Copy Maxima`, or `Copy Qalculate`). The examples below
-assume the default SageMath backend; SymPy, Maxima, and Qalculate! support the
+Sage`, `Copy SymPy`, `Copy Maxima`, `Copy Qalculate`, or `Copy PARI/GP`). The
+examples below assume the default SageMath backend; SymPy, Maxima, Qalculate!,
+and PARI/GP support the
 subsets listed in [CAS backends](#cas-backends) and reject unsupported
 constructs with a friendly diagnostic instead of claiming they work.
 
@@ -825,7 +969,8 @@ Details worth knowing:
   Variables do not need to be declared — unbound symbols become symbolic
   variables automatically. Previously assigned names keep their values.
 - **Symbolic constants**: `name = const` declares a symbolic constant such as
-  `phi = const`. Symbolic constants stay symbolic in results instead of
+  `phi = const` (rejected with a PARI/GP diagnostic; PARI/GP supports only
+  value assignments). Symbolic constants stay symbolic in results instead of
   becoming values, including through `d/dx`, `int`, and `lim`; for
   example `d/dx (phi x^2)` keeps `phi`. Built-in names (`pi`, `e`, `inf`,
   `golden_ratio`, function and command names) and reserved `__` worker names
@@ -833,7 +978,8 @@ Details worth knowing:
   `matrix = 5` is rejected). Redeclaring a constant is harmless, and a later
   `name = <expression>` assignment replaces it with a value. Qalculate! rejects
   constant declarations (`phi = const`) with a positioned Qalculate! diagnostic
-  naming SageMath in Settings while still supporting value assignments.
+  naming SageMath in Settings while still supporting value assignments. PARI/GP
+  rejects `phi = const` too and supports value assignments.
 - **Built-in Sage constants**: friendly notation recognizes the exact Sage
   symbolic constants `pi`/`π`, `e`, `golden_ratio` (`\phi` preview),
   `euler_gamma` (`\gamma_E`), `catalan` (`G`), `log2` (`\log(2)`),
@@ -863,7 +1009,12 @@ Details worth knowing:
   `pi`/`π`, `e`, `i`/`I`, `golden_ratio` (lowered to Qalculate `golden`),
   `catalan`, and `inf`/`oo`/`infinity` (lowered to `infinity`) are supported;
   other named Sage constants (`euler_gamma`, `log2`, `khinchin`, `glaisher`,
-  `twinprime`, `mertens`) are rejected with a Qalculate! diagnostic.
+  `twinprime`, `mertens`) are rejected with a Qalculate! diagnostic. On the
+  PARI/GP backend only `pi`/`π` (GP `Pi`), `e` (GP `exp(1)`), `i`/`I` (GP `I`),
+  and `inf`/`oo`/`infinity` (GP `oo`) are supported; named Sage constants are
+  rejected with a PARI/GP diagnostic. Symbolic transcendental functions with
+  free symbolic variables are rejected in PARI/GP lowering (use numeric or
+  constant arguments, or SageMath in Settings).
 - **Physical constants (`#name`)**: prefix a physical constant with `#`
   to keep it distinct from ordinary variables: `#c` → `299792458 m/s`,
   `#hbar * #c`, `#e / #m_e`, `#k_B`, `#epsilon_0`. On SageMath and SymPy,
@@ -911,7 +1062,12 @@ Details worth knowing:
   arithmetic/calculus; `approx` and plots are unsupported there. Maxima has
   no physical constants: `#name` is rejected with a capability diagnostic
   naming SageMath in Settings, and the Constants catalog shows a friendly
-  unavailable note with no rows. On SageMath and SymPy the constants are also
+  unavailable note with no rows. PARI/GP also has no physical constants:
+  `#name` is rejected before worker dispatch, the Constants catalog shows
+  `Physical constants are unavailable in the PARI/GP backend; select SageMath
+  in Settings for physical constants.` with no stale Sage, SciPy, or
+  Qalculate! rows, and the `#` picker stays empty with the capability note. On
+  SageMath and SymPy the constants are also
   available in the runtime SciPy constants catalog loaded from the active
   backend's Python (no numeric SciPy values or physical-constant tables are
   hardcoded in Rust/JSON for those runtime catalogs); Qalculate! uses its own
@@ -923,7 +1079,7 @@ Details worth knowing:
   and the worker survives while Sage constants remain usable; the Constants
   catalog instead shows an unavailable warning naming the active backend's
   Python. Raw `sage:` code is untouched on SageMath and rejected on SymPy,
-  Maxima, and Qalculate!.
+  Maxima, Qalculate!, and PARI/GP.
 - **Constants picker (`#`)**: typing `#` opens an in-place, searchable
   constants picker that filters aliases, titles, slugs, symbols, values, and
   descriptions as you type. Selecting a physical constant inserts its
@@ -935,7 +1091,9 @@ Details worth knowing:
   physical constants. On Maxima the `#` picker stays empty with the Maxima
   capability note and no static Sage rows. On Qalculate! the `#` picker lists
   the built-in Qalculate! catalog's mathematical and physical entries with
-  preferred aliases and fallback `#slug`, and needs no SciPy load.
+  preferred aliases and fallback `#slug`, and needs no SciPy load. On PARI/GP
+  the `#` picker stays empty with the PARI/GP physical-constants capability
+  note and no stale rows.
 - **Units and conversions**: numeric literals followed by a unit expression
   are quantities (`5 m`, `5m`, `5 m/s^2`, `100 km/h`), evaluated against an
   offline exact-factor catalog. **Collision rule**: on SageMath, SymPy, and
@@ -948,7 +1106,9 @@ Details worth knowing:
   symbolic while carrying units). On Qalculate!, free identifiers colliding
   with its units (including prefixed spellings), physical constants, or
   functions are rejected in lowering before dispatch, so use `5 m`/`unit(m)`
-  quantities and assigned non-colliding names for symbols. Unit expressions support implicit or `*` multiplication,
+  quantities and assigned non-colliding names for symbols. PARI/GP rejects
+  all unit quantities, `unit(...)`, conversions, and physical constants before
+  worker dispatch with a PARI/GP diagnostic. Unit expressions support implicit or `*` multiplication,
   `/`, parentheses (`J/(kg K)`), integer or rational powers (`m^2`, `s^-1`,
   `m^(1/2)`), and attached exponent shorthands (`m2`, `s-1`) whose exponent
   must be adjacent to its unit with no whitespace (`m 2` and `5 m 2` are not
@@ -1002,11 +1162,11 @@ Details worth knowing:
   database. On Qalculate!, `#name` physical constants are curated static values
   from the built-in `Qalculate! built-in catalog` (no Sage or SciPy rows), with
   units and titles/descriptions derived from the same metadata table used by
-  lowering. **Units and conversions are supported on SageMath and Qalculate!**: on SymPy
-  and Maxima, unit quantities, `unit(...)`, conversions, and unit-bearing
-  physical-constant composition are rejected before worker dispatch, unit
-  picker rows are withheld with a capability note, and the result-card
-  **Convert to…** action is omitted. Qalculate! supports unit quantities,
+  lowering. **Units and conversions are supported on SageMath and Qalculate!**: on SymPy,
+  Maxima, and PARI/GP, unit quantities, `unit(...)`, conversions, and
+  unit-bearing physical-constant composition are rejected before worker
+  dispatch, unit picker rows are withheld with a capability note, and the
+  result-card **Convert to…** action is omitted. Qalculate! supports unit quantities,
   `unit(...)`, conversions, `to base`, affine temperatures (`degC` lowers to
   `celsius`, `degF` to `fahrenheit`), unit gauss (`G` -> `gauss`; physical
   `#G` -> `G`), unit pickers, conversion quick fixes, and **Convert to…**;
@@ -1086,7 +1246,8 @@ Details worth knowing:
   appear inline in the input card with the active input diagnostic and hint,
   and on error result cards next to the backend copy action (**Copy Sage** on
   SageMath entries, **Copy SymPy** on SymPy entries, **Copy Maxima** on Maxima
-  entries, **Copy Qalculate** on Qalculate! entries). Each button is a native,
+  entries, **Copy Qalculate** on Qalculate! entries, **Copy PARI/GP** on
+  PARI/GP entries). Each button is a native,
   keyboard-accessible control with a hover tooltip that states the exact
   rewrite and that the input is only rewritten and will not be evaluated until
   you press Enter or submit. Clicking one rewrites the editor at the exact
@@ -1105,7 +1266,8 @@ Details worth knowing:
     `Replace kgg with kg` (rewriting to `unit(kg)`); an unknown simple physical constant such as
     `#spe` offers `Replace with #c` (rewriting to `#c`) from the active loaded
     constants catalog (SciPy runtime on SageMath/SymPy or the built-in
-    Qalculate! catalog on Qalculate!); an unknown command/function such as `simplfy(x)` offers
+    Qalculate! catalog on Qalculate!; PARI/GP has no loaded catalog and skips
+    constant fixes); an unknown command/function such as `simplfy(x)` offers
     `Replace simplfy with simplify` (rewriting to `simplify(x)`) using only the
     Help command/function registry. Candidates must pass the similarity
     threshold and compile; short queries, unrelated catalogs, and
@@ -1136,8 +1298,8 @@ Details worth knowing:
   - **Unknown physical constant**: a runtime unknown `#slug` error such as
     `#sped_of_light` offers `Replace with #c` (rewriting to `#c`) from the
     active loaded constants catalog only (SciPy runtime on SageMath/SymPy or
-    the built-in Qalculate! catalog on Qalculate!), rewriting the exact
-    `#token` span. If the active constants catalog is unavailable, the input is
+    the built-in Qalculate! catalog on Qalculate!; unavailable on PARI/GP),
+    rewriting the exact `#token` span. If the active constants catalog is unavailable, the input is
     raw `sage:`, or no candidate passes the threshold, no fix is shown.
   Valid assignments (`x = 4`, `phi = const`), explicit `solve(...)` calls, and
   raw `sage:` input never show quick fixes (raw `sage:` suppresses all quick
@@ -1147,8 +1309,8 @@ Details worth knowing:
   does not steal focus from the editor; clicking it focuses the editor, and
   keyboard/mouse handling for popups and **Next steps** is unchanged.
 - **Step-by-step integration**: `steps(...)` and **Show steps** require the
-  SageMath backend (advanced Sage-only helpers); on SymPy, Maxima, and
-  Qalculate! they are rejected or hidden. On SageMath, `steps(...)` wraps exactly one integral argument in any
+  SageMath backend (advanced Sage-only helpers); on SymPy, Maxima,
+  Qalculate!, and PARI/GP they are rejected or hidden. On SageMath, `steps(...)` wraps exactly one integral argument in any
   of the three `int` forms: `steps(int x^2 dx)`,
   `steps(int x^2 dx, x=0..1)`, and `steps(int 0..1 x^2 dx)` (for example
   `steps(int x*exp(x) dx)` for integration by parts). The worker runs SymPy's
@@ -1227,7 +1389,7 @@ Details worth knowing:
   gives a friendly error, and reassigning it to a number (`phi = 2`) makes it
   usable.
 - **Differential equations**: ODEs require the SageMath backend; the separate
-  SymPy, Maxima, and Qalculate! backends reject `y' == ...` and `ode(...)` with
+  SymPy, Maxima, Qalculate!, and PARI/GP backends reject `y' == ...` and `ode(...)` with
   an unsupported diagnostic. `'` is a postfix derivative on the dependent
   name: `y'` is the first derivative with respect to the default independent
   variable `x`, `y''` is second order, and `y'(t)`/`y''(t)` name an explicit
@@ -1261,7 +1423,7 @@ Details worth knowing:
   second-order parameters; the equivalent Sage form for reference is
   `desolve(diff(y(x), x) == k*y(x), y(x))`.
 - **Partial differential equations**: PDEs require the SageMath backend; the
-  separate SymPy, Maxima, and Qalculate! backends reject PDE suffix shorthand
+  separate SymPy, Maxima, Qalculate!, and PARI/GP backends reject PDE suffix shorthand
   with an unsupported diagnostic. Textbook suffix shorthand works inside
   top-level `==` PDE equations: `u_t` is ∂u/∂t, `u_x` is ∂u/∂x, repeated or
   mixed suffix letters mean higher or mixed partial derivatives (`u_tt`,
@@ -1292,7 +1454,7 @@ Details worth knowing:
   raw `sage:` remains the escape hatch. See SymPy's PDE documentation:
   https://docs.sympy.org/latest/modules/solvers/pde.html.
 - **Laplace and Fourier transforms**: transforms require the SageMath backend;
-  the separate SymPy, Maxima, and Qalculate! backends reject them with an
+  the separate SymPy, Maxima, Qalculate!, and PARI/GP backends reject them with an
   unsupported diagnostic. Four
   three-argument commands are
   available: `laplace(expr, t, s)`, `inverse_laplace(expr, s, t)`,
@@ -1357,9 +1519,12 @@ Details worth knowing:
   variable (`γ = 2`, `gamma*x`) that does not collide with the helper.
   Combinatorics helpers reject vectors, matrices, lists, and equations with
   positioned parser diagnostics; runtime non-scalars give friendly worker
-  errors. Double factorial and Stirling numbers are out of scope.
+  errors. Double factorial and Stirling numbers are out of scope. Combinatorics,
+  factorials, and `gamma` also work on PARI/GP (lowered to GP `binomial`,
+  postfix `!`, and factorial-product formulas; GP `gamma` is numeric);
+  probability distributions remain unsupported there.
 - **Probability distributions**: distribution helpers require the SageMath
-  backend; the SymPy, Maxima, and Qalculate! backends reject them with an
+  backend; the SymPy, Maxima, Qalculate!, and PARI/GP backends reject them with an
   unsupported diagnostic.
   Direct scalar PDF/PMF helpers with companion
   `<family>_cdf`, `<family>_mean`, `<family>_variance`, and `<family>_stddev`
@@ -1387,7 +1552,7 @@ Details worth knowing:
   worker errors, and the worker survives); sampling/`rvs` is deferred in v1.
 - **Statistics and statistical mechanics**: list statistics and
   statistical-mechanics helpers require the SageMath backend; the SymPy,
-  Maxima, and Qalculate! backends reject `mean`/`variance`/`stddev` as statistics and
+  Maxima, Qalculate!, and PARI/GP backends reject `mean`/`variance`/`stddev` as statistics and
   `boltzmann`, `fermi_dirac`, `bose_einstein`, `maxwell_boltzmann`, and
   `partition` as advanced Sage-only helpers. List statistics `mean(v)`,
   `variance(v)`, and `stddev(v)` take one vector/list of scalar values and use
@@ -1449,7 +1614,10 @@ Details worth knowing:
   remains (assigned names count as values, so after `a = 5` the equation
   `a*x^2 = 4` has one free symbol `x`); with several free symbols it returns a
   friendly error asking you to pass the variable, e.g.
-  `solve(x + y = 1, x)`.
+  `solve(x + y = 1, x)`. PARI/GP rejects `solve(...)`, `nsolve(...)`, equation
+  lists, and top-level `==` auto-solve before worker dispatch with a PARI/GP
+  diagnostic naming SageMath in Settings; GP lowering metadata still uses `==`
+  for the GP equality operator, while `=` remains the assignment operator.
 - **Vectors and vector calculus**: `[a, b, c]` creates a Sage vector;
   components may be any scalar friendly expressions (including symbolic
   constants, e.g. `[phi, 0, 1]`; nested vectors are rejected, and vector
@@ -1474,7 +1642,9 @@ Details worth knowing:
   length to match the vector field dimension (e.g. a 3-component field needs
   explicit `[x, y, z]`). Otherwise pass coordinates explicitly such as
   `[x, y, z]`. Symbolic constants stay symbolic through vector calculus, e.g.
-  `grad(phi*x^2, [x])`.
+  `grad(phi*x^2, [x])`. SymPy also supports vectors, while Maxima, Qalculate!,
+  and PARI/GP reject vectors and vector calculus before worker dispatch with
+  their own diagnostics naming SageMath in Settings.
 - **Matrices and linear systems**: matrices can be written with nested
   bracket rows or MATLAB-style semicolon-separated rows inside single
   brackets. `[[1, 2], [3, 4]]` and `[1, 2; 3, 4]` both create the same 2x2
@@ -1531,7 +1701,13 @@ Details worth knowing:
   lists (including assigned vectors/matrices). Inconsistent, underdetermined,
   or malformed systems return friendly errors; consistent redundant
   overdetermined equations are accepted. `div(...)` remains the divergence
-  function, unrelated to determinants or division (`/` is division).
+  function, unrelated to determinants or division (`/` is division). PARI/GP
+  supports matrix literals and `det`, `transpose`, `inverse`, `rank`, `trace`,
+  `charpoly`, and `eigenvalues` (lowered to `matdet`, `mattranspose`, `^-1`,
+  `matrank`, `trace`, `charpoly`, and `polroots(charpoly(...))`); `rref` and
+  `eigenvectors` are rejected as not implemented, matrices are stored in GP
+  and normalized before display, solve systems are rejected, and vectors above
+  remain unsupported.
 - **Complex numbers and phasors**: both `i` and `I` denote the imaginary
   unit in friendly input, so `(1 + 2i) * (3 - i)` → `5i + 5`, `2i`, and
   `abs(3 + 4i)` → `5` work with normal implicit multiplication (`2i`, `i θ`,
@@ -1558,11 +1734,17 @@ Details worth knowing:
   `2\mathrm{i}`), and `abs` applies to complex values (it remains Sage's
   built-in `abs`, so non-scalar `abs` arguments give Sage's usual error).
   Helper arity is enforced at parse time (`polar`/`rect` take two arguments;
-  unary helpers take one).
+  unary helpers take one). PARI/GP supports complex numbers and numeric phasors
+  (`i`/`I` lowers to GP `I`, `conjugate`/`conj` to `conj`, `real_part`/`re` to
+  `real`, `imag_part`/`im` to `imag`, `arg` to `arg`, and `polar`/`rect` to
+  `exp`/`cos`/`sin` formulas); symbolic `exp(i*theta)` and other symbolic
+  transcendental calls are rejected because GP returns truncated series, and
+  named Sage constants are rejected.
 - **Raw Sage**: raw backend code requires the SageMath backend; the SymPy,
-  Maxima, and Qalculate! backends reject `sage:` input with `unsupported by
-  SymPy backend: raw backend code; select SageMath in Settings for raw backend
-  code.` (or the corresponding Maxima or Qalculate! diagnostic). On SageMath, lines starting with `sage:`
+  Maxima, Qalculate!, and PARI/GP backends reject `sage:` input with
+  `unsupported by SymPy backend: raw backend code; select SageMath in Settings
+  for raw backend code.` (or the corresponding Maxima, Qalculate!, or PARI/GP
+  diagnostic). On SageMath, lines starting with `sage:`
   are sent to Sage with Sage's
   preparser applied and share the same session namespace. They have no
   friendly LaTeX preview; the result is typeset via Sage's `latex()` when
@@ -1752,10 +1934,13 @@ are scalar values without unit metadata. On Qalculate! the tab lists the
 built-in `Qalculate!` catalog (5 mathematical plus 19 physical constants)
 derived from the Qalculate! lowering metadata table, with provenance
 `Qalculate! built-in catalog`; it has no Sage or SciPy rows, is Ready
-immediately, and needs no worker call at display time. On Maxima the tab shows a friendly
-unavailable note (`Physical constants are unavailable in the Maxima backend;
-select SageMath in Settings for physical constants.`) with no rows: no static
-Sage constants or SciPy entries are injected.
+immediately, and needs no worker call at display time. On Maxima the tab shows
+a friendly unavailable note (`Physical constants are unavailable in the Maxima
+backend; select SageMath in Settings for physical constants.`) with no rows:
+no static Sage constants or SciPy entries are injected. On PARI/GP the tab
+shows its friendly unavailable note (`Physical constants are unavailable in
+the PARI/GP backend; select SageMath in Settings for physical constants.`)
+with no rows and no stale Sage, SciPy, or Qalculate! entries.
 
 The tab provides **search** (matching name/alias/title/description/units/value
 and related fields), a source filter with **All**, **Sage**, and **SciPy**
@@ -1793,8 +1978,9 @@ warning with the friendly reason and a **Retry** action while Sage entries
 remain usable (the message names the active Python, for example `SciPy is not
 available in the configured SymPy Python; physical constants are unavailable.`),
 transport or protocol **errors** with a friendly message and **Retry**, and an
-explicit **Refresh** action for manual reload. On Maxima the unavailable note
-names the Maxima backend limitation and points to SageMath. Qalculate! keeps
+explicit **Refresh** action for manual reload. On Maxima and PARI/GP the
+unavailable note names the backend limitation and points to SageMath.
+Qalculate! keeps
 its built-in catalog entries retained across switches, restarts, and bridge
 errors: switches and restarts install the catalog as Ready, while bridge errors
 surface an Error status and retain the Qalculate! entries (no Sage/SciPy rows
@@ -1901,9 +2087,9 @@ pending work, and help state.
   preview and input line in the center, template buttons
   (`∫`, `d/dx`, `lim`, `Σ`, `solve`, `simplify`, `factor`, `expand`, `approx`,
   `plot`), a result card with **Copy LaTeX** / **Copy Typst** / **Copy Sage**
-  or **Copy SymPy** or **Copy Maxima** or **Copy Qalculate** / **Copy text** buttons (Copy Typst
-  appears when the result has LaTeX; the code copy label follows the entry's
-  backend), **Show steps**
+  or **Copy SymPy** or **Copy Maxima** or **Copy Qalculate** or **Copy PARI/GP**
+  / **Copy text** buttons (Copy Typst appears when the result has LaTeX; the
+  code copy label follows the entry's backend), **Show steps**
   and the wrapped **Next steps** row (with **Convert to…** compatible-unit
   picker) when applicable and supported by the active backend, and a
   collapsible help drawer. The same result-card action rows and backend
@@ -1917,11 +2103,11 @@ reference** buttons that open the Examples & Formulas browser (the Constants
 catalog button opens the Constants tab, and Guide & reference opens the Guide
 tab), and template chips that insert a snippet with the cursor in the
 first blank. The panel header shows `backend: SageMath`, `backend: SymPy`,
-`backend: Maxima`, or `backend: Qalculate!`, and an active-backend capability
-note is shown for the active backend: SageMath reports all localcas features
-are supported; SymPy, Maxima, and Qalculate! list unavailable feature families
-and point to SageMath in Settings. Existing Sage-oriented help content stays
-available on all four backends. It
+`backend: Maxima`, `backend: Qalculate!`, or `backend: PARI/GP`, and an
+active-backend capability note is shown for the active backend: SageMath
+reports all localcas features are supported; SymPy, Maxima, Qalculate!, and
+PARI/GP list unavailable feature families and point to SageMath in Settings.
+Existing Sage-oriented help content stays available on all five backends. It
 also has a **Guided tour**
 button to replay the tour. A quiet read-only inline help strip in the input
 card previews recognized command/function/constant/unit metadata while you
@@ -1960,7 +2146,8 @@ type, while F1 or the Help button still opens this full panel.
 - **Quick fixes**: deterministic quick-fix buttons appear inline with input
   diagnostics and on error result cards next to the backend copy action
   (**Copy Sage** on SageMath entries, **Copy SymPy** on SymPy entries,
-  **Copy Maxima** on Maxima entries, **Copy Qalculate** on Qalculate! entries);
+  **Copy Maxima** on Maxima entries, **Copy Qalculate** on Qalculate! entries,
+  **Copy PARI/GP** on PARI/GP entries);
   see
   **Inline and error-card quick fixes** above for rule details, exact labels,
   click behavior, and suppression cases. Examples include `Replace fot with ft`,
@@ -2010,12 +2197,12 @@ desk), walking through the header/status/logo, the input card and live typeset
 preview, Enter evaluation with `#`/unit pickers and Tab-accepted suggestions,
 results and copy actions (the guided-tour text currently lists **Copy Sage**;
 actual result-card copy labels follow each entry's backend: **Copy Sage**,
-**Copy SymPy**, **Copy Maxima**, or **Copy Qalculate**, while **Copy LaTeX**
-and **Copy Typst** stay available), contextual help
+**Copy SymPy**, **Copy Maxima**, **Copy Qalculate**, or **Copy PARI/GP**, while
+**Copy LaTeX** and **Copy Typst** stay available), contextual help
 and clickable
 examples and templates, session variables and symbolic constants (`a = 5`,
 `phi = const`), Settings (layout switch, color schemes, backend and
-Sage/SymPy/Maxima/Qalculate!/Pandoc interpreter and tool overrides) and the
+Sage/SymPy/Maxima/Qalculate!/PARI/GP/Pandoc interpreter and tool overrides) and the
 Examples/formulas/constants browser, and plots/raw Sage. The callout shows
 progress (for example `2 / 8`) and **Back** / **Next** / **Skip** / **Finish**
 controls; **Finish** appears on the last step, and **Esc** dismisses the tour
@@ -2112,8 +2299,9 @@ If `pandoc` is missing or the command fails, an inline
 stays available so you can retry after fixing the issue. A hung `pandoc`
 process is stopped after 10 seconds and reported as a failure. Changing the
 pandoc executable invalidates cached finished conversions. **Copy LaTeX**,
-the backend copy action (**Copy Sage**, **Copy SymPy**, **Copy Maxima**, or
-**Copy Qalculate**, matching the entry's backend), and **Copy text** continue to work
+the backend copy action (**Copy Sage**, **Copy SymPy**, **Copy Maxima**,
+**Copy Qalculate**, or **Copy PARI/GP**, matching the entry's backend), and
+**Copy text** continue to work
 independently. To use a
 different pandoc executable, set **Pandoc executable (Copy Typst)** in
 **Settings**; leave it blank to use `pandoc` on `PATH`.
@@ -2255,10 +2443,10 @@ fallbacks):
 
 - `$XDG_CONFIG_HOME/localcas/settings.json` — layout, color scheme id
   (`color_scheme`, default `"dark_laboratory"`), selected CAS backend
-  (`backend`, `"sage"` default, `"sympy"`, `"maxima"`, or `"qalculate"`;
-  missing legacy values and unknown ids fall back to `"sage"`), optional
-  `sage_python`, `sympy_python`, `maxima_path`, and `qalc_path`
-  interpreter/executable overrides, optional
+  (`backend`, `"sage"` default, `"sympy"`, `"maxima"`, `"qalculate"`, or
+  `"pari_gp"`; missing legacy values and unknown ids fall back to `"sage"`),
+  optional `sage_python`, `sympy_python`, `maxima_path`, `qalc_path`, and
+  `gp_path` interpreter/executable overrides, optional
   pandoc executable override for Copy Typst
   (`pandoc`), guided-tour onboarding state (`tour_completed`, default `false`;
   missing in legacy files means `false`, so the tour auto-starts), and history
@@ -2268,9 +2456,10 @@ fallbacks):
   Missing export fields in legacy files use these defaults.
 - `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
   200 entries; pending calculations are not saved). Each entry persists its
-  producing backend (`backend`: `sage`, `sympy`, `maxima`, or `qalculate`;
-  legacy entries default to SageMath) for provenance badges and
-  `Copy Sage`/`Copy SymPy`/`Copy Maxima`/`Copy Qalculate` labels.
+  producing backend (`backend`: `sage`, `sympy`, `maxima`, `qalculate`, or
+  `pari_gp`; legacy entries default to SageMath) for provenance badges and
+  `Copy Sage`/`Copy SymPy`/`Copy Maxima`/`Copy Qalculate`/`Copy PARI/GP`
+  labels.
 - `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formula
   definitions (same schema as built-ins; built-ins themselves are embedded
   read-only in the binary). Written atomically via a temp file and rename.
@@ -2286,7 +2475,7 @@ history; history persists.
 
 ## Testing and development
 
-Fast routine development checks (do not launch real Sage, SymPy, Maxima, or Qalculate!):
+Fast routine development checks (do not launch real Sage, SymPy, Maxima, Qalculate!, or PARI/GP `gp`):
 
 ```sh
 cargo build
@@ -2295,18 +2484,19 @@ cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 ```
 
-`cargo test` includes unit tests for the parser/LaTeX/Sage/SymPy/Maxima/Qalculate!
+`cargo test` includes unit tests for the parser/LaTeX/Sage/SymPy/Maxima/Qalculate!/PARI/GP
 lowering, backend contract, manifest loader, renderer, help registry and docs
 drift checks, and app state, plus the fast `cli_version` and `install_script`
-integration tests. The default fast suite never launches `qalc` or a Python proxy that
-invokes `qalc` (Qalculate! script self-tests inspect embedded Python source or
-run pure helper functions only). The real-Sage integration targets
-(`worker_protocol` and `sage_bridge`) are gated behind the `sage-tests` feature
-because Sage interpreter startup dominates test runtime; the real-SymPy
-integration target (`sympy_backend`) is gated behind `sympy-tests`, the
-real-Maxima integration target (`maxima_backend`) is gated behind
-`maxima-tests`, and the real-Qalculate! integration target
-(`qalculate_backend`) is gated behind `qalculate-tests`.
+integration tests. The default fast suite never launches `qalc`, `gp`, or a
+Python proxy that invokes them (Qalculate! and PARI/GP script self-tests inspect
+embedded Python source or run pure helper functions only). The real-Sage
+integration targets (`worker_protocol` and `sage_bridge`) are gated behind the
+`sage-tests` feature because Sage interpreter startup dominates test runtime;
+the real-SymPy integration target (`sympy_backend`) is gated behind
+`sympy-tests`, the real-Maxima integration target (`maxima_backend`) is gated
+behind `maxima-tests`, the real-Qalculate! integration target
+(`qalculate_backend`) is gated behind `qalculate-tests`, and the real-PARI/GP
+integration target (`pari_backend`) is gated behind `pari-tests`.
 
 Full suite (required before commit/merge/PR):
 
@@ -2315,12 +2505,13 @@ CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests
 CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests
 CARGO_BUILD_JOBS=$(nproc) cargo test --features maxima-tests
 CARGO_BUILD_JOBS=$(nproc) cargo test --features qalculate-tests
-CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --features pari-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests
 cargo fmt --all -- --check
-cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests -- -D warnings
+cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -D warnings
 ```
 
-Targeted real-Sage, SymPy, Maxima, and Qalculate! runs:
+Targeted real-Sage, SymPy, Maxima, Qalculate!, and PARI/GP runs:
 
 ```sh
 cargo test --test worker_protocol --features sage-tests
@@ -2328,6 +2519,7 @@ cargo test --test sage_bridge --features sage-tests
 cargo test --test sympy_backend --features sympy-tests
 cargo test --test maxima_backend --features maxima-tests
 cargo test --test qalculate_backend --features qalculate-tests
+cargo test --test pari_backend --features pari-tests
 ```
 
 The real-Sage integration tests require Sage: if no Sage-capable Python
@@ -2343,7 +2535,12 @@ process. The `qalculate_backend` integration tests skip gracefully (printing
 `skipping Qalculate! backend integration tests: ...` with the discovery error)
 when no `qalc` executable or Python 3 proxy is discovered; when Qalculate! is
 present they run against the real local proxy and one-shot `qalc` backend. The
-manifest tests and default doc/drift tests always run in the fast suite.
+`pari_backend` integration tests skip gracefully (printing `skipping PARI/GP
+backend integration tests: ...` with the discovery error) when no `gp`
+executable or Python 3 proxy is discovered; when PARI/GP is present they run
+against the real persistent `gp -f -q` proxy and cover timeout handling via
+`LOCALCAS_GP_TIMEOUT_MS` (default `5000` ms). The manifest tests and default
+doc/drift tests always run in the fast suite.
 
 Installer and packaging scripts also have standalone shell tests (the packaging
 test needs `makepkg` on an Arch-family system):
@@ -2368,11 +2565,12 @@ Issues and pull requests are welcome on GitHub:
   expected, what happened instead, your OS and architecture, the localcas
   version (`localcas --version`), the active CAS backend, and its version
   (shown in the header status pill; for SageMath also `sage --version`, for
-  Maxima `maxima --version`, for Qalculate! `qalc --version`). For UI issues,
+  Maxima `maxima --version`, for Qalculate! `qalc --version`, for PARI/GP also
+  `gp --version`). For UI issues,
   mention the layout and color scheme when relevant.
 - **Feature requests**: describe the math or workflow you want and an example
   input if possible. On SageMath, check whether the raw `sage:` escape hatch
-  already covers it; on SymPy, Maxima, or Qalculate!, check the
+  already covers it; on SymPy, Maxima, Qalculate!, or PARI/GP, check the
   [CAS backends](#cas-backends) limitations and whether the SageMath backend
   provides the feature.
 - **Pull requests**: keep changes focused, add or update tests where behavior
@@ -2382,10 +2580,11 @@ Issues and pull requests are welcome on GitHub:
   sage-tests`, `CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests`,
   `CARGO_BUILD_JOBS=$(nproc) cargo test --features maxima-tests`,
   `CARGO_BUILD_JOBS=$(nproc) cargo test --features qalculate-tests`,
+  `CARGO_BUILD_JOBS=$(nproc) cargo test --features pari-tests`,
   `CARGO_BUILD_JOBS=$(nproc) cargo test --features
-  sage-tests,sympy-tests,maxima-tests,qalculate-tests`, `cargo fmt --all -- --check`,
+  sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests`, `cargo fmt --all -- --check`,
   `cargo clippy --all-targets --features
-  sage-tests,sympy-tests,maxima-tests,qalculate-tests -- -D warnings`). Use the standalone shell checks as
+  sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -D warnings`). Use the standalone shell checks as
   targeted checks when changing the installer or packaging. Do not include
   secrets, credentials, or unrelated generated files.
 - Contributions are accepted under the project's GPL-3.0-or-later license; by

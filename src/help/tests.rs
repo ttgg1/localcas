@@ -4928,6 +4928,7 @@ fn documented_capability_table_matches_backend_capabilities() {
     let sympy = BackendCapabilities::sympy();
     let maxima = BackendCapabilities::maxima();
     let qalculate = BackendCapabilities::qalculate();
+    let pari_gp = BackendCapabilities::pari_gp();
     let mut seen = HashSet::new();
     for line in body.lines() {
         let line = line.trim();
@@ -4938,7 +4939,7 @@ fn documented_capability_table_matches_backend_capabilities() {
             continue;
         }
         let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
-        assert_eq!(cells.len(), 5, "capability row must have 5 columns: {line}");
+        assert_eq!(cells.len(), 6, "capability row must have 6 columns: {line}");
         let feature = BackendFeature::ALL
             .iter()
             .copied()
@@ -4965,11 +4966,17 @@ fn documented_capability_table_matches_backend_capabilities() {
             qalculate.supports(feature),
             "Qalculate! support drifts from BackendCapabilities::qalculate() for {feature:?}"
         );
+        assert_eq!(
+            cells[5] == "yes",
+            pari_gp.supports(feature),
+            "PARI/GP support drifts from BackendCapabilities::pari_gp() for {feature:?}"
+        );
         assert!(
             matches!(cells[1], "yes" | "no")
                 && matches!(cells[2], "yes" | "no")
                 && matches!(cells[3], "yes" | "no")
-                && matches!(cells[4], "yes" | "no"),
+                && matches!(cells[4], "yes" | "no")
+                && matches!(cells[5], "yes" | "no"),
             "support cells must be yes/no: {line}"
         );
     }
@@ -5017,6 +5024,24 @@ fn documented_capability_table_matches_backend_capabilities() {
         );
     }
 
+    let pari_start = readme
+        .find("### PARI/GP limitations")
+        .expect("README must document PARI/GP limitations");
+    let pari_body = &readme[pari_start..];
+    let pari_end = pari_body.find("\n### ").unwrap_or(pari_body.len());
+    let pari_limitations = test_support::normalize(&pari_body[..pari_end]);
+    for feature in BackendFeature::ALL
+        .iter()
+        .filter(|feature| !pari_gp.supports(**feature))
+    {
+        let label = test_support::normalize(feature.label());
+        assert!(
+            pari_limitations.contains(&label),
+            "README PARI/GP limitations missing unavailable feature label {:?}",
+            feature.label()
+        );
+    }
+
     let guide = include_str!("../../docs/guide/backends.md");
     let parse_list = |prefix: &str| -> Vec<&str> {
         guide
@@ -5034,6 +5059,8 @@ fn documented_capability_table_matches_backend_capabilities() {
     let documented_maxima_unsupported = parse_list("- Maxima does not support: ");
     let documented_qalculate = parse_list("- Qalculate supports: ");
     let documented_qalculate_unsupported = parse_list("- Qalculate does not support: ");
+    let documented_pari = parse_list("- PARI/GP supports: ");
+    let documented_pari_unsupported = parse_list("- PARI/GP does not support: ");
     assert_eq!(
         documented_sage,
         backend_feature_labels(&sage),
@@ -5081,6 +5108,20 @@ fn documented_capability_table_matches_backend_capabilities() {
         documented_qalculate_unsupported, expected_qalculate_unsupported,
         "backends guide Qalculate! unavailable list drifts from BackendCapabilities::qalculate()"
     );
+    assert_eq!(
+        documented_pari,
+        backend_feature_labels(&pari_gp),
+        "backends guide PARI/GP capability list drifts from BackendCapabilities::pari_gp()"
+    );
+    let expected_pari_unsupported: Vec<&str> = BackendFeature::ALL
+        .iter()
+        .filter(|feature| !pari_gp.supports(**feature))
+        .map(|feature| feature.label())
+        .collect();
+    assert_eq!(
+        documented_pari_unsupported, expected_pari_unsupported,
+        "backends guide PARI/GP unavailable list drifts from BackendCapabilities::pari_gp()"
+    );
     assert!(
         documented_sage.len() > documented_sympy.len(),
         "SageMath must document strictly more support than SymPy"
@@ -5105,6 +5146,7 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "second local backend",
         "third local backend",
         "fourth local backend",
+        "fifth local backend",
         "CAS backend",
         "SageMath (default)",
         "SymPy Python interpreter",
@@ -5124,6 +5166,16 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "`LOCALCAS_QALC_PATH`",
         "`LOCALCAS_QALC_VERSION`",
         "`qalc_path`",
+        "PARI/GP executable",
+        "`gp_path`",
+        "`gp_path`",
+        "\"pari_gp\"",
+        "`gp --version`",
+        "`gp` and `/usr/bin/gp`",
+        "`LOCALCAS_GP_PATH`",
+        "`LOCALCAS_GP_VERSION`",
+        "`LOCALCAS_GP_TIMEOUT_MS`",
+        "default `5000` ms",
         "Qalculate! built-in catalog",
         "5 mathematical",
         "19 physical constants",
@@ -5131,17 +5183,22 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "● SymPy",
         "● Maxima",
         "● Qalculate!",
+        "● PARI/GP",
+        "● PARI/GP 2.19.1",
         "Starting…",
         "Restarting…",
         "SageMath not found — check Settings",
         "SymPy not found — check Settings",
         "Maxima not found — check Settings",
         "Qalculate! not found — check Settings",
+        "PARI/GP not found — check Settings",
         "SageMath error — check Settings",
         "SymPy error — check Settings",
         "Maxima error — check Settings",
         "Qalculate! error — check Settings",
+        "PARI/GP error — check Settings",
         "failed to find a Qalculate! interpreter",
+        "failed to find a PARI/GP interpreter",
         "Active:",
         "Save switches the active backend to",
         "Save",
@@ -5172,10 +5229,12 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "Copy SymPy",
         "Copy Maxima",
         "Copy Qalculate",
+        "Copy PARI/GP",
         "SymPy code:",
         "Sage:",
         "Maxima code:",
         "Qalculate! code:",
+        "PARI/GP code:",
         "Maxima limitations",
         "What works on Maxima",
         "Maxima supports basic `pi`",
@@ -5185,6 +5244,13 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "Qalculate! supports `pi`",
         "Qalculate! built-in catalog",
         "Units and conversions are supported on SageMath and Qalculate!",
+        "PARI/GP limitations",
+        "What works on PARI/GP",
+        "PARI/GP supports `pi`",
+        "Physical constants are unavailable in the PARI/GP backend; select SageMath in Settings for physical constants.",
+        "Symbolic transcendentals",
+        "factor(12)",
+        "no stale Sage, SciPy, or Qalculate! rows",
         "plots",
         "raw backend code",
         "advanced Sage-only helpers",
@@ -5204,10 +5270,12 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "src/cas/manifests/sympy.toml",
         "src/cas/manifests/maxima.toml",
         "src/cas/manifests/qalculate.toml",
+        "src/cas/manifests/pari_gp.toml",
         "control characters in template sources",
         "`./` path segments",
         "Maxima custom executable discovery is runtime-only in the schema v1 manifest",
         "Qalculate! custom executable discovery is runtime-only in the schema v1 manifest",
+        "PARI/GP custom executable discovery is runtime-only in the schema v1 manifest",
         "pure integration seam",
         "not the default app runtime yet",
         "dynamic backend loading UI",
@@ -5217,14 +5285,18 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "cargo test --features sympy-tests",
         "cargo test --features maxima-tests",
         "cargo test --features qalculate-tests",
-        "cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests -- -D warnings",
+        "cargo test --features pari-tests",
+        "cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -D warnings",
         "cargo test --test sympy_backend --features sympy-tests",
         "cargo test --test maxima_backend --features maxima-tests",
         "cargo test --test qalculate_backend --features qalculate-tests",
+        "cargo test --test pari_backend --features pari-tests",
         "skipping SymPy backend integration tests",
         "skipping Maxima backend integration tests",
         "skipping Qalculate! backend integration tests",
+        "skipping PARI/GP backend integration tests",
+        "never launches `qalc`, `gp`",
     ] {
         assert!(
             readme.contains(&test_support::normalize(needle)),
@@ -5282,6 +5354,24 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "qalculate supports named sage constants",
         "qalculate is the default backend",
         "qalculate is the only backend",
+        "pari/gp supports calculus",
+        "pari/gp supports solving equations",
+        "pari/gp supports units",
+        "pari/gp supports physical constants",
+        "pari/gp supports plots",
+        "pari/gp supports raw",
+        "pari/gp supports ode",
+        "pari/gp supports pde",
+        "pari/gp supports vectors",
+        "pari/gp supports transforms",
+        "pari/gp supports distributions",
+        "pari/gp supports statistics",
+        "pari/gp supports statistical mechanics",
+        "pari/gp supports steps",
+        "pari/gp supports symbolic constant declarations",
+        "pari/gp supports named sage constants",
+        "pari/gp is the default backend",
+        "pari/gp is the only backend",
         "sympy is the default backend",
         "maxima is the default backend",
         "sagemath is the only backend",
@@ -5302,18 +5392,29 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         "SymPy",
         "Maxima",
         "Qalculate!",
+        "PARI/GP",
         "Maxima executable",
         "Qalculate! executable",
+        "PARI/GP executable",
         "LOCALCAS_QALC_PATH",
         "LOCALCAS_QALC_VERSION",
+        "LOCALCAS_GP_PATH",
+        "LOCALCAS_GP_VERSION",
+        "LOCALCAS_GP_TIMEOUT_MS",
         "qalc_path",
+        "gp_path",
         "capability",
         "unavailable",
         "Settings",
         "Maxima has no physical constants",
+        "PARI/GP has no physical constants",
         "built-in catalog",
         "Qalculate! built-in catalog",
+        "Physical constants are unavailable in the PARI/GP backend; select SageMath in Settings for physical constants.",
         "x`, `y`, `z`, and `n",
+        "symbolic transcendentals",
+        "normalized output",
+        "src/cas/manifests/pari_gp.toml",
         "runtime-only in schema v1",
         "Switching preserves completed history",
         "replay warnings",
@@ -5323,6 +5424,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         "Copy SymPy",
         "Copy Maxima",
         "Copy Qalculate",
+        "Copy PARI/GP",
         "TOML backend manifests",
         "pure integration seam",
         "not the default runtime yet",
@@ -5343,6 +5445,9 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "unsupported by SymPy backend",
                 "unsupported by Maxima backend",
                 "unsupported by Qalculate! backend",
+                "unsupported by PARI/GP backend",
+                "PARI/GP has no raw input escape hatch",
+                "LOCALCAS_GP_TIMEOUT_MS",
                 "raw backend code",
             ],
         ),
@@ -5352,11 +5457,15 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "supported on SageMath and Qalculate!",
                 "Copy Maxima` on Maxima entries",
                 "Copy Qalculate` on Qalculate! entries",
+                "Copy PARI/GP` on PARI/GP entries",
                 "unsupported diagnostic",
                 "SymPy",
                 "SageMath in Settings",
                 "Maxima also rejects",
                 "Qalculate! supports",
+                "PARI/GP rejects",
+                "Physical constants are unavailable in the PARI/GP backend",
+                "no stale Sage/SciPy/Qalculate! rows",
                 "celsius",
                 "gauss",
                 "5 m to ft",
@@ -5372,6 +5481,8 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "hidden on both SymPy and Maxima",
                 "SageMath in Settings",
                 "Qalculate!",
+                "PARI/GP rejects plot input",
+                "all scalar next steps",
             ],
         ),
         (
@@ -5382,6 +5493,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Maxima also rejects",
                 "SageMath in Settings",
                 "Qalculate!",
+                "PARI/GP also rejects",
             ],
         ),
         (
@@ -5392,6 +5504,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Maxima also rejects",
                 "SageMath in Settings",
                 "Qalculate!",
+                "PARI/GP rejects PDE suffix shorthand",
             ],
         ),
         (
@@ -5402,6 +5515,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Maxima also rejects",
                 "SageMath in Settings",
                 "Qalculate!",
+                "PARI/GP rejects all four transforms",
             ],
         ),
         (
@@ -5412,6 +5526,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Maxima also rejects",
                 "SageMath in Settings",
                 "Qalculate!",
+                "PARI/GP also rejects distribution helpers",
             ],
         ),
         (
@@ -5422,6 +5537,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Maxima also rejects",
                 "advanced Sage-only helpers",
                 "Qalculate!",
+                "PARI/GP rejects list statistics",
             ],
         ),
         (
@@ -5432,6 +5548,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "require the SageMath backend",
                 "available on SymPy and Maxima",
                 "Qalculate!",
+                "PARI/GP has no calculus support",
                 "integrate(x^2, 0, 1, x)",
                 "x`, `y`, `z`, and `n",
             ],
@@ -5444,6 +5561,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "rejects `nsolve`",
                 "require the SageMath backend",
                 "Qalculate!",
+                "PARI/GP rejects `nint`",
             ],
         ),
         (
@@ -5452,10 +5570,14 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "both SageMath and SymPy",
                 "Maxima supports only basic",
                 "Physical constants are unavailable in the Maxima backend",
+                "Physical constants are unavailable in the PARI/GP backend; select SageMath in Settings for physical constants.",
+                "PARI/GP supports only basic",
+                "no stale Sage, SciPy, or Qalculate! rows",
                 "no unit metadata",
                 "static Sage mathematical constants",
                 "Copy SymPy",
                 "Copy Maxima",
+                "Copy PARI/GP",
                 "Qalculate!",
                 "Qalculate! built-in catalog",
                 "5 mathematical plus 19 physical constants",
@@ -5469,6 +5591,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "supported on SageMath and SymPy",
                 "Maxima rejects vector literals",
                 "Qalculate!",
+                "PARI/GP likewise rejects vector literals",
             ],
         ),
         (
@@ -5478,6 +5601,9 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Maxima matrices lower to `matrix([...], ...)`",
                 "Qalculate!",
                 "does not support matrices",
+                "PARI/GP supports matrix literals",
+                "rref",
+                "eigenvectors",
             ],
         ),
         (
@@ -5486,6 +5612,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "work on SageMath, SymPy, and Maxima",
                 "Maxima, `i`/`I` lowers to `%i`",
                 "Qalculate!",
+                "PARI/GP supports complex numbers",
                 "r*exp(i*theta)",
             ],
         ),
@@ -5494,6 +5621,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             &[
                 "work on SageMath, SymPy, and Maxima",
                 "Qalculate!",
+                "PARI/GP supports combinatorics",
                 "comb",
                 "factorial(n)/factorial(n-k)",
             ],
@@ -5503,6 +5631,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             &[
                 "work on SageMath, SymPy, and Maxima",
                 "Qalculate!",
+                "PARI/GP supports `simplify`",
                 "single-equation",
                 "systems/equation lists/variable lists",
             ],
@@ -5513,6 +5642,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Maxima requires an explicit expansion variable",
                 "rejects `taylor(expr)` without one",
                 "Qalculate! rejects `taylor`",
+                "PARI/GP has no Taylor",
             ],
         ),
         (
@@ -5520,6 +5650,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             &[
                 "Maxima supports both `approx(expr)` and `approx(expr, digits)`",
                 "Qalculate! rejects `approx(...)`",
+                "PARI/GP also rejects `approx(...)`",
             ],
         ),
         (
@@ -5527,6 +5658,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
             &[
                 "persistent session bindings on SageMath, SymPy, and Maxima",
                 "Qalculate!",
+                "PARI/GP free identifiers",
                 "global namespace",
             ],
         ),
@@ -5536,6 +5668,8 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "shared across backends",
                 "rejects named Sage constants",
                 "Qalculate!",
+                "PARI/GP supports the shared function set",
+                "normalizes GP output",
             ],
         ),
     ];
@@ -5548,5 +5682,42 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "help entry {key} missing backend note needle {needle:?}"
             );
         }
+    }
+
+    for key in [
+        "int",
+        "derivative",
+        "limit",
+        "sum",
+        "prod",
+        "taylor",
+        "numerics",
+        "ode",
+        "pde",
+        "transforms",
+        "vectors",
+        "matrices",
+        "combinatorics",
+        "distributions",
+        "statmech",
+        "complex",
+        "solve",
+        "constants",
+        "simplify",
+        "factor",
+        "expand",
+        "approx",
+        "plot",
+        "assignment",
+        "raw_sage",
+        "functions",
+        "units",
+    ] {
+        let entry = entry(key).unwrap_or_else(|| panic!("missing {key} help entry"));
+        let text = format!("{} {}", entry.summary, entry.note.unwrap_or_default());
+        assert!(
+            text.contains("PARI/GP"),
+            "help entry {key} must mention PARI/GP availability or limitations"
+        );
     }
 }

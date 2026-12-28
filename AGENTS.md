@@ -22,35 +22,38 @@ Single-context layout: root `GLOSSARY.md` and `docs/adr/` when they exist. See `
 
 ## Build and test
 
-Fast default suite (routine development; does not launch real Sage, SymPy, Maxima, or Qalculate!):
+Fast default suite (routine development; does not launch real Sage, SymPy, Maxima, Qalculate!, or PARI/GP `gp`):
 
 - `cargo build`
 - `cargo test`
 - `cargo fmt --all -- --check`
 - `cargo clippy --all-targets -- -D warnings`
 
-Full suite (real Sage, SymPy, Maxima, and Qalculate! integration tests; required before commit/merge/PR —
+Full suite (real Sage, SymPy, Maxima, Qalculate!, and PARI/GP integration tests; required before commit/merge/PR —
 interpreter startup dominates test time, so the default `cargo test` gates the
 `worker_protocol` and `sage_bridge` targets behind `sage-tests`,
 `sympy_backend` behind `sympy-tests`, `maxima_backend` behind
-`maxima-tests`, and `qalculate_backend` behind `qalculate-tests`; the default
-fast suite never launches `qalc`):
+`maxima-tests`, `qalculate_backend` behind `qalculate-tests`, and
+`pari_backend` behind `pari-tests`; the default fast suite never launches
+`qalc` or `gp`):
 
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests`
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests`
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --features maxima-tests`
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --features qalculate-tests`
-- `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --features pari-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests`
 - `cargo fmt --all -- --check`
-- `cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests -- -D warnings`
+- `cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -D warnings`
 
-Targeted real-Sage, SymPy, Maxima, and Qalculate! runs:
+Targeted real-Sage, SymPy, Maxima, Qalculate!, and PARI/GP runs:
 
 - `cargo test --test worker_protocol --features sage-tests`
 - `cargo test --test sage_bridge --features sage-tests`
 - `cargo test --test sympy_backend --features sympy-tests`
 - `cargo test --test maxima_backend --features maxima-tests`
 - `cargo test --test qalculate_backend --features qalculate-tests`
+- `cargo test --test pari_backend --features pari-tests`
 
 ## Execution pipeline
 
