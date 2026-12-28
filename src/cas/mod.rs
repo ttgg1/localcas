@@ -14,6 +14,7 @@ use crate::constants::ConstantsCatalog;
 pub mod features;
 pub mod lowering;
 pub mod manifest;
+pub mod manifest_runtime;
 pub mod maxima;
 pub mod pari_gp;
 pub mod protocol;
@@ -45,12 +46,17 @@ pub use manifest::{
     WorkerEntryPoint, WorkerProtocol, MAXIMA_MANIFEST_TOML, PARI_GP_MANIFEST_TOML,
     QALCULATE_MANIFEST_TOML, SAGE_MANIFEST_TOML, SCHEMA_VERSION, SYMPY_MANIFEST_TOML,
 };
+pub use manifest_runtime::{
+    discover_manifest, discover_manifest_interpreter, discover_manifest_target,
+    manifest_runtime_spec, parse_target_version, spawn_worker_from_manifest, ManifestDiscovery,
+};
 pub use maxima::MaximaHandle;
 pub use pari_gp::PariGpHandle;
 pub use protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
 pub use qalculate::QalculateHandle;
 pub use registry::BackendRegistry;
 pub use sympy::SymPyHandle;
+pub use worker::RuntimeWorkerSpec;
 
 /// Stable identity of a local CAS backend.
 ///
@@ -706,55 +712,75 @@ impl BackendHandle {
         Self { backend }
     }
 
-    /// Spawn the SageMath process backend.
+    /// Spawn a backend from a validated manifest through the generic runtime.
+    ///
+    /// `manifest_dir` is the directory containing the manifest file for user
+    /// manifests (script paths resolve strictly inside it); built-in manifests
+    /// pass `None` and use the compile-time embedded script map.
+    pub fn spawn_manifest(
+        manifest: &manifest::BackendManifest,
+        manifest_dir: Option<&std::path::Path>,
+        override_exe: Option<String>,
+        plot_dir: std::path::PathBuf,
+        notify: std::sync::Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<BackendHandle, String> {
+        manifest_runtime::spawn_worker_from_manifest(
+            manifest,
+            manifest_dir,
+            override_exe,
+            plot_dir,
+            notify,
+        )
+    }
+
+    /// Spawn the SageMath process backend from its built-in manifest.
     pub fn spawn_sage(
         sage_python: Option<String>,
         plot_dir: std::path::PathBuf,
         notify: std::sync::Arc<dyn Fn() + Send + Sync>,
     ) -> BackendHandle {
-        BackendHandle::new(Box::new(crate::sage::supervisor::SageBackend::spawn(
-            sage_python,
-            plot_dir,
-            notify,
-        )))
+        manifest_runtime::spawn_builtin_manifest(BackendId::Sage, sage_python, plot_dir, notify)
     }
 
-    /// Spawn the local SymPy process backend.
+    /// Spawn the local SymPy process backend from its built-in manifest.
     pub fn spawn_sympy(
         sympy_python: Option<String>,
         plot_dir: std::path::PathBuf,
         notify: std::sync::Arc<dyn Fn() + Send + Sync>,
     ) -> BackendHandle {
-        BackendHandle::new(Box::new(SymPyHandle::spawn(sympy_python, plot_dir, notify)))
+        manifest_runtime::spawn_builtin_manifest(BackendId::SymPy, sympy_python, plot_dir, notify)
     }
 
-    /// Spawn the local Maxima process backend.
+    /// Spawn the local Maxima process backend from its built-in manifest.
     pub fn spawn_maxima(
         maxima_path: Option<String>,
         plot_dir: std::path::PathBuf,
         notify: std::sync::Arc<dyn Fn() + Send + Sync>,
     ) -> BackendHandle {
-        BackendHandle::new(Box::new(MaximaHandle::spawn(maxima_path, plot_dir, notify)))
+        manifest_runtime::spawn_builtin_manifest(BackendId::Maxima, maxima_path, plot_dir, notify)
     }
 
-    /// Spawn the local Qalculate! process backend.
+    /// Spawn the local Qalculate! process backend from its built-in manifest.
     pub fn spawn_qalculate(
         qalc_path: Option<String>,
         plot_dir: std::path::PathBuf,
         notify: std::sync::Arc<dyn Fn() + Send + Sync>,
     ) -> BackendHandle {
-        BackendHandle::new(Box::new(QalculateHandle::spawn(
-            qalc_path, plot_dir, notify,
-        )))
+        manifest_runtime::spawn_builtin_manifest(BackendId::Qalculate, qalc_path, plot_dir, notify)
     }
 
-    /// Spawn the local PARI/GP process backend.
+    /// Spawn the local PARI/GP process backend from its built-in manifest.
     pub fn spawn_pari_gp(
         gp_path: Option<String>,
         plot_dir: std::path::PathBuf,
         notify: std::sync::Arc<dyn Fn() + Send + Sync>,
     ) -> BackendHandle {
-        BackendHandle::new(Box::new(PariGpHandle::spawn(gp_path, plot_dir, notify)))
+        manifest_runtime::spawn_builtin_manifest(BackendId::PariGp, gp_path, plot_dir, notify)
+    }
+
+    /// Clean erroring handle for manifest/runtime construction failures.
+    pub(crate) fn spawn_error(id: BackendId, message: String) -> Self {
+        Self::new(Box::new(ErrorBackend::new(id, message)))
     }
 
     /// Compile-safe fallback handle for a dynamic backend id that has no
@@ -832,6 +858,65 @@ impl BackendHandle {
 impl Drop for BackendHandle {
     fn drop(&mut self) {
         self.backend.shutdown();
+    }
+}
+
+/// Clean erroring fallback for runtime construction failures.
+pub(crate) struct ErrorBackend {
+    id: BackendId,
+    message: String,
+    sender: Sender<BackendEvent>,
+    events: Receiver<BackendEvent>,
+    submitted: AtomicUsize,
+}
+
+impl ErrorBackend {
+    fn new(id: BackendId, message: String) -> Self {
+        let (sender, events) = mpsc::channel();
+        let _ = sender.send(BackendEvent::Status(BackendStatus::Error(message.clone())));
+        Self {
+            id,
+            message,
+            sender,
+            events,
+            submitted: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl CasBackend for ErrorBackend {
+    fn id(&self) -> BackendId {
+        self.id
+    }
+
+    fn descriptor(&self) -> BackendDescriptor {
+        BackendDescriptor::for_id(self.id)
+    }
+
+    fn capabilities(&self) -> BackendCapabilities {
+        BackendCapabilities::for_backend(self.id)
+    }
+
+    fn submit(&self, request: BackendRequest) {
+        self.submitted.fetch_add(1, Ordering::SeqCst);
+        let _ = self.sender.send(BackendEvent::Completed {
+            id: request.id,
+            outcome: Err(self.message.clone()),
+        });
+    }
+
+    fn cancel(&self, _id: u64) {}
+
+    fn refresh_constants(&self) {}
+
+    fn shutdown(&self) {}
+
+    fn events(&self) -> &Receiver<BackendEvent> {
+        &self.events
+    }
+
+    fn submitted_count(&self) -> usize {
+        self.submitted.load(Ordering::SeqCst)
     }
 }
 

@@ -1,9 +1,14 @@
 use std::process::Child;
 
+use crate::cas::manifest_runtime;
 #[cfg(test)]
 use crate::cas::worker::WORKER_SCRIPT_CHUNK_BYTES as CHUNK_BYTES;
-use crate::cas::worker::{self, InterpreterCandidate, WorkerSpec};
-use crate::cas::{BackendCapabilities, BackendId};
+use crate::cas::worker::{self};
+#[cfg(test)]
+use crate::cas::worker::{InterpreterCandidate, WorkerSpec};
+#[cfg(test)]
+use crate::cas::BackendCapabilities;
+use crate::cas::BackendId;
 
 pub use crate::cas::worker::Interpreter;
 
@@ -24,8 +29,10 @@ pub const WORKER_SCRIPT: &str = concat!(
     include_str!("worker/60_main.py"),
 );
 
+#[cfg(test)]
 const SAGE_PROBE: &str = "import sage.all; from sage.repl.preparse import preparse";
 
+#[cfg(test)]
 const SAGE_DEFAULT_CANDIDATES: &[InterpreterCandidate] = &[
     InterpreterCandidate::new("sage", &["-python"]),
     InterpreterCandidate::new("python3", &[]),
@@ -33,14 +40,17 @@ const SAGE_DEFAULT_CANDIDATES: &[InterpreterCandidate] = &[
     InterpreterCandidate::new("/usr/bin/python", &[]),
 ];
 
+#[cfg(test)]
 fn sage_missing_interpreter_error(failures: &str) -> String {
     format!("no Python interpreter able to import sage.all was found; tried: {failures}")
 }
 
+#[cfg(test)]
 fn sage_discovery_error(err: &str) -> String {
     format!("failed to find a Sage-capable Python interpreter: {err}")
 }
 
+#[cfg(test)]
 pub(crate) static SAGE_WORKER_SPEC: WorkerSpec = WorkerSpec {
     id: BackendId::Sage,
     capabilities: BackendCapabilities::sage(),
@@ -63,12 +73,21 @@ const WORKER_SCRIPT_CHUNK_BYTES: usize = CHUNK_BYTES;
 /// executable), `sage -python`, `python3`, `python`, and `/usr/bin/python`.
 /// Failed candidates are skipped; the first successful probe wins.
 pub fn discover_interpreter(override_exe: Option<&str>) -> Result<Interpreter, String> {
-    worker::discover_interpreter(&SAGE_WORKER_SPEC, override_exe)
+    manifest_runtime::discover_builtin_interpreter(BackendId::Sage, override_exe)
 }
 
-/// Spawn the long-lived Python worker with piped stdio.
+/// Spawn the long-lived Python worker from the manifest's embedded chunks.
 pub fn spawn_worker(interp: &Interpreter) -> Result<Child, String> {
-    worker::spawn_python_worker(interp, WORKER_SCRIPT)
+    let manifest = manifest_runtime::builtin_manifest(BackendId::Sage)
+        .expect("canonical SageMath manifest must exist");
+    let script = manifest_runtime::builtin_embedded_script(BackendId::Sage)?;
+    let envs: Vec<(String, String)> = manifest
+        .worker
+        .env
+        .iter()
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    worker::spawn_python_worker_owned(interp, &script, &envs, &manifest.worker.args)
 }
 
 /// Spawn the long-lived Python worker with optional environment overrides.
@@ -77,7 +96,8 @@ pub fn spawn_worker(interp: &Interpreter) -> Result<Child, String> {
 /// small Python bootstrap so the combined script does not hit Linux's
 /// per-argument limit and no temporary script file is created.
 pub fn spawn_worker_with_env(interp: &Interpreter, envs: &[(&str, &str)]) -> Result<Child, String> {
-    worker::spawn_python_worker_with_env(interp, WORKER_SCRIPT, envs)
+    let script = manifest_runtime::builtin_embedded_script(BackendId::Sage)?;
+    worker::spawn_python_worker_with_env(interp, &script, envs)
 }
 
 #[cfg(test)]

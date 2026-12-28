@@ -2,13 +2,12 @@ use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
+use crate::cas::manifest_runtime;
 use crate::cas::worker::WorkerBackend;
 use crate::cas::{
     BackendCapabilities, BackendDescriptor, BackendEvent, BackendHandle, BackendId, BackendRequest,
     CasBackend,
 };
-
-use super::interpreter::SAGE_WORKER_SPEC;
 
 /// SageMath backend adapter over the generic worker runtime.
 pub struct SageBackend {
@@ -16,13 +15,16 @@ pub struct SageBackend {
 }
 
 impl SageBackend {
+    #[allow(dead_code)]
     pub(crate) fn spawn(
         sage_python: Option<String>,
         plot_dir: PathBuf,
         notify: Arc<dyn Fn() + Send + Sync>,
     ) -> SageBackend {
+        let spec = manifest_runtime::builtin_runtime_spec(BackendId::Sage)
+            .expect("canonical SageMath manifest must compile");
         SageBackend {
-            worker: WorkerBackend::spawn(&SAGE_WORKER_SPEC, sage_python, plot_dir, notify),
+            worker: WorkerBackend::spawn_runtime(spec, sage_python, plot_dir, notify),
         }
     }
 }

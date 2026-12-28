@@ -25,6 +25,7 @@ use crate::constants::ConstantsCatalog;
 
 pub(crate) const WORKER_SCRIPT_CHUNK_BYTES: usize = 60 * 1024;
 const WORKER_BOOTSTRAP: &str = "import sys; _a=sys.argv[1:]; sys.argv=sys.argv[:1]; exec(compile(\"\".join(_a), \"<localcas-worker>\", \"exec\"))";
+const WORKER_BOOTSTRAP_WITH_ARGS: &str = "import sys; _a=sys.argv[1:]; _i=_a.index(\"--\") if \"--\" in _a else len(_a); _s=_a[:_i]; sys.argv=sys.argv[:1]+(_a[_i+1:] if _i < len(_a) else []); exec(compile(\"\".join(_s), \"<localcas-worker>\", \"exec\"))";
 
 pub(crate) const HANDSHAKE_TIMEOUT_SECS: u64 = 60;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(HANDSHAKE_TIMEOUT_SECS);
@@ -63,6 +64,108 @@ impl InterpreterCandidate {
 
 /// Backend-specific interpreter discovery callback.
 pub type CustomDiscovery = fn(Option<&str>) -> Result<Interpreter, String>;
+
+pub(crate) type RuntimeDiscoveryFn =
+    Box<dyn Fn(Option<&str>) -> Result<Interpreter, String> + Send + Sync>;
+pub(crate) type RuntimeDiscoveryErrorFn = Box<dyn Fn(&str) -> String + Send + Sync>;
+pub(crate) type RuntimeSpawnFn = Box<dyn Fn(&Interpreter) -> Result<Child, String> + Send + Sync>;
+
+/// Owned runtime description of one worker backend.
+///
+/// Unlike the legacy static [`WorkerSpec`], this owns manifest-derived values
+/// (labels, timeout, scripts, environment, and discovery rules) and is what the
+/// generic manifest launcher hands to [`WorkerBackend`].
+pub struct RuntimeWorkerSpec {
+    pub(crate) id: BackendId,
+    pub(crate) descriptor: BackendDescriptor,
+    pub(crate) capabilities: BackendCapabilities,
+    pub(crate) raw_code_label: String,
+    pub(crate) thread_prefix: String,
+    pub(crate) handshake_timeout: Duration,
+    pub(crate) discover: RuntimeDiscoveryFn,
+    pub(crate) discovery_error: RuntimeDiscoveryErrorFn,
+    pub(crate) spawn: RuntimeSpawnFn,
+}
+
+impl std::fmt::Debug for RuntimeWorkerSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RuntimeWorkerSpec")
+            .field("id", &self.id)
+            .field("descriptor", &self.descriptor)
+            .field("capabilities", &self.capabilities)
+            .field("raw_code_label", &self.raw_code_label)
+            .field("thread_prefix", &self.thread_prefix)
+            .field("handshake_timeout", &self.handshake_timeout)
+            .finish()
+    }
+}
+
+impl RuntimeWorkerSpec {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new(
+        id: BackendId,
+        descriptor: BackendDescriptor,
+        capabilities: BackendCapabilities,
+        raw_code_label: String,
+        thread_prefix: String,
+        handshake_timeout: Duration,
+        discover: RuntimeDiscoveryFn,
+        discovery_error: RuntimeDiscoveryErrorFn,
+        spawn: RuntimeSpawnFn,
+    ) -> Self {
+        Self {
+            id,
+            descriptor,
+            capabilities,
+            raw_code_label,
+            thread_prefix,
+            handshake_timeout,
+            discover,
+            discovery_error,
+            spawn,
+        }
+    }
+
+    pub(crate) fn from_legacy(spec: &'static WorkerSpec) -> Self {
+        let descriptor = spec.descriptor();
+        let capabilities = spec.capabilities;
+        let id = spec.id;
+        let raw_code_label = spec.raw_code_label.to_string();
+        let thread_prefix = spec.thread_prefix.to_string();
+        let discover: RuntimeDiscoveryFn =
+            Box::new(move |override_exe| discover_interpreter(spec, override_exe));
+        let discovery_error: RuntimeDiscoveryErrorFn =
+            Box::new(move |err| (spec.discovery_error)(err));
+        let spawn: RuntimeSpawnFn = Box::new(move |interp| (spec.spawn_worker)(interp));
+        Self {
+            id,
+            descriptor,
+            capabilities,
+            raw_code_label,
+            thread_prefix,
+            handshake_timeout: HANDSHAKE_TIMEOUT,
+            discover,
+            discovery_error,
+            spawn,
+        }
+    }
+
+    pub fn id(&self) -> BackendId {
+        self.id
+    }
+
+    pub fn descriptor(&self) -> &BackendDescriptor {
+        &self.descriptor
+    }
+
+    pub fn capabilities(&self) -> &BackendCapabilities {
+        &self.capabilities
+    }
+
+    pub fn handshake_timeout(&self) -> Duration {
+        self.handshake_timeout
+    }
+}
 
 /// Static description of one backend worker.
 pub struct WorkerSpec {
@@ -144,10 +247,15 @@ pub fn discover_interpreter(
 }
 
 fn probe(spec: &WorkerSpec, interp: &Interpreter) -> Result<(), String> {
+    probe_python(interp, spec.probe_code)
+}
+
+/// Run a Python candidate with a probe snippet and report success/failure.
+pub(crate) fn probe_python(interp: &Interpreter, probe_code: &str) -> Result<(), String> {
     let output = Command::new(&interp.program)
         .args(&interp.prefix_args)
         .arg("-c")
-        .arg(spec.probe_code)
+        .arg(probe_code)
         .stdin(Stdio::null())
         .output()
         .map_err(|err| err.to_string())?;
@@ -183,17 +291,46 @@ pub fn spawn_python_worker(interp: &Interpreter, script: &'static str) -> Result
 /// per-argument limit and no temporary script file is created.
 pub fn spawn_python_worker_with_env(
     interp: &Interpreter,
-    script: &'static str,
+    script: &str,
     envs: &[(&str, &str)],
 ) -> Result<Child, String> {
+    spawn_python_worker_command(interp, script, envs, false, &[])
+}
+
+/// Spawn a Python worker with owned (manifest-derived) script/args, applying
+/// manifest environment variables before interpreter environment overrides.
+pub fn spawn_python_worker_owned(
+    interp: &Interpreter,
+    script: &str,
+    extra_envs: &[(String, String)],
+    args: &[String],
+) -> Result<Child, String> {
+    let envs: Vec<(&str, &str)> = extra_envs
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
+    spawn_python_worker_command(interp, script, &envs, true, args)
+}
+
+fn spawn_python_worker_command(
+    interp: &Interpreter,
+    script: &str,
+    envs: &[(&str, &str)],
+    include_interp_env: bool,
+    args: &[String],
+) -> Result<Child, String> {
     let mut command = Command::new(&interp.program);
-    command
-        .args(&interp.prefix_args)
-        .arg("-u")
-        .arg("-c")
-        .arg(WORKER_BOOTSTRAP);
+    command.args(&interp.prefix_args).arg("-u").arg("-c");
+    if args.is_empty() {
+        command.arg(WORKER_BOOTSTRAP);
+    } else {
+        command.arg(WORKER_BOOTSTRAP_WITH_ARGS);
+    }
     for chunk in worker_script_chunks(script) {
         command.arg(chunk);
+    }
+    if !args.is_empty() {
+        command.arg("--").args(args);
     }
     command
         .stdin(Stdio::piped())
@@ -202,12 +339,17 @@ pub fn spawn_python_worker_with_env(
     for (key, value) in envs {
         command.env(key, value);
     }
+    if include_interp_env {
+        for (key, value) in &interp.env {
+            command.env(key, value);
+        }
+    }
     command
         .spawn()
         .map_err(|err| format!("failed to spawn worker with {}: {err}", interp.program))
 }
 
-pub(crate) fn worker_script_chunks(script: &'static str) -> Vec<&'static str> {
+pub(crate) fn worker_script_chunks(script: &str) -> Vec<&str> {
     let mut chunks = Vec::new();
     let mut start = 0;
     while start < script.len() {
@@ -223,7 +365,7 @@ pub(crate) fn worker_script_chunks(script: &'static str) -> Vec<&'static str> {
 
 /// A process-backed CAS backend using the generic worker runtime.
 pub struct WorkerBackend {
-    spec: &'static WorkerSpec,
+    spec: Arc<RuntimeWorkerSpec>,
     commands: Sender<Message>,
     events: Receiver<BackendEvent>,
     thread: Mutex<Option<JoinHandle<()>>>,
@@ -231,8 +373,26 @@ pub struct WorkerBackend {
 }
 
 impl WorkerBackend {
+    /// Spawn a legacy static worker spec (kept for existing backend adapters
+    /// and direct tests).
     pub fn spawn(
         spec: &'static WorkerSpec,
+        interpreter_override: Option<String>,
+        plot_dir: PathBuf,
+        notify: Arc<dyn Fn() + Send + Sync>,
+    ) -> WorkerBackend {
+        Self::spawn_runtime(
+            Arc::new(RuntimeWorkerSpec::from_legacy(spec)),
+            interpreter_override,
+            plot_dir,
+            notify,
+        )
+    }
+
+    /// Spawn a worker from an owned runtime spec (for manifest-driven
+    /// backends).
+    pub fn spawn_runtime(
+        spec: Arc<RuntimeWorkerSpec>,
         interpreter_override: Option<String>,
         plot_dir: PathBuf,
         notify: Arc<dyn Fn() + Send + Sync>,
@@ -240,7 +400,7 @@ impl WorkerBackend {
         let (commands, command_rx) = mpsc::channel();
         let (event_tx, event_rx) = mpsc::channel();
         let supervisor = Supervisor::new(
-            spec,
+            spec.clone(),
             commands.clone(),
             command_rx,
             event_tx,
@@ -283,7 +443,7 @@ impl CasBackend for WorkerBackend {
     }
 
     fn descriptor(&self) -> BackendDescriptor {
-        self.spec.descriptor()
+        self.spec.descriptor.clone()
     }
 
     fn capabilities(&self) -> BackendCapabilities {
@@ -395,7 +555,7 @@ enum Phase {
 }
 
 struct Supervisor {
-    spec: &'static WorkerSpec,
+    spec: Arc<RuntimeWorkerSpec>,
     commands: Sender<Message>,
     input_rx: Receiver<Message>,
     events: Sender<BackendEvent>,
@@ -416,7 +576,7 @@ struct Supervisor {
 
 impl Supervisor {
     fn new(
-        spec: &'static WorkerSpec,
+        spec: Arc<RuntimeWorkerSpec>,
         commands: Sender<Message>,
         input_rx: Receiver<Message>,
         events: Sender<BackendEvent>,
@@ -500,7 +660,7 @@ impl Supervisor {
     fn begin_handshake(&mut self, replay_after: bool) {
         self.phase = Phase::Idle;
         if self.interpreter.is_none() {
-            match discover_interpreter(self.spec, self.interpreter_override.as_deref()) {
+            match (self.spec.discover)(self.interpreter_override.as_deref()) {
                 Ok(interpreter) => self.interpreter = Some(interpreter),
                 Err(err) => {
                     let message = (self.spec.discovery_error)(&err);
@@ -513,7 +673,7 @@ impl Supervisor {
         let Some(interpreter) = self.interpreter.clone() else {
             return;
         };
-        let mut child = match (self.spec.spawn_worker)(&interpreter) {
+        let mut child = match (self.spec.spawn)(&interpreter) {
             Ok(child) => child,
             Err(err) => {
                 self.emit(BackendEvent::Status(BackendStatus::Error(err.clone())));
@@ -628,7 +788,7 @@ impl Supervisor {
         }
         self.worker = Some(worker);
         self.phase = Phase::Handshaking {
-            deadline: Instant::now() + HANDSHAKE_TIMEOUT,
+            deadline: Instant::now() + self.spec.handshake_timeout,
             replay_after,
         };
     }
@@ -1034,7 +1194,7 @@ impl Supervisor {
         if let Err(err) = sent {
             self.fail_replay(format!(
                 "failed to send replay of {}: {err}",
-                entry.describe(self.spec.raw_code_label)
+                entry.describe(&self.spec.raw_code_label)
             ));
         }
     }
@@ -1078,7 +1238,7 @@ impl Supervisor {
                 self.emit(BackendEvent::ReplayWarning {
                     message: format!(
                         "Could not restore session state for {}: {detail}; that state was dropped.",
-                        entry.describe(self.spec.raw_code_label)
+                        entry.describe(&self.spec.raw_code_label)
                     ),
                 });
                 self.advance_replay();
@@ -1086,13 +1246,13 @@ impl Supervisor {
             Response::Pong { .. } => {
                 self.fail_replay(format!(
                     "protocol error: unexpected pong while replaying {}",
-                    entry.describe(self.spec.raw_code_label)
+                    entry.describe(&self.spec.raw_code_label)
                 ));
             }
             Response::Constants { .. } => {
                 self.fail_replay(format!(
                     "protocol error: unexpected constants response while replaying {}",
-                    entry.describe(self.spec.raw_code_label)
+                    entry.describe(&self.spec.raw_code_label)
                 ));
             }
         }
