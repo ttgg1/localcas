@@ -16,7 +16,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::cas::manifest_runtime::{kill_child_tree, OneshotRunOutcome, OneshotRuntime};
+use crate::cas::manifest_runtime::{
+    kill_child_tree, run_probe_command, OneshotRunOutcome, OneshotRuntime,
+};
 use crate::cas::protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
 use crate::cas::{
     BackendCapabilities, BackendDescriptor, BackendEvent, BackendId, BackendRequest, BackendResult,
@@ -256,24 +258,35 @@ fn probe(spec: &WorkerSpec, interp: &Interpreter) -> Result<(), String> {
     probe_python(interp, spec.probe_code)
 }
 
+/// Fixed timeout for Python discovery probes when no manifest target timeout
+/// applies.
+pub(crate) const PYTHON_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// Run a Python candidate with a probe snippet and report success/failure.
 pub(crate) fn probe_python(interp: &Interpreter, probe_code: &str) -> Result<(), String> {
-    let output = Command::new(&interp.program)
-        .args(&interp.prefix_args)
-        .arg("-c")
-        .arg(probe_code)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|err| err.to_string())?;
-    if output.status.success() {
+    probe_python_with_timeout(interp, probe_code, PYTHON_PROBE_TIMEOUT)
+}
+
+/// Bounded, argv-only Python candidate probe. The child runs in its own
+/// process group and is killed and reaped on timeout; no shell is invoked.
+pub(crate) fn probe_python_with_timeout(
+    interp: &Interpreter,
+    probe_code: &str,
+    timeout: Duration,
+) -> Result<(), String> {
+    let mut args = interp.prefix_args.clone();
+    args.push("-c".to_string());
+    args.push(probe_code.to_string());
+    let (status, _stdout, stderr) = run_probe_command(&interp.program, &args, timeout)?;
+    if status.success() {
         Ok(())
     } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stderr = String::from_utf8_lossy(&stderr);
         let detail = stderr.trim();
         if detail.is_empty() {
-            Err(format!("probe exited with {}", output.status))
+            Err(format!("probe exited with {status}"))
         } else {
-            Err(format!("probe exited with {}: {detail}", output.status))
+            Err(format!("probe exited with {status}: {detail}"))
         }
     }
 }

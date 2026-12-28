@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-27
-- Scope: issue #77, multiple CAS backends (updated for Maxima in issue #95, Qalculate! in issue #96, PARI/GP in issue #97, and manifest-driven generic backends in issue #104)
+- Scope: issue #77, multiple CAS backends (updated for Maxima in issue #95, Qalculate! in issue #96, PARI/GP in issue #97, manifest-driven generic backends in issue #104, and the Settings backend dropdown/discovery UI)
 
 ## Context
 
@@ -336,7 +336,17 @@ Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
   interpreter probing; direct discovery rejects embedded Python scripts and
   has no override field without a target. The override field targets the
   validated target executable when `[discovery.target]` is declared and the
-  Python probe candidate in `python_probe` without a target.
+  Python probe candidate in `python_probe` without a target. `probe_manifest`
+  exposes the same declared discovery rules for non-mutating UI availability
+  checks: bounded, argv-only, no-shell, offline probes that never spawn a
+  worker or mutate history (Python probes use a fixed `5` s timeout; target
+  validation uses `probe_timeout_secs`, default `5` s).
+  `python_probe` without a target returns `ManifestProbe` version `None` with
+  interpreter detail; `direct` without a target returns version `None` with
+  detail `No discovery probe declared` (reported as `Available`); target
+  validation returns the discovered version and target detail. Errors preserve
+  the manifest error templates. Settings overrides take precedence over
+  environment fallbacks and default candidates.
 - **Worker launch and protocol**: `[worker]` requires
   `protocol = "json_lines" | "oneshot_cli"`, `startup_timeout_secs >= 1`,
   optional `args` and `env`, optional `spawn_error` (`{program}`, `{err}`), and
@@ -444,14 +454,33 @@ fields remain serde/default for migration and are mirrored to/from the map;
 blank overrides normalize to absent. Missing `backend` or an unrepresentable
 legacy value falls back to Sage without failing startup, while valid unknown
 custom ids stay persisted and are shown as unavailable with a clean error when
-their manifest is not loaded. Settings renders one backend radio and one
-override field per loaded manifest (built-ins in canonical order, then user
-manifests sorted by file name), using manifest labels, override keys, and
+their manifest is not loaded. Settings renders one **CAS backend dropdown**
+and one override field per loaded manifest (built-ins in canonical order, then
+user manifests sorted by file name), using manifest labels, override keys, and
 environment notes; override fields are labeled Python interpreter or
 executable from discovery mode/entrypoint and hidden (with stale keys cleared
-on Save) for direct discovery without a target. It shows active status, error
-details, capability summary, and `Save switches the active backend to
-<backend>.` when the draft differs.
+on Save) for direct discovery without a target. Dropdown options are formatted
+`label — status`, where status is `Checking…`, `Available`, the discovered
+version string, or `Unavailable`; hover tooltips expose full detail/error, a
+selected detail/actionable-error line appears below the dropdown, and the
+inline hint reads `Auto-detected at startup; Refresh re-probes; overrides take
+precedence.` The **Refresh** button re-probes all registered entries with
+current draft overrides. Unavailable and unknown custom entries remain
+selectable/persistable with clean Save errors and readable raw ids.
+`LocalCasApp` owns an asynchronous `DiscoveryManager` keyed by
+`(BackendId, override_exe)` with in-flight deduplication, stale generation/key
+discard, and no worker/history/bridge mutation. Discovery auto-runs at startup,
+when Settings opens, and on Refresh; override edits invalidate that key and
+show stale/`Checking…` without launching a probe per keystroke, probing on the
+next Settings open/Refresh/Save. The active backend row overlays live worker
+status (`Starting…`/`Restarting…` → `Checking…`, `Ready` → its version,
+`Error` → `Unavailable` with detail) when the draft override matches the saved
+override; other rows and edited drafts use the discovery cache. The manifest
+registry loads only at startup: Refresh re-probes existing loaded entries only
+and never reloads manifests, so newly added or edited user manifests require
+restart and then appear automatically in the dropdown.
+Settings also shows active status, error details, capability summary, and
+`Save switches the active backend to <backend>.` when the draft differs.
 Save applies a backend change or an active-backend override change by
 spawning/switching through the generic manifest launcher; Cancel restores
 drafts. Loading errors from user manifests are surfaced in the header,
@@ -491,7 +520,10 @@ worker's own recorded assignments for `kill_and_replay` backends.
 
 Backend discovery, worker startup, math evaluation, manifest loading,
 capability checks, constants loading, and help/guide content are local
-operations. Runtime physical constants are read from the active SageMath/SymPy
+operations. Availability discovery uses bounded, argv-only, no-shell probes
+with no network access and never spawns a worker or mutates history/selection;
+the manifest registry loads at startup only, so new or edited manifests
+require restart. Runtime physical constants are read from the active SageMath/SymPy
 interpreter's installed `scipy.constants` database when available; no SciPy
 values are fetched or hardcoded. Qalculate! uses its curated built-in catalog
 metadata in Rust (no network, no runtime SciPy load, no Sage/SciPy rows).

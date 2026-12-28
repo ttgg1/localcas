@@ -1012,6 +1012,16 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "fourth local backend",
         "fifth local backend",
         "CAS backend",
+        "CAS backend dropdown",
+        "`label — status`",
+        "Checking…",
+        "Available",
+        "Unavailable",
+        "Refresh",
+        "Auto-detected at startup; Refresh re-probes; overrides take precedence.",
+        "bounded, argv-only, no-shell, offline",
+        "require restart",
+        "No discovery probe declared",
         "SageMath (default)",
         "SymPy Python interpreter",
         "Sage Python interpreter",
@@ -1137,6 +1147,14 @@ fn guide_documents_backends_selection_switching_and_limitations() {
             include_str!("../../docs/guide/getting-started.md"),
             &[
                 "CAS backend",
+                "CAS backend dropdown",
+                "Checking…",
+                "Available",
+                "Unavailable",
+                "Refresh",
+                "overrides take precedence",
+                "bounded, argv-only, no-shell, offline",
+                "require restart",
                 "SageMath (default)",
                 "Maxima",
                 "SymPy",
@@ -1165,6 +1183,15 @@ fn guide_documents_backends_selection_switching_and_limitations() {
             include_str!("../../docs/guide/browser-settings-export.md"),
             &[
                 "CAS backend",
+                "CAS backend dropdown",
+                "Checking…",
+                "Available",
+                "Unavailable",
+                "Refresh",
+                "Auto-detected at startup; Refresh re-probes; overrides take precedence.",
+                "bounded, argv-only, no-shell, offline",
+                "require restart",
+                "raw id",
                 "SageMath (default)",
                 "Maxima",
                 "SymPy Python interpreter",
@@ -1900,6 +1927,12 @@ fn docs_document_manifest_v2_runtime_and_reject_stale_v1_claims() {
         "executable bit",
         "unsupported by",
         "select sagemath in settings",
+        "CAS backend dropdown",
+        "Checking…",
+        "overrides take precedence",
+        "bounded, argv-only, no-shell, offline",
+        "require restart",
+        "No discovery probe declared",
     ] {
         let needle = normalize(needle);
         assert!(
@@ -1942,6 +1975,55 @@ fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
     let backends = normalize(include_str!("../../docs/guide/backends.md"));
     let constants = normalize(include_str!("../../docs/guide/constants-and-units.md"));
     let browser = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
+
+    // Issue #94 dropdown/discovery behavior is documented in README, ADR,
+    // and guides, including dynamic custom ids staying readable.
+    for (path, doc) in [
+        ("README.md", &readme),
+        ("docs/adr/0001-multiple-cas-backends.md", &adr),
+        ("docs/guide/backends.md", &backends),
+        ("docs/guide/browser-settings-export.md", &browser),
+        ("docs/guide/constants-and-units.md", &constants),
+    ] {
+        for needle in [
+            "CAS backend dropdown",
+            "Checking…",
+            "Available",
+            "Unavailable",
+            "Refresh",
+            "overrides take precedence",
+            "bounded, argv-only, no-shell, offline",
+            "require restart",
+        ] {
+            assert!(
+                doc.contains(&normalize(needle)),
+                "{path} missing backend dropdown/discovery needle {needle:?}"
+            );
+        }
+    }
+    for (path, doc) in [
+        ("README.md", &readme),
+        ("docs/adr/0001-multiple-cas-backends.md", &adr),
+        ("docs/guide/backends.md", &backends),
+    ] {
+        for needle in ["`[a-z0-9_]+`", "raw id"] {
+            assert!(
+                doc.contains(&normalize(needle)),
+                "{path} missing dynamic custom-id readability needle {needle:?}"
+            );
+        }
+    }
+    for (path, doc) in [
+        ("docs/guide/browser-settings-export.md", &browser),
+        ("docs/guide/backends.md", &backends),
+    ] {
+        for needle in ["unknown valid custom ids", "raw id", "readable in history"] {
+            assert!(
+                doc.contains(&normalize(needle)),
+                "{path} missing unknown custom-id documentation needle {needle:?}"
+            );
+        }
+    }
 
     // Inline catalog entries require aliases; only units/physical/latex/
     // provenance are optional (matching parse_catalog_constants).
@@ -2093,4 +2175,239 @@ fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
     )));
     assert!(backends.contains("`<custom code_label> code:`"));
     assert!(!backends.contains("thread/code metadata"));
+}
+
+#[test]
+fn docs_document_backend_dropdown_discovery_and_reject_radio_wording() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let readme = normalize(include_str!("../../README.md"));
+    let backends = normalize(include_str!("../../docs/guide/backends.md"));
+    let browser = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
+    let getting_started = normalize(include_str!("../../docs/guide/getting-started.md"));
+    let constants = normalize(include_str!("../../docs/guide/constants-and-units.md"));
+    let raw = normalize(include_str!("../../docs/guide/raw-sage-and-diagnostics.md"));
+    let adr = normalize(include_str!("../../docs/adr/0001-multiple-cas-backends.md"));
+    let quick = normalize(crate::help::quick_start().note.expect("quick_start note"));
+
+    let checks: [(&str, &str, &[&str]); 8] = [
+        (
+            "README.md",
+            &readme,
+            &[
+                "CAS backend dropdown",
+                "`label — status`",
+                "Checking…",
+                "Available",
+                "discovered version",
+                "Unavailable",
+                "Hovering an option shows its full detail or actionable error",
+                "Refresh",
+                "Auto-detected at startup; Refresh re-probes; overrides take precedence.",
+                "runs automatically at startup, whenever Settings opens, and on the explicit **Refresh** button",
+                "bounded, argv-only, no-shell, offline",
+                "stale results are discarded",
+                "no probe launches per keystroke",
+                "active backend's row uses live worker status",
+                "never reloads manifests or discovers new manifests",
+                "Newly added or edited user manifests require restart",
+                "Unavailable entries remain selectable and persistable",
+                "raw id",
+                "remain readable in history and provenance badges",
+                "`[a-z0-9_]+`",
+                "no network access",
+                "No discovery probe declared",
+            ],
+        ),
+        (
+            "docs/guide/backends.md",
+            &backends,
+            &[
+                "CAS backend dropdown",
+                "`label — status`",
+                "Checking…",
+                "Available",
+                "discovered version string",
+                "Unavailable",
+                "Refresh",
+                "Auto-detected at startup; Refresh re-probes; overrides take precedence.",
+                "runs automatically at startup, whenever Settings opens, and on **Refresh**",
+                "bounded, argv-only, no-shell, offline",
+                "stale results are discarded",
+                "no probe launches per keystroke",
+                "live worker status",
+                "never reloads manifests or discovers new manifests",
+                "require restart",
+                "one override field per manifest",
+                "raw id",
+                "probe_manifest",
+                "No discovery probe declared",
+                "target validation uses `[discovery.target].probe_timeout_secs`",
+                "Python probes use a fixed `5` s timeout",
+            ],
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            &browser,
+            &[
+                "CAS backend dropdown",
+                "Checking…",
+                "Available",
+                "Unavailable",
+                "Refresh",
+                "Auto-detected at startup; Refresh re-probes; overrides take precedence.",
+                "runs automatically at startup, whenever Settings opens, and on **Refresh**",
+                "bounded, argv-only, no-shell, offline",
+                "stale generations/draft keys are discarded",
+                "no probe launch per keystroke",
+                "live worker status",
+                "never reloads manifests",
+                "require restart",
+                "raw id",
+                "one override field per manifest",
+            ],
+        ),
+        (
+            "docs/guide/getting-started.md",
+            &getting_started,
+            &[
+                "CAS backend dropdown",
+                "Checking…",
+                "Available",
+                "discovered version",
+                "Unavailable",
+                "Refresh",
+                "overrides take precedence",
+                "bounded, argv-only, no-shell, offline",
+                "auto-detects at startup, when Settings opens, and on **Refresh**",
+                "discard stale results",
+                "never spawn workers or launch per keystroke",
+                "newly added or edited manifests require restart",
+                "Refresh re-probes existing entries only",
+                "raw ids",
+            ],
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            &constants,
+            &[
+                "CAS backend dropdown",
+                "Checking…",
+                "Available",
+                "discovered version",
+                "Unavailable",
+                "Refresh",
+                "overrides take precedence",
+                "bounded, argv-only, no-shell, offline",
+                "auto-detects availability",
+                "re-probes loaded entries with current overrides",
+                "require restart",
+                "registry loads only at startup",
+                "never spawn workers or mutate history/selection",
+            ],
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            &raw,
+            &[
+                "CAS backend dropdown",
+                "Checking…",
+                "Available",
+                "Unavailable",
+                "Refresh",
+                "overrides take precedence",
+                "bounded, argv-only, no-shell, offline",
+                "never spawn workers or mutate history/selection",
+                "require restart",
+                "Refresh re-probes existing loaded entries only",
+            ],
+        ),
+        (
+            "docs/adr/0001-multiple-cas-backends.md",
+            &adr,
+            &[
+                "CAS backend dropdown",
+                "`label — status`",
+                "Checking…",
+                "Available",
+                "Unavailable",
+                "probe_manifest",
+                "ManifestProbe",
+                "No discovery probe declared",
+                "bounded, argv-only, no-shell, offline",
+                "overrides take precedence",
+                "Discovery auto-runs at startup, when Settings opens, and on Refresh",
+                "live worker status",
+                "stale generation/key discard",
+                "never reloads manifests",
+                "require restart",
+            ],
+        ),
+        (
+            "quick_start help note",
+            &quick,
+            &[
+                "CAS backend dropdown",
+                "Checking…",
+                "Available",
+                "discovered version",
+                "Unavailable",
+                "Refresh",
+                "auto-detects at startup and when Settings opens",
+                "overrides take precedence",
+                "bounded, argv-only, no shell, and offline",
+                "require restart",
+                "raw ids",
+            ],
+        ),
+    ];
+    for (path, doc, needles) in checks {
+        for needle in needles {
+            assert!(
+                doc.contains(&normalize(needle)),
+                "{path} missing backend dropdown/discovery documentation needle {needle:?}"
+            );
+        }
+    }
+
+    let mut corpus = String::new();
+    corpus.push_str(&readme);
+    corpus.push_str(&backends);
+    corpus.push_str(&browser);
+    corpus.push_str(&getting_started);
+    corpus.push_str(&constants);
+    corpus.push_str(&raw);
+    corpus.push_str(&adr);
+    for entry in crate::help::all_entries() {
+        corpus.push_str(&normalize(entry.summary));
+        corpus.push_str(&normalize(entry.note.unwrap_or_default()));
+    }
+    for stale in [
+        "one radio",
+        "backend radio",
+        "radio choice",
+        "radio and an override field",
+        "radio and override field",
+        "renders one radio",
+        "with one radio",
+        "refresh reloads manifests",
+        "refresh loads new manifests",
+        "refresh discovers new manifests",
+        "hot-reload",
+        "hot reload",
+        "probes on every keystroke",
+        "probe on each keystroke",
+        "probe launches on every keystroke",
+        "automatically per keystroke",
+    ] {
+        assert!(
+            !corpus.contains(&normalize(stale)),
+            "docs/Help still contain stale backend selector/discovery claim {stale:?}"
+        );
+    }
 }

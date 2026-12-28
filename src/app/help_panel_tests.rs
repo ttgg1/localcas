@@ -397,6 +397,58 @@ fn replace_completion_clamps_offsets_and_replaces_only_word() {
 }
 
 #[test]
+fn help_panel_quick_start_documents_backend_dropdown_and_discovery() {
+    let note = crate::help::quick_start()
+        .note
+        .expect("quick_start help note");
+    for needle in [
+        "CAS backend dropdown",
+        "Checking…",
+        "Available",
+        "Unavailable",
+        "Refresh",
+        "auto-detects at startup and when Settings opens",
+        "overrides take precedence",
+        "bounded, argv-only, no shell, and offline",
+        "require restart",
+        "raw ids",
+    ] {
+        assert!(
+            note.contains(needle),
+            "quick_start note missing backend dropdown/discovery needle {needle:?}"
+        );
+    }
+
+    let ctx = egui::Context::default();
+    let context = HelpContext::new("quick_start");
+    let mut actions = HelpActions::default();
+    let texts = help_panel_texts_sized(
+        &ctx,
+        &context,
+        &mut actions,
+        egui::vec2(360.0, 9000.0),
+        vec![],
+    );
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    for label in [
+        "CAS backend dropdown",
+        "Refresh",
+        "Checking…",
+        "Unavailable",
+        "require restart",
+    ] {
+        assert!(
+            all.contains(label),
+            "rendered quick_start help panel missing {label:?}; texts: {all:?}"
+        );
+    }
+}
+
+#[test]
 fn help_panel_renders_every_registry_entry_without_actions() {
     for entry in all_entries() {
         egui::__run_test_ui(|ui| {

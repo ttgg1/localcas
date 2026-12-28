@@ -62,7 +62,9 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   installed local process in a persistent session, with cancellation and
   worker recovery that replay prior assignments. Selecting a backend or editing
   an interpreter, Maxima executable, Qalculate! executable, or PARI/GP
-  executable override happens in Settings. localcas
+  executable override happens in Settings through the **CAS backend dropdown**,
+  which auto-detects availability and discovered versions for loaded backend
+  manifests. localcas
   itself uses no network connection at runtime (optional export tools such as
   Typst may consult their own package caches if you supply a custom template
   that imports packages). See [CAS backends](#cas-backends).
@@ -284,25 +286,62 @@ calling its worker. Localcas also loads user-defined TOML backend manifests
 from `$XDG_CONFIG_HOME/localcas/manifests` (schema `schema_version = 2`); user
 backends appear in Settings after the five built-ins sorted by manifest file
 name and drive their own metadata, capabilities, lowering templates, catalogs,
-and generic JSON-lines or declarative `oneshot_cli` worker launch. All workers
-run as local processes; backend discovery, execution, manifests, and constants
-loading make no network access.
+and generic JSON-lines or declarative `oneshot_cli` worker launch. The registry
+loads user manifests at startup; adding or editing a manifest requires a
+restart. All workers run as local processes; backend discovery is bounded and
+offline, and execution, manifests, and constants loading are local and make no
+network access.
 
 ### Selection, discovery, and status
 
 - Open **Settings** (`Ctrl+,` or the header's **Settings** button), choose a
-  **CAS backend** (`SageMath (default)`, `SymPy`, `Maxima`, `Qalculate!`,
-  `PARI/GP`, or a loaded user-manifest backend), and press **Save**.
-  **Cancel** discards drafts. Settings renders one radio and an override field
-  per loaded manifest with manifest-provided labels, override keys, and
-  environment notes; the override field targets a discovered executable when
-  `[discovery.target]` is declared, targets the Python interpreter in
-  `python_probe` mode without a target, and is hidden for `direct` discovery
-  without a target. Settings also shows `Active: <status>`, red error details
-  when the active backend is in error, a capability summary, and `Save switches
-  the active backend to <backend>.` when the draft backend differs from the
-  active one. User-manifest load errors are summarized in the header, Settings,
-  and Help without blocking built-ins or valid user manifests.
+  **CAS backend** from the **CAS backend dropdown** (`SageMath (default)`,
+  `SymPy`, `Maxima`, `Qalculate!`, `PARI/GP`, or a loaded user-manifest
+  backend), and press **Save**. **Cancel** discards drafts. Settings renders
+  the **CAS backend dropdown** and one override field per loaded manifest with
+  manifest-provided labels, override keys, and environment notes; the override
+  field targets a discovered executable when `[discovery.target]` is declared,
+  targets the Python interpreter in `python_probe` mode without a target, and
+  is hidden for `direct` discovery without a target. Settings also shows
+  `Active: <status>`, red error details when the active backend is in error, a
+  capability summary, and `Save switches the active backend to <backend>.` when
+  the draft backend differs from the active one. User-manifest load errors are
+  summarized in the header, Settings, and Help without blocking built-ins or
+  valid user manifests.
+- The **CAS backend dropdown** lists all registered backends in registry order:
+  the five built-ins first, then user manifests sorted by file name. Each option
+  is formatted `label — status`, where status is `Checking…`, `Available`, the
+  discovered version string (for example `Maxima — Maxima 5.50.0` or
+  `Qalculate! — Qalculate! 5.13.1`), or `Unavailable`; `SageMath (default)`
+  keeps its default label. Hovering an option shows its full detail or
+  actionable error, and a selected detail line below the dropdown shows
+  `version — detail`, `Available — detail`, `Unavailable — <error>`, or
+  `Checking…`. The inline hint reads `Auto-detected at startup; Refresh
+  re-probes; overrides take precedence.` The **Refresh** button re-probes all
+  registered backends using the current draft overrides. Unavailable entries
+  remain selectable and persistable, and Save reports a clean unavailable
+  error. Unknown valid custom ids (for example a removed manifest) show their
+  raw id as `id — Unavailable` plus a warning and actionable detail, stay
+  persisted, and remain readable in history and provenance badges.
+- Backend discovery runs automatically at startup, whenever Settings opens, and
+  on the explicit **Refresh** button. It probes each registered manifest's
+  declared `[discovery]` metadata through bounded, argv-only, no-shell, offline
+  checks (Python probes use a fixed `5` s timeout; target validation uses
+  `[discovery.target].probe_timeout_secs`, default `5` s). Discovery never spawns a worker, changes history or
+  selection, issues bridge requests, or touches the network; only the latest
+  generation and draft key are accepted, so stale results are discarded.
+  Settings overrides take precedence over environment fallbacks and default
+  candidates. Editing an override invalidates that backend's cached status
+  (showing `Checking…`); no probe launches per keystroke, and the latest
+  override is probed on the next Settings open, **Refresh**, Save/restart. The
+  active backend's row uses live worker status (`Starting…`/`Restarting…` →
+  `Checking…`, `Ready` → its version, `Error` → `Unavailable` with detail) when
+  the draft override matches the saved override; other rows and edited drafts
+  use the discovery cache.
+- The manifest registry loads once at startup. **Refresh** re-probes the
+  existing loaded entries only; it never reloads manifests or discovers new
+  manifests. Newly added or edited user manifests require restart, after which
+  they appear automatically in the **CAS backend dropdown**.
 - **SageMath discovery** probes `import sage.all; from sage.repl.preparse
   import preparse` against, in order: the **Sage Python interpreter** override
   from Settings, `sage -python`, `python3`, `python`, and `/usr/bin/python`.
@@ -339,9 +378,10 @@ loading make no network access.
   PARI/GP requires both the `gp` executable and Python 3. Its
   `[discovery.target]` manifest metadata declares `gp` validation (`gp
   --version`, `LOCALCAS_GP_PATH`, `LOCALCAS_GP_VERSION`).
-- Blank interpreter/executable fields mean auto-detect. Saving applies a
-  backend change or an active backend interpreter/Maxima executable/Qalculate!
-  executable/PARI/GP executable/custom manifest override change by
+- Settings overrides take precedence over environment fallbacks and default
+  candidates. Blank interpreter/executable fields mean auto-detect. Saving
+  applies a backend change or an active backend interpreter/Maxima executable/
+  Qalculate! executable/PARI/GP executable/custom manifest override change by
   spawning/switching the worker; changing only the inactive backend's override
   persists for the next time that backend is selected.
 - The header status pill shows `Starting…`, `Restarting…`, `● SageMath
@@ -774,7 +814,11 @@ Schema v2 tables are:
   `direct` allows `mode` and optional `target`, rejects embedded Python scripts,
   has no override field without a target, and otherwise launches its declared
   script or command directly; with a target, runtime validates the target
-  executable/version and binds its env to launches.
+  executable/version and binds its env to launches. Discovery probes are
+  bounded, argv-only, no-shell, offline checks. `python_probe` without a target
+  reports `Available` with no version and interpreter detail; `direct` without
+  a target reports `Available` with detail `No discovery probe declared`;
+  target validation reports the discovered version and target detail.
 - `[worker]`: `protocol = "json_lines" | "oneshot_cli"`,
   `startup_timeout_secs >= 1`, optional `args`/`env`/`spawn_error`, and exactly
   one entry point: for `json_lines` relative `embedded_script`, relative
@@ -822,8 +866,10 @@ protocol translation, persistent session handling, custom result normalization
 generic templates cannot express.
 
 **Add a backend with TOML without Rust changes**: put a manifest and optional
-adapter script in `$XDG_CONFIG_HOME/localcas/manifests`, restart localcas,
-then select the backend in Settings and evaluate. For example, a minimal
+adapter script in `$XDG_CONFIG_HOME/localcas/manifests`, restart localcas
+(the manifest registry loads only at startup; Refresh re-probes existing
+loaded entries and does not reload or discover new manifests), then select the
+backend from the **CAS backend dropdown** in Settings and evaluate. For example, a minimal
 direct manifest can declare `[discovery] mode = "direct"`, `[worker]
 external_script = "adapter.py"` (or `command`), capability booleans, an
 optional inline `[catalog]`, and `[syntax]` operators/templates; use
@@ -2364,7 +2410,8 @@ actual result-card copy labels follow each entry's backend: **Copy Sage**,
 **Copy LaTeX** and **Copy Typst** stay available), contextual help
 and clickable
 examples and templates, session variables and symbolic constants (`a = 5`,
-`phi = const`), Settings (layout switch, color schemes, backend and
+`phi = const`), Settings (layout switch, color schemes, **CAS backend dropdown**
+with availability discovery/Refresh, and
 Sage/SymPy/Maxima/Qalculate!/PARI/GP/Pandoc interpreter and tool overrides) and the
 Examples/formulas/constants browser, and plots/raw Sage. The callout shows
 progress (for example `2 / 8`) and **Back** / **Next** / **Skip** / **Finish**
@@ -2609,7 +2656,8 @@ fallbacks):
   (`backend`, `"sage"` default, `"sympy"`, `"maxima"`, `"qalculate"`,
   `"pari_gp"`, or a valid custom manifest slug; missing legacy values or
   unrepresentable values fall back to `"sage"`, while unknown valid custom ids
-  stay persisted and show an unavailable error), `backend_overrides` keyed by
+  stay persisted and show an unavailable error in the **CAS backend dropdown**),
+  `backend_overrides` keyed by
   each manifest's `override_key` (legacy `sage_python`, `sympy_python`,
   `maxima_path`, `qalc_path`, and `gp_path` fields are migrated and mirrored),
   optional pandoc executable override for Copy Typst (`pandoc`), guided-tour
@@ -2620,10 +2668,13 @@ fallbacks):
   inline text), and `export_clean` (default `false`). Missing export fields in
   legacy files use these defaults.
 - `$XDG_CONFIG_HOME/localcas/manifests/*.toml` — optional user backend
-  manifests (`schema_version = 2`) loaded sorted by file name; invalid files
-  and reserved/duplicate ids or override-key collisions are reported per file
-  without blocking built-ins. Referenced embedded/external scripts resolve
-  inside this directory.
+  manifests (`schema_version = 2`) loaded sorted by file name at startup;
+  newly added or edited manifests require restart. The Settings **CAS backend
+  dropdown** auto-detects availability at startup and whenever Settings opens,
+  and **Refresh** re-probes existing loaded entries with current overrides.
+  Invalid files and reserved/duplicate ids or override-key collisions are
+  reported per file without blocking built-ins. Referenced embedded/external
+  scripts resolve inside this directory.
 - `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
   200 entries; pending calculations are not saved). Each entry persists its
   producing backend (`backend`: a built-in id or valid custom slug; legacy
