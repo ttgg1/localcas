@@ -935,19 +935,19 @@ fn rising_factorial_to_pari_gp(args: &[Expr], span: Span) -> Result<String, Diag
 }
 
 fn falling_product(n: &Expr, count: u64) -> Result<String, Diagnostic> {
+    let n_text = additive_operand(n)?;
     if count == 0 {
         return Ok("1".to_string());
     }
-    let n_text = additive_operand(n)?;
     let dummy = fresh_product_variable(n);
     Ok(format!("prod({dummy}=0, {}, {n_text}-{dummy})", count - 1))
 }
 
 fn rising_product(n: &Expr, count: u64) -> Result<String, Diagnostic> {
+    let n_text = additive_operand(n)?;
     if count == 0 {
         return Ok("1".to_string());
     }
-    let n_text = additive_operand(n)?;
     let dummy = fresh_product_variable(n);
     Ok(format!("prod({dummy}=0, {}, {n_text}+{dummy})", count - 1))
 }

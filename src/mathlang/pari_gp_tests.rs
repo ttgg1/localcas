@@ -464,6 +464,36 @@ fn pari_gp_combinatoric_products_are_domain_safe_at_boundaries() {
             "{input}: invalid negative factorial in {code}"
         );
     }
+
+    let unknown = unsupported("perm(foo(x), 0)");
+    assert_eq!(unknown.span, Span::new(5, 11));
+    assert_call_diagnostic("perm(foo(x), 0)", &unknown, "unknown function `foo`");
+
+    let vector = manual_call(
+        "rising_factorial",
+        vec![
+            Expr::Vector {
+                items: vec![number("1"), number("2")],
+                span: Span::new(0, 1),
+            },
+            number("0"),
+        ],
+    );
+    let diagnostic = expr_to_pari_gp(&vector).unwrap_err();
+    assert_unsupported_diagnostic("rising_factorial([1, 2], 0)", &diagnostic, "vectors");
+
+    let vector_perm = manual_call(
+        "falling_factorial",
+        vec![
+            Expr::Vector {
+                items: vec![number("1"), number("2")],
+                span: Span::new(0, 1),
+            },
+            number("0"),
+        ],
+    );
+    let diagnostic = expr_to_pari_gp(&vector_perm).unwrap_err();
+    assert_unsupported_diagnostic("falling_factorial([1, 2], 0)", &diagnostic, "vectors");
 }
 
 #[test]
