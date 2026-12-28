@@ -10063,6 +10063,57 @@ fn settings_override_edit_invalidates_and_refresh_button_probes_new_override() {
 }
 
 #[test]
+fn settings_save_probes_changed_override_with_saved_value() {
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let probe = recording_discovery_probe(&calls);
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    wait_for_app_discovery(&mut app);
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    let size = egui::vec2(1000.0, 1000.0);
+
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    app.settings_overrides
+        .insert("sympy_python".to_string(), "/saved/sympy".to_string());
+    let generation_before = app.discovery.generation();
+    let texts = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render_settings_dialog(&ctx, &mut app, size, events);
+    }
+    assert!(!app.settings_open);
+    assert_eq!(
+        app.settings.effective_override("sympy_python").as_deref(),
+        Some("/saved/sympy")
+    );
+    assert_eq!(
+        app.settings_overrides
+            .get("sympy_python")
+            .map(String::as_str),
+        Some("/saved/sympy")
+    );
+    assert_eq!(app.discovery.generation(), generation_before + 1);
+    wait_for_app_discovery(&mut app);
+    assert!(
+        calls.lock().unwrap().iter().any(|(id, override_exe)| {
+            *id == BackendId::SymPy && override_exe.as_deref() == Some("/saved/sympy")
+        }),
+        "Save must probe the saved override"
+    );
+    assert_eq!(
+        app.availability_for(BackendId::SymPy, Some("/saved/sympy")),
+        BackendAvailability::Available {
+            version: Some("SymPy probe@/saved/sympy".to_string()),
+            detail: Some("detail for sympy".to_string()),
+        }
+    );
+}
+
+#[test]
 fn settings_unavailable_backend_is_selectable_shows_detail_and_tooltip() {
     use crate::cas::ManifestProbe;
     use std::sync::Arc;
@@ -10425,6 +10476,48 @@ fn hidden_direct_manifest_override_is_not_passed_to_discovery_probe() {
             .iter()
             .all(|(_, override_exe)| override_exe.as_deref() != Some("/stale/override")),
         "stale hidden override leaked to discovery: {recorded:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn active_direct_manifest_ignores_stale_hidden_persisted_override_for_live_status() {
+    use crate::cas::fake::FakeConfig;
+    use crate::cas::ManifestProbe;
+    use std::sync::Arc;
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("active-direct-stale-override");
+    let config = dir.join("config");
+    write_user_manifest(
+        &config,
+        "toy_fixture.toml",
+        &add_backend_fixture_manifest_toml("toy_fixture", "toy_fixture_path", "worker.sh"),
+    );
+    let registry = load_app_registry(&config);
+    let custom = BackendId::custom("toy_fixture").unwrap();
+    let probe: DiscoveryProbe = Arc::new(move |_id, _override_exe| {
+        Ok(ManifestProbe {
+            version: Some("probe 1.0".to_string()),
+            detail: None,
+        })
+    });
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    app.config_dir = config.clone();
+    app.registry = registry;
+    app.settings
+        .set_override("toy_fixture_path", Some("/stale/override"));
+    let handle = BackendHandle::fake(FakeConfig::new(custom)).0;
+    app.switch_backend(custom, handle);
+    app.status = BackendStatus::Ready {
+        version: "live 2.0".to_string(),
+    };
+    assert_eq!(
+        app.availability_for(custom, None),
+        BackendAvailability::Available {
+            version: Some("live 2.0".to_string()),
+            detail: None,
+        }
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

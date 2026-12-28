@@ -664,6 +664,7 @@ impl LocalCasApp {
                 self.switch_backend(backend, handle);
             }
             self.close_settings();
+            self.refresh_discovery();
         } else if cancel || should_close {
             self.close_settings();
         }

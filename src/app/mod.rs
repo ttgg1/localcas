@@ -640,8 +640,13 @@ impl LocalCasApp {
         }
         let draft = normalize_override_exe(draft_override);
         if id == self.active_backend {
-            if let Some(metadata) = self.registry.metadata(id) {
-                let saved = self.settings.effective_override(&metadata.override_key);
+            if let Some(manifest) = self.registry.get(id) {
+                let saved = if manifest_uses_override(manifest) {
+                    self.settings
+                        .effective_override(&manifest.backend.override_key)
+                } else {
+                    None
+                };
                 if draft == saved {
                     return availability_from_status(&self.status);
                 }
