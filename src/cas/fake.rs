@@ -164,6 +164,11 @@ impl FakeConfig {
         Self::new(BackendId::PariGp)
     }
 
+    pub fn octave() -> Self {
+        Self::new(BackendId::custom("octave").expect("octave is a valid custom backend id"))
+            .with_version("GNU Octave 11.3.0")
+    }
+
     pub fn with_version(mut self, version: impl Into<String>) -> Self {
         self.version = version.into();
         self
