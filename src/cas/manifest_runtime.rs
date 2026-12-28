@@ -8,16 +8,18 @@
 //! script paths strictly relative to their manifest directory and confined to
 //! that directory.
 //!
-//! Schema v2 has no manifest result-normalization rules; embedded, external,
-//! and command workers speak the existing JSON-lines protocol directly and
-//! own any text/LaTeX normalization or wrapper stripping in their scripts.
+//! Schema v2 JSON-lines workers have no manifest result-normalization rules;
+//! embedded, external, and command JSON-lines workers speak the existing
+//! protocol directly and own any text/LaTeX normalization or wrapper stripping
+//! in their scripts. Declarative stateless `oneshot_cli` workers instead use
+//! generic framing/timeout/kill handling and optional `[[worker.output_rules]]`.
 
 use std::fs;
 use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::cas::manifest::{
@@ -101,6 +103,32 @@ struct PreludeTempDir {
 impl Drop for PreludeTempDir {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+/// Maximum time to wait for a pipe reader/writer thread after the child has
+/// exited or been killed. Escaped descendants can keep pipe handles open, so
+/// joins must stay bounded instead of hanging the request thread forever.
+const PIPE_JOIN_TIMEOUT: Duration = Duration::from_millis(500);
+
+fn collect_reader_output(
+    handle: std::thread::JoinHandle<()>,
+    done: mpsc::Receiver<()>,
+    buffer: Arc<Mutex<Vec<u8>>>,
+) -> Vec<u8> {
+    if done.recv_timeout(PIPE_JOIN_TIMEOUT).is_ok() {
+        let _ = handle.join();
+    } else {
+        drop(handle);
+    }
+    buffer.lock().map(|bytes| bytes.clone()).unwrap_or_default()
+}
+
+fn wait_stdin_writer(handle: std::thread::JoinHandle<()>, done: mpsc::Receiver<()>) {
+    if done.recv_timeout(PIPE_JOIN_TIMEOUT).is_ok() {
+        let _ = handle.join();
+    } else {
+        drop(handle);
     }
 }
 
@@ -284,32 +312,77 @@ impl OneshotRuntime {
                 ));
             }
         };
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(stdin_input.as_bytes());
-            let _ = stdin.flush();
-        }
+        let deadline = Instant::now() + self.timeout;
+        let stdin_pipe = child.stdin.take();
         let stdout_pipe = child.stdout.take();
         let stderr_pipe = child.stderr.take();
-        if let Ok(mut slot) = child_slot.lock() {
+        {
+            let Ok(mut slot) = child_slot.lock() else {
+                kill_child_tree(&mut child);
+                let _ = child.wait();
+                return OneshotRunOutcome::Completed(self.failed_result(
+                    "ProcessError",
+                    format!(
+                        "{} failed to register worker process for cancellation",
+                        self.display_name
+                    ),
+                    String::new(),
+                    String::new(),
+                ));
+            };
             *slot = Some(child);
         }
+        let stdout_buffer = Arc::new(Mutex::new(Vec::new()));
+        let stdout_buffer_thread = stdout_buffer.clone();
+        let (stdout_done_tx, stdout_done_rx) = mpsc::channel();
         let stdout_reader = std::thread::spawn(move || {
-            let mut bytes = Vec::new();
             if let Some(mut stdout) = stdout_pipe {
                 use std::io::Read as _;
-                let _ = stdout.read_to_end(&mut bytes);
+                let mut chunk = [0u8; 8192];
+                loop {
+                    match stdout.read(&mut chunk) {
+                        Ok(0) | Err(_) => break,
+                        Ok(count) => {
+                            if let Ok(mut bytes) = stdout_buffer_thread.lock() {
+                                bytes.extend_from_slice(&chunk[..count]);
+                            }
+                        }
+                    }
+                }
             }
-            bytes
+            let _ = stdout_done_tx.send(());
         });
+        let stderr_buffer = Arc::new(Mutex::new(Vec::new()));
+        let stderr_buffer_thread = stderr_buffer.clone();
+        let (stderr_done_tx, stderr_done_rx) = mpsc::channel();
         let stderr_reader = std::thread::spawn(move || {
-            let mut bytes = Vec::new();
             if let Some(mut stderr) = stderr_pipe {
                 use std::io::Read as _;
-                let _ = stderr.read_to_end(&mut bytes);
+                let mut chunk = [0u8; 8192];
+                loop {
+                    match stderr.read(&mut chunk) {
+                        Ok(0) | Err(_) => break,
+                        Ok(count) => {
+                            if let Ok(mut bytes) = stderr_buffer_thread.lock() {
+                                bytes.extend_from_slice(&chunk[..count]);
+                            }
+                        }
+                    }
+                }
             }
-            bytes
+            let _ = stderr_done_tx.send(());
         });
-        let deadline = Instant::now() + self.timeout;
+        // Write stdin on a helper thread so a child that does not read input
+        // cannot block timeout/cancellation monitoring. The child is already
+        // registered in `child_slot` and the deadline is already running.
+        let (stdin_done_tx, stdin_done_rx) = mpsc::channel();
+        let stdin_writer = std::thread::spawn(move || {
+            if let Some(mut stdin) = stdin_pipe {
+                let _ = stdin.write_all(stdin_input.as_bytes());
+                let _ = stdin.flush();
+            }
+            let _ = stdin_done_tx.send(());
+        });
         let mut timed_out = false;
         let mut cancelled = false;
         let mut wait_error: Option<String> = None;
@@ -338,7 +411,10 @@ impl OneshotRuntime {
                     }
                     Ok(None) => Some(Ok(None)),
                     Err(err) => {
-                        slot.take();
+                        if let Some(mut child) = slot.take() {
+                            kill_child_tree(&mut child);
+                            let _ = child.wait();
+                        }
                         Some(Err(err))
                     }
                 }
@@ -365,9 +441,11 @@ impl OneshotRuntime {
                 None => break None,
             }
         };
+        let stdout_bytes = collect_reader_output(stdout_reader, stdout_done_rx, stdout_buffer);
+        let stderr_bytes = collect_reader_output(stderr_reader, stderr_done_rx, stderr_buffer);
+        wait_stdin_writer(stdin_writer, stdin_done_rx);
+        let _ = &mut temp_prelude;
         if let Some(err) = wait_error {
-            let stdout_bytes = stdout_reader.join().unwrap_or_default();
-            let stderr_bytes = stderr_reader.join().unwrap_or_default();
             return OneshotRunOutcome::Completed(self.failed_result(
                 "ProcessError",
                 format!(
@@ -378,9 +456,6 @@ impl OneshotRuntime {
                 String::from_utf8_lossy(&stderr_bytes).into_owned(),
             ));
         }
-        let stdout_bytes = stdout_reader.join().unwrap_or_default();
-        let stderr_bytes = stderr_reader.join().unwrap_or_default();
-        let _ = &mut temp_prelude;
         if cancelled {
             return OneshotRunOutcome::Cancelled;
         }

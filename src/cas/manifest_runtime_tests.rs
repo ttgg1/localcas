@@ -219,6 +219,15 @@ fn wait_for_event(
     }
 }
 
+fn process_alive(pid: &str) -> bool {
+    Command::new("kill")
+        .args(["-0", pid])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 fn wait_ready(handle: &BackendHandle, version: &str) {
     let event = wait_for_event(handle, "Status(Ready)", |event| {
         matches!(event, BackendEvent::Status(BackendStatus::Ready { .. }))
@@ -1851,6 +1860,153 @@ TOY_META = "{}"
         .status()
         .is_ok_and(|status| status.success());
     assert!(!still_alive, "cancelled child process {pid} must be killed");
+    handle.shutdown();
+}
+
+#[test]
+fn oneshot_cli_large_stdin_to_non_reading_child_times_out_cancels_and_cleans_up() {
+    let dir = TempDir::new("oneshot-large-stdin");
+    let meta = dir.path.join("meta");
+    std::fs::create_dir_all(&meta).expect("create meta");
+    let script = dir.path.join("worker.sh");
+    write_executable(
+        &script,
+        r#"#!/bin/sh
+if [ -f "$TOY_META/sleep_mode" ]; then
+  rm -f "$TOY_META/sleep_mode"
+  printf '%s\n' "$2" > "$TOY_META/prelude_path.txt"
+  printf '%s\n' "$$" > "$TOY_META/pid.txt"
+  exec sleep 10
+fi
+cat > /dev/null
+printf 'alive\n'
+"#,
+    );
+    let manifest = load_manifest(&oneshot_manifest_toml(
+        "toy_oneshot_large_stdin",
+        "mode = \"direct\"\n",
+        &format!(
+            r#"external_script = "worker.sh"
+input = "stdin"
+prelude = ["ignored = 1"]
+prelude_args = ["--prelude", "{{prelude_file}}"]
+timeout_secs = 1
+
+[worker.env]
+TOY_META = "{}"
+"#,
+            meta.display()
+        ),
+    ))
+    .expect("large stdin manifest");
+    let handle = BackendHandle::spawn_manifest(
+        &manifest,
+        Some(&dir.path),
+        None,
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("spawn large stdin oneshot");
+    wait_ready(&handle, "Toy Oneshot (oneshot)");
+    let large_input = "a".repeat(512 * 1024);
+
+    let wait_for_file = |path: &Path| {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !path.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(path.exists(), "timed out waiting for {}", path.display());
+    };
+    let wait_process_gone = |pid: &str| {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while process_alive(pid) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!process_alive(pid), "child process {pid} must be killed");
+    };
+
+    // Timeout: child never reads stdin, so a synchronous write would block
+    // before the timeout/cancel monitor and leak child + prelude temp file.
+    std::fs::write(meta.join("sleep_mode"), "1").expect("enable sleep mode");
+    let started = Instant::now();
+    handle.submit(request(1, EvalKind::Expression, &large_input, None));
+    let timed_out = match wait_for_event(&handle, "large stdin timeout completed", |event| {
+        matches!(event, BackendEvent::Completed { id: 1, .. })
+    }) {
+        BackendEvent::Completed { outcome, .. } => outcome.expect("timeout result"),
+        _ => unreachable!(),
+    };
+    assert!(
+        started.elapsed() < Duration::from_secs(4),
+        "large stdin timeout took {:?}",
+        started.elapsed()
+    );
+    assert!(!timed_out.ok);
+    assert_eq!(
+        timed_out.error.as_ref().map(|error| error.kind.as_str()),
+        Some("Timeout")
+    );
+    let timeout_pid = std::fs::read_to_string(meta.join("pid.txt"))
+        .expect("timeout pid")
+        .trim()
+        .to_string();
+    let timeout_prelude = std::fs::read_to_string(meta.join("prelude_path.txt"))
+        .expect("timeout prelude path")
+        .trim()
+        .to_string();
+    wait_process_gone(&timeout_pid);
+    assert!(
+        !Path::new(&timeout_prelude).exists(),
+        "timeout must clean prelude file {timeout_prelude}"
+    );
+    assert!(
+        !Path::new(&timeout_prelude)
+            .parent()
+            .expect("prelude parent")
+            .exists(),
+        "timeout must clean prelude temp directory"
+    );
+    let alive = submit_and_wait(&handle, 2, "next");
+    assert!(alive.ok, "{alive:?}");
+    assert_eq!(alive.text.as_deref(), Some("alive"));
+
+    // Cancel: same blocked-stdin shape must kill the child promptly, clean up
+    // the temp prelude, and stay ready for the next request.
+    std::fs::write(meta.join("sleep_mode"), "1").expect("enable sleep mode again");
+    let _ = std::fs::remove_file(meta.join("pid.txt"));
+    let _ = std::fs::remove_file(meta.join("prelude_path.txt"));
+    handle.submit(request(3, EvalKind::Expression, &large_input, None));
+    wait_for_file(&meta.join("pid.txt"));
+    let cancel_pid = std::fs::read_to_string(meta.join("pid.txt"))
+        .expect("cancel pid")
+        .trim()
+        .to_string();
+    let cancel_prelude = std::fs::read_to_string(meta.join("prelude_path.txt"))
+        .expect("cancel prelude path")
+        .trim()
+        .to_string();
+    let cancel_started = Instant::now();
+    handle.cancel(3);
+    wait_for_event(&handle, "large stdin cancelled", |event| {
+        matches!(event, BackendEvent::Cancelled { id: 3 })
+    });
+    assert!(
+        cancel_started.elapsed() < Duration::from_secs(2),
+        "cancel took {:?}",
+        cancel_started.elapsed()
+    );
+    wait_process_gone(&cancel_pid);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Path::new(&cancel_prelude).exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        !Path::new(&cancel_prelude).exists(),
+        "cancel must clean prelude file {cancel_prelude}"
+    );
+    let alive_after_cancel = submit_and_wait(&handle, 4, "after_cancel");
+    assert!(alive_after_cancel.ok, "{alive_after_cancel:?}");
+    assert_eq!(alive_after_cancel.text.as_deref(), Some("alive"));
     handle.shutdown();
 }
 

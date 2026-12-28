@@ -497,7 +497,10 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     );
     assert_eq!(maxima_target.version_args, vec!["--version"]);
     assert_eq!(maxima_target.version_marker.as_deref(), Some("Maxima"));
+    assert_eq!(maxima_target.version_regex, None);
     assert_eq!(maxima_target.version_source, VersionSource::Both);
+    assert_eq!(maxima_target.startup_error, None);
+    assert_eq!(maxima_target.probe_timeout_secs, 5);
     assert_eq!(
         maxima_target.program_env.as_deref(),
         Some(crate::cas::maxima::MAXIMA_PATH_ENV)
@@ -535,7 +538,10 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     );
     assert_eq!(qalc_target.version_args, vec!["--version"]);
     assert_eq!(qalc_target.version_marker.as_deref(), Some("Qalculate!"));
+    assert_eq!(qalc_target.version_regex, None);
     assert_eq!(qalc_target.version_source, VersionSource::Both);
+    assert_eq!(qalc_target.startup_error, None);
+    assert_eq!(qalc_target.probe_timeout_secs, 5);
     assert_eq!(
         qalc_target.program_env.as_deref(),
         Some(crate::cas::qalculate::QALCULATE_PATH_ENV)
@@ -573,7 +579,10 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
         pari_target.version_marker.as_deref(),
         Some("GP/PARI CALCULATOR Version")
     );
+    assert_eq!(pari_target.version_regex, None);
     assert_eq!(pari_target.version_source, VersionSource::Stderr);
+    assert_eq!(pari_target.startup_error, None);
+    assert_eq!(pari_target.probe_timeout_secs, 5);
     assert_eq!(
         pari_target.program_env.as_deref(),
         Some(crate::cas::pari_gp::PARI_GP_PATH_ENV)
@@ -2435,6 +2444,21 @@ aliases = []
     assert!(error_at(&duplicate_slug, "catalog.constants[1].slug")
         .message
         .contains("duplicate catalog constant slug `c`"));
+
+    let many_inline_entries = (0..=MAX_EXTERNAL_CATALOG_ENTRIES)
+        .map(|index| {
+            format!(
+                "[[catalog.constants]]\nslug = \"c{index}\"\ntoken = \"t{index}\"\ntitle = \"T\"\ndescription = \"D\"\nvalue = \"1\"\naliases = []\n"
+            )
+        })
+        .collect::<String>();
+    let many_inline = format!("[catalog]\nkind = \"inline\"\n\n{many_inline_entries}");
+    let loaded = load_manifest(&with_catalog(&base, &many_inline))
+        .expect("inline catalogs keep their prior uncapped behavior");
+    assert_eq!(
+        loaded.catalog.expect("catalog").constants.len(),
+        MAX_EXTERNAL_CATALOG_ENTRIES + 1
+    );
 }
 
 #[test]
@@ -4229,6 +4253,29 @@ provenance = "TOML catalog"
     )
     .expect("write many manifest");
     let err = crate::cas::manifest::load_manifest_file(&many_path).expect_err("too many");
+    assert!(err.errors[0].message.contains("maximum is"));
+
+    let too_many_toml = (0..=MAX_EXTERNAL_CATALOG_ENTRIES)
+        .map(|index| {
+            format!(
+                "[[constants]]\nslug = \"t{index}\"\ntoken = \"t{index}\"\ntitle = \"T\"\ndescription = \"D\"\nvalue = \"1\"\naliases = []\n"
+            )
+        })
+        .collect::<String>();
+    std::fs::write(dir.join("data/many.toml"), too_many_toml).expect("write many toml");
+    let many_toml_path = dir.join("many_toml.toml");
+    std::fs::write(
+        &many_toml_path,
+        with_catalog(
+            &base
+                .replace("toy_external", "toy_many_toml")
+                .replace("toy_override", "toy_many_toml_override"),
+            "[catalog]\nkind = \"external\"\npath = \"data/many.toml\"",
+        ),
+    )
+    .expect("write many toml manifest");
+    let err = crate::cas::manifest::load_manifest_file(&many_toml_path)
+        .expect_err("too many toml entries");
     assert!(err.errors[0].message.contains("maximum is"));
 
     // Registry surfaces a bad external metadata file as a per-file error while

@@ -4,17 +4,62 @@
 //! Supported syntax: literal characters, `.`, character classes (`[abc]`,
 //! `[a-z0-9]`, negated `[^...]`), escapes (`\d`, `\w`, `\s`, their negations,
 //! and escaped punctuation), grouping `(...)` / `(?:...)`, alternation `|`,
-//! anchors `^`/`$`, and greedy quantifiers `*`, `+`, `?`. Patterns and
-//! capture counts are bounded so a malformed manifest cannot trigger huge
-//! backtracking graphs.
+//! anchors `^`/`$`, and greedy quantifiers `*`, `+`, `?`. Pattern size,
+//! capture counts, match steps, and emitted outcomes are bounded and fail
+//! closed so a malformed manifest cannot trigger huge backtracking graphs.
 
 const MAX_PATTERN_CHARS: usize = 256;
 const MAX_CAPTURES: usize = 9;
 const MAX_DEPTH: usize = 16;
 const MAX_REPEAT: usize = 1024;
+const MAX_MATCH_STEPS: usize = 500_000;
+const MAX_MATCH_OUTCOMES: usize = 4096;
 
 type Captures = Vec<Option<(usize, usize)>>;
 type MatchOutcome = (usize, Captures);
+
+/// Bounded work budget for one match attempt. Exhaustion fails closed so a
+/// pathological alternation/repetition graph cannot cause exponential CPU or
+/// memory growth.
+struct MatchBudget {
+    steps: usize,
+    outcomes: usize,
+    exhausted: bool,
+}
+
+impl MatchBudget {
+    fn new() -> Self {
+        Self {
+            steps: MAX_MATCH_STEPS,
+            outcomes: MAX_MATCH_OUTCOMES,
+            exhausted: false,
+        }
+    }
+
+    fn charge_step(&mut self) -> bool {
+        if self.exhausted {
+            return false;
+        }
+        if self.steps == 0 {
+            self.exhausted = true;
+            return false;
+        }
+        self.steps -= 1;
+        true
+    }
+
+    fn charge_outcome(&mut self) -> bool {
+        if !self.charge_step() {
+            return false;
+        }
+        if self.outcomes == 0 {
+            self.exhausted = true;
+            return false;
+        }
+        self.outcomes -= 1;
+        true
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Node {
@@ -106,14 +151,18 @@ impl RegexLite {
         if start > chars.len() {
             return None;
         }
+        let mut budget = MatchBudget::new();
         for position in start..=chars.len() {
             let mut state = MatchState::new(self.captures);
-            if let Some(end) = match_node(&self.root, &chars, position, &mut state) {
+            if let Some(end) = match_node(&self.root, &chars, position, &mut state, &mut budget) {
                 return Some(RegexMatch {
                     start: position,
                     end,
                     groups: state.captures,
                 });
+            }
+            if budget.exhausted {
+                return None;
             }
         }
         None
@@ -216,8 +265,17 @@ impl MatchState {
     }
 }
 
-fn match_node(node: &Node, chars: &[char], pos: usize, state: &mut MatchState) -> Option<usize> {
-    let mut outcomes = match_node_all(node, chars, pos, state.captures.clone());
+fn match_node(
+    node: &Node,
+    chars: &[char],
+    pos: usize,
+    state: &mut MatchState,
+    budget: &mut MatchBudget,
+) -> Option<usize> {
+    let mut outcomes = match_node_all(node, chars, pos, state.captures.clone(), budget);
+    if budget.exhausted {
+        return None;
+    }
     let (end, captures) = outcomes.drain(..).next()?;
     state.captures = captures;
     Some(end)
@@ -228,7 +286,11 @@ fn match_node_all(
     chars: &[char],
     pos: usize,
     captures: Captures,
+    budget: &mut MatchBudget,
 ) -> Vec<MatchOutcome> {
+    if !budget.charge_step() {
+        return Vec::new();
+    }
     match node {
         Node::Empty => vec![(pos, captures)],
         Node::Literal(expected) => {
@@ -286,11 +348,23 @@ fn match_node_all(
                 Vec::new()
             }
         }
-        Node::Concat(nodes) => match_sequence(nodes, chars, pos, captures),
+        Node::Concat(nodes) => match_sequence(nodes, chars, pos, captures, budget),
         Node::Alternation(options) => {
             let mut outcomes = Vec::new();
             for option in options {
-                outcomes.extend(match_node_all(option, chars, pos, captures.clone()));
+                if budget.exhausted {
+                    return Vec::new();
+                }
+                let option_outcomes = match_node_all(option, chars, pos, captures.clone(), budget);
+                if budget.exhausted {
+                    return Vec::new();
+                }
+                for outcome in option_outcomes {
+                    if !budget.charge_outcome() {
+                        return Vec::new();
+                    }
+                    outcomes.push(outcome);
+                }
             }
             outcomes
         }
@@ -301,29 +375,45 @@ fn match_node_all(
             while !frontier.is_empty() {
                 let mut next_frontier = Vec::new();
                 for (current, current_captures, count) in frontier.drain(..) {
+                    if !budget.charge_step() {
+                        return Vec::new();
+                    }
                     if count >= *min {
+                        if !budget.charge_outcome() {
+                            return Vec::new();
+                        }
                         outcomes.push((current, current_captures.clone()));
                     }
                     if count >= limit {
                         continue;
                     }
-                    for (next, next_captures) in
-                        match_node_all(node, chars, current, current_captures.clone())
-                    {
+                    let step_outcomes =
+                        match_node_all(node, chars, current, current_captures.clone(), budget);
+                    if budget.exhausted {
+                        return Vec::new();
+                    }
+                    for (next, next_captures) in step_outcomes {
                         if next == current {
                             if *min > count {
+                                if !budget.charge_outcome() {
+                                    return Vec::new();
+                                }
                                 next_frontier.push((next, next_captures, count + 1));
                             }
                             continue;
                         }
                         if next > current {
+                            if !budget.charge_outcome() {
+                                return Vec::new();
+                            }
                             next_frontier.push((next, next_captures, count + 1));
                         }
                     }
                 }
                 frontier = next_frontier;
                 if frontier.len() > 4096 {
-                    break;
+                    budget.exhausted = true;
+                    return Vec::new();
                 }
             }
             // Prefer the longest (greedy) matches first.
@@ -331,7 +421,10 @@ fn match_node_all(
             outcomes
         }
         Node::Group { index, node } => {
-            let mut outcomes = match_node_all(node, chars, pos, captures);
+            let mut outcomes = match_node_all(node, chars, pos, captures, budget);
+            if budget.exhausted {
+                return Vec::new();
+            }
             if let Some(index) = index {
                 for (end, group_captures) in &mut outcomes {
                     if *index < group_captures.len() {
@@ -349,13 +442,33 @@ fn match_sequence(
     chars: &[char],
     pos: usize,
     captures: Captures,
+    budget: &mut MatchBudget,
 ) -> Vec<MatchOutcome> {
+    if !budget.charge_step() {
+        return Vec::new();
+    }
     let Some((first, rest)) = nodes.split_first() else {
         return vec![(pos, captures)];
     };
     let mut outcomes = Vec::new();
-    for (next_pos, next_captures) in match_node_all(first, chars, pos, captures) {
-        outcomes.extend(match_sequence(rest, chars, next_pos, next_captures));
+    let first_outcomes = match_node_all(first, chars, pos, captures, budget);
+    if budget.exhausted {
+        return Vec::new();
+    }
+    for (next_pos, next_captures) in first_outcomes {
+        if !budget.charge_outcome() {
+            return Vec::new();
+        }
+        let rest_outcomes = match_sequence(rest, chars, next_pos, next_captures, budget);
+        if budget.exhausted {
+            return Vec::new();
+        }
+        for outcome in rest_outcomes {
+            if !budget.charge_outcome() {
+                return Vec::new();
+            }
+            outcomes.push(outcome);
+        }
     }
     outcomes
 }
@@ -606,6 +719,29 @@ mod tests {
         assert_eq!(literal.replace_all("caaab", "$$"), "c$b");
         let empty = RegexLite::compile(r"^").expect("compile");
         assert_eq!(empty.replace_all("ab", "-"), "-ab");
+    }
+
+    #[test]
+    fn bounded_match_fails_closed_on_exponential_alternation() {
+        let repeats = 24;
+        let pattern = format!("^{}", "(?:a|a)".repeat(repeats));
+        let regex = RegexLite::compile(&pattern).expect("compile exponential pattern");
+        let input = "a".repeat(repeats);
+        let started = std::time::Instant::now();
+        assert!(
+            !regex.is_match(&input),
+            "budget exhaustion must fail closed"
+        );
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "bounded matcher took {:?}",
+            started.elapsed()
+        );
+        assert_eq!(
+            regex.replace_all(&input, "x"),
+            input,
+            "replace_all must fail closed to the original text"
+        );
     }
 
     #[test]

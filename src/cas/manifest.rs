@@ -1155,6 +1155,7 @@ pub fn load_external_catalog_file(
                 "constants",
                 "missing required key `constants`",
                 "an external catalog requires at least one constant entry",
+                Some(MAX_EXTERNAL_CATALOG_ENTRIES),
             );
             if !validator.errors.is_empty() {
                 return Err(validator
@@ -4284,6 +4285,7 @@ impl<'a> Validator<'a> {
                     "catalog.constants",
                     "missing required key `constants` for an inline catalog",
                     "an inline catalog requires at least one constant entry",
+                    None,
                 );
                 if self.errors.len() != errors_before {
                     return None;
@@ -4351,6 +4353,7 @@ impl<'a> Validator<'a> {
         path: &str,
         missing_message: &str,
         empty_message: &str,
+        max_entries: Option<usize>,
     ) -> Option<Vec<CatalogConstant>> {
         let Some(item) = catalog.get("constants") else {
             self.push(path, catalog.span(), missing_message);
@@ -4372,16 +4375,18 @@ impl<'a> Validator<'a> {
             );
             return None;
         }
-        if array.len() > MAX_EXTERNAL_CATALOG_ENTRIES {
-            self.push(
-                path,
-                key_span(catalog, "constants").or_else(|| item.span()),
-                format!(
-                    "catalog declares {} constants; maximum is {MAX_EXTERNAL_CATALOG_ENTRIES}",
-                    array.len()
-                ),
-            );
-            return None;
+        if let Some(max_entries) = max_entries {
+            if array.len() > max_entries {
+                self.push(
+                    path,
+                    key_span(catalog, "constants").or_else(|| item.span()),
+                    format!(
+                        "catalog declares {} constants; maximum is {max_entries}",
+                        array.len()
+                    ),
+                );
+                return None;
+            }
         }
         let errors_before = self.errors.len();
         let mut constants = Vec::with_capacity(array.len());
