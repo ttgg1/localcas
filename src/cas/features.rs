@@ -28,20 +28,11 @@ const GENERIC_FUNCTIONS: &[&str] = &[
     "sinh",
     "cosh",
     "tanh",
-    "asinh",
-    "acosh",
-    "atanh",
     "ln",
     "log",
     "exp",
     "sqrt",
     "abs",
-    "round",
-    "floor",
-    "ceil",
-    "sign",
-    "sgn",
-    "erf",
     "conjugate",
     "conj",
     "real_part",
@@ -64,6 +55,14 @@ const GENERIC_FUNCTIONS: &[&str] = &[
     "simplify",
     "factor",
     "expand",
+];
+
+/// Numeric primitive functions implemented by numeric-only manifests and
+/// explicitly mapped custom manifests. They stay out of the shared
+/// [`GENERIC_FUNCTIONS`] list so symbolic built-in classifiers keep reporting
+/// them as advanced helpers unless the backend explicitly supports them.
+const NUMERIC_PRIMITIVE_FUNCTIONS: &[&str] = &[
+    "asinh", "acosh", "atanh", "round", "floor", "ceil", "sign", "sgn", "erf",
 ];
 
 const COMBINATORICS_FUNCTIONS: &[&str] = &[
@@ -321,10 +320,29 @@ pub fn expr_required_features_for_capabilities(
 /// name, or `None` for an unknown call. Generic math primitives return
 /// `Some(Vec::new())`.
 pub fn call_feature_family(name: &str, backend: Option<BackendId>) -> Option<Vec<BackendFeature>> {
-    let mut features = FeatureSet {
+    let features = FeatureSet {
         backend,
         ..FeatureSet::default()
     };
+    classify_call_family(features, name)
+}
+
+/// Capability-aware variant of [`call_feature_family`] used by manifest
+/// lowering. Numeric primitives are recognized only when the capability table
+/// describes a numeric-only backend or the call belongs to a custom manifest.
+pub fn call_feature_family_for_capabilities(
+    name: &str,
+    capabilities: &BackendCapabilities,
+) -> Option<Vec<BackendFeature>> {
+    let features = FeatureSet {
+        backend: Some(capabilities.backend),
+        capability_profile: Some(CapabilityProfile::from_capabilities(capabilities)),
+        ..FeatureSet::default()
+    };
+    classify_call_family(features, name)
+}
+
+fn classify_call_family(mut features: FeatureSet, name: &str) -> Option<Vec<BackendFeature>> {
     let known = features.collect_call_family(name);
     if !known {
         return None;
@@ -376,6 +394,13 @@ impl FeatureSet {
         if !self.features.contains(&feature) {
             self.features.push(feature);
         }
+    }
+
+    fn allows_numeric_primitives(&self) -> bool {
+        matches!(self.backend, Some(BackendId::Custom(_)))
+            || self
+                .capability_profile
+                .is_some_and(|profile| profile.numeric && !profile.symbolic)
     }
 
     fn evaluation_feature(&self) -> BackendFeature {
@@ -619,6 +644,8 @@ impl FeatureSet {
                 self.add(BackendFeature::ExactRationals)
             }
             _ if GENERIC_FUNCTIONS.contains(&name) => {}
+            _ if self.allows_numeric_primitives()
+                && NUMERIC_PRIMITIVE_FUNCTIONS.contains(&name) => {}
             _ => return false,
         }
         true

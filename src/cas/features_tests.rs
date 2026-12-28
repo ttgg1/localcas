@@ -532,18 +532,74 @@ fn capability_aware_classification_matches_numeric_only_manifest_rules() {
     }
 
     // The intrinsic (backend-neutral) classifier keeps its existing
-    // symbolic/exact defaults, and PARI/GP exact-function annotations survive
-    // the generic primitive classification.
+    // symbolic/exact defaults, and PARI/GP exact-function annotations stay
+    // unchanged. Numeric primitives outside the old generic list must not be
+    // claimed as supported by existing symbolic backends.
     let neutral = features("x + 1");
     assert!(neutral.contains(&BackendFeature::SymbolicEvaluation));
     assert!(!neutral.contains(&BackendFeature::NumericEvaluation));
     let neutral_div = features("1/2");
     assert!(neutral_div.contains(&BackendFeature::ExactRationals));
     assert!(!neutral_div.contains(&BackendFeature::NumericEvaluation));
-    let pari_round = required_features_for_backend("round(2.5)", BackendId::PariGp)
-        .expect("PARI/GP round parses");
-    assert!(pari_round.contains(&BackendFeature::ExactRationals));
+    let neutral_round = features("round(2.5)");
+    assert!(neutral_round.contains(&BackendFeature::AdvancedHelpers));
+
+    for input in [
+        "round(2.5)",
+        "floor(2.5)",
+        "ceil(2.5)",
+        "sgn(-2)",
+        "asinh(1)",
+        "acosh(2)",
+        "atanh(1/2)",
+    ] {
+        let required = required_features_for_backend(input, BackendId::PariGp)
+            .unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        assert!(
+            required.contains(&BackendFeature::ExactRationals),
+            "{input}: PARI/GP classification must stay exact: {required:?}"
+        );
+        assert!(
+            !required.contains(&BackendFeature::AdvancedHelpers),
+            "{input}: PARI/GP classification must not add advanced helpers: {required:?}"
+        );
+    }
+    let pari_erf =
+        required_features_for_backend("erf(1)", BackendId::PariGp).expect("PARI/GP erf parses");
+    assert!(pari_erf.contains(&BackendFeature::AdvancedHelpers));
+
+    for backend in [BackendId::SymPy, BackendId::Maxima] {
+        for input in [
+            "round(2.5)",
+            "floor(2.5)",
+            "ceil(2.5)",
+            "sign(-2)",
+            "sgn(-2)",
+            "erf(1)",
+            "asinh(1)",
+            "acosh(2)",
+            "atanh(1/2)",
+        ] {
+            let required = required_features_for_backend(input, backend)
+                .unwrap_or_else(|diags| panic!("{backend:?} {input}: {diags:?}"));
+            assert!(
+                required.contains(&BackendFeature::AdvancedHelpers),
+                "{backend:?} {input}: classification must stay advanced: {required:?}"
+            );
+        }
+    }
+    let sympy_caps = BackendCapabilities::sympy();
     let sympy_round =
         required_features_for_backend("round(2.5)", BackendId::SymPy).expect("SymPy round parses");
-    assert!(!sympy_round.contains(&BackendFeature::AdvancedHelpers));
+    assert!(
+        missing_features(&sympy_caps, &sympy_round).contains(&BackendFeature::AdvancedHelpers),
+        "SymPy must not claim round support"
+    );
+    let maxima_caps = BackendCapabilities::maxima();
+    let maxima_asinh =
+        required_features_for_backend("asinh(1)", BackendId::Maxima).expect("Maxima asinh parses");
+    assert!(
+        missing_features(&maxima_caps, &maxima_asinh).contains(&BackendFeature::AdvancedHelpers),
+        "Maxima must not claim asinh support"
+    );
 }

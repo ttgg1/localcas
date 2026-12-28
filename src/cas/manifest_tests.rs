@@ -1192,23 +1192,25 @@ fn octave_manifest_lowers_numeric_arithmetic_assignments_constants_and_functions
         CalculationKind::Assignment { name: "y".into() }
     );
 
-    // Unary log rejects the binary form instead of mis-lowering it.
-    let binary_log = lowering
-        .lower("log(x, 2)")
-        .expect_err("binary log must be rejected");
-    assert!(
-        binary_log[0]
-            .message
-            .contains("backend manifest error for GNU Octave"),
-        "{binary_log:?}"
-    );
-    assert!(
-        binary_log[0].message.contains("expects 1 argument(s)"),
-        "{binary_log:?}"
-    );
-    assert!(binary_log[0].message.contains("GNU Octave"));
-    assert!(binary_log[0].message.contains("SageMath"));
-    assert!(binary_log[0].message.contains("Settings"));
+    // Unary log/ln reject the binary form instead of mis-lowering it.
+    for input in ["log(x, 2)", "ln(x, 2)"] {
+        let binary_log = lowering
+            .lower(input)
+            .expect_err("binary log/ln must be rejected");
+        assert!(
+            binary_log[0]
+                .message
+                .contains("backend manifest error for GNU Octave"),
+            "{input}: {binary_log:?}"
+        );
+        assert!(
+            binary_log[0].message.contains("expects 1 argument(s)"),
+            "{input}: {binary_log:?}"
+        );
+        assert!(binary_log[0].message.contains("GNU Octave"), "{input}");
+        assert!(binary_log[0].message.contains("SageMath"), "{input}");
+        assert!(binary_log[0].message.contains("Settings"), "{input}");
+    }
 }
 
 #[test]
@@ -1228,8 +1230,13 @@ fn octave_manifest_lowers_vectors_matrices_complex_and_linear_algebra() {
         ("imag_part(3 + 4i)", "imag(3+4*1i)"),
         ("im(3 + 4i)", "imag(3+4*1i)"),
         ("arg(1 + i)", "arg(1+1i)"),
-        ("polar(2, pi/3)", "2*exp(1i*(pi/3))"),
-        ("rect(2, pi/3)", "2*cos(pi/3)+1i*2*sin(pi/3)"),
+        ("polar(2, pi/3)", "(2*exp(1i*(pi/3)))"),
+        ("rect(2, pi/3)", "(2*cos(pi/3)+1i*2*sin(pi/3))"),
+        // Compound templates are parenthesized so they compose as atoms.
+        ("1/polar(2, pi/3)", "1/(2*exp(1i*(pi/3)))"),
+        ("polar(2, pi/3)^2", "(2*exp(1i*(pi/3)))^2"),
+        ("1/rect(2, pi/3)", "1/(2*cos(pi/3)+1i*2*sin(pi/3))"),
+        ("rect(2, pi/3)^2", "(2*cos(pi/3)+1i*2*sin(pi/3))^2"),
         ("det([[1, 2], [3, 4]])", "det([1, 2; 3, 4])"),
         ("transpose([[1, 2], [3, 4]])", "transpose([1, 2; 3, 4])"),
         ("inverse([[1, 2], [3, 4]])", "inv([1, 2; 3, 4])"),

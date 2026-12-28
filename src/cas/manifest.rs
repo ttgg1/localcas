@@ -90,7 +90,7 @@ use std::path::{Component, Path, PathBuf};
 
 use toml_edit::{Document, Table};
 
-use crate::cas::features::call_feature_family;
+use crate::cas::features::{call_feature_family, call_feature_family_for_capabilities};
 use crate::cas::lowering::{parse_and_preview, LoweredCalculation};
 use crate::cas::regex_lite::RegexLite;
 use crate::cas::{
@@ -1608,6 +1608,16 @@ impl ManifestLowering {
         self.manifest.backend_id()
     }
 
+    fn call_feature_family(&self, name: &str) -> Option<Vec<BackendFeature>> {
+        match self.manifest.backend_id() {
+            Some(backend) => {
+                let capabilities = self.manifest.capabilities.to_backend_capabilities(backend);
+                call_feature_family_for_capabilities(name, &capabilities)
+            }
+            None => call_feature_family(name, None),
+        }
+    }
+
     /// Lower one friendly input string using this manifest's syntax mapping.
     pub fn lower(&self, input: &str) -> Result<LoweredCalculation, Vec<Diagnostic>> {
         let trimmed = input.trim();
@@ -2053,7 +2063,7 @@ impl ManifestLowering {
                 guess,
                 span,
             } => {
-                if let Some(features) = call_feature_family("nsolve", self.manifest.backend_id()) {
+                if let Some(features) = self.call_feature_family("nsolve") {
                     for feature in features {
                         self.require_feature(feature, *span, "nsolve")?;
                     }
@@ -2390,7 +2400,7 @@ impl ManifestLowering {
     }
 
     fn call_to_code(&self, name: &str, args: &[Expr], span: Span) -> Result<String, Diagnostic> {
-        let families = call_feature_family(name, self.manifest.backend_id());
+        let families = self.call_feature_family(name);
         let detail = format!("function `{name}`");
         if let Some(features) = &families {
             for feature in features {
