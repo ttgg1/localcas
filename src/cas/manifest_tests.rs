@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::*;
+use crate::cas::registry::BackendRegistry;
 use crate::cas::worker::{WorkerSpec, HANDSHAKE_TIMEOUT_SECS};
 use crate::cas::BackendLowering;
 use crate::cas::{
@@ -12,15 +13,20 @@ use crate::mathlang::CalculationKind;
 static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
 
 fn toy_manifest_toml(id: &str) -> String {
-    r#"schema_version = 1
+    r#"schema_version = 2
 
 [backend]
 id = "__ID__"
 display_name = "Toy CAS"
+code_label = "Toy"
+error_label = "Toy error"
 raw_code_label = "raw toy"
 thread_prefix = "toy"
+override_key = "toy_override"
+override_env = "TOY_OVERRIDE"
 
 [discovery]
+mode = "python_probe"
 probe = "import toy"
 missing_interpreter_error = "no interpreter able to import toy was found; tried: {failures}"
 discovery_error = "failed to find a Toy CAS interpreter: {err}"
@@ -37,6 +43,9 @@ protocol = "json_lines"
 embedded_script = "toy/worker.py"
 startup_timeout_secs = 5
 args = ["--stdio"]
+
+[worker.env]
+TOY_MODE = "strict"
 
 [capabilities]
 cancellation_strategy = "none"
@@ -106,7 +115,8 @@ fn assert_worker_spec_drift(manifest: &BackendManifest, spec: &WorkerSpec) {
     assert_eq!(manifest.backend.raw_code_label, spec.raw_code_label);
     assert_eq!(manifest.backend.thread_prefix, spec.thread_prefix);
 
-    assert_eq!(manifest.discovery.probe, spec.probe_code);
+    assert_eq!(manifest.discovery.mode, DiscoveryMode::PythonProbe);
+    assert_eq!(manifest.discovery.probe.as_deref(), Some(spec.probe_code));
     let expected_candidates: Vec<ManifestCandidate> = spec
         .default_candidates
         .iter()
@@ -125,6 +135,8 @@ fn assert_worker_spec_drift(manifest: &BackendManifest, spec: &WorkerSpec) {
         manifest
             .discovery
             .missing_interpreter_error
+            .as_ref()
+            .expect("python probe missing error template")
             .render(&[("failures", "python3: probe failed")]),
         Some((spec.missing_interpreter_error)("python3: probe failed"))
     );
@@ -132,6 +144,8 @@ fn assert_worker_spec_drift(manifest: &BackendManifest, spec: &WorkerSpec) {
         manifest
             .discovery
             .discovery_error
+            .as_ref()
+            .expect("python probe discovery error template")
             .render(&[("err", "detail")]),
         Some((spec.discovery_error)("detail"))
     );
@@ -168,6 +182,25 @@ fn assert_worker_spec_drift(manifest: &BackendManifest, spec: &WorkerSpec) {
                 "embedded script path does not exist: {}",
                 full.display()
             );
+            assert!(
+                builtin_worker_script(path).is_some(),
+                "embedded script missing from builtin script map: {path}"
+            );
+        }
+        WorkerEntryPoint::EmbeddedScripts(paths) => {
+            assert!(!paths.is_empty());
+            for path in paths {
+                let full = Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
+                assert!(
+                    full.is_file(),
+                    "embedded script path does not exist: {}",
+                    full.display()
+                );
+                assert!(
+                    builtin_worker_script(path).is_some(),
+                    "embedded script missing from builtin script map: {path}"
+                );
+            }
         }
         other => panic!("expected embedded script entry point, got {other:?}"),
     }
@@ -194,10 +227,33 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     assert_worker_spec_drift(&qalculate, &crate::cas::qalculate::QALCULATE_WORKER_SPEC);
     assert_worker_spec_drift(&pari_gp, &crate::cas::pari_gp::PARI_GP_WORKER_SPEC);
 
+    let sage_chunks = vec![
+        "src/sage/worker/00_prelude.py",
+        "src/sage/worker/10_names.py",
+        "src/sage/worker/20_validation.py",
+        "src/sage/worker/25_distributions.py",
+        "src/sage/worker/27_statistics.py",
+        "src/sage/worker/28_constants.py",
+        "src/sage/worker/29_units_catalog.py",
+        "src/sage/worker/29_units_engine.py",
+        "src/sage/worker/29_units_format.py",
+        "src/sage/worker/30_helpers.py",
+        "src/sage/worker/40_special.py",
+        "src/sage/worker/45_integration_steps.py",
+        "src/sage/worker/50_eval.py",
+        "src/sage/worker/60_main.py",
+    ];
     assert_eq!(
         sage.worker.entry_point,
-        WorkerEntryPoint::EmbeddedScript("src/sage/worker/60_main.py".to_string())
+        WorkerEntryPoint::EmbeddedScripts(
+            sage_chunks.iter().map(|path| (*path).to_string()).collect()
+        )
     );
+    let sage_combined: String = sage_chunks
+        .iter()
+        .map(|path| builtin_worker_script(path).expect("sage chunk in builtin map"))
+        .collect();
+    assert_eq!(sage_combined, crate::sage::WORKER_SCRIPT);
     assert_eq!(
         sympy.worker.entry_point,
         WorkerEntryPoint::EmbeddedScript("src/cas/worker/sympy_worker.py".to_string())
@@ -223,8 +279,8 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
             .expect("read Maxima embedded worker script");
     assert_eq!(maxima_script_source, crate::cas::maxima::WORKER_SCRIPT);
     assert_eq!(
-        maxima.discovery.probe,
-        crate::cas::maxima::MAXIMA_WORKER_SPEC.probe_code
+        maxima.discovery.probe.as_deref(),
+        Some(crate::cas::maxima::MAXIMA_WORKER_SPEC.probe_code)
     );
     let qalculate_script_path = match &qalculate.worker.entry_point {
         WorkerEntryPoint::EmbeddedScript(path) => path,
@@ -238,8 +294,8 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
         crate::cas::qalculate::WORKER_SCRIPT
     );
     assert_eq!(
-        qalculate.discovery.probe,
-        crate::cas::qalculate::QALCULATE_WORKER_SPEC.probe_code
+        qalculate.discovery.probe.as_deref(),
+        Some(crate::cas::qalculate::QALCULATE_WORKER_SPEC.probe_code)
     );
     let pari_gp_script_path = match &pari_gp.worker.entry_point {
         WorkerEntryPoint::EmbeddedScript(path) => path,
@@ -250,8 +306,8 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
             .expect("read PARI/GP embedded worker script");
     assert_eq!(pari_gp_script_source, crate::cas::pari_gp::WORKER_SCRIPT);
     assert_eq!(
-        pari_gp.discovery.probe,
-        crate::cas::pari_gp::PARI_GP_WORKER_SPEC.probe_code
+        pari_gp.discovery.probe.as_deref(),
+        Some(crate::cas::pari_gp::PARI_GP_WORKER_SPEC.probe_code)
     );
     assert_eq!(pari_gp.worker.startup_timeout_secs, HANDSHAKE_TIMEOUT_SECS);
     assert_eq!(pari_gp.worker.startup_timeout_secs, 60);
@@ -364,6 +420,144 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
         "{name} = {value}"
     );
     assert_eq!(pari_gp.syntax.factorial_template.as_str(), "({expr})!");
+
+    // Schema v2 UI metadata, catalog kinds, lowering adapters, and targets.
+    assert_eq!(sage.backend.code_label, "Sage");
+    assert_eq!(sage.backend.error_label, "Sage error");
+    assert_eq!(sage.backend.override_key, "sage_python");
+    assert_eq!(sage.backend.override_env, "");
+    assert_eq!(sympy.backend.code_label, "SymPy");
+    assert_eq!(sympy.backend.error_label, "SymPy error");
+    assert_eq!(sympy.backend.override_key, "sympy_python");
+    assert_eq!(sympy.backend.override_env, "");
+    assert_eq!(maxima.backend.code_label, "Maxima");
+    assert_eq!(maxima.backend.error_label, "Maxima error");
+    assert_eq!(maxima.backend.override_key, "maxima_path");
+    assert_eq!(
+        maxima.backend.override_env,
+        crate::cas::maxima::MAXIMA_PATH_ENV
+    );
+    assert_eq!(qalculate.backend.code_label, "Qalculate");
+    assert_eq!(qalculate.backend.error_label, "Qalculate! error");
+    assert_eq!(qalculate.backend.override_key, "qalc_path");
+    assert_eq!(
+        qalculate.backend.override_env,
+        crate::cas::qalculate::QALCULATE_PATH_ENV
+    );
+    assert_eq!(pari_gp.backend.code_label, "PARI/GP");
+    assert_eq!(pari_gp.backend.error_label, "PARI/GP error");
+    assert_eq!(pari_gp.backend.override_key, "gp_path");
+    assert_eq!(
+        pari_gp.backend.override_env,
+        crate::cas::pari_gp::PARI_GP_PATH_ENV
+    );
+
+    assert_eq!(
+        sage.catalog.as_ref().map(|c| c.kind),
+        Some(CatalogKind::Worker)
+    );
+    assert_eq!(
+        sympy.catalog.as_ref().map(|c| c.kind),
+        Some(CatalogKind::Worker)
+    );
+    assert_eq!(
+        maxima.catalog.as_ref().map(|c| c.kind),
+        Some(CatalogKind::None)
+    );
+    assert_eq!(
+        qalculate.catalog.as_ref().map(|c| c.kind),
+        Some(CatalogKind::Qalculate)
+    );
+    assert_eq!(
+        pari_gp.catalog.as_ref().map(|c| c.kind),
+        Some(CatalogKind::None)
+    );
+    for (manifest, adapter) in [
+        (&sage, BuiltinAdapter::Sage),
+        (&sympy, BuiltinAdapter::SymPy),
+        (&maxima, BuiltinAdapter::Maxima),
+        (&qalculate, BuiltinAdapter::Qalculate),
+        (&pari_gp, BuiltinAdapter::PariGp),
+    ] {
+        assert_eq!(manifest.syntax.lowering, LoweringKind::BuiltinAdapter);
+        assert_eq!(manifest.syntax.adapter, Some(adapter));
+        assert_eq!(adapter.as_str(), manifest.backend.id);
+    }
+
+    assert!(sage.discovery.target.is_none());
+    assert!(sympy.discovery.target.is_none());
+    let maxima_target = maxima
+        .discovery
+        .target
+        .as_ref()
+        .expect("Maxima discovery target");
+    assert_eq!(
+        maxima_target.program_candidates,
+        vec!["maxima", "/usr/bin/maxima"]
+    );
+    assert_eq!(maxima_target.version_args, vec!["--version"]);
+    assert_eq!(maxima_target.version_marker.as_deref(), Some("Maxima"));
+    assert_eq!(maxima_target.version_source, VersionSource::Both);
+    assert_eq!(
+        maxima_target.program_env.as_deref(),
+        Some(crate::cas::maxima::MAXIMA_PATH_ENV)
+    );
+    assert_eq!(
+        maxima_target.version_env.as_deref(),
+        Some(crate::cas::maxima::MAXIMA_VERSION_ENV)
+    );
+    assert_eq!(
+        maxima_target.missing_error.render(&[("failures", "x")]),
+        Some((crate::cas::maxima::MAXIMA_WORKER_SPEC.missing_interpreter_error)("x"))
+    );
+    let qalc_target = qalculate
+        .discovery
+        .target
+        .as_ref()
+        .expect("Qalculate! discovery target");
+    assert_eq!(
+        qalc_target.program_candidates,
+        vec!["qalc", "/usr/bin/qalc"]
+    );
+    assert_eq!(qalc_target.version_args, vec!["--version"]);
+    assert_eq!(qalc_target.version_marker.as_deref(), Some("Qalculate!"));
+    assert_eq!(qalc_target.version_source, VersionSource::Both);
+    assert_eq!(
+        qalc_target.program_env.as_deref(),
+        Some(crate::cas::qalculate::QALCULATE_PATH_ENV)
+    );
+    assert_eq!(
+        qalc_target.version_env.as_deref(),
+        Some(crate::cas::qalculate::QALCULATE_VERSION_ENV)
+    );
+    assert_eq!(
+        qalc_target.missing_error.render(&[("failures", "x")]),
+        Some((crate::cas::qalculate::QALCULATE_WORKER_SPEC.missing_interpreter_error)("x"))
+    );
+    let pari_target = pari_gp
+        .discovery
+        .target
+        .as_ref()
+        .expect("PARI/GP discovery target");
+    assert_eq!(pari_target.program_candidates, vec!["gp", "/usr/bin/gp"]);
+    assert_eq!(pari_target.version_args, vec!["--version"]);
+    assert_eq!(
+        pari_target.version_marker.as_deref(),
+        Some("GP/PARI CALCULATOR Version")
+    );
+    assert_eq!(pari_target.version_source, VersionSource::Stderr);
+    assert_eq!(
+        pari_target.program_env.as_deref(),
+        Some(crate::cas::pari_gp::PARI_GP_PATH_ENV)
+    );
+    assert_eq!(
+        pari_target.version_env.as_deref(),
+        Some(crate::cas::pari_gp::PARI_GP_VERSION_ENV)
+    );
+    assert_eq!(
+        pari_target.missing_error.render(&[("failures", "x")]),
+        Some((crate::cas::pari_gp::PARI_GP_WORKER_SPEC.missing_interpreter_error)("x"))
+    );
 }
 
 #[test]
@@ -520,17 +714,17 @@ fn builtin_manifests_are_canonical_syntax_examples_for_lowering() {
 }
 
 #[test]
-fn qalculate_manifest_syntax_metadata_documents_schema_v1_limitations() {
+fn qalculate_manifest_syntax_metadata_documents_schema_v2_limitations() {
     let manifest = load_manifest(QALCULATE_MANIFEST_TOML).expect("qalculate manifest");
     let manifest_lowering = ManifestLowering::new(manifest);
     let runtime = crate::cas::QalculateLowering::new();
 
-    // Schema v1 requires `constant_template`, but Qalculate! runtime lowering
+    // Schema v2 requires `constant_template`, but Qalculate! runtime lowering
     // rejects constant declarations; the manifest value is a required
     // metadata placeholder rather than a runtime claim.
     let constant = manifest_lowering
         .lower("phi = const")
-        .expect("schema v1 constant_template renders");
+        .expect("schema v2 constant_template renders");
     assert_eq!(constant.code, "const('phi')");
     assert_eq!(
         constant.kind,
@@ -546,7 +740,7 @@ fn qalculate_manifest_syntax_metadata_documents_schema_v1_limitations() {
     assert!(runtime_constant[0].message.contains("SageMath"));
     assert!(runtime_constant[0].message.contains("Settings"));
 
-    // Schema v1 has one template per function name. The manifest records only
+    // Schema v2 has one template per function name. The manifest records only
     // the unary log form and rejects the binary form; runtime lowering is
     // authoritative for `log(x, base)`.
     assert_eq!(
@@ -555,7 +749,7 @@ fn qalculate_manifest_syntax_metadata_documents_schema_v1_limitations() {
     );
     let manifest_binary_log = manifest_lowering
         .lower("log(x, 2)")
-        .expect_err("schema v1 log template does not claim binary form");
+        .expect_err("schema v2 log template does not claim binary form");
     assert!(
         manifest_binary_log[0]
             .message
@@ -567,7 +761,7 @@ fn qalculate_manifest_syntax_metadata_documents_schema_v1_limitations() {
         "ln(x)/ln(2)"
     );
 
-    // Schema v1 cannot express variadic multinomial expansion. The manifest
+    // Schema v2 cannot express variadic multinomial expansion. The manifest
     // records only the canonical 3-argument formula and rejects other arities
     // instead of mis-lowering them; runtime lowering accepts 2+ arguments.
     assert_eq!(
@@ -579,7 +773,7 @@ fn qalculate_manifest_syntax_metadata_documents_schema_v1_limitations() {
     );
     let manifest_two_arg_multinomial = manifest_lowering
         .lower("multinomial(1, 2)")
-        .expect_err("schema v1 multinomial template requires 3 arguments");
+        .expect_err("schema v2 multinomial template requires 3 arguments");
     assert!(
         manifest_two_arg_multinomial[0]
             .message
@@ -588,7 +782,7 @@ fn qalculate_manifest_syntax_metadata_documents_schema_v1_limitations() {
     );
     let manifest_four_arg_multinomial = manifest_lowering
         .lower("multinomial(1, 2, 3, 4)")
-        .expect_err("schema v1 multinomial template rejects extra arguments");
+        .expect_err("schema v2 multinomial template rejects extra arguments");
     assert!(
         manifest_four_arg_multinomial[0]
             .message
@@ -665,12 +859,12 @@ fn pari_gp_manifest_syntax_metadata_and_lowering_match_verified_subset() {
         CalculationKind::Assignment { name: "x".into() }
     );
 
-    // Schema v1 requires constant_template even though runtime lowering
+    // Schema v2 requires constant_template even though runtime lowering
     // rejects constant declarations; the manifest value is a metadata
     // placeholder rather than a runtime claim.
     let constant = manifest_lowering
         .lower("phi = const")
-        .expect("schema v1 constant_template renders");
+        .expect("schema v2 constant_template renders");
     assert_eq!(constant.code, "const('phi')");
 
     let raw = manifest_lowering
@@ -899,9 +1093,9 @@ fn qalculate_manifest_validation_errors_carry_paths_and_spans() {
     assert!(error.column.is_some());
 
     let unsupported_schema =
-        errors_for(&QALCULATE_MANIFEST_TOML.replace("schema_version = 1", "schema_version = 2"));
+        errors_for(&QALCULATE_MANIFEST_TOML.replace("schema_version = 2", "schema_version = 3"));
     let error = error_at(&unsupported_schema, "schema_version");
-    assert!(error.message.contains("unsupported schema_version 2"));
+    assert!(error.message.contains("unsupported schema_version 3"));
     assert!(error.line.is_some());
     assert!(error.column.is_some());
 
@@ -984,7 +1178,7 @@ fn qalculate_manifest_validation_errors_carry_paths_and_spans() {
 
 #[test]
 fn malformed_toml_reports_line_and_column() {
-    let errors = errors_for("schema_version = 1\n[backend\nid = \"toy\"\n");
+    let errors = errors_for("schema_version = 2\n[backend\nid = \"toy\"\n");
     assert_eq!(errors.len(), 1);
     assert!(errors[0].message.contains("malformed TOML"));
     assert!(errors[0].line.is_some());
@@ -995,14 +1189,14 @@ fn malformed_toml_reports_line_and_column() {
 #[test]
 fn rejects_unsupported_schema_version_unknown_and_missing_keys() {
     let version =
-        errors_for(&toy_manifest_toml("toy").replace("schema_version = 1", "schema_version = 2"));
+        errors_for(&toy_manifest_toml("toy").replace("schema_version = 2", "schema_version = 3"));
     let error = error_at(&version, "schema_version");
-    assert!(error.message.contains("unsupported schema_version 2"));
+    assert!(error.message.contains("unsupported schema_version 3"));
     assert!(error.line.is_some());
     assert!(error.column.is_some());
 
     let top_level = errors_for(
-        &toy_manifest_toml("toy").replace("schema_version = 1", "schema_version = 1\ntypo = true"),
+        &toy_manifest_toml("toy").replace("schema_version = 2", "schema_version = 2\ntypo = true"),
     );
     let error = error_at(&top_level, "typo");
     assert!(error.message.contains("unknown key"));
@@ -1229,7 +1423,13 @@ fn validation_errors_are_deterministic_and_collected() {
 fn toy_manifest_lowers_core_constructs_and_reports_unmapped_constructs() {
     let manifest = load_manifest(&toy_manifest_toml("toy")).expect("toy manifest");
     assert_eq!(manifest.schema_version, SCHEMA_VERSION);
-    assert_eq!(manifest.backend_id(), None);
+    assert_eq!(manifest.backend_id(), BackendId::custom("toy"));
+    assert_eq!(manifest.discovery.mode, DiscoveryMode::PythonProbe);
+    assert_eq!(
+        manifest.worker.env.get("TOY_MODE").map(String::as_str),
+        Some("strict")
+    );
+    assert_eq!(manifest.syntax.lowering, LoweringKind::Manifest);
     assert_eq!(
         manifest.capabilities.cancellation_strategy,
         CancellationStrategy::None
@@ -1343,8 +1543,8 @@ fn toy_manifest_lowers_core_constructs_and_reports_unmapped_constructs() {
 #[test]
 fn directory_loader_is_sorted_ignores_non_toml_and_reports_per_file_errors() {
     let dir = fresh_dir("directory");
-    std::fs::write(dir.join("b.toml"), toy_manifest_toml("toy-b")).unwrap();
-    std::fs::write(dir.join("a.toml"), toy_manifest_toml("toy-a")).unwrap();
+    std::fs::write(dir.join("b.toml"), toy_manifest_toml("toy_b")).unwrap();
+    std::fs::write(dir.join("a.toml"), toy_manifest_toml("toy_a")).unwrap();
     std::fs::write(dir.join("c.toml"), toy_manifest_toml("Bad ID")).unwrap();
     std::fs::write(dir.join("d.toml"), "schema_version = ").unwrap();
     std::fs::write(dir.join("notes.txt"), "not a manifest").unwrap();
@@ -1370,7 +1570,7 @@ fn directory_loader_is_sorted_ignores_non_toml_and_reports_per_file_errors() {
         .iter()
         .map(|loaded| loaded.manifest.backend.id.as_str())
         .collect();
-    assert_eq!(ids, vec!["toy-a", "toy-b"]);
+    assert_eq!(ids, vec!["toy_a", "toy_b"]);
 
     let error_files: Vec<String> = loaded
         .errors
@@ -1401,8 +1601,8 @@ fn directory_loader_is_sorted_ignores_non_toml_and_reports_per_file_errors() {
 #[test]
 fn directory_loader_reports_duplicate_ids_and_unreadable_directory() {
     let dir = fresh_dir("duplicate");
-    std::fs::write(dir.join("a.toml"), toy_manifest_toml("toy-same")).unwrap();
-    std::fs::write(dir.join("b.toml"), toy_manifest_toml("toy-same")).unwrap();
+    std::fs::write(dir.join("a.toml"), toy_manifest_toml("toy_same")).unwrap();
+    std::fs::write(dir.join("b.toml"), toy_manifest_toml("toy_same")).unwrap();
     let loaded = load_manifests_from_dir(&dir);
     assert_eq!(loaded.manifests.len(), 1);
     assert_eq!(
@@ -1419,7 +1619,7 @@ fn directory_loader_reports_duplicate_ids_and_unreadable_directory() {
         "b.toml"
     );
     let error = error_at(&loaded.errors[0].errors, "backend.id");
-    assert!(error.message.contains("duplicate backend id `toy-same`"));
+    assert!(error.message.contains("duplicate backend id `toy_same`"));
     let _ = std::fs::remove_dir_all(&dir);
 
     let missing = dir.join("does-not-exist");
@@ -1442,6 +1642,908 @@ fn load_manifest_file_reports_read_errors_without_panicking() {
         .message
         .contains("failed to read manifest file"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn builtin_worker_script_map_covers_all_embedded_worker_files() {
+    for (path, expected) in [
+        (
+            "src/cas/worker/maxima_worker.py",
+            crate::cas::maxima::WORKER_SCRIPT,
+        ),
+        (
+            "src/cas/worker/pari_gp_worker.py",
+            crate::cas::pari_gp::WORKER_SCRIPT,
+        ),
+        (
+            "src/cas/worker/qalculate_worker.py",
+            crate::cas::qalculate::WORKER_SCRIPT,
+        ),
+        (
+            "src/cas/worker/sympy_worker.py",
+            crate::cas::sympy::WORKER_SCRIPT,
+        ),
+    ] {
+        assert_eq!(builtin_worker_script(path), Some(expected));
+    }
+    for chunk in [
+        "00_prelude.py",
+        "10_names.py",
+        "20_validation.py",
+        "25_distributions.py",
+        "27_statistics.py",
+        "28_constants.py",
+        "29_units_catalog.py",
+        "29_units_engine.py",
+        "29_units_format.py",
+        "30_helpers.py",
+        "40_special.py",
+        "45_integration_steps.py",
+        "50_eval.py",
+        "60_main.py",
+    ] {
+        let path = format!("src/sage/worker/{chunk}");
+        let source = builtin_worker_script(&path).expect("sage chunk in map");
+        let full = Path::new(env!("CARGO_MANIFEST_DIR")).join(&path);
+        assert_eq!(source, std::fs::read_to_string(full).unwrap());
+    }
+    assert!(builtin_worker_script("src/cas/worker/missing.py").is_none());
+}
+
+fn with_catalog(source: &str, catalog_block: &str) -> String {
+    source.replace("\n[syntax]\n", &format!("\n{catalog_block}\n\n[syntax]\n"))
+}
+
+fn direct_toy_manifest_toml(id: &str) -> String {
+    let source = toy_manifest_toml(id);
+    let (before, rest) = source
+        .split_once("[discovery]\n")
+        .expect("toy discovery table");
+    let (_, after) = rest.split_once("[worker]\n").expect("toy worker table");
+    format!("{before}[discovery]\nmode = \"direct\"\n\n[worker]\n{after}")
+}
+
+#[test]
+fn schema_v2_backend_metadata_validation_covers_every_field() {
+    let base = toy_manifest_toml("toy");
+    for (field, source) in [
+        (
+            "backend.code_label",
+            base.replace("code_label = \"Toy\"\n", ""),
+        ),
+        (
+            "backend.error_label",
+            base.replace("error_label = \"Toy error\"\n", ""),
+        ),
+        (
+            "backend.override_key",
+            base.replace("override_key = \"toy_override\"\n", ""),
+        ),
+    ] {
+        let errors = errors_for(&source);
+        let error = error_at(&errors, field);
+        assert!(error.message.contains("missing required key"), "{error:?}");
+    }
+    let empty_label = errors_for(&base.replace("code_label = \"Toy\"", "code_label = \"\""));
+    assert!(error_at(&empty_label, "backend.code_label")
+        .message
+        .contains("must not be empty"));
+    let bad_key = errors_for(&base.replace(
+        "override_key = \"toy_override\"",
+        "override_key = \"Bad-Key\"",
+    ));
+    assert!(error_at(&bad_key, "backend.override_key")
+        .message
+        .contains("invalid override_key"));
+    for value in ["BAD-NAME", "A=B", "1BAD"] {
+        let source = base.replace(
+            "override_env = \"TOY_OVERRIDE\"",
+            &format!("override_env = \"{value}\""),
+        );
+        let errors = errors_for(&source);
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.path == "backend.override_env"),
+            "{value}: {errors:?}"
+        );
+    }
+    // override_env may be empty.
+    let empty_env =
+        load_manifest(&base.replace("override_env = \"TOY_OVERRIDE\"", "override_env = \"\""))
+            .expect("empty override_env is allowed");
+    assert_eq!(empty_env.backend.override_env, "");
+
+    let hyphen_id = errors_for(&toy_manifest_toml("toy-a"));
+    assert!(error_at(&hyphen_id, "backend.id")
+        .message
+        .contains("lowercase slug"));
+    let max_id = "a".repeat(48);
+    let too_long = "a".repeat(49);
+    assert!(load_manifest(&toy_manifest_toml(&max_id)).is_ok());
+    let long_errors = errors_for(&toy_manifest_toml(&too_long));
+    assert!(error_at(&long_errors, "backend.id")
+        .message
+        .contains("1-48"));
+    let underscore_id = load_manifest(&toy_manifest_toml("toy_2")).expect("underscore/digit ok");
+    assert_eq!(underscore_id.backend_id(), BackendId::custom("toy_2"));
+}
+
+#[test]
+fn discovery_mode_conditional_rules_and_target_validation() {
+    let direct = load_manifest(&direct_toy_manifest_toml("toy_direct"))
+        .expect("direct discovery manifest validates");
+    assert_eq!(direct.discovery.mode, DiscoveryMode::Direct);
+    assert_eq!(direct.discovery.probe, None);
+    assert!(direct.discovery.candidates.is_empty());
+    assert_eq!(direct.discovery.missing_interpreter_error, None);
+    assert_eq!(direct.discovery.discovery_error, None);
+    assert_eq!(direct.discovery.target, None);
+
+    let invalid_mode = errors_for(
+        &toy_manifest_toml("toy").replace("mode = \"python_probe\"", "mode = \"probe\""),
+    );
+    assert!(error_at(&invalid_mode, "discovery.mode")
+        .message
+        .contains("unsupported discovery mode"));
+
+    let direct_with_fields = errors_for(
+        &toy_manifest_toml("toy").replace("mode = \"python_probe\"", "mode = \"direct\""),
+    );
+    for path in [
+        "discovery.probe",
+        "discovery.candidates",
+        "discovery.missing_interpreter_error",
+        "discovery.discovery_error",
+    ] {
+        let error = error_at(&direct_with_fields, path);
+        assert!(error.message.contains("not allowed"), "{path}: {error:?}");
+    }
+    let direct_source = direct_toy_manifest_toml("toy_direct");
+    let direct_with_target = errors_for(&direct_source.replace(
+        "[worker]\n",
+        "[discovery.target]\nprogram_candidates = [\"toy\"]\nversion_args = [\"--version\"]\nmissing_error = \"{failures}\"\n\n[worker]\n",
+    ));
+    assert!(error_at(&direct_with_target, "discovery.target")
+        .message
+        .contains("not allowed"));
+
+    let missing_probe =
+        errors_for(&toy_manifest_toml("toy").replace("probe = \"import toy\"\n", ""));
+    assert!(error_at(&missing_probe, "discovery.probe")
+        .message
+        .contains("missing required key"));
+
+    let target_block = r#"[discovery.target]
+program_candidates = ["toy"]
+version_args = ["--version"]
+version_marker = "Toy"
+version_source = "stdout"
+program_env = "TOY_PATH"
+version_env = "TOY_VERSION"
+missing_error = "failed to find Toy: {failures}"
+"#;
+    let with_target =
+        toy_manifest_toml("toy").replace("[worker]\n", &format!("{target_block}\n[worker]\n"));
+    let manifest = load_manifest(&with_target).expect("target manifest validates");
+    let target = manifest.discovery.target.expect("target parsed");
+    assert_eq!(target.program_candidates, vec!["toy"]);
+    assert_eq!(target.version_args, vec!["--version"]);
+    assert_eq!(target.version_marker.as_deref(), Some("Toy"));
+    assert_eq!(target.version_source, VersionSource::Stdout);
+    assert_eq!(target.program_env.as_deref(), Some("TOY_PATH"));
+    assert_eq!(target.version_env.as_deref(), Some("TOY_VERSION"));
+    assert_eq!(
+        target.missing_error.render(&[("failures", "toy: missing")]),
+        Some("failed to find Toy: toy: missing".to_string())
+    );
+    let default_source = load_manifest(&with_target.replace("version_source = \"stdout\"\n", ""))
+        .expect("default version_source");
+    assert_eq!(
+        default_source.discovery.target.unwrap().version_source,
+        VersionSource::Both
+    );
+
+    for (needle, replacement, path, message) in [
+        (
+            "program_candidates = [\"toy\"]",
+            "",
+            "discovery.target.program_candidates",
+            "missing required key",
+        ),
+        (
+            "program_candidates = [\"toy\"]",
+            "program_candidates = []",
+            "discovery.target.program_candidates",
+            "at least one target program candidate",
+        ),
+        (
+            "version_args = [\"--version\"]",
+            "",
+            "discovery.target.version_args",
+            "missing required key",
+        ),
+        (
+            "version_source = \"stdout\"",
+            "version_source = \"stderr_and_stdout\"",
+            "discovery.target.version_source",
+            "invalid version_source",
+        ),
+        (
+            "version_marker = \"Toy\"",
+            "version_marker = \"\"",
+            "discovery.target.version_marker",
+            "must not be empty",
+        ),
+        (
+            "program_env = \"TOY_PATH\"",
+            "program_env = \"BAD-ENV\"",
+            "discovery.target.program_env",
+            "invalid environment variable name",
+        ),
+        (
+            "version_env = \"TOY_VERSION\"",
+            "version_env = \"BAD ENV\"",
+            "discovery.target.version_env",
+            "invalid environment variable name",
+        ),
+        (
+            "missing_error = \"failed to find Toy: {failures}\"",
+            "",
+            "discovery.target.missing_error",
+            "missing required key",
+        ),
+        (
+            "missing_error = \"failed to find Toy: {failures}\"",
+            "missing_error = \"failed to find Toy\"",
+            "discovery.target.missing_error",
+            "missing required placeholder",
+        ),
+    ] {
+        let source = with_target.replace(needle, replacement);
+        let errors = errors_for(&source);
+        let error = error_at(&errors, path);
+        assert!(
+            error.message.contains(message),
+            "{path}: got {:?}",
+            error.message
+        );
+    }
+    let unknown_target_key = errors_for(&with_target.replace(
+        "version_marker = \"Toy\"",
+        "version_marker = \"Toy\"\nextra = true",
+    ));
+    assert!(error_at(&unknown_target_key, "discovery.target.extra")
+        .message
+        .contains("unknown key"));
+    let target_not_table = errors_for(&toy_manifest_toml("toy").replace(
+        "discovery_error = \"failed to find a Toy CAS interpreter: {err}\"",
+        "discovery_error = \"failed to find a Toy CAS interpreter: {err}\"\ntarget = \"bad\"",
+    ));
+    assert!(error_at(&target_not_table, "discovery.target")
+        .message
+        .contains("expected `target` to be a table"));
+}
+
+#[test]
+fn worker_v2_entrypoints_paths_env_command_and_timeout_validation() {
+    let base = toy_manifest_toml("toy");
+    let no_args = load_manifest(&base.replace("args = [\"--stdio\"]\n", ""))
+        .expect("worker args default empty");
+    assert!(no_args.worker.args.is_empty());
+
+    let list = load_manifest(&base.replace(
+        "embedded_script = \"toy/worker.py\"",
+        "embedded_scripts = [\"toy/a.py\", \"toy/b.py\"]",
+    ))
+    .expect("embedded_scripts entrypoint");
+    assert_eq!(
+        list.worker.entry_point,
+        WorkerEntryPoint::EmbeddedScripts(vec!["toy/a.py".to_string(), "toy/b.py".to_string()])
+    );
+
+    for (replacement, path, message) in [
+        (
+            "embedded_scripts = []",
+            "worker.embedded_scripts",
+            "at least one script path",
+        ),
+        (
+            "embedded_scripts = [\"/tmp/a.py\"]",
+            "worker.embedded_scripts[0]",
+            "relative path",
+        ),
+        (
+            "embedded_scripts = [\"../a.py\"]",
+            "worker.embedded_scripts[0]",
+            "parent, or root",
+        ),
+        (
+            "embedded_scripts = [\"./a.py\"]",
+            "worker.embedded_scripts[0]",
+            "parent, or root",
+        ),
+        (
+            "external_script = \"/tmp/a.py\"",
+            "worker.external_script",
+            "relative path",
+        ),
+        (
+            "external_script = \"../escape.py\"",
+            "worker.external_script",
+            "parent, or root",
+        ),
+        (
+            "external_script = \"./escape.py\"",
+            "worker.external_script",
+            "parent, or root",
+        ),
+        (
+            "embedded_script = \"../escape.py\"",
+            "worker.embedded_script",
+            "parent, or root",
+        ),
+    ] {
+        let source = base.replace("embedded_script = \"toy/worker.py\"", replacement);
+        let errors = errors_for(&source);
+        let error = error_at(&errors, path);
+        assert!(
+            error.message.contains(message),
+            "{path}: got {:?}",
+            error.message
+        );
+    }
+
+    let exclusive = errors_for(&base.replace(
+        "embedded_script = \"toy/worker.py\"",
+        "embedded_scripts = [\"toy/a.py\"]\ncommand = [\"toy\"]",
+    ));
+    assert!(error_at(&exclusive, "worker")
+        .message
+        .contains("ambiguous worker entry point"));
+
+    for (command, path, message) in [
+        (
+            "command = [\".\", \"x\"]",
+            "worker.command[0]",
+            "must not be `.` or `..`",
+        ),
+        (
+            "command = [\"..\"]",
+            "worker.command[0]",
+            "must not be `.` or `..`",
+        ),
+        (
+            "command = [\"toy\", \"\"]",
+            "worker.command[1]",
+            "non-empty string without control characters",
+        ),
+        (
+            "command = [\"toy\", \"bad\\u0007arg\"]",
+            "worker.command[1]",
+            "non-empty string without control characters",
+        ),
+    ] {
+        let source = base.replace("embedded_script = \"toy/worker.py\"", command);
+        let errors = errors_for(&source);
+        let error = error_at(&errors, path);
+        assert!(
+            error.message.contains(message),
+            "{command}: got {:?}",
+            error.message
+        );
+    }
+    let valid_command = load_manifest(&base.replace(
+        "embedded_script = \"toy/worker.py\"",
+        "command = [\"/usr/bin/env\", \"toy-worker\"]",
+    ))
+    .expect("command entrypoint validates");
+    assert_eq!(
+        valid_command.worker.entry_point,
+        WorkerEntryPoint::Command(vec!["/usr/bin/env".to_string(), "toy-worker".to_string()])
+    );
+
+    let env_not_table =
+        errors_for(&base.replace("[worker.env]\nTOY_MODE = \"strict\"", "env = \"bad\""));
+    assert!(error_at(&env_not_table, "worker.env")
+        .message
+        .contains("expected a table"));
+    let bad_env_key =
+        errors_for(&base.replace("TOY_MODE = \"strict\"", "\"BAD-KEY\" = \"strict\""));
+    assert!(error_at(&bad_env_key, "worker.env.BAD-KEY")
+        .message
+        .contains("invalid environment variable name"));
+    let bad_env_value =
+        errors_for(&base.replace("TOY_MODE = \"strict\"", "TOY_MODE = \"bad\\u0007value\""));
+    assert!(error_at(&bad_env_value, "worker.env.TOY_MODE")
+        .message
+        .contains("control characters"));
+    let non_string_env_value = errors_for(&base.replace("TOY_MODE = \"strict\"", "TOY_MODE = 3"));
+    assert!(error_at(&non_string_env_value, "worker.env.TOY_MODE")
+        .message
+        .contains("expected a string value"));
+
+    for timeout in ["0", "-1"] {
+        let source = base.replace(
+            "startup_timeout_secs = 5",
+            &format!("startup_timeout_secs = {timeout}"),
+        );
+        let errors = errors_for(&source);
+        assert!(error_at(&errors, "worker.startup_timeout_secs")
+            .message
+            .contains("positive integer"));
+    }
+    assert!(
+        load_manifest(&base.replace("startup_timeout_secs = 5", "startup_timeout_secs = 1"))
+            .is_ok()
+    );
+}
+
+#[test]
+fn catalog_v2_kinds_inline_entries_and_validation() {
+    let base = toy_manifest_toml("toy");
+    let no_catalog = load_manifest(&base).expect("catalog omitted");
+    assert_eq!(no_catalog.catalog, None);
+
+    let inline = r##"[catalog]
+kind = "inline"
+
+[[catalog.constants]]
+slug = "c"
+token = "#c"
+title = "Speed of light"
+description = "Speed of light in vacuum"
+value = "299792458"
+units = "m s^-1"
+physical = true
+aliases = ["speed_of_light"]
+latex = "c"
+provenance = "Toy catalog"
+
+[[catalog.constants]]
+slug = "golden_ratio"
+token = "golden_ratio"
+title = "Golden ratio"
+description = "Golden ratio"
+value = "1.618033988749895"
+aliases = []
+"##;
+    let manifest = load_manifest(&with_catalog(&base, inline)).expect("inline catalog");
+    let catalog = manifest.catalog.expect("catalog parsed");
+    assert_eq!(catalog.kind, CatalogKind::Inline);
+    assert_eq!(catalog.constants.len(), 2);
+    let c = &catalog.constants[0];
+    assert_eq!(c.slug, "c");
+    assert_eq!(c.token, "#c");
+    assert_eq!(c.title, "Speed of light");
+    assert_eq!(c.description, "Speed of light in vacuum");
+    assert_eq!(c.value, "299792458");
+    assert_eq!(c.units.as_deref(), Some("m s^-1"));
+    assert!(c.physical);
+    assert_eq!(c.aliases, vec!["speed_of_light"]);
+    assert_eq!(c.latex.as_deref(), Some("c"));
+    assert_eq!(c.provenance.as_deref(), Some("Toy catalog"));
+    let second = &catalog.constants[1];
+    assert!(!second.physical);
+    assert_eq!(second.units, None);
+    assert_eq!(second.latex, None);
+    assert_eq!(second.provenance, None);
+    assert!(second.aliases.is_empty());
+
+    for kind in ["worker", "none", "qalculate"] {
+        let block = format!("[catalog]\nkind = \"{kind}\"");
+        let manifest = load_manifest(&with_catalog(&base, &block)).expect("catalog kind");
+        assert_eq!(manifest.catalog.expect("catalog").kind, {
+            match kind {
+                "worker" => CatalogKind::Worker,
+                "none" => CatalogKind::None,
+                _ => CatalogKind::Qalculate,
+            }
+        });
+    }
+
+    let missing_kind = errors_for(&with_catalog(&base, "[catalog]\nkind = \"\""));
+    assert!(error_at(&missing_kind, "catalog.kind")
+        .message
+        .contains("unsupported catalog kind"));
+    let unsupported_kind = errors_for(&with_catalog(&base, "[catalog]\nkind = \"scipy\""));
+    assert!(error_at(&unsupported_kind, "catalog.kind")
+        .message
+        .contains("unsupported catalog kind"));
+    let non_inline_constants = errors_for(&with_catalog(
+        &base,
+        "[catalog]\nkind = \"worker\"\n\n[[catalog.constants]]\nslug = \"c\"",
+    ));
+    assert!(error_at(&non_inline_constants, "catalog.constants")
+        .message
+        .contains("only allowed when catalog.kind = \"inline\""));
+    let unknown_catalog_key = errors_for(&with_catalog(
+        &base,
+        "[catalog]\nkind = \"none\"\nextra = true",
+    ));
+    assert!(error_at(&unknown_catalog_key, "catalog.extra")
+        .message
+        .contains("unknown key"));
+
+    let inline_missing_constants = errors_for(&with_catalog(&base, "[catalog]\nkind = \"inline\""));
+    assert!(error_at(&inline_missing_constants, "catalog.constants")
+        .message
+        .contains("missing required key"));
+    let inline_empty_constants = errors_for(&with_catalog(
+        &base,
+        "[catalog]\nkind = \"inline\"\nconstants = []",
+    ));
+    assert!(error_at(&inline_empty_constants, "catalog.constants")
+        .message
+        .contains("expected an array of tables"));
+    let inline_zero_entries = errors_for(&with_catalog(
+        &base,
+        "[catalog]\nkind = \"inline\"\n\n[[catalog.constants]]\n",
+    ));
+    assert!(!inline_zero_entries.is_empty());
+
+    for (old, new, path, message) in [
+        (
+            "slug = \"c\"",
+            "",
+            "catalog.constants[0].slug",
+            "missing required key",
+        ),
+        (
+            "slug = \"c\"",
+            "slug = \"Bad-Slug\"",
+            "catalog.constants[0].slug",
+            "invalid catalog slug",
+        ),
+        (
+            "token = \"#c\"",
+            "",
+            "catalog.constants[0].token",
+            "missing required key",
+        ),
+        (
+            "title = \"Speed of light\"",
+            "title = \"\"",
+            "catalog.constants[0].title",
+            "must not be empty",
+        ),
+        (
+            "description = \"Speed of light in vacuum\"",
+            "",
+            "catalog.constants[0].description",
+            "missing required key",
+        ),
+        (
+            "value = \"299792458\"",
+            "",
+            "catalog.constants[0].value",
+            "missing required key",
+        ),
+        (
+            "units = \"m s^-1\"",
+            "units = \"\"",
+            "catalog.constants[0].units",
+            "must not be empty",
+        ),
+        (
+            "physical = true",
+            "physical = \"yes\"",
+            "catalog.constants[0].physical",
+            "expected `physical` to be a boolean",
+        ),
+        (
+            "aliases = [\"speed_of_light\"]",
+            "aliases = \"speed_of_light\"",
+            "catalog.constants[0].aliases",
+            "expected `aliases` to be an array of strings",
+        ),
+        (
+            "aliases = [\"speed_of_light\"]",
+            "",
+            "catalog.constants[0].aliases",
+            "missing required key",
+        ),
+        (
+            "latex = \"c\"",
+            "latex = \"\"",
+            "catalog.constants[0].latex",
+            "must not be empty",
+        ),
+        (
+            "provenance = \"Toy catalog\"",
+            "provenance = \"\"",
+            "catalog.constants[0].provenance",
+            "must not be empty",
+        ),
+    ] {
+        let source = with_catalog(&base, inline).replace(old, new);
+        let errors = errors_for(&source);
+        let error = error_at(&errors, path);
+        assert!(
+            error.message.contains(message),
+            "{path}: got {:?}",
+            error.message
+        );
+    }
+    let unknown_constant_key = errors_for(&with_catalog(&base, inline).replace(
+        "title = \"Speed of light\"",
+        "title = \"Speed of light\"\nextra = true",
+    ));
+    assert!(
+        error_at(&unknown_constant_key, "catalog.constants[0].extra")
+            .message
+            .contains("unknown key")
+    );
+    let duplicate_slug =
+        errors_for(&with_catalog(&base, inline).replace("slug = \"golden_ratio\"", "slug = \"c\""));
+    assert!(error_at(&duplicate_slug, "catalog.constants[1].slug")
+        .message
+        .contains("duplicate catalog constant slug `c`"));
+}
+
+#[test]
+fn syntax_lowering_and_adapter_validation() {
+    let base = toy_manifest_toml("toy");
+    let default = load_manifest(&base).expect("default lowering");
+    assert_eq!(default.syntax.lowering, LoweringKind::Manifest);
+    assert_eq!(default.syntax.adapter, None);
+
+    let invalid_lowering =
+        errors_for(&base.replace("[syntax]\n", "[syntax]\nlowering = \"runtime\"\n"));
+    assert!(error_at(&invalid_lowering, "syntax.lowering")
+        .message
+        .contains("unsupported lowering"));
+
+    let missing_adapter =
+        errors_for(&base.replace("[syntax]\n", "[syntax]\nlowering = \"builtin_adapter\"\n"));
+    assert!(error_at(&missing_adapter, "syntax.adapter")
+        .message
+        .contains("missing required key `adapter`"));
+
+    let invalid_adapter = errors_for(&base.replace(
+        "[syntax]\n",
+        "[syntax]\nlowering = \"builtin_adapter\"\nadapter = \"toy\"\n",
+    ));
+    assert!(error_at(&invalid_adapter, "syntax.adapter")
+        .message
+        .contains("invalid built-in lowering adapter"));
+
+    let adapter_with_manifest =
+        errors_for(&base.replace("[syntax]\n", "[syntax]\nadapter = \"sage\"\n"));
+    assert!(error_at(&adapter_with_manifest, "syntax.adapter")
+        .message
+        .contains("only allowed when lowering"));
+
+    let custom_builtin_adapter = errors_for(&base.replace(
+        "[syntax]\n",
+        "[syntax]\nlowering = \"builtin_adapter\"\nadapter = \"sage\"\n",
+    ));
+    assert!(error_at(&custom_builtin_adapter, "syntax.lowering")
+        .message
+        .contains("only built-in manifests"));
+
+    let mismatched = errors_for(
+        &QALCULATE_MANIFEST_TOML.replace("adapter = \"qalculate\"", "adapter = \"sage\""),
+    );
+    assert!(error_at(&mismatched, "syntax.adapter")
+        .message
+        .contains("does not match built-in backend id"));
+}
+
+fn write_user_manifest(config_dir: &Path, file: &str, source: &str) -> PathBuf {
+    let dir = config_dir.join("manifests");
+    std::fs::create_dir_all(&dir).expect("create manifests dir");
+    let path = dir.join(file);
+    std::fs::write(&path, source).expect("write user manifest");
+    path
+}
+
+#[test]
+fn registry_loads_builtins_descriptors_capabilities_metadata_and_sources() {
+    let registry = BackendRegistry::builtins().expect("builtins registry");
+    assert_eq!(registry.len(), 5);
+    assert!(!registry.is_empty());
+    assert!(registry.user_errors().is_empty());
+    let manifests = registry.manifests();
+    let ids: Vec<&str> = manifests.iter().map(|m| m.backend.id.as_str()).collect();
+    assert_eq!(ids, vec!["sage", "sympy", "maxima", "qalculate", "pari_gp"]);
+    for (id, expected_descriptor) in [
+        (BackendId::Sage, BackendDescriptor::sage()),
+        (BackendId::SymPy, BackendDescriptor::sympy()),
+        (BackendId::Maxima, BackendDescriptor::maxima()),
+        (BackendId::Qalculate, BackendDescriptor::qalculate()),
+        (BackendId::PariGp, BackendDescriptor::pari_gp()),
+    ] {
+        let manifest = registry.get(id).expect("builtin manifest");
+        assert_eq!(registry.descriptor(id), Some(expected_descriptor.clone()));
+        assert_eq!(
+            registry.capabilities(id),
+            Some(expected_descriptor.capabilities)
+        );
+        assert_eq!(
+            registry.metadata(id).map(|meta| meta.id.as_str()),
+            Some(id.as_str())
+        );
+        assert_eq!(registry.manifest_source(id), None);
+        assert!(manifest.descriptor_matches(&expected_descriptor));
+    }
+    let custom = BackendId::custom("custom_missing").unwrap();
+    assert_eq!(registry.get(custom), None);
+    assert_eq!(registry.descriptor(custom), None);
+    assert_eq!(registry.capabilities(custom), None);
+    assert_eq!(registry.metadata(custom), None);
+    assert_eq!(registry.manifest_source(custom), None);
+
+    let missing_config = fresh_dir("registry-missing-config");
+    let empty = BackendRegistry::load_from_config_dir(&missing_config).expect("missing dir ok");
+    assert_eq!(empty.len(), 5);
+    assert!(empty.user_errors().is_empty());
+    drop(std::fs::remove_dir_all(&missing_config));
+}
+
+#[test]
+fn registry_loads_custom_manifests_sorted_with_descriptor_and_source() {
+    let config = fresh_dir("registry-custom");
+    let b_path = write_user_manifest(
+        &config,
+        "b.toml",
+        &toy_manifest_toml("custom_b").replace("toy_override", "custom_b_override"),
+    );
+    let a_path = write_user_manifest(
+        &config,
+        "a.toml",
+        &toy_manifest_toml("custom_a").replace("toy_override", "custom_a_override"),
+    );
+    let registry = BackendRegistry::load_from_config_dir(&config).expect("load registry");
+    assert!(
+        registry.user_errors().is_empty(),
+        "{:?}",
+        registry.user_errors()
+    );
+    assert_eq!(registry.len(), 7);
+    let ids: Vec<&str> = registry
+        .manifests()
+        .iter()
+        .map(|manifest| manifest.backend.id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        vec![
+            "sage",
+            "sympy",
+            "maxima",
+            "qalculate",
+            "pari_gp",
+            "custom_a",
+            "custom_b"
+        ]
+    );
+    let custom_a = BackendId::custom("custom_a").unwrap();
+    let manifest = registry.get(custom_a).expect("custom_a loaded");
+    assert_eq!(manifest.backend.display_name, "Toy CAS");
+    let descriptor = registry.descriptor(custom_a).expect("custom descriptor");
+    assert_eq!(descriptor.id, custom_a);
+    assert_eq!(descriptor.display_name, "Toy CAS");
+    assert!(manifest.descriptor_matches(&descriptor));
+    assert_eq!(
+        registry.capabilities(custom_a),
+        Some(descriptor.capabilities)
+    );
+    assert_eq!(registry.manifest_source(custom_a), Some(a_path.as_path()));
+    assert_eq!(
+        registry.manifest_source(BackendId::custom("custom_b").unwrap()),
+        Some(b_path.as_path())
+    );
+    assert_eq!(registry.metadata(custom_a).unwrap().code_label, "Toy");
+    assert!(registry.manifest_source(BackendId::Sage).is_none());
+
+    // Without manifest metadata, custom BackendId/descriptor fallback is
+    // conservative and never panics.
+    let fallback_descriptor = custom_a.descriptor();
+    assert_eq!(fallback_descriptor.id, custom_a);
+    assert_eq!(fallback_descriptor.display_name, "custom_a");
+    let fallback_caps = BackendCapabilities::for_backend(custom_a);
+    assert!(!fallback_caps.backend.is_builtin());
+    assert_eq!(
+        fallback_caps.cancellation_strategy,
+        CancellationStrategy::None
+    );
+    for feature in BackendFeature::ALL {
+        assert!(!fallback_caps.supports(feature));
+    }
+    assert_eq!(custom_a.display_name(), "custom_a");
+    assert_eq!(custom_a.code_label(), "custom_a");
+    assert_eq!(custom_a.as_str(), "custom_a");
+
+    let again = BackendRegistry::load_from_config_dir(&config).expect("reload registry");
+    assert_eq!(registry, again);
+    let _ = std::fs::remove_dir_all(&config);
+}
+
+#[test]
+fn registry_reports_reserved_duplicate_override_invalid_and_per_file_errors() {
+    let config = fresh_dir("registry-errors");
+    let reserved = write_user_manifest(
+        &config,
+        "a_reserved.toml",
+        &toy_manifest_toml("sage").replace("toy_override", "reserved_override"),
+    );
+    let first = write_user_manifest(
+        &config,
+        "b_first.toml",
+        &toy_manifest_toml("custom_dup").replace("toy_override", "dup_key_one"),
+    );
+    let duplicate = write_user_manifest(
+        &config,
+        "c_duplicate.toml",
+        &toy_manifest_toml("custom_dup").replace("toy_override", "dup_key_two"),
+    );
+    let invalid = write_user_manifest(&config, "d_invalid.toml", &toy_manifest_toml("Bad ID"));
+    let override_dup = write_user_manifest(
+        &config,
+        "e_override.toml",
+        &toy_manifest_toml("custom_other").replace("toy_override", "dup_key_one"),
+    );
+    let valid = write_user_manifest(
+        &config,
+        "f_valid.toml",
+        &toy_manifest_toml("custom_valid").replace("toy_override", "valid_override"),
+    );
+
+    let registry = BackendRegistry::load_from_config_dir(&config).expect("load registry");
+    assert_eq!(registry.len(), 7);
+    assert!(registry
+        .get(BackendId::custom("custom_dup").unwrap())
+        .is_some());
+    assert!(registry
+        .get(BackendId::custom("custom_valid").unwrap())
+        .is_some());
+    assert!(registry
+        .get(BackendId::custom("custom_other").unwrap())
+        .is_none());
+    assert_eq!(
+        registry.manifest_source(BackendId::custom("custom_valid").unwrap()),
+        Some(valid.as_path())
+    );
+
+    let error_files: Vec<PathBuf> = registry
+        .user_errors()
+        .iter()
+        .map(|error| error.file.clone())
+        .collect();
+    assert_eq!(
+        error_files,
+        vec![reserved, duplicate, invalid, override_dup]
+    );
+    assert!(registry.user_errors()[0]
+        .errors
+        .iter()
+        .any(|error| error.path == "backend.id"
+            && error.message.contains("reserved by a built-in manifest")));
+    assert!(registry.user_errors()[1]
+        .errors
+        .iter()
+        .any(|error| error.path == "backend.id"
+            && error.message.contains("duplicate backend id `custom_dup`")));
+    assert!(registry.user_errors()[2]
+        .errors
+        .iter()
+        .any(|error| error.path == "backend.id"));
+    assert!(registry.user_errors()[3]
+        .errors
+        .iter()
+        .any(|error| error.path == "backend.override_key"
+            && error
+                .message
+                .contains("override_key `dup_key_one` is already used")));
+    assert_eq!(
+        registry.manifest_source(BackendId::custom("custom_dup").unwrap()),
+        Some(first.as_path())
+    );
+
+    let again = BackendRegistry::load_from_config_dir(&config).expect("reload registry");
+    assert_eq!(registry, again);
+    let _ = std::fs::remove_dir_all(&config);
 }
 
 fn fresh_dir(label: &str) -> PathBuf {

@@ -721,7 +721,7 @@ fn settings_backend_defaults_legacy_and_roundtrip() {
     .unwrap();
     let unknown = load_settings(&dir);
     assert_eq!(unknown.layout, LayoutMode::Desk);
-    assert_eq!(unknown.backend, BackendId::Sage);
+    assert_eq!(unknown.backend, BackendId::custom("mystery").unwrap());
 
     // SymPy selection and both interpreter overrides persist.
     let settings = Settings {
@@ -893,7 +893,7 @@ fn maxima_path_settings_and_history_backend_fallback_are_permissive() {
     .unwrap();
     let legacy = load_history(&dir);
     assert_eq!(legacy.len(), 1);
-    assert_eq!(legacy[0].backend, BackendId::Sage);
+    assert_eq!(legacy[0].backend, BackendId::custom("mystery").unwrap());
 
     fs::write(
         dir.join("history.json"),

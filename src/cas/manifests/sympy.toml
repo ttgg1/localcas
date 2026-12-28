@@ -1,4 +1,4 @@
-schema_version = 1
+schema_version = 2
 
 [backend]
 id = "sympy"
@@ -6,7 +6,13 @@ display_name = "SymPy"
 raw_code_label = "raw SymPy code"
 thread_prefix = "sympy"
 
+code_label = "SymPy"
+error_label = "SymPy error"
+override_key = "sympy_python"
+override_env = ""
+
 [discovery]
+mode = "python_probe"
 probe = "import sympy"
 missing_interpreter_error = "no Python interpreter able to import sympy was found; install sympy or set the SymPy Python path in Settings; tried: {failures}"
 discovery_error = "failed to find a SymPy-capable Python interpreter: {err}"
@@ -50,7 +56,12 @@ session_assignments = true
 replay = true
 advanced_helpers = false
 
+[catalog]
+kind = "worker"
+
 [syntax]
+lowering = "builtin_adapter"
+adapter = "sympy"
 raw_prefix = "sympy:"
 assignment_template = "{name} = {value}"
 constant_template = "var('{name}')"

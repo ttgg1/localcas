@@ -405,6 +405,7 @@ pub fn outcome_from_result_for_backend(
                     BackendId::Maxima => "Maxima error".to_string(),
                     BackendId::Qalculate => "Qalculate! error".to_string(),
                     BackendId::PariGp => "PARI/GP error".to_string(),
+                    BackendId::Custom(_) => format!("{} error", backend.display_name()),
                 }),
         },
         Ok(result) => {

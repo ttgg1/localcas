@@ -91,6 +91,7 @@ fn spawn_process_backend(
         BackendId::Maxima => BackendHandle::spawn_maxima(maxima_path, plot_dir, notify),
         BackendId::Qalculate => BackendHandle::spawn_qalculate(qalc_path, plot_dir, notify),
         BackendId::PariGp => BackendHandle::spawn_pari_gp(gp_path, plot_dir, notify),
+        BackendId::Custom(_) => BackendHandle::unsupported(backend),
     }
 }
 
@@ -104,6 +105,14 @@ pub(super) fn lower_input_for_backend(
         BackendId::Maxima => MaximaLowering::new().lower(input),
         BackendId::Qalculate => QalculateLowering::new().lower(input),
         BackendId::PariGp => PariGpLowering::new().lower(input),
+        BackendId::Custom(_) => Err(vec![Diagnostic {
+            span: crate::mathlang::diagnostics::Span::new(0, input.len()),
+            message: format!(
+                "unsupported by {} backend: custom manifest lowering is not available yet",
+                backend.display_name()
+            ),
+            hint: None,
+        }]),
     }
 }
 

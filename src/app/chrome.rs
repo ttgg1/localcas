@@ -524,6 +524,7 @@ impl LocalCasApp {
                 BackendId::Maxima => self.settings.maxima_path != old_maxima_path,
                 BackendId::Qalculate => self.settings.qalc_path != old_qalc_path,
                 BackendId::PariGp => self.settings.gp_path != old_gp_path,
+                BackendId::Custom(_) => false,
             };
             let backend_changed = self.settings.backend != old_backend;
             self.settings.export_format = self.settings_export_format;

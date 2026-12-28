@@ -9,43 +9,46 @@
 //! `src/cas/manifests/` as canonical schema examples; existing runtime lowering
 //! remains the default.
 //!
-//! Schema v1 `[discovery]` mirrors the generic [`WorkerSpec`](crate::cas::worker::WorkerSpec)
-//! Python probe, proxy interpreter candidates, and error templates. Backend
-//! custom discovery hooks (for example Maxima's separate `maxima --version`
-//! executable validation and PARI/GP's `gp --version` validation before Python
-//! proxy discovery) are runtime-only and cannot be expressed as data in this
-//! schema version; runtime discovery stays authoritative.
+//! Schema v2 `[discovery]` supports the generic Python probe mode and a
+//! `direct` probe-free mode, plus optional `[discovery.target]` metadata for
+//! validating a backend executable (for example `maxima --version`, `qalc
+//! --version`, or `gp --version`) before Python proxy discovery. Loading stays
+//! pure metadata: no processes are executed.
 //!
-//! # Schema version 1
+//! # Schema version 2
 //!
-//! Every manifest requires `schema_version = 1` and these tables:
+//! Every manifest requires `schema_version = 2` and these tables:
 //!
-//! - `[backend]`: `id` (lowercase slug), `display_name`, `raw_code_label`,
-//!   `thread_prefix`.
-//! - `[discovery]`: `probe` Python snippet, ordered
-//!   `[[discovery.candidates]]` tables with `program` and optional `args`, plus
-//!   `missing_interpreter_error` (`{failures}` placeholder) and
-//!   `discovery_error` (`{err}` placeholder) templates.
-//! - `[worker]`: `protocol = "json_lines"`, `startup_timeout_secs`, `args`,
-//!   and exactly one entry point: relative `embedded_script`,
-//!   `external_script`, or a non-empty `command` string array.
+//! - `[backend]`: `id` (lowercase custom slug or built-in id), `display_name`,
+//!   `code_label`, `error_label`, `raw_code_label`, `thread_prefix`,
+//!   `override_key`, and optional `override_env`.
+//! - `[discovery]`: `mode = "python_probe" | "direct"` (default
+//!   `python_probe`). Python-probe discovery requires `probe`, ordered
+//!   `[[discovery.candidates]]` tables (`program` and optional `args`),
+//!   `missing_interpreter_error` (`{failures}`), and `discovery_error`
+//!   (`{err}`), and may declare `[discovery.target]` program/version
+//!   validation metadata. Direct mode allows only `mode`.
+//! - `[worker]`: `protocol = "json_lines"`, `startup_timeout_secs >= 1`,
+//!   optional `args` (default `[]`), optional `env` table, and exactly one
+//!   entry point: relative `embedded_script`, relative `embedded_scripts`
+//!   list, relative `external_script`, or a non-empty `command` string array.
 //! - `[capabilities]`: every [`BackendFeature`] snake_case key as a boolean plus
 //!   `cancellation_strategy` (`"kill_and_replay"` or `"none"`).
-//! - `[syntax]`: `raw_prefix`, operator spellings (`equation_operator`,
-//!   `add_operator`, `subtract_operator`, `multiply_operator`,
-//!   `divide_operator`, `power_operator`), structural templates
-//!   (`assignment_template`, `constant_template`, `call_template`,
-//!   `cross_template`, `factorial_template`,
-//!   `physical_constant_template`), and the `[syntax.constants]` and
-//!   `[syntax.functions]` mapping tables. Function values are either templates
-//!   using `{args}`/positional placeholders (`{0}`, `{1}`, ...) or a bare
-//!   callee identifier rendered through `call_template`.
+//! - `[catalog]` optional: `kind = "worker" | "none" | "inline" | "qalculate"`;
+//!   `inline` requires one or more `[[catalog.constants]]` entries with
+//!   `slug`, `token`, `title`, `description`, `value`, `aliases`, and optional
+//!   `units`, `physical`, `latex`, `provenance`.
+//! - `[syntax]`: optional `lowering = "manifest" | "builtin_adapter"`
+//!   (default `manifest`), optional `adapter` (required for
+//!   `builtin_adapter`, must match a built-in backend id), `raw_prefix`,
+//!   operator spellings, structural templates, and the `[syntax.constants]`
+//!   and `[syntax.functions]` mapping tables.
 //!
 //! Unknown keys at every level are rejected so typos fail loudly. Validation
-//! also rejects control characters in template sources and rejects `./`
-//! (`Component::CurDir`) path segments in relative `embedded_script` entries.
-//! Validation diagnostics carry the TOML path plus line/column when the parser
-//! provides a span.
+//! also rejects control characters in template/command/env fields and rejects
+//! absolute paths, `..`, and `./` (`Component::CurDir`) path segments in
+//! relative script entries. Validation diagnostics carry the TOML path plus
+//! line/column when the parser provides a span.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -63,7 +66,7 @@ use crate::mathlang::diagnostics::{Diagnostic, Span};
 use crate::mathlang::CalculationKind;
 
 /// Current stable manifest schema version.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Canonical SageMath manifest TOML.
 pub const SAGE_MANIFEST_TOML: &str = include_str!("manifests/sage.toml");
@@ -82,25 +85,63 @@ const ROOT_KEYS: &[&str] = &[
     "discovery",
     "worker",
     "capabilities",
+    "catalog",
     "syntax",
 ];
-const BACKEND_KEYS: &[&str] = &["id", "display_name", "raw_code_label", "thread_prefix"];
+const BACKEND_KEYS: &[&str] = &[
+    "id",
+    "display_name",
+    "code_label",
+    "error_label",
+    "raw_code_label",
+    "thread_prefix",
+    "override_key",
+    "override_env",
+];
 const DISCOVERY_KEYS: &[&str] = &[
+    "mode",
     "probe",
     "candidates",
     "missing_interpreter_error",
     "discovery_error",
+    "target",
+];
+const DISCOVERY_TARGET_KEYS: &[&str] = &[
+    "program_candidates",
+    "version_args",
+    "version_marker",
+    "version_source",
+    "program_env",
+    "version_env",
+    "missing_error",
 ];
 const CANDIDATE_KEYS: &[&str] = &["program", "args"];
 const WORKER_KEYS: &[&str] = &[
     "protocol",
     "startup_timeout_secs",
     "args",
+    "env",
     "embedded_script",
+    "embedded_scripts",
     "external_script",
     "command",
 ];
+const CATALOG_KEYS: &[&str] = &["kind", "constants"];
+const CATALOG_CONSTANT_KEYS: &[&str] = &[
+    "slug",
+    "token",
+    "title",
+    "description",
+    "value",
+    "units",
+    "physical",
+    "aliases",
+    "latex",
+    "provenance",
+];
 const SYNTAX_KEYS: &[&str] = &[
+    "lowering",
+    "adapter",
     "raw_prefix",
     "assignment_template",
     "constant_template",
@@ -206,13 +247,17 @@ pub struct ManifestDirectoryLoad {
     pub errors: Vec<ManifestFileError>,
 }
 
-/// Validated backend metadata.
+/// Validated backend UI/runtime metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BackendMetadata {
     pub id: String,
     pub display_name: String,
+    pub code_label: String,
+    pub error_label: String,
     pub raw_code_label: String,
     pub thread_prefix: String,
+    pub override_key: String,
+    pub override_env: String,
 }
 
 /// One ordered interpreter candidate from a manifest.
@@ -222,13 +267,62 @@ pub struct ManifestCandidate {
     pub args: Vec<String>,
 }
 
+/// How interpreter discovery runs for a manifest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiscoveryMode {
+    PythonProbe,
+    Direct,
+}
+
+impl DiscoveryMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            DiscoveryMode::PythonProbe => "python_probe",
+            DiscoveryMode::Direct => "direct",
+        }
+    }
+}
+
+/// Streams captured when probing `[discovery.target]` version output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VersionSource {
+    Stdout,
+    Stderr,
+    Both,
+}
+
+impl VersionSource {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            VersionSource::Stdout => "stdout",
+            VersionSource::Stderr => "stderr",
+            VersionSource::Both => "both",
+        }
+    }
+}
+
+/// Target executable validation metadata for Python-proxy backends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscoveryTarget {
+    pub program_candidates: Vec<String>,
+    pub version_args: Vec<String>,
+    pub version_marker: Option<String>,
+    pub version_source: VersionSource,
+    pub program_env: Option<String>,
+    pub version_env: Option<String>,
+    pub missing_error: Template,
+}
+
 /// Interpreter discovery and probe settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscoveryConfig {
-    pub probe: String,
+    pub mode: DiscoveryMode,
+    /// Probe snippet for `mode = "python_probe"`; `None` for direct mode.
+    pub probe: Option<String>,
     pub candidates: Vec<ManifestCandidate>,
-    pub missing_interpreter_error: Template,
-    pub discovery_error: Template,
+    pub missing_interpreter_error: Option<Template>,
+    pub discovery_error: Option<Template>,
+    pub target: Option<DiscoveryTarget>,
 }
 
 /// Supported worker wire protocols.
@@ -250,6 +344,7 @@ impl WorkerProtocol {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WorkerEntryPoint {
     EmbeddedScript(String),
+    EmbeddedScripts(Vec<String>),
     ExternalScript(String),
     Command(Vec<String>),
 }
@@ -261,6 +356,97 @@ pub struct WorkerConfig {
     pub entry_point: WorkerEntryPoint,
     pub startup_timeout_secs: u64,
     pub args: Vec<String>,
+    pub env: BTreeMap<String, String>,
+}
+
+/// Kind of constants catalog provided by a backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CatalogKind {
+    Worker,
+    None,
+    Inline,
+    Qalculate,
+}
+
+impl CatalogKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            CatalogKind::Worker => "worker",
+            CatalogKind::None => "none",
+            CatalogKind::Inline => "inline",
+            CatalogKind::Qalculate => "qalculate",
+        }
+    }
+}
+
+/// One static inline constant entry from a manifest catalog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogConstant {
+    pub slug: String,
+    pub token: String,
+    pub title: String,
+    pub description: String,
+    pub value: String,
+    pub units: Option<String>,
+    pub physical: bool,
+    pub aliases: Vec<String>,
+    pub latex: Option<String>,
+    pub provenance: Option<String>,
+}
+
+/// Manifest `[catalog]` configuration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogConfig {
+    pub kind: CatalogKind,
+    pub constants: Vec<CatalogConstant>,
+}
+
+/// Syntax lowering mode selected by a manifest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoweringKind {
+    Manifest,
+    BuiltinAdapter,
+}
+
+impl LoweringKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            LoweringKind::Manifest => "manifest",
+            LoweringKind::BuiltinAdapter => "builtin_adapter",
+        }
+    }
+}
+
+/// Built-in lowering adapter identifiers for `[syntax] lowering = "builtin_adapter"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuiltinAdapter {
+    Sage,
+    SymPy,
+    Maxima,
+    Qalculate,
+    PariGp,
+}
+
+impl BuiltinAdapter {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            BuiltinAdapter::Sage => "sage",
+            BuiltinAdapter::SymPy => "sympy",
+            BuiltinAdapter::Maxima => "maxima",
+            BuiltinAdapter::Qalculate => "qalculate",
+            BuiltinAdapter::PariGp => "pari_gp",
+        }
+    }
+
+    pub const fn backend_id(self) -> BackendId {
+        match self {
+            BuiltinAdapter::Sage => BackendId::Sage,
+            BuiltinAdapter::SymPy => BackendId::SymPy,
+            BuiltinAdapter::Maxima => BackendId::Maxima,
+            BuiltinAdapter::Qalculate => BackendId::Qalculate,
+            BuiltinAdapter::PariGp => BackendId::PariGp,
+        }
+    }
 }
 
 /// Declarative capability table matching every [`BackendFeature`] family plus
@@ -291,7 +477,7 @@ impl ManifestCapabilities {
                 .all(|feature| self.supports(*feature) == capabilities.supports(*feature))
     }
 
-    /// Materialize runtime capability metadata for a built-in backend id.
+    /// Materialize runtime capability metadata for a backend id.
     pub fn to_backend_capabilities(&self, backend: BackendId) -> BackendCapabilities {
         BackendCapabilities {
             backend,
@@ -418,6 +604,8 @@ impl Template {
 /// Manifest syntax mapping used by [`ManifestLowering`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyntaxMapping {
+    pub lowering: LoweringKind,
+    pub adapter: Option<BuiltinAdapter>,
     pub raw_prefix: String,
     pub assignment_template: Template,
     pub constant_template: Template,
@@ -443,6 +631,7 @@ pub struct BackendManifest {
     pub discovery: DiscoveryConfig,
     pub worker: WorkerConfig,
     pub capabilities: ManifestCapabilities,
+    pub catalog: Option<CatalogConfig>,
     pub syntax: SyntaxMapping,
 }
 
@@ -451,12 +640,58 @@ impl BackendManifest {
         BackendId::from_stable_id(&self.backend.id)
     }
 
+    /// Runtime descriptor built from this manifest's id, display name, and
+    /// capability table.
+    pub fn descriptor(&self) -> Option<BackendDescriptor> {
+        BackendId::descriptor_from_manifest(self)
+    }
+
     /// Check metadata, capability table, and cancellation strategy against a
     /// runtime descriptor.
     pub fn descriptor_matches(&self, descriptor: &BackendDescriptor) -> bool {
         self.backend_id() == Some(descriptor.id)
             && self.backend.display_name == descriptor.display_name
             && self.capabilities.matches(&descriptor.capabilities)
+    }
+}
+
+/// Compile-time embedded worker script source for built-in manifest paths.
+///
+/// Built-in manifests reference embedded files from `src/cas/worker/` and the
+/// Sage worker chunks under `src/sage/worker/` in runtime order. Loading a
+/// manifest never reads or executes these files; this map is the canonical
+/// compile-time lookup used by runtime launchers.
+pub fn builtin_worker_script(path: &str) -> Option<&'static str> {
+    match path {
+        "src/cas/worker/maxima_worker.py" => Some(include_str!("worker/maxima_worker.py")),
+        "src/cas/worker/pari_gp_worker.py" => Some(include_str!("worker/pari_gp_worker.py")),
+        "src/cas/worker/qalculate_worker.py" => Some(include_str!("worker/qalculate_worker.py")),
+        "src/cas/worker/sympy_worker.py" => Some(include_str!("worker/sympy_worker.py")),
+        "src/sage/worker/00_prelude.py" => Some(include_str!("../sage/worker/00_prelude.py")),
+        "src/sage/worker/10_names.py" => Some(include_str!("../sage/worker/10_names.py")),
+        "src/sage/worker/20_validation.py" => Some(include_str!("../sage/worker/20_validation.py")),
+        "src/sage/worker/25_distributions.py" => {
+            Some(include_str!("../sage/worker/25_distributions.py"))
+        }
+        "src/sage/worker/27_statistics.py" => Some(include_str!("../sage/worker/27_statistics.py")),
+        "src/sage/worker/28_constants.py" => Some(include_str!("../sage/worker/28_constants.py")),
+        "src/sage/worker/29_units_catalog.py" => {
+            Some(include_str!("../sage/worker/29_units_catalog.py"))
+        }
+        "src/sage/worker/29_units_engine.py" => {
+            Some(include_str!("../sage/worker/29_units_engine.py"))
+        }
+        "src/sage/worker/29_units_format.py" => {
+            Some(include_str!("../sage/worker/29_units_format.py"))
+        }
+        "src/sage/worker/30_helpers.py" => Some(include_str!("../sage/worker/30_helpers.py")),
+        "src/sage/worker/40_special.py" => Some(include_str!("../sage/worker/40_special.py")),
+        "src/sage/worker/45_integration_steps.py" => {
+            Some(include_str!("../sage/worker/45_integration_steps.py"))
+        }
+        "src/sage/worker/50_eval.py" => Some(include_str!("../sage/worker/50_eval.py")),
+        "src/sage/worker/60_main.py" => Some(include_str!("../sage/worker/60_main.py")),
+        _ => None,
     }
 }
 
@@ -497,7 +732,9 @@ pub fn load_manifest(source: &str) -> Result<BackendManifest, Vec<ManifestError>
     let discovery = validator.parse_discovery(root);
     let worker = validator.parse_worker(root);
     let capabilities = validator.parse_capabilities(root);
+    let catalog = validator.parse_catalog(root);
     let syntax = validator.parse_syntax(root);
+    validator.validate_lowering_reference(backend.as_ref(), syntax.as_ref());
 
     if validator.errors.is_empty() {
         if let (
@@ -521,6 +758,7 @@ pub fn load_manifest(source: &str) -> Result<BackendManifest, Vec<ManifestError>
                 discovery,
                 worker,
                 capabilities,
+                catalog,
                 syntax,
             });
         }
@@ -1281,6 +1519,59 @@ impl<'a> Validator<'a> {
         }
     }
 
+    fn optional_validated_string<F>(
+        &mut self,
+        table: &Table,
+        parent_path: &str,
+        key: &str,
+        validate: F,
+    ) -> Option<Option<String>>
+    where
+        F: FnOnce(&str) -> Result<(), String>,
+    {
+        if table.get(key).is_none() {
+            return Some(None);
+        }
+        self.validated_string(table, parent_path, key, validate)
+            .map(Some)
+    }
+
+    fn optional_string_array(
+        &mut self,
+        table: &Table,
+        parent_path: &str,
+        key: &str,
+    ) -> Option<Vec<String>> {
+        if table.get(key).is_none() {
+            return Some(Vec::new());
+        }
+        self.require_string_array(table, parent_path, key)
+    }
+
+    fn optional_bool(
+        &mut self,
+        table: &Table,
+        parent_path: &str,
+        key: &str,
+        default: bool,
+    ) -> Option<bool> {
+        let path = join_path(parent_path, key);
+        match table.get(key) {
+            Some(item) => match item.as_bool() {
+                Some(value) => Some(value),
+                None => {
+                    self.push(
+                        path,
+                        key_span(table, key).or_else(|| item.span()),
+                        format!("expected `{key}` to be a boolean"),
+                    );
+                    None
+                }
+            },
+            None => Some(default),
+        }
+    }
+
     fn validated_template(
         &mut self,
         table: &Table,
@@ -1430,11 +1721,29 @@ impl<'a> Validator<'a> {
         let display_name = self.validated_string(table, "backend", "display_name", |value| {
             validate_non_empty_text(value, "display_name")
         });
+        let code_label = self.validated_string(table, "backend", "code_label", |value| {
+            validate_non_empty_text(value, "code_label")
+        });
+        let error_label = self.validated_string(table, "backend", "error_label", |value| {
+            validate_non_empty_text(value, "error_label")
+        });
         let raw_code_label = self.validated_string(table, "backend", "raw_code_label", |value| {
             validate_non_empty_text(value, "raw_code_label")
         });
         let thread_prefix =
             self.validated_string(table, "backend", "thread_prefix", validate_thread_prefix);
+        let override_key =
+            self.validated_string(table, "backend", "override_key", validate_override_key);
+        let override_env = self
+            .optional_validated_string(table, "backend", "override_env", |value| {
+                if value.is_empty() {
+                    Ok(())
+                } else {
+                    validate_env_key(value)
+                }
+            })
+            .flatten()
+            .unwrap_or_default();
 
         if self.errors.len() != errors_before {
             return None;
@@ -1442,16 +1751,68 @@ impl<'a> Validator<'a> {
         Some(BackendMetadata {
             id: id?,
             display_name: display_name?,
+            code_label: code_label?,
+            error_label: error_label?,
             raw_code_label: raw_code_label?,
             thread_prefix: thread_prefix?,
+            override_key: override_key?,
+            override_env,
         })
     }
 
     fn parse_discovery(&mut self, root: &Table) -> Option<DiscoveryConfig> {
         let table = self.require_table(root, "", "discovery")?;
         let errors_before = self.errors.len();
-        self.reject_unknown_keys(table, "discovery", DISCOVERY_KEYS);
 
+        let mode = match table.get("mode") {
+            None => Some(DiscoveryMode::PythonProbe),
+            Some(_) => self
+                .validated_string(table, "discovery", "mode", |value| {
+                    parse_discovery_mode(value).map(|_| ())
+                })
+                .and_then(|value| parse_discovery_mode(&value).ok()),
+        };
+        let Some(mode) = mode else {
+            self.reject_unknown_keys(table, "discovery", DISCOVERY_KEYS);
+            return None;
+        };
+
+        if mode == DiscoveryMode::Direct {
+            let mut allowed = vec!["mode"];
+            for key in [
+                "probe",
+                "candidates",
+                "missing_interpreter_error",
+                "discovery_error",
+                "target",
+            ] {
+                if table.get(key).is_some() {
+                    let path = join_path("discovery", key);
+                    let span = key_span(table, key)
+                        .or_else(|| table.get(key).and_then(|item| item.span()));
+                    self.push(
+                        path,
+                        span,
+                        format!("`{key}` is not allowed when discovery.mode = \"direct\""),
+                    );
+                }
+                allowed.push(key);
+            }
+            self.reject_unknown_keys(table, "discovery", &allowed);
+            if self.errors.len() != errors_before {
+                return None;
+            }
+            return Some(DiscoveryConfig {
+                mode,
+                probe: None,
+                candidates: Vec::new(),
+                missing_interpreter_error: None,
+                discovery_error: None,
+                target: None,
+            });
+        }
+
+        self.reject_unknown_keys(table, "discovery", DISCOVERY_KEYS);
         let probe = self.validated_string(table, "discovery", "probe", |value| {
             validate_non_empty_text(value, "probe")
         });
@@ -1474,15 +1835,102 @@ impl<'a> Validator<'a> {
                 required: &["err"],
             },
         );
+        let target = if table.get("target").is_some() {
+            self.parse_discovery_target(table)
+        } else {
+            None
+        };
 
         if self.errors.len() != errors_before {
             return None;
         }
         Some(DiscoveryConfig {
-            probe: probe?,
+            mode,
+            probe: Some(probe?),
             candidates: candidates?,
-            missing_interpreter_error: missing_interpreter_error?,
-            discovery_error: discovery_error?,
+            missing_interpreter_error: Some(missing_interpreter_error?),
+            discovery_error: Some(discovery_error?),
+            target,
+        })
+    }
+
+    fn parse_discovery_target(&mut self, discovery: &Table) -> Option<DiscoveryTarget> {
+        let path = "discovery.target";
+        let item = discovery.get("target")?;
+        let Some(table) = item.as_table() else {
+            self.push(
+                path,
+                key_span(discovery, "target").or_else(|| item.span()),
+                "expected `target` to be a table",
+            );
+            return None;
+        };
+        let errors_before = self.errors.len();
+        self.reject_unknown_keys(table, path, DISCOVERY_TARGET_KEYS);
+
+        let program_candidates = self.require_string_array(table, path, "program_candidates");
+        if let Some(candidates) = &program_candidates {
+            if candidates.is_empty() {
+                let span = key_span(table, "program_candidates")
+                    .or_else(|| table.get("program_candidates").and_then(|item| item.span()));
+                self.push(
+                    format!("{path}.program_candidates"),
+                    span,
+                    "at least one target program candidate is required",
+                );
+            }
+            for (index, candidate) in candidates.iter().enumerate() {
+                if let Err(message) = validate_non_empty_text(candidate, "program candidate") {
+                    let span = table
+                        .get("program_candidates")
+                        .and_then(|item| item.as_array())
+                        .and_then(|array| array.get(index))
+                        .and_then(|item| item.span());
+                    self.push(format!("{path}.program_candidates[{index}]"), span, message);
+                }
+            }
+        }
+        let version_args = self.require_string_array(table, path, "version_args");
+        let version_marker = self
+            .optional_validated_string(table, path, "version_marker", |value| {
+                validate_non_empty_text(value, "version_marker")
+            })
+            .flatten();
+        let version_source = match table.get("version_source") {
+            None => Some(VersionSource::Both),
+            Some(_) => self
+                .validated_string(table, path, "version_source", |value| {
+                    parse_version_source(value).map(|_| ())
+                })
+                .and_then(|value| parse_version_source(&value).ok()),
+        };
+        let program_env = self
+            .optional_validated_string(table, path, "program_env", validate_env_key)
+            .flatten();
+        let version_env = self
+            .optional_validated_string(table, path, "version_env", validate_env_key)
+            .flatten();
+        let missing_error = self.validated_template(
+            table,
+            path,
+            "missing_error",
+            TemplateKind::Named {
+                allowed: &["failures"],
+                required: &["failures"],
+            },
+        );
+
+        if self.errors.len() != errors_before {
+            return None;
+        }
+        Some(DiscoveryTarget {
+            program_candidates: program_candidates?,
+            version_args: version_args?,
+            version_marker,
+            version_source: version_source?,
+            program_env,
+            version_env,
+            missing_error: missing_error?,
         })
     }
 
@@ -1576,13 +2024,21 @@ impl<'a> Validator<'a> {
                 if value > 0 {
                     Ok(())
                 } else {
-                    Err("startup_timeout_secs must be a positive integer".to_string())
+                    Err("startup_timeout_secs must be a positive integer (>= 1)".to_string())
                 }
             })
             .and_then(|value| u64::try_from(value).ok());
-        let args = self.require_string_array(table, "worker", "args");
+        let args = self
+            .optional_string_array(table, "worker", "args")
+            .unwrap_or_default();
+        let env = self.parse_env(table, "worker", "env");
 
-        let entry_keys = ["embedded_script", "external_script", "command"];
+        let entry_keys = [
+            "embedded_script",
+            "embedded_scripts",
+            "external_script",
+            "command",
+        ];
         let present: Vec<&str> = entry_keys
             .iter()
             .copied()
@@ -1592,7 +2048,7 @@ impl<'a> Validator<'a> {
             self.push(
                 "worker",
                 table.span(),
-                "missing worker entry point: set exactly one of `embedded_script`, `external_script`, or `command`",
+                "missing worker entry point: set exactly one of `embedded_script`, `embedded_scripts`, `external_script`, or `command`",
             );
             None
         } else if present.len() > 1 {
@@ -1600,7 +2056,7 @@ impl<'a> Validator<'a> {
                 "worker",
                 table.span(),
                 format!(
-                    "ambiguous worker entry point: set exactly one of `embedded_script`, `external_script`, or `command` (found {})",
+                    "ambiguous worker entry point: set exactly one of `embedded_script`, `embedded_scripts`, `external_script`, or `command` (found {})",
                     present.join(", ")
                 ),
             );
@@ -1608,12 +2064,13 @@ impl<'a> Validator<'a> {
         } else {
             match present[0] {
                 "embedded_script" => self
-                    .validated_string(table, "worker", "embedded_script", validate_embedded_script)
+                    .validated_string(table, "worker", "embedded_script", validate_script_path)
                     .map(WorkerEntryPoint::EmbeddedScript),
+                "embedded_scripts" => self
+                    .parse_script_list(table, "worker", "embedded_scripts")
+                    .map(WorkerEntryPoint::EmbeddedScripts),
                 "external_script" => self
-                    .validated_string(table, "worker", "external_script", |value| {
-                        validate_non_empty_text(value, "external_script")
-                    })
+                    .validated_string(table, "worker", "external_script", validate_script_path)
                     .map(WorkerEntryPoint::ExternalScript),
                 "command" => self.parse_worker_command(table),
                 _ => None,
@@ -1627,8 +2084,118 @@ impl<'a> Validator<'a> {
             protocol: protocol?,
             entry_point: entry_point?,
             startup_timeout_secs: startup_timeout_secs?,
-            args: args?,
+            args,
+            env: env?,
         })
+    }
+
+    fn parse_script_list(
+        &mut self,
+        table: &Table,
+        parent_path: &str,
+        key: &str,
+    ) -> Option<Vec<String>> {
+        let path = join_path(parent_path, key);
+        let Some(item) = table.get(key) else {
+            self.push(path, table.span(), format!("missing required key `{key}`"));
+            return None;
+        };
+        let Some(array) = item.as_array() else {
+            self.push(
+                path,
+                key_span(table, key).or_else(|| item.span()),
+                format!("expected `{key}` to be an array of strings"),
+            );
+            return None;
+        };
+        if array.is_empty() {
+            self.push(
+                path,
+                key_span(table, key).or_else(|| item.span()),
+                format!("`{key}` must contain at least one script path"),
+            );
+            return None;
+        }
+        let errors_before = self.errors.len();
+        let mut paths = Vec::with_capacity(array.len());
+        for (index, value) in array.iter().enumerate() {
+            let entry_path = format!("{path}[{index}]");
+            match value.as_str() {
+                Some(text) => match validate_script_path(text) {
+                    Ok(()) => paths.push(text.to_string()),
+                    Err(message) => self.push(entry_path, value.span(), message),
+                },
+                None => {
+                    self.push(entry_path, value.span(), "expected a string");
+                }
+            }
+        }
+        if self.errors.len() == errors_before {
+            Some(paths)
+        } else {
+            None
+        }
+    }
+
+    fn parse_env(
+        &mut self,
+        table: &Table,
+        parent_path: &str,
+        key: &str,
+    ) -> Option<BTreeMap<String, String>> {
+        let path = join_path(parent_path, key);
+        let Some(item) = table.get(key) else {
+            return Some(BTreeMap::new());
+        };
+        let Some(env_table) = item.as_table() else {
+            self.push(
+                path,
+                key_span(table, key).or_else(|| item.span()),
+                "expected a table of environment variable names to string values",
+            );
+            return None;
+        };
+        let errors_before = self.errors.len();
+        let mut env = BTreeMap::new();
+        let mut keys: Vec<String> = env_table.iter().map(|(key, _)| key.to_string()).collect();
+        keys.sort();
+        for env_key in keys {
+            let entry_path = join_path(&path, &env_key);
+            let span = key_span(env_table, &env_key)
+                .or_else(|| env_table.get(&env_key).and_then(|v| v.span()));
+            let Some(value) = env_table.get(&env_key) else {
+                continue;
+            };
+            let mut valid_key = true;
+            if let Err(message) = validate_env_key(&env_key) {
+                self.push(&entry_path, span.clone(), message);
+                valid_key = false;
+            }
+            match value.as_str() {
+                Some(text) => match validate_env_value(text) {
+                    Ok(()) => {
+                        if valid_key {
+                            env.insert(env_key, text.to_string());
+                        }
+                    }
+                    Err(message) => {
+                        self.push(&entry_path, value.span().or(span), message);
+                    }
+                },
+                None => {
+                    self.push(
+                        &entry_path,
+                        value.span().or(span),
+                        format!("expected a string value for environment variable `{env_key}`"),
+                    );
+                }
+            }
+        }
+        if self.errors.len() == errors_before {
+            Some(env)
+        } else {
+            None
+        }
     }
 
     fn parse_worker_command(&mut self, table: &Table) -> Option<WorkerEntryPoint> {
@@ -1675,8 +2242,179 @@ impl<'a> Validator<'a> {
                 }
             }
         }
+        if command
+            .first()
+            .is_some_and(|program| program == "." || program == "..")
+        {
+            self.push(
+                format!("{path}[0]"),
+                array
+                    .get(0)
+                    .and_then(|value| value.span())
+                    .or_else(|| key_span(table, "command")),
+                "worker command program must not be `.` or `..`",
+            );
+        }
         if self.errors.len() == errors_before {
             Some(WorkerEntryPoint::Command(command))
+        } else {
+            None
+        }
+    }
+
+    fn parse_catalog(&mut self, root: &Table) -> Option<CatalogConfig> {
+        let item = root.get("catalog")?;
+        let path = "catalog";
+        let Some(table) = item.as_table() else {
+            self.push(
+                path,
+                key_span(root, "catalog").or_else(|| item.span()),
+                "expected `catalog` to be a table",
+            );
+            return None;
+        };
+        let errors_before = self.errors.len();
+        let kind = self
+            .validated_string(table, path, "kind", |value| {
+                parse_catalog_kind(value).map(|_| ())
+            })
+            .and_then(|value| parse_catalog_kind(&value).ok());
+        let Some(kind) = kind else {
+            self.reject_unknown_keys(table, path, CATALOG_KEYS);
+            return None;
+        };
+        if kind == CatalogKind::Inline {
+            self.reject_unknown_keys(table, path, CATALOG_KEYS);
+            let constants = self.parse_catalog_constants(table);
+            if self.errors.len() != errors_before {
+                return None;
+            }
+            Some(CatalogConfig {
+                kind,
+                constants: constants?,
+            })
+        } else {
+            if table.get("constants").is_some() {
+                let span = key_span(table, "constants");
+                self.push(
+                    format!("{path}.constants"),
+                    span,
+                    "`constants` is only allowed when catalog.kind = \"inline\"",
+                );
+            }
+            let allowed = ["kind", "constants"];
+            self.reject_unknown_keys(table, path, &allowed);
+            if self.errors.len() != errors_before {
+                return None;
+            }
+            Some(CatalogConfig {
+                kind,
+                constants: Vec::new(),
+            })
+        }
+    }
+
+    fn parse_catalog_constants(&mut self, catalog: &Table) -> Option<Vec<CatalogConstant>> {
+        let path = "catalog.constants";
+        let Some(item) = catalog.get("constants") else {
+            self.push(
+                path,
+                catalog.span(),
+                "missing required key `constants` for an inline catalog",
+            );
+            return None;
+        };
+        let Some(array) = item.as_array_of_tables() else {
+            self.push(
+                path,
+                key_span(catalog, "constants").or_else(|| item.span()),
+                "expected an array of tables (`[[catalog.constants]]`)",
+            );
+            return None;
+        };
+        if array.is_empty() {
+            self.push(
+                path,
+                key_span(catalog, "constants").or_else(|| item.span()),
+                "an inline catalog requires at least one constant entry",
+            );
+            return None;
+        }
+        let errors_before = self.errors.len();
+        let mut constants = Vec::with_capacity(array.len());
+        let mut seen_slugs = BTreeSet::new();
+        for (index, entry) in array.iter().enumerate() {
+            let entry_path = format!("{path}[{index}]");
+            self.reject_unknown_keys(entry, &entry_path, CATALOG_CONSTANT_KEYS);
+            let slug = self.validated_string(entry, &entry_path, "slug", validate_catalog_slug);
+            let token = self.validated_string(entry, &entry_path, "token", |value| {
+                validate_non_empty_text(value, "token")
+            });
+            let title = self.validated_string(entry, &entry_path, "title", |value| {
+                validate_non_empty_text(value, "title")
+            });
+            let description = self.validated_string(entry, &entry_path, "description", |value| {
+                validate_non_empty_text(value, "description")
+            });
+            let value = self.validated_string(entry, &entry_path, "value", |value| {
+                validate_non_empty_text(value, "value")
+            });
+            let units = self
+                .optional_validated_string(entry, &entry_path, "units", |value| {
+                    validate_non_empty_text(value, "units")
+                })
+                .flatten();
+            let physical = self
+                .optional_bool(entry, &entry_path, "physical", false)
+                .unwrap_or(false);
+            let aliases = self.require_string_array(entry, &entry_path, "aliases");
+            let latex = self
+                .optional_validated_string(entry, &entry_path, "latex", |value| {
+                    validate_non_empty_text(value, "latex")
+                })
+                .flatten();
+            let provenance = self
+                .optional_validated_string(entry, &entry_path, "provenance", |value| {
+                    validate_non_empty_text(value, "provenance")
+                })
+                .flatten();
+            if let Some(slug) = &slug {
+                if !seen_slugs.insert(slug.clone()) {
+                    let span = key_span(entry, "slug")
+                        .or_else(|| entry.get("slug").and_then(|item| item.span()))
+                        .or_else(|| entry.span());
+                    self.push(
+                        format!("{entry_path}.slug"),
+                        span,
+                        format!("duplicate catalog constant slug `{slug}`"),
+                    );
+                }
+            }
+            if let (
+                Some(slug),
+                Some(token),
+                Some(title),
+                Some(description),
+                Some(value),
+                Some(aliases),
+            ) = (slug, token, title, description, value, aliases)
+            {
+                constants.push(CatalogConstant {
+                    slug,
+                    token,
+                    title,
+                    description,
+                    value,
+                    units,
+                    physical,
+                    aliases,
+                    latex,
+                    provenance,
+                });
+            }
+        }
+        if self.errors.len() == errors_before {
+            Some(constants)
         } else {
             None
         }
@@ -1712,10 +2450,85 @@ impl<'a> Validator<'a> {
         })
     }
 
+    fn validate_lowering_reference(
+        &mut self,
+        backend: Option<&BackendMetadata>,
+        syntax: Option<&SyntaxMapping>,
+    ) {
+        let (Some(backend), Some(syntax)) = (backend, syntax) else {
+            return;
+        };
+        if syntax.lowering != LoweringKind::BuiltinAdapter {
+            return;
+        }
+        let Some(adapter) = syntax.adapter else {
+            return;
+        };
+        let Some(backend_id) = BackendId::from_stable_id(&backend.id) else {
+            return;
+        };
+        if !backend_id.is_builtin() {
+            self.push(
+                "syntax.lowering",
+                None,
+                format!(
+                    "only built-in manifests may use lowering = \"builtin_adapter\"; `{}` is a custom backend",
+                    backend.id
+                ),
+            );
+            return;
+        }
+        if backend_id != adapter.backend_id() {
+            self.push(
+                "syntax.adapter",
+                None,
+                format!(
+                    "`adapter = \"{}\"` does not match built-in backend id `{}`",
+                    adapter.as_str(),
+                    backend.id
+                ),
+            );
+        }
+    }
+
     fn parse_syntax(&mut self, root: &Table) -> Option<SyntaxMapping> {
         let table = self.require_table(root, "", "syntax")?;
         let errors_before = self.errors.len();
         self.reject_unknown_keys(table, "syntax", SYNTAX_KEYS);
+
+        let lowering = match table.get("lowering") {
+            None => Some(LoweringKind::Manifest),
+            Some(_) => self
+                .validated_string(table, "syntax", "lowering", |value| {
+                    parse_lowering_kind(value).map(|_| ())
+                })
+                .and_then(|value| parse_lowering_kind(&value).ok()),
+        };
+        let adapter = if table.get("adapter").is_some() {
+            self.validated_string(table, "syntax", "adapter", |value| {
+                parse_builtin_adapter(value).map(|_| ())
+            })
+            .and_then(|value| parse_builtin_adapter(&value).ok())
+        } else {
+            None
+        };
+        let lowering = lowering?;
+        if lowering == LoweringKind::BuiltinAdapter && table.get("adapter").is_none() {
+            self.push(
+                "syntax.adapter",
+                table.span(),
+                "missing required key `adapter` when lowering = \"builtin_adapter\"",
+            );
+        }
+        if lowering == LoweringKind::Manifest && table.get("adapter").is_some() {
+            let span = key_span(table, "adapter")
+                .or_else(|| table.get("adapter").and_then(|item| item.span()));
+            self.push(
+                "syntax.adapter",
+                span,
+                "`adapter` is only allowed when lowering = \"builtin_adapter\"",
+            );
+        }
 
         let raw_prefix = self.validated_string(table, "syntax", "raw_prefix", validate_raw_prefix);
         let assignment_template = self.validated_template(
@@ -1791,6 +2604,8 @@ impl<'a> Validator<'a> {
             return None;
         }
         Some(SyntaxMapping {
+            lowering,
+            adapter,
             raw_prefix: raw_prefix?,
             assignment_template: assignment_template?,
             constant_template: constant_template?,
@@ -1948,18 +2763,114 @@ fn line_column(source: &str, offset: usize) -> (usize, usize) {
 }
 
 fn validate_backend_id(value: &str) -> Result<(), String> {
-    let mut chars = value.chars();
-    let Some(first) = chars.next() else {
-        return Err("backend id must not be empty".to_string());
-    };
-    if !first.is_ascii_lowercase()
-        || !chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-' || ch == '_')
-    {
+    if !crate::cas::is_valid_custom_slug(value) {
         return Err(format!(
-            "invalid backend id `{value}`: must be a lowercase slug matching [a-z][a-z0-9_-]*"
+            "invalid backend id `{value}`: must be a lowercase slug matching [a-z0-9_]+ (1-48 characters)"
         ));
     }
     Ok(())
+}
+
+fn validate_override_key(value: &str) -> Result<(), String> {
+    let mut chars = value.chars();
+    let Some(first) = chars.next() else {
+        return Err("override_key must not be empty".to_string());
+    };
+    if !first.is_ascii_lowercase()
+        || !chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_')
+    {
+        return Err(format!(
+            "invalid override_key `{value}`: must match [a-z][a-z0-9_]*"
+        ));
+    }
+    Ok(())
+}
+
+fn validate_env_key(value: &str) -> Result<(), String> {
+    let mut chars = value.chars();
+    let Some(first) = chars.next() else {
+        return Err("environment variable name must not be empty".to_string());
+    };
+    if !(first.is_ascii_alphabetic() || first == '_')
+        || !chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+    {
+        return Err(format!(
+            "invalid environment variable name `{value}`: must match [A-Za-z_][A-Za-z0-9_]*"
+        ));
+    }
+    Ok(())
+}
+
+fn validate_env_value(value: &str) -> Result<(), String> {
+    if value.chars().any(|ch| ch == '\0' || ch.is_control()) {
+        return Err("environment variable value must not contain control characters".to_string());
+    }
+    Ok(())
+}
+
+fn validate_catalog_slug(value: &str) -> Result<(), String> {
+    if !crate::cas::is_valid_custom_slug(value) {
+        return Err(format!(
+            "invalid catalog slug `{value}`: must match [a-z0-9_]+ (1-48 characters)"
+        ));
+    }
+    Ok(())
+}
+
+fn parse_discovery_mode(value: &str) -> Result<DiscoveryMode, String> {
+    match value {
+        "python_probe" => Ok(DiscoveryMode::PythonProbe),
+        "direct" => Ok(DiscoveryMode::Direct),
+        other => Err(format!(
+            "unsupported discovery mode `{other}`; expected `python_probe` or `direct`"
+        )),
+    }
+}
+
+fn parse_version_source(value: &str) -> Result<VersionSource, String> {
+    match value {
+        "stdout" => Ok(VersionSource::Stdout),
+        "stderr" => Ok(VersionSource::Stderr),
+        "both" => Ok(VersionSource::Both),
+        other => Err(format!(
+            "invalid version_source `{other}`; expected `stdout`, `stderr`, or `both`"
+        )),
+    }
+}
+
+fn parse_catalog_kind(value: &str) -> Result<CatalogKind, String> {
+    match value {
+        "worker" => Ok(CatalogKind::Worker),
+        "none" => Ok(CatalogKind::None),
+        "inline" => Ok(CatalogKind::Inline),
+        "qalculate" => Ok(CatalogKind::Qalculate),
+        other => Err(format!(
+            "unsupported catalog kind `{other}`; expected `worker`, `none`, `inline`, or `qalculate`"
+        )),
+    }
+}
+
+fn parse_lowering_kind(value: &str) -> Result<LoweringKind, String> {
+    match value {
+        "manifest" => Ok(LoweringKind::Manifest),
+        "builtin_adapter" => Ok(LoweringKind::BuiltinAdapter),
+        other => Err(format!(
+            "unsupported lowering `{other}`; expected `manifest` or `builtin_adapter`"
+        )),
+    }
+}
+
+fn parse_builtin_adapter(value: &str) -> Result<BuiltinAdapter, String> {
+    match value {
+        "sage" => Ok(BuiltinAdapter::Sage),
+        "sympy" => Ok(BuiltinAdapter::SymPy),
+        "maxima" => Ok(BuiltinAdapter::Maxima),
+        "qalculate" => Ok(BuiltinAdapter::Qalculate),
+        "pari_gp" => Ok(BuiltinAdapter::PariGp),
+        other => Err(format!(
+            "invalid built-in lowering adapter `{other}`; expected `sage`, `sympy`, `maxima`, `qalculate`, or `pari_gp`"
+        )),
+    }
 }
 
 fn validate_thread_prefix(value: &str) -> Result<(), String> {
@@ -2034,11 +2945,16 @@ fn validate_identifier(value: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_embedded_script(value: &str) -> Result<(), String> {
-    validate_non_empty_text(value, "embedded_script")?;
+fn validate_script_path(value: &str) -> Result<(), String> {
+    if value.trim().is_empty() {
+        return Err("script path must not be empty".to_string());
+    }
+    if value.chars().any(|ch| ch == '\0' || ch.is_control()) {
+        return Err("script path must not contain control characters".to_string());
+    }
     let path = Path::new(value);
     if path.is_absolute() {
-        return Err(format!("embedded_script `{value}` must be a relative path"));
+        return Err(format!("script path `{value}` must be a relative path"));
     }
     if path.components().any(|component| {
         matches!(
@@ -2047,7 +2963,7 @@ fn validate_embedded_script(value: &str) -> Result<(), String> {
         )
     }) {
         return Err(format!(
-            "embedded_script `{value}` must not contain current, parent, or root path components"
+            "script path `{value}` must not contain current, parent, or root path components"
         ));
     }
     Ok(())
