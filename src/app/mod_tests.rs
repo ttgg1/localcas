@@ -7743,6 +7743,14 @@ override_env = "TOY_CAS_PATH"
 [discovery]
 mode = "direct"
 
+[discovery.target]
+program_candidates = ["/nonexistent/toy-cas"]
+version_args = ["--version"]
+version_marker = "Toy CAS"
+program_env = "TOY_CAS_PATH"
+version_env = "TOY_CAS_VERSION"
+missing_error = "failed to find Toy CAS: {failures}"
+
 [worker]
 protocol = "json_lines"
 startup_timeout_secs = 5
@@ -8283,6 +8291,12 @@ fn production_manifest_spawn_runs_custom_user_external_worker() {
         "external_script = \"worker.sh\"",
     );
     let manifest_path = write_user_manifest(&config, "toy_cas.toml", &manifest_source);
+    let target_path = manifest_path.parent().unwrap().join("target.sh");
+    std::fs::write(
+        &target_path,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'Toy CAS 1.2.3\\n'; exit 0; fi\nexit 1\n",
+    )
+    .unwrap();
     let script = r#"#!/bin/sh
 while IFS= read -r line; do
   case "$line" in
@@ -8291,21 +8305,23 @@ while IFS= read -r line; do
       ;;
     *'"type":"eval"'*)
       id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
-      printf '%s\n' "{\"type\":\"result\",\"id\":$id,\"ok\":true,\"latex\":null,\"text\":\"toy-ok\",\"stdout\":\"\",\"stderr\":\"\"}"
+      printf '%s\n' "{\"type\":\"result\",\"id\":$id,\"ok\":true,\"latex\":null,\"text\":\"toy-ok:$TOY_CAS_PATH\",\"stdout\":\"\",\"stderr\":\"\"}"
       ;;
   esac
 done
 "#;
     let script_path = manifest_path.parent().unwrap().join("worker.sh");
     std::fs::write(&script_path, script).unwrap();
-    let mut perms = std::fs::metadata(&script_path).unwrap().permissions();
-    perms.set_mode(0o755);
-    std::fs::set_permissions(&script_path, perms).unwrap();
+    for path in [&target_path, &script_path] {
+        let mut perms = std::fs::metadata(path).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(path, perms).unwrap();
+    }
 
     let registry = load_app_registry(&config);
     let custom = BackendId::custom("toy_cas").unwrap();
     let mut overrides = BTreeMap::new();
-    overrides.insert("toy_path".to_string(), "/ignored/by-direct".to_string());
+    overrides.insert("toy_path".to_string(), target_path.display().to_string());
     let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
     let handle = spawn_manifest_backend(&registry, custom, &overrides, dir.join("plots"), notify);
     assert_eq!(handle.id(), custom);
@@ -8349,7 +8365,10 @@ done
     }
     let result = completed.expect("worker result").expect("worker ok result");
     assert!(result.ok);
-    assert_eq!(result.text.as_deref(), Some("toy-ok"));
+    assert_eq!(
+        result.text.as_deref(),
+        Some(format!("toy-ok:{}", target_path.display()).as_str())
+    );
     handle.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -8437,6 +8456,198 @@ fn registry_backed_custom_manifest_lowers_through_app_dispatch_path() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn custom_manifest_plot_production_path_submits_plot_and_maps_plot_outcome() {
+    use crate::cas::fake::{FakeBehavior, FakeConfig};
+    use crate::cas::{BackendRequest, BackendResult, EvalKind};
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("custom-manifest-plot");
+    let config = dir.join("config");
+    let manifest_source = custom_manifest_toml()
+        .replace("plots = false", "plots = true")
+        .replace(
+            "physical_constant_template = \"const('{name}')\"",
+            "physical_constant_template = \"const('{name}')\"\nplot_template = \"plot({expr}, {var}, {lower}, {upper})\"",
+        )
+        .replace(
+            "[syntax.functions]",
+            "[syntax.functions]\nsin = \"sin({args})\"",
+        );
+    write_user_manifest(&config, "toy_cas.toml", &manifest_source);
+    let registry = load_app_registry(&config);
+    let custom = BackendId::custom("toy_cas").unwrap();
+
+    let captured: Arc<Mutex<Option<BackendRequest>>> = Arc::new(Mutex::new(None));
+    let captured_eval = captured.clone();
+    let behavior = FakeBehavior::immediate(move |request| {
+        *captured_eval.lock().unwrap() = Some(request.clone());
+        Ok(BackendResult {
+            ok: true,
+            latex: None,
+            text: Some("plot-ok".to_string()),
+            stdout: String::new(),
+            stderr: String::new(),
+            image_path: request.plot_path.clone(),
+            error: None,
+        })
+    });
+
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.registry = registry;
+    app.active_backend = custom;
+    app.plot_dir = dir.join("plots");
+    app.bridge = BackendHandle::fake(
+        FakeConfig::new(custom)
+            .with_version("toy 1.2")
+            .with_behavior(behavior),
+    )
+    .0;
+    let plot_input = "plot(sin(x), x=-5..5)";
+    let lowered = app
+        .lower_input_active(plot_input)
+        .expect("custom manifest plot lowers");
+    assert_eq!(lowered.kind, crate::mathlang::CalculationKind::Plot);
+    assert_eq!(lowered.code, "plot(sin(x), x, -5, 5)");
+
+    app.submit_derived_input(plot_input.to_string());
+    app.poll_bridge_events();
+
+    let request = captured
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("plot request submitted");
+    assert_eq!(request.kind, EvalKind::Plot);
+    assert_eq!(request.code, "plot(sin(x), x, -5, 5)");
+    assert!(request.plot_style.is_some());
+    let plot_path = request.plot_path.clone().expect("plot path");
+    assert!(plot_path.ends_with(".png"), "{plot_path}");
+
+    let entry = app.session.entries.last().expect("plot entry");
+    assert_eq!(entry.backend, custom);
+    assert_eq!(entry.kind, crate::mathlang::CalculationKind::Plot);
+    assert_eq!(
+        entry.outcome,
+        Outcome::Plot {
+            image_path: std::path::PathBuf::from(plot_path),
+            background: plot_style(&app.active_scheme()).background,
+        }
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn custom_manifest_python_probe_without_target_labels_override_as_python_interpreter() {
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("python-probe-label");
+    let config = dir.join("config");
+    let manifest = r#"schema_version = 2
+
+[backend]
+id = "toy_py_probe"
+display_name = "Toy Py Probe"
+code_label = "ToyPy"
+error_label = "Toy Py Probe error"
+raw_code_label = "raw Toy Py Probe code"
+thread_prefix = "toy_py_probe"
+override_key = "toy_py_probe_python"
+override_env = "TOY_PY_PROBE_PATH"
+
+[discovery]
+mode = "python_probe"
+probe = "import toyprobe"
+missing_interpreter_error = "missing toy python: {failures}"
+discovery_error = "failed to find Toy Py Probe interpreter: {err}"
+
+[[discovery.candidates]]
+program = "/nonexistent/toy-python"
+
+[worker]
+protocol = "json_lines"
+startup_timeout_secs = 5
+external_script = "worker.py"
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = false
+exact_rationals = false
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = false
+plots = false
+raw_code = false
+session_assignments = true
+replay = false
+advanced_helpers = false
+
+[catalog]
+kind = "none"
+
+[syntax]
+raw_prefix = "toypy:"
+assignment_template = "{name} := {value}"
+constant_template = "const('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "fact({expr})"
+physical_constant_template = "const('{name}')"
+
+[syntax.constants]
+
+[syntax.functions]
+"#;
+    write_user_manifest(&config, "toy_py_probe.toml", manifest);
+    let registry = load_app_registry(&config);
+    assert!(
+        registry.user_errors().is_empty(),
+        "{:?}",
+        registry.user_errors()
+    );
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.registry = registry;
+    let size = egui::vec2(1000.0, 1000.0);
+    app.open_settings(&ctx);
+    let render = |app: &mut LocalCasApp| {
+        let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+    let _ = render(&mut app);
+    let texts = render(&mut app);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("ToyPy Python interpreter"), "{all}");
+    assert!(all.contains("import toyprobe"), "{all}");
+    assert!(all.contains("TOY_PY_PROBE_PATH is also honored."), "{all}");
+    assert!(!all.contains("Toy Py Probe executable"), "{all}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn add_backend_fixture_manifest_toml(id: &str, override_key: &str, script: &str) -> String {
     r##"schema_version = 2
 
@@ -8448,7 +8659,7 @@ error_label = "ToyFixture error"
 raw_code_label = "raw ToyFixture code"
 thread_prefix = "toy_fixture"
 override_key = "__OVERRIDE__"
-override_env = "TOY_FIXTURE_PATH"
+override_env = ""
 
 [discovery]
 mode = "direct"
@@ -8714,9 +8925,14 @@ fn add_backend_toml_fixture_end_to_end_without_rust_changes() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(all.contains("Toy Fixture"), "{all}");
-    assert!(all.contains("Toy Fixture executable"), "{all}");
+    assert!(
+        !all.contains("Toy Fixture executable"),
+        "direct discovery without a target must not show an executable override: {all}"
+    );
 
     app.settings_backend = custom;
+    // A stale override for a hidden direct-manifest field must be cleared,
+    // persisted nowhere, and never passed to runtime discovery.
     app.settings_overrides.insert(
         "toy_fixture_path".to_string(),
         " /tmp/toy-fixture ".to_string(),
@@ -8733,10 +8949,7 @@ fn add_backend_toml_fixture_end_to_end_without_rust_changes() {
     assert_eq!(app.bridge.id(), custom);
     let persisted = load_settings(&config);
     assert_eq!(persisted.backend, custom);
-    assert_eq!(
-        persisted.effective_override("toy_fixture_path").as_deref(),
-        Some("/tmp/toy-fixture")
-    );
+    assert_eq!(persisted.effective_override("toy_fixture_path"), None);
     wait_app_ready(&mut app, "initial fixture worker");
     assert_eq!(
         app.status,

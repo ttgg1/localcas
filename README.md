@@ -293,13 +293,16 @@ loading make no network access.
 - Open **Settings** (`Ctrl+,` or the header's **Settings** button), choose a
   **CAS backend** (`SageMath (default)`, `SymPy`, `Maxima`, `Qalculate!`,
   `PARI/GP`, or a loaded user-manifest backend), and press **Save**.
-  **Cancel** discards drafts. Settings renders one radio and optional override
-  field per loaded manifest with manifest-provided labels, override keys, and
-  environment notes, plus `Active: <status>`, red error details when the active
-  backend is in error, a capability summary, and `Save switches the active
-  backend to <backend>.` when the draft backend differs from the active one.
-  User-manifest load errors are summarized in the header, Settings, and Help
-  without blocking built-ins or valid user manifests.
+  **Cancel** discards drafts. Settings renders one radio and an override field
+  per loaded manifest with manifest-provided labels, override keys, and
+  environment notes; the override field targets a discovered executable when
+  `[discovery.target]` is declared, targets the Python interpreter in
+  `python_probe` mode without a target, and is hidden for `direct` discovery
+  without a target. Settings also shows `Active: <status>`, red error details
+  when the active backend is in error, a capability summary, and `Save switches
+  the active backend to <backend>.` when the draft backend differs from the
+  active one. User-manifest load errors are summarized in the header, Settings,
+  and Help without blocking built-ins or valid user manifests.
 - **SageMath discovery** probes `import sage.all; from sage.repl.preparse
   import preparse` against, in order: the **Sage Python interpreter** override
   from Settings, `sage -python`, `python3`, `python`, and `/usr/bin/python`.
@@ -692,10 +695,11 @@ SageMath in Settings for units and conversions.`
   "external"` with a relative `.json`/`.toml` metadata `path` confined to the
   manifest directory; both become static `ConstantSource::Manifest` rows in
   the browser, `#` picker, inline help, and quick fixes with the manifest
-  display name as provenance. `kind = "worker"` loads runtime SciPy constants,
-  `kind = "qalculate"` uses the built-in Qalculate! catalog, and `kind =
-  "none"` (the custom default) shows a capability-aware unavailable state with
-  no stale rows.
+  display name as provenance. `kind = "worker"` loads the worker's runtime
+  physical-constants catalog (SciPy constants on SageMath/SymPy), `kind =
+  "qalculate"` uses the built-in Qalculate! catalog, and `kind = "none"` (the
+  custom default) shows a capability-aware unavailable state with no stale
+  rows.
 
 ### Switching and history provenance
 
@@ -718,11 +722,12 @@ SageMath in Settings for units and conversions.`
   display-name provenance badge (raw id when unavailable).
 - Result-card copy labels follow the entry's backend: `Copy Sage`,
   `Copy SymPy`, `Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, or
-  `Copy <custom code_label>`. Desk history tooltips use `Sage:`,
-  `SymPy code:`, `Maxima code:`, `Qalculate! code:`, `PARI/GP code:`, or
-  `<custom code_label> code:` (raw custom id when the manifest is unavailable).
-  Selecting an older entry after switching or removing a manifest keeps its
-  original label, badge, and copied code.
+  `Copy <custom code_label>` (raw custom id fallback when the manifest is
+  unavailable). Desk history tooltips use `Sage:`, `SymPy code:`,
+  `Maxima code:`, `Qalculate! code:`, `PARI/GP code:`, or
+  `<custom code_label> code:` (raw custom id fallback when the manifest is
+  unavailable). Selecting an older entry after switching or removing a manifest
+  keeps its original label, badge, and copied code.
 - The Help panel shows the active backend's manifest metadata (`backend:
   SageMath`, `backend: SymPy`, `backend: Maxima`, `backend: Qalculate!`,
   `backend: PARI/GP`, or a custom manifest display name/raw id) and an active
@@ -751,7 +756,11 @@ Schema v2 tables are:
 
 - `[backend]`: `id` (built-in id or custom lowercase `[a-z0-9_]+` slug, 1-48
   chars), `display_name`, `code_label`, `error_label`, `raw_code_label`,
-  `thread_prefix`, `override_key`, optional `override_env`.
+  `thread_prefix`, `override_key`, optional `override_env`. `override_env` is
+  honored as the environment fallback for the Python interpreter in
+  `python_probe` mode without a target; when `[discovery.target]` is declared
+  it must equal `discovery.target.program_env`, and it is rejected for
+  `direct` discovery without a target.
 - `[discovery]`: `mode = "python_probe" | "direct"` (default
   `python_probe`). `python_probe` requires `probe`, ordered
   `[[discovery.candidates]]` (`program`, optional `args`),
@@ -762,7 +771,9 @@ Schema v2 tables are:
   "both"` (default `"both"`), `program_env`, `version_env`, `override_error`,
   and `command_label`, plus `version_regex` (bounded dependency-free regex),
   `startup_error` (`{path}`/`{err}`), and `probe_timeout_secs` (default `5`).
-  `direct` allows `mode` and optional `target`; runtime validates the target
+  `direct` allows `mode` and optional `target`, rejects embedded Python scripts,
+  has no override field without a target, and otherwise launches its declared
+  script or command directly; with a target, runtime validates the target
   executable/version and binds its env to launches.
 - `[worker]`: `protocol = "json_lines" | "oneshot_cli"`,
   `startup_timeout_secs >= 1`, optional `args`/`env`/`spawn_error`, and exactly
@@ -795,19 +806,34 @@ Schema v2 tables are:
   assignment/constants/calls and calculus/solve/matrix/vector/unit/conversion/
   plot/ODE/PDE/transform constructs, plus `[syntax.constants]`,
   `[syntax.functions]`, `[syntax.units]`, `[syntax.unit_aliases]`, and
-  optional `[syntax.unit_prefixes]`.
+  optional `[syntax.unit_prefixes]`. Unit tables map unit tokens for lowering
+  only; the exact offline unit catalog metadata (factors, dimensions, previews,
+  aliases) remains built-in and manifests cannot declare a separate units
+  catalog or external units file.
+
+**When TOML alone suffices vs an adapter script**: TOML alone configures a
+local backend whose worker is an existing executable/CLI launched with
+`[worker] command`: either a process that already speaks the JSON-lines
+protocol or a stateless CLI used through `oneshot_cli` framing and output
+rules, with optional `[discovery.target]` validation. Write an adapter script
+referenced by `external_script` or `embedded_script` when the backend needs
+protocol translation, persistent session handling, custom result normalization
+(JSON-lines workers own text/LaTeX normalization), or runtime behavior the
+generic templates cannot express.
 
 **Add a backend with TOML without Rust changes**: put a manifest and optional
 adapter script in `$XDG_CONFIG_HOME/localcas/manifests`, restart localcas,
 then select the backend in Settings and evaluate. For example, a minimal
 direct manifest can declare `[discovery] mode = "direct"`, `[worker]
-external_script = "adapter.py"` (or `embedded_script`/`command`), capability
-booleans, an optional inline `[catalog]`, and `[syntax]` operators/templates.
+external_script = "adapter.py"` (or `command`), capability booleans, an
+optional inline `[catalog]`, and `[syntax]` operators/templates; use
+`python_probe` when the worker needs an embedded Python script.
 External scripts must be relative to the manifest directory, make no `.`/`..`
 or absolute path components, stay inside the manifest directory after
 canonicalization (symlink escapes rejected), and be executable. Registry
 loading discovers, validates, and lists the backend; Save persists `backend`
-plus its `override_key` in `backend_overrides`; generic launch starts the
+plus its visible `override_key` in `backend_overrides` (hidden direct no-target
+overrides are cleared); generic launch starts the
 adapter/command with argv only (no shell interpolation); evaluation,
 assignments, constants, replay/restart, provenance, and error labels use the
 manifest metadata; and removing the manifest leaves settings/history readable

@@ -167,7 +167,8 @@ summary, the Help panel shows an active-backend support note, unit picker and
 Convert-to surfaces show capability notes, next-step actions are filtered,
 quick fixes that need unavailable features are filtered, and result-card copy
 labels follow the entry's producing backend (`Copy Sage`, `Copy SymPy`,
-`Copy Maxima`, `Copy Qalculate`, or `Copy PARI/GP`). Maxima's physical-constants capability is
+`Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, or `Copy <custom code_label>`
+with raw custom id fallback when unavailable). Maxima's physical-constants capability is
 `false`; constants catalogs and pickers stay empty with a friendly Maxima
 unavailable note instead of leaking static Sage rows. Qalculate!'s physical
 constants use its built-in `Qalculate!` catalog (5 mathematical plus 19
@@ -309,10 +310,14 @@ Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
   validated lowercase `[a-z0-9_]+` slug (1-48 characters). Built-in ids are
   reserved. `[backend]` declares `id`, `display_name`, `code_label`,
   `error_label`, `raw_code_label`, `thread_prefix`, `override_key`, and
-  optional `override_env`. Metadata drives Settings labels/fields, status and
-  error labels, help notes, raw-code labels, provenance badges, copy actions,
-  and history display. Missing/removed custom ids keep their raw id in
-  settings and history and use raw-id fallback metadata.
+  optional `override_env`. `override_env` is the Python interpreter env
+  fallback in `python_probe` without a target, or must match
+  `discovery.target.program_env` when a target is declared; direct discovery
+  without a target rejects it and hides the Settings override field. Metadata
+  drives Settings labels/fields, status and error labels, help notes, raw-code
+  labels, provenance badges, copy actions, and history display. Missing/removed
+  custom ids keep their raw id in settings and history and use raw-id fallback
+  metadata.
 - **Discovery**: `[discovery] mode = "python_probe" | "direct"` (default
   `python_probe`). Python probe manifests declare `probe`, ordered
   `[[discovery.candidates]]` (`program`, optional `args`),
@@ -328,7 +333,10 @@ Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
   per-backend Rust discovery hooks; the generic runtime still preserves the
   legacy error/status messages. Direct manifests may declare target validation
   and env bindings, and otherwise launch a declared script or command without
-  interpreter probing.
+  interpreter probing; direct discovery rejects embedded Python scripts and
+  has no override field without a target. The override field targets the
+  validated target executable when `[discovery.target]` is declared and the
+  Python probe candidate in `python_probe` without a target.
 - **Worker launch and protocol**: `[worker]` requires
   `protocol = "json_lines" | "oneshot_cli"`, `startup_timeout_secs >= 1`,
   optional `args` and `env`, optional `spawn_error` (`{program}`, `{err}`), and
@@ -358,7 +366,8 @@ Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
   `json_lines` adapters.
 - **Capabilities and catalogs**: `[capabilities]` keeps all 21 feature
   booleans plus `cancellation_strategy`. Optional `[catalog] kind` is `worker`
-  (runtime SciPy catalog), `none`, `qalculate` (built-in Qalculate! static
+  (worker runtime physical-constants catalog, SciPy constants on
+  SageMath/SymPy), `none`, `qalculate` (built-in Qalculate! static
   catalog), `inline` with one or more `[[catalog.constants]]` entries (`slug`,
   `token`, `title`, `description`, `value`, `aliases`, and optional `units`,
   `physical`, `latex`, `provenance`), or `kind = "external"` with a relative `path`
@@ -376,8 +385,10 @@ Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
   integrals, root finding, `nsolve`, plots, vectors, matrices (row template and
   separators), equation lists, quantities, unit quantities, conversions,
   primes, ODEs, PDEs, and transforms, plus `[syntax.units]`,
-  `[syntax.unit_aliases]`, and optional `[syntax.unit_prefixes]`. Manifest
-  dispatch reads `lowering`:
+  `[syntax.unit_aliases]`, and optional `[syntax.unit_prefixes]`; unit tables
+  map unit tokens for lowering only, while the exact offline unit catalog
+  metadata remains built-in with no manifest units catalog or external units
+  file. Manifest dispatch reads `lowering`:
   - `lowering = "manifest"` (default) is the generic production lowering
     engine for custom manifests. It lowers the full supported AST through
     templates with capability checks before emission, positioned diagnostics,
@@ -406,6 +417,11 @@ Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
   interpolation; user script paths are canonicalized and must stay inside the
   manifest directory (symlink escapes rejected), external scripts must be
   executable, and command programs reject empty/`.`/`..`/control values.
+  Direct discovery rejects embedded Python scripts; TOML alone suffices for an
+  existing executable/CLI speaking JSON-lines or a stateless CLI framed by
+  `oneshot_cli` via `[worker] command`, while an `external_script` or
+  `embedded_script` adapter is needed for protocol translation, persistent
+  state, or custom output normalization.
   Schema v2 JSON-lines workers have no manifest result-normalization rules:
   generic external, embedded, and command JSON-lines workers must return
   already-normalized results; normalization remains the responsibility of the
@@ -431,8 +447,11 @@ custom ids stay persisted and are shown as unavailable with a clean error when
 their manifest is not loaded. Settings renders one backend radio and one
 override field per loaded manifest (built-ins in canonical order, then user
 manifests sorted by file name), using manifest labels, override keys, and
-environment notes; it shows active status, error details, capability summary,
-and `Save switches the active backend to <backend>.` when the draft differs.
+environment notes; override fields are labeled Python interpreter or
+executable from discovery mode/entrypoint and hidden (with stale keys cleared
+on Save) for direct discovery without a target. It shows active status, error
+details, capability summary, and `Save switches the active backend to
+<backend>.` when the draft differs.
 Save applies a backend change or an active-backend override change by
 spawning/switching through the generic manifest launcher; Cancel restores
 drafts. Loading errors from user manifests are surfaced in the header,

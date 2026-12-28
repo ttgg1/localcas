@@ -344,7 +344,7 @@ impl LocalCasApp {
 
                         for entry in entries
                             .iter()
-                            .filter(|entry| !entry.override_key.is_empty())
+                            .filter(|entry| entry.show_override && !entry.override_key.is_empty())
                         {
                             ui.add_space(6.0);
                             let value = self
@@ -507,6 +507,10 @@ impl LocalCasApp {
                 .iter()
                 .filter(|entry| !entry.override_key.is_empty())
             {
+                if !entry.show_override {
+                    overrides.remove(&entry.override_key);
+                    continue;
+                }
                 let normalized = self
                     .settings_overrides
                     .get(&entry.override_key)
@@ -583,10 +587,11 @@ struct BackendSettingsEntry {
     override_label: String,
     override_tooltip: String,
     python_style: bool,
+    show_override: bool,
 }
 
 fn settings_backend_entries(registry: &crate::cas::BackendRegistry) -> Vec<BackendSettingsEntry> {
-    use crate::cas::WorkerEntryPoint;
+    use crate::cas::{DiscoveryMode, WorkerEntryPoint};
     registry
         .manifests()
         .into_iter()
@@ -599,44 +604,71 @@ fn settings_backend_entries(registry: &crate::cas::BackendRegistry) -> Vec<Backe
             } else {
                 display_name.clone()
             };
-            let has_target = manifest.discovery.target.is_some();
-            let command_or_external = matches!(
-                manifest.worker.entry_point,
-                WorkerEntryPoint::ExternalScript(_) | WorkerEntryPoint::Command(_)
-            );
-            let target_driven = has_target || command_or_external;
-            let override_label = if target_driven {
-                format!("{display_name} executable")
-            } else {
-                format!("{} Python interpreter", metadata.code_label)
-            };
-            let override_tooltip = if let Some(target) = &manifest.discovery.target {
-                let args = target.version_args.join(" ");
-                let command = target
-                    .command_label
-                    .clone()
-                    .filter(|label| !label.is_empty())
-                    .unwrap_or_else(|| metadata.code_label.clone());
-                let candidates = target.program_candidates.join(" or ");
-                let env_note = if metadata.override_env.is_empty() {
-                    String::new()
+            let target = manifest.discovery.target.as_ref();
+            let python_probe = manifest.discovery.mode == DiscoveryMode::PythonProbe;
+            let (show_override, python_style, override_label, override_tooltip) =
+                if let Some(target) = target {
+                    let args = target.version_args.join(" ");
+                    let command = target
+                        .command_label
+                        .clone()
+                        .filter(|label| !label.is_empty())
+                        .unwrap_or_else(|| metadata.code_label.clone());
+                    let candidates = target.program_candidates.join(" or ");
+                    let env_key = target
+                        .program_env
+                        .as_deref()
+                        .filter(|key| !key.is_empty())
+                        .or_else(|| {
+                            (!metadata.override_env.is_empty())
+                                .then_some(metadata.override_env.as_str())
+                        });
+                    let env_note = env_key
+                        .map(|key| format!(" {key} is also honored."))
+                        .unwrap_or_default();
+                    let python_note = if python_probe
+                        && matches!(
+                            manifest.worker.entry_point,
+                            WorkerEntryPoint::EmbeddedScript(_)
+                                | WorkerEntryPoint::EmbeddedScripts(_)
+                        ) {
+                        format!(
+                            " A Python 3 interpreter is discovered separately for the {display_name} proxy worker."
+                        )
+                    } else {
+                        String::new()
+                    };
+                    (
+                        true,
+                        false,
+                        format!("{display_name} executable"),
+                        format!(
+                            "Optional override for the {command} executable (validated with {command} {args}); blank auto-detects {candidates}.{python_note}{env_note}"
+                        ),
+                    )
+                } else if python_probe {
+                    let module = manifest
+                        .discovery
+                        .probe
+                        .as_deref()
+                        .and_then(imported_module_from_probe)
+                        .unwrap_or_else(|| metadata.code_label.clone());
+                    let env_note = if metadata.override_env.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" {} is also honored.", metadata.override_env)
+                    };
+                    (
+                        true,
+                        true,
+                        format!("{} Python interpreter", metadata.code_label),
+                        format!(
+                            "Optional override for a Python that can import {module}; blank auto-detects.{env_note}"
+                        ),
+                    )
                 } else {
-                    format!(" {} is also honored.", metadata.override_env)
+                    (false, false, String::new(), String::new())
                 };
-                format!(
-                    "Optional override for the {command} executable (validated with {command} {args}); blank auto-detects {candidates}. A Python 3 interpreter is used for the stdlib-only {display_name} proxy.{env_note}"
-                )
-            } else if let Some(probe) = manifest.discovery.probe.as_deref() {
-                let module = imported_module_from_probe(probe)
-                    .unwrap_or_else(|| metadata.code_label.clone());
-                format!(
-                    "Optional override for a Python that can import {module}; blank auto-detects."
-                )
-            } else {
-                format!(
-                    "Optional override for the {display_name} executable; blank auto-detects."
-                )
-            };
             Some(BackendSettingsEntry {
                 id,
                 display_name,
@@ -644,7 +676,8 @@ fn settings_backend_entries(registry: &crate::cas::BackendRegistry) -> Vec<Backe
                 override_key: metadata.override_key.clone(),
                 override_label,
                 override_tooltip,
-                python_style: !target_driven,
+                python_style,
+                show_override,
             })
         })
         .collect()

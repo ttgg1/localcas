@@ -97,6 +97,21 @@ solve = "solve({args})"
     .replace("__ID__", id)
 }
 
+fn with_target_for_validation() -> String {
+    let target_block = r#"[discovery.target]
+program_candidates = ["toy"]
+version_args = ["--version"]
+program_env = "TOY_PATH"
+missing_error = "failed to find Toy: {failures}"
+"#;
+    toy_manifest_toml("toy")
+        .replace(
+            "override_env = \"TOY_OVERRIDE\"",
+            "override_env = \"TOY_PATH\"",
+        )
+        .replace("[worker]\n", &format!("{target_block}\n[worker]\n"))
+}
+
 fn errors_for(source: &str) -> Vec<ManifestError> {
     load_manifest(source).expect_err("manifest should be rejected")
 }
@@ -1787,7 +1802,12 @@ fn with_catalog(source: &str, catalog_block: &str) -> String {
 }
 
 fn direct_toy_manifest_toml(id: &str) -> String {
-    let source = toy_manifest_toml(id);
+    let source = toy_manifest_toml(id)
+        .replace("override_env = \"TOY_OVERRIDE\"", "override_env = \"\"")
+        .replace(
+            "embedded_script = \"toy/worker.py\"",
+            "external_script = \"toy/worker.py\"",
+        );
     let (before, rest) = source
         .split_once("[discovery]\n")
         .expect("toy discovery table");
@@ -1845,6 +1865,35 @@ fn schema_v2_backend_metadata_validation_covers_every_field() {
         load_manifest(&base.replace("override_env = \"TOY_OVERRIDE\"", "override_env = \"\""))
             .expect("empty override_env is allowed");
     assert_eq!(empty_env.backend.override_env, "");
+    // python_probe without a target honors override_env as a Python fallback.
+    assert_eq!(
+        load_manifest(&base)
+            .expect("python_probe override_env")
+            .backend
+            .override_env,
+        "TOY_OVERRIDE"
+    );
+    // Direct discovery without a target has no executable override env.
+    let direct_env = errors_for(
+        &direct_toy_manifest_toml("toy_direct_env")
+            .replace("override_env = \"\"", "override_env = \"TOY_OVERRIDE\""),
+    );
+    assert!(error_at(&direct_env, "backend.override_env")
+        .message
+        .contains("direct discovery without a target"));
+    // With a target, override_env must match target.program_env.
+    let mismatch = errors_for(&with_target_for_validation().replace(
+        "override_env = \"TOY_PATH\"",
+        "override_env = \"OTHER_PATH\"",
+    ));
+    assert!(error_at(&mismatch, "backend.override_env")
+        .message
+        .contains("discovery.target.program_env"));
+    let missing_program_env =
+        errors_for(&with_target_for_validation().replace("program_env = \"TOY_PATH\"\n", ""));
+    assert!(error_at(&missing_program_env, "backend.override_env")
+        .message
+        .contains("requires `discovery.target.program_env`"));
 
     let hyphen_id = errors_for(&toy_manifest_toml("toy-a"));
     assert!(error_at(&hyphen_id, "backend.id")
@@ -1891,6 +1940,33 @@ fn discovery_mode_conditional_rules_and_target_validation() {
         let error = error_at(&direct_with_fields, path);
         assert!(error.message.contains("not allowed"), "{path}: {error:?}");
     }
+    // Direct discovery cannot launch embedded Python scripts.
+    for (entry, key) in [
+        (
+            "embedded_script = \"toy/worker.py\"",
+            "worker.embedded_script",
+        ),
+        (
+            "embedded_scripts = [\"toy/a.py\", \"toy/b.py\"]",
+            "worker.embedded_scripts",
+        ),
+    ] {
+        let source = direct_toy_manifest_toml("toy_direct_embedded")
+            .replace("external_script = \"toy/worker.py\"", entry);
+        let errors = errors_for(&source);
+        let error = error_at(&errors, key);
+        assert!(error.message.contains("python_probe"), "{key}: {error:?}");
+        assert!(
+            error.message.contains("direct discovery"),
+            "{key}: {error:?}"
+        );
+    }
+    // Direct discovery still accepts external scripts and argv commands.
+    let direct_command = direct_toy_manifest_toml("toy_direct_command").replace(
+        "external_script = \"toy/worker.py\"",
+        "command = [\"/bin/true\"]",
+    );
+    load_manifest(&direct_command).expect("direct command manifest validates");
     let direct_source = direct_toy_manifest_toml("toy_direct");
     let direct_with_target = load_manifest(&direct_source.replace(
         "[worker]\n",
@@ -1921,8 +1997,12 @@ missing_error = "failed to find Toy: {failures}"
 command_label = "toycmd"
 override_error = "bad override `{path}`: {err}"
 "#;
-    let with_target =
-        toy_manifest_toml("toy").replace("[worker]\n", &format!("{target_block}\n[worker]\n"));
+    let with_target = toy_manifest_toml("toy")
+        .replace(
+            "override_env = \"TOY_OVERRIDE\"",
+            "override_env = \"TOY_PATH\"",
+        )
+        .replace("[worker]\n", &format!("{target_block}\n[worker]\n"));
     let manifest = load_manifest(&with_target).expect("target manifest validates");
     let target = manifest.discovery.target.expect("target parsed");
     assert_eq!(target.program_candidates, vec!["toy"]);
@@ -2939,6 +3019,12 @@ fn rich_manifest_lowers_calculus_solve_matrices_vectors_units_and_raw() {
             .unwrap_or_else(|diagnostics| panic!("{input}: {diagnostics:?}"));
         assert_eq!(lowered.code, expected, "{input}");
     }
+
+    let plot = lowering
+        .lower("plot(sin(x), x=-5..5)")
+        .expect("plot lowers");
+    assert_eq!(plot.code, "plot(sin(x), x, -5, 5)");
+    assert_eq!(plot.kind, CalculationKind::Plot);
 
     let raw = lowering.lower("  rich: 1 + 2  ").expect("raw prefix");
     assert_eq!(raw.input, "rich: 1 + 2");

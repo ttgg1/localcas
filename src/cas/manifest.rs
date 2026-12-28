@@ -22,18 +22,22 @@
 //!
 //! - `[backend]`: `id` (lowercase custom slug or built-in id), `display_name`,
 //!   `code_label`, `error_label`, `raw_code_label`, `thread_prefix`,
-//!   `override_key`, and optional `override_env`.
+//!   `override_key`, and optional `override_env`. `override_env` is the
+//!   environment fallback for the Python interpreter in `python_probe` mode
+//!   without a target; when `[discovery.target]` is declared it must equal
+//!   `discovery.target.program_env`, and it is rejected for `direct` discovery
+//!   without a target.
 //! - `[discovery]`: `mode = "python_probe" | "direct"` (default
 //!   `python_probe`). Python-probe discovery requires `probe`, ordered
 //!   `[[discovery.candidates]]` tables (`program` and optional `args`),
 //!   `missing_interpreter_error` (`{failures}`), and `discovery_error`
 //!   (`{err}`), and either mode may declare `[discovery.target]`
-//!   program/version validation metadata (`program_candidates`, `version_args`,
-//!   `version_marker`, `version_source`, `program_env`, `version_env`,
-//!   `missing_error`, plus optional `version_regex`, `command_label`,
-//!   `override_error`, `startup_error` (`{path}`/`{err}` placeholders), and
-//!   `probe_timeout_secs` default `5`). Direct mode allows `mode` and optional
-//!   `target`.
+//!   program/version validation metadata (required `program_candidates`,
+//!   `version_args`, `missing_error`; optional `version_marker`,
+//!   `version_source`, `program_env`, `version_env`, `version_regex`,
+//!   `command_label`, `override_error`, `startup_error` (`{path}`/`{err}`
+//!   placeholders), and `probe_timeout_secs` default `5`). Direct mode allows
+//!   `mode` and optional `target`, and cannot use embedded Python scripts.
 //! - `[worker]`: `protocol = "json_lines" | "oneshot_cli"`,
 //!   `startup_timeout_secs >= 1`, optional `args` (default `[]`), optional
 //!   `env` table, and exactly one entry point. `json_lines` accepts relative
@@ -66,7 +70,10 @@
 //!   calls, equations, calculus, solving, matrices, vectors, units, and raw
 //!   prefixes, plus the `[syntax.constants]`, `[syntax.functions]`,
 //!   `[syntax.units]`, `[syntax.unit_aliases]`, and optional
-//!   `[syntax.unit_prefixes]` mapping tables. Optional
+//!   `[syntax.unit_prefixes]` mapping tables. Unit tables map tokens for
+//!   lowering only; the exact offline unit catalog metadata (factors,
+//!   dimensions, previews, aliases) remains built-in and manifests cannot
+//!   declare a separate units catalog or external units file. Optional
 //!   construct templates are required at lowering time only when the
 //!   corresponding capability is enabled.
 //!
@@ -989,6 +996,8 @@ pub fn load_manifest(source: &str) -> Result<BackendManifest, Vec<ManifestError>
         capabilities.as_ref(),
         catalog.as_ref(),
     );
+    validator.validate_override_contract(root, backend.as_ref(), discovery.as_ref());
+    validator.validate_direct_worker_consistency(discovery.as_ref(), worker.as_ref(), root);
 
     if validator.errors.is_empty() {
         if let (
@@ -1646,12 +1655,17 @@ impl ManifestLowering {
                     "expressions",
                 )?;
                 let code = self.lower_expr(expr)?;
+                let kind = if matches!(expr, Expr::Plot { .. }) {
+                    CalculationKind::Plot
+                } else {
+                    CalculationKind::Expression
+                };
                 Ok(LoweredCalculation {
                     input,
                     latex,
                     display: code.clone(),
                     code,
-                    kind: CalculationKind::Expression,
+                    kind,
                 })
             }
             Calculation::Assignment { name, value, span } => {
@@ -4570,6 +4584,84 @@ impl<'a> Validator<'a> {
                 );
             }
         }
+    }
+
+    fn validate_override_contract(
+        &mut self,
+        root: &Table,
+        backend: Option<&BackendMetadata>,
+        discovery: Option<&DiscoveryConfig>,
+    ) {
+        let (Some(backend), Some(discovery)) = (backend, discovery) else {
+            return;
+        };
+        if backend.override_env.is_empty() {
+            return;
+        }
+        let span = root
+            .get("backend")
+            .and_then(|item| item.as_table())
+            .and_then(|table| key_span(table, "override_env"));
+        match &discovery.target {
+            Some(target) => match target.program_env.as_deref() {
+                Some(program_env) if program_env == backend.override_env => {}
+                Some(program_env) => self.push(
+                    "backend.override_env",
+                    span,
+                    format!(
+                        "`backend.override_env` (`{}`) must match `discovery.target.program_env` (`{program_env}`)",
+                        backend.override_env
+                    ),
+                ),
+                None => self.push(
+                    "backend.override_env",
+                    span,
+                    format!(
+                        "`backend.override_env` (`{}`) requires `discovery.target.program_env` to be set to the same value",
+                        backend.override_env
+                    ),
+                ),
+            },
+            None if discovery.mode == DiscoveryMode::PythonProbe => {}
+            None => self.push(
+                "backend.override_env",
+                span,
+                format!(
+                    "`backend.override_env` (`{}`) is not supported for direct discovery without a target",
+                    backend.override_env
+                ),
+            ),
+        }
+    }
+
+    fn validate_direct_worker_consistency(
+        &mut self,
+        discovery: Option<&DiscoveryConfig>,
+        worker: Option<&WorkerConfig>,
+        root: &Table,
+    ) {
+        let (Some(discovery), Some(worker)) = (discovery, worker) else {
+            return;
+        };
+        if discovery.mode != DiscoveryMode::Direct {
+            return;
+        }
+        let key = match &worker.entry_point {
+            WorkerEntryPoint::EmbeddedScript(_) => "embedded_script",
+            WorkerEntryPoint::EmbeddedScripts(_) => "embedded_scripts",
+            WorkerEntryPoint::ExternalScript(_) | WorkerEntryPoint::Command(_) => return,
+        };
+        let span = root
+            .get("worker")
+            .and_then(|item| item.as_table())
+            .and_then(|table| key_span(table, key));
+        self.push(
+            format!("worker.{key}"),
+            span,
+            format!(
+                "`{key}` requires discovery.mode = \"python_probe\"; direct discovery has no Python interpreter"
+            ),
+        );
     }
 
     fn validate_lowering_reference(

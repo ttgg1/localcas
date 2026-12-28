@@ -736,21 +736,23 @@ fn run_probe_command(
     let mut child = command.spawn().map_err(|err| err.to_string())?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
+    let (stdout_tx, stdout_rx) = mpsc::channel();
     let stdout_reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
         if let Some(mut stdout) = stdout {
             use std::io::Read as _;
             let _ = stdout.read_to_end(&mut bytes);
         }
-        bytes
+        let _ = stdout_tx.send(bytes);
     });
+    let (stderr_tx, stderr_rx) = mpsc::channel();
     let stderr_reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
         if let Some(mut stderr) = stderr {
             use std::io::Read as _;
             let _ = stderr.read_to_end(&mut bytes);
         }
-        bytes
+        let _ = stderr_tx.send(bytes);
     });
     let deadline = std::time::Instant::now() + timeout;
     let status = loop {
@@ -760,8 +762,11 @@ fn run_probe_command(
                 if std::time::Instant::now() >= deadline {
                     kill_child_tree(&mut child);
                     let _ = child.wait();
-                    let _ = stdout_reader.join();
-                    let _ = stderr_reader.join();
+                    // Do not join the pipe readers unboundedly: an escaped
+                    // descendant can keep stdout/stderr open after the killed
+                    // process group is gone.
+                    drop(stdout_reader);
+                    drop(stderr_reader);
                     return Err(format!("timed out after {}s", timeout.as_secs()));
                 }
                 std::thread::sleep(Duration::from_millis(5));
@@ -769,14 +774,32 @@ fn run_probe_command(
             Err(err) => {
                 kill_child_tree(&mut child);
                 let _ = child.wait();
-                let _ = stdout_reader.join();
-                let _ = stderr_reader.join();
+                drop(stdout_reader);
+                drop(stderr_reader);
                 return Err(err.to_string());
             }
         }
     };
-    let stdout = stdout_reader.join().unwrap_or_default();
-    let stderr = stderr_reader.join().unwrap_or_default();
+    let stdout = match stdout_rx.recv_timeout(PIPE_JOIN_TIMEOUT) {
+        Ok(bytes) => {
+            let _ = stdout_reader.join();
+            bytes
+        }
+        Err(_) => {
+            drop(stdout_reader);
+            Vec::new()
+        }
+    };
+    let stderr = match stderr_rx.recv_timeout(PIPE_JOIN_TIMEOUT) {
+        Ok(bytes) => {
+            let _ = stderr_reader.join();
+            bytes
+        }
+        Err(_) => {
+            drop(stderr_reader);
+            Vec::new()
+        }
+    };
     Ok((status, stdout, stderr))
 }
 
@@ -901,11 +924,24 @@ fn discover_python_probe(
             target_env.push((key.clone(), version));
         }
     }
+    let env_override = if target_present || manifest.backend.override_env.is_empty() {
+        None
+    } else {
+        std::env::var(&manifest.backend.override_env)
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    };
+    let explicit_override = override_exe
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .or(env_override);
     let mut candidates = Vec::new();
     if !target_present {
-        if let Some(exe) = override_exe {
+        if let Some(exe) = explicit_override {
             candidates.push(Interpreter {
-                program: exe.to_string(),
+                program: exe,
                 prefix_args: Vec::new(),
                 env: Vec::new(),
             });

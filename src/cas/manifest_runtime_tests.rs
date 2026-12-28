@@ -1225,8 +1225,7 @@ fn noncanonical_builtin_id_manifest_cannot_use_builtin_script_map() {
 }
 
 #[test]
-fn direct_embedded_manifest_reports_backend_error_at_launch() {
-    let dir = TempDir::new("direct-embedded");
+fn direct_embedded_manifest_is_rejected_at_validation() {
     let toml = base_manifest_toml(
         "toy_direct_embedded",
         "Toy Direct Embedded CAS",
@@ -1236,29 +1235,231 @@ fn direct_embedded_manifest_reports_backend_error_at_launch() {
         "[]",
         "",
     );
-    std::fs::write(dir.path.join("worker.py"), "pass\n").expect("write embedded");
-    let manifest = load_manifest(&toml).expect("direct embedded manifest validates");
+    let errors = load_manifest(&toml).expect_err("direct embedded manifest must be rejected");
+    let error = errors
+        .iter()
+        .find(|error| error.path == "worker.embedded_script")
+        .unwrap_or_else(|| panic!("expected worker.embedded_script error: {errors:?}"));
+    assert!(error.message.contains("python_probe"), "{error:?}");
+    assert!(error.message.contains("direct discovery"), "{error:?}");
+}
+
+fn unique_override_env(label: &str) -> String {
+    format!(
+        "LOCALCAS_TOY_OVERRIDE_{}_{}_{}",
+        label,
+        std::process::id(),
+        NEXT_DIR.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+fn target_validation_block(env_var: &str) -> String {
+    format!(
+        r#"[discovery.target]
+program_candidates = ["/nonexistent/toy-target"]
+version_args = ["--version"]
+version_marker = "ToyTool"
+version_source = "stdout"
+program_env = "{env_var}"
+version_env = "{env_var}_VERSION"
+missing_error = "no ToyTool target: {{failures}}"
+override_error = "bad ToyTool override `{{path}}`: {{err}}"
+"#
+    )
+}
+
+#[test]
+fn custom_manifest_target_overrides_apply_to_external_and_command_workers() {
+    let dir = TempDir::new("target-override-direct");
+    let target = dir.path.join("target.sh");
+    write_executable(
+        &target,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'ToyTool 7.8.9 (test)\\n'; exit 0; fi\nexit 1\n",
+    );
+    let env_var = unique_override_env("DIRECT");
+    let target_block = target_validation_block(&env_var);
+    let target_path = target.display().to_string();
+
+    let command_decl = format!(
+        "command = [\"/bin/sh\", \"{}\"]",
+        dir.path.join("worker_cmd.sh").display()
+    );
+    for (suffix, display, worker_decl) in [
+        (
+            "external",
+            "Toy Target External CAS",
+            "external_script = \"worker_ext.sh\"",
+        ),
+        ("command", "Toy Target Command CAS", command_decl.as_str()),
+    ] {
+        let log = dir.path.join(format!("{suffix}.log"));
+        let meta = dir.path.join(format!("{suffix}.meta"));
+        let script = fake_worker_script(&log, &meta, "7.8.9", &env_var);
+        write_executable(&dir.path.join("worker_ext.sh"), &script);
+        write_executable(&dir.path.join("worker_cmd.sh"), &script);
+        let id = format!("toy_target_override_{suffix}");
+        let mut toml =
+            base_manifest_toml(&id, display, &direct_discovery(), worker_decl, 5, "[]", "");
+        toml = toml
+            .replace(
+                "override_env = \"\"",
+                &format!("override_env = \"{env_var}\""),
+            )
+            .replace("[worker]\n", &format!("{target_block}\n[worker]\n"));
+        let manifest = load_manifest(&toml).unwrap_or_else(|err| panic!("{suffix}: {err:?}"));
+
+        let discovery = discover_manifest(&manifest, Some(&target_path))
+            .unwrap_or_else(|err| panic!("{suffix}: {err}"));
+        let ManifestDiscovery::DirectTarget(interpreter) = discovery else {
+            panic!("{suffix}: expected direct target discovery");
+        };
+        assert_eq!(interpreter.program, target_path, "{suffix}");
+        assert!(
+            interpreter
+                .env
+                .iter()
+                .any(|(key, value)| key == &env_var && value == &target_path),
+            "{suffix}: {:?}",
+            interpreter.env
+        );
+
+        let handle = BackendHandle::spawn_manifest(
+            &manifest,
+            Some(&dir.path),
+            Some(target_path.clone()),
+            dir.path.join("plot"),
+            Arc::new(|| {}),
+        )
+        .unwrap_or_else(|err| panic!("{suffix}: {err}"));
+        wait_ready(&handle, "7.8.9");
+        let meta_text = std::fs::read_to_string(&meta).expect("read worker meta");
+        assert!(
+            meta_text
+                .lines()
+                .any(|line| line == format!("env:{target_path}")),
+            "{suffix}: target override env not bound: {meta_text}"
+        );
+        handle.shutdown();
+    }
+}
+
+#[test]
+fn custom_manifest_python_probe_target_override_applies_to_target_not_python() {
+    let dir = TempDir::new("target-override-probe");
+    let fake_python = dir.path.join("fake-python.sh");
+    write_executable(&fake_python, "#!/bin/sh\nexit 0\n");
+    let target = dir.path.join("target.sh");
+    write_executable(
+        &target,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'ToyTool 5.6.7\\n'; exit 0; fi\nexit 1\n",
+    );
+    let log = dir.path.join("probe.log");
+    let meta = dir.path.join("probe.meta");
+    let env_var = unique_override_env("PROBE_TARGET");
+    write_executable(
+        &dir.path.join("worker.sh"),
+        &fake_worker_script(&log, &meta, "5.6.7", &env_var),
+    );
+    let discovery = format!(
+        "{}\n{}",
+        python_probe_discovery(&fake_python.display().to_string()),
+        target_validation_block(&env_var)
+    );
+    let toml = base_manifest_toml(
+        "toy_probe_target_override",
+        "Toy Probe Target CAS",
+        &discovery,
+        "external_script = \"worker.sh\"",
+        5,
+        "[]",
+        "",
+    )
+    .replace(
+        "override_env = \"\"",
+        &format!("override_env = \"{env_var}\""),
+    );
+    let manifest = load_manifest(&toml).expect("python_probe target manifest");
+    let target_path = target.display().to_string();
+    let interpreter = discover_manifest_interpreter(&manifest, Some(&target_path))
+        .expect("target override discovers with fake python candidate");
+    assert_eq!(
+        interpreter.program,
+        fake_python.display().to_string(),
+        "override must validate the target, not replace the Python probe candidate"
+    );
+    assert!(
+        interpreter
+            .env
+            .iter()
+            .any(|(key, value)| key == &env_var && value == &target_path),
+        "{:?}",
+        interpreter.env
+    );
     let handle = BackendHandle::spawn_manifest(
         &manifest,
         Some(&dir.path),
-        None,
+        Some(target_path.clone()),
         dir.path.join("plot"),
         Arc::new(|| {}),
     )
-    .expect("runtime compiles; launch reports error asynchronously");
-    wait_for_event(&handle, "Status(Starting)", |event| {
-        matches!(event, BackendEvent::Status(BackendStatus::Starting))
-    });
-    let event = wait_for_event(&handle, "launch error", |event| {
-        matches!(event, BackendEvent::Status(BackendStatus::Error(_)))
-    });
-    match event {
-        BackendEvent::Status(BackendStatus::Error(message)) => {
-            assert!(message.contains("Toy Direct Embedded CAS"), "{message}");
-            assert!(message.contains("python_probe"), "{message}");
-        }
-        _ => unreachable!(),
-    }
+    .expect("spawn python_probe target override");
+    wait_ready(&handle, "5.6.7");
+    let meta_text = std::fs::read_to_string(&meta).expect("read worker meta");
+    assert!(
+        meta_text
+            .lines()
+            .any(|line| line == format!("env:{target_path}")),
+        "{meta_text}"
+    );
+    handle.shutdown();
+}
+
+#[test]
+fn custom_manifest_python_probe_without_target_override_applies_to_python_and_env() {
+    let dir = TempDir::new("python-override-probe");
+    let fake_python = dir.path.join("fake-python.sh");
+    let log = dir.path.join("python.log");
+    let meta = dir.path.join("python.meta");
+    write_executable(
+        &fake_python,
+        &fake_worker_script(&log, &meta, "6.6.6", "TOY_IGNORED_ENV"),
+    );
+    std::fs::write(dir.path.join("worker.py"), "print('embedded toy worker')\n")
+        .expect("write embedded script");
+    let env_var = unique_override_env("PYTHON");
+    let toml = base_manifest_toml(
+        "toy_python_override",
+        "Toy Python Override CAS",
+        &python_probe_discovery("/nonexistent/default-python"),
+        "embedded_script = \"worker.py\"",
+        5,
+        "[]",
+        "",
+    )
+    .replace(
+        "override_env = \"\"",
+        &format!("override_env = \"{env_var}\""),
+    );
+    let manifest = load_manifest(&toml).expect("python override manifest");
+    let fake_python_path = fake_python.display().to_string();
+
+    let explicit = discover_manifest_interpreter(&manifest, Some(&fake_python_path))
+        .expect("explicit Python override");
+    assert_eq!(explicit.program, fake_python_path);
+    std::env::set_var(&env_var, &fake_python_path);
+    let via_env = discover_manifest_interpreter(&manifest, None).expect("env Python override");
+    std::env::remove_var(&env_var);
+    assert_eq!(via_env.program, fake_python_path);
+
+    let handle = BackendHandle::spawn_manifest(
+        &manifest,
+        Some(&dir.path),
+        Some(fake_python_path.clone()),
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("spawn python override worker");
+    wait_ready(&handle, "6.6.6");
     handle.shutdown();
 }
 
@@ -2081,7 +2282,7 @@ probe_timeout_secs = 2
     let slow = dir.path.join("slow.sh");
     write_executable(
         &slow,
-        "#!/bin/sh\necho starting\nsleep 5\necho 'ToyTool 1.0.0'\n",
+        "#!/bin/sh\necho starting\nif command -v setsid >/dev/null 2>&1; then\n  setsid sh -c 'exec sleep 4' &\nfi\nsleep 5\necho 'ToyTool 1.0.0'\n",
     );
     let slow_discovery = r#"mode = "direct"
 

@@ -2043,9 +2043,10 @@ fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
         "display_name",
         "raw custom id fallback",
         "custom manifests with `inline` install their manifest-defined catalog ready",
-        "`worker` reloads the runtime SciPy-style catalog",
+        "`worker` reloads the worker runtime constants catalog (SciPy constants on SageMath/SymPy)",
         "`qalculate` uses the built-in catalog",
         "`none` shows a capability-aware unavailable note",
+        "custom manifest override fields follow discovery: Python interpreter for `python_probe` without a target, executable for `[discovery.target]`, hidden for `direct` without a target",
     ] {
         assert!(
             browser.contains(&normalize(needle)),
@@ -2056,13 +2057,35 @@ fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
         "Copy <custom code_label>",
         "display name for provenance badges",
         "`inline` installs the manifest-defined catalog ready",
-        "`worker` reloads runtime SciPy constants",
+        "`worker` reloads the worker runtime constants catalog (SciPy constants on SageMath/SymPy)",
         "`qalculate` uses the built-in Qalculate! catalog",
         "`none` shows a capability-aware unavailable note",
     ] {
         assert!(
             constants.contains(&normalize(needle)),
             "constants guide missing custom manifest needle {needle:?}"
+        );
+    }
+    for needle in [
+        "When TOML alone suffices vs an adapter script",
+        "TOML alone configures a local backend whose worker is an existing executable/CLI launched with `[worker] command`",
+        "Write an adapter script referenced by `external_script` or `embedded_script`",
+    ] {
+        assert!(
+            readme.contains(&normalize(needle)) && backends.contains(&normalize(needle)),
+            "README/backends guide missing TOML-vs-adapter documentation needle {needle:?}"
+        );
+    }
+    for needle in [
+        "Unit tables map unit tokens for lowering only",
+        "exact offline unit catalog metadata (factors, dimensions, previews, aliases) remains built-in",
+        "manifests cannot declare a separate units catalog or external units file",
+        "override_env",
+        "`direct` discovery without a target",
+    ] {
+        assert!(
+            readme.contains(&normalize(needle)) && backends.contains(&normalize(needle)),
+            "README/backends guide missing manifest override/units documentation needle {needle:?}"
         );
     }
     assert!(backends.contains(&normalize(
