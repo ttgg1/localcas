@@ -1393,4 +1393,33 @@ physical_constant_template = "const('{name}')"
         assert!(constant_picker_rows(&unavailable, "").is_empty());
         assert!(constant_for_token(&unavailable, "#c").is_none());
     }
+
+    #[test]
+    fn physical_manifest_token_without_hash_is_normalized_in_all_paths() {
+        let mut manifest = manifest();
+        let c_entry = manifest
+            .catalog
+            .as_mut()
+            .unwrap()
+            .constants
+            .iter_mut()
+            .find(|constant| constant.slug == "c")
+            .expect("c entry");
+        c_entry.token = "c".to_string();
+        c_entry.latex = None;
+        let catalog = ConstantsCatalog::manifest_catalog(&manifest);
+        let c = catalog.get("manifest:toy_cas:c").unwrap();
+        assert_eq!(c.insert, "#c");
+        assert_eq!(c.sage, "#c");
+        assert_eq!(c.latex, "#c");
+        assert!(crate::mathlang::compile(&c.insert).is_ok());
+
+        let resolved = constant_for_token(&catalog, "#c").expect("#c lookup");
+        assert_eq!(resolved.token, "#c");
+        assert_eq!(resolved.constant.insert, "#c");
+        assert!(constant_for_token(&catalog, "c").is_none());
+        let rows = constant_picker_rows(&catalog, "Toy");
+        assert!(rows.iter().any(|row| row.insert_text == "#c"), "{rows:?}");
+        assert!(rows.iter().all(|row| row.insert_text != "c"), "{rows:?}");
+    }
 }

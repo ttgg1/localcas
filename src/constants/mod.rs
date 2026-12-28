@@ -479,6 +479,16 @@ pub struct ConstantsCatalog {
 pub const UNAVAILABLE_SCIPY_MESSAGE: &str =
     "SciPy is not available in the configured Sage Python; physical constants are unavailable.";
 
+fn normalize_manifest_token(token: &str, physical: bool) -> String {
+    let trimmed = token.trim();
+    if physical {
+        let bare = trimmed.trim_start_matches('#');
+        format!("#{bare}")
+    } else {
+        trimmed.to_string()
+    }
+}
+
 impl ConstantsCatalog {
     /// Convert a worker constants response into the typed app catalog.
     ///
@@ -876,6 +886,7 @@ impl ConstantsCatalog {
                 } else {
                     ConstantCategory::Mathematical
                 };
+                let insert = normalize_manifest_token(&constant.token, constant.physical);
                 CatalogConstant {
                     id: format!("manifest:{backend_id}:{}", constant.slug),
                     source: ConstantSource::Manifest(label.clone()),
@@ -883,12 +894,9 @@ impl ConstantsCatalog {
                     name: constant.slug.clone(),
                     title: constant.title.clone(),
                     description: constant.description.clone(),
-                    insert: constant.token.clone(),
-                    latex: constant
-                        .latex
-                        .clone()
-                        .unwrap_or_else(|| constant.token.clone()),
-                    sage: constant.token.clone(),
+                    insert: insert.clone(),
+                    latex: constant.latex.clone().unwrap_or_else(|| insert.clone()),
+                    sage: insert,
                     python: None,
                     value: constant.value.clone(),
                     units: constant.units.clone(),

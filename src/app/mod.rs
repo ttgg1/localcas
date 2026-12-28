@@ -453,7 +453,8 @@ impl LocalCasApp {
         }
         let request =
             ExportRequest::from_settings(&self.session, &self.settings, self.export_output.clone());
-        self.export.start(ctx, request);
+        self.export
+            .start_with_registry(ctx, request, self.registry.clone());
     }
 
     fn toggle_help(&mut self, available_width: f32) {
@@ -595,6 +596,12 @@ impl LocalCasApp {
 
     pub fn active_backend_supports(&self, feature: BackendFeature) -> bool {
         self.active_capabilities().supports(feature)
+    }
+
+    pub(super) fn active_unsupported_message(&self, feature: BackendFeature) -> String {
+        let display_name = self.active_display_name();
+        self.active_capabilities()
+            .unsupported_message_with_backend_name(feature, &display_name)
     }
 
     pub(super) fn lower_input_active(

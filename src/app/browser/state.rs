@@ -590,8 +590,8 @@ impl BrowserState {
             self.active_capabilities = BackendCapabilities::for_backend(backend);
             self.active_catalog_kind = CatalogKind::None;
             self.inline_catalog = None;
-            self.reset_constants_for_backend_switch();
         }
+        self.reset_constants_for_backend_switch();
     }
 
     /// Select a manifest-defined backend and its `[catalog]` kind/capabilities.
@@ -651,7 +651,10 @@ impl BrowserState {
             )
         } else {
             self.active_capabilities
-                .unsupported_message(BackendFeature::PhysicalConstants)
+                .unsupported_message_with_backend_name(
+                    BackendFeature::PhysicalConstants,
+                    &self.active_display_name,
+                )
         }
     }
 

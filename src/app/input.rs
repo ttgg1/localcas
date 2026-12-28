@@ -488,8 +488,9 @@ impl LocalCasApp {
                     && !capabilities.supports(BackendFeature::PhysicalConstants)
                 {
                     if let Some(token) = unsupported_constant_token(&self.input, cursor) {
-                        let message = capabilities
-                            .unsupported_message(BackendFeature::PhysicalConstants);
+                        let message = self.active_unsupported_message(
+                            BackendFeature::PhysicalConstants,
+                        );
                         inline = Some(crate::assist::InlineHelp {
                             token: token.clone(),
                             kind: AssistKind::Constant,
@@ -520,7 +521,7 @@ impl LocalCasApp {
                     };
                     if let Some(feature) = unsupported_feature {
                         help.text.push_str(" · ");
-                        help.text.push_str(&capabilities.unsupported_message(feature));
+                        help.text.push_str(&self.active_unsupported_message(feature));
                     }
                     ui.add_space(2.0);
                     let strip = ui.add(
@@ -592,7 +593,7 @@ impl LocalCasApp {
         if popup.mode == PopupMode::Units {
             popup.rows.clear();
             popup.selected = 0;
-            popup.note = Some(capabilities.unsupported_message(BackendFeature::UnitsConversions));
+            popup.note = Some(self.active_unsupported_message(BackendFeature::UnitsConversions));
             return Some(popup);
         }
         popup.rows.retain(|row| row.kind != AssistKind::Unit);

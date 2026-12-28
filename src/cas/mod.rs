@@ -567,18 +567,27 @@ impl BackendCapabilities {
     /// Friendly diagnostic for an unsupported feature. Callers should check
     /// `supports(feature)` first; it always names the backend and remediation.
     pub fn unsupported_message(&self, feature: BackendFeature) -> String {
-        let backend = self.backend.display_name();
+        self.unsupported_message_with_backend_name(feature, self.backend.display_name())
+    }
+
+    /// Friendly diagnostic using a manifest/registry-resolved backend display
+    /// name (for custom ids whose raw slug is not the display name).
+    pub fn unsupported_message_with_backend_name(
+        &self,
+        feature: BackendFeature,
+        backend_name: &str,
+    ) -> String {
         let feature = feature.label();
         if matches!(
             self.backend,
             BackendId::SymPy | BackendId::Maxima | BackendId::Qalculate | BackendId::PariGp
         ) {
             format!(
-                "unsupported by {backend} backend: {feature}; select SageMath in Settings for {feature}."
+                "unsupported by {backend_name} backend: {feature}; select SageMath in Settings for {feature}."
             )
         } else {
             format!(
-                "unsupported by {backend} backend: {feature}; select a backend that supports {feature} in Settings."
+                "unsupported by {backend_name} backend: {feature}; select a backend that supports {feature} in Settings."
             )
         }
     }

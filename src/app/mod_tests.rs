@@ -7977,6 +7977,38 @@ fn custom_manifest_backend_settings_persistence_provenance_constants_and_layouts
     assert!(!app
         .active_capabilities()
         .supports(BackendFeature::UnitsConversions));
+    let unsupported = app.active_unsupported_message(BackendFeature::UnitsConversions);
+    assert!(
+        unsupported.contains("unsupported by Toy CAS backend"),
+        "{unsupported}"
+    );
+    assert!(!unsupported.contains("toy_cas"), "{unsupported}");
+
+    // UI capability notes also use the manifest display name.
+    app.input.clear();
+    app.assist_popup = None;
+    let assist_size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, LayoutMode::Rail, assist_size);
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        assist_size,
+        vec![assist_text("unit(")],
+    );
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, assist_size, vec![]);
+    let popup_note = app
+        .assist_popup
+        .as_ref()
+        .and_then(|popup| popup.note.clone())
+        .expect("unit capability note");
+    assert!(
+        popup_note.contains("unsupported by Toy CAS backend"),
+        "{popup_note}"
+    );
+    assert!(!popup_note.contains("toy_cas"), "{popup_note}");
+    app.input.clear();
+    app.assist_popup = None;
     assert!(app.browser.constants_supported());
     assert_eq!(
         app.browser

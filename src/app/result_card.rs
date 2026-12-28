@@ -418,9 +418,10 @@ pub(super) fn outcome_view(
             if has_conversion && !capabilities.supports(BackendFeature::UnitsConversions) {
                 ui.add(
                     egui::Label::new(
-                        egui::RichText::new(
-                            capabilities.unsupported_message(BackendFeature::UnitsConversions),
-                        )
+                        egui::RichText::new(capabilities.unsupported_message_with_backend_name(
+                            BackendFeature::UnitsConversions,
+                            &registry.display_name(capabilities.backend),
+                        ))
                         .small()
                         .weak(),
                     )

@@ -2184,7 +2184,7 @@ kind = "inline"
 
 [[catalog.constants]]
 slug = "c"
-token = "#c"
+token = "c"
 title = "Toy speed of light"
 description = "Toy physical constant."
 value = "299792458"

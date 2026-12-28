@@ -2531,6 +2531,56 @@ impl BrowserConstantsTestExt for BrowserState {
 }
 
 #[test]
+fn set_active_backend_resets_constants_even_for_builtin_manifests() {
+    use crate::cas::BackendId;
+
+    let dir = TestDir::new("builtin-reset-on-switch");
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 3);
+
+    // Direct setter (without a separate reset call) must clear stale rows.
+    state.set_active_backend(BackendId::Qalculate);
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(
+        state.constants_catalog.qalculate_catalog_entries().count(),
+        24
+    );
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+
+    state.set_active_backend(BackendId::Maxima);
+    assert!(state.constants_catalog.entries.is_empty());
+    assert!(matches!(
+        state.constants_status,
+        ConstantsLoadState::Unavailable(_)
+    ));
+}
+
+#[test]
+fn manifest_worker_without_physical_capability_uses_manifest_display_name() {
+    use crate::cas::load_manifest;
+
+    let dir = TestDir::new("manifest-worker-no-physical");
+    let mut source = inline_manifest_toml("toy_caps", "Toy Caps", "inline");
+    source = source.replace(
+        "[catalog]\nkind = \"inline\"",
+        "[catalog]\nkind = \"worker\"",
+    );
+    source = source.replace("physical_constants = true", "physical_constants = false");
+    let constants_start = source.find("[[catalog.constants]]").unwrap();
+    let syntax_start = source.find("[syntax]").unwrap();
+    source.replace_range(constants_start..syntax_start, "");
+    let manifest = load_manifest(&source).expect("worker manifest");
+    let mut state = BrowserState::new(dir.path());
+    state.set_active_manifest(&manifest);
+    assert!(!state.constants_supported());
+    let message = state.constants_unavailable_message();
+    assert!(message.contains("Toy Caps"), "{message}");
+    assert!(!message.contains("toy_caps"), "{message}");
+}
+
+#[test]
 fn manifest_without_catalog_is_capability_gated_even_when_physical_true() {
     use crate::cas::load_manifest;
 
