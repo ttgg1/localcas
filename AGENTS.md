@@ -46,7 +46,9 @@ line/column diagnostics). The canonical built-in manifests live in
   unavailable custom backend reports a clean error.
 - **Add-a-backend workflow** (no Rust changes): place `<id>.toml` and any
   optional embedded/external script in the user manifest directory, restart
-  localcas, select the backend in Settings, and evaluate. Manifests
+  localcas (the registry loads only at startup; Refresh re-probes existing
+  entries and does not load new manifests), select the backend from the
+  Settings **CAS backend** dropdown, and evaluate. Manifests
   declare `[backend]` metadata, `[discovery]` (`python_probe` or `direct`,
   both with optional `[discovery.target]` executable/version validation,
   regex/marker extraction, env bindings, probe timeout, and error templates),
@@ -76,6 +78,36 @@ line/column diagnostics). The canonical built-in manifests live in
 - **Docs/protocol/security truth lives in** `docs/guide/backends.md`,
   `README.md`, and `docs/adr/0001-multiple-cas-backends.md`; keep their doc
   drift tests in sync when changing manifest schema/runtime behavior.
+
+## Backend dropdown and discovery UI (issue #94)
+
+- **Settings selector**: `src/app/chrome.rs` renders the **CAS backend** dropdown
+  (`egui::ComboBox`, stable id `localcas_settings_cas_backend`) from
+  `BackendRegistry.manifests()` in registry order (five built-ins, then user
+  manifests sorted by file name). Options are `label — status` with
+  `Checking…`, `Available`, the discovered version, or `Unavailable`; hover
+  tooltips show full detail/error, the selected detail line below shows
+  `version — detail`/`Available — detail`/`Unavailable — <error>`/`Checking…`,
+  and **Refresh** re-probes loaded entries with current draft overrides. The
+  hint reads `Auto-detected at startup; Refresh re-probes; overrides take
+  precedence.` Unavailable and unknown custom entries remain selectable and
+  persisted with clean errors and readable raw ids.
+- **Discovery**: `src/app/discovery.rs` owns the asynchronous `DiscoveryManager`
+  (in-flight dedupe, stale generation/key discard, cache by `(BackendId,
+  override_exe)`), backed by `cas::probe_manifest`. Auto-probe runs at startup,
+  on `open_settings`, and on explicit Refresh; override edits only invalidate
+  that cache key (no per-keystroke process launch) and probe on the next
+  open/Refresh/Save. Discovery is bounded (Python probes use a fixed `5` s
+  timeout; target validation uses `probe_timeout_secs`, default `5` s),
+  argv-only with no shell, offline, and never spawns workers or mutates
+  history/selection/bridge state. The active row overlays live worker status when the draft override
+  matches the saved override; other rows/edited drafts use cached discovery.
+- **Registry lifetime**: user manifests load only at startup. Refresh re-probes
+  existing loaded entries only and never reloads manifests; newly added or
+  edited user manifests require restart. Update `README.md`, guides,
+  `docs/adr/0001-multiple-cas-backends.md`, Help quick_start notes, and drift
+  tests (`src/help/tests.rs`, `src/help/guide_tests.rs`,
+  `src/app/help_panel_tests.rs`) when this UI/discovery behavior changes.
 
 ## Build and test
 
