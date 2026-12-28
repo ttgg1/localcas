@@ -358,7 +358,11 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     assert_eq!(maxima.syntax.raw_prefix, "maxima:");
     assert_eq!(qalculate.syntax.raw_prefix, "qalculate:");
     assert_eq!(pari_gp.syntax.raw_prefix, "pari_gp:");
-    assert_eq!(pari_gp.syntax.equation_operator, "=");
+    assert_eq!(pari_gp.syntax.equation_operator, "==");
+    assert_eq!(
+        pari_gp.syntax.assignment_template.as_str(),
+        "{name} = {value}"
+    );
     assert_eq!(pari_gp.syntax.factorial_template.as_str(), "({expr})!");
 }
 
@@ -725,6 +729,71 @@ fn pari_gp_manifest_syntax_metadata_and_lowering_match_verified_subset() {
             errors[0].message
         );
     }
+}
+
+#[test]
+fn pari_gp_manifest_and_runtime_lowering_agree_on_gp_equation_syntax() {
+    let manifest = load_manifest(PARI_GP_MANIFEST_TOML).expect("pari_gp manifest");
+    assert_eq!(manifest.syntax.equation_operator, "==");
+    assert_eq!(
+        manifest.syntax.assignment_template.as_str(),
+        "{name} = {value}"
+    );
+    let manifest_lowering = ManifestLowering::new(manifest);
+
+    // Canonical manifest deliberately does not map solve; map it in a test-only
+    // manifest variant to exercise the manifest's own Expr::Equation rendering.
+    let probe_source = PARI_GP_MANIFEST_TOML.replace(
+        "[syntax.functions]\n",
+        "[syntax.functions]\nsolve = \"solve({args})\"\n",
+    );
+    let probe_manifest =
+        ManifestLowering::new(load_manifest(&probe_source).expect("probe manifest validates"));
+    let manifest_call = probe_manifest
+        .lower("solve(x = 2)")
+        .expect("manifest equation inside mapped call");
+    assert_eq!(manifest_call.code, "solve(x==2)");
+    assert!(manifest_call.code.contains("=="));
+    assert!(!manifest_call.code.contains(" = "));
+
+    // Canonical manifest still rejects solve.
+    let rejected = manifest_lowering
+        .lower("solve(x = 2)")
+        .expect_err("canonical manifest does not map solve");
+    assert!(rejected[0].message.contains("function `solve`"));
+
+    let crate::mathlang::ast::Calculation::Expression(crate::mathlang::ast::Expr::Call {
+        args,
+        ..
+    }) = crate::mathlang::parse("solve(x = 2)").expect("parse equation call")
+    else {
+        panic!("expected solve call");
+    };
+    assert_eq!(args.len(), 1);
+    let runtime_equation =
+        crate::mathlang::pari_gp::expr_to_pari_gp(&args[0]).expect("runtime equation lowering");
+    assert_eq!(runtime_equation, "x == 2");
+    assert_eq!(
+        manifest_call.code,
+        format!("solve({})", runtime_equation.replace(' ', ""))
+    );
+
+    // Assignment syntax keeps single `=` in both manifest and runtime lowering.
+    let manifest_assignment = manifest_lowering
+        .lower("x = 2")
+        .expect("manifest assignment");
+    let runtime_assignment = crate::cas::PariGpLowering::new()
+        .lower("x = 2")
+        .expect("runtime assignment");
+    assert_eq!(manifest_assignment.display, "x = 2");
+    assert_eq!(runtime_assignment.display, "x = 2");
+    assert_eq!(manifest_assignment.code, "2");
+    assert_eq!(runtime_assignment.code, "2");
+    assert_eq!(
+        manifest_assignment.kind,
+        CalculationKind::Assignment { name: "x".into() }
+    );
+    assert_eq!(manifest_assignment.kind, runtime_assignment.kind);
 }
 
 #[test]

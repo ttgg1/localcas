@@ -413,7 +413,7 @@ fn lower(expr: &Expr) -> Result<String, Diagnostic> {
         } => binary_to_pari_gp(*op, lhs, rhs, *span),
         Expr::Call { name, args, span } => call_to_pari_gp(name, args, *span),
         Expr::Factorial { expr, .. } => Ok(format!("({})!", lower(expr)?)),
-        Expr::Equation { lhs, rhs, .. } => Ok(format!("{} = {}", lower(lhs)?, lower(rhs)?)),
+        Expr::Equation { lhs, rhs, .. } => Ok(format!("{} == {}", lower(lhs)?, lower(rhs)?)),
         Expr::Integral { span, .. }
         | Expr::Derivative { span, .. }
         | Expr::Limit { span, .. }

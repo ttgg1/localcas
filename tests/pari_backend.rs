@@ -358,6 +358,13 @@ fn evaluates_arithmetic_rationals_decimals_factorials_and_symbolic_algebra() {
     assert!(symbolic.stdout.is_empty());
     assert!(symbolic.stderr.is_empty());
     assert_eq!(symbolic.image_path, None);
+
+    // GP equality uses `==` (`=` would be an assignment/syntax error). The
+    // worker guard accepts it and gp evaluates the equality predicate.
+    h.submit(eval_req(17, EvalKind::Expression, "x^2 == 4", None));
+    h.expect_started(17);
+    let equality = h.expect_ok(17);
+    assert_eq!(equality.text.as_deref(), Some("0"));
 }
 
 #[test]

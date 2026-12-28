@@ -62,7 +62,7 @@ assignment_template = "{name} = {value}"
 # authoritative.
 constant_template = "const('{name}')"
 call_template = "{name}({args})"
-equation_operator = "="
+equation_operator = "=="
 add_operator = "+"
 subtract_operator = "-"
 multiply_operator = "*"

@@ -135,7 +135,18 @@ fn pari_gp_operators_precedence_numbers_and_constants() {
         rhs: Box::new(number("2")),
         span: Span::new(0, 5),
     };
-    assert_eq!(expr_to_pari_gp(&equation).unwrap(), "x = 2");
+    assert_eq!(expr_to_pari_gp(&equation).unwrap(), "x == 2");
+
+    // GP equality uses `==`; `=` is assignment. Parsed equations lower with
+    // valid GP equality syntax while assignments keep `=` for the target name.
+    let Calculation::Expression(Expr::Call { args, .. }) = parse("solve(x = 2)").unwrap() else {
+        panic!("expected solve call");
+    };
+    assert_eq!(expr_to_pari_gp(&args[0]).unwrap(), "x == 2");
+    let assignment = parse("x = 2").unwrap();
+    let (assignment_display, assignment_code, _) = calculation_to_pari_gp(&assignment).unwrap();
+    assert_eq!(assignment_display, "x = 2");
+    assert_eq!(assignment_code, "2");
 }
 
 #[test]

@@ -345,6 +345,8 @@ for good in (
     "polroots(charpoly([1, 2; 3, 4]))",
     "binomial(n, k)",
     "factor(x^2-1)",
+    "x == 2",
+    "x^2 == 4",
 ):
     validate_code(good)
 
