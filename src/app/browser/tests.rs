@@ -2224,3 +2224,98 @@ fn qalculate_constant_detail_is_source_aware_and_copies_insertion() {
         Some("Copied insertion.")
     );
 }
+
+#[test]
+fn pari_gp_constants_are_gated_empty_with_friendly_unavailable_note() {
+    use crate::cas::BackendId;
+
+    let dir = TestDir::new("pari-gp-constants");
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    state.set_active_backend(BackendId::PariGp);
+    assert!(!state.constants_supported());
+    state.reset_constants_for_backend_switch();
+    assert!(state.constants_catalog.entries.is_empty());
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+    assert_eq!(
+        state.constants_catalog.qalculate_catalog_entries().count(),
+        0
+    );
+    let expected = crate::cas::pari_gp::constants_unavailable_message();
+    match &state.constants_status {
+        ConstantsLoadState::Unavailable(message) => {
+            assert_eq!(message, expected);
+            assert!(message.contains("PARI/GP"), "{message}");
+            assert!(message.contains("SageMath"), "{message}");
+            assert!(message.contains("Settings"), "{message}");
+        }
+        other => panic!("expected unavailable constants state, got {other:?}"),
+    }
+
+    // Stale available catalogs, unavailable worker responses, and bridge
+    // errors never inject Sage/SciPy/qalc rows into PARI/GP.
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert!(state.constants_catalog.entries.is_empty());
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Unavailable(expected.to_string())
+    );
+    let response = Response::Constants {
+        id: 1,
+        ok: true,
+        available: false,
+        codata: None,
+        entries: vec![],
+        error: Some(ErrorInfo {
+            kind: "UnsupportedCapability".into(),
+            message: expected.into(),
+        }),
+    };
+    let catalog = ConstantsCatalog::from_response(response).unwrap();
+    state.set_constants_outcome(Ok(catalog));
+    assert!(state.constants_catalog.entries.is_empty());
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Unavailable(expected.to_string())
+    );
+
+    state.set_constants_bridge_error("worker failed".into());
+    assert!(state.constants_catalog.entries.is_empty());
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Error("worker failed".into())
+    );
+}
+
+#[test]
+fn pari_gp_constants_tab_shows_unavailable_note_without_rendering_stale_rows() {
+    use crate::cas::BackendId;
+
+    let dir = TestDir::new("pari-gp-constants-ui");
+    let ctx = egui::Context::default();
+    let mut renderer = MathRenderer::new(&ctx);
+    let style = crate::app::scheme::math_style(&crate::app::scheme::default_scheme(), 1.0);
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    state.set_active_backend(BackendId::PariGp);
+    state.reset_constants_for_backend_switch();
+    state.open_constants();
+    let size = egui::vec2(900.0, 1200.0);
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _action, _copied) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        all.contains(crate::cas::pari_gp::constants_unavailable_message()),
+        "{all}"
+    );
+    assert!(!all.contains("golden_ratio"), "{all}");
+    assert!(!all.contains("SciPy"), "{all}");
+    assert!(!all.contains("Qalculate! built-in"), "{all}");
+}

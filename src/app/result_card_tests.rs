@@ -754,6 +754,12 @@ fn copy_actions_labels_and_copied_code_follow_entry_backend() {
             "Copy Maxima",
             "x + 1",
         ),
+        (
+            BackendId::PariGp,
+            "Copy PARI/GP",
+            "Copy Qalculate",
+            "x^2 + 1",
+        ),
     ] {
         let entry = HistoryEntry {
             backend,
@@ -791,6 +797,12 @@ fn error_actions_labels_and_copied_code_follow_entry_backend() {
             "Copy Qalculate",
             "Copy Maxima",
             "x + 1",
+        ),
+        (
+            BackendId::PariGp,
+            "Copy PARI/GP",
+            "Copy Qalculate",
+            "x^2 + 1",
         ),
     ] {
         let entry = HistoryEntry {

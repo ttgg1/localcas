@@ -5,15 +5,16 @@
 //! metadata, interpreter discovery/probe settings, worker protocol config,
 //! capability table, and a syntax/lowering mapping. Loading is pure: it never
 //! starts workers, runs scripts, or touches the network. Built-in manifests for
-//! SageMath, SymPy, Maxima, and Qalculate! live under `src/cas/manifests/` as
-//! canonical schema examples; existing runtime lowering remains the default.
+//! SageMath, SymPy, Maxima, Qalculate!, and PARI/GP live under
+//! `src/cas/manifests/` as canonical schema examples; existing runtime lowering
+//! remains the default.
 //!
 //! Schema v1 `[discovery]` mirrors the generic [`WorkerSpec`](crate::cas::worker::WorkerSpec)
 //! Python probe, proxy interpreter candidates, and error templates. Backend
 //! custom discovery hooks (for example Maxima's separate `maxima --version`
-//! executable validation before Python proxy discovery) are runtime-only and
-//! cannot be expressed as data in this schema version; runtime discovery stays
-//! authoritative.
+//! executable validation and PARI/GP's `gp --version` validation before Python
+//! proxy discovery) are runtime-only and cannot be expressed as data in this
+//! schema version; runtime discovery stays authoritative.
 //!
 //! # Schema version 1
 //!
@@ -72,6 +73,8 @@ pub const SYMPY_MANIFEST_TOML: &str = include_str!("manifests/sympy.toml");
 pub const MAXIMA_MANIFEST_TOML: &str = include_str!("manifests/maxima.toml");
 /// Canonical Qalculate! manifest TOML.
 pub const QALCULATE_MANIFEST_TOML: &str = include_str!("manifests/qalculate.toml");
+/// Canonical PARI/GP manifest TOML.
+pub const PARI_GP_MANIFEST_TOML: &str = include_str!("manifests/pari_gp.toml");
 
 const ROOT_KEYS: &[&str] = &[
     "schema_version",
@@ -463,7 +466,8 @@ pub fn builtin_manifests() -> Result<Vec<BackendManifest>, Vec<ManifestError>> {
     let sympy = load_manifest(SYMPY_MANIFEST_TOML)?;
     let maxima = load_manifest(MAXIMA_MANIFEST_TOML)?;
     let qalculate = load_manifest(QALCULATE_MANIFEST_TOML)?;
-    Ok(vec![sage, sympy, maxima, qalculate])
+    let pari_gp = load_manifest(PARI_GP_MANIFEST_TOML)?;
+    Ok(vec![sage, sympy, maxima, qalculate, pari_gp])
 }
 
 /// Parse and validate a manifest from TOML source.

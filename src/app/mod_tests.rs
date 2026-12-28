@@ -5358,17 +5358,19 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<String>,
     );
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path| {
+        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
             spawns_clone.lock().unwrap().push((
                 id,
                 sage_python,
                 sympy_python,
                 maxima_path,
                 qalc_path,
+                gp_path,
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -5401,6 +5403,8 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         "Sage Python interpreter",
         "Maxima executable",
         "Qalculate! executable",
+        "PARI/GP executable",
+        "PARI/GP",
         "Active: Starting…",
     ] {
         assert!(all.contains(needle), "settings missing {needle:?}: {all}");
@@ -5473,6 +5477,7 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
             None,
             Some("/custom/sympy-python".to_string()),
             None,
+            None,
             None
         )]
     );
@@ -5510,6 +5515,7 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
             BackendId::SymPy,
             None,
             Some("/second/sympy-python".to_string()),
+            None,
             None,
             None
         ))
@@ -5585,6 +5591,25 @@ fn status_header_shows_active_backend_name_version_and_error_states() {
             BackendId::Qalculate,
             BackendStatus::Error("worker crashed".to_string()),
             "Qalculate! error — check Settings",
+        ),
+        (
+            BackendId::PariGp,
+            BackendStatus::Ready {
+                version: "PARI/GP 2.19.1".to_string(),
+            },
+            "● PARI/GP 2.19.1",
+        ),
+        (
+            BackendId::PariGp,
+            BackendStatus::Error(
+                "failed to find a PARI/GP interpreter: install PARI/GP or set the PARI/GP executable path in Settings".to_string(),
+            ),
+            "PARI/GP not found — check Settings",
+        ),
+        (
+            BackendId::PariGp,
+            BackendStatus::Error("failed to start PARI/GP proxy worker: detail".to_string()),
+            "PARI/GP error — check Settings",
         ),
     ] {
         let mut app = LocalCasApp::test_app(&ctx);
@@ -6037,6 +6062,11 @@ fn desk_history_tooltip_uses_entry_backend_code_label() {
             "Qalculate! code: x**2",
             "Maxima code: x**2",
         ),
+        (
+            BackendId::PariGp,
+            "PARI/GP code: x**2",
+            "Qalculate! code: x**2",
+        ),
     ] {
         let ctx = egui::Context::default();
         ctx.all_styles_mut(|style| {
@@ -6106,17 +6136,19 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<String>,
     );
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path| {
+        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
             spawns_clone.lock().unwrap().push((
                 id,
                 sage_python,
                 sympy_python,
                 maxima_path,
                 qalc_path,
+                gp_path,
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -6164,6 +6196,7 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
             None,
             None,
             Some("/custom/maxima".to_string()),
+            None,
             None
         )]
     );
@@ -6214,6 +6247,7 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
             None,
             None,
             Some("/second/maxima".to_string()),
+            None,
             None
         ))
     );
@@ -6540,17 +6574,19 @@ fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering()
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<String>,
     );
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path| {
+        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
             spawns_clone.lock().unwrap().push((
                 id,
                 sage_python,
                 sympy_python,
                 maxima_path,
                 qalc_path,
+                gp_path,
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -6613,7 +6649,8 @@ fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering()
             None,
             None,
             None,
-            Some("/custom/qalc".to_string())
+            Some("/custom/qalc".to_string()),
+            None
         )]
     );
     let loaded = load_settings(&config);
@@ -6662,7 +6699,8 @@ fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering()
             None,
             None,
             None,
-            Some("/second/qalc".to_string())
+            Some("/second/qalc".to_string()),
+            None
         ))
     );
     assert_eq!(
@@ -7047,6 +7085,629 @@ fn qalculate_sage_switching_preserves_provenance_resets_constants_and_renders_al
                     assert!(
                         all.contains(&"Copy Qalculate"),
                         "{scheme_id} {layout:?}: missing Copy Qalculate; texts: {all:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn pari_gp_backend_selection_saves_path_persists_and_uses_pari_gp_lowering() {
+    use crate::cas::fake::FakeConfig;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("settings-pari-gp-swap");
+    let config = dir.join("config");
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config.clone();
+    type SpawnRecord = (
+        BackendId,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_clone = spawns.clone();
+    app.backend_factory = Arc::new(
+        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
+            spawns_clone.lock().unwrap().push((
+                id,
+                sage_python,
+                sympy_python,
+                maxima_path,
+                qalc_path,
+                gp_path,
+            ));
+            BackendHandle::fake(FakeConfig::new(id)).0
+        },
+    );
+
+    let size = egui::vec2(1000.0, 1000.0);
+    let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+
+    app.open_settings(&ctx);
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("PARI/GP"), "{all}");
+    assert!(all.contains("PARI/GP executable"), "{all}");
+
+    app.settings_backend = BackendId::PariGp;
+    app.settings_gp_path = "  /custom/gp  ".to_string();
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("PARI/GP supports:"), "{all}");
+    assert!(all.contains("Unavailable in PARI/GP:"), "{all}");
+    assert!(all.contains("matrices"), "{all}");
+    assert!(!all.contains("Unavailable in PARI/GP: matrices"), "{all}");
+    assert!(all.contains("calculus"), "{all}");
+    assert!(
+        all.contains("Save switches the active backend to PARI/GP."),
+        "{all}"
+    );
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(app.settings.backend, BackendId::PariGp);
+    assert_eq!(app.settings.gp_path.as_deref(), Some("/custom/gp"));
+    assert_eq!(app.active_backend, BackendId::PariGp);
+    assert_eq!(app.bridge.id(), BackendId::PariGp);
+    assert_eq!(
+        spawns.lock().unwrap().as_slice(),
+        &[(
+            BackendId::PariGp,
+            None,
+            None,
+            None,
+            None,
+            Some("/custom/gp".to_string())
+        )]
+    );
+    let loaded = load_settings(&config);
+    assert_eq!(loaded.backend, BackendId::PariGp);
+    assert_eq!(loaded.gp_path.as_deref(), Some("/custom/gp"));
+
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "PARI/GP 2.19.1".to_string()
+        }
+    );
+    assert_eq!(
+        app.browser.constants_status,
+        ConstantsLoadState::Unavailable(
+            crate::cas::pari_gp::constants_unavailable_message().to_string()
+        )
+    );
+    assert!(app.browser.constants_catalog.entries.is_empty());
+    let header = render_header(&ctx, &mut app, size, vec![]);
+    assert!(
+        header.iter().any(|(text, _)| text == "● PARI/GP 2.19.1"),
+        "header: {:?}",
+        header.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+
+    app.submit_derived_input("x^2 + 1".to_string());
+    let submitted = app.session.entries.last().expect("submitted");
+    assert_eq!(submitted.backend, BackendId::PariGp);
+    assert_eq!(submitted.sage_display, "x^2+1");
+    app.poll_bridge_events();
+    assert!(matches!(
+        app.session.entries.last().map(|entry| &entry.outcome),
+        Some(Outcome::Value { .. })
+    ));
+
+    // Saving a changed PARI/GP executable restarts the active worker; saving
+    // it unchanged does not respawn.
+    app.open_settings(&ctx);
+    app.settings_gp_path = "  /second/gp  ".to_string();
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(spawns.lock().unwrap().len(), 2);
+    assert_eq!(
+        spawns.lock().unwrap().last().cloned(),
+        Some((
+            BackendId::PariGp,
+            None,
+            None,
+            None,
+            None,
+            Some("/second/gp".to_string())
+        ))
+    );
+    assert_eq!(
+        load_settings(&config).gp_path.as_deref(),
+        Some("/second/gp")
+    );
+    app.open_settings(&ctx);
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(
+        spawns.lock().unwrap().len(),
+        2,
+        "saving an unchanged PARI/GP executable must not respawn"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn pari_gp_capability_pickers_next_steps_inline_help_and_quick_fixes() {
+    use crate::cas::fake::FakeConfig;
+
+    let size = egui::vec2(1100.0, 760.0);
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        let handle = BackendHandle::fake(FakeConfig::pari_gp()).0;
+        app.switch_backend(BackendId::PariGp, handle);
+        app.poll_bridge_events();
+        assert_eq!(
+            app.status,
+            BackendStatus::Ready {
+                version: "PARI/GP 2.19.1".to_string()
+            }
+        );
+        assert_eq!(
+            app.browser.constants_status,
+            ConstantsLoadState::Unavailable(
+                crate::cas::pari_gp::constants_unavailable_message().to_string()
+            )
+        );
+        assert!(app.browser.constants_catalog.entries.is_empty());
+        assert_eq!(app.browser.constants_catalog.sage_entries().count(), 0);
+
+        // Scalar next steps map to calculus/solve/plots, all unavailable for
+        // PARI/GP, so the row is hidden and Convert is absent.
+        let mut scalar = next_steps_entry(110, "x^2 - 1");
+        scalar.backend = BackendId::PariGp;
+        app.session = Session::new(vec![scalar]);
+        app.session.select(Some(110));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            !all.contains(&"Next steps"),
+            "{layout:?}: scalar PARI/GP next steps must be hidden; texts: {all:?}"
+        );
+        for label in [
+            "Plot",
+            "Differentiate",
+            "Integrate",
+            "Solve = 0",
+            "Convert to…",
+        ] {
+            assert!(
+                !all.contains(&label),
+                "{layout:?}: unexpected scalar action {label}; texts: {all:?}"
+            );
+        }
+
+        // Square matrices offer det/inverse/eigenvalues/transpose; non-square
+        // matrices offer transpose only.
+        let mut matrix = next_steps_entry(111, "[1,2;3,4]");
+        matrix.backend = BackendId::PariGp;
+        app.session = Session::new(vec![matrix]);
+        app.session.select(Some(111));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        for label in [
+            "Next steps",
+            "det",
+            "inverse",
+            "eigenvalues",
+            "transpose",
+            "Copy PARI/GP",
+        ] {
+            assert!(
+                all.contains(&label),
+                "{layout:?}: missing `{label}`; texts: {all:?}"
+            );
+        }
+        let mut rect = next_steps_entry(112, "[1;2;3]");
+        rect.backend = BackendId::PariGp;
+        app.session = Session::new(vec![rect]);
+        app.session.select(Some(112));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.contains(&"Next steps") && all.contains(&"transpose"),
+            "{layout:?}: non-square matrix must offer transpose; texts: {all:?}"
+        );
+        for label in ["det", "inverse", "eigenvalues"] {
+            assert!(
+                !all.contains(&label),
+                "{layout:?}: non-square matrix must not offer {label}; texts: {all:?}"
+            );
+        }
+
+        // Units quantities keep no Convert action and explain the limitation.
+        let mut quantity = next_steps_entry(113, "5 m");
+        quantity.backend = BackendId::PariGp;
+        app.session = Session::new(vec![quantity]);
+        app.session.select(Some(113));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            !all.contains(&"Convert to…") && !all.contains(&"Next steps"),
+            "{layout:?}: PARI/GP units next steps must be gated; texts: {all:?}"
+        );
+        assert!(
+            all.iter()
+                .any(|text| text.contains("unsupported by PARI/GP backend")
+                    && text.contains("units and conversions")
+                    && text.contains("SageMath")
+                    && text.contains("Settings")),
+            "{layout:?}: missing units capability note; texts: {all:?}"
+        );
+
+        // Result-card Convert picker surface names the PARI/GP limitation and
+        // lists no unit rows.
+        app.result_unit_picker = Some(crate::app::ResultUnitPickerState {
+            entry_id: 113,
+            source: "5 m".to_string(),
+            dimension: crate::mathlang::units::UnitDimension::LENGTH,
+            query: String::new(),
+            selected: 0,
+            anchor: egui::Rect::from_min_size(egui::pos2(40.0, 60.0), egui::vec2(80.0, 24.0)),
+        });
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.iter().any(|text| text.contains("Convert to")),
+            "{layout:?}: picker header missing; texts: {all:?}"
+        );
+        assert!(
+            all.iter()
+                .any(|text| text.contains("unsupported by PARI/GP backend")
+                    && text.contains("SageMath")
+                    && text.contains("Settings")),
+            "{layout:?}: Convert picker note missing; texts: {all:?}"
+        );
+        assert!(
+            all.contains(&"No compatible units available in this backend."),
+            "{layout:?}: Convert picker unavailable message missing; texts: {all:?}"
+        );
+        assert!(
+            !all.iter().any(|text| text.starts_with("ft  —")),
+            "{layout:?}: unsupported unit rows should not be listed; texts: {all:?}"
+        );
+        app.result_unit_picker = None;
+
+        // Editor unit picker opens empty with an explicit PARI/GP capability
+        // note.
+        app.session = Session::new(Vec::new());
+        app.input.clear();
+        app.assist_popup = None;
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("unit(")]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .unwrap_or_else(|| panic!("{layout:?}: unit picker did not open"));
+        assert_eq!(popup.mode, crate::assist::PopupMode::Units);
+        assert!(popup.rows.is_empty());
+        assert!(popup.note.as_deref().is_some_and(|note| {
+            note.contains("PARI/GP") && note.contains("SageMath") && note.contains("Settings")
+        }));
+        assert!(
+            texts
+                .iter()
+                .any(|(text, _)| text.contains("unsupported by PARI/GP backend")
+                    && text.contains("units and conversions")),
+            "{layout:?}: popup note missing; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+
+        // Constants `#` picker stays empty with the unavailable note and no
+        // stale Sage/SciPy rows.
+        app.input.clear();
+        app.assist_popup = None;
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#")]);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .unwrap_or_else(|| panic!("{layout:?}: constants picker did not open"));
+        assert_eq!(popup.mode, crate::assist::PopupMode::Constants);
+        assert!(popup.rows.is_empty());
+        let constants_note = popup.note.clone().unwrap_or_default();
+        assert!(
+            constants_note.contains("PARI/GP")
+                && constants_note.contains("SageMath")
+                && constants_note.contains("Settings"),
+            "{layout:?}: constants note missing: {constants_note}"
+        );
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let joined = texts
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            joined.contains(&constants_note),
+            "{layout:?}: constants note not rendered; texts: {joined}"
+        );
+        assert!(!joined.contains("golden_ratio"), "{layout:?}: {joined}");
+        assert!(!joined.contains("SciPy · CODATA"), "{layout:?}: {joined}");
+
+        // Inline `#c` help names the physical-constants limitation and does not
+        // leak stale Sage/SciPy constant text.
+        app.assist_popup = None;
+        set_editor_input_at(&mut app, "#c", 2);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.iter()
+                .any(|text| text.contains("unsupported by PARI/GP backend")
+                    && text.contains("physical constants")),
+            "{layout:?}: inline constants note missing; texts: {all:?}"
+        );
+        assert!(
+            !all.contains(&INLINE_C_LINE),
+            "{layout:?}: stale Sage constant inline help leaked; texts: {all:?}"
+        );
+
+        // Constant/unit quick fixes are gated when those families are absent.
+        set_editor_input_at(&mut app, "#spe", 4);
+        assert!(
+            crate::assist::quick_fixes_for_diagnostics(
+                "#spe",
+                &app.diagnostics,
+                &app.browser.constants_catalog,
+            )
+            .iter()
+            .all(|fix| fix.kind != crate::assist::QuickFixKind::UnknownConstant),
+            "{layout:?}: constant quick fixes must be gated; diagnostics: {:?}",
+            app.diagnostics
+        );
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            !texts
+                .iter()
+                .any(|(text, _)| text.starts_with("Replace with #")),
+            "{layout:?}: constant quick fix button leaked; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+        set_editor_input_at(&mut app, "unit(fot)", "unit(fot)".len());
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            !texts.iter().any(|(text, _)| text == "Replace fot with ft"),
+            "{layout:?}: unit quick fix button leaked; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+
+        // Unsupported lowering inputs stay as friendly PARI/GP diagnostics in
+        // the editor and never submit to the bridge or create history.
+        for (input, feature) in [
+            ("5 m", "units and conversions"),
+            ("x^2 == 4", "solving equations"),
+            ("plot x^2 0 2", "plots"),
+            ("plot(sin(x), x=0..1)", "plots"),
+        ] {
+            app.session = Session::new(Vec::new());
+            set_editor_input_at(&mut app, input, input.len());
+            app.diagnostic_submitted = false;
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let _ = render_for_layout(
+                &ctx,
+                &mut app,
+                layout,
+                size,
+                vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+            );
+            assert_eq!(
+                app.bridge.submitted_count(),
+                0,
+                "{layout:?}: `{input}` must not call worker"
+            );
+            assert!(
+                app.session.entries.is_empty(),
+                "{layout:?}: `{input}` must not create history"
+            );
+            assert_eq!(app.input, input, "{layout:?}: editor input changed");
+            assert!(
+                app.diagnostic_submitted,
+                "{layout:?}: `{input}` must show submitted error tone"
+            );
+            let message = app
+                .diagnostics
+                .first()
+                .map(|diagnostic| diagnostic.message.clone())
+                .unwrap_or_default();
+            assert!(
+                message.contains("unsupported by PARI/GP backend"),
+                "{layout:?}: `{input}`: {message}"
+            );
+            assert!(
+                message.contains(feature),
+                "{layout:?}: `{input}`: {message}"
+            );
+            assert!(
+                message.contains("SageMath"),
+                "{layout:?}: `{input}`: {message}"
+            );
+            assert!(
+                message.contains("Settings"),
+                "{layout:?}: `{input}`: {message}"
+            );
+            assert!(
+                !message.contains("Traceback"),
+                "{layout:?}: `{input}`: {message}"
+            );
+        }
+    }
+
+    // Help rail note names PARI/GP unavailable families and keeps Sage help.
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let handle = BackendHandle::fake(FakeConfig::pari_gp()).0;
+    app.switch_backend(BackendId::PariGp, handle);
+    let size = egui::vec2(360.0, 3200.0);
+    let texts = render_help_rail(&ctx, &mut app, size, vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    let note = all
+        .iter()
+        .find(|text| text.contains("Active backend: PARI/GP"))
+        .unwrap_or_else(|| panic!("PARI/GP help note missing: {all:?}"));
+    assert!(note.contains("calculus"), "{note}");
+    assert!(note.contains("solving equations"), "{note}");
+    assert!(note.contains("units and conversions"), "{note}");
+    assert!(note.contains("physical constants catalog"), "{note}");
+    assert!(note.contains("plots"), "{note}");
+    assert!(note.contains("raw backend code"), "{note}");
+    assert!(note.contains("SageMath in Settings"), "{note}");
+    assert!(!note.contains("matrices"), "{note}");
+    assert!(
+        all.contains(&"Sage:"),
+        "Sage help content must remain: {all:?}"
+    );
+}
+
+#[test]
+fn pari_gp_sage_switching_preserves_provenance_live_preview_and_renders_all_layouts() {
+    use crate::cas::fake::FakeConfig;
+
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+
+    // Start on Sage and complete one Sage entry.
+    app.submit_derived_input("2 + 5".to_string());
+    app.poll_bridge_events();
+    let sage_done = app.session.entries.last().expect("sage entry");
+    assert_eq!(sage_done.backend, BackendId::Sage);
+    assert_eq!(sage_done.sage_display, "2+5");
+    assert!(matches!(sage_done.outcome, Outcome::Value { .. }));
+
+    // Switch to PARI/GP with a fake worker; history survives, constants are
+    // gated empty, and the live preview re-lowers for PARI/GP.
+    let handle = BackendHandle::fake(FakeConfig::pari_gp()).0;
+    app.switch_backend(BackendId::PariGp, handle);
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "PARI/GP 2.19.1".to_string()
+        }
+    );
+    assert_eq!(app.session.entries.len(), 1);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert_eq!(app.session.entries[0].sage_display, "2+5");
+    assert!(app.browser.constants_catalog.entries.is_empty());
+    assert_eq!(
+        app.browser.constants_status,
+        ConstantsLoadState::Unavailable(
+            crate::cas::pari_gp::constants_unavailable_message().to_string()
+        )
+    );
+
+    set_editor_input_at(&mut app, "x^2 + 1", "x^2 + 1".len());
+    let (_, compiled) = app.compiled_input.as_ref().expect("PARI/GP live preview");
+    let lowered = compiled.as_ref().expect("PARI/GP preview lowers");
+    assert_eq!(lowered.sage_display, "x^2+1");
+
+    // New submissions use PARI/GP lowering and stamp provenance.
+    app.submit_derived_input("x^2 + 1".to_string());
+    let submitted = app.session.entries.last().expect("PARI/GP submission");
+    assert_eq!(submitted.backend, BackendId::PariGp);
+    assert_eq!(submitted.input, "x^2 + 1");
+    assert_eq!(submitted.sage_display, "x^2+1");
+    assert_eq!(submitted.outcome, Outcome::Pending);
+    app.poll_bridge_events();
+    assert!(matches!(
+        app.session.entries.last().map(|entry| &entry.outcome),
+        Some(Outcome::Value { .. })
+    ));
+    assert_eq!(app.session.entries.len(), 2);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert_eq!(app.session.entries[1].backend, BackendId::PariGp);
+
+    // Switch back to Sage: historical provenance survives, the live preview
+    // re-lowers for Sage, and new entries are stamped Sage.
+    let handle = BackendHandle::fake(FakeConfig::sage()).0;
+    app.switch_backend(BackendId::Sage, handle);
+    app.poll_bridge_events();
+    set_editor_input_at(&mut app, "x^2 + 1", "x^2 + 1".len());
+    let (_, compiled) = app.compiled_input.as_ref().expect("Sage live preview");
+    let lowered = compiled.as_ref().expect("Sage preview lowers");
+    assert_eq!(lowered.sage_display, "x**2+1");
+    app.session.select(Some(app.session.entries[1].id));
+    assert_eq!(app.session.entries.len(), 2);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert_eq!(app.session.entries[1].backend, BackendId::PariGp);
+    assert!(matches!(
+        app.session.entries[1].outcome,
+        Outcome::Value { .. }
+    ));
+
+    // Rail/Desk across light/dark schemes and narrow/wide viewports render
+    // without panic while history carries mixed Sage/PARI/GP provenance.
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.settings.layout = layout;
+            for (size, check_badges) in [
+                (egui::vec2(1100.0, 900.0), true),
+                (egui::vec2(720.0, 520.0), false),
+            ] {
+                let _ = chrome_texts(&ctx, &mut app, size);
+                let texts = chrome_texts(&ctx, &mut app, size);
+                if check_badges {
+                    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                    assert!(
+                        all.contains(&"SageMath"),
+                        "{scheme_id} {layout:?}: missing SageMath badge; texts: {all:?}"
+                    );
+                    assert!(
+                        all.contains(&"PARI/GP"),
+                        "{scheme_id} {layout:?}: missing PARI/GP badge; texts: {all:?}"
+                    );
+                    assert!(
+                        all.contains(&"Copy PARI/GP"),
+                        "{scheme_id} {layout:?}: missing Copy PARI/GP; texts: {all:?}"
                     );
                 }
             }

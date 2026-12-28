@@ -586,6 +586,7 @@ impl BrowserState {
             BackendId::Qalculate => {
                 crate::cas::qalculate::constants_unavailable_message().to_string()
             }
+            BackendId::PariGp => crate::cas::pari_gp::constants_unavailable_message().to_string(),
             _ => BackendCapabilities::for_backend(self.active_backend)
                 .unsupported_message(BackendFeature::PhysicalConstants),
         }

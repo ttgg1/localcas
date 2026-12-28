@@ -23,6 +23,7 @@ use crate::mathlang::{compile, expression_free_variables, parse};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum QuickFixKind {
     NameTypo,
+    UnitTypo,
     Delimiter,
     EquationOperator,
     ConversionTarget,
@@ -87,6 +88,7 @@ pub fn quick_fixes_for_diagnostics(
 
     for diagnostic in diagnostics {
         if counts_for(&counts, QuickFixKind::NameTypo) >= 3
+            && counts_for(&counts, QuickFixKind::UnitTypo) >= 3
             && counts_for(&counts, QuickFixKind::UnknownConstant) >= 3
             && counts_for(&counts, QuickFixKind::Delimiter) >= 3
             && counts_for(&counts, QuickFixKind::EquationOperator) >= 3
@@ -482,7 +484,7 @@ fn add_unit_typo_fixes(
         return;
     }
     for replacement in unit_candidates(query) {
-        if counts_for(counts, QuickFixKind::NameTypo) >= 3 {
+        if counts_for(counts, QuickFixKind::UnitTypo) >= 3 {
             break;
         }
         let label = format!("Replace {query} with {replacement}");
@@ -491,7 +493,7 @@ fn add_unit_typo_fixes(
         ));
         let Some(fix) = build_fix(
             input,
-            QuickFixKind::NameTypo,
+            QuickFixKind::UnitTypo,
             label,
             tooltip,
             diagnostic.span,
@@ -1465,7 +1467,7 @@ mod tests {
             let fixes = diagnostic_fixes(input, &catalog);
             assert_eq!(fixes.len(), 1, "{input}: {fixes:?}");
             let fix = &fixes[0];
-            assert_eq!(fix.kind, QuickFixKind::NameTypo);
+            assert_eq!(fix.kind, QuickFixKind::UnitTypo);
             assert_eq!(fix.label, expected_label);
             assert_eq!(fix.new_input, expected_new);
             assert_eq!(fix.replacement, replacement);
@@ -2060,5 +2062,27 @@ mod tests {
                 assert_fix_compiles_and_rewrites(input, fix);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod pari_gp_tests {
+    use super::*;
+    use crate::constants::ConstantsCatalog;
+
+    fn pari_gp_unavailable_catalog() -> ConstantsCatalog {
+        ConstantsCatalog {
+            available: false,
+            codata: None,
+            entries: Vec::new(),
+            error: Some(crate::cas::pari_gp::constants_unavailable_message().to_string()),
+        }
+    }
+
+    #[test]
+    fn pari_gp_unavailable_catalog_suggests_no_constant_quick_fixes() {
+        let catalog = pari_gp_unavailable_catalog();
+        assert!(quick_fixes_for_error("#sped_of_light", &catalog, &[]).is_empty());
+        assert!(quick_fixes_for_error("#c", &catalog, &[]).is_empty());
     }
 }

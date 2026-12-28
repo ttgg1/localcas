@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-27
-- Scope: issue #77, multiple CAS backends (updated for Maxima in issue #95 and Qalculate! in issue #96)
+- Scope: issue #77, multiple CAS backends (updated for Maxima in issue #95, Qalculate! in issue #96, and PARI/GP in issue #97)
 
 ## Context
 
@@ -11,8 +11,8 @@ Users may want a lighter local backend for common symbolic and numeric work
 without installing SageMath. Adding a second backend must not weaken the
 existing SageMath behavior, must keep the app offline, and must not pretend
 that a partial backend supports features it cannot evaluate. A third backend
-(Maxima) and a fourth (Qalculate!) follow the same contract and honest-subset
-rules.
+(Maxima), a fourth (Qalculate!), and a fifth (PARI/GP) follow the same contract
+and honest-subset rules.
 
 The backend contract also needs seams for future backend metadata and
 discovery work (issue #94) without turning the TOML manifest seam into a
@@ -28,7 +28,9 @@ runtime dynamic-loader UI in this change.
   with persisted id `sympy`, `Maxima` with persisted id `maxima`, and
   `Qalculate` with persisted id `qalculate`; display name `Qalculate!`, code
   label `Qalculate`, worker thread prefix `qalculate`, raw code label
-  `raw Qalculate! code`). `Sage` is the default.
+  `raw Qalculate! code`; `PariGp` with persisted id `pari_gp`, display name
+  `PARI/GP`, code label `PARI/GP`, worker thread prefix `pari_gp`, raw code
+  label `raw PARI/GP code`). `Sage` is the default.
 - `BackendDescriptor` pairs an id with its display name and capability table.
 - `BackendCapabilities` is the declarative source of truth for feature support
   and cancellation strategy.
@@ -75,14 +77,45 @@ The built-in backends are:
   in Settings before dispatch. Free and bound symbolic variables are limited to
   `x`, `y`, `z`, `n`; other names must be assigned first, and assignments share
   a global namespace.
+- **PARI/GP**: fifth local backend implementing an exact-arithmetic and
+  algebraic subset through a stdlib Python 3 proxy over one persistent
+  `gp -f -q` child process. It supports symbolic polynomial/rational
+  evaluation, numeric evaluation, exact rationals, factor and number theory,
+  matrices (`det`, `transpose`, `inverse`, `rank`, `trace`, `charpoly`,
+  `eigenvalues`; `rref` and `eigenvectors` are rejected as not implemented),
+  complex numbers and numeric phasors, combinatorics, basic constants
+  `pi`/`π` (GP `Pi`), `e` (GP `exp(1)`), `i`/`I` (`I`), and
+  `inf`/`oo`/`infinity` (`oo`), session assignments, and replay. Symbolic
+  transcendental calls (`sin(x)`, `exp(x)`, `log(x)`, `sqrt(x)`, and related
+  functions with symbolic arguments) are rejected in lowering because GP
+  returns truncated power series (`O(x^17)`) instead of symbolic expressions;
+  numeric or constant arguments remain supported. It is an honest subset:
+  calculus (`int`/`diff`/`limit`/`sum`/`prod`/`taylor`/`nint`/`find_root` and
+  `approx`), solving equations (`solve`/`nsolve`/top-level `==` auto-solve),
+  ODE solving, PDE solving, vectors and vector calculus, probability
+  distributions, statistics, integral transforms, units and conversions,
+  physical constants catalog, plots, raw backend code, advanced Sage-only
+  helpers, symbolic constant declarations (`name = const`), and named Sage
+  constants (`golden_ratio`, `euler_gamma`, `catalan`, `log2`, `khinchin`,
+  `glaisher`, `twinprime`, `mertens`) are disabled or rejected with positioned
+  PARI/GP diagnostics naming SageMath in Settings before dispatch. Free
+  identifiers must be ASCII GP identifiers that do not collide with GP
+  keywords, functions, or worker helpers; assignments use `=` and GP equality
+  metadata uses `==`. Output is normalized before display: factor matrices
+  render as products, `Mat(...)` wrappers are stripped, column-vector `~` marks
+  and tiny `0.E-...*I` terms are removed, series `O(...)` terms are stripped,
+  `Mod(...)` displays as `a mod m`, 38-digit reals are shortened, and errors
+  are structured `PARI/GP error (...)` or `PARI/GP syntax error: ...`
+  messages without raw `***` stderr or GP syntax leaks.
 
 ### Capability metadata and gating
 
 `BackendCapabilities::sage()`, `BackendCapabilities::sympy()`,
-`BackendCapabilities::maxima()`, and `BackendCapabilities::qalculate()` define
+`BackendCapabilities::maxima()`, `BackendCapabilities::qalculate()`, and
+`BackendCapabilities::pari_gp()` define
 the feature booleans and cancellation strategy. `BackendFeature::ALL` and
 `BackendFeature::label()` provide stable ordering and user-facing feature names.
-All four built-in backends use `CancellationStrategy::KillAndReplay`.
+All five built-in backends use `CancellationStrategy::KillAndReplay`.
 
 `src/cas/features.rs` classifies parsed friendly input into required feature
 families and computes missing features against a capability table.
@@ -112,6 +145,19 @@ checks disable unsupported families before any worker call:
   Unit dimension compatibility is checked in pure lowering so mismatches such
   as `5 m to s` and `5 m + 2 s` fail before the worker. Bound variables must be
   `x`/`y`/`z`/`n`; symbolic constant declarations and systems are rejected.
+- `PariGpLowering` shares parsing and LaTeX preview, then lowers through
+  `src/mathlang/pari_gp.rs` to explicit GP expressions (`factor`, `matdet`,
+  `mattranspose`, `^-1`, `matrank`, `trace`, `charpoly`,
+  `polroots(charpoly(...))`, `binomial`, postfix `!`, factorial-product
+  formulas, complex helpers, and number-theory/polynomial calls). Unsupported
+  constructs and symbolic transcendentals return positioned diagnostics of the
+  form `unsupported by PARI/GP backend: <feature>; select SageMath in Settings
+  for <feature>.` or a symbolic-transcendental diagnostic naming `PARI/GP` and
+  SageMath in Settings before worker dispatch. GP equality metadata uses `==`
+  while assignment uses `=`. The classification helper treats verified
+  number-theory/polynomial calls as exact arithmetic and classifies `nsolve`
+  on PARI/GP with Maxima/Qalculate! as advanced helpers (while lowering rejects
+  it as solving equations).
 
 The UI derives capability behavior from the active capability table instead
 of maintaining a separate hardcoded backend list: Settings shows a capability
@@ -119,7 +165,7 @@ summary, the Help panel shows an active-backend support note, unit picker and
 Convert-to surfaces show capability notes, next-step actions are filtered,
 quick fixes that need unavailable features are filtered, and result-card copy
 labels follow the entry's producing backend (`Copy Sage`, `Copy SymPy`,
-`Copy Maxima`, or `Copy Qalculate`). Maxima's physical-constants capability is
+`Copy Maxima`, `Copy Qalculate`, or `Copy PARI/GP`). Maxima's physical-constants capability is
 `false`; constants catalogs and pickers stay empty with a friendly Maxima
 unavailable note instead of leaking static Sage rows. Qalculate!'s physical
 constants use its built-in `Qalculate!` catalog (5 mathematical plus 19
@@ -127,8 +173,12 @@ physical constants from the same lowering metadata table; source
 `Qalculate!`, provenance `Qalculate! built-in catalog`) with no stale Sage or
 SciPy rows; the worker's constants response is `ok:true, available:false`,
 empty entries, and kind `StaticCatalog`, while `BrowserState` installs the
-built-in catalog as Ready. The Help panel shows Qalculate!'s unavailable feature
-families and points to SageMath in Settings.
+built-in catalog as Ready. PARI/GP's physical-constants capability is `false`;
+constants catalogs and pickers stay empty with the friendly
+`Physical constants are unavailable in the PARI/GP backend; select SageMath in
+Settings for physical constants.` note and no stale Sage, SciPy, or Qalculate!
+rows. The Help panel shows PARI/GP's unavailable feature families and points to
+SageMath in Settings.
 
 ### Worker runtime and lifecycle
 
@@ -141,7 +191,9 @@ recorded assignments and raw state, event delivery, and shutdown.
 onto this runtime; `src/cas/sympy.rs` and `src/cas/worker/sympy_worker.py`
 adapt the SymPy backend; `src/cas/maxima.rs` and
 `src/cas/worker/maxima_worker.py` adapt the Maxima backend; `src/cas/qalculate.rs`
-and `src/cas/worker/qalculate_worker.py` adapt the Qalculate! backend.
+and `src/cas/worker/qalculate_worker.py` adapt the Qalculate! backend;
+`src/cas/pari_gp.rs` and `src/cas/worker/pari_gp_worker.py` adapt the PARI/GP
+backend.
 
 - Interpreter discovery probes the optional Settings override first, then the
   backend's ordered candidates. Sage probes
@@ -157,12 +209,24 @@ and `src/cas/worker/qalculate_worker.py` adapt the Qalculate! backend.
   else `qalc` and `/usr/bin/qalc`) with `qalc --version`, then probes
   `python3`, `python`, and `/usr/bin/python` for a stdlib Python 3 proxy.
   `LOCALCAS_QALC_PATH` and `LOCALCAS_QALC_VERSION` pass the validated
-  executable and `Qalculate! <version>` label to the proxy.
+  executable and `Qalculate! <version>` label to the proxy. PARI/GP first
+  validates a separate `gp` executable (`PARI/GP executable` override or
+  `LOCALCAS_GP_PATH`, else `gp` and `/usr/bin/gp`) with `gp --version`
+  (combining stdout and stderr because GP prints its version banner on
+  stderr), parses `GP/PARI CALCULATOR Version <version>` into `PARI/GP
+  <version>`, then probes `python3`, `python`, and `/usr/bin/python` for a
+  Python 3 proxy. `LOCALCAS_GP_PATH` and `LOCALCAS_GP_VERSION` pass the
+  validated executable and `PARI/GP <version>` label to the proxy;
+  `LOCALCAS_GP_TIMEOUT_MS` overrides the per-evaluation timeout (default
+  `5000` ms).
 - Startup reports `Starting`, then `Ready` with a version or `Error` with
   details. The header status pill shows `Starting…`, `Restarting…`,
   `● SageMath <version>` / `● SymPy <version>` / `● Maxima <version>` /
-  `● Qalculate! <version>`,
-  `<backend> not found — check Settings` for discovery/spawn failures, or
+  `● Qalculate! <version>` / `● PARI/GP <version>` (for example
+  `● PARI/GP 2.19.1`),
+  `<backend> not found — check Settings` for discovery/missing-interpreter
+  failures (including `failed to find a PARI/GP interpreter`; PARI/GP spawn
+  failures surface as `PARI/GP error — check Settings`), or
   `<backend> error — check Settings` for other errors; full details appear in
   the tooltip and Settings dialog.
 - Cancellation kills the worker and restarts it, replaying recorded
@@ -197,6 +261,28 @@ and `src/cas/worker/qalculate_worker.py` adapt the Qalculate! backend.
   `UnsupportedCapability` for raw, plot, and non-expression/assignment requests
   and a `StaticCatalog` constants response with `ok:true, available:false` and
   empty entries.
+- The PARI/GP worker is a stdlib-only Python 3 proxy that owns one persistent
+  `gp -f -q` child process in an isolated temporary `HOME` with `LC_ALL=C`.
+  Each evaluation uses unique marker lines and wraps the GP expression in
+  `iferr`/`errname` so runtime errors become structured `PARI/GP error (<tag>):
+  ...` results while parse errors become `PARI/GP syntax error: ...` without
+  raw `***` caret stderr; assignment names and lowered tokens are validated
+  against the allow-lists before they reach `gp`. The proxy enforces a
+  wall-clock timeout (`LOCALCAS_GP_TIMEOUT_MS`, default `5000` ms); on timeout
+  or unexpected child exit it kills/reaps `gp`, starts a fresh child, replays
+  recorded successful assignments in order, and returns a structured `Timeout`
+  or `PARI/GP error` message. Replay failures are structured errors; failed
+  assignments do not enter the replay log. GP output is normalized: factor
+  matrices render as products (for example `2^2 * 3` and
+  `(x - 1) * (x + 1)` without matrix syntax), `Mat(...)` wrappers, `~` marks,
+  tiny `0.E-...*I` terms, and
+  `O(...)` series terms are stripped, `Mod(...)` becomes `a mod m`, 38-digit
+  reals are shortened, and `Pong` keeps the wire field `sage_version` reporting
+  `PARI/GP <version>`. The proxy returns `UnsupportedCapability` for raw,
+  plot, constant, or non-expression/assignment requests and a constants
+  response with `ok:true, available:false`, empty entries, and the friendly
+  PARI/GP physical-constants unavailable message. `PR_SET_PDEATHSIG` ensures
+  the child is cleaned up with the proxy.
 
 ### Lowering seam
 
@@ -211,7 +297,8 @@ code; runtime lowering stays separate from UI and never spawns workers.
 `src/cas/manifest.rs` adds a pure, offline, schema-versioned manifest model,
 loader, validator, and `ManifestLowering`. The built-in manifests
 `src/cas/manifests/sage.toml`, `src/cas/manifests/sympy.toml`,
-`src/cas/manifests/maxima.toml`, and `src/cas/manifests/qalculate.toml` are
+`src/cas/manifests/maxima.toml`, `src/cas/manifests/qalculate.toml`, and
+`src/cas/manifests/pari_gp.toml` are
 canonical schema examples and drift guards for runtime specs, descriptors,
 discovery settings, and capability tables.
 
@@ -236,46 +323,53 @@ calls, script execution, or network access.
 
 Schema v1 `[discovery]` models the generic Python probe and candidates; Maxima's
 separate executable validation (`maxima --version`, `maxima` candidates, proxy
-environment) and Qalculate!'s `qalc --version` validation (`qalc` candidates and
-proxy environment) are runtime-only and cannot be represented as data in this
-schema version. Runtime discovery stays authoritative.
+environment), Qalculate!'s `qalc --version` validation (`qalc` candidates and
+proxy environment), and PARI/GP's `gp --version` validation (`gp` candidates,
+proxy environment, and `LOCALCAS_GP_TIMEOUT_MS`) are runtime-only and cannot
+be represented as data in this schema version. Runtime discovery stays
+authoritative.
 
 Manifest lowering is a pure integration seam, not the default runtime path.
 The application still dispatches through `SageLowering`, `SymPyLowering`,
-`MaximaLowering`, and `QalculateLowering`, and there is no dynamic backend
-loading UI yet; the dropdown and automatic installed/backend detection work
-remains issue #94. Manifest syntax entries are canonical metadata while
-`MaximaLowering` and `QalculateLowering` remain the runtime lowering contracts
-(for example arity-dependent rewrites, `block([var], ...)` localization, and
-Qalculate! unit/constant/bound-variable validation live in runtime lowering).
-The SymPy manifest's `raw_prefix = "sympy:"`, the Maxima manifest's
-`raw_prefix = "maxima:"`, and the Qalculate! manifest's
-`raw_prefix = "qalculate:"` are canonical metadata; runtime raw code remains
-disabled on all three because their `raw_code` capability is disabled. The
-Qalculate! manifest's `constant_template` is schema-required metadata even
-though runtime lowering rejects constant declarations.
+`MaximaLowering`, `QalculateLowering`, and `PariGpLowering`, and there is no
+dynamic backend loading UI yet; the dropdown and automatic installed/backend
+detection work remains issue #94. Manifest syntax entries are canonical
+metadata while `MaximaLowering`, `QalculateLowering`, and `PariGpLowering`
+remain the runtime lowering contracts (for example arity-dependent rewrites,
+`block([var], ...)` localization, Qalculate! unit/constant/bound-variable
+validation, and PARI/GP symbolic-transcendental/identifier/reserved-name
+validation live in runtime lowering). The SymPy manifest's
+`raw_prefix = "sympy:"`, the Maxima manifest's `raw_prefix = "maxima:"`, the
+Qalculate! manifest's `raw_prefix = "qalculate:"`, and the PARI/GP manifest's
+`raw_prefix = "pari_gp:"` are canonical metadata; runtime raw code remains
+disabled on all four because their `raw_code` capability is disabled. The
+Qalculate! and PARI/GP manifests' `constant_template` is schema-required
+metadata even though runtime lowering rejects constant declarations. The GP
+manifest's `equation_operator` is `==`; assignment uses `=`.
 
 ### Settings and history provenance
 
 `Settings` (`src/app/state.rs`) persists `backend` (`"sage"` default,
-`"sympy"`, `"maxima"`, or `"qalculate"`), `sage_python`, `sympy_python`,
-`maxima_path`, and `qalc_path` (serde default). Legacy settings without
+`"sympy"`, `"maxima"`, `"qalculate"`, or `"pari_gp"`), `sage_python`,
+`sympy_python`, `maxima_path`, `qalc_path`, and `gp_path` (serde default).
+Legacy settings without
 `backend` and unknown backend ids fall back to Sage without failing startup.
 Blank interpreter/executable overrides normalize to absent. Settings shows the
-`CAS backend` radio choice (`SageMath (default)`, `SymPy`, `Maxima`, and
-`Qalculate!`), active status, error details, capability summary, and separate
-Sage Python, SymPy Python, Maxima executable, and Qalculate! executable
-fields. Save applies a backend change or an active-backend override change by
+`CAS backend` radio choice (`SageMath (default)`, `SymPy`, `Maxima`,
+`Qalculate!`, and `PARI/GP`), active status, error details, capability summary, and separate
+Sage Python, SymPy Python, Maxima executable, Qalculate! executable, and
+PARI/GP executable fields. Save applies a backend change or an active-backend override change by
 spawning/switching the worker; Cancel restores drafts. Changing only an
 inactive backend's override persists for the next selection.
 
-`HistoryEntry` persists `backend` per entry (`sage`, `sympy`, `maxima`, or
-`qalculate`; permissive fallback defaults legacy/unknown entries to Sage). New
-submissions are stamped with the active backend. History cards, result cards,
-and Desk history rows show a backend provenance badge; copy labels (`Copy Sage`
-/ `Copy SymPy` / `Copy Maxima` / `Copy Qalculate`) and Desk tooltip prefixes
-(`Sage:` / `SymPy code:` / `Maxima code:` / `Qalculate! code:`) follow the
-entry's backend. Older entries stay readable and copyable with their original
+`HistoryEntry` persists `backend` per entry (`sage`, `sympy`, `maxima`,
+`qalculate`, or `pari_gp`; permissive fallback defaults legacy/unknown entries
+to Sage). New submissions are stamped with the active backend. History cards,
+result cards, and Desk history rows show a backend provenance badge; copy
+labels (`Copy Sage` / `Copy SymPy` / `Copy Maxima` / `Copy Qalculate` /
+`Copy PARI/GP`) and Desk tooltip prefixes (`Sage:` / `SymPy code:` /
+`Maxima code:` / `Qalculate! code:` / `PARI/GP code:`) follow the entry's
+backend. Older entries stay readable and copyable with their original
 provenance after switching.
 
 Switching the active backend:
@@ -287,8 +381,9 @@ Switching the active backend:
 - clears the result-card unit picker and assist popup, clears the previous
   runtime constants catalog, restores the static Sage mathematical constants
   fallback on SageMath/SymPy while loading, installs the built-in Qalculate!
-  catalog as Ready on Qalculate! (no stale Sage/SciPy rows), shows Maxima its
-  friendly unavailable note with no rows, and reloads runtime SciPy constants
+  catalog as Ready on Qalculate! (no stale Sage/SciPy rows), shows Maxima and
+  PARI/GP their friendly unavailable notes with no rows, and reloads runtime
+  SciPy constants
   from the newly active SageMath/SymPy backend;
 - re-lowers the live preview for the new backend.
 
@@ -303,7 +398,9 @@ operations. Runtime physical constants are read from the active SageMath/SymPy
 interpreter's installed `scipy.constants` database when available; no SciPy
 values are fetched or hardcoded. Qalculate! uses its curated built-in catalog
 metadata in Rust (no network, no runtime SciPy load, no Sage/SciPy rows).
-Maxima has no physical-constants database or catalog entries. Missing SciPy
+Maxima and PARI/GP have no physical-constants database or catalog entries;
+PARI/GP's worker returns an unavailable empty constants response and the app
+shows its friendly unavailable note with no stale rows. Missing SciPy
 gives a friendly unavailable message naming the active backend's Python and
 keeps static mathematical constants usable on SageMath/SymPy. The only existing caveats remain optional external export
 tools (`pandoc`/`typst`, including custom templates that import packages) and
@@ -324,10 +421,24 @@ installation scripts.
   lowering/capability/manifest/UI behavior without launching `qalc`, and
   covered by gated `qalculate-tests` integration tests when `qalc` and a
   Python 3 proxy are available.
-- Unsupported SymPy, Maxima, or Qalculate! input fails before worker dispatch
-  with a clear diagnostic naming the feature and the SageMath remediation.
+- PARI/GP support is explicit, local, testable in the default suite for
+  lowering/capability/manifest/UI behavior without launching `gp`, and covered
+  by gated `pari-tests` integration tests when `gp` and a Python 3 proxy are
+  available. The default fast suite never launches `gp`.
+- Unsupported SymPy, Maxima, Qalculate!, or PARI/GP input fails before worker
+  dispatch with a clear diagnostic naming the feature and the SageMath
+  remediation.
 - Manifest-driven loading is available as a tested pure seam; the UI is not
   yet dynamically driven by manifest files.
+- Risks and limits: GP accepts unbound symbols silently, so the proxy token
+  guard and lowering validation restrict free identifiers and replay relies on
+  recorded successful assignments; GP has no reliable evaluation timeout, so
+  the proxy kills and restarts the child on a wall-clock deadline; GP returns
+  truncated series for symbolic transcendentals, so lowering rejects them;
+  matrix `rref`/`eigenvectors` are not implemented and rejected; GP output
+  requires normalization to avoid leaking `Mat(...)`, `~`, `Mod(...)`, or
+  `O(...)` syntax; constants and units are unavailable and must not show stale
+  rows.
 - Future backends can implement `CasBackend` and `BackendLowering` and declare
   capability metadata; full manifest-driven backend discovery and selection UI
   remains separate work under #94.

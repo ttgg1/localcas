@@ -1,4 +1,5 @@
 use super::*;
+use crate::cas::BackendLowering;
 use std::collections::HashSet;
 
 const REQUIRED_TOPICS: &[&str] = &[
@@ -1009,6 +1010,7 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "second local backend",
         "third local backend",
         "fourth local backend",
+        "fifth local backend",
         "CAS backend",
         "SageMath (default)",
         "SymPy Python interpreter",
@@ -1027,7 +1029,16 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "`LOCALCAS_QALC_PATH`",
         "`LOCALCAS_QALC_VERSION`",
         "`qalc_path`",
+        "PARI/GP executable",
+        "`gp_path`",
+        "`gp --version`",
+        "`gp` and `/usr/bin/gp`",
+        "`LOCALCAS_GP_PATH`",
+        "`LOCALCAS_GP_VERSION`",
+        "`LOCALCAS_GP_TIMEOUT_MS`",
+        "default `5000` ms",
         "failed to find a Qalculate! interpreter",
+        "failed to find a PARI/GP interpreter",
         "Qalculate! built-in catalog",
         "5 mathematical plus 19 physical constants",
         "Starting…",
@@ -1036,14 +1047,19 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "● SymPy",
         "● Maxima",
         "● Qalculate!",
+        "● PARI/GP",
+        "● PARI/GP 2.19.1",
         "SageMath not found — check Settings",
         "SymPy not found — check Settings",
         "Maxima not found — check Settings",
         "Qalculate! not found — check Settings",
+        "PARI/GP not found — check Settings",
         "SageMath error — check Settings",
         "SymPy error — check Settings",
         "Maxima error — check Settings",
         "Qalculate! error — check Settings",
+        "PARI/GP error — check Settings",
+        "PARI/GP spawn failures report `PARI/GP error — check Settings`",
         "Active:",
         "Save switches the active backend to",
         "cancels pending entries",
@@ -1055,19 +1071,29 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "Copy SymPy",
         "Copy Maxima",
         "Copy Qalculate",
+        "Copy PARI/GP",
         "SymPy code:",
         "Sage:",
         "Maxima code:",
         "Qalculate! code:",
+        "PARI/GP code:",
         "maxima_path",
+        "gp_path",
         "Maxima supports:",
         "Maxima does not support:",
         "Qalculate supports:",
         "Qalculate does not support:",
+        "PARI/GP supports:",
+        "PARI/GP does not support:",
         "Maxima supports basic `pi`",
         "Maxima limitations",
         "Qalculate! limitations",
+        "PARI/GP limitations",
         "Physical constants are unavailable in the Maxima backend; select SageMath in Settings for physical constants.",
+        "Physical constants are unavailable in the PARI/GP backend; select SageMath in Settings for physical constants.",
+        "no stale Sage, SciPy, or Qalculate! rows",
+        "symbolic transcendentals",
+        "normalized",
         "no unit metadata",
         "could not be imported",
         "configured SymPy Python",
@@ -1076,6 +1102,7 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "schema_version = 1",
         "src/cas/manifests/maxima.toml",
         "src/cas/manifests/qalculate.toml",
+        "src/cas/manifests/pari_gp.toml",
         "control characters in template sources",
         "`./` path segments",
         "executable validation",
@@ -1085,6 +1112,12 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "dynamic backend loading",
         "#94",
         "no network",
+        "cargo test --features pari-tests",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -D warnings",
+        "cargo test --test pari_backend --features pari-tests",
+        "skipping PARI/GP backend integration tests",
+        "never launches `gp`",
     ] {
         assert!(
             backends_normalized.contains(needle),
@@ -1115,6 +1148,10 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Copy Qalculate** on Qalculate! entries",
                 "active constants catalog is loaded",
                 "active loaded constants catalog",
+                "PARI/GP",
+                "PARI/GP executable",
+                "gp_path",
+                "Copy PARI/GP",
             ],
         ),
         (
@@ -1145,6 +1182,13 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Qalculate! built-in catalog",
                 "Qalculate! source filter",
                 "an unavailable active constants catalog hides",
+                "PARI/GP",
+                "PARI/GP executable",
+                "gp_path",
+                "PARI/GP code:",
+                "Copy PARI/GP",
+                "Physical constants are unavailable in the PARI/GP backend",
+                "PARI/GP spawn failures report `PARI/GP error — check Settings`",
             ],
         ),
         (
@@ -1168,6 +1212,13 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Units and conversions require SageMath or Qalculate!",
                 "active loaded constants catalog",
                 "active constants catalog is unavailable",
+                "PARI/GP",
+                "unsupported by PARI/GP backend",
+                "Copy PARI/GP",
+                "gp_path",
+                "PARI/GP not found — check Settings",
+                "PARI/GP spawn failures surface as `PARI/GP error — check Settings`",
+                "failed to find a PARI/GP interpreter",
             ],
         ),
         (
@@ -1196,6 +1247,12 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "no Sage or SciPy rows",
                 "source filter offers All, Sage, and SciPy, plus Qalculate! when its built-in catalog is loaded",
                 "active loaded constants catalog",
+                "PARI/GP",
+                "Physical constants are unavailable in the PARI/GP backend",
+                "PARI/GP backend; select SageMath in Settings for physical constants.",
+                "no stale Sage, SciPy, or Qalculate! rows",
+                "gp_path",
+                "PARI/GP executable",
             ],
         ),
         (
@@ -1212,6 +1269,10 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Qalculate!",
                 "unsupported by Qalculate! backend",
                 "rejects `plot`, `nint`, `find_root`, `nsolve`, `approx`, and `taylor`",
+                "PARI/GP",
+                "unsupported by PARI/GP backend",
+                "PARI/GP rejects plot input",
+                "all scalar next steps",
             ],
         ),
         (
@@ -1225,6 +1286,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "unsupported diagnostic",
                 "Qalculate!",
                 "unsupported by Qalculate! backend",
+                "PARI/GP",
+                "unsupported by PARI/GP backend",
+                "PARI/GP rejects",
             ],
         ),
         (
@@ -1240,7 +1304,11 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Qalculate!",
                 "x`, `y`, `z`, and `n",
                 "unsupported by Qalculate! backend",
-                "On SymPy, Maxima, and Qalculate! the **Plot** action is hidden",
+                "On SymPy, Maxima, Qalculate!, and PARI/GP the **Plot** action is hidden",
+                "PARI/GP",
+                "PARI/GP has no calculus support",
+                "PARI/GP rejects all calculus",
+                "all scalar next steps",
             ],
         ),
         (
@@ -1255,6 +1323,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Qalculate!",
                 "comb(n, j)",
                 "x`, `y`, `z`, and `n",
+                "PARI/GP",
+                "PARI/GP also supports combinatorics",
+                "Copy PARI/GP",
             ],
         ),
         (
@@ -1267,6 +1338,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "statistics",
                 "advanced Sage-only helpers",
                 "Qalculate!",
+                "PARI/GP",
+                "PARI/GP rejects statistics helpers",
+                "Copy PARI/GP",
             ],
         ),
         (
@@ -1286,6 +1360,10 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "rejects `approx(...)`",
                 "single-equation `solve`",
                 "x`, `y`, `z`, and `n",
+                "PARI/GP",
+                "PARI/GP supports `simplify`",
+                "PARI/GP rejects",
+                "Copy PARI/GP",
             ],
         ),
         (
@@ -1303,6 +1381,10 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Qalculate!",
                 "Copy Qalculate",
                 "unsupported by Qalculate! backend",
+                "PARI/GP",
+                "PARI/GP supports matrices",
+                "rref",
+                "Copy PARI/GP",
             ],
         ),
         (
@@ -1316,6 +1398,10 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "unsupported diagnostic naming SageMath in Settings",
                 "Qalculate!",
                 "r*exp(i*theta)",
+                "PARI/GP",
+                "on PARI/GP, `i`/`I` lowers to",
+                "PARI/GP supports numeric complex/phasor",
+                "Copy PARI/GP",
             ],
         ),
         (
@@ -1332,6 +1418,13 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "x`, `y`, `z`, and `n",
                 "golden",
                 "reinterpret them as units",
+                "PARI/GP",
+                "gp_path",
+                "PARI/GP executable",
+                "REPL child behind the Python proxy",
+                "symbolic variables",
+                "normalizes output",
+                "Copy PARI/GP",
             ],
         ),
     ];
@@ -1398,6 +1491,23 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "qalculate supports named sage constants",
         "qalculate is the default backend",
         "qalculate is the only backend",
+        "pari/gp supports calculus",
+        "pari/gp supports solving equations",
+        "pari/gp supports units",
+        "pari/gp supports physical constants",
+        "pari/gp supports plots",
+        "pari/gp supports raw",
+        "pari/gp supports ode",
+        "pari/gp supports pde",
+        "pari/gp supports vectors",
+        "pari/gp supports distributions",
+        "pari/gp supports statistics",
+        "pari/gp supports transforms",
+        "pari/gp supports steps",
+        "pari/gp supports symbolic constant declarations",
+        "pari/gp supports named sage constants",
+        "pari/gp is the default backend",
+        "pari/gp is the only backend",
         "maxima is the default backend",
         "sagemath is the only backend",
         "sympy is the only backend",
@@ -1476,15 +1586,15 @@ fn guide_documents_qalculate_limits_and_test_commands() {
         "qalculate! code:",
         "src/cas/manifests/qalculate.toml",
         "cargo test --features qalculate-tests",
-        "sage-tests,sympy-tests,maxima-tests,qalculate-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests -- -d warnings",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -d warnings",
         "cargo test --test qalculate_backend --features qalculate-tests",
         "skipping qalculate! backend integration tests",
-        "the default fast suite never launches `qalc`",
+        "the default fast suite never launches `qalc`, `gp`",
         "active loaded constants catalog",
         "active constants catalog is unavailable",
-        "the sympy, maxima, and qalculate! backends reject",
-        "corresponding maxima or qalculate! diagnostic",
+        "the sympy, maxima, qalculate!, and pari/gp backends reject",
+        "corresponding maxima, qalculate!, or pari/gp diagnostic",
         "**qalculate!** when the qalculate! catalog is loaded",
     ] {
         assert!(
@@ -1508,6 +1618,23 @@ fn guide_documents_qalculate_limits_and_test_commands() {
         "qalculate supports symbolic constant declarations",
         "qalculate is the default backend",
         "qalculate is the only backend",
+        "pari/gp supports calculus",
+        "pari/gp supports solving equations",
+        "pari/gp supports units",
+        "pari/gp supports physical constants",
+        "pari/gp supports plots",
+        "pari/gp supports raw",
+        "pari/gp supports ode",
+        "pari/gp supports pde",
+        "pari/gp supports vectors",
+        "pari/gp supports distributions",
+        "pari/gp supports statistics",
+        "pari/gp supports transforms",
+        "pari/gp supports steps",
+        "pari/gp supports solve systems",
+        "pari/gp supports symbolic constant declarations",
+        "pari/gp is the default backend",
+        "pari/gp is the only backend",
     ] {
         for (path, text) in [
             ("README.md", &readme),
@@ -1516,6 +1643,201 @@ fn guide_documents_qalculate_limits_and_test_commands() {
             assert!(
                 !text.contains(stale),
                 "{path} contains stale Qalculate claim {stale:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn guide_documents_pari_gp_limits_and_test_commands() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    let readme_raw = include_str!("../../README.md");
+    let readme = normalize(&readme_raw.to_lowercase());
+    let backends = normalize(&include_str!("../../docs/guide/backends.md").to_lowercase());
+    for needle in [
+        "pari/gp limitations",
+        "pari/gp supports:",
+        "pari/gp does not support:",
+        "gp --version",
+        "gp` and `/usr/bin/gp",
+        "failed to find a pari/gp interpreter",
+        "unsupported by pari/gp backend: plots",
+        "pari/gp spawn failures report `pari/gp error — check settings`",
+        "physical constants are unavailable in the pari/gp backend; select sagemath in settings for physical constants.",
+        "no stale sage, scipy, or qalculate! rows",
+        "localcas_gp_path",
+        "localcas_gp_version",
+        "localcas_gp_timeout_ms",
+        "default `5000` ms",
+        "gp_path",
+        "pari/gp executable",
+        "copy pari/gp",
+        "persistent `gp -f -q` repl child",
+        "normalized",
+        "symbolic transcendentals",
+        "src/cas/manifests/pari_gp.toml",
+        "cargo test --features pari-tests",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -d warnings",
+        "cargo test --test pari_backend --features pari-tests",
+        "skipping pari/gp backend integration tests",
+        "never launches `gp`",
+    ] {
+        assert!(
+            backends.contains(&normalize(needle)),
+            "backends guide missing PARI/GP documentation needle {needle:?}"
+        );
+    }
+
+    for needle in [
+        "pari/gp limitations",
+        "what works on pari/gp",
+        "pari/gp supports `pi`",
+        "physical constants are unavailable in the pari/gp backend; select sagemath in settings for physical constants.",
+        "no stale sage, scipy, or qalculate! rows",
+        "symbolic transcendentals",
+        "factor(12)",
+        "localcas_gp_path",
+        "localcas_gp_version",
+        "localcas_gp_timeout_ms",
+        "5000",
+        "gp_path",
+        "pari/gp executable",
+        "`gp --version`",
+        "`gp` and `/usr/bin/gp`",
+        "● pari/gp 2.19.1",
+        "● pari/gp <version>",
+        "pari/gp not found — check settings",
+        "pari/gp error — check settings",
+        "pari/gp spawn failures report `pari/gp error — check settings`",
+        "failed to find a pari/gp interpreter",
+        "copy pari/gp",
+        "pari/gp code:",
+        "src/cas/manifests/pari_gp.toml",
+        "pari/gp custom executable discovery is runtime-only in the schema v1 manifest",
+        "cargo test --features pari-tests",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -d warnings",
+        "cargo test --test pari_backend --features pari-tests",
+        "skipping pari/gp backend integration tests",
+        "never launches `qalc`, `gp`",
+        "the sympy, maxima, qalculate!, and pari/gp backends reject",
+        "corresponding maxima, qalculate!, or pari/gp diagnostic",
+        "gp -f -q",
+        "repl",
+    ] {
+        assert!(
+            readme.contains(&normalize(needle)),
+            "README missing PARI/GP documentation needle {needle:?}"
+        );
+    }
+
+    let mut all_docs = String::from(include_str!("../../README.md"));
+    for source in GUIDE_SOURCES {
+        all_docs.push_str(source.markdown);
+    }
+    for entry in crate::help::all_entries() {
+        all_docs.push_str(entry.summary);
+        all_docs.push_str(entry.note.unwrap_or_default());
+    }
+    let all_docs = normalize(&all_docs.to_lowercase());
+    for stale in [
+        "pari/gp supports calculus",
+        "pari/gp supports solving equations",
+        "pari/gp supports units",
+        "pari/gp supports physical constants",
+        "pari/gp supports plots",
+        "pari/gp supports raw",
+        "pari/gp supports ode",
+        "pari/gp supports pde",
+        "pari/gp supports vectors",
+        "pari/gp supports distributions",
+        "pari/gp supports statistics",
+        "pari/gp supports transforms",
+        "pari/gp supports steps",
+        "pari/gp supports solve systems",
+        "pari/gp supports symbolic constant declarations",
+        "pari/gp is the default backend",
+        "pari/gp is the only backend",
+    ] {
+        assert!(
+            !all_docs.contains(stale),
+            "README, guides, or Help contain stale PARI/GP claim {stale:?}"
+        );
+    }
+
+    for source in GUIDE_SOURCES {
+        let doc = normalize(&source.markdown.to_lowercase());
+        assert!(
+            doc.contains("pari/gp"),
+            "{} must mention PARI/GP backend selection, limits, or commands",
+            source.path
+        );
+        assert!(
+            doc.contains("settings") || doc.contains("backend"),
+            "{} must mention backend selection",
+            source.path
+        );
+    }
+}
+
+#[test]
+fn guide_pari_gp_lowering_examples_match_actual_lowering() {
+    let cases = [
+        (
+            "docs/guide/backends.md",
+            include_str!("../../docs/guide/backends.md"),
+            vec![
+                ("det([1,2;3,4])", "matdet([1, 2; 3, 4])"),
+                ("inverse([1,2;3,4])", "([1, 2; 3, 4])^-1"),
+                ("eigenvalues([1,2;3,4])", "polroots(charpoly([1, 2; 3, 4]))"),
+            ],
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+            vec![
+                ("factor(x^2 - 1)", "factor(x^2-1)"),
+                ("det([1,2;3,4])", "matdet([1, 2; 3, 4])"),
+            ],
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+            vec![
+                ("factor(x^2 - 1)", "factor(x^2-1)"),
+                ("det([1,2;3,4])", "matdet([1, 2; 3, 4])"),
+            ],
+        ),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+            vec![
+                ("factor(x^2 - 1)", "factor(x^2-1)"),
+                ("det([1,2;3,4])", "matdet([1, 2; 3, 4])"),
+            ],
+        ),
+        (
+            "docs/guide/algebra-solve-systems.md",
+            include_str!("../../docs/guide/algebra-solve-systems.md"),
+            vec![
+                ("factor(x^2 - 1)", "factor(x^2-1)"),
+                ("expand((x+1)^2)", "((x+1)^2)"),
+            ],
+        ),
+    ];
+    for (path, doc, examples) in cases {
+        for (input, expected) in examples {
+            let lowered = crate::cas::PariGpLowering::new()
+                .lower(input)
+                .unwrap_or_else(|diagnostics| panic!("{input}: {diagnostics:?}"));
+            assert_eq!(lowered.code, expected, "{path}: lowering {input}");
+            assert!(
+                doc.contains(&format!("`{expected}`")),
+                "{path} is missing exact lowered example `{expected}`"
             );
         }
     }
