@@ -50,7 +50,7 @@ TOY_MODE = "strict"
 [capabilities]
 cancellation_strategy = "none"
 symbolic_evaluation = true
-numeric_evaluation = false
+numeric_evaluation = true
 exact_rationals = true
 calculus = false
 matrices = false
@@ -59,12 +59,12 @@ odes = false
 pdes = false
 vectors = false
 complex = false
-combinatorics = false
+combinatorics = true
 distributions = false
 statistics = false
 transforms = false
 units_conversions = false
-physical_constants = false
+physical_constants = true
 plots = false
 raw_code = true
 session_assignments = true
@@ -647,8 +647,8 @@ fn builtin_manifests_are_canonical_syntax_examples_for_lowering() {
     assert_eq!(sage.backend_id(), Some(BackendId::Sage));
     let expr = sage.lower("  x^2 + 1  ").expect("sage expression");
     assert_eq!(expr.input, "x^2 + 1");
-    assert_eq!(expr.display, "x^2+1");
-    assert_eq!(expr.code, "x^2+1");
+    assert_eq!(expr.display, "x**2+1");
+    assert_eq!(expr.code, "x**2+1");
     assert_eq!(expr.kind, CalculationKind::Expression);
     assert!(expr.latex.is_some());
     let assignment = sage.lower("x = 4").expect("sage assignment");
@@ -1018,10 +1018,12 @@ fn pari_gp_manifest_and_runtime_lowering_agree_on_gp_equation_syntax() {
 
     // Canonical manifest deliberately does not map solve; map it in a test-only
     // manifest variant to exercise the manifest's own Expr::Equation rendering.
-    let probe_source = PARI_GP_MANIFEST_TOML.replace(
-        "[syntax.functions]\n",
-        "[syntax.functions]\nsolve = \"solve({args})\"\n",
-    );
+    let probe_source = PARI_GP_MANIFEST_TOML
+        .replace("solve = false", "solve = true")
+        .replace(
+            "[syntax.functions]\n",
+            "[syntax.functions]\nsolve = \"solve({args})\"\n",
+        );
     let probe_manifest =
         ManifestLowering::new(load_manifest(&probe_source).expect("probe manifest validates"));
     let manifest_call = probe_manifest
@@ -2687,4 +2689,576 @@ fn fresh_dir(label: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create temp dir");
     dir
+}
+
+fn rich_lowering_manifest_toml(id: &str) -> String {
+    r#"schema_version = 2
+
+[backend]
+id = "__ID__"
+display_name = "Rich CAS"
+code_label = "Rich"
+error_label = "Rich error"
+raw_code_label = "raw rich"
+thread_prefix = "rich"
+override_key = "rich_override"
+override_env = ""
+
+[discovery]
+mode = "direct"
+
+[worker]
+protocol = "json_lines"
+command = ["/bin/true"]
+startup_timeout_secs = 5
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = true
+exact_rationals = true
+calculus = true
+matrices = true
+solve = true
+odes = true
+pdes = true
+vectors = true
+complex = true
+combinatorics = true
+distributions = true
+statistics = true
+transforms = true
+units_conversions = true
+physical_constants = true
+plots = true
+raw_code = true
+session_assignments = true
+replay = true
+advanced_helpers = true
+
+[syntax]
+raw_prefix = "rich:"
+assignment_template = "{name} := {value}"
+constant_template = "const('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "fact({expr})"
+physical_constant_template = "phys('{name}')"
+derivative_template = "diff({expr}, {var})"
+integral_indefinite_template = "integrate({expr}, {var})"
+integral_definite_template = "integrate({expr}, {var}, {lower}, {upper})"
+limit_template = "limit({expr}, {var}, {target})"
+sum_template = "sum({expr}, {var}, {lower}, {upper})"
+product_template = "prod({expr}, {var}, {lower}, {upper})"
+taylor_template = "taylor({expr}, {var}, {point}, {order})"
+nint_template = "nint({expr}, {var}, {lower}, {upper})"
+find_root_template = "find_root({expr}, {var}, {lower}, {upper})"
+nsolve_template = "nsolve({expr}, {var}, {guess})"
+plot_template = "plot({expr}, {var}, {lower}, {upper})"
+vector_template = "vec({args})"
+matrix_template = "mat({rows})"
+matrix_row_template = "[{cells}]"
+equation_list_template = "eqs({equations})"
+quantity_template = "q({value}, {unit})"
+unit_quantity_template = "uq({unit})"
+conversion_template = "conv({expr}, {target})"
+conversion_base_template = "base({expr})"
+prime_template = "prime({name}, {order}, {arg})"
+ode_template = "ode({lhs}, {rhs}, {dependent}, {independent}, {order}, {conditions})"
+pde_template = "pde({lhs}, {rhs}, {dependent}, {independents}, {order})"
+transform_template = "{kind}({expr}, {source}, {target})"
+
+[syntax.constants]
+pi = "PI"
+e = "E"
+
+[syntax.functions]
+sin = "sin({args})"
+cos = "cos({args})"
+exp = "exp({args})"
+solve = "solve({args})"
+mul2 = "mul({0}, {1})"
+normal = "normal({args})"
+mean = "mean({args})"
+steps = "steps({args})"
+
+[syntax.units]
+m = "meter"
+s = "second"
+ft = "foot"
+km = "kilometer"
+celsius = "celsius"
+
+[syntax.unit_aliases]
+degC = "celsius"
+"#
+    .replace("__ID__", id)
+}
+
+fn parse_rich_manifest(id: &str) -> BackendManifest {
+    load_manifest(&rich_lowering_manifest_toml(id)).expect("rich manifest validates")
+}
+
+#[test]
+fn rich_manifest_lowers_numbers_operators_functions_constants_and_assignments() {
+    let manifest = parse_rich_manifest("rich");
+    assert_eq!(manifest.syntax.lowering, LoweringKind::Manifest);
+    let lowering = ManifestLowering::new(manifest);
+
+    assert_eq!(lowering.lower("1 + 2*3").expect("precedence").code, "1+2*3");
+    assert_eq!(lowering.lower("(1 + 2)*3").expect("parens").code, "(1+2)*3");
+    assert_eq!(
+        lowering.lower("1 - (2 - 3)").expect("right assoc").code,
+        "1-(2-3)"
+    );
+    assert_eq!(lowering.lower("2^3").expect("power").code, "2^3");
+    assert_eq!(lowering.lower("x + pi").expect("constant").code, "x+PI");
+    assert_eq!(lowering.lower("1.50").expect("decimal").code, "1.50");
+    assert_eq!(lowering.lower("1/2").expect("division").code, "1/2");
+    assert_eq!(lowering.lower("sin(x)").expect("function").code, "sin(x)");
+    assert_eq!(
+        lowering
+            .lower("mul2(1, x)")
+            .expect("positional function")
+            .code,
+        "mul(1, x)"
+    );
+    assert_eq!(
+        lowering.lower("solve(x = 2)").expect("equation call").code,
+        "solve(x==2)"
+    );
+    assert_eq!(lowering.lower("3!").expect("factorial").code, "fact(3)");
+    assert_eq!(
+        lowering.lower("#c").expect("physical constant").code,
+        "phys('c')"
+    );
+
+    let assignment = lowering.lower("  x = sin(x)  ").expect("assignment");
+    assert_eq!(assignment.input, "x = sin(x)");
+    assert_eq!(assignment.display, "x := sin(x)");
+    assert_eq!(assignment.code, "sin(x)");
+    assert_eq!(
+        assignment.kind,
+        CalculationKind::Assignment { name: "x".into() }
+    );
+
+    let constant = lowering.lower("phi = const").expect("constant declaration");
+    assert_eq!(constant.display, "phi := const('phi')");
+    assert_eq!(constant.code, "const('phi')");
+    assert_eq!(
+        constant.kind,
+        CalculationKind::Constant { name: "phi".into() }
+    );
+}
+
+#[test]
+fn rich_manifest_lowers_calculus_solve_matrices_vectors_units_and_raw() {
+    let lowering = ManifestLowering::new(parse_rich_manifest("rich"));
+
+    for (input, expected) in [
+        ("int x^2 dx", "integrate(x^2, x)"),
+        ("int 0..1 x^2 dx", "integrate(x^2, x, 0, 1)"),
+        ("d/dx sin(x)", "diff(sin(x), x)"),
+        ("lim x->0 sin(x)/x", "limit(sin(x)/x, x, 0)"),
+        ("sum 1/n^2, n=1..2", "sum(1/n^2, n, 1, 2)"),
+        ("prod 1/n, n=1..2", "prod(1/n, n, 1, 2)"),
+        ("taylor(exp(x), x=0, 3)", "taylor(exp(x), x, 0, 3)"),
+        ("nint(sin(x), x=0..pi)", "nint(sin(x), x, 0, PI)"),
+        ("find_root(x^2 - 2, x=0..2)", "find_root(x^2-2, x, 0, 2)"),
+        ("nsolve(cos(x) = x, x=0.7)", "nsolve(cos(x)==x, x, 0.7)"),
+        ("plot(sin(x), x=-5..5)", "plot(sin(x), x, -5, 5)"),
+        ("[1, 2, 3]", "vec(1, 2, 3)"),
+        ("[[1, 2], [3, 4]]", "mat([1, 2], [3, 4])"),
+        (
+            "solve([x+y=3, x-y=1], [x,y])",
+            "solve(eqs(x+y==3, x-y==1), vec(x, y))",
+        ),
+        ("5 m", "q(5, meter)"),
+        ("unit(ft)", "uq(foot)"),
+        ("5 m to ft", "conv(q(5, meter), foot)"),
+        ("5 m to base", "base(q(5, meter))"),
+        ("25 °C", "q(25, celsius)"),
+        ("5 km", "q(5, kilometer)"),
+        ("[1, 2, 3] × [4, 5, 6]", "cross(vec(1, 2, 3), vec(4, 5, 6))"),
+        ("laplace(exp(-a*t), t, s)", "laplace(exp(-a*t), t, s)"),
+    ] {
+        let lowered = lowering
+            .lower(input)
+            .unwrap_or_else(|diagnostics| panic!("{input}: {diagnostics:?}"));
+        assert_eq!(lowered.code, expected, "{input}");
+    }
+
+    let raw = lowering.lower("  rich: 1 + 2  ").expect("raw prefix");
+    assert_eq!(raw.input, "rich: 1 + 2");
+    assert_eq!(raw.latex, None);
+    assert_eq!(raw.display, "1 + 2");
+    assert_eq!(raw.code, "1 + 2");
+    assert_eq!(raw.kind, CalculationKind::RawSage);
+}
+
+#[test]
+fn rich_manifest_function_arity_errors_and_positioned_spans() {
+    let lowering = ManifestLowering::new(parse_rich_manifest("rich"));
+
+    let missing = lowering
+        .lower("1 + mul2(2)")
+        .expect_err("missing positional argument");
+    assert!(missing[0]
+        .message
+        .contains("backend manifest error for Rich CAS"));
+    assert!(missing[0].message.contains("requires argument 1"));
+    let start = "1 + mul2(2)".find("mul2").unwrap();
+    assert_eq!(missing[0].span.start, start);
+    assert!(missing[0].span.end > start);
+
+    let extra = lowering
+        .lower("mul2(1, 2, 3)")
+        .expect_err("extra positional argument");
+    assert!(extra[0].message.contains("expects 2 argument(s)"));
+
+    let unknown = lowering.lower("foo(x)").expect_err("unknown function");
+    assert!(unknown[0]
+        .message
+        .contains("unsupported by Rich CAS backend"));
+    assert!(unknown[0].message.contains("function `foo`"));
+    assert_eq!(unknown[0].span, Span::new(0, "foo(x)".len()));
+
+    let wrong_prefix = lowering
+        .lower("sage: 1 + 1")
+        .expect_err("mismatched raw prefix");
+    assert!(wrong_prefix[0].message.contains("raw_prefix `rich:`"));
+    assert_eq!(wrong_prefix[0].span, Span::new(0, "sage: 1 + 1".len()));
+}
+
+#[test]
+fn rich_manifest_capability_disabled_diagnostics_precede_lowering() {
+    let base = rich_lowering_manifest_toml("rich");
+    let cases = [
+        ("symbolic_evaluation", "x + 1", "symbolic evaluation"),
+        ("numeric_evaluation", "1.5", "numeric evaluation"),
+        ("exact_rationals", "1/2", "exact rationals"),
+        ("calculus", "int x dx", "calculus"),
+        ("matrices", "[[1, 2], [3, 4]]", "matrices"),
+        ("solve", "solve(x = 2)", "solving equations"),
+        ("odes", "y' == k*y", "ODE solving"),
+        ("pdes", "u_t + c*u_x == 0", "PDE solving"),
+        ("vectors", "[1, 2, 3]", "vectors"),
+        ("complex", "i^2", "complex numbers"),
+        ("combinatorics", "3!", "combinatorics"),
+        (
+            "distributions",
+            "normal(0, 1, x)",
+            "probability distributions",
+        ),
+        ("statistics", "mean([1, 2])", "statistics"),
+        ("transforms", "laplace(1, t, s)", "integral transforms"),
+        ("units_conversions", "5 m", "units and conversions"),
+        ("physical_constants", "#c", "physical constants catalog"),
+        ("plots", "plot(sin(x), x=-5..5)", "plots"),
+        ("raw_code", "rich: 1 + 1", "raw backend code"),
+        ("session_assignments", "x = 4", "session assignments"),
+        (
+            "advanced_helpers",
+            "steps(int x dx)",
+            "advanced Sage-only helpers",
+        ),
+    ];
+
+    for (capability, input, expected_label) in cases {
+        let source = base.replace(
+            &format!("{capability} = true"),
+            &format!("{capability} = false"),
+        );
+        assert_ne!(source, base, "capability line not found: {capability}");
+        let manifest = load_manifest(&source).expect("disabled-capability manifest validates");
+        let lowering = ManifestLowering::new(manifest);
+        let diagnostics = lowering
+            .lower(input)
+            .expect_err(&format!("{input} must be rejected with {capability}=false"));
+        let diagnostic = &diagnostics[0];
+        assert!(
+            diagnostic
+                .message
+                .contains("unsupported by Rich CAS backend"),
+            "{capability}: {}",
+            diagnostic.message
+        );
+        assert!(
+            diagnostic.message.contains(expected_label),
+            "{capability}: {}",
+            diagnostic.message
+        );
+        assert!(
+            diagnostic.message.contains("SageMath") && diagnostic.message.contains("Settings"),
+            "{capability}: {}",
+            diagnostic.message
+        );
+        assert!(
+            diagnostic.span.end > diagnostic.span.start,
+            "{capability}: {:?}",
+            diagnostic.span
+        );
+    }
+}
+
+#[test]
+fn rich_manifest_missing_templates_and_unknown_units_fail_cleanly() {
+    let base = rich_lowering_manifest_toml("rich");
+    for (field, input, construct) in [
+        (
+            "derivative_template = \"diff({expr}, {var})\"\n",
+            "d/dx sin(x)",
+            "derivatives",
+        ),
+        (
+            "integral_indefinite_template = \"integrate({expr}, {var})\"\n",
+            "int x dx",
+            "indefinite integrals",
+        ),
+        (
+            "integral_definite_template = \"integrate({expr}, {var}, {lower}, {upper})\"\n",
+            "int 0..1 x dx",
+            "definite integrals",
+        ),
+        ("vector_template = \"vec({args})\"\n", "[1, 2]", "vectors"),
+        (
+            "matrix_template = \"mat({rows})\"\n",
+            "[[1, 2], [3, 4]]",
+            "matrices",
+        ),
+        (
+            "quantity_template = \"q({value}, {unit})\"\n",
+            "5 m",
+            "units and quantities",
+        ),
+        (
+            "conversion_template = \"conv({expr}, {target})\"\n",
+            "5 m to ft",
+            "unit conversions",
+        ),
+    ] {
+        assert!(base.contains(field), "missing fixture line: {field}");
+        let source = base.replace(field, "");
+        let manifest =
+            load_manifest(&source).expect("manifest without optional template validates");
+        let lowering = ManifestLowering::new(manifest);
+        let diagnostics = lowering
+            .lower(input)
+            .expect_err("missing template must reject");
+        assert!(
+            diagnostics[0]
+                .message
+                .contains("unsupported by Rich CAS backend"),
+            "{input}: {:?}",
+            diagnostics[0]
+        );
+        assert!(
+            diagnostics[0].message.contains(construct),
+            "{input}: {:?}",
+            diagnostics[0]
+        );
+        assert!(
+            diagnostics[0].message.contains("backend manifest"),
+            "{input}: {:?}",
+            diagnostics[0]
+        );
+        assert!(diagnostics[0].span.end > diagnostics[0].span.start);
+    }
+
+    let without_meter = base.replace("m = \"meter\"\n", "");
+    let manifest = load_manifest(&without_meter).expect("manifest without m mapping validates");
+    let diagnostics = ManifestLowering::new(manifest)
+        .lower("5 m")
+        .expect_err("unmapped unit must reject");
+    assert!(diagnostics[0]
+        .message
+        .contains("unit `m` is not mapped in the backend manifest"));
+    assert!(diagnostics[0].message.contains("Rich CAS backend"));
+}
+
+#[test]
+fn new_syntax_templates_and_unit_tables_validate_with_paths_and_spans() {
+    let base = rich_lowering_manifest_toml("rich");
+
+    for (needle, replacement, path, expected) in [
+        (
+            "derivative_template = \"diff({expr}, {var})\"",
+            "derivative_template = \"diff({expr}, {wrong})\"",
+            "syntax.derivative_template",
+            "unknown template placeholder `{wrong}`",
+        ),
+        (
+            "integral_definite_template = \"integrate({expr}, {var}, {lower}, {upper})\"",
+            "integral_definite_template = \"integrate({expr}, {var}, {lower})\"",
+            "syntax.integral_definite_template",
+            "missing required placeholder `{upper}`",
+        ),
+        (
+            "limit_template = \"limit({expr}, {var}, {target})\"",
+            "limit_template = \"limit({expr}, {var}, {target})\\n\"",
+            "syntax.limit_template",
+            "control characters",
+        ),
+        (
+            "taylor_template = \"taylor({expr}, {var}, {point}, {order})\"",
+            "taylor_template = \"taylor({expr}, {var}, {point}, {order}, {extra})\"",
+            "syntax.taylor_template",
+            "unknown template placeholder `{extra}`",
+        ),
+        (
+            "matrix_template = \"mat({rows})\"",
+            "matrix_template = \"mat({cells})\"",
+            "syntax.matrix_template",
+            "unknown template placeholder `{cells}`",
+        ),
+        (
+            "vector_template = \"vec({args})\"",
+            "vector_template = \"vec({0})\"",
+            "syntax.vector_template",
+            "positional placeholder `{0}` is only allowed in function templates",
+        ),
+        (
+            "m = \"meter\"",
+            "\"bad unit\" = \"meter\"",
+            "syntax.units.bad unit",
+            "invalid unit token",
+        ),
+        (
+            "m = \"meter\"",
+            "m = \"\"",
+            "syntax.units.m",
+            "must not be empty",
+        ),
+        (
+            "degC = \"celsius\"",
+            "degC = \"bad unit\"",
+            "syntax.unit_aliases.degC",
+            "invalid unit token",
+        ),
+    ] {
+        assert!(base.contains(needle), "fixture line missing: {needle}");
+        let source = base.replace(needle, replacement);
+        let errors = errors_for(&source);
+        let error = error_at(&errors, path);
+        assert!(
+            error.message.contains(expected),
+            "{path}: {}",
+            error.message
+        );
+        assert!(error.line.is_some(), "{path}: missing line");
+        assert!(error.column.is_some(), "{path}: missing column");
+    }
+
+    let units_block = "[syntax.units]\nm = \"meter\"\ns = \"second\"\nft = \"foot\"\nkm = \"kilometer\"\ncelsius = \"celsius\"\n";
+    let aliases_block = "[syntax.unit_aliases]\ndegC = \"celsius\"\n";
+    let without_unit_tables = base.replace(units_block, "").replace(aliases_block, "");
+    assert_ne!(without_unit_tables, base);
+    let not_table = errors_for(&without_unit_tables.replace(
+        "raw_prefix = \"rich:\"",
+        "raw_prefix = \"rich:\"\nunits = \"bad\"",
+    ));
+    let error = error_at(&not_table, "syntax.units");
+    assert!(error.message.contains("expected `units` to be a table"));
+    assert!(error.line.is_some());
+
+    let alias_not_table = errors_for(&without_unit_tables.replace(
+        "raw_prefix = \"rich:\"",
+        "raw_prefix = \"rich:\"\nunit_aliases = \"bad\"",
+    ));
+    let error = error_at(&alias_not_table, "syntax.unit_aliases");
+    assert!(error
+        .message
+        .contains("expected `unit_aliases` to be a table"));
+    assert!(error.line.is_some());
+}
+
+#[test]
+fn builtin_manifest_adapters_drive_production_lowering_dispatch() {
+    let manifests = builtin_manifests().expect("builtins validate");
+    assert_eq!(manifests.len(), 5);
+    for manifest in &manifests {
+        let id = manifest.backend_id().expect("builtin id");
+        let adapter = manifest.syntax.adapter.expect("builtin adapter");
+        assert!(id.is_builtin());
+        assert_eq!(manifest.syntax.lowering, LoweringKind::BuiltinAdapter);
+        assert_eq!(adapter.backend_id(), id);
+        assert_eq!(adapter.as_str(), manifest.backend.id);
+        assert!(manifest
+            .capabilities
+            .matches(&BackendCapabilities::for_backend(id)));
+        assert_eq!(
+            crate::cas::lower_with_adapter(adapter, "x^2 + 1")
+                .expect("adapter lowers")
+                .code,
+            crate::cas::lower_with_manifest(manifest, "x^2 + 1")
+                .expect("manifest dispatch lowers")
+                .code
+        );
+        assert_eq!(
+            crate::cas::lower_with_adapter(adapter, "x +")
+                .expect_err("adapter rejects invalid input")
+                .len(),
+            crate::cas::lower_with_manifest(manifest, "x +")
+                .expect_err("manifest dispatch rejects invalid input")
+                .len()
+        );
+    }
+
+    let mut missing_adapter = load_manifest(SAGE_MANIFEST_TOML).expect("sage");
+    missing_adapter.syntax.adapter = None;
+    let diagnostics = crate::cas::lower_with_manifest(&missing_adapter, "1 + 1")
+        .expect_err("missing adapter must fail cleanly");
+    assert!(diagnostics[0]
+        .message
+        .contains("requires an `adapter` value"));
+    assert!(diagnostics[0].message.contains("SageMath"));
+
+    let mut mismatched = load_manifest(SAGE_MANIFEST_TOML).expect("sage");
+    mismatched.syntax.adapter = Some(BuiltinAdapter::SymPy);
+    let diagnostics = crate::cas::lower_with_manifest(&mismatched, "1 + 1")
+        .expect_err("mismatched adapter must fail cleanly");
+    assert!(diagnostics[0]
+        .message
+        .contains("does not match backend id `sage`"));
+}
+
+#[test]
+fn builtin_manifest_core_lowering_parity_matches_runtime_adapters() {
+    for manifest in builtin_manifests().expect("builtins validate") {
+        let id = manifest.backend_id().expect("builtin id");
+        let adapter = manifest.syntax.adapter.expect("builtin adapter");
+        let manifest_lowering = ManifestLowering::new(manifest.clone());
+        let core_inputs = [
+            "1 + 2*3",
+            "(1 + 2)*3",
+            "1 - (2 - 3)",
+            "2^3",
+            "sin(1)",
+            "pi",
+            "x = 4",
+        ];
+        for input in core_inputs {
+            let from_manifest = manifest_lowering
+                .lower(input)
+                .unwrap_or_else(|errors| panic!("{id:?} {input}: {errors:?}"));
+            let from_adapter = crate::cas::lower_with_adapter(adapter, input)
+                .unwrap_or_else(|errors| panic!("{id:?} {input}: {errors:?}"));
+            assert_eq!(from_manifest, from_adapter, "{id:?} parity for {input}");
+        }
+        if !matches!(id, BackendId::Qalculate | BackendId::PariGp) {
+            let input = "phi = const";
+            let from_manifest = manifest_lowering
+                .lower(input)
+                .unwrap_or_else(|errors| panic!("{id:?} {input}: {errors:?}"));
+            let from_adapter = crate::cas::lower_with_adapter(adapter, input)
+                .unwrap_or_else(|errors| panic!("{id:?} {input}: {errors:?}"));
+            assert_eq!(from_manifest, from_adapter, "{id:?} parity for {input}");
+        }
+    }
 }

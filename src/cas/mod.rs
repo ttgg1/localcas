@@ -34,8 +34,8 @@ pub use features::{
     required_features, required_features_for_backend,
 };
 pub use lowering::{
-    BackendLowering, LoweredCalculation, MaximaLowering, PariGpLowering, QalculateLowering,
-    SageLowering, SymPyLowering,
+    lower_with_adapter, lower_with_manifest, BackendLowering, LoweredCalculation, MaximaLowering,
+    PariGpLowering, QalculateLowering, SageLowering, SymPyLowering,
 };
 pub use manifest::{
     builtin_manifests, builtin_worker_script, load_manifest, load_manifest_file,

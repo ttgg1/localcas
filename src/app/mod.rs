@@ -22,9 +22,8 @@ use std::sync::Arc;
 
 use crate::assist::AssistPopup;
 use crate::cas::{
-    BackendCapabilities, BackendEvent, BackendFeature, BackendHandle, BackendId, BackendLowering,
-    BackendManifest, BackendRegistry, BackendStatus, LoweredCalculation, ManifestLowering,
-    MaximaLowering, PariGpLowering, QalculateLowering, SageLowering, SymPyLowering,
+    BackendCapabilities, BackendEvent, BackendFeature, BackendHandle, BackendId, BackendManifest,
+    BackendRegistry, BackendStatus, LoweredCalculation,
 };
 use crate::mathlang::diagnostics::Diagnostic;
 use crate::mathlang::CompiledCalculation;
@@ -94,23 +93,32 @@ fn spawn_manifest_backend(
 
 pub(super) fn lower_input_for_backend(
     backend: BackendId,
+    manifest: Option<&BackendManifest>,
     input: &str,
 ) -> Result<LoweredCalculation, Vec<Diagnostic>> {
-    match backend {
-        BackendId::Sage => SageLowering::new().lower(input),
-        BackendId::SymPy => SymPyLowering::new().lower(input),
-        BackendId::Maxima => MaximaLowering::new().lower(input),
-        BackendId::Qalculate => QalculateLowering::new().lower(input),
-        BackendId::PariGp => PariGpLowering::new().lower(input),
-        BackendId::Custom(_) => Err(vec![Diagnostic {
-            span: crate::mathlang::diagnostics::Span::new(0, input.len()),
-            message: format!(
-                "unsupported by {} backend: custom manifest lowering is not available yet",
-                backend.display_name()
-            ),
-            hint: None,
-        }]),
+    if let Some(manifest) = manifest {
+        return crate::cas::lower_with_manifest(manifest, input);
     }
+    let adapter = match backend {
+        BackendId::Sage => crate::cas::BuiltinAdapter::Sage,
+        BackendId::SymPy => crate::cas::BuiltinAdapter::SymPy,
+        BackendId::Maxima => crate::cas::BuiltinAdapter::Maxima,
+        BackendId::Qalculate => crate::cas::BuiltinAdapter::Qalculate,
+        BackendId::PariGp => crate::cas::BuiltinAdapter::PariGp,
+        BackendId::Custom(_) => {
+            return Err(vec![Diagnostic {
+                span: crate::mathlang::diagnostics::Span::new(0, input.len()),
+                message: format!(
+                    "backend manifest lowering error for {}: no manifest is loaded for this backend",
+                    backend.display_name()
+                ),
+                hint: Some(
+                    "load or reinstall the backend manifest in Settings and try again".to_string(),
+                ),
+            }]);
+        }
+    };
+    crate::cas::lower_with_adapter(adapter, input)
 }
 
 pub(super) fn compiled_from_lowered(lowered: LoweredCalculation) -> CompiledCalculation {
@@ -608,17 +616,8 @@ impl LocalCasApp {
         &self,
         input: &str,
     ) -> Result<LoweredCalculation, Vec<Diagnostic>> {
-        let Some(manifest) = self.registry.get(self.active_backend) else {
-            return lower_input_for_backend(self.active_backend, input);
-        };
-        match manifest.syntax.lowering {
-            crate::cas::LoweringKind::BuiltinAdapter => {
-                lower_input_for_backend(self.active_backend, input)
-            }
-            crate::cas::LoweringKind::Manifest => {
-                ManifestLowering::new(manifest.clone()).lower(input)
-            }
-        }
+        let manifest = self.registry.get(self.active_backend);
+        lower_input_for_backend(self.active_backend, manifest, input)
     }
 
     fn spawn_backend_handle(&self, backend: BackendId) -> BackendHandle {

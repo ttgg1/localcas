@@ -258,6 +258,21 @@ pub fn expr_required_features_for_backend(expr: &Expr, backend: BackendId) -> Ve
     features.finish()
 }
 
+/// Capability families explicitly associated with a friendly function call
+/// name, or `None` for an unknown call. Generic math primitives return
+/// `Some(Vec::new())`.
+pub fn call_feature_family(name: &str, backend: Option<BackendId>) -> Option<Vec<BackendFeature>> {
+    let mut features = FeatureSet {
+        backend,
+        ..FeatureSet::default()
+    };
+    let known = features.collect_call_family(name);
+    if !known {
+        return None;
+    }
+    Some(features.finish())
+}
+
 /// Return required features that `capabilities` does not support, in stable
 /// feature-family order.
 pub fn missing_features(
@@ -467,144 +482,68 @@ impl FeatureSet {
         }
     }
 
-    fn collect_call(&mut self, name: &str, args: &[Expr]) {
+    /// Add only the capability family implied by a function name. Returns
+    /// `false` for an unknown function (which callers treat as advanced).
+    fn collect_call_family(&mut self, name: &str) -> bool {
         match name {
-            "solve" => {
-                self.add(BackendFeature::Solve);
-                for (index, arg) in args.iter().enumerate() {
-                    // The optional second argument of a system solve is a
-                    // variable list, not vector arithmetic.
-                    if index == 1 && matches!(args.first(), Some(Expr::EquationList { .. })) {
-                        if let Expr::Vector { items, .. } = arg {
-                            for item in items {
-                                self.collect_expr(item);
-                            }
-                            continue;
-                        }
-                        if matches!(arg, Expr::Ident { .. }) {
-                            continue;
-                        }
-                    }
-                    self.collect_expr(arg);
-                }
-            }
-            "approx" => {
-                self.add(BackendFeature::NumericEvaluation);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
+            "solve" => self.add(BackendFeature::Solve),
+            "approx" => self.add(BackendFeature::NumericEvaluation),
             "nint" => {
                 self.add(BackendFeature::Calculus);
                 self.add(BackendFeature::NumericEvaluation);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
             }
             "find_root" => {
                 self.add(BackendFeature::Solve);
                 self.add(BackendFeature::NumericEvaluation);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
             }
-            "nsolve" => {
-                self.add_nsolve_feature();
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
+            "nsolve" => self.add_nsolve_feature(),
             "diff" | "integrate" | "limit" | "sum" | "product" | "taylor" => {
-                self.add(BackendFeature::Calculus);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
+                self.add(BackendFeature::Calculus)
             }
-            "plot" => {
-                self.add(BackendFeature::Plots);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
-            "steps" => {
-                self.add(BackendFeature::AdvancedHelpers);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
-            "unit" => {
-                self.add(BackendFeature::UnitsConversions);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
-            _ if DISTRIBUTION_FUNCTIONS.contains(&name) => {
-                self.add(BackendFeature::Distributions);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
-            _ if STATISTICS_FUNCTIONS.contains(&name) => {
-                self.add(BackendFeature::Statistics);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
-            _ if STATMECH_FUNCTIONS.contains(&name) => {
-                self.add(BackendFeature::AdvancedHelpers);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
-            _ if TRANSFORM_FUNCTIONS.contains(&name) => {
-                self.add(BackendFeature::Transforms);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
-            _ if MATRIX_FUNCTIONS.contains(&name) => {
-                self.add(BackendFeature::Matrices);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
-            _ if VECTOR_FUNCTIONS.contains(&name) => {
-                self.add(BackendFeature::Vectors);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
-            _ if COMPLEX_FUNCTIONS.contains(&name) => {
-                self.add(BackendFeature::Complex);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
-            _ if COMBINATORICS_FUNCTIONS.contains(&name) => {
-                self.add(BackendFeature::Combinatorics);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
-            _ if GENERIC_FUNCTIONS.contains(&name) => {
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
+            "plot" => self.add(BackendFeature::Plots),
+            "steps" => self.add(BackendFeature::AdvancedHelpers),
+            "unit" => self.add(BackendFeature::UnitsConversions),
+            _ if DISTRIBUTION_FUNCTIONS.contains(&name) => self.add(BackendFeature::Distributions),
+            _ if STATISTICS_FUNCTIONS.contains(&name) => self.add(BackendFeature::Statistics),
+            _ if STATMECH_FUNCTIONS.contains(&name) => self.add(BackendFeature::AdvancedHelpers),
+            _ if TRANSFORM_FUNCTIONS.contains(&name) => self.add(BackendFeature::Transforms),
+            _ if MATRIX_FUNCTIONS.contains(&name) => self.add(BackendFeature::Matrices),
+            _ if VECTOR_FUNCTIONS.contains(&name) => self.add(BackendFeature::Vectors),
+            _ if COMPLEX_FUNCTIONS.contains(&name) => self.add(BackendFeature::Complex),
+            _ if COMBINATORICS_FUNCTIONS.contains(&name) => self.add(BackendFeature::Combinatorics),
+            _ if GENERIC_FUNCTIONS.contains(&name) => {}
             _ if self.backend == Some(BackendId::PariGp)
                 && PARI_GP_EXACT_FUNCTIONS.contains(&name) =>
             {
-                self.add(BackendFeature::ExactRationals);
-                for arg in args {
-                    self.collect_expr(arg);
+                self.add(BackendFeature::ExactRationals)
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn collect_call(&mut self, name: &str, args: &[Expr]) {
+        if !self.collect_call_family(name) {
+            self.add(BackendFeature::AdvancedHelpers);
+        }
+        for (index, arg) in args.iter().enumerate() {
+            // The optional second argument of a system solve is a variable
+            // list, not vector arithmetic.
+            if name == "solve"
+                && index == 1
+                && matches!(args.first(), Some(Expr::EquationList { .. }))
+            {
+                if let Expr::Vector { items, .. } = arg {
+                    for item in items {
+                        self.collect_expr(item);
+                    }
+                    continue;
+                }
+                if matches!(arg, Expr::Ident { .. }) {
+                    continue;
                 }
             }
-            _ => {
-                self.add(BackendFeature::AdvancedHelpers);
-                for arg in args {
-                    self.collect_expr(arg);
-                }
-            }
+            self.collect_expr(arg);
         }
     }
 }

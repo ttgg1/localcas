@@ -44,8 +44,12 @@
 //! - `[syntax]`: optional `lowering = "manifest" | "builtin_adapter"`
 //!   (default `manifest`), optional `adapter` (required for
 //!   `builtin_adapter`, must match a built-in backend id), `raw_prefix`,
-//!   operator spellings, structural templates, and the `[syntax.constants]`
-//!   and `[syntax.functions]` mapping tables.
+//!   operator spellings, structural templates for assignments, constants,
+//!   calls, equations, calculus, solving, matrices, vectors, units, and raw
+//!   prefixes, plus the `[syntax.constants]`, `[syntax.functions]`,
+//!   `[syntax.units]`, and `[syntax.unit_aliases]` mapping tables. Optional
+//!   construct templates are required at lowering time only when the
+//!   corresponding capability is enabled.
 //!
 //! Unknown keys at every level are rejected so typos fail loudly. Validation
 //! also rejects control characters in template/command/env fields and rejects
@@ -60,12 +64,15 @@ use std::path::{Component, Path, PathBuf};
 
 use toml_edit::{Document, Table};
 
+use crate::cas::features::call_feature_family;
 use crate::cas::lowering::{parse_and_preview, LoweredCalculation};
 use crate::cas::{
     BackendCapabilities, BackendDescriptor, BackendFeature, BackendId, CancellationStrategy,
 };
-use crate::mathlang::ast::{BinaryOp, Calculation, Expr, UnaryOp};
+use crate::mathlang::ast::{BinaryOp, Calculation, ConversionTarget, Expr, SumKind, UnaryOp};
 use crate::mathlang::diagnostics::{Diagnostic, Span};
+use crate::mathlang::names::is_imaginary_unit_name;
+use crate::mathlang::units::{UnitExponent, UnitExpr, UNIT_PREFIXES};
 use crate::mathlang::CalculationKind;
 
 /// Current stable manifest schema version.
@@ -161,8 +168,35 @@ const SYNTAX_KEYS: &[&str] = &[
     "cross_template",
     "factorial_template",
     "physical_constant_template",
+    "derivative_template",
+    "integral_indefinite_template",
+    "integral_definite_template",
+    "limit_template",
+    "sum_template",
+    "product_template",
+    "taylor_template",
+    "nint_template",
+    "find_root_template",
+    "nsolve_template",
+    "plot_template",
+    "vector_template",
+    "matrix_template",
+    "matrix_row_template",
+    "matrix_row_separator",
+    "matrix_cell_separator",
+    "equation_list_template",
+    "quantity_template",
+    "unit_quantity_template",
+    "conversion_template",
+    "conversion_base_template",
+    "prime_template",
+    "ode_template",
+    "pde_template",
+    "transform_template",
     "constants",
     "functions",
+    "units",
+    "unit_aliases",
 ];
 
 const CAPABILITY_KEYS: [&str; 21] = [
@@ -634,8 +668,35 @@ pub struct SyntaxMapping {
     pub cross_template: Template,
     pub factorial_template: Template,
     pub physical_constant_template: Template,
+    pub derivative_template: Option<Template>,
+    pub integral_indefinite_template: Option<Template>,
+    pub integral_definite_template: Option<Template>,
+    pub limit_template: Option<Template>,
+    pub sum_template: Option<Template>,
+    pub product_template: Option<Template>,
+    pub taylor_template: Option<Template>,
+    pub nint_template: Option<Template>,
+    pub find_root_template: Option<Template>,
+    pub nsolve_template: Option<Template>,
+    pub plot_template: Option<Template>,
+    pub vector_template: Option<Template>,
+    pub matrix_template: Option<Template>,
+    pub matrix_row_template: Option<Template>,
+    pub matrix_row_separator: String,
+    pub matrix_cell_separator: String,
+    pub equation_list_template: Option<Template>,
+    pub quantity_template: Option<Template>,
+    pub unit_quantity_template: Option<Template>,
+    pub conversion_template: Option<Template>,
+    pub conversion_base_template: Option<Template>,
+    pub prime_template: Option<Template>,
+    pub ode_template: Option<Template>,
+    pub pde_template: Option<Template>,
+    pub transform_template: Option<Template>,
     pub constants: BTreeMap<String, String>,
     pub functions: BTreeMap<String, Template>,
+    pub units: BTreeMap<String, String>,
+    pub unit_aliases: BTreeMap<String, String>,
 }
 
 /// One fully validated backend manifest.
@@ -906,17 +967,17 @@ impl ManifestLowering {
         let trimmed = input.trim();
         let prefix = &self.manifest.syntax.raw_prefix;
         if trimmed.starts_with(prefix) {
-            if !self.manifest.capabilities.supports(BackendFeature::RawCode) {
-                return Err(vec![self.unsupported_feature(
-                    BackendFeature::RawCode,
-                    Span::new(0, trimmed.len()),
-                    &format!("raw prefix `{prefix}`"),
-                )]);
-            }
+            let span = Span::new(0, trimmed.len());
+            self.require_feature(
+                BackendFeature::RawCode,
+                span,
+                &format!("raw prefix `{prefix}`"),
+            )
+            .map_err(|diagnostic| vec![diagnostic])?;
             let code = trimmed[prefix.len()..].trim();
             if code.is_empty() {
                 return Err(vec![Diagnostic {
-                    span: Span::new(0, trimmed.len()),
+                    span,
                     message: format!(
                         "Enter {} code after `{prefix}`",
                         self.manifest.backend.display_name
@@ -946,6 +1007,11 @@ impl ManifestLowering {
     ) -> Result<LoweredCalculation, Diagnostic> {
         match calculation {
             Calculation::Expression(expr) => {
+                self.require_feature(
+                    BackendFeature::SymbolicEvaluation,
+                    expr.span(),
+                    "expressions",
+                )?;
                 let code = self.lower_expr(expr)?;
                 Ok(LoweredCalculation {
                     input,
@@ -955,7 +1021,17 @@ impl ManifestLowering {
                     kind: CalculationKind::Expression,
                 })
             }
-            Calculation::Assignment { name, value, .. } => {
+            Calculation::Assignment { name, value, span } => {
+                self.require_feature(
+                    BackendFeature::SymbolicEvaluation,
+                    *span,
+                    "assignments",
+                )?;
+                self.require_feature(
+                    BackendFeature::SessionAssignments,
+                    *span,
+                    "assignments",
+                )?;
                 let code = self.lower_expr(value)?;
                 let display = self.render_named_template(
                     &self.manifest.syntax.assignment_template,
@@ -972,6 +1048,16 @@ impl ManifestLowering {
                 })
             }
             Calculation::ConstantDeclaration { name, span } => {
+                self.require_feature(
+                    BackendFeature::SymbolicEvaluation,
+                    *span,
+                    "constant declarations",
+                )?;
+                self.require_feature(
+                    BackendFeature::SessionAssignments,
+                    *span,
+                    "constant declarations",
+                )?;
                 let code = self.render_named_template(
                     &self.manifest.syntax.constant_template,
                     &[("name", name)],
@@ -1008,21 +1094,49 @@ impl ManifestLowering {
     }
 
     fn lower_expr(&self, expr: &Expr) -> Result<String, Diagnostic> {
+        let syntax = &self.manifest.syntax;
         match expr {
-            Expr::Number { value, .. } => Ok(normalize_number_literal(value)),
-            Expr::Ident { name, .. } => Ok(self
-                .manifest
-                .syntax
-                .constants
-                .get(name)
-                .cloned()
-                .unwrap_or_else(|| name.clone())),
-            Expr::PhysicalConstant { name, span } => self.render_named_template(
-                &self.manifest.syntax.physical_constant_template,
-                &[("name", name)],
-                *span,
-                "physical constant",
-            ),
+            Expr::Number { value, span } => {
+                let feature = if value.contains(['.', 'e', 'E']) {
+                    BackendFeature::NumericEvaluation
+                } else {
+                    BackendFeature::ExactRationals
+                };
+                self.require_feature(feature, *span, "numeric literals")?;
+                Ok(normalize_number_literal(value))
+            }
+            Expr::Ident { name, span } => {
+                if is_imaginary_unit_name(name) {
+                    self.require_feature(
+                        BackendFeature::Complex,
+                        *span,
+                        &format!("constant `{name}`"),
+                    )?;
+                }
+                Ok(syntax
+                    .constants
+                    .get(name)
+                    .cloned()
+                    .unwrap_or_else(|| name.clone()))
+            }
+            Expr::PhysicalConstant { name, span } => {
+                self.require_feature(
+                    BackendFeature::PhysicalConstants,
+                    *span,
+                    "physical constants",
+                )?;
+                self.require_feature(
+                    BackendFeature::NumericEvaluation,
+                    *span,
+                    "physical constants",
+                )?;
+                self.render_named_template(
+                    &syntax.physical_constant_template,
+                    &[("name", name)],
+                    *span,
+                    "physical constant",
+                )
+            }
             Expr::Unary { op, expr, .. } => {
                 let inner = self.maybe_paren(expr, PREC_UNARY)?;
                 match op {
@@ -1030,54 +1144,497 @@ impl ManifestLowering {
                     UnaryOp::Pos => Ok(format!("+{inner}")),
                 }
             }
-            Expr::Binary { op, lhs, rhs, .. } => self.binary_to_code(*op, lhs, rhs),
+            Expr::Binary { op, lhs, rhs, span } => self.binary_to_code(*op, lhs, rhs, *span),
             Expr::Call { name, args, span } => self.call_to_code(name, args, *span),
             Expr::Factorial { expr, span } => {
+                self.require_feature(BackendFeature::Combinatorics, *span, "factorials")?;
                 let inner = self.lower_expr(expr)?;
                 self.render_named_template(
-                    &self.manifest.syntax.factorial_template,
+                    &syntax.factorial_template,
                     &[("expr", &inner)],
                     *span,
                     "factorial",
                 )
             }
-            Expr::Equation { lhs, rhs, .. } => Ok(format!(
-                "{}{}{}",
-                self.lower_expr(lhs)?,
-                self.manifest.syntax.equation_operator,
-                self.lower_expr(rhs)?
-            )),
-            Expr::Integral { span, .. } => Err(self.unsupported_expr(*span, "integrals")),
-            Expr::Derivative { span, .. } => Err(self.unsupported_expr(*span, "derivatives")),
-            Expr::Limit { span, .. } => Err(self.unsupported_expr(*span, "limits")),
-            Expr::SumProduct { span, .. } => Err(self.unsupported_expr(*span, "sums and products")),
-            Expr::Plot { span, .. } => Err(self.unsupported_expr(*span, "plots")),
-            Expr::Taylor { span, .. } => Err(self.unsupported_expr(*span, "Taylor expansions")),
-            Expr::NInt { span, .. } => Err(self.unsupported_expr(*span, "numeric integrals")),
-            Expr::FindRoot { span, .. } => Err(self.unsupported_expr(*span, "find_root")),
-            Expr::NSolve { span, .. } => Err(self.unsupported_expr(*span, "nsolve")),
-            Expr::Vector { span, .. } => Err(self.unsupported_expr(*span, "vectors")),
-            Expr::Matrix { span, .. } => Err(self.unsupported_expr(*span, "matrices")),
-            Expr::EquationList { span, .. } => Err(self.unsupported_expr(*span, "equation lists")),
-            Expr::Prime { span, .. } => {
-                Err(self.unsupported_expr(*span, "ODE derivative notation"))
+            Expr::Equation { lhs, rhs, span } => {
+                self.require_feature(BackendFeature::Solve, *span, "equations")?;
+                Ok(format!(
+                    "{}{}{}",
+                    self.lower_expr(lhs)?,
+                    syntax.equation_operator,
+                    self.lower_expr(rhs)?
+                ))
             }
-            Expr::Ode { span, .. } => Err(self.unsupported_expr(*span, "differential equations")),
-            Expr::Pde { span, .. } => {
-                Err(self.unsupported_expr(*span, "partial differential equations"))
+            Expr::Integral {
+                integrand,
+                var,
+                lower,
+                upper,
+                span,
+            } => {
+                self.require_feature(BackendFeature::Calculus, *span, "integrals")?;
+                let expr_code = self.lower_expr(integrand)?;
+                match (lower.as_deref(), upper.as_deref()) {
+                    (Some(lower), Some(upper)) => {
+                        let lower_code = self.lower_expr(lower)?;
+                        let upper_code = self.lower_expr(upper)?;
+                        self.render_optional_named(
+                            &syntax.integral_definite_template,
+                            &[
+                                ("expr", &expr_code),
+                                ("var", var),
+                                ("lower", &lower_code),
+                                ("upper", &upper_code),
+                            ],
+                            *span,
+                            "definite integrals",
+                        )
+                    }
+                    (None, None) => self.render_optional_named(
+                        &syntax.integral_indefinite_template,
+                        &[("expr", &expr_code), ("var", var)],
+                        *span,
+                        "indefinite integrals",
+                    ),
+                    _ => Err(Diagnostic {
+                        span: *span,
+                        message: format!(
+                            "unsupported by {} backend: integrals must have both bounds or neither",
+                            self.manifest.backend.display_name
+                        ),
+                        hint: Some(
+                            "write an indefinite integral or both lower and upper bounds"
+                                .to_string(),
+                        ),
+                    }),
+                }
             }
-            Expr::Transform { span, .. } => {
-                Err(self.unsupported_expr(*span, "integral transforms"))
+            Expr::Derivative { var, expr, span } => {
+                self.require_feature(BackendFeature::Calculus, *span, "derivatives")?;
+                let expr_code = self.lower_expr(expr)?;
+                self.render_optional_named(
+                    &syntax.derivative_template,
+                    &[("expr", &expr_code), ("var", var)],
+                    *span,
+                    "derivatives",
+                )
             }
-            Expr::Quantity { span, .. } => {
-                Err(self.unsupported_expr(*span, "units and quantities"))
+            Expr::Limit {
+                var,
+                target,
+                expr,
+                span,
+            } => {
+                self.require_feature(BackendFeature::Calculus, *span, "limits")?;
+                let expr_code = self.lower_expr(expr)?;
+                let target_code = self.lower_expr(target)?;
+                self.render_optional_named(
+                    &syntax.limit_template,
+                    &[("expr", &expr_code), ("var", var), ("target", &target_code)],
+                    *span,
+                    "limits",
+                )
             }
-            Expr::UnitQuantity { span, .. } => Err(self.unsupported_expr(*span, "unit quantities")),
-            Expr::Conversion { span, .. } => Err(self.unsupported_expr(*span, "unit conversions")),
+            Expr::SumProduct {
+                kind,
+                expr,
+                var,
+                lower,
+                upper,
+                span,
+            } => {
+                self.require_feature(BackendFeature::Calculus, *span, "sums and products")?;
+                let expr_code = self.lower_expr(expr)?;
+                let lower_code = self.lower_expr(lower)?;
+                let upper_code = self.lower_expr(upper)?;
+                let (template, construct) = match kind {
+                    SumKind::Sum => (&syntax.sum_template, "sums"),
+                    SumKind::Product => (&syntax.product_template, "products"),
+                };
+                self.render_optional_named(
+                    template,
+                    &[
+                        ("expr", &expr_code),
+                        ("var", var),
+                        ("lower", &lower_code),
+                        ("upper", &upper_code),
+                    ],
+                    *span,
+                    construct,
+                )
+            }
+            Expr::Plot {
+                expr,
+                var,
+                lower,
+                upper,
+                span,
+            } => {
+                self.require_feature(BackendFeature::Plots, *span, "plots")?;
+                let expr_code = self.lower_expr(expr)?;
+                let lower_code = match lower.as_deref() {
+                    Some(lower) => self.lower_expr(lower)?,
+                    None => "-5".to_string(),
+                };
+                let upper_code = match upper.as_deref() {
+                    Some(upper) => self.lower_expr(upper)?,
+                    None => "5".to_string(),
+                };
+                self.render_optional_named(
+                    &syntax.plot_template,
+                    &[
+                        ("expr", &expr_code),
+                        ("var", var),
+                        ("lower", &lower_code),
+                        ("upper", &upper_code),
+                    ],
+                    *span,
+                    "plots",
+                )
+            }
+            Expr::Taylor {
+                expr,
+                var,
+                point,
+                order,
+                span,
+            } => {
+                self.require_feature(BackendFeature::Calculus, *span, "Taylor expansions")?;
+                let Some(var) = var else {
+                    return Err(Diagnostic {
+                        span: *span,
+                        message: format!(
+                            "unsupported by {} backend: Taylor expansions need an explicit expansion variable",
+                            self.manifest.backend.display_name
+                        ),
+                        hint: Some("write `taylor(expr, x=a)` with a named variable".to_string()),
+                    });
+                };
+                let expr_code = self.lower_expr(expr)?;
+                let point_code = match point.as_deref() {
+                    Some(point) => self.lower_expr(point)?,
+                    None => "0".to_string(),
+                };
+                let order_code = order.unwrap_or(3).to_string();
+                self.render_optional_named(
+                    &syntax.taylor_template,
+                    &[
+                        ("expr", &expr_code),
+                        ("var", var),
+                        ("point", &point_code),
+                        ("order", &order_code),
+                    ],
+                    *span,
+                    "Taylor expansions",
+                )
+            }
+            Expr::NInt {
+                expr,
+                var,
+                lower,
+                upper,
+                span,
+            } => {
+                self.require_feature(BackendFeature::Calculus, *span, "numeric integrals")?;
+                self.require_feature(
+                    BackendFeature::NumericEvaluation,
+                    *span,
+                    "numeric integrals",
+                )?;
+                let expr_code = self.lower_expr(expr)?;
+                let lower_code = self.lower_expr(lower)?;
+                let upper_code = self.lower_expr(upper)?;
+                self.render_optional_named(
+                    &syntax.nint_template,
+                    &[
+                        ("expr", &expr_code),
+                        ("var", var),
+                        ("lower", &lower_code),
+                        ("upper", &upper_code),
+                    ],
+                    *span,
+                    "numeric integrals",
+                )
+            }
+            Expr::FindRoot {
+                expr,
+                var,
+                lower,
+                upper,
+                span,
+            } => {
+                self.require_feature(BackendFeature::Solve, *span, "find_root")?;
+                self.require_feature(BackendFeature::NumericEvaluation, *span, "find_root")?;
+                let expr_code = self.lower_expr(expr)?;
+                let lower_code = self.lower_expr(lower)?;
+                let upper_code = self.lower_expr(upper)?;
+                self.render_optional_named(
+                    &syntax.find_root_template,
+                    &[
+                        ("expr", &expr_code),
+                        ("var", var),
+                        ("lower", &lower_code),
+                        ("upper", &upper_code),
+                    ],
+                    *span,
+                    "find_root",
+                )
+            }
+            Expr::NSolve {
+                equation,
+                var,
+                guess,
+                span,
+            } => {
+                self.require_feature(BackendFeature::Solve, *span, "nsolve")?;
+                self.require_feature(BackendFeature::NumericEvaluation, *span, "nsolve")?;
+                let expr_code = self.lower_expr(equation)?;
+                let guess_code = self.lower_expr(guess)?;
+                self.render_optional_named(
+                    &syntax.nsolve_template,
+                    &[("expr", &expr_code), ("var", var), ("guess", &guess_code)],
+                    *span,
+                    "nsolve",
+                )
+            }
+            Expr::Vector { items, span } => {
+                self.require_feature(BackendFeature::Vectors, *span, "vectors")?;
+                let mut rendered = Vec::with_capacity(items.len());
+                for item in items {
+                    rendered.push(self.lower_expr(item)?);
+                }
+                let args = rendered.join(", ");
+                self.render_optional_named(
+                    &syntax.vector_template,
+                    &[("args", &args)],
+                    *span,
+                    "vectors",
+                )
+            }
+            Expr::Matrix { rows, span } => {
+                self.require_feature(BackendFeature::Matrices, *span, "matrices")?;
+                let mut rendered_rows = Vec::with_capacity(rows.len());
+                for row in rows {
+                    let mut cells = Vec::with_capacity(row.len());
+                    for cell in row {
+                        cells.push(self.lower_expr(cell)?);
+                    }
+                    let joined_cells = cells.join(&syntax.matrix_cell_separator);
+                    let rendered_row = match &syntax.matrix_row_template {
+                        Some(template) => self.render_named_template(
+                            template,
+                            &[("cells", &joined_cells)],
+                            *span,
+                            "matrix row",
+                        )?,
+                        None => format!("[{joined_cells}]"),
+                    };
+                    rendered_rows.push(rendered_row);
+                }
+                let rows = rendered_rows.join(&syntax.matrix_row_separator);
+                self.render_optional_named(
+                    &syntax.matrix_template,
+                    &[("rows", &rows)],
+                    *span,
+                    "matrices",
+                )
+            }
+            Expr::EquationList { equations, span } => {
+                self.require_feature(BackendFeature::Solve, *span, "equation lists")?;
+                let mut rendered = Vec::with_capacity(equations.len());
+                for equation in equations {
+                    rendered.push(self.lower_expr(equation)?);
+                }
+                let equations = rendered.join(", ");
+                self.render_optional_named(
+                    &syntax.equation_list_template,
+                    &[("equations", &equations)],
+                    *span,
+                    "equation lists",
+                )
+            }
+            Expr::Prime {
+                name,
+                order,
+                arg,
+                span,
+            } => {
+                self.require_feature(BackendFeature::Odes, *span, "ODE derivative notation")?;
+                let arg_code = match arg.as_deref() {
+                    Some(arg) => self.lower_expr(arg)?,
+                    None => String::new(),
+                };
+                let order_code = order.to_string();
+                self.render_optional_named(
+                    &syntax.prime_template,
+                    &[("name", name), ("order", &order_code), ("arg", &arg_code)],
+                    *span,
+                    "ODE derivative notation",
+                )
+            }
+            Expr::Ode {
+                equation,
+                dependent,
+                independent,
+                initial_conditions,
+                order,
+                span,
+            } => {
+                self.require_feature(BackendFeature::Odes, *span, "differential equations")?;
+                let Expr::Equation { lhs, rhs, .. } = &**equation else {
+                    return Err(Diagnostic {
+                        span: *span,
+                        message: format!(
+                            "unsupported by {} backend: differential equations must be equations",
+                            self.manifest.backend.display_name
+                        ),
+                        hint: None,
+                    });
+                };
+                let lhs_code = self.lower_expr(lhs)?;
+                let rhs_code = self.lower_expr(rhs)?;
+                let mut conditions = Vec::with_capacity(initial_conditions.len());
+                for condition in initial_conditions {
+                    let point = self.lower_expr(&condition.point)?;
+                    let value = self.lower_expr(&condition.value)?;
+                    conditions.push(format!(
+                        "[{}, {}, {}]",
+                        condition.derivative_order, point, value
+                    ));
+                }
+                let conditions = format!("[{}]", conditions.join(", "));
+                let order_code = order.to_string();
+                self.render_optional_named(
+                    &syntax.ode_template,
+                    &[
+                        ("lhs", &lhs_code),
+                        ("rhs", &rhs_code),
+                        ("dependent", dependent),
+                        ("independent", independent),
+                        ("order", &order_code),
+                        ("conditions", &conditions),
+                    ],
+                    *span,
+                    "differential equations",
+                )
+            }
+            Expr::Pde {
+                equation,
+                dependent,
+                independent,
+                order,
+                span,
+            } => {
+                self.require_feature(
+                    BackendFeature::Pdes,
+                    *span,
+                    "partial differential equations",
+                )?;
+                let Expr::Equation { lhs, rhs, .. } = &**equation else {
+                    return Err(Diagnostic {
+                        span: *span,
+                        message: format!(
+                            "unsupported by {} backend: partial differential equations must be equations",
+                            self.manifest.backend.display_name
+                        ),
+                        hint: None,
+                    });
+                };
+                let lhs_code = self.lower_expr(lhs)?;
+                let rhs_code = self.lower_expr(rhs)?;
+                let independent = independent.join(", ");
+                let order_code = order.to_string();
+                self.render_optional_named(
+                    &syntax.pde_template,
+                    &[
+                        ("lhs", &lhs_code),
+                        ("rhs", &rhs_code),
+                        ("dependent", dependent),
+                        ("independents", &independent),
+                        ("order", &order_code),
+                    ],
+                    *span,
+                    "partial differential equations",
+                )
+            }
+            Expr::Transform {
+                kind,
+                expr,
+                source,
+                target,
+                span,
+            } => {
+                self.require_feature(BackendFeature::Transforms, *span, "integral transforms")?;
+                let expr_code = self.lower_expr(expr)?;
+                let kind = kind.command_name();
+                self.render_optional_named(
+                    &syntax.transform_template,
+                    &[
+                        ("kind", kind),
+                        ("expr", &expr_code),
+                        ("source", source),
+                        ("target", target),
+                    ],
+                    *span,
+                    "integral transforms",
+                )
+            }
+            Expr::Quantity { value, unit, span } => {
+                self.require_feature(
+                    BackendFeature::UnitsConversions,
+                    *span,
+                    "units and quantities",
+                )?;
+                let value_code = self.lower_expr(value)?;
+                let unit_code = self.lower_unit(unit, *span)?;
+                self.render_optional_named(
+                    &syntax.quantity_template,
+                    &[("value", &value_code), ("unit", &unit_code)],
+                    *span,
+                    "units and quantities",
+                )
+            }
+            Expr::UnitQuantity { unit, span } => {
+                self.require_feature(BackendFeature::UnitsConversions, *span, "unit quantities")?;
+                let unit_code = self.lower_unit(unit, *span)?;
+                self.render_optional_named(
+                    &syntax.unit_quantity_template,
+                    &[("unit", &unit_code)],
+                    *span,
+                    "unit quantities",
+                )
+            }
+            Expr::Conversion { expr, target, span } => {
+                self.require_feature(BackendFeature::UnitsConversions, *span, "unit conversions")?;
+                let expr_code = self.lower_expr(expr)?;
+                match target {
+                    ConversionTarget::Base => self.render_optional_named(
+                        &syntax.conversion_base_template,
+                        &[("expr", &expr_code)],
+                        *span,
+                        "base unit conversions",
+                    ),
+                    ConversionTarget::Units(unit) => {
+                        let unit_code = self.lower_unit(unit, *span)?;
+                        self.render_optional_named(
+                            &syntax.conversion_template,
+                            &[("expr", &expr_code), ("target", &unit_code)],
+                            *span,
+                            "unit conversions",
+                        )
+                    }
+                }
+            }
         }
     }
 
-    fn binary_to_code(&self, op: BinaryOp, lhs: &Expr, rhs: &Expr) -> Result<String, Diagnostic> {
+    fn binary_to_code(
+        &self,
+        op: BinaryOp,
+        lhs: &Expr,
+        rhs: &Expr,
+        span: Span,
+    ) -> Result<String, Diagnostic> {
         let syntax = &self.manifest.syntax;
         match op {
             BinaryOp::Add => Ok(format!(
@@ -1106,6 +1663,7 @@ impl ManifestLowering {
                 self.maybe_paren(rhs, PREC_MUL)?
             )),
             BinaryOp::Cross => {
+                self.require_feature(BackendFeature::Vectors, span, "cross products")?;
                 let lhs_code = self.lower_expr(lhs)?;
                 let rhs_code = self.lower_expr(rhs)?;
                 self.render_named_template(
@@ -1116,6 +1674,7 @@ impl ManifestLowering {
                 )
             }
             BinaryOp::Div => {
+                self.require_feature(BackendFeature::ExactRationals, span, "division")?;
                 let rhs_rendered = if precedence(rhs) <= PREC_MUL {
                     format!("({})", self.lower_expr(rhs)?)
                 } else {
@@ -1145,6 +1704,12 @@ impl ManifestLowering {
     }
 
     fn call_to_code(&self, name: &str, args: &[Expr], span: Span) -> Result<String, Diagnostic> {
+        if let Some(features) = call_feature_family(name, self.manifest.backend_id()) {
+            let detail = format!("function `{name}`");
+            for feature in features {
+                self.require_feature(feature, span, &detail)?;
+            }
+        }
         let Some(template) = self.manifest.syntax.functions.get(name) else {
             return Err(Diagnostic {
                 span,
@@ -1214,7 +1779,164 @@ impl ManifestLowering {
         })
     }
 
-    fn unsupported_expr(&self, span: Span, construct: &str) -> Diagnostic {
+    fn render_optional_named(
+        &self,
+        template: &Option<Template>,
+        values: &[(&str, &str)],
+        span: Span,
+        construct: &str,
+    ) -> Result<String, Diagnostic> {
+        match template {
+            Some(template) => self.render_named_template(template, values, span, construct),
+            None => Err(self.missing_template(span, construct)),
+        }
+    }
+
+    fn lower_unit(&self, unit: &UnitExpr, span: Span) -> Result<String, Diagnostic> {
+        let syntax = &self.manifest.syntax;
+        let mut positive = Vec::new();
+        let mut negative = Vec::new();
+        for factor in &unit.factors {
+            let mapped = self
+                .resolve_unit_id(&factor.id)
+                .ok_or_else(|| self.unknown_unit(factor.id.as_str(), span))?;
+            let exponent = factor.exponent;
+            if exponent.is_negative() {
+                if let Some(abs) = exponent.abs() {
+                    negative.push((mapped, abs));
+                }
+            } else if !exponent.is_zero() {
+                positive.push((mapped, exponent));
+            }
+        }
+        if positive.is_empty() && negative.is_empty() {
+            return Ok("1".to_string());
+        }
+        let render_atom = |mapped: &str, exponent: UnitExponent| {
+            let needs_parens = mapped
+                .chars()
+                .any(|ch| !(ch.is_ascii_alphanumeric() || ch == '_'));
+            let base = if needs_parens {
+                format!("({mapped})")
+            } else {
+                mapped.to_string()
+            };
+            if exponent.is_one() {
+                base
+            } else {
+                let exponent_text = if exponent.denominator == 1 {
+                    exponent.numerator.to_string()
+                } else {
+                    format!("({}/{})", exponent.numerator, exponent.denominator)
+                };
+                format!("{base}{}{exponent_text}", syntax.power_operator)
+            }
+        };
+        let multiply = &syntax.multiply_operator;
+        if positive.is_empty() {
+            return Ok(negative
+                .iter()
+                .map(|(mapped, exponent)| {
+                    let signed = UnitExponent {
+                        numerator: -exponent.numerator,
+                        denominator: exponent.denominator,
+                    };
+                    render_atom(mapped, signed)
+                })
+                .collect::<Vec<_>>()
+                .join(multiply));
+        }
+        let numerator = positive
+            .iter()
+            .map(|(mapped, exponent)| render_atom(mapped, *exponent))
+            .collect::<Vec<_>>()
+            .join(multiply);
+        if negative.is_empty() {
+            return Ok(numerator);
+        }
+        let denominator = negative
+            .iter()
+            .map(|(mapped, exponent)| render_atom(mapped, *exponent))
+            .collect::<Vec<_>>()
+            .join(multiply);
+        let denominator = if negative.len() > 1 {
+            format!("({denominator})")
+        } else {
+            denominator
+        };
+        Ok(format!(
+            "{numerator}{}{denominator}",
+            syntax.divide_operator
+        ))
+    }
+
+    fn resolve_unit_id(&self, id: &str) -> Option<String> {
+        let syntax = &self.manifest.syntax;
+        if let Some(target) = syntax.units.get(id) {
+            return Some(target.clone());
+        }
+        if let Some(alias) = syntax.unit_aliases.get(id) {
+            if let Some(target) = syntax.units.get(alias) {
+                return Some(target.clone());
+            }
+            if !alias.is_empty() {
+                return Some(alias.clone());
+            }
+        }
+        if crate::mathlang::units::is_canonical_unit(id) {
+            return None;
+        }
+        for (_, prefix_symbol) in UNIT_PREFIXES {
+            if prefix_symbol.is_empty() {
+                continue;
+            }
+            let Some(rest) = id.strip_prefix(prefix_symbol) else {
+                continue;
+            };
+            if rest.is_empty() || !crate::mathlang::units::is_prefixable_unit(rest) {
+                continue;
+            }
+            if let Some(base) = syntax.units.get(rest) {
+                return Some(format!("{prefix_symbol}{base}"));
+            }
+            if let Some(alias) = syntax.unit_aliases.get(rest) {
+                let base = syntax.units.get(alias).unwrap_or(alias);
+                if !base.is_empty() {
+                    return Some(format!("{prefix_symbol}{base}"));
+                }
+            }
+        }
+        None
+    }
+
+    fn require_feature(
+        &self,
+        feature: BackendFeature,
+        span: Span,
+        detail: &str,
+    ) -> Result<(), Diagnostic> {
+        if self.manifest.capabilities.supports(feature) {
+            Ok(())
+        } else {
+            Err(self.unsupported_feature(feature, span, detail))
+        }
+    }
+
+    fn unknown_unit(&self, unit: &str, span: Span) -> Diagnostic {
+        Diagnostic {
+            span,
+            message: format!(
+                "unsupported by {} backend: unit `{unit}` is not mapped in the backend manifest",
+                self.manifest.backend.display_name
+            ),
+            hint: Some(format!(
+                "add `{unit}` to `[syntax.units]` or `[syntax.unit_aliases]` in the {} manifest",
+                self.manifest.backend.display_name
+            )),
+        }
+    }
+
+    fn missing_template(&self, span: Span, construct: &str) -> Diagnostic {
         Diagnostic {
             span,
             message: format!(
@@ -1229,17 +1951,16 @@ impl ManifestLowering {
     }
 
     fn unsupported_feature(&self, feature: BackendFeature, span: Span, detail: &str) -> Diagnostic {
+        let label = feature.label();
         Diagnostic {
             span,
             message: format!(
-                "unsupported by {} backend: {} ({detail}); enable it in the manifest capability table or select another backend.",
-                self.manifest.backend.display_name,
-                feature.label()
+                "unsupported by {} backend: {label} ({detail}); select SageMath in Settings for {label}.",
+                self.manifest.backend.display_name
             ),
-            hint: Some(
-                "update the backend manifest capability table or select a backend that supports this feature"
-                    .to_string(),
-            ),
+            hint: Some(format!(
+                "enable {label} in the manifest capability table or select a backend that supports it in Settings"
+            )),
         }
     }
 }
@@ -2654,8 +3375,238 @@ impl<'a> Validator<'a> {
                 required: &["name"],
             },
         );
+        let derivative_template = self.optional_template(
+            table,
+            "syntax",
+            "derivative_template",
+            TemplateKind::Named {
+                allowed: &["expr", "var"],
+                required: &["expr", "var"],
+            },
+        );
+        let integral_indefinite_template = self.optional_template(
+            table,
+            "syntax",
+            "integral_indefinite_template",
+            TemplateKind::Named {
+                allowed: &["expr", "var"],
+                required: &["expr", "var"],
+            },
+        );
+        let integral_definite_template = self.optional_template(
+            table,
+            "syntax",
+            "integral_definite_template",
+            TemplateKind::Named {
+                allowed: &["expr", "var", "lower", "upper"],
+                required: &["expr", "var", "lower", "upper"],
+            },
+        );
+        let limit_template = self.optional_template(
+            table,
+            "syntax",
+            "limit_template",
+            TemplateKind::Named {
+                allowed: &["expr", "var", "target"],
+                required: &["expr", "var", "target"],
+            },
+        );
+        let sum_template = self.optional_template(
+            table,
+            "syntax",
+            "sum_template",
+            TemplateKind::Named {
+                allowed: &["expr", "var", "lower", "upper"],
+                required: &["expr", "var", "lower", "upper"],
+            },
+        );
+        let product_template = self.optional_template(
+            table,
+            "syntax",
+            "product_template",
+            TemplateKind::Named {
+                allowed: &["expr", "var", "lower", "upper"],
+                required: &["expr", "var", "lower", "upper"],
+            },
+        );
+        let taylor_template = self.optional_template(
+            table,
+            "syntax",
+            "taylor_template",
+            TemplateKind::Named {
+                allowed: &["expr", "var", "point", "order"],
+                required: &["expr", "var", "point", "order"],
+            },
+        );
+        let nint_template = self.optional_template(
+            table,
+            "syntax",
+            "nint_template",
+            TemplateKind::Named {
+                allowed: &["expr", "var", "lower", "upper"],
+                required: &["expr", "var", "lower", "upper"],
+            },
+        );
+        let find_root_template = self.optional_template(
+            table,
+            "syntax",
+            "find_root_template",
+            TemplateKind::Named {
+                allowed: &["expr", "var", "lower", "upper"],
+                required: &["expr", "var", "lower", "upper"],
+            },
+        );
+        let nsolve_template = self.optional_template(
+            table,
+            "syntax",
+            "nsolve_template",
+            TemplateKind::Named {
+                allowed: &["expr", "var", "guess"],
+                required: &["expr", "var", "guess"],
+            },
+        );
+        let plot_template = self.optional_template(
+            table,
+            "syntax",
+            "plot_template",
+            TemplateKind::Named {
+                allowed: &["expr", "var", "lower", "upper"],
+                required: &["expr", "var"],
+            },
+        );
+        let vector_template = self.optional_template(
+            table,
+            "syntax",
+            "vector_template",
+            TemplateKind::Named {
+                allowed: &["args"],
+                required: &["args"],
+            },
+        );
+        let matrix_template = self.optional_template(
+            table,
+            "syntax",
+            "matrix_template",
+            TemplateKind::Named {
+                allowed: &["rows"],
+                required: &["rows"],
+            },
+        );
+        let matrix_row_template = self.optional_template(
+            table,
+            "syntax",
+            "matrix_row_template",
+            TemplateKind::Named {
+                allowed: &["cells"],
+                required: &["cells"],
+            },
+        );
+        let matrix_row_separator = if table.get("matrix_row_separator").is_some() {
+            self.validated_string(table, "syntax", "matrix_row_separator", |value| {
+                validate_non_empty_text(value, "matrix_row_separator")
+            })
+        } else {
+            Some(", ".to_string())
+        };
+        let matrix_cell_separator = if table.get("matrix_cell_separator").is_some() {
+            self.validated_string(table, "syntax", "matrix_cell_separator", |value| {
+                validate_non_empty_text(value, "matrix_cell_separator")
+            })
+        } else {
+            Some(", ".to_string())
+        };
+        let equation_list_template = self.optional_template(
+            table,
+            "syntax",
+            "equation_list_template",
+            TemplateKind::Named {
+                allowed: &["equations"],
+                required: &["equations"],
+            },
+        );
+        let quantity_template = self.optional_template(
+            table,
+            "syntax",
+            "quantity_template",
+            TemplateKind::Named {
+                allowed: &["value", "unit"],
+                required: &["value", "unit"],
+            },
+        );
+        let unit_quantity_template = self.optional_template(
+            table,
+            "syntax",
+            "unit_quantity_template",
+            TemplateKind::Named {
+                allowed: &["unit"],
+                required: &["unit"],
+            },
+        );
+        let conversion_template = self.optional_template(
+            table,
+            "syntax",
+            "conversion_template",
+            TemplateKind::Named {
+                allowed: &["expr", "target"],
+                required: &["expr", "target"],
+            },
+        );
+        let conversion_base_template = self.optional_template(
+            table,
+            "syntax",
+            "conversion_base_template",
+            TemplateKind::Named {
+                allowed: &["expr"],
+                required: &["expr"],
+            },
+        );
+        let prime_template = self.optional_template(
+            table,
+            "syntax",
+            "prime_template",
+            TemplateKind::Named {
+                allowed: &["name", "order", "arg"],
+                required: &["name"],
+            },
+        );
+        let ode_template = self.optional_template(
+            table,
+            "syntax",
+            "ode_template",
+            TemplateKind::Named {
+                allowed: &[
+                    "lhs",
+                    "rhs",
+                    "dependent",
+                    "independent",
+                    "order",
+                    "conditions",
+                ],
+                required: &["lhs", "rhs", "dependent", "independent"],
+            },
+        );
+        let pde_template = self.optional_template(
+            table,
+            "syntax",
+            "pde_template",
+            TemplateKind::Named {
+                allowed: &["lhs", "rhs", "dependent", "independents", "order"],
+                required: &["lhs", "rhs", "dependent", "independents"],
+            },
+        );
+        let transform_template = self.optional_template(
+            table,
+            "syntax",
+            "transform_template",
+            TemplateKind::Named {
+                allowed: &["kind", "expr", "source", "target"],
+                required: &["expr", "source", "target"],
+            },
+        );
         let constants = self.parse_constants(table);
         let functions = self.parse_functions(table);
+        let units = self.parse_unit_table(table, "units", false);
+        let unit_aliases = self.parse_unit_table(table, "unit_aliases", true);
 
         if self.errors.len() != errors_before {
             return None;
@@ -2676,9 +3627,98 @@ impl<'a> Validator<'a> {
             cross_template: cross_template?,
             factorial_template: factorial_template?,
             physical_constant_template: physical_constant_template?,
+            derivative_template: derivative_template?,
+            integral_indefinite_template: integral_indefinite_template?,
+            integral_definite_template: integral_definite_template?,
+            limit_template: limit_template?,
+            sum_template: sum_template?,
+            product_template: product_template?,
+            taylor_template: taylor_template?,
+            nint_template: nint_template?,
+            find_root_template: find_root_template?,
+            nsolve_template: nsolve_template?,
+            plot_template: plot_template?,
+            vector_template: vector_template?,
+            matrix_template: matrix_template?,
+            matrix_row_template: matrix_row_template?,
+            matrix_row_separator: matrix_row_separator?,
+            matrix_cell_separator: matrix_cell_separator?,
+            equation_list_template: equation_list_template?,
+            quantity_template: quantity_template?,
+            unit_quantity_template: unit_quantity_template?,
+            conversion_template: conversion_template?,
+            conversion_base_template: conversion_base_template?,
+            prime_template: prime_template?,
+            ode_template: ode_template?,
+            pde_template: pde_template?,
+            transform_template: transform_template?,
             constants: constants?,
             functions: functions?,
+            units: units?,
+            unit_aliases: unit_aliases?,
         })
+    }
+
+    fn parse_unit_table(
+        &mut self,
+        syntax: &Table,
+        key: &str,
+        aliases: bool,
+    ) -> Option<BTreeMap<String, String>> {
+        let path = join_path("syntax", key);
+        let Some(item) = syntax.get(key) else {
+            return Some(BTreeMap::new());
+        };
+        let Some(table) = item.as_table() else {
+            self.push(
+                path,
+                key_span(syntax, key).or_else(|| item.span()),
+                format!("expected `{key}` to be a table"),
+            );
+            return None;
+        };
+        let errors_before = self.errors.len();
+        let mut keys: Vec<String> = table.iter().map(|(key, _)| key.to_string()).collect();
+        keys.sort();
+        let mut mappings = BTreeMap::new();
+        for token in keys {
+            let entry_path = join_path(&path, &token);
+            let span =
+                key_span(table, &token).or_else(|| table.get(&token).and_then(|item| item.span()));
+            if let Err(message) = validate_unit_token(&token) {
+                self.push(&entry_path, span, message);
+                continue;
+            }
+            let Some(item) = table.get(&token) else {
+                continue;
+            };
+            match item.as_str() {
+                Some(value) => {
+                    let result = if aliases {
+                        validate_unit_token(value)
+                    } else {
+                        validate_non_empty_text(value, "unit mapping value")
+                    };
+                    if let Err(message) = result {
+                        self.push(&entry_path, item.span().or(span), message);
+                    } else {
+                        mappings.insert(token, value.to_string());
+                    }
+                }
+                None => {
+                    self.push(
+                        &entry_path,
+                        item.span().or(span),
+                        format!("expected a string for unit mapping `{token}`"),
+                    );
+                }
+            }
+        }
+        if self.errors.len() == errors_before {
+            Some(mappings)
+        } else {
+            None
+        }
     }
 
     fn parse_constants(&mut self, syntax: &Table) -> Option<BTreeMap<String, String>> {
@@ -2997,6 +4037,21 @@ fn validate_identifier(value: &str) -> Result<(), String> {
     {
         return Err(format!(
             "invalid friendly identifier `{value}`: must match [A-Za-z_][A-Za-z0-9_]*"
+        ));
+    }
+    Ok(())
+}
+
+fn validate_unit_token(value: &str) -> Result<(), String> {
+    if value.is_empty() {
+        return Err("unit token must not be empty".to_string());
+    }
+    if value
+        .chars()
+        .any(|ch| ch.is_whitespace() || ch.is_control() || matches!(ch, '{' | '}'))
+    {
+        return Err(format!(
+            "invalid unit token `{value}`: must not contain whitespace, control characters, or template braces"
         ));
     }
     Ok(())
