@@ -5197,6 +5197,7 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "Maxima error — check Settings",
         "Qalculate! error — check Settings",
         "PARI/GP error — check Settings",
+        "PARI/GP spawn failures report `PARI/GP error — check Settings`",
         "failed to find a Qalculate! interpreter",
         "failed to find a PARI/GP interpreter",
         "Active:",
@@ -5430,6 +5431,9 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         "not the default runtime yet",
         "dynamic backend loading UI (#94)",
         "no network access",
+        "Maxima supports a smaller subset (symbolic/numeric evaluation, exact rationals, calculus, matrices, solve, complex numbers, combinatorics, assignments, and replay)",
+        "Qalculate! supports a calculator-focused subset (symbolic/numeric evaluation, exact rationals, calculus `int`/`d/dx`/`sum`/`prod`, single-equation solve, complex numbers, combinatorics, units and conversions, curated physical constants, assignments, and replay)",
+        "rejects unavailable families (matrices, vectors, plots, raw code, ODE/PDE, distributions, statistics, transforms, advanced helpers, `approx`, `factor`, `limit`, `taylor`, `nint`, `find_root`, `nsolve`, symbolic constant declarations, solve systems)",
     ] {
         assert!(
             quick.contains(needle),
@@ -5669,6 +5673,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "rejects named Sage constants",
                 "Qalculate!",
                 "PARI/GP supports the shared function set",
+                "Copy PARI/GP` on PARI/GP entries",
                 "normalizes GP output",
             ],
         ),

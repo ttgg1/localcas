@@ -230,9 +230,10 @@ executable and Python 3.
     and restarts `gp` and replays recorded assignments.
   - The header status pill shows `● PARI/GP 2.19.1` (or the detected
     `PARI/GP <version>`), `PARI/GP not found — check Settings` for
-    discovery/spawn failures (including `failed to find a PARI/GP
-    interpreter`), or `PARI/GP error — check Settings` for other errors; full
-    details appear in the tooltip and Settings.
+    discovery/missing-interpreter failures (including `failed to find a
+    PARI/GP interpreter`), or `PARI/GP error — check Settings` for spawn
+    failures and other errors; full details appear in the tooltip and
+    Settings.
   - The PARI/GP backend supports a documented subset of features; see
     [CAS backends](#cas-backends) for the capability table and limitations.
     PARI/GP itself is not bundled; the `gp` executable and Python 3 must be
@@ -327,10 +328,11 @@ execution, manifests, and constants loading make no network access.
   `● Qalculate! 5.13.1`, or `● PARI/GP 2.19.1`),
   `SageMath not found — check Settings`, `SymPy not found — check Settings`,
   `Maxima not found — check Settings`, `Qalculate! not found — check
-  Settings`, or `PARI/GP not found — check Settings` (for discovery or spawn
-  failures), or `SageMath error — check Settings`, `SymPy error — check
-  Settings`, `Maxima error — check Settings`, `Qalculate! error — check
-  Settings`, or `PARI/GP error — check Settings` (for other errors). Hovering
+  Settings`, or `PARI/GP not found — check Settings` (for discovery failures;
+  PARI/GP spawn failures report `PARI/GP error — check Settings`), or
+  `SageMath error — check Settings`, `SymPy error — check Settings`,
+  `Maxima error — check Settings`, `Qalculate! error — check Settings`, or
+  `PARI/GP error — check Settings` (for other errors). Hovering
   shows full diagnostic details, which also appear in red in Settings when
   present.
 - `settings.json` persists `backend` (`"sage"` default, `"sympy"`, `"maxima"`,

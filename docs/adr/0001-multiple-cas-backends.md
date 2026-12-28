@@ -165,7 +165,7 @@ summary, the Help panel shows an active-backend support note, unit picker and
 Convert-to surfaces show capability notes, next-step actions are filtered,
 quick fixes that need unavailable features are filtered, and result-card copy
 labels follow the entry's producing backend (`Copy Sage`, `Copy SymPy`,
-`Copy Maxima`, or `Copy Qalculate`). Maxima's physical-constants capability is
+`Copy Maxima`, `Copy Qalculate`, or `Copy PARI/GP`). Maxima's physical-constants capability is
 `false`; constants catalogs and pickers stay empty with a friendly Maxima
 unavailable note instead of leaking static Sage rows. Qalculate!'s physical
 constants use its built-in `Qalculate!` catalog (5 mathematical plus 19
@@ -224,8 +224,9 @@ backend.
   `● SageMath <version>` / `● SymPy <version>` / `● Maxima <version>` /
   `● Qalculate! <version>` / `● PARI/GP <version>` (for example
   `● PARI/GP 2.19.1`),
-  `<backend> not found — check Settings` for discovery/spawn failures
-  (including `failed to find a PARI/GP interpreter`), or
+  `<backend> not found — check Settings` for discovery/missing-interpreter
+  failures (including `failed to find a PARI/GP interpreter`; PARI/GP spawn
+  failures surface as `PARI/GP error — check Settings`), or
   `<backend> error — check Settings` for other errors; full details appear in
   the tooltip and Settings dialog.
 - Cancellation kills the worker and restarts it, replaying recorded
