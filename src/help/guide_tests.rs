@@ -1099,25 +1099,31 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "configured SymPy Python",
         "mpmath values at default precision",
         "TOML",
-        "schema_version = 1",
+        "schema_version = 2",
         "src/cas/manifests/maxima.toml",
         "src/cas/manifests/qalculate.toml",
         "src/cas/manifests/pari_gp.toml",
         "control characters in template sources",
-        "`./` path segments",
+        "`./`/`..` script paths",
         "executable validation",
-        "runtime-only",
-        "pure integration seam",
-        "not the default app runtime yet",
-        "dynamic backend loading",
-        "#94",
+        "`[discovery.target]`",
+        "user manifest",
+        "`$XDG_CONFIG_HOME/localcas/manifests`",
+        "lowering = \"manifest\"",
+        "builtin_adapter",
+        "External adapter protocol and normalization limits",
+        "json_lines",
+        "shell interpolation",
+        "per file",
+        "TOML manifest schema",
+        "no manifest result-normalization rules",
         "no network",
         "cargo test --features pari-tests",
         "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
         "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -D warnings",
         "cargo test --test pari_backend --features pari-tests",
         "skipping PARI/GP backend integration tests",
-        "never launches `gp`",
+        "never launches `qalc`, `gp`",
     ] {
         assert!(
             backends_normalized.contains(needle),
@@ -1173,7 +1179,11 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "12 static Sage mathematical constants",
                 "Physical constants are unavailable in the Maxima backend",
                 "no network",
-                "#94",
+                "`$XDG_CONFIG_HOME/localcas/manifests`",
+                "schema_version = 2",
+                "builtin_adapter",
+                "no manifest result-normalization rules",
+                "per-file errors",
                 "Qalculate!",
                 "Qalculate! executable",
                 "qalc_path",
@@ -1202,9 +1212,14 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Copy Maxima",
                 "provenance",
                 "no network",
-                "pure schema/lowering seam",
-                "runtime discovery remains authoritative",
-                "#94",
+                "schema_version = 2",
+                "`$XDG_CONFIG_HOME/localcas/manifests`",
+                "`[discovery.target]`",
+                "custom backend",
+                "generic `manifest` engine",
+                "builtin_adapter",
+                "stay inside the manifest directory",
+                "per-file errors",
                 "Qalculate!",
                 "unsupported by Qalculate! backend",
                 "Copy Qalculate",
@@ -1237,7 +1252,11 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "12 static Sage mathematical constants",
                 "no unit metadata",
                 "no network",
-                "#94",
+                "schema_version = 2",
+                "`$XDG_CONFIG_HOME/localcas/manifests`",
+                "inline",
+                "`ConstantSource::Manifest`",
+                "per-file errors",
                 "Qalculate!",
                 "Qalculate! built-in catalog",
                 "5 mathematical plus 19 physical constants",
@@ -1684,7 +1703,7 @@ fn guide_documents_pari_gp_limits_and_test_commands() {
         "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -d warnings",
         "cargo test --test pari_backend --features pari-tests",
         "skipping pari/gp backend integration tests",
-        "never launches `gp`",
+        "never launches `qalc`, `gp`",
     ] {
         assert!(
             backends.contains(&normalize(needle)),
@@ -1717,7 +1736,7 @@ fn guide_documents_pari_gp_limits_and_test_commands() {
         "copy pari/gp",
         "pari/gp code:",
         "src/cas/manifests/pari_gp.toml",
-        "pari/gp custom executable discovery is runtime-only in the schema v1 manifest",
+        "manifest `[discovery.target]` metadata",
         "cargo test --features pari-tests",
         "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
         "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -d warnings",
@@ -1840,5 +1859,74 @@ fn guide_pari_gp_lowering_examples_match_actual_lowering() {
                 "{path} is missing exact lowered example `{expected}`"
             );
         }
+    }
+}
+
+#[test]
+fn docs_document_manifest_v2_runtime_and_reject_stale_v1_claims() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let mut corpus = String::from(include_str!("../../README.md"));
+    corpus.push_str(include_str!("../../docs/guide/backends.md"));
+    corpus.push_str(include_str!("../../docs/guide/getting-started.md"));
+    corpus.push_str(include_str!("../../docs/guide/browser-settings-export.md"));
+    corpus.push_str(include_str!("../../docs/guide/raw-sage-and-diagnostics.md"));
+    corpus.push_str(include_str!("../../docs/guide/constants-and-units.md"));
+    for entry in crate::help::all_entries() {
+        corpus.push_str(entry.summary);
+        corpus.push_str(entry.note.unwrap_or_default());
+        corpus.push_str(&entry.syntax.join(" "));
+    }
+    let corpus = normalize(&corpus);
+
+    for needle in [
+        "schema_version = 2",
+        "schema v2",
+        "`$xdg_config_home/localcas/manifests`",
+        "add a backend with toml without rust changes",
+        "external adapter",
+        "json-lines",
+        "builtin_adapter",
+        "lowering = \"manifest\"",
+        "per-file errors",
+        "no manifest result-normalization rules",
+        "no shell interpolation",
+        "symlink escapes",
+        "executable bit",
+        "unsupported by",
+        "select sagemath in settings",
+    ] {
+        let needle = normalize(needle);
+        assert!(
+            corpus.contains(&needle),
+            "docs/Help missing manifest v2 documentation needle {needle:?}"
+        );
+    }
+
+    for stale in [
+        "schema v1",
+        "schema_version = 1",
+        "pure integration seam",
+        "not the default app runtime yet",
+        "not the default runtime yet",
+        "dynamic backend loading ui",
+        "#94",
+        "runtime-only in the schema v1 manifest",
+        "runtime-only in schema v1",
+        "maxima custom executable discovery is runtime-only",
+        "qalculate! custom executable discovery is runtime-only",
+        "pari/gp custom executable discovery is runtime-only",
+        "unknown backend ids fall back to sagemath without failing startup",
+    ] {
+        let stale = normalize(stale);
+        assert!(
+            !corpus.contains(&stale),
+            "docs/Help still contains stale manifest claim {stale:?}"
+        );
     }
 }

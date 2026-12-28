@@ -16,7 +16,9 @@ feature set; SymPy is an optional second local backend that supports a
 documented subset; Maxima is an optional third local backend with a smaller
 documented subset; Qalculate! is an optional fourth local backend with a
 calculator-focused documented subset; PARI/GP is an optional fifth local
-backend with an exact-arithmetic and algebraic documented subset. You type
+backend with an exact-arithmetic and algebraic documented subset. You can also
+add a local backend with a schema v2 TOML manifest (and optional adapter
+script) under `$XDG_CONFIG_HOME/localcas/manifests` without Rust changes. You type
 friendly, calculator-style math (such as
 `int x^2 sin(x) dx` or `solve(x^2 - 5x + 6 = 0, x)`), see it typeset live in
 LaTeX as you type, and press Enter to evaluate it in the active backend's
@@ -51,6 +53,11 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   exact-arithmetic and algebraic subset (symbolic polynomial/rational
   evaluation, numeric evaluation, exact rationals, factor and number theory,
   matrices, complex numbers, combinatorics, assignments, and replay).
+  Local backends can also be defined by TOML manifests (`schema_version = 2`)
+  in `$XDG_CONFIG_HOME/localcas/manifests` plus an optional JSON-lines adapter
+  script or command; registry loading, Settings selection, lowering,
+  capabilities, catalogs, provenance, and runtime launch all read the loaded
+  manifest.
   Calculations run in the active backend's
   installed local process in a persistent session, with cancellation and
   worker recovery that replay prior assignments. Selecting a backend or editing
@@ -84,9 +91,10 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   Sage mathematical constants plus runtime SciPy physical constants loaded from
   the active backend's Python, Qalculate! lists its built-in `Qalculate!`
   catalog of 5 mathematical plus 19 physical constants with no Sage or SciPy
-  rows, and Maxima and PARI/GP show a friendly unavailable note with no rows;
-  search, filters, favorites, recent items, and user-added custom formulas are
-  included.
+  rows, Maxima and PARI/GP show a friendly unavailable note with no rows, and
+  custom manifests with `[catalog] kind = "inline"` provide their own static
+  manifest catalog; search, filters, favorites, recent items, and user-added
+  custom formulas are included.
 - **Calculation history export**: one shared-header **Export** button in both
   layouts for the current session history — as PDF (default, rendered through
   Typst), Typst, or LaTeX — with Settings-controlled format, optional Typst
@@ -110,7 +118,9 @@ Sage-capable Python interpreter; the optional SymPy backend needs a local
 Python that can import SymPy; the optional Maxima backend needs a local Maxima
 executable and Python 3; the optional Qalculate! backend needs a local `qalc`
 executable and Python 3; the optional PARI/GP backend needs a local `gp`
-executable and Python 3.
+executable and Python 3. Custom backends need whatever local program their
+user manifest declares (for example an executable script or command); no
+network access is used.
 
 ## Contents
 
@@ -270,18 +280,26 @@ with a calculator-focused documented subset; it also rejects unavailable feature
 families with positioned diagnostics before calling its worker. **PARI/GP** is
 a fifth local backend with an exact-arithmetic and algebraic documented subset;
 it rejects unavailable feature families with positioned diagnostics before
-calling its worker. All workers run as local processes; backend discovery,
-execution, manifests, and constants loading make no network access.
+calling its worker. Localcas also loads user-defined TOML backend manifests
+from `$XDG_CONFIG_HOME/localcas/manifests` (schema `schema_version = 2`); user
+backends appear in Settings after the five built-ins sorted by manifest file
+name and drive their own metadata, capabilities, lowering templates, catalogs,
+and generic JSON-lines worker launch. All workers run as local processes;
+backend discovery, execution, manifests, and constants loading make no network
+access.
 
 ### Selection, discovery, and status
 
 - Open **Settings** (`Ctrl+,` or the header's **Settings** button), choose a
-  **CAS backend** (`SageMath (default)`, `SymPy`, `Maxima`, `Qalculate!`, or
-  `PARI/GP`), and press **Save**. **Cancel** discards drafts. Settings shows
-  `Active: <status>`, the
-  red error details when the active backend is in error, a capability summary,
-  and `Save switches the active backend to <backend>.` when the draft backend
-  differs from the active one.
+  **CAS backend** (`SageMath (default)`, `SymPy`, `Maxima`, `Qalculate!`,
+  `PARI/GP`, or a loaded user-manifest backend), and press **Save**.
+  **Cancel** discards drafts. Settings renders one radio and optional override
+  field per loaded manifest with manifest-provided labels, override keys, and
+  environment notes, plus `Active: <status>`, red error details when the active
+  backend is in error, a capability summary, and `Save switches the active
+  backend to <backend>.` when the draft backend differs from the active one.
+  User-manifest load errors are summarized in the header, Settings, and Help
+  without blocking built-ins or valid user manifests.
 - **SageMath discovery** probes `import sage.all; from sage.repl.preparse
   import preparse` against, in order: the **Sage Python interpreter** override
   from Settings, `sage -python`, `python3`, `python`, and `/usr/bin/python`.
@@ -293,8 +311,8 @@ execution, manifests, and constants loading make no network access.
   `/usr/bin/maxima`; the detected version is shown as `Maxima <version>`. It
   then probes `python3`, `python`, and `/usr/bin/python` for a Python 3 proxy
   that runs a persistent local Maxima process. Maxima requires both the Maxima
-  executable and a Python 3 interpreter; Maxima custom executable discovery is
-  runtime-only in the schema v1 manifest.
+  executable and a Python 3 interpreter. Executable validation is declared by
+  the built-in manifest's `[discovery.target]` metadata.
 - **Qalculate! discovery** validates **Qalculate! executable** from Settings (or
   `LOCALCAS_QALC_PATH`) with `qalc --version`, otherwise tries `qalc` and
   `/usr/bin/qalc`; the detected version is shown as `Qalculate! <version>`. It
@@ -304,8 +322,8 @@ execution, manifests, and constants loading make no network access.
   `fractions exact`), and ordered silent assignment preludes loaded through
   `-f`; it validates identifiers against the lowered function, constant, unit,
   and assignment tokens. Qalculate! requires both the `qalc` executable and
-  Python 3; Qalculate! custom executable discovery is runtime-only in the
-  schema v1 manifest.
+  Python 3. Its `[discovery.target]` manifest metadata declares `qalc`
+  validation (`qalc --version`, `LOCALCAS_QALC_PATH`, `LOCALCAS_QALC_VERSION`).
 - **PARI/GP discovery** validates **PARI/GP executable** from Settings (or
   `LOCALCAS_GP_PATH`) with `gp --version`, otherwise tries `gp` and
   `/usr/bin/gp`; the detected version is shown as `PARI/GP <version>`. It then
@@ -315,17 +333,18 @@ execution, manifests, and constants loading make no network access.
   the validated executable and `PARI/GP <version>` label to the proxy.
   `LOCALCAS_GP_TIMEOUT_MS` overrides the per-evaluation timeout (default
   `5000` ms); timeouts kill and restart `gp` and replay recorded assignments.
-  PARI/GP requires both the `gp` executable and Python 3; PARI/GP custom
-  executable discovery is runtime-only in the schema v1 manifest.
+  PARI/GP requires both the `gp` executable and Python 3. Its
+  `[discovery.target]` manifest metadata declares `gp` validation (`gp
+  --version`, `LOCALCAS_GP_PATH`, `LOCALCAS_GP_VERSION`).
 - Blank interpreter/executable fields mean auto-detect. Saving applies a
   backend change or an active backend interpreter/Maxima executable/Qalculate!
-  executable/PARI/GP executable override change by spawning/switching the
-  worker; changing only the inactive backend's override persists for the next
-  time that backend is selected.
+  executable/PARI/GP executable/custom manifest override change by
+  spawning/switching the worker; changing only the inactive backend's override
+  persists for the next time that backend is selected.
 - The header status pill shows `Starting…`, `Restarting…`, `● SageMath
   <version>`, `● SymPy <version>`, `● Maxima <version>`, `● Qalculate!
-  <version>`, or `● PARI/GP <version>` (for example `● Maxima 5.50.0`,
-  `● Qalculate! 5.13.1`, or `● PARI/GP 2.19.1`),
+  <version>`, `● PARI/GP <version>`, or `● <custom display name> <version>`
+  (for example `● Maxima 5.50.0`, `● Qalculate! 5.13.1`, or `● PARI/GP 2.19.1`),
   `SageMath not found — check Settings`, `SymPy not found — check Settings`,
   `Maxima not found — check Settings`, `Qalculate! not found — check
   Settings`, or `PARI/GP not found — check Settings` (for discovery failures;
@@ -336,9 +355,13 @@ execution, manifests, and constants loading make no network access.
   shows full diagnostic details, which also appear in red in Settings when
   present.
 - `settings.json` persists `backend` (`"sage"` default, `"sympy"`, `"maxima"`,
-  `"qalculate"`, or `"pari_gp"`), `sage_python`, `sympy_python`,
-  `maxima_path`, `qalc_path`, and `gp_path`. Legacy settings without `backend`
-  and unknown backend ids fall back to SageMath without failing startup.
+  `"qalculate"`, `"pari_gp"`, or a valid custom manifest slug) and
+  `backend_overrides` keyed by each manifest's `override_key` (legacy
+  `sage_python`, `sympy_python`, `maxima_path`, `qalc_path`, and `gp_path`
+  fields are migrated and mirrored). Legacy settings without `backend` or with
+  an unrepresentable value fall back to SageMath without failing startup;
+  valid unknown custom ids remain persisted and report a clean unavailable
+  error when their manifest is absent.
 
 ### Capability table
 
@@ -598,12 +621,14 @@ SageMath in Settings for units and conversions.`
   `gp -f -q` in a temporary `HOME` with `LC_ALL=C` and no network access.
 - **Provenance and manifest**: result-card copy labels follow the entry's
   backend (`Copy PARI/GP`), and Desk history tooltips use the `PARI/GP code:`
-  prefix. `src/cas/manifests/pari_gp.toml` is the built-in schema v1 manifest
+  prefix. `src/cas/manifests/pari_gp.toml` is the built-in schema v2 manifest
   (`pari_gp` id, display name `PARI/GP`, thread prefix `pari_gp`, Python 3
-  proxy candidates, `raw_prefix = "pari_gp:"` metadata). As with Maxima and
-  Qalculate!, `gp` executable validation (`gp --version`) and proxy timeout
-  behavior are runtime-only in schema v1; manifest syntax entries are metadata
-  while `PariGpLowering` remains the runtime lowering contract.
+  proxy candidates, `[discovery.target]` `gp --version` validation,
+  `raw_prefix = "pari_gp:"`, `lowering = "builtin_adapter"`, `adapter =
+  "pari_gp"`). As with Maxima and Qalculate!, `gp` executable validation is
+  declared in manifest `[discovery.target]` metadata; runtime lowering keeps
+  the explicit built-in adapter because of PARI/GP-specific validation and
+  normalization quirks.
 
 ### Constants across backends
 
@@ -660,7 +685,15 @@ SageMath in Settings for units and conversions.`
 - Unit-bearing `#name` constants compose with unit conversions on SageMath and
   Qalculate!. On SymPy, `#name` values are scalar approximate floats without
   unit metadata because units and conversions are unsupported, and Maxima and
-  PARI/GP reject physical constants and units entirely.
+  PARI/GP reject physical constants and units entirely. A custom manifest can
+  declare `[catalog] kind = "inline"` with `[[catalog.constants]]` entries
+  (`slug`, `token`, `title`, `description`, `value`, optional `units`,
+  `physical`, `aliases`, `latex`, `provenance`); these become static
+  `ConstantSource::Manifest` rows in the browser, `#` picker, inline help,
+  and quick fixes with the manifest display name as provenance. `kind =
+  "worker"` loads runtime SciPy constants, `kind = "qalculate"` uses the
+  built-in Qalculate! catalog, and `kind = "none"` (the custom default) shows
+  a capability-aware unavailable state with no stale rows.
 
 ### Switching and history provenance
 
@@ -676,53 +709,127 @@ SageMath in Settings for units and conversions.`
 - Completed history is not replayed into another backend, and session
   variables do not transfer; each backend worker starts a fresh namespace.
 - Every history entry stores its producing `backend` in `history.json`
-  (legacy entries default to SageMath). Rail cards, Desk result cards, and
-  Desk history rows show a `SageMath`, `SymPy`, `Maxima`, `Qalculate!`, or
-  `PARI/GP` provenance badge.
+  (legacy entries default to SageMath); custom manifest slugs are preserved,
+  and unknown/removed custom ids deserialize permissively and stay readable
+  with their raw id. Rail cards, Desk result cards, and Desk history rows show
+  a `SageMath`, `SymPy`, `Maxima`, `Qalculate!`, `PARI/GP`, or custom manifest
+  display-name provenance badge (raw id when unavailable).
 - Result-card copy labels follow the entry's backend: `Copy Sage`,
-  `Copy SymPy`, `Copy Maxima`, `Copy Qalculate`, or `Copy PARI/GP`. Desk
-  history tooltips use `Sage:`, `SymPy code:`, `Maxima code:`,
-  `Qalculate! code:`, or `PARI/GP code:` prefixes.
-  Selecting an older entry after switching keeps its original label, badge,
-  and copied code.
-- The Help panel shows `backend: SageMath`, `backend: SymPy`, `backend:
-  Maxima`, `backend: Qalculate!`, or `backend: PARI/GP` and an active
-  capability note; for SymPy, Maxima, Qalculate!, and PARI/GP it lists
-  unavailable feature families and points to SageMath in Settings while
-  retaining the existing Sage-oriented help content.
+  `Copy SymPy`, `Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, or
+  `Copy <custom code_label>`. Desk history tooltips use `Sage:`,
+  `SymPy code:`, `Maxima code:`, `Qalculate! code:`, `PARI/GP code:`, or
+  manifest-supplied custom metadata. Selecting an older entry after switching
+  or removing a manifest keeps its original label, badge, and copied code.
+- The Help panel shows the active backend's manifest metadata (`backend:
+  SageMath`, `backend: SymPy`, `backend: Maxima`, `backend: Qalculate!`,
+  `backend: PARI/GP`, or a custom manifest display name/raw id) and an active
+  capability note; for SymPy, Maxima, Qalculate!, PARI/GP, and custom
+  manifests it lists unavailable feature families from the manifest capability
+  table and points to SageMath in Settings while retaining the existing
+  Sage-oriented help content. Manifest load errors are also surfaced in Help.
 
 ### TOML backend manifests
 
-`src/cas/manifest.rs` defines a pure, offline TOML manifest schema
-(`schema_version = 1`) with built-in examples
+`src/cas/manifest.rs` defines the strict, offline, schema-versioned TOML
+manifest model (`schema_version = 2`), validation, directory loader, and
+generic `ManifestLowering` engine. Canonical built-in examples live in
 `src/cas/manifests/sage.toml`, `src/cas/manifests/sympy.toml`,
 `src/cas/manifests/maxima.toml`, `src/cas/manifests/qalculate.toml`, and
-`src/cas/manifests/pari_gp.toml`. Schema 1 tables are `[backend]` (id,
-display name, raw code label, thread prefix), `[discovery]` (probe, ordered
-interpreter candidates, error templates), `[worker]` (JSON-lines protocol,
-startup timeout, args, one entry point), `[capabilities]` (every
-`BackendFeature` boolean plus cancellation strategy), and `[syntax]` (raw
-prefix, operators, templates, constant and function maps). Validation rejects
-unknown keys, control characters in template sources, and `./` path segments
-in relative `embedded_script` paths; diagnostics include TOML paths and
-line/column when available; loading is deterministic and never runs workers,
-scripts, or network calls.
+`src/cas/manifests/pari_gp.toml`. `src/cas/registry.rs` loads those built-ins
+plus user manifests from `$XDG_CONFIG_HOME/localcas/manifests` (normally
+`~/.config/localcas/manifests`, `.toml` files sorted by file name; a missing
+directory is normal). Built-in ids are reserved; user manifests cannot shadow
+built-ins, duplicate another user id, or reuse another manifest's
+`override_key`. Invalid files, reserved/duplicate ids, and override-key
+collisions are collected as per-file errors and surfaced in the header,
+Settings, and Help without blocking built-ins or other valid user manifests.
 
-Manifest lowering is a pure integration seam, not the default app runtime yet:
-the app still dispatches through the existing Sage, SymPy, Maxima, Qalculate!,
-and PARI/GP lowering paths (`MaximaLowering`, `QalculateLowering`,
-`PariGpLowering`, and runtime Maxima/Qalculate!/PARI/GP discovery remain
-authoritative). Schema v1 `[discovery]` models the generic Python proxy probe
-and candidates; Maxima's separate executable validation, Qalculate!'s
-`qalc --version` executable validation, and PARI/GP's `gp --version` executable
-validation and proxy timeout are runtime-only, and manifest `[syntax]` mappings
-are metadata while runtime lowering enforces capability gates. There is no
-dynamic backend loading UI or automatic manifest-driven backend dropdown in
-this release; that work remains issue #94 (the SymPy manifest's `raw_prefix =
-"sympy:"`, the Maxima manifest's `raw_prefix = "maxima:"`, the Qalculate!
-manifest's `raw_prefix = "qalculate:"`, and the PARI/GP manifest's `raw_prefix =
-"pari_gp:"` are canonical metadata, while runtime raw code remains disabled
-on all four).
+Schema v2 tables are:
+
+- `[backend]`: `id` (built-in id or custom lowercase `[a-z0-9_]+` slug, 1-48
+  chars), `display_name`, `code_label`, `error_label`, `raw_code_label`,
+  `thread_prefix`, `override_key`, optional `override_env`.
+- `[discovery]`: `mode = "python_probe" | "direct"` (default
+  `python_probe`). `python_probe` requires `probe`, ordered
+  `[[discovery.candidates]]` (`program`, optional `args`),
+  `missing_interpreter_error` (`{failures}`), and `discovery_error` (`{err}`),
+  and may declare `[discovery.target]` executable validation metadata
+  (`program_candidates`, `version_args`, `version_marker`, `version_source`,
+  `program_env`, `version_env`, `missing_error`, optional `override_error` /
+  `command_label`). `direct` allows only `mode`.
+- `[worker]`: `protocol = "json_lines"`, `startup_timeout_secs >= 1`, optional
+  `args`/`env`/`spawn_error`, and exactly one entry point: relative
+  `embedded_script`, relative `embedded_scripts` list, relative
+  `external_script`, or non-empty `command` argv.
+- `[capabilities]`: all 21 backend feature booleans plus
+  `cancellation_strategy` (`"kill_and_replay"` or `"none"`).
+- `[catalog]` optional: `kind = "worker" | "none" | "inline" | "qalculate"`
+  (`none` default for custom manifests); `inline` requires
+  `[[catalog.constants]]` entries with `slug`, `token`, `title`, `description`,
+  `value`, `aliases`, and optional `units`, `physical`, `latex`,
+  `provenance`.
+- `[syntax]`: `lowering = "manifest" | "builtin_adapter"` (default
+  `manifest`), optional `adapter`, raw prefix/operators, templates for
+  assignment/constants/calls and calculus/solve/matrix/vector/unit/conversion/
+  plot/ODE/PDE/transform constructs, plus `[syntax.constants]`,
+  `[syntax.functions]`, `[syntax.units]`, `[syntax.unit_aliases]`, and
+  optional `[syntax.unit_prefixes]`.
+
+**Add a backend with TOML without Rust changes**: put a manifest and optional
+adapter script in `$XDG_CONFIG_HOME/localcas/manifests`, restart localcas,
+then select the backend in Settings and evaluate. For example, a minimal
+direct manifest can declare `[discovery] mode = "direct"`, `[worker]
+external_script = "adapter.py"` (or `embedded_script`/`command`), capability
+booleans, an optional inline `[catalog]`, and `[syntax]` operators/templates.
+External scripts must be relative to the manifest directory, make no `.`/`..`
+or absolute path components, stay inside the manifest directory after
+canonicalization (symlink escapes rejected), and be executable. Registry
+loading discovers, validates, and lists the backend; Save persists `backend`
+plus its `override_key` in `backend_overrides`; generic launch starts the
+adapter/command with argv only (no shell interpolation); evaluation,
+assignments, constants, replay/restart, provenance, and error labels use the
+manifest metadata; and removing the manifest leaves settings/history readable
+and reports a clean unavailable error. Built-in behavior is unchanged.
+
+**External adapter script protocol**: schema v2 workers speak the existing
+JSON-lines protocol unchanged: requests are `{"type":"ping","id":...}`,
+`{"type":"eval","id":...,"kind":"expression|assignment|plot|raw","code":...,
+"name":...}` (with `replay: true` for supervisor replay), and
+`{"type":"constants","id":...}`; replies are `{"type":"pong","id":...,
+"sage_version":"<display> <version>"}`, `{"type":"result","id":...,
+"ok":true,"latex":...,"text":...,"stdout":...,"stderr":...,"image_path":...}`
+or `{"type":"result","id":...,"ok":false,"error":{"kind":...,"message":...}}`,
+and `{"type":"constants","id":...,"ok":true,"available":false,"entries":[]}`.
+Startup honors `startup_timeout_secs`; `kill_and_replay` replays successful
+assignment/raw requests in order after cancel/crash. Schema v2 has no manifest
+result-normalization rules, so external/embedded/command adapters must return
+already-normalized text/LaTeX and own parsing/wrapper stripping.
+
+**Built-in transitional adapters and lowering**: built-in manifests declare
+`lowering = "builtin_adapter"` with `adapter = "sage" | "sympy" | "maxima" |
+"qalculate" | "pari_gp"` matching their built-in id. This is a documented
+transitional escape hatch for complex built-in quirks (arity-dependent
+rewrites, Maxima `block([var], ...)` localization, Qalculate!/PARI/GP
+identifier/unit/transcendental validation, and proxy output normalization);
+validation restricts it to matching built-in ids. Custom manifests must use
+`lowering = "manifest"`, the full generic template engine with capability
+enforcement and positioned diagnostics (disabled construct -> standard
+capability diagnostic before worker dispatch; missing template -> diagnostic
+naming manifest/construct). All manifests still declare capability metadata
+and syntax templates as canonical schema examples.
+
+**Security and validation errors**: loading/validation never executes scripts
+or processes and never uses the network. Unknown keys at every level are
+rejected with TOML paths and line/column when available; validation rejects
+control characters in template/command/args/env fields, malformed
+ids/override keys/env/unit tokens, and absolute or `./`/`..` script paths.
+Launch uses `std::process::Command` argv only; command programs reject empty/
+`.`/`..`/control values, env names/values are validated, external scripts
+must be executable, and script paths are canonicalized inside the manifest
+directory. User manifests are trusted local configuration because selecting
+one can execute its declared local script/command; only install manifests you
+trust. See `docs/guide/backends.md` for the full schema, protocol, workflow,
+and security details.
 
 ## Architecture
 
@@ -2448,23 +2555,30 @@ fallbacks):
 
 - `$XDG_CONFIG_HOME/localcas/settings.json` — layout, color scheme id
   (`color_scheme`, default `"dark_laboratory"`), selected CAS backend
-  (`backend`, `"sage"` default, `"sympy"`, `"maxima"`, `"qalculate"`, or
-  `"pari_gp"`; missing legacy values and unknown ids fall back to `"sage"`),
-  optional `sage_python`, `sympy_python`, `maxima_path`, `qalc_path`, and
-  `gp_path` interpreter/executable overrides, optional
-  pandoc executable override for Copy Typst
-  (`pandoc`), guided-tour onboarding state (`tour_completed`, default `false`;
-  missing in legacy files means `false`, so the tour auto-starts), and history
-  export settings: `export_format` (`Pdf` default, `Typst`, `Latex`),
-  `export_typst_template` (optional path or inline text), `export_latex_preamble`
-  (optional path or inline text), and `export_clean` (default `false`).
-  Missing export fields in legacy files use these defaults.
+  (`backend`, `"sage"` default, `"sympy"`, `"maxima"`, `"qalculate"`,
+  `"pari_gp"`, or a valid custom manifest slug; missing legacy values or
+  unrepresentable values fall back to `"sage"`, while unknown valid custom ids
+  stay persisted and show an unavailable error), `backend_overrides` keyed by
+  each manifest's `override_key` (legacy `sage_python`, `sympy_python`,
+  `maxima_path`, `qalc_path`, and `gp_path` fields are migrated and mirrored),
+  optional pandoc executable override for Copy Typst (`pandoc`), guided-tour
+  onboarding state (`tour_completed`, default `false`; missing in legacy files
+  means `false`, so the tour auto-starts), and history export settings:
+  `export_format` (`Pdf` default, `Typst`, `Latex`), `export_typst_template`
+  (optional path or inline text), `export_latex_preamble` (optional path or
+  inline text), and `export_clean` (default `false`). Missing export fields in
+  legacy files use these defaults.
+- `$XDG_CONFIG_HOME/localcas/manifests/*.toml` — optional user backend
+  manifests (`schema_version = 2`) loaded sorted by file name; invalid files
+  and reserved/duplicate ids or override-key collisions are reported per file
+  without blocking built-ins. Referenced embedded/external scripts resolve
+  inside this directory.
 - `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
   200 entries; pending calculations are not saved). Each entry persists its
-  producing backend (`backend`: `sage`, `sympy`, `maxima`, `qalculate`, or
-  `pari_gp`; legacy entries default to SageMath) for provenance badges and
-  `Copy Sage`/`Copy SymPy`/`Copy Maxima`/`Copy Qalculate`/`Copy PARI/GP`
-  labels.
+  producing backend (`backend`: a built-in id or valid custom slug; legacy
+  entries default to SageMath; unknown/removed custom ids stay readable with
+  their raw id) for provenance badges and `Copy Sage`/`Copy SymPy`/`Copy
+  Maxima`/`Copy Qalculate`/`Copy PARI/GP`/custom `Copy <code_label>` labels.
 - `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formula
   definitions (same schema as built-ins; built-ins themselves are embedded
   read-only in the binary). Written atomically via a temp file and rename.
@@ -2490,11 +2604,14 @@ cargo clippy --all-targets -- -D warnings
 ```
 
 `cargo test` includes unit tests for the parser/LaTeX/Sage/SymPy/Maxima/Qalculate!/PARI/GP
-lowering, backend contract, manifest loader, renderer, help registry and docs
-drift checks, and app state, plus the fast `cli_version` and `install_script`
-integration tests. The default fast suite never launches `qalc`, `gp`, or a
-Python proxy that invokes them (Qalculate! and PARI/GP script self-tests inspect
-embedded Python source or run pure helper functions only). The real-Sage
+lowering, backend contract, manifest loader/schema v2 validation, generic
+manifest runtime and add-a-backend TOML fixture with fake local JSON-lines
+scripts, registry/UI provenance and persistence, security path/command
+rejection, renderer, help registry and docs drift checks, and app state, plus
+the fast `cli_version` and `install_script` integration tests. The default fast
+suite never launches `qalc`, `gp`, real Sage, SymPy, or Maxima tools; fixture
+workers are short-lived shell scripts and Qalculate!/PARI/GP script self-tests
+inspect embedded Python source or run pure helper functions only. The real-Sage
 integration targets (`worker_protocol` and `sage_bridge`) are gated behind the
 `sage-tests` feature because Sage interpreter startup dominates test runtime;
 the real-SymPy integration target (`sympy_backend`) is gated behind

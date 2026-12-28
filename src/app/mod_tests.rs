@@ -8436,3 +8436,746 @@ fn registry_backed_custom_manifest_lowers_through_app_dispatch_path() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn add_backend_fixture_manifest_toml(id: &str, override_key: &str, script: &str) -> String {
+    r##"schema_version = 2
+
+[backend]
+id = "__ID__"
+display_name = "Toy Fixture"
+code_label = "ToyFixture"
+error_label = "ToyFixture error"
+raw_code_label = "raw ToyFixture code"
+thread_prefix = "toy_fixture"
+override_key = "__OVERRIDE__"
+override_env = "TOY_FIXTURE_PATH"
+
+[discovery]
+mode = "direct"
+
+[worker]
+protocol = "json_lines"
+external_script = "__SCRIPT__"
+startup_timeout_secs = 5
+args = []
+
+[capabilities]
+cancellation_strategy = "kill_and_replay"
+symbolic_evaluation = true
+numeric_evaluation = true
+exact_rationals = true
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = true
+plots = false
+raw_code = false
+session_assignments = true
+replay = true
+advanced_helpers = false
+
+[catalog]
+kind = "inline"
+
+[[catalog.constants]]
+slug = "c"
+token = "#c"
+title = "Toy speed of light"
+description = "Toy physical constant from the manifest."
+value = "299792458"
+units = "m s^-1"
+physical = true
+aliases = ["speed_of_light"]
+provenance = "ToyFixture manifest catalog"
+
+[[catalog.constants]]
+slug = "golden_ratio"
+token = "golden_ratio"
+title = "Toy golden ratio"
+description = "Toy mathematical constant from the manifest."
+value = "1.618033988749895"
+aliases = ["phi_toy"]
+
+[syntax]
+lowering = "manifest"
+raw_prefix = "toyfixture:"
+assignment_template = "{name} := {value}"
+constant_template = "toyconst('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "fact({expr})"
+physical_constant_template = "toyconst('{name}')"
+
+[syntax.constants]
+pi = "PI"
+
+[syntax.functions]
+sin = "sin({args})"
+"##
+    .replace("__ID__", id)
+    .replace("__OVERRIDE__", override_key)
+    .replace("__SCRIPT__", script)
+}
+
+fn add_backend_fixture_script(log: &Path) -> String {
+    format!(
+        r#"#!/bin/sh
+while IFS= read -r line; do
+  printf '%s\n' "$line" >> '{log}'
+  case "$line" in
+    *'"type":"ping"'*)
+      printf '%s\n' '{{"type":"pong","id":18446744073709551615,"sage_version":"ToyFixture 2.1"}}'
+      ;;
+    *'"type":"constants"'*)
+      printf '%s\n' '{{"type":"constants","id":18446744073709551615,"ok":true,"available":false,"entries":[]}}'
+      ;;
+    *'"type":"eval"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+      case "$line" in
+        *'"code":"crash"'*)
+          exit 1
+          ;;
+        *'"code":"fail"'*)
+          printf '%s\n' "{{\"type\":\"result\",\"id\":$id,\"ok\":false,\"error\":{{\"kind\":\"ToyError\",\"message\":\"toy failure\"}}}}"
+          ;;
+        *'"code":"barefail"'*)
+          printf '%s\n' "{{\"type\":\"result\",\"id\":$id,\"ok\":false}}"
+          ;;
+        *'"kind":"assignment"'*)
+          printf '%s\n' "{{\"type\":\"result\",\"id\":$id,\"ok\":true,\"text\":\"assigned\"}}"
+          ;;
+        *)
+          printf '%s\n' "{{\"type\":\"result\",\"id\":$id,\"ok\":true,\"text\":\"toy-ok\"}}"
+          ;;
+      esac
+      ;;
+  esac
+done
+"#,
+        log = log.display()
+    )
+}
+
+fn wait_app_ready(app: &mut LocalCasApp, label: &str) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        app.poll_bridge_events();
+        match &app.status {
+            BackendStatus::Ready { .. } => return,
+            BackendStatus::Error(message) => {
+                panic!("{label}: backend error: {message}");
+            }
+            _ => {}
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{label}: timed out waiting for Ready; status={:?}",
+            app.status
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn wait_app_entry_terminal(app: &mut LocalCasApp, expected_entries: usize, label: &str) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        app.poll_bridge_events();
+        if app.session.entries.len() >= expected_entries
+            && app
+                .session
+                .entries
+                .last()
+                .is_some_and(|entry| !matches!(entry.outcome, Outcome::Pending))
+        {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{label}: timed out waiting for terminal entry; entries={:?}",
+            app.session.entries
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn add_backend_toml_fixture_end_to_end_without_rust_changes() {
+    use crate::cas::{BackendEvent, BackendRequest};
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("add-backend-fixture");
+    let config = dir.join("config");
+    let manifests = config.join("manifests");
+    std::fs::create_dir_all(&manifests).unwrap();
+    let log = manifests.join("toy_fixture_requests.log");
+    let script_path = manifests.join("toy_worker.sh");
+    std::fs::write(&script_path, add_backend_fixture_script(&log)).unwrap();
+    let mut permissions = std::fs::metadata(&script_path).unwrap().permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&script_path, permissions).unwrap();
+    let manifest_path = manifests.join("toy_fixture.toml");
+    std::fs::write(
+        &manifest_path,
+        add_backend_fixture_manifest_toml("toy_fixture", "toy_fixture_path", "toy_worker.sh"),
+    )
+    .unwrap();
+
+    // Registry loading discovers the user manifest without executing it.
+    let registry = load_app_registry(&config);
+    assert!(
+        registry.user_errors().is_empty(),
+        "{:?}",
+        registry.user_errors()
+    );
+    let custom = BackendId::custom("toy_fixture").unwrap();
+    let manifest = registry.get(custom).expect("custom manifest").clone();
+    assert_eq!(manifest.backend.display_name, "Toy Fixture");
+    assert_eq!(
+        registry.manifest_source(custom),
+        Some(manifest_path.as_path())
+    );
+    assert_eq!(registry.code_label(custom), "ToyFixture");
+    assert_eq!(registry.error_label(custom), "ToyFixture error");
+    assert!(registry
+        .capabilities(custom)
+        .expect("custom capabilities")
+        .supports(BackendFeature::PhysicalConstants));
+
+    // Manifest lowering and capability gating work before spawn.
+    let lowered =
+        lower_input_for_backend(custom, Some(&manifest), "2 + 3*4").expect("manifest lowering");
+    assert_eq!(lowered.code, "2+3*4");
+    let assignment = lower_input_for_backend(custom, Some(&manifest), "x = 7")
+        .expect("manifest assignment lowering");
+    assert_eq!(assignment.display, "x := 7");
+    assert_eq!(assignment.code, "7");
+    let constant = lower_input_for_backend(custom, Some(&manifest), "#c")
+        .expect("manifest physical constant lowering");
+    assert_eq!(constant.code, "toyconst('c')");
+    assert_eq!(constant.display, "toyconst('c')");
+    let unsupported = lower_input_for_backend(custom, Some(&manifest), "int x dx")
+        .expect_err("disabled capability must fail before spawn");
+    assert!(
+        unsupported[0]
+            .message
+            .contains("unsupported by Toy Fixture backend"),
+        "{unsupported:?}"
+    );
+
+    // Build the real app with the config-dir registry and production factory.
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config.clone();
+    app.registry = registry.clone();
+    let plot_dir = dir.join("plots");
+    let factory_registry = registry.clone();
+    let factory_plot_dir = plot_dir.clone();
+    app.backend_factory = Arc::new(move |id, overrides| {
+        spawn_manifest_backend(
+            &factory_registry,
+            id,
+            overrides,
+            factory_plot_dir.clone(),
+            Arc::new(|| {}),
+        )
+    });
+
+    let render_settings = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+        let output = ctx.run_ui(raw_input(egui::vec2(1000.0, 1000.0), events), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+    app.open_settings(&ctx);
+    let _ = render_settings(&mut app, vec![]);
+    let texts = render_settings(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Toy Fixture"), "{all}");
+    assert!(all.contains("Toy Fixture executable"), "{all}");
+
+    app.settings_backend = custom;
+    app.settings_overrides.insert(
+        "toy_fixture_path".to_string(),
+        " /tmp/toy-fixture ".to_string(),
+    );
+    let _ = render_settings(&mut app, vec![]);
+    let texts = render_settings(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render_settings(&mut app, events);
+    }
+    assert!(!app.settings_open);
+    assert_eq!(app.settings.backend, custom);
+    assert_eq!(app.active_backend, custom);
+    assert_eq!(app.bridge.id(), custom);
+    let persisted = load_settings(&config);
+    assert_eq!(persisted.backend, custom);
+    assert_eq!(
+        persisted.effective_override("toy_fixture_path").as_deref(),
+        Some("/tmp/toy-fixture")
+    );
+    wait_app_ready(&mut app, "initial fixture worker");
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "ToyFixture 2.1".to_string()
+        }
+    );
+
+    // Inline manifest constants feed the browser catalog and inline lookup.
+    assert_eq!(
+        app.browser
+            .constants_catalog
+            .manifest_catalog_entries()
+            .count(),
+        2
+    );
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 0);
+    let help = crate::assist::inline_help("#c", 1, &app.browser.constants_catalog)
+        .expect("manifest constant inline help");
+    assert!(help.text.contains("299792458"), "{}", help.text);
+    assert!(
+        help.text
+            .contains("Toy physical constant from the manifest"),
+        "{}",
+        help.text
+    );
+
+    let mut expected_entries = 0;
+    let mut submit = |app: &mut LocalCasApp, input: &str| {
+        expected_entries += 1;
+        app.submit_derived_input(input.to_string());
+        wait_app_entry_terminal(app, expected_entries, input);
+        app.session.entries.last().expect("entry").clone()
+    };
+
+    // Expression evaluation, assignment, and physical constant requests run
+    // through the real generic launcher and script.
+    let eval_entry = submit(&mut app, "2 + 3*4");
+    assert_eq!(eval_entry.backend, custom);
+    assert_eq!(eval_entry.sage_display, "2+3*4");
+    assert_eq!(
+        eval_entry.outcome,
+        Outcome::Value {
+            latex: None,
+            text: "toy-ok".to_string(),
+            stdout: String::new(),
+        }
+    );
+    let assign_entry = submit(&mut app, "x = 7");
+    assert_eq!(assign_entry.backend, custom);
+    assert_eq!(assign_entry.sage_display, "x := 7");
+    assert_eq!(
+        assign_entry.outcome,
+        Outcome::Value {
+            latex: None,
+            text: "assigned".to_string(),
+            stdout: String::new(),
+        }
+    );
+    let const_entry = submit(&mut app, "#c");
+    assert_eq!(const_entry.backend, custom);
+    assert_eq!(
+        const_entry.outcome,
+        Outcome::Value {
+            latex: None,
+            text: "toy-ok".to_string(),
+            stdout: String::new(),
+        }
+    );
+    let log_text = std::fs::read_to_string(&log).unwrap();
+    assert!(log_text.contains(r#""code":"2+3*4""#), "{log_text}");
+    assert!(
+        log_text.contains(r#""kind":"assignment""#)
+            && log_text.contains(r#""name":"x""#)
+            && log_text.contains(r#""code":"7""#),
+        "{log_text}"
+    );
+    assert!(log_text.contains(r#""code":"toyconst('c')""#), "{log_text}");
+    assert!(log_text.contains(r#""type":"constants""#), "{log_text}");
+
+    // Manifest error label and structured error text flow into history.
+    let fail_entry = submit(&mut app, "fail");
+    assert_eq!(
+        fail_entry.outcome,
+        Outcome::Error {
+            message: "toy failure".to_string()
+        }
+    );
+    let bare_fail_entry = submit(&mut app, "barefail");
+    assert_eq!(
+        bare_fail_entry.outcome,
+        Outcome::Error {
+            message: "ToyFixture error".to_string()
+        }
+    );
+
+    // Provenance drives the badge and copy label in the UI.
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+    let chrome = chrome_texts(&ctx, &mut app, egui::vec2(1100.0, 900.0));
+    let all: Vec<&str> = chrome.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"Toy Fixture"), "{all:?}");
+    assert!(all.contains(&"Copy ToyFixture"), "{all:?}");
+
+    // Worker crash restarts the generic worker and replays the assignment.
+    let crash_entry = submit(&mut app, "crash");
+    assert!(matches!(crash_entry.outcome, Outcome::Error { .. }));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        app.poll_bridge_events();
+        let log_text = std::fs::read_to_string(&log).unwrap_or_default();
+        let restarted = log_text.matches(r#""type":"ping""#).count() >= 2
+            && log_text.lines().any(|line| {
+                line.contains(r#""replay":true"#)
+                    && line.contains(r#""kind":"assignment""#)
+                    && line.contains(r#""name":"x""#)
+            });
+        if restarted
+            && matches!(
+                &app.status,
+                BackendStatus::Ready { version } if version == "ToyFixture 2.1"
+            )
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for worker restart; status={:?}, log={log_text}",
+            app.status
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let after_crash = submit(&mut app, "2 + 3*4");
+    assert!(matches!(after_crash.outcome, Outcome::Value { .. }));
+    let log_text = std::fs::read_to_string(&log).unwrap();
+    assert!(
+        log_text
+            .lines()
+            .any(|line| line.contains(r#""replay":true"#)
+                && line.contains(r#""kind":"assignment""#)
+                && line.contains(r#""name":"x""#)),
+        "assignment was not replayed after crash: {log_text}"
+    );
+    assert!(
+        log_text.matches(r#""type":"ping""#).count() >= 2,
+        "worker did not restart: {log_text}"
+    );
+
+    // History persists custom provenance and unknown/removed custom ids.
+    let data = dir.join("data");
+    save_history(&data, &app.session.entries).unwrap();
+    let loaded = load_history(&data);
+    assert!(loaded.iter().any(|entry| entry.backend == custom));
+    let mut unknown = loaded[0].clone();
+    unknown.id = 9999;
+    unknown.backend = BackendId::custom("removed_toy").unwrap();
+    let mut with_unknown = loaded.clone();
+    with_unknown.push(unknown);
+    save_history(&data, &with_unknown).unwrap();
+    let reloaded = load_history(&data);
+    let last = reloaded.last().expect("unknown history entry");
+    assert_eq!(last.backend, BackendId::custom("removed_toy").unwrap());
+    assert_eq!(last.backend.as_str(), "removed_toy");
+
+    // Removing the manifest makes the persisted backend cleanly unavailable.
+    let missing_config = dir.join("empty-config");
+    let missing_registry = load_app_registry(&missing_config);
+    assert!(missing_registry.user_errors().is_empty());
+    assert_eq!(missing_registry.get(custom), None);
+    assert_eq!(missing_registry.display_name(custom), "toy_fixture");
+    let overrides: BTreeMap<String, String> = persisted.effective_overrides();
+    let unavailable = spawn_manifest_backend(
+        &missing_registry,
+        custom,
+        &overrides,
+        plot_dir.clone(),
+        Arc::new(|| {}),
+    );
+    match unavailable
+        .events()
+        .recv_timeout(Duration::from_secs(2))
+        .expect("unavailable backend status")
+    {
+        BackendEvent::Status(BackendStatus::Error(message)) => {
+            assert!(
+                message.contains("is not available in loaded manifests"),
+                "{message}"
+            );
+        }
+        other => panic!("unexpected unavailable event: {other:?}"),
+    }
+    let lowered_missing =
+        lower_input_for_backend(custom, None, "1 + 1").expect_err("missing manifest cannot lower");
+    assert!(
+        lowered_missing[0].message.contains("no manifest is loaded"),
+        "{:?}",
+        lowered_missing[0]
+    );
+    assert_eq!(
+        load_settings(&config).backend,
+        custom,
+        "unknown custom settings id remains persisted"
+    );
+    assert_eq!(
+        load_history(&data)
+            .iter()
+            .filter(|entry| entry.backend == custom)
+            .count(),
+        loaded
+            .iter()
+            .filter(|entry| entry.backend == custom)
+            .count()
+    );
+    // A submitted request against the missing manifest errors cleanly instead
+    // of panicking.
+    unavailable.submit(BackendRequest {
+        id: 42,
+        kind: crate::cas::EvalKind::Expression,
+        code: "1+1".to_string(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+    });
+    match unavailable
+        .events()
+        .recv_timeout(Duration::from_secs(2))
+        .expect("unavailable submit outcome")
+    {
+        BackendEvent::Completed { id: 42, outcome } => {
+            assert!(outcome
+                .expect_err("unavailable backend must error")
+                .contains("is not available in loaded manifests"));
+        }
+        other => panic!("unexpected unavailable completion: {other:?}"),
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn add_backend_config_dir_reports_per_file_errors_and_rejects_unsafe_scripts() {
+    use crate::cas::BackendEvent;
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
+
+    let dir = test_output_dir("add-backend-security");
+    let config = dir.join("config");
+    let manifests = config.join("manifests");
+    std::fs::create_dir_all(&manifests).unwrap();
+    std::fs::write(
+        manifests.join("toy_fixture.toml"),
+        add_backend_fixture_manifest_toml("toy_fixture", "toy_fixture_path", "worker.sh"),
+    )
+    .unwrap();
+    std::fs::write(
+        manifests.join("a_bad_toml.toml"),
+        "schema_version = 2\n[backend",
+    )
+    .unwrap();
+    std::fs::write(
+        manifests.join("b_reserved.toml"),
+        add_backend_fixture_manifest_toml("sage", "reserved_toy_path", "worker.sh"),
+    )
+    .unwrap();
+    std::fs::write(
+        manifests.join("c_escape.toml"),
+        add_backend_fixture_manifest_toml("toy_escape", "toy_escape_path", "../escape.sh"),
+    )
+    .unwrap();
+    std::fs::write(
+        manifests.join("d_absolute.toml"),
+        add_backend_fixture_manifest_toml(
+            "toy_absolute",
+            "toy_absolute_path",
+            "/tmp/localcas-toy-escape.sh",
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        manifests.join("e_command_dot.toml"),
+        add_backend_fixture_manifest_toml("toy_dot_command", "toy_dot_path", "worker.sh")
+            .replace("external_script = \"worker.sh\"", "command = [\".\"]"),
+    )
+    .unwrap();
+    std::fs::write(
+        manifests.join("f_command_control.toml"),
+        add_backend_fixture_manifest_toml("toy_control_command", "toy_control_path", "worker.sh")
+            .replace(
+                "external_script = \"worker.sh\"",
+                "command = [\"/bin/sh\", \"bad\\u0007arg\"]",
+            ),
+    )
+    .unwrap();
+
+    let registry = load_app_registry(&config);
+    let error_files: Vec<String> = registry
+        .user_errors()
+        .iter()
+        .map(|error| {
+            error
+                .file
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(
+        error_files,
+        vec![
+            "a_bad_toml.toml",
+            "b_reserved.toml",
+            "c_escape.toml",
+            "d_absolute.toml",
+            "e_command_dot.toml",
+            "f_command_control.toml"
+        ]
+    );
+    let errors = registry.user_errors();
+    assert!(
+        errors[0].errors[0].message.contains("malformed TOML"),
+        "{:?}",
+        errors[0]
+    );
+    assert!(errors[1]
+        .errors
+        .iter()
+        .any(|error| error.path == "backend.id"
+            && error.message.contains("reserved by a built-in manifest")));
+    assert!(errors[2]
+        .errors
+        .iter()
+        .any(|error| error.path == "worker.external_script"
+            && error.message.contains("current, parent, or root")));
+    assert!(errors[3]
+        .errors
+        .iter()
+        .any(|error| error.path == "worker.external_script"
+            && error.message.contains("must be a relative path")));
+    assert!(errors[4]
+        .errors
+        .iter()
+        .any(|error| error.path == "worker.command[0]"
+            && error.message.contains("must not be `.` or `..`")));
+    assert!(errors[5]
+        .errors
+        .iter()
+        .any(|error| error.path == "worker.command[1]"
+            && error.message.contains("without control characters")));
+    assert_eq!(
+        registry.len(),
+        6,
+        "valid builtins and fixture remain loaded"
+    );
+    assert!(registry
+        .get(BackendId::custom("toy_fixture").unwrap())
+        .is_some());
+    for rejected in [
+        "toy_escape",
+        "toy_absolute",
+        "toy_dot_command",
+        "toy_control_command",
+    ] {
+        assert!(registry.get(BackendId::custom(rejected).unwrap()).is_none());
+    }
+
+    // Runtime path checks reject a symlink escape and a non-executable script
+    // before launching anything.
+    let outside = dir.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    let marker = outside.join("executed");
+    let outside_script = outside.join("escape.sh");
+    std::fs::write(
+        &outside_script,
+        format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+    )
+    .unwrap();
+    let mut permissions = std::fs::metadata(&outside_script).unwrap().permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&outside_script, permissions).unwrap();
+
+    let runtime_config = dir.join("runtime-config");
+    let runtime_manifests = runtime_config.join("manifests");
+    std::fs::create_dir_all(&runtime_manifests).unwrap();
+    std::os::unix::fs::symlink(&outside_script, runtime_manifests.join("linked.sh")).unwrap();
+    std::fs::write(
+        runtime_manifests.join("toy_symlink.toml"),
+        add_backend_fixture_manifest_toml("toy_symlink", "toy_symlink_path", "linked.sh"),
+    )
+    .unwrap();
+    std::fs::write(runtime_manifests.join("nonexec.sh"), "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::write(
+        runtime_manifests.join("toy_nonexec.toml"),
+        add_backend_fixture_manifest_toml("toy_nonexec", "toy_nonexec_path", "nonexec.sh"),
+    )
+    .unwrap();
+    let runtime_registry = load_app_registry(&runtime_config);
+    assert!(runtime_registry.user_errors().is_empty());
+
+    let symlink = spawn_manifest_backend(
+        &runtime_registry,
+        BackendId::custom("toy_symlink").unwrap(),
+        &BTreeMap::new(),
+        dir.join("plots"),
+        Arc::new(|| {}),
+    );
+    match symlink
+        .events()
+        .recv_timeout(Duration::from_secs(2))
+        .expect("symlink rejection status")
+    {
+        BackendEvent::Status(BackendStatus::Error(message)) => {
+            assert!(
+                message.contains("escapes the manifest directory"),
+                "{message}"
+            );
+        }
+        other => panic!("unexpected symlink event: {other:?}"),
+    }
+    assert!(!marker.exists(), "outside script must never execute");
+
+    let nonexec = spawn_manifest_backend(
+        &runtime_registry,
+        BackendId::custom("toy_nonexec").unwrap(),
+        &BTreeMap::new(),
+        dir.join("plots"),
+        Arc::new(|| {}),
+    );
+    match nonexec
+        .events()
+        .recv_timeout(Duration::from_secs(2))
+        .expect("non-executable rejection status")
+    {
+        BackendEvent::Status(BackendStatus::Error(message)) => {
+            assert!(message.contains("not executable"), "{message}");
+        }
+        other => panic!("unexpected non-executable event: {other:?}"),
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
