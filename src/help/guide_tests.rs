@@ -1,4 +1,5 @@
 use super::*;
+use crate::cas::BackendLowering;
 use std::collections::HashSet;
 
 const REQUIRED_TOPICS: &[&str] = &[
@@ -1734,6 +1735,15 @@ fn guide_documents_pari_gp_limits_and_test_commands() {
         );
     }
 
+    let mut all_docs = String::from(include_str!("../../README.md"));
+    for source in GUIDE_SOURCES {
+        all_docs.push_str(source.markdown);
+    }
+    for entry in crate::help::all_entries() {
+        all_docs.push_str(entry.summary);
+        all_docs.push_str(entry.note.unwrap_or_default());
+    }
+    let all_docs = normalize(&all_docs.to_lowercase());
     for stale in [
         "pari/gp supports calculus",
         "pari/gp supports solving equations",
@@ -1753,15 +1763,10 @@ fn guide_documents_pari_gp_limits_and_test_commands() {
         "pari/gp is the default backend",
         "pari/gp is the only backend",
     ] {
-        for (path, text) in [
-            ("README.md", &readme),
-            ("docs/guide/backends.md", &backends),
-        ] {
-            assert!(
-                !text.contains(stale),
-                "{path} contains stale PARI/GP claim {stale:?}"
-            );
-        }
+        assert!(
+            !all_docs.contains(stale),
+            "README, guides, or Help contain stale PARI/GP claim {stale:?}"
+        );
     }
 
     for source in GUIDE_SOURCES {
@@ -1776,5 +1781,64 @@ fn guide_documents_pari_gp_limits_and_test_commands() {
             "{} must mention backend selection",
             source.path
         );
+    }
+}
+
+#[test]
+fn guide_pari_gp_lowering_examples_match_actual_lowering() {
+    let cases = [
+        (
+            "docs/guide/backends.md",
+            include_str!("../../docs/guide/backends.md"),
+            vec![
+                ("det([1,2;3,4])", "matdet([1, 2; 3, 4])"),
+                ("inverse([1,2;3,4])", "([1, 2; 3, 4])^-1"),
+                ("eigenvalues([1,2;3,4])", "polroots(charpoly([1, 2; 3, 4]))"),
+            ],
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+            vec![
+                ("factor(x^2 - 1)", "factor(x^2-1)"),
+                ("det([1,2;3,4])", "matdet([1, 2; 3, 4])"),
+            ],
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+            vec![
+                ("factor(x^2 - 1)", "factor(x^2-1)"),
+                ("det([1,2;3,4])", "matdet([1, 2; 3, 4])"),
+            ],
+        ),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+            vec![
+                ("factor(x^2 - 1)", "factor(x^2-1)"),
+                ("det([1,2;3,4])", "matdet([1, 2; 3, 4])"),
+            ],
+        ),
+        (
+            "docs/guide/algebra-solve-systems.md",
+            include_str!("../../docs/guide/algebra-solve-systems.md"),
+            vec![
+                ("factor(x^2 - 1)", "factor(x^2-1)"),
+                ("expand((x+1)^2)", "((x+1)^2)"),
+            ],
+        ),
+    ];
+    for (path, doc, examples) in cases {
+        for (input, expected) in examples {
+            let lowered = crate::cas::PariGpLowering::new()
+                .lower(input)
+                .unwrap_or_else(|diagnostics| panic!("{input}: {diagnostics:?}"));
+            assert_eq!(lowered.code, expected, "{path}: lowering {input}");
+            assert!(
+                doc.contains(&format!("`{expected}`")),
+                "{path} is missing exact lowered example `{expected}`"
+            );
+        }
     }
 }

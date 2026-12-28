@@ -5168,7 +5168,6 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "`qalc_path`",
         "PARI/GP executable",
         "`gp_path`",
-        "`gp_path`",
         "\"pari_gp\"",
         "`gp --version`",
         "`gp` and `/usr/bin/gp`",

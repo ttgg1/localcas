@@ -30,7 +30,7 @@ Raw Sage is the escape hatch for Sage features outside friendly calculator notat
 
 - `sage: factor(x^2 - 1)` sends `factor(x^2 - 1)` directly to Sage.
 - `sage: 2^10` is preparsed as `2**10` by Sage and evaluates to `1024`.
-- Raw code has no friendly lowering; Copy Sage for friendly SageMath input shows the compiled Sage lowering, while raw input itself is already Sage code. SymPy entries use `Copy SymPy` for their explicit SymPy lowering, Maxima entries use `Copy Maxima` for their explicit Maxima lowering, Qalculate! entries use `Copy Qalculate` for their explicit Qalculate! lowering, and PARI/GP entries use `Copy PARI/GP` for their explicit GP lowering (for example `factor(x^2 - 1)` → `factor(x^2-1)` and `det([1,2;3,4])` → `matdet([1,2;3,4])`).
+- Raw code has no friendly lowering; Copy Sage for friendly SageMath input shows the compiled Sage lowering, while raw input itself is already Sage code. SymPy entries use `Copy SymPy` for their explicit SymPy lowering, Maxima entries use `Copy Maxima` for their explicit Maxima lowering, Qalculate! entries use `Copy Qalculate` for their explicit Qalculate! lowering, and PARI/GP entries use `Copy PARI/GP` for their explicit GP lowering (for example `factor(x^2 - 1)` → `factor(x^2-1)` and `det([1,2;3,4])` → `matdet([1, 2; 3, 4])`).
 - On SageMath, the same Sage namespace holds friendly variables and raw variables; assignments from friendly input are visible to raw `sage:` and vice versa. On SymPy, Maxima, Qalculate!, and PARI/GP there is no raw input escape hatch in the app runtime.
 
 ## Pitfalls and diagnostics

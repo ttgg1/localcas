@@ -508,6 +508,32 @@ fn pari_gp_combinatoric_products_are_domain_safe_at_boundaries() {
 }
 
 #[test]
+fn pari_gp_avoid_adjacent_increment_and_decrement_sign_tokens() {
+    for (input, expected) in [
+        ("x - (-y)", "x-(-y)"),
+        ("1 - -2", "1-(-2)"),
+        ("-(-x)", "-(-x)"),
+        ("x + (+y)", "x+(+y)"),
+        ("x - (+y)", "x-(+y)"),
+        ("-(-2)", "-(-2)"),
+        ("1 + (+2)", "1+(+2)"),
+        ("multinomial(1, +2)", "(1+(+2))!/(1!*(+2)!)"),
+        ("rising_factorial(x, +2)", "(x+(+2)-1)!/(x-1)!"),
+        ("x - polar(-2, pi/3)", "x-(-2*exp(I*(Pi/3)))"),
+        ("x + polar(-2, pi/3)", "x+(-2*exp(I*(Pi/3)))"),
+        ("x - rect(-2, pi/3)", "x-(-2*cos(Pi/3)+I*-2*sin(Pi/3))"),
+        ("(-x) - (-y)", "-x-(-y)"),
+        ("perm(-5, 2)", "prod(j=0, 1, (-5)-j)"),
+        ("rising_factorial(-5, 2)", "prod(j=0, 1, (-5)+j)"),
+    ] {
+        let code = pari_gp(input);
+        assert_eq!(code, expected, "{input}");
+        assert!(!code.contains("++"), "{input}: adjacent ++ in {code}");
+        assert!(!code.contains("--"), "{input}: adjacent -- in {code}");
+    }
+}
+
+#[test]
 fn pari_gp_rejects_calculus_solve_plots_and_other_unsupported_families() {
     for (input, feature) in [
         ("int x dx", "calculus"),
@@ -825,5 +851,56 @@ fn pari_gp_source_checks_supported_feature_labels() {
         let diagnostic = unsupported_diagnostic(feature, Span::new(1, 2));
         assert_eq!(diagnostic.span, Span::new(1, 2));
         assert_unsupported_diagnostic(feature.label(), &diagnostic, phrase);
+    }
+}
+
+fn python_string_set(source: &str, name: &str) -> Vec<String> {
+    let marker = format!("{name} = {{");
+    let start = source
+        .find(&marker)
+        .unwrap_or_else(|| panic!("worker script missing {name}"))
+        + marker.len();
+    let end = source[start..]
+        .find('}')
+        .map(|offset| start + offset)
+        .unwrap_or_else(|| panic!("worker script has unterminated {name}"));
+    let mut values = Vec::new();
+    for line in source[start..end].lines() {
+        let Some(first_quote) = line.find('"') else {
+            continue;
+        };
+        let rest = &line[first_quote + 1..];
+        let Some(second_quote) = rest.find('"') else {
+            continue;
+        };
+        values.push(rest[..second_quote].to_string());
+    }
+    values.sort();
+    values
+}
+
+#[test]
+fn pari_gp_worker_reserved_and_function_tables_match_lowering() {
+    let script = crate::cas::pari_gp::WORKER_SCRIPT;
+    for (rust_name, script_name, rust_values) in [
+        (
+            "NAMED_SAGE_CONSTANTS",
+            "_NAMED_SAGE_CONSTANTS",
+            NAMED_SAGE_CONSTANTS,
+        ),
+        (
+            "GP_RESERVED_KEYWORDS",
+            "_GP_RESERVED_KEYWORDS",
+            GP_RESERVED_KEYWORDS,
+        ),
+        ("GP_FUNCTION_NAMES", "_GP_FUNCTION_NAMES", GP_FUNCTION_NAMES),
+    ] {
+        let mut expected: Vec<String> = rust_values.iter().map(|value| value.to_string()).collect();
+        expected.sort();
+        assert_eq!(
+            python_string_set(script, script_name),
+            expected,
+            "{script_name} drifted from {rust_name}"
+        );
     }
 }

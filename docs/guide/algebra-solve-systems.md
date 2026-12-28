@@ -34,8 +34,8 @@ Friendly algebraic manipulation covers simplification, factoring, expansion, app
 ## Sage equivalents
 
 - `simplify(x + x)` lowers to `simplify(x + x)`; on Qalculate! `simplify` and `expand` lower to the inner expression; on PARI/GP `simplify` lowers to `simplify(...)` and `expand` is a GP expression (GP auto-expands).
-- `factor(x^2 - 1)` lowers to `factor(x**2 - 1)`; Qalculate! rejects `factor(...)` before worker dispatch; PARI/GP lowers to `factor(x^2-1)` and normalizes factor output to a product without matrix syntax.
-- `expand((x+1)^2)` lowers to `expand((x + 1)**2)`; PARI/GP lowers to `(x+1)^2` (GP expands automatically).
+- `factor(x^2 - 1)` lowers to `factor(x**2 - 1)`; Qalculate! rejects `factor(...)` before worker dispatch; PARI/GP lowers to `factor(x^2-1)` and normalizes direct `factor(...)` output to a product without matrix syntax (factor assignments keep GP matrix display so later variable reads match).
+- `expand((x+1)^2)` lowers to `expand((x + 1)**2)`; PARI/GP lowers to `((x+1)^2)` (GP expands automatically).
 - `approx(pi, 10)` lowers to `N(pi, digits=10)`; Qalculate! and PARI/GP reject `approx(...)` before worker dispatch (PARI/GP uses fixed display precision).
 - `solve(x^2 - 5x + 6 = 0, x)` lowers to `solve(x**2 - 5*x + 6 == 0, x)`; on Maxima it lowers to `block([x], solve(x^2-5*x+6 = 0, x))`; on Qalculate! it lowers to `solve(x^2-5*x+6 = 0, x)` (single equation, single unknown); PARI/GP rejects solve before worker dispatch.
 - Top-level `x^2 == -1` lowers to `__localcas_solve_auto__(x**2==-1)` on SageMath; Maxima lowers the same equation through `solve`, and Qalculate! lowers a single-unknown top-level equation through `solve`; PARI/GP rejects top-level equations/auto-solve with a solving-equations diagnostic.

@@ -753,12 +753,14 @@ def _normalize_factor_matrix(text):
     stripped = text.strip()
     if stripped == "0":
         return "0"
+    if re.fullmatch(r"matrix\(\s*0\s*,\s*2\s*\)", stripped):
+        return "1"
     if not (stripped.startswith("[") and stripped.endswith("]")):
         return None
     inner = stripped[1:-1]
     rows = [row.strip() for row in inner.split(";") if row.strip()]
     if not rows:
-        return None
+        return "1"
     terms = []
     for row in rows:
         cells = [cell.strip() for cell in row.split(",")]
@@ -769,8 +771,25 @@ def _normalize_factor_matrix(text):
             return "0"
         terms.append(_format_factor_term(base, exponent))
     if not terms:
-        return None
+        return "1"
     return " * ".join(terms)
+
+
+def _is_direct_factor_call(code):
+    text = code.strip()
+    if not text.startswith("factor("):
+        return False
+    depth = 0
+    for index, ch in enumerate(text):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+            if depth == 0:
+                return index == len(text) - 1
+    return False
 
 
 def _format_decimal(match):
@@ -1202,7 +1221,9 @@ class _GpSession:
 
         if saw_end and saw_ok and not saw_error:
             raw_value = "\n".join(ok_lines)
-            is_factor = "factor(" in code
+            # Normalize direct factor(...) expressions only. Assignments keep
+            # the GP matrix text so display and later variable reads match.
+            is_factor = kind == "expression" and _is_direct_factor_call(code)
             return _normalize_text(raw_value, is_factor=is_factor)
         if saw_error:
             tag = err_lines[0].strip() if err_lines else "e_MISC"

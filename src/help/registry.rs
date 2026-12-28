@@ -693,7 +693,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         ],
         sage_equivalent: "factor(x**2-1)",
         note: Some(
-            "Qalculate! rejects `factor(...)` before worker dispatch because qalc returns factor vectors rather than the expected product; select SageMath in Settings for symbolic factorization, or use `simplify`/`expand` on Qalculate!. PARI/GP supports `factor(...)` and normalizes GP factor matrices to products (for example `factor(12)` → `2^2 * 3` and polynomial factors as `(x - 1) * (x + 1)`) with no `Mat(...)`/matrix leaks; it also supports polynomial/number-theory helpers, while symbolic transcendentals are rejected.",
+            "Qalculate! rejects `factor(...)` before worker dispatch because qalc returns factor vectors rather than the expected product; select SageMath in Settings for symbolic factorization, or use `simplify`/`expand` on Qalculate!. PARI/GP supports `factor(...)` and normalizes direct `factor(...)` expressions to products (for example `factor(12)` → `2^2 * 3`, `factor(1)` → `1`, and polynomial factors as `(x - 1) * (x + 1)`), while factor assignments keep GP matrix display so later variable reads match, with no `Mat(...)`/matrix leaks; it also supports polynomial/number-theory helpers, while symbolic transcendentals are rejected.",
         ),
     },
     HelpEntry {

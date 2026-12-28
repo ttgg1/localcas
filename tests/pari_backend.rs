@@ -450,6 +450,50 @@ fn evaluates_number_theory_matrices_complex_and_combinatorics() {
 }
 
 #[test]
+fn evaluates_signed_arithmetic_without_gp_increment_tokens() {
+    if !pari_gp_available() {
+        return;
+    }
+    let mut h = Harness::spawn(None);
+    h.expect_ready_with_constants();
+
+    assert_eq!(h.expect_input_text(1, "1 - -2"), "3");
+    assert_eq!(h.expect_input_text(2, "x - (-y)"), "x + y");
+    assert_eq!(h.expect_input_text(3, "-(-x)"), "x");
+    assert_eq!(h.expect_input_text(4, "x + (+y)"), "x + y");
+    assert_eq!(h.expect_input_text(5, "multinomial(1, +2)"), "3");
+    assert_eq!(h.expect_input_text(6, "rising_factorial(5, +2)"), "30");
+    assert_eq!(
+        h.expect_input_text(7, "x - polar(-2, pi/3)"),
+        "x + (1 + 1.73205080756888*I)"
+    );
+    assert_eq!(
+        h.expect_input_text(8, "x + polar(-2, pi/3)"),
+        "x + (-1 - 1.73205080756888*I)"
+    );
+}
+
+#[test]
+fn factor_output_normalizes_direct_expressions_and_keeps_assignments_consistent() {
+    if !pari_gp_available() {
+        return;
+    }
+    let mut h = Harness::spawn(None);
+    h.expect_ready_with_constants();
+
+    assert_eq!(h.expect_input_text(1, "factor(1)"), "1");
+    assert_eq!(h.expect_input_text(2, "factor(12)"), "2^2 * 3");
+    assert_eq!(h.expect_input_text(3, "factor(0)"), "0");
+    assert_eq!(
+        h.expect_input_text(4, "factor(x^2 - 1)"),
+        "(x - 1) * (x + 1)"
+    );
+    assert_eq!(h.expect_input_text(5, "2*factor(12)"), "[4, 4; 6, 2]");
+    assert_eq!(h.expect_input_text(6, "a = factor(12)"), "[2, 2; 3, 1]");
+    assert_eq!(h.expect_input_text(7, "a"), "[2, 2; 3, 1]");
+}
+
+#[test]
 fn assignments_persist_failed_assignment_not_bound_and_lowering_rejects_before_worker() {
     if !pari_gp_available() {
         return;

@@ -574,8 +574,11 @@ SageMath in Settings for units and conversions.`
 - **Output normalization**: the worker normalizes GP output before displaying
   it and never leaks GP syntax such as `Mat(...)`, `~` column-vector marks,
   `O(...)` series terms, `Mod(...)`, raw `***` stderr blocks, or 38-digit
-  fixed reals; factor matrices display as products (for example `factor(12)` →
-  `2^2 * 3`), tiny `0.E-...*I` imaginary parts are dropped, modular values
+  fixed reals; direct `factor(...)` expressions display factor matrices as
+  products (for example `factor(12)` → `2^2 * 3` and `factor(1)` → `1`), while
+  factor assignments keep GP matrix text so display and later variable reads
+  match (composites such as `2*factor(12)` are not rewritten), tiny
+  `0.E-...*I` imaginary parts are dropped, modular values
   render as `a mod m`, and errors become structured `PARI/GP error (...)`
   messages (syntax errors as `PARI/GP syntax error: ...`) while the worker
   survives.

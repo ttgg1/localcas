@@ -298,6 +298,7 @@ ns = {"__name__": "pari_gp_worker_test"}
 exec(compile(source, "pari_gp_worker.py", "exec"), ns)
 
 normalize_text = ns["_normalize_text"]
+is_direct_factor_call = ns["_is_direct_factor_call"]
 format_error = ns["_format_gp_error"]
 validate_code = ns["_validate_code"]
 validate_assignment_name = ns["_validate_assignment_name"]
@@ -322,6 +323,23 @@ assert normalize_text("Mat([2, 2; 3, 1])", is_factor=True) == "2^2 * 3"
 assert normalize_text("[2, 2; 3, 1]", is_factor=True) == "2^2 * 3"
 assert normalize_text("[x - 1, 1; x + 1, 1]", is_factor=True) == "(x - 1) * (x + 1)"
 assert normalize_text("0", is_factor=True) == "0"
+assert normalize_text("matrix(0,2)", is_factor=True) == "1"
+assert normalize_text("Mat([])", is_factor=True) == "1"
+assert normalize_text("[]", is_factor=True) == "1"
+assert normalize_text("Mat([0, 1])", is_factor=True) == "0"
+assert normalize_text("[4, 4; 6, 2]", is_factor=False) == "[4, 4; 6, 2]"
+for direct in ("factor(12)", "factor(x^2-1)", "factor((x+1)^2)", " factor(1) "):
+    assert is_direct_factor_call(direct), direct
+for composite in (
+    "2*factor(12)",
+    "factor(12)^2",
+    "factor(12)+1",
+    "factor(12)*2",
+    "x + factor(12)",
+    "factor",
+    "factor(12",
+):
+    assert not is_direct_factor_call(composite), composite
 
 assert format_error("e_INV", 'error("inverse of 0")') == "PARI/GP error (e_INV): inverse of 0"
 assert "PARI/GP error (e_MISC)" in format_error("", "error(\"failed\")")

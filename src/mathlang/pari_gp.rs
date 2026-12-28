@@ -402,7 +402,12 @@ fn lower(expr: &Expr) -> Result<String, Diagnostic> {
             *span,
         )),
         Expr::Unary { op, expr, .. } => {
-            let inner = maybe_paren(expr, PREC_UNARY)?;
+            let rendered = lower(expr)?;
+            let inner = if precedence(expr) < PREC_UNARY || rendered.starts_with(['+', '-']) {
+                format!("({rendered})")
+            } else {
+                rendered
+            };
             match op {
                 UnaryOp::Neg => Ok(format!("-{inner}")),
                 UnaryOp::Pos => Ok(format!("+{inner}")),
@@ -464,18 +469,27 @@ fn binary_to_pari_gp(
     span: Span,
 ) -> Result<String, Diagnostic> {
     match op {
-        BinaryOp::Add => Ok(format!(
-            "{}+{}",
-            maybe_paren(lhs, PREC_ADD)?,
-            maybe_paren(rhs, PREC_ADD)?
-        )),
-        BinaryOp::Sub => {
-            let rhs_rendered = if precedence(rhs) <= PREC_ADD {
-                format!("({})", lower(rhs)?)
+        BinaryOp::Add => {
+            let lhs_rendered = maybe_paren(lhs, PREC_ADD)?;
+            let rhs_rendered = lower(rhs)?;
+            let rhs_rendered = if precedence(rhs) < PREC_ADD || rhs_rendered.starts_with(['+', '-'])
+            {
+                format!("({rhs_rendered})")
             } else {
-                lower(rhs)?
+                rhs_rendered
             };
-            Ok(format!("{}-{}", maybe_paren(lhs, PREC_ADD)?, rhs_rendered))
+            Ok(format!("{lhs_rendered}+{rhs_rendered}"))
+        }
+        BinaryOp::Sub => {
+            let lhs_rendered = maybe_paren(lhs, PREC_ADD)?;
+            let rhs_rendered = lower(rhs)?;
+            let rhs_rendered =
+                if precedence(rhs) <= PREC_ADD || rhs_rendered.starts_with(['+', '-']) {
+                    format!("({rhs_rendered})")
+                } else {
+                    rhs_rendered
+                };
+            Ok(format!("{lhs_rendered}-{rhs_rendered}"))
         }
         BinaryOp::Mul | BinaryOp::ImplicitMul => Ok(format!(
             "{}*{}",
@@ -1017,15 +1031,7 @@ fn factorial_atom(expr: &Expr) -> Result<String, Diagnostic> {
 
 fn additive_operand(expr: &Expr) -> Result<String, Diagnostic> {
     let rendered = lower(expr)?;
-    if precedence(expr) <= PREC_ADD
-        || matches!(
-            expr,
-            Expr::Unary {
-                op: UnaryOp::Neg,
-                ..
-            }
-        )
-    {
+    if precedence(expr) <= PREC_ADD || rendered.starts_with(['+', '-']) {
         Ok(format!("({rendered})"))
     } else {
         Ok(rendered)
