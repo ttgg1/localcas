@@ -2060,7 +2060,7 @@ fn qalculate_backend_switch_clears_stale_constants_source_filter() {
         let style = crate::app::scheme::math_style(&crate::app::scheme::default_scheme(), 1.0);
         let mut state = BrowserState::new(dir.path());
         state.set_constants_outcome(Ok(fixture_constants_catalog()));
-        state.constants_source = Some(source);
+        state.constants_source = Some(source.clone());
         assert!(state
             .constants_catalog
             .qalculate_catalog_entries()
@@ -2318,4 +2318,439 @@ fn pari_gp_constants_tab_shows_unavailable_note_without_rendering_stale_rows() {
     assert!(!all.contains("golden_ratio"), "{all}");
     assert!(!all.contains("SciPy"), "{all}");
     assert!(!all.contains("Qalculate! built-in"), "{all}");
+}
+
+fn inline_manifest_toml(id: &str, display: &str, catalog_kind: &str) -> String {
+    let catalog = if catalog_kind == "inline" {
+        r##"[catalog]
+kind = "inline"
+
+[[catalog.constants]]
+slug = "c"
+token = "#c"
+title = "Toy speed of light"
+description = "Toy physical constant from the manifest."
+value = "299792458"
+units = "m s^-1"
+physical = true
+aliases = ["speed_of_light", "light"]
+latex = "c"
+provenance = "Toy manifest constants"
+
+[[catalog.constants]]
+slug = "golden_ratio"
+token = "golden_ratio"
+title = "Toy golden ratio"
+description = "Toy mathematical constant from the manifest."
+value = "1.618033988749895"
+aliases = ["phi_toy"]
+"##
+    } else {
+        ""
+    };
+    format!(
+        r#"schema_version = 2
+
+[backend]
+id = "{id}"
+display_name = "{display}"
+code_label = "Toy"
+error_label = "Toy error"
+raw_code_label = "raw toy"
+thread_prefix = "toy"
+override_key = "toy_path"
+override_env = ""
+
+[discovery]
+mode = "direct"
+
+[worker]
+protocol = "json_lines"
+startup_timeout_secs = 5
+command = ["/bin/true"]
+args = []
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = false
+exact_rationals = true
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = true
+plots = false
+raw_code = false
+session_assignments = true
+replay = false
+advanced_helpers = false
+
+{catalog}
+
+[syntax]
+raw_prefix = "toy:"
+assignment_template = "{{name}} := {{value}}"
+constant_template = "const('{{name}}')"
+call_template = "{{name}}({{args}})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({{lhs}}, {{rhs}})"
+factorial_template = "fact({{expr}})"
+physical_constant_template = "const('{{name}}')"
+
+[syntax.constants]
+
+[syntax.functions]
+"#
+    )
+}
+
+#[test]
+fn manifest_inline_catalog_clears_stale_rows_and_handles_restart_errors() {
+    use crate::cas::load_manifest;
+
+    let dir = TestDir::new("manifest-inline-catalog");
+    let manifest = load_manifest(&inline_manifest_toml("toy_cas", "Toy CAS", "inline"))
+        .expect("inline manifest");
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert_eq!(state.constants_catalog.sage_entries().count(), 12);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 3);
+
+    state.set_active_manifest(&manifest);
+    assert!(state.constants_supported());
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        2
+    );
+    let c = state.constants_catalog.get("manifest:toy_cas:c").unwrap();
+    assert_eq!(c.source, ConstantSource::Manifest("Toy CAS".into()));
+    assert_eq!(c.insert, "#c");
+    assert_eq!(c.value, "299792458");
+    assert!(state
+        .constants_catalog
+        .get("manifest:toy_cas:golden_ratio")
+        .is_some());
+
+    // Worker/stale catalog outcomes cannot leak Sage/SciPy rows into inline.
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        2
+    );
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+
+    // Errors keep current manifest rows and never inject stale backend rows.
+    state.set_constants_outcome(Err("transport failed".into()));
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        2
+    );
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Error("transport failed".into())
+    );
+    state.set_constants_bridge_error("worker failed".into());
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        2
+    );
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Error("worker failed".into())
+    );
+
+    // Restart/reload resets to the clean manifest catalog.
+    state.reset_constants_for_restart();
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        2
+    );
+    assert_eq!(
+        state.selected_constant_id, None,
+        "stale selection is cleared when rows are replaced"
+    );
+    state.constants_source = Some(ConstantSource::Manifest("Toy CAS".into()));
+    state.reset_constants_for_restart();
+    assert_eq!(
+        state.constants_source,
+        Some(ConstantSource::Manifest("Toy CAS".into()))
+    );
+
+    // Switching to a none-catalog manifest leaves no stale manifest rows.
+    let none_manifest = load_manifest(&inline_manifest_toml("toy_none", "Toy None", "none"))
+        .expect("none manifest");
+    state.set_active_manifest(&none_manifest);
+    assert!(!state.constants_supported());
+    assert!(state.constants_catalog.entries.is_empty());
+    assert_eq!(state.constants_source, None);
+    match &state.constants_status {
+        ConstantsLoadState::Unavailable(message) => {
+            assert!(message.contains("Toy None"), "{message}");
+            assert!(message.contains("SageMath"), "{message}");
+            assert!(message.contains("Settings"), "{message}");
+        }
+        other => panic!("expected unavailable state, got {other:?}"),
+    }
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert!(state.constants_catalog.entries.is_empty());
+    assert_eq!(
+        state.browser_constants_entries_len_for_test(),
+        0,
+        "no stale cached rows"
+    );
+}
+
+trait BrowserConstantsTestExt {
+    fn browser_constants_entries_len_for_test(&self) -> usize;
+}
+
+impl BrowserConstantsTestExt for BrowserState {
+    fn browser_constants_entries_len_for_test(&self) -> usize {
+        self.constants_entries.len()
+    }
+}
+
+#[test]
+fn set_active_backend_resets_constants_even_for_builtin_manifests() {
+    use crate::cas::BackendId;
+
+    let dir = TestDir::new("builtin-reset-on-switch");
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 3);
+
+    // Direct setter (without a separate reset call) must clear stale rows.
+    state.set_active_backend(BackendId::Qalculate);
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(
+        state.constants_catalog.qalculate_catalog_entries().count(),
+        24
+    );
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+
+    state.set_active_backend(BackendId::Maxima);
+    assert!(state.constants_catalog.entries.is_empty());
+    assert!(matches!(
+        state.constants_status,
+        ConstantsLoadState::Unavailable(_)
+    ));
+}
+
+#[test]
+fn manifest_worker_without_physical_capability_uses_manifest_display_name() {
+    use crate::cas::load_manifest;
+
+    let dir = TestDir::new("manifest-worker-no-physical");
+    let mut source = inline_manifest_toml("toy_caps", "Toy Caps", "inline");
+    source = source.replace(
+        "[catalog]\nkind = \"inline\"",
+        "[catalog]\nkind = \"worker\"",
+    );
+    source = source.replace("physical_constants = true", "physical_constants = false");
+    let constants_start = source.find("[[catalog.constants]]").unwrap();
+    let syntax_start = source.find("[syntax]").unwrap();
+    source.replace_range(constants_start..syntax_start, "");
+    let manifest = load_manifest(&source).expect("worker manifest");
+    let mut state = BrowserState::new(dir.path());
+    state.set_active_manifest(&manifest);
+    assert!(!state.constants_supported());
+    let message = state.constants_unavailable_message();
+    assert!(message.contains("Toy Caps"), "{message}");
+    assert!(!message.contains("toy_caps"), "{message}");
+}
+
+#[test]
+fn manifest_without_catalog_is_capability_gated_even_when_physical_true() {
+    use crate::cas::load_manifest;
+
+    let dir = TestDir::new("manifest-no-catalog");
+    let manifest = load_manifest(&inline_manifest_toml(
+        "toy_no_catalog",
+        "Toy No Catalog",
+        "none",
+    ))
+    .expect("manifest");
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    state.set_active_manifest(&manifest);
+    assert!(!state.constants_supported());
+    assert!(state.constants_catalog.entries.is_empty());
+    let message = state.constants_unavailable_message();
+    assert!(message.contains("Toy No Catalog"), "{message}");
+    assert!(message.contains("Settings"), "{message}");
+}
+
+#[test]
+fn manifest_inline_catalog_ui_renders_only_manifest_entries() {
+    use crate::cas::load_manifest;
+
+    let dir = TestDir::new("manifest-inline-ui");
+    let manifest =
+        load_manifest(&inline_manifest_toml("toy_cas", "Toy CAS", "inline")).expect("manifest");
+    let ctx = egui::Context::default();
+    let mut renderer = MathRenderer::new(&ctx);
+    let style = crate::app::scheme::math_style(&crate::app::scheme::default_scheme(), 1.0);
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    state.set_active_manifest(&manifest);
+    state.open_constants();
+    let size = egui::vec2(1000.0, 1200.0);
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _action, _copied) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("manifest-defined constants catalog"), "{all}");
+    assert!(all.contains("Toy speed of light"), "{all}");
+    assert!(all.contains("#c"), "{all}");
+    assert!(all.contains("Toy CAS"), "{all}");
+    assert!(!all.contains("Sage ·"), "{all}");
+    assert!(!all.contains("SciPy ·"), "{all}");
+    assert!(
+        !all.contains("golden_ratio") || all.contains("Toy golden ratio"),
+        "{all}"
+    );
+
+    assert!(state.select_constant("manifest:toy_cas:c"));
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _action, _copied) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    for needle in [
+        "Toy speed of light",
+        "Copy insertion",
+        "Manifest provenance",
+        "Toy manifest constants",
+        "299792458",
+        "Insert into input",
+    ] {
+        assert!(all.contains(needle), "missing {needle:?} in {all}");
+    }
+    assert!(!all.contains("Copy Sage"), "{all}");
+    assert!(!all.contains("SciPy key"), "{all}");
+    assert!(!all.contains("Qalculate!"), "{all}");
+}
+
+#[test]
+fn manifest_external_catalog_loads_rows_and_handles_restart_errors() {
+    use crate::cas::load_manifest_file;
+
+    let dir = TestDir::new("manifest-external-catalog");
+    let source = inline_manifest_toml("toy_external", "Toy External", "inline");
+    let catalog_start = source.find("[catalog]").expect("catalog table");
+    let syntax_start = source.find("\n[syntax]\n").expect("syntax table");
+    let external_source = format!(
+        "{}[catalog]\nkind = \"external\"\npath = \"constants.toml\"\n{}",
+        &source[..catalog_start],
+        &source[syntax_start..]
+    );
+    let manifest_path = dir.path().join("toy_external.toml");
+    fs::write(&manifest_path, external_source).expect("write external manifest");
+    fs::write(
+        dir.path().join("constants.toml"),
+        r##"[[constants]]
+slug = "c"
+token = "#c"
+title = "Toy speed of light"
+description = "Toy physical constant from external TOML."
+value = "299792458"
+units = "m s^-1"
+physical = true
+category = "physical"
+aliases = ["speed_of_light"]
+provenance = "Toy external file"
+
+[[constants]]
+slug = "golden_ratio"
+token = "golden_ratio"
+title = "Toy golden ratio"
+description = "Toy mathematical constant from external TOML."
+value = "1.618"
+physical = false
+category = "mathematical"
+aliases = ["phi_toy"]
+"##,
+    )
+    .expect("write external catalog");
+    let manifest = load_manifest_file(&manifest_path).expect("external manifest loads");
+
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    state.set_active_manifest(&manifest);
+    assert!(state.constants_supported());
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        2
+    );
+    let c = state
+        .constants_catalog
+        .get("manifest:toy_external:c")
+        .expect("external c row");
+    assert_eq!(c.source, ConstantSource::Manifest("Toy External".into()));
+    assert_eq!(c.insert, "#c");
+    assert_eq!(c.value, "299792458");
+    assert_eq!(c.codata.as_deref(), Some("Toy external file"));
+    let rows = crate::assist::constant_picker_rows(&state.constants_catalog, "speed_of_light");
+    assert!(rows.iter().any(|row| row.insert_text == "#speed_of_light"));
+    let fixes = crate::assist::quick_fixes_for_error_with_prefix(
+        "#sped_of_light",
+        &state.constants_catalog,
+        &[],
+        "toy:",
+    );
+    assert!(fixes.iter().any(|fix| fix.new_input == "#c"));
+
+    // Worker/stale outcomes do not leak rows; errors preserve external rows.
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        2
+    );
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    state.set_constants_outcome(Err("transport failed".into()));
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        2
+    );
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Error("transport failed".into())
+    );
+    state.reset_constants_for_restart();
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        2
+    );
 }

@@ -1,4 +1,4 @@
-use crate::cas::BackendId;
+use crate::cas::{BackendMetadata, BackendRegistry};
 use crate::help;
 use crate::help::Template;
 
@@ -30,6 +30,7 @@ impl LocalCasApp {
         } else {
             let active_id = selected_entry(&self.session).map(|entry| entry.id);
             let total = entries.len();
+            let registry = self.registry.clone();
             egui::ScrollArea::vertical()
                 .id_salt("desk_history_scroll")
                 .auto_shrink([false, false])
@@ -37,7 +38,7 @@ impl LocalCasApp {
                     for row in row_range {
                         let index = total - 1 - row;
                         let entry = &entries[index];
-                        if history_row(ui, entry, active_id == Some(entry.id), &scheme) {
+                        if history_row(ui, entry, active_id == Some(entry.id), &scheme, &registry) {
                             clicked_id = Some(entry.id);
                         }
                     }
@@ -65,13 +66,15 @@ impl LocalCasApp {
                 {
                     let style = math_style(&self.active_scheme(), ui.ctx().pixels_per_point());
                     let compiled = self.compiled_input.as_ref().map(|(_, result)| result);
+                    let raw_badge = self.active_code_label();
                     ui.vertical_centered(|ui| {
                         ui.add_space(6.0);
-                        preview_rect = Some(preview::show_large_input_preview(
+                        preview_rect = Some(preview::show_large_input_preview_with_label(
                             ui,
                             &mut self.renderer,
                             compiled,
                             &style,
+                            &raw_badge,
                         ));
                         ui.add_space(6.0);
                     });
@@ -129,6 +132,7 @@ impl LocalCasApp {
                 bridge,
                 typst,
                 tour_targets,
+                registry,
                 ..
             } = self;
             match selected_entry(session) {
@@ -145,6 +149,7 @@ impl LocalCasApp {
                         &browser.constants_catalog,
                         &session_names,
                         &capabilities,
+                        registry,
                     );
                     tour_targets.insert(TourTarget::DeskResult, rect);
                     request
@@ -189,11 +194,22 @@ impl LocalCasApp {
     }
 }
 
+fn history_code_prefix(metadata: &BackendMetadata) -> String {
+    if metadata.id == "sage" {
+        format!("{}:", metadata.code_label)
+    } else if metadata.id == "qalculate" {
+        format!("{} code:", metadata.display_name)
+    } else {
+        format!("{} code:", metadata.code_label)
+    }
+}
+
 fn history_row(
     ui: &mut egui::Ui,
     entry: &HistoryEntry,
     active: bool,
     scheme: &super::scheme::ColorScheme,
+    registry: &BackendRegistry,
 ) -> bool {
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 28.0), egui::Sense::click());
@@ -219,22 +235,14 @@ fn history_row(
     } else {
         entry.input.as_str()
     };
+    let metadata = registry.metadata_or_fallback(entry.backend);
     let tooltip = if entry.sage_display.is_empty() {
-        format!("{}\nBackend: {}", entry.input, entry.backend.display_name())
+        format!("{}\nBackend: {}", entry.input, metadata.display_name)
     } else {
-        let code_prefix = match entry.backend {
-            BackendId::Sage => "Sage:",
-            BackendId::SymPy => "SymPy code:",
-            BackendId::Maxima => "Maxima code:",
-            BackendId::Qalculate => "Qalculate! code:",
-            BackendId::PariGp => "PARI/GP code:",
-        };
+        let code_prefix = history_code_prefix(&metadata);
         format!(
             "{}\nBackend: {}\n{} {}",
-            entry.input,
-            entry.backend.display_name(),
-            code_prefix,
-            entry.sage_display
+            entry.input, metadata.display_name, code_prefix, entry.sage_display
         )
     };
 
@@ -246,7 +254,7 @@ fn history_row(
     );
     child.style_mut().interaction.selectable_labels = false;
     result_card::status_dot(&mut child, &entry.outcome, scheme);
-    preview::backend_badge(&mut child, entry.backend);
+    preview::backend_badge_named(&mut child, &metadata.display_name);
     let label = egui::Label::new(egui::RichText::new(row_text).monospace().color(text_color))
         .truncate()
         .selectable(false);

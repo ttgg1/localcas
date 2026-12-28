@@ -1099,25 +1099,31 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "configured SymPy Python",
         "mpmath values at default precision",
         "TOML",
-        "schema_version = 1",
+        "schema_version = 2",
         "src/cas/manifests/maxima.toml",
         "src/cas/manifests/qalculate.toml",
         "src/cas/manifests/pari_gp.toml",
         "control characters in template sources",
-        "`./` path segments",
+        "`./`/`..` script paths",
         "executable validation",
-        "runtime-only",
-        "pure integration seam",
-        "not the default app runtime yet",
-        "dynamic backend loading",
-        "#94",
+        "`[discovery.target]`",
+        "user manifest",
+        "`$XDG_CONFIG_HOME/localcas/manifests`",
+        "lowering = \"manifest\"",
+        "builtin_adapter",
+        "External adapter protocol and normalization limits",
+        "json_lines",
+        "shell interpolation",
+        "per file",
+        "TOML manifest schema",
+        "no manifest result-normalization rules",
         "no network",
         "cargo test --features pari-tests",
         "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
         "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -D warnings",
         "cargo test --test pari_backend --features pari-tests",
         "skipping PARI/GP backend integration tests",
-        "never launches `gp`",
+        "never launches `qalc`, `gp`",
     ] {
         assert!(
             backends_normalized.contains(needle),
@@ -1173,7 +1179,11 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "12 static Sage mathematical constants",
                 "Physical constants are unavailable in the Maxima backend",
                 "no network",
-                "#94",
+                "`$XDG_CONFIG_HOME/localcas/manifests`",
+                "schema_version = 2",
+                "builtin_adapter",
+                "no manifest result-normalization rules",
+                "per-file errors",
                 "Qalculate!",
                 "Qalculate! executable",
                 "qalc_path",
@@ -1202,9 +1212,14 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Copy Maxima",
                 "provenance",
                 "no network",
-                "pure schema/lowering seam",
-                "runtime discovery remains authoritative",
-                "#94",
+                "schema_version = 2",
+                "`$XDG_CONFIG_HOME/localcas/manifests`",
+                "`[discovery.target]`",
+                "custom backend",
+                "generic `manifest` engine",
+                "builtin_adapter",
+                "stay inside the manifest directory",
+                "per-file errors",
                 "Qalculate!",
                 "unsupported by Qalculate! backend",
                 "Copy Qalculate",
@@ -1237,7 +1252,11 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "12 static Sage mathematical constants",
                 "no unit metadata",
                 "no network",
-                "#94",
+                "schema_version = 2",
+                "`$XDG_CONFIG_HOME/localcas/manifests`",
+                "inline",
+                "`ConstantSource::Manifest`",
+                "per-file errors",
                 "Qalculate!",
                 "Qalculate! built-in catalog",
                 "5 mathematical plus 19 physical constants",
@@ -1684,7 +1703,7 @@ fn guide_documents_pari_gp_limits_and_test_commands() {
         "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -d warnings",
         "cargo test --test pari_backend --features pari-tests",
         "skipping pari/gp backend integration tests",
-        "never launches `gp`",
+        "never launches `qalc`, `gp`",
     ] {
         assert!(
             backends.contains(&normalize(needle)),
@@ -1717,7 +1736,7 @@ fn guide_documents_pari_gp_limits_and_test_commands() {
         "copy pari/gp",
         "pari/gp code:",
         "src/cas/manifests/pari_gp.toml",
-        "pari/gp custom executable discovery is runtime-only in the schema v1 manifest",
+        "manifest `[discovery.target]` metadata",
         "cargo test --features pari-tests",
         "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
         "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -d warnings",
@@ -1841,4 +1860,237 @@ fn guide_pari_gp_lowering_examples_match_actual_lowering() {
             );
         }
     }
+}
+
+#[test]
+fn docs_document_manifest_v2_runtime_and_reject_stale_v1_claims() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let mut corpus = String::from(include_str!("../../README.md"));
+    corpus.push_str(include_str!("../../docs/guide/backends.md"));
+    corpus.push_str(include_str!("../../docs/guide/getting-started.md"));
+    corpus.push_str(include_str!("../../docs/guide/browser-settings-export.md"));
+    corpus.push_str(include_str!("../../docs/guide/raw-sage-and-diagnostics.md"));
+    corpus.push_str(include_str!("../../docs/guide/constants-and-units.md"));
+    for entry in crate::help::all_entries() {
+        corpus.push_str(entry.summary);
+        corpus.push_str(entry.note.unwrap_or_default());
+        corpus.push_str(&entry.syntax.join(" "));
+    }
+    let corpus = normalize(&corpus);
+
+    for needle in [
+        "schema_version = 2",
+        "schema v2",
+        "`$xdg_config_home/localcas/manifests`",
+        "add a backend with toml without rust changes",
+        "external adapter",
+        "json-lines",
+        "builtin_adapter",
+        "lowering = \"manifest\"",
+        "per-file errors",
+        "no manifest result-normalization rules",
+        "no shell interpolation",
+        "symlink escapes",
+        "executable bit",
+        "unsupported by",
+        "select sagemath in settings",
+    ] {
+        let needle = normalize(needle);
+        assert!(
+            corpus.contains(&needle),
+            "docs/Help missing manifest v2 documentation needle {needle:?}"
+        );
+    }
+
+    for stale in [
+        "schema v1",
+        "schema_version = 1",
+        "pure integration seam",
+        "not the default app runtime yet",
+        "not the default runtime yet",
+        "dynamic backend loading ui",
+        "#94",
+        "runtime-only in the schema v1 manifest",
+        "runtime-only in schema v1",
+        "maxima custom executable discovery is runtime-only",
+        "qalculate! custom executable discovery is runtime-only",
+        "pari/gp custom executable discovery is runtime-only",
+        "unknown backend ids fall back to sagemath without failing startup",
+    ] {
+        let stale = normalize(stale);
+        assert!(
+            !corpus.contains(&stale),
+            "docs/Help still contains stale manifest claim {stale:?}"
+        );
+    }
+}
+
+#[test]
+fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    let readme = normalize(include_str!("../../README.md"));
+    let adr = normalize(include_str!("../../docs/adr/0001-multiple-cas-backends.md"));
+    let backends = normalize(include_str!("../../docs/guide/backends.md"));
+    let constants = normalize(include_str!("../../docs/guide/constants-and-units.md"));
+    let browser = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
+
+    // Inline catalog entries require aliases; only units/physical/latex/
+    // provenance are optional (matching parse_catalog_constants).
+    let catalog_fact = "(`slug`, `token`, `title`, `description`, `value`, `aliases`, and optional `units`, `physical`, `latex`, `provenance`)";
+    for (path, doc) in [
+        ("README.md", &readme),
+        ("docs/adr/0001-multiple-cas-backends.md", &adr),
+        ("docs/guide/backends.md", &backends),
+        ("docs/guide/constants-and-units.md", &constants),
+    ] {
+        assert!(
+            doc.contains(&normalize(catalog_fact)),
+            "{path} missing exact inline catalog required/optional field order"
+        );
+        assert!(
+            !doc.contains("optional `units`, `physical`, `aliases`"),
+            "{path} incorrectly marks aliases optional"
+        );
+    }
+    assert!(readme.contains(&normalize(
+        "(`slug`, `token`, `title`, `description`, `value`, `aliases`, and optional `units`, `physical`, `latex`, `provenance`)"
+    )));
+
+    // [discovery.target] requires program_candidates, version_args, and
+    // missing_error; version_marker, version_source, program_env, version_env,
+    // override_error, and command_label are optional (matching
+    // parse_discovery_target).
+    assert!(readme.contains(&normalize(
+        "required `program_candidates`, `version_args`, `missing_error`, and optional `version_marker`, `version_source = \"stdout\" | \"stderr\" | \"both\"` (default `\"both\"`), `program_env`, `version_env`, `override_error`, and `command_label`"
+    )));
+    assert!(adr.contains(&normalize(
+        "required `program_candidates`, `version_args`, and `missing_error`, plus optional `version_marker`, `version_source = \"stdout\" | \"stderr\" | \"both\"` (default `\"both\"`), `program_env`, `version_env`, `override_error`, and `command_label`"
+    )));
+    assert!(backends.contains(&normalize(
+        "required `program_candidates`, `version_args`, `missing_error` and optional `version_marker`, `version_source` (default `\"both\"`), `program_env`, `version_env`, `override_error`, `command_label`"
+    )));
+    for (path, doc) in [
+        ("README.md", &readme),
+        ("docs/adr/0001-multiple-cas-backends.md", &adr),
+        ("docs/guide/backends.md", &backends),
+    ] {
+        assert!(
+            !doc.contains("`program_candidates`, `version_args`, `version_marker`"),
+            "{path} still lists version_marker as required target metadata"
+        );
+        assert!(
+            !doc.contains("`program_candidates`, `version_args`, `version_source`"),
+            "{path} still lists version_source as required target metadata"
+        );
+    }
+
+    // Task 6 schema additions (steps/targets/external/oneshot) are documented
+    // across README/ADR/guides with accurate validation constraints.
+    for (path, doc) in [
+        ("README.md", &readme),
+        ("docs/adr/0001-multiple-cas-backends.md", &adr),
+        ("docs/guide/backends.md", &backends),
+    ] {
+        for needle in [
+            "oneshot_cli",
+            "prelude_args",
+            "prelude_file",
+            "output_framing",
+            "[[worker.output_rules]]",
+            "version_regex",
+            "probe_timeout_secs",
+            "startup_error",
+            "kind = \"external\"",
+            "`catalog.path`",
+            "256 KiB",
+        ] {
+            assert!(
+                doc.contains(&normalize(needle)),
+                "{path} missing Task 6 schema documentation needle {needle:?}"
+            );
+        }
+    }
+    for (path, doc) in [
+        ("README.md", &readme),
+        ("docs/guide/backends.md", &backends),
+        ("docs/guide/constants-and-units.md", &constants),
+        ("docs/guide/browser-settings-export.md", &browser),
+    ] {
+        for needle in ["external", "256"] {
+            assert!(
+                doc.contains(needle),
+                "{path} missing external catalog documentation needle {needle:?}"
+            );
+        }
+    }
+    assert!(normalize(&readme).contains("session_assignments = false"));
+    assert!(normalize(&backends).contains("session_assignments = false"));
+    assert!(normalize(&adr).contains("session_assignments = false"));
+
+    // Custom manifest provenance, copy labels, tooltips, and catalog reset
+    // rules are documented in the secondary guides too.
+    for needle in [
+        "Copy <custom code_label>",
+        "display_name",
+        "raw custom id fallback",
+        "custom manifests with `inline` install their manifest-defined catalog ready",
+        "`worker` reloads the worker runtime constants catalog (SciPy constants on SageMath/SymPy)",
+        "`qalculate` uses the built-in catalog",
+        "`none` shows a capability-aware unavailable note",
+        "custom manifest override fields follow discovery: Python interpreter for `python_probe` without a target, executable for `[discovery.target]`, hidden for `direct` without a target",
+    ] {
+        assert!(
+            browser.contains(&normalize(needle)),
+            "browser-settings-export guide missing custom manifest needle {needle:?}"
+        );
+    }
+    for needle in [
+        "Copy <custom code_label>",
+        "display name for provenance badges",
+        "`inline` installs the manifest-defined catalog ready",
+        "`worker` reloads the worker runtime constants catalog (SciPy constants on SageMath/SymPy)",
+        "`qalculate` uses the built-in Qalculate! catalog",
+        "`none` shows a capability-aware unavailable note",
+    ] {
+        assert!(
+            constants.contains(&normalize(needle)),
+            "constants guide missing custom manifest needle {needle:?}"
+        );
+    }
+    for needle in [
+        "When TOML alone suffices vs an adapter script",
+        "TOML alone configures a local backend whose worker is an existing executable/CLI launched with `[worker] command`",
+        "Write an adapter script referenced by `external_script` or `embedded_script`",
+    ] {
+        assert!(
+            readme.contains(&normalize(needle)) && backends.contains(&normalize(needle)),
+            "README/backends guide missing TOML-vs-adapter documentation needle {needle:?}"
+        );
+    }
+    for needle in [
+        "Unit tables map unit tokens for lowering only",
+        "exact offline unit catalog metadata (factors, dimensions, previews, aliases) remains built-in",
+        "manifests cannot declare a separate units catalog or external units file",
+        "override_env",
+        "`direct` discovery without a target",
+    ] {
+        assert!(
+            readme.contains(&normalize(needle)) && backends.contains(&normalize(needle)),
+            "README/backends guide missing manifest override/units documentation needle {needle:?}"
+        );
+    }
+    assert!(backends.contains(&normalize(
+        "Desk history tooltips show `Sage:` (SageMath), `Qalculate! code:` (Qalculate!), or `<code_label> code:` otherwise"
+    )));
+    assert!(backends.contains("`<custom code_label> code:`"));
+    assert!(!backends.contains("thread/code metadata"));
 }

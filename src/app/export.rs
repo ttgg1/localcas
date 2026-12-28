@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
@@ -14,6 +14,8 @@ use image::ImageEncoder;
 
 use super::state::{ExportFormat, HistoryEntry, Outcome, Session, Settings};
 use super::typst::{strip_typst_delimiters, typst_math_input, PANDOC_DEFAULT};
+use crate::cas::registry::builtin_registry;
+use crate::cas::{BackendId, BackendRegistry};
 use crate::mathlang::CalculationKind;
 
 pub const TYPST_TEMPLATE_MARKER: &str = "// LOCALCAS_HISTORY_BODY";
@@ -219,14 +221,64 @@ enum ExportLine {
     },
 }
 
-fn input_expr(entry: &HistoryEntry) -> RenderedExpr {
+#[derive(Debug, Clone, Default)]
+struct RawPrefixes {
+    map: BTreeMap<BackendId, String>,
+}
+
+impl RawPrefixes {
+    fn builtins() -> Self {
+        Self::from_registry(builtin_registry())
+    }
+
+    fn from_registry(registry: &BackendRegistry) -> Self {
+        let map = registry
+            .manifests()
+            .into_iter()
+            .filter_map(|manifest| {
+                Some((manifest.backend_id()?, manifest.syntax.raw_prefix.clone()))
+            })
+            .collect();
+        Self { map }
+    }
+
+    fn prefix(&self, backend: BackendId) -> Option<&str> {
+        self.map.get(&backend).map(String::as_str)
+    }
+}
+
+fn has_raw_prefix_syntax(input: &str) -> bool {
+    let trimmed = input.trim_start();
+    let Some(end) = trimmed.find(':') else {
+        return false;
+    };
+    let prefix = &trimmed[..end];
+    !prefix.is_empty()
+        && prefix
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_alphabetic())
+        && prefix
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
+}
+
+fn input_expr(entry: &HistoryEntry, prefixes: &RawPrefixes) -> RenderedExpr {
+    let trimmed_input = entry.input.trim();
+    let manifest_prefix = prefixes.prefix(entry.backend);
     let raw_input = matches!(entry.kind, CalculationKind::RawSage)
-        || entry.input.trim_start().starts_with("sage:");
+        || manifest_prefix
+            .is_some_and(|prefix| !prefix.is_empty() && trimmed_input.starts_with(prefix))
+        || has_raw_prefix_syntax(trimmed_input);
     if raw_input {
-        let raw = if !entry.input.trim().is_empty() {
-            entry.input.trim().to_string()
+        let raw = if !trimmed_input.is_empty() {
+            trimmed_input.to_string()
         } else if !entry.sage_display.trim().is_empty() {
-            format!("sage: {}", entry.sage_display)
+            let prefix = manifest_prefix
+                .filter(|prefix| !prefix.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("{}:", entry.backend.as_str()));
+            format!("{prefix} {}", entry.sage_display.trim())
         } else {
             String::new()
         };
@@ -340,10 +392,14 @@ fn relation_for(entry: &HistoryEntry, result: &RenderedExpr) -> Relation {
     }
 }
 
-fn build_lines(entries: &[HistoryEntry], clean: bool) -> Result<Vec<ExportLine>, String> {
+fn build_lines(
+    entries: &[HistoryEntry],
+    clean: bool,
+    prefixes: &RawPrefixes,
+) -> Result<Vec<ExportLine>, String> {
     let mut lines = Vec::new();
     for entry in entries {
-        let input = input_expr(entry);
+        let input = input_expr(entry, prefixes);
         match &entry.outcome {
             Outcome::Pending => continue,
             Outcome::Value {
@@ -538,7 +594,27 @@ pub fn render_latex_document_with_clean_images<I>(
 where
     I: Fn(u64, &Path) -> String,
 {
-    let lines = build_lines(entries, clean)?;
+    let prefixes = RawPrefixes::builtins();
+    render_latex_document_with_clean_images_prefixes(
+        entries,
+        preamble_setting,
+        clean,
+        image_path,
+        &prefixes,
+    )
+}
+
+fn render_latex_document_with_clean_images_prefixes<I>(
+    entries: &[HistoryEntry],
+    preamble_setting: Option<&str>,
+    clean: bool,
+    image_path: I,
+    prefixes: &RawPrefixes,
+) -> Result<String, String>
+where
+    I: Fn(u64, &Path) -> String,
+{
+    let lines = build_lines(entries, clean, prefixes)?;
     let preamble = resolve_latex_preamble(preamble_setting);
     let body = lines
         .iter()
@@ -710,6 +786,7 @@ where
     )
 }
 
+#[allow(dead_code)]
 pub fn render_typst_document_with_clean<F>(
     entries: &[HistoryEntry],
     template_setting: Option<&str>,
@@ -753,7 +830,30 @@ where
     F: FnMut(&str) -> Result<String, String>,
     I: Fn(u64, &Path) -> String,
 {
-    let lines = build_lines(entries, clean)?;
+    let prefixes = RawPrefixes::builtins();
+    render_typst_document_with_clean_images_prefixes(
+        entries,
+        template_setting,
+        clean,
+        convert,
+        image_path,
+        &prefixes,
+    )
+}
+
+fn render_typst_document_with_clean_images_prefixes<F, I>(
+    entries: &[HistoryEntry],
+    template_setting: Option<&str>,
+    clean: bool,
+    convert: &mut F,
+    image_path: I,
+    prefixes: &RawPrefixes,
+) -> Result<String, String>
+where
+    F: FnMut(&str) -> Result<String, String>,
+    I: Fn(u64, &Path) -> String,
+{
+    let lines = build_lines(entries, clean, prefixes)?;
     let template = resolve_typst_template(template_setting)?;
     let mut rendered = Vec::with_capacity(lines.len());
     for line in &lines {
@@ -1126,15 +1226,28 @@ fn write_final_output(
 // ---------------------------------------------------------------------------
 
 pub fn run_export(request: &ExportRequest, cancel: Option<&AtomicBool>) -> Result<PathBuf, String> {
+    run_export_with_registry(request, cancel, None)
+}
+
+/// Run an export using backend manifest metadata from `registry` (for example
+/// custom raw-input prefixes); `None` uses the built-in manifests.
+pub fn run_export_with_registry(
+    request: &ExportRequest,
+    cancel: Option<&AtomicBool>,
+    registry: Option<&BackendRegistry>,
+) -> Result<PathBuf, String> {
     if !has_exportable_history(&request.entries) {
         return Err("Nothing to export: calculation history has no completed entries".to_string());
     }
     check_cancel(cancel)?;
+    let prefixes = registry
+        .map(RawPrefixes::from_registry)
+        .unwrap_or_else(RawPrefixes::builtins);
     let timestamp = request.output.timestamp_override.unwrap_or_else(now_secs);
     match request.format {
-        ExportFormat::Latex => export_latex(request, timestamp, cancel),
-        ExportFormat::Typst => export_typst(request, timestamp, cancel),
-        ExportFormat::Pdf => export_pdf(request, timestamp, cancel),
+        ExportFormat::Latex => export_latex(request, timestamp, cancel, &prefixes),
+        ExportFormat::Typst => export_typst(request, timestamp, cancel, &prefixes),
+        ExportFormat::Pdf => export_pdf(request, timestamp, cancel, &prefixes),
     }
 }
 
@@ -1142,13 +1255,16 @@ fn export_latex(
     request: &ExportRequest,
     timestamp: u64,
     cancel: Option<&AtomicBool>,
+    prefixes: &RawPrefixes,
 ) -> Result<PathBuf, String> {
     let plots = available_plot_images(&request.entries);
     if plots.is_empty() {
-        let content = render_latex_document_with_clean(
+        let content = render_latex_document_with_clean_images_prefixes(
             &request.entries,
             request.latex_preamble.as_deref(),
             request.clean,
+            |_, path| path.display().to_string(),
+            prefixes,
         )?;
         check_cancel(cancel)?;
         return write_final_output(
@@ -1172,7 +1288,7 @@ fn export_latex(
             (*entry_id, asset_path.to_string_lossy().into_owned())
         })
         .collect();
-    let content = render_latex_document_with_clean_images(
+    let content = render_latex_document_with_clean_images_prefixes(
         &request.entries,
         request.latex_preamble.as_deref(),
         request.clean,
@@ -1182,6 +1298,7 @@ fn export_latex(
                 .cloned()
                 .unwrap_or_else(|| path.display().to_string())
         },
+        prefixes,
     )?;
     check_cancel(cancel)?;
 
@@ -1222,6 +1339,7 @@ fn export_typst(
     request: &ExportRequest,
     timestamp: u64,
     cancel: Option<&AtomicBool>,
+    prefixes: &RawPrefixes,
 ) -> Result<PathBuf, String> {
     // Validate the template (and marker) before touching the output directory.
     resolve_typst_template(request.typst_template.as_deref())?;
@@ -1239,19 +1357,22 @@ fn export_typst(
         convert_latex_to_typst(request.pandoc.as_deref(), latex, request.timeout, cancel)
     };
     let content = if plots.is_empty() {
-        render_typst_document_with_clean(
+        render_typst_document_with_clean_images_prefixes(
             &request.entries,
             request.typst_template.as_deref(),
             request.clean,
             &mut convert,
+            |_, path| path.display().to_string(),
+            prefixes,
         )?
     } else {
-        render_typst_document_with_clean_images(
+        render_typst_document_with_clean_images_prefixes(
             &request.entries,
             request.typst_template.as_deref(),
             request.clean,
             &mut convert,
             |entry_id, _path| format!("{assets_name}/{}", plot_asset_name(entry_id)),
+            prefixes,
         )?
     };
     check_cancel(cancel)?;
@@ -1300,6 +1421,7 @@ fn export_pdf(
     request: &ExportRequest,
     timestamp: u64,
     cancel: Option<&AtomicBool>,
+    prefixes: &RawPrefixes,
 ) -> Result<PathBuf, String> {
     resolve_typst_template(request.typst_template.as_deref())?;
     let temp = TempExportDir::new()?;
@@ -1322,7 +1444,7 @@ fn export_pdf(
     let mut convert = |latex: &str| {
         convert_latex_to_typst(request.pandoc.as_deref(), latex, request.timeout, cancel)
     };
-    let content = render_typst_document_with_clean_images(
+    let content = render_typst_document_with_clean_images_prefixes(
         &request.entries,
         request.typst_template.as_deref(),
         request.clean,
@@ -1334,6 +1456,7 @@ fn export_pdf(
                 path.display().to_string()
             }
         },
+        prefixes,
     )?;
     check_cancel(cancel)?;
     let input_path = temp_dir.join("document.typ");
@@ -1428,6 +1551,26 @@ impl ExportManager {
     }
 
     pub fn start(&mut self, ctx: &egui::Context, request: ExportRequest) -> bool {
+        self.start_inner(ctx, request, None)
+    }
+
+    /// Start an export with backend registry metadata for manifest raw
+    /// prefixes and labels.
+    pub fn start_with_registry(
+        &mut self,
+        ctx: &egui::Context,
+        request: ExportRequest,
+        registry: Arc<BackendRegistry>,
+    ) -> bool {
+        self.start_inner(ctx, request, Some(registry))
+    }
+
+    fn start_inner(
+        &mut self,
+        ctx: &egui::Context,
+        request: ExportRequest,
+        registry: Option<Arc<BackendRegistry>>,
+    ) -> bool {
         if self.running || !has_exportable_history(&request.entries) {
             return false;
         }
@@ -1440,7 +1583,14 @@ impl ExportManager {
         let spawn_result = thread::Builder::new()
             .name("localcas-export".to_string())
             .spawn(move || {
-                let result = run_export(&request, Some(cancel.as_ref()));
+                let result = match registry {
+                    Some(registry) => run_export_with_registry(
+                        &request,
+                        Some(cancel.as_ref()),
+                        Some(registry.as_ref()),
+                    ),
+                    None => run_export(&request, Some(cancel.as_ref())),
+                };
                 let _ = tx.send(result);
                 repaint_ctx.request_repaint();
             });

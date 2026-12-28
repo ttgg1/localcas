@@ -5363,14 +5363,14 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
+        move |id: BackendId, overrides: &std::collections::BTreeMap<String, String>| {
             spawns_clone.lock().unwrap().push((
                 id,
-                sage_python,
-                sympy_python,
-                maxima_path,
-                qalc_path,
-                gp_path,
+                overrides.get("sage_python").cloned(),
+                overrides.get("sympy_python").cloned(),
+                overrides.get("maxima_path").cloned(),
+                overrides.get("qalc_path").cloned(),
+                overrides.get("gp_path").cloned(),
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -5447,7 +5447,10 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
     // the selected backend with its override.
     app.open_settings(&ctx);
     app.settings_backend = BackendId::SymPy;
-    app.settings_sympy_python = "/custom/sympy-python".to_string();
+    app.settings_overrides.insert(
+        "sympy_python".to_string(),
+        "/custom/sympy-python".to_string(),
+    );
     app.status = BackendStatus::Error("full probe details".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
@@ -5501,7 +5504,10 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
 
     // Saving a changed active interpreter restarts the active backend.
     app.open_settings(&ctx);
-    app.settings_sympy_python = "/second/sympy-python".to_string();
+    app.settings_overrides.insert(
+        "sympy_python".to_string(),
+        "/second/sympy-python".to_string(),
+    );
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let save_pos = button_center(&texts, "Save");
@@ -6141,14 +6147,14 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
+        move |id: BackendId, overrides: &std::collections::BTreeMap<String, String>| {
             spawns_clone.lock().unwrap().push((
                 id,
-                sage_python,
-                sympy_python,
-                maxima_path,
-                qalc_path,
-                gp_path,
+                overrides.get("sage_python").cloned(),
+                overrides.get("sympy_python").cloned(),
+                overrides.get("maxima_path").cloned(),
+                overrides.get("qalc_path").cloned(),
+                overrides.get("gp_path").cloned(),
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -6166,7 +6172,8 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
 
     app.open_settings(&ctx);
     app.settings_backend = BackendId::Maxima;
-    app.settings_maxima_path = "/custom/maxima".to_string();
+    app.settings_overrides
+        .insert("maxima_path".to_string(), "/custom/maxima".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let all = texts
@@ -6231,7 +6238,8 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
     // Saving a changed Maxima executable restarts the active Maxima worker
     // and persists the new override; saving it unchanged does not respawn.
     app.open_settings(&ctx);
-    app.settings_maxima_path = "  /second/maxima  ".to_string();
+    app.settings_overrides
+        .insert("maxima_path".to_string(), "  /second/maxima  ".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let save_pos = button_center(&texts, "Save");
@@ -6579,14 +6587,14 @@ fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering()
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
+        move |id: BackendId, overrides: &std::collections::BTreeMap<String, String>| {
             spawns_clone.lock().unwrap().push((
                 id,
-                sage_python,
-                sympy_python,
-                maxima_path,
-                qalc_path,
-                gp_path,
+                overrides.get("sage_python").cloned(),
+                overrides.get("sympy_python").cloned(),
+                overrides.get("maxima_path").cloned(),
+                overrides.get("qalc_path").cloned(),
+                overrides.get("gp_path").cloned(),
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -6614,7 +6622,8 @@ fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering()
     assert!(all.contains("Qalculate! executable"), "{all}");
 
     app.settings_backend = BackendId::Qalculate;
-    app.settings_qalc_path = "  /custom/qalc  ".to_string();
+    app.settings_overrides
+        .insert("qalc_path".to_string(), "  /custom/qalc  ".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let all = texts
@@ -6684,7 +6693,8 @@ fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering()
     // Saving a changed Qalculate executable restarts the active worker; saving
     // it unchanged does not respawn.
     app.open_settings(&ctx);
-    app.settings_qalc_path = "  /second/qalc  ".to_string();
+    app.settings_overrides
+        .insert("qalc_path".to_string(), "  /second/qalc  ".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let save_pos = button_center(&texts, "Save");
@@ -7113,14 +7123,14 @@ fn pari_gp_backend_selection_saves_path_persists_and_uses_pari_gp_lowering() {
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
+        move |id: BackendId, overrides: &std::collections::BTreeMap<String, String>| {
             spawns_clone.lock().unwrap().push((
                 id,
-                sage_python,
-                sympy_python,
-                maxima_path,
-                qalc_path,
-                gp_path,
+                overrides.get("sage_python").cloned(),
+                overrides.get("sympy_python").cloned(),
+                overrides.get("maxima_path").cloned(),
+                overrides.get("qalc_path").cloned(),
+                overrides.get("gp_path").cloned(),
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -7148,7 +7158,8 @@ fn pari_gp_backend_selection_saves_path_persists_and_uses_pari_gp_lowering() {
     assert!(all.contains("PARI/GP executable"), "{all}");
 
     app.settings_backend = BackendId::PariGp;
-    app.settings_gp_path = "  /custom/gp  ".to_string();
+    app.settings_overrides
+        .insert("gp_path".to_string(), "  /custom/gp  ".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let all = texts
@@ -7222,7 +7233,8 @@ fn pari_gp_backend_selection_saves_path_persists_and_uses_pari_gp_lowering() {
     // Saving a changed PARI/GP executable restarts the active worker; saving
     // it unchanged does not respawn.
     app.open_settings(&ctx);
-    app.settings_gp_path = "  /second/gp  ".to_string();
+    app.settings_overrides
+        .insert("gp_path".to_string(), "  /second/gp  ".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let save_pos = button_center(&texts, "Save");
@@ -7713,4 +7725,1670 @@ fn pari_gp_sage_switching_preserves_provenance_live_preview_and_renders_all_layo
             }
         }
     }
+}
+
+fn custom_manifest_toml() -> String {
+    r##"schema_version = 2
+
+[backend]
+id = "toy_cas"
+display_name = "Toy CAS"
+code_label = "Toy"
+error_label = "Toy CAS error"
+raw_code_label = "raw toy code"
+thread_prefix = "toy"
+override_key = "toy_path"
+override_env = "TOY_CAS_PATH"
+
+[discovery]
+mode = "direct"
+
+[discovery.target]
+program_candidates = ["/nonexistent/toy-cas"]
+version_args = ["--version"]
+version_marker = "Toy CAS"
+program_env = "TOY_CAS_PATH"
+version_env = "TOY_CAS_VERSION"
+missing_error = "failed to find Toy CAS: {failures}"
+
+[worker]
+protocol = "json_lines"
+startup_timeout_secs = 5
+command = ["/bin/true"]
+args = []
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = false
+exact_rationals = true
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = true
+plots = false
+raw_code = true
+session_assignments = true
+replay = false
+advanced_helpers = false
+
+[catalog]
+kind = "inline"
+
+[[catalog.constants]]
+slug = "c"
+token = "#c"
+title = "Toy speed of light"
+description = "Toy physical constant from the manifest."
+value = "299792458"
+units = "m s^-1"
+physical = true
+aliases = ["speed_of_light"]
+provenance = "Toy manifest constants"
+
+[[catalog.constants]]
+slug = "golden_ratio"
+token = "golden_ratio"
+title = "Toy golden ratio"
+description = "Toy mathematical constant from the manifest."
+value = "1.618033988749895"
+aliases = ["phi_toy"]
+
+[syntax]
+raw_prefix = "toy:"
+assignment_template = "{name} := {value}"
+constant_template = "const('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "fact({expr})"
+physical_constant_template = "const('{name}')"
+
+[syntax.constants]
+
+[syntax.functions]
+"##
+    .to_string()
+}
+
+fn write_user_manifest(config_dir: &Path, file: &str, source: &str) -> PathBuf {
+    let manifests = config_dir.join("manifests");
+    std::fs::create_dir_all(&manifests).unwrap();
+    let path = manifests.join(file);
+    std::fs::write(&path, source).unwrap();
+    path
+}
+
+fn load_app_registry(config_dir: &Path) -> std::sync::Arc<BackendRegistry> {
+    std::sync::Arc::new(BackendRegistry::load_from_config_dir(config_dir).expect("registry"))
+}
+
+#[test]
+fn custom_manifest_backend_settings_persistence_provenance_constants_and_layouts() {
+    use crate::cas::fake::{FakeBehavior, FakeConfig};
+    use crate::cas::BackendResult;
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("custom-manifest-app");
+    let config = dir.join("config");
+    write_user_manifest(&config, "toy_cas.toml", &custom_manifest_toml());
+    let registry = load_app_registry(&config);
+    let manifest = registry
+        .get(BackendId::custom("toy_cas").unwrap())
+        .unwrap()
+        .clone();
+    let custom = BackendId::custom("toy_cas").unwrap();
+
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config.clone();
+    app.registry = registry;
+    app.browser.set_active_manifest(&manifest);
+
+    type SpawnRecord = (BackendId, BTreeMap<String, String>);
+    let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_clone = spawns.clone();
+    app.backend_factory = Arc::new(move |id: BackendId, overrides: &BTreeMap<String, String>| {
+        spawns_clone.lock().unwrap().push((id, overrides.clone()));
+        let behavior = FakeBehavior::immediate(|request| {
+            if request.code.contains("bad") {
+                Ok(BackendResult {
+                    ok: false,
+                    latex: None,
+                    text: None,
+                    stdout: String::new(),
+                    stderr: String::new(),
+                    image_path: None,
+                    error: None,
+                })
+            } else {
+                Ok(BackendResult {
+                    ok: true,
+                    latex: None,
+                    text: Some(format!("toy:{}", request.code)),
+                    stdout: String::new(),
+                    stderr: String::new(),
+                    image_path: None,
+                    error: None,
+                })
+            }
+        });
+        BackendHandle::fake(
+            FakeConfig::new(id)
+                .with_version("toy 1.2")
+                .with_behavior(behavior),
+        )
+        .0
+    });
+
+    let size = egui::vec2(1000.0, 1000.0);
+    let render_settings = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+
+    app.open_settings(&ctx);
+    let _ = render_settings(&mut app, vec![]);
+    let texts = render_settings(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Toy CAS"), "{all}");
+    assert!(all.contains("Toy CAS executable"), "{all}");
+
+    app.settings_backend = custom;
+    app.settings_overrides
+        .insert("toy_path".to_string(), "  /opt/toy  ".to_string());
+    let _ = render_settings(&mut app, vec![]);
+    let texts = render_settings(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Toy CAS supports:"), "{all}");
+    assert!(all.contains("Unavailable in Toy CAS:"), "{all}");
+    assert!(all.contains("units and conversions"), "{all}");
+    assert!(
+        all.contains("Save switches the active backend to Toy CAS."),
+        "{all}"
+    );
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render_settings(&mut app, events);
+    }
+    assert!(!app.settings_open);
+    assert_eq!(app.settings.backend, custom);
+    assert_eq!(app.active_backend, custom);
+    assert_eq!(app.bridge.id(), custom);
+    assert_eq!(
+        app.settings
+            .backend_overrides
+            .get("toy_path")
+            .map(String::as_str),
+        Some("/opt/toy")
+    );
+    assert_eq!(
+        spawns.lock().unwrap().as_slice(),
+        &[(custom, {
+            let mut map = BTreeMap::new();
+            map.insert("toy_path".to_string(), "/opt/toy".to_string());
+            map
+        })]
+    );
+    let loaded = load_settings(&config);
+    assert_eq!(loaded.backend, custom);
+    assert_eq!(
+        loaded.effective_override("toy_path").as_deref(),
+        Some("/opt/toy")
+    );
+
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "toy 1.2".to_string()
+        }
+    );
+    let header = render_header(&ctx, &mut app, egui::vec2(1100.0, 760.0), vec![]);
+    assert!(
+        header.iter().any(|(text, _)| text == "● Toy CAS toy 1.2"),
+        "header: {:?}",
+        header.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+
+    // Manifest metadata drives capabilities, inline catalog, and assist rows.
+    assert!(app
+        .active_capabilities()
+        .supports(BackendFeature::PhysicalConstants));
+    assert!(!app
+        .active_capabilities()
+        .supports(BackendFeature::UnitsConversions));
+    let unsupported = app.active_unsupported_message(BackendFeature::UnitsConversions);
+    assert!(
+        unsupported.contains("unsupported by Toy CAS backend"),
+        "{unsupported}"
+    );
+    assert!(!unsupported.contains("toy_cas"), "{unsupported}");
+
+    // UI capability notes also use the manifest display name.
+    app.input.clear();
+    app.assist_popup = None;
+    let assist_size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, LayoutMode::Rail, assist_size);
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        LayoutMode::Rail,
+        assist_size,
+        vec![assist_text("unit(")],
+    );
+    let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, assist_size, vec![]);
+    let popup_note = app
+        .assist_popup
+        .as_ref()
+        .and_then(|popup| popup.note.clone())
+        .expect("unit capability note");
+    assert!(
+        popup_note.contains("unsupported by Toy CAS backend"),
+        "{popup_note}"
+    );
+    assert!(!popup_note.contains("toy_cas"), "{popup_note}");
+    app.input.clear();
+    app.assist_popup = None;
+    assert!(app.browser.constants_supported());
+    assert_eq!(
+        app.browser
+            .constants_catalog
+            .manifest_catalog_entries()
+            .count(),
+        2
+    );
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 0);
+    let rows = crate::assist::constant_picker_rows(&app.browser.constants_catalog, "Toy");
+    assert!(rows.iter().any(|row| row.insert_text == "#c"), "{rows:?}");
+    let help = crate::assist::inline_help("#c", 1, &app.browser.constants_catalog)
+        .expect("manifest constant inline help");
+    assert!(help.text.contains("299792458"), "{}", help.text);
+
+    // Manifest lowering evaluates through the injected backend and stamps
+    // custom backend provenance; a bare worker error uses the manifest error
+    // label.
+    app.submit_derived_input("2 + 3".to_string());
+    app.poll_bridge_events();
+    let entry = app.session.entries.last().expect("custom entry").clone();
+    assert_eq!(entry.backend, custom);
+    assert_eq!(entry.sage_display, "2+3");
+    assert!(
+        matches!(entry.outcome, Outcome::Value { .. }),
+        "{:?}",
+        entry.outcome
+    );
+
+    app.submit_derived_input("bad".to_string());
+    app.poll_bridge_events();
+    let error_entry = app.session.entries.last().expect("error entry").clone();
+    assert_eq!(error_entry.backend, custom);
+    assert_eq!(
+        error_entry.outcome,
+        Outcome::Error {
+            message: "Toy CAS error".to_string()
+        }
+    );
+
+    // Raw prefix/labels come from the manifest.
+    set_editor_input_at(&mut app, "toy: 1 + 1", 9);
+    let _ = render_rail(&ctx, &mut app, egui::vec2(760.0, 600.0), vec![]);
+    let texts = render_rail(&ctx, &mut app, egui::vec2(760.0, 600.0), vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"Toy"), "{all:?}");
+    assert!(
+        app.compiled_input
+            .as_ref()
+            .is_some_and(|(_, result)| matches!(result, Ok(compiled) if matches!(compiled.kind, crate::mathlang::CalculationKind::RawSage))),
+        "{:?}",
+        app.compiled_input
+    );
+
+    // Help rail note uses manifest metadata and mentions the manifest catalog.
+    app.help_open = true;
+    let texts = render_help_rail(&ctx, &mut app, egui::vec2(360.0, 3200.0), vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.iter()
+            .any(|text| text.contains("Active backend: Toy CAS")),
+        "{all:?}"
+    );
+    assert!(
+        all.iter()
+            .any(|text| text.contains("units and conversions")),
+        "{all:?}"
+    );
+    assert!(
+        all.iter()
+            .any(|text| text.contains("manifest-defined catalog for Toy CAS")),
+        "{all:?}"
+    );
+
+    // Custom provenance badges/labels render across Rail/Desk, dark/light, and
+    // narrow/wide layouts without stale built-in backend labels.
+    app.help_open = false;
+    app.input.clear();
+    app.compiled_input = None;
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.settings.layout = layout;
+            app.session
+                .select(app.session.entries.last().map(|entry| entry.id));
+            for (size, check_labels) in [
+                (egui::vec2(1100.0, 900.0), true),
+                (egui::vec2(720.0, 520.0), false),
+            ] {
+                let _ = chrome_texts(&ctx, &mut app, size);
+                let texts = chrome_texts(&ctx, &mut app, size);
+                if check_labels {
+                    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                    assert!(
+                        all.contains(&"Toy CAS"),
+                        "{scheme_id} {layout:?}: missing Toy CAS badge; texts: {all:?}"
+                    );
+                    assert!(
+                        all.contains(&"Copy Toy"),
+                        "{scheme_id} {layout:?}: missing Copy Toy label; texts: {all:?}"
+                    );
+                    assert!(
+                        !all.contains(&"Copy Sage"),
+                        "{scheme_id} {layout:?}: leaked Sage copy label; texts: {all:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    // Saving a changed custom override restarts with the updated map.
+    app.open_settings(&ctx);
+    app.settings_overrides
+        .insert("toy_path".to_string(), "/second/toy".to_string());
+    let _ = render_settings(&mut app, vec![]);
+    let texts = render_settings(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render_settings(&mut app, events);
+    }
+    assert_eq!(spawns.lock().unwrap().len(), 2);
+    assert_eq!(
+        spawns
+            .lock()
+            .unwrap()
+            .last()
+            .and_then(|(_, map)| map.get("toy_path").cloned()),
+        Some("/second/toy".to_string())
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn desk_history_tooltip_and_unknown_custom_backend_display_raw_id() {
+    let size = egui::vec2(1100.0, 760.0);
+    let ctx = egui::Context::default();
+    ctx.all_styles_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Desk;
+    let unknown = BackendId::custom("ghost_backend").unwrap();
+    let mut entry = terminal_entry(301);
+    entry.backend = unknown;
+    entry.input = "x^2".to_string();
+    entry.sage_display = "x**2".to_string();
+    app.session = Session::new(vec![entry]);
+    app.session.select(Some(301));
+
+    let _ = chrome_texts(&ctx, &mut app, size);
+    let texts = chrome_texts(&ctx, &mut app, size);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"ghost_backend"), "{all:?}");
+    assert!(all.contains(&"Copy ghost_backend"), "{all:?}");
+
+    let pos = texts
+        .iter()
+        .filter(|(text, _)| text == "x^2")
+        .min_by(|a, b| a.1.min.x.total_cmp(&b.1.min.x))
+        .map(|(_, rect)| rect.center())
+        .expect("history row");
+    let mut hovered = Vec::new();
+    for _ in 0..3 {
+        let output = ctx.run_ui(
+            raw_input(size, vec![egui::Event::PointerMoved(pos)]),
+            |ui| {
+                let available_width = ui.ctx().content_rect().width();
+                app.chrome_ui(ui, available_width);
+            },
+        );
+        hovered.extend(rendered_texts(&output).into_iter().map(|(text, _)| text));
+        output.drop_without_applying_deltas();
+    }
+    assert!(
+        hovered
+            .iter()
+            .any(|text| text.contains("Backend: ghost_backend")
+                && text.contains("ghost_backend code: x**2")),
+        "hovered: {hovered:?}"
+    );
+}
+
+#[test]
+fn user_manifest_load_errors_surface_in_header_settings_and_help_without_blocking_builtins() {
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("manifest-errors-ui");
+    let config = dir.join("config");
+    let bad_path = write_user_manifest(
+        &config,
+        "broken.toml",
+        "schema_version = 2\n[backend]\nid = \"broken\"\n",
+    );
+    let registry = load_app_registry(&config);
+    assert_eq!(registry.user_errors().len(), 1);
+    assert_eq!(registry.len(), 5, "valid builtins remain available");
+
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config.clone();
+    app.registry = registry;
+    let size = egui::vec2(1100.0, 760.0);
+    let header = render_header(&ctx, &mut app, size, vec![]);
+    let all: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.iter().any(|text| text.contains("Manifest errors (1)")),
+        "{all:?}"
+    );
+    assert!(
+        all.contains(&"● SageMath 10.10")
+            || all.iter().any(|text| text.contains("Starting"))
+            || app.status == BackendStatus::Starting,
+        "builtins still usable"
+    );
+
+    app.open_settings(&ctx);
+    let render_settings = |app: &mut LocalCasApp| {
+        let output = ctx.run_ui(raw_input(egui::vec2(1000.0, 1000.0), vec![]), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+    let _ = render_settings(&mut app);
+    let settings_texts = render_settings(&mut app);
+    let all: Vec<&str> = settings_texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect();
+    assert!(
+        all.iter()
+            .any(|text| text.contains("Manifest load errors (1)")),
+        "{all:?}"
+    );
+    assert!(
+        all.iter()
+            .any(|text| text.contains(bad_path.file_name().unwrap().to_str().unwrap())),
+        "{all:?}"
+    );
+    assert!(
+        all.iter()
+            .any(|text| text.contains("backend.id") || text.contains("missing")),
+        "{all:?}"
+    );
+    app.close_settings();
+
+    app.help_open = true;
+    let help = render_help_rail(&ctx, &mut app, egui::vec2(360.0, 900.0), vec![]);
+    let all: Vec<&str> = help.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.iter()
+            .any(|text| text.contains("Manifest load error:") && text.contains("broken.toml")),
+        "{all:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn production_manifest_spawn_runs_custom_user_external_worker() {
+    use crate::cas::{BackendEvent, BackendRequest, EvalKind};
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let dir = test_output_dir("custom-external-worker");
+    let config = dir.join("config");
+    let manifest_source = custom_manifest_toml().replace(
+        "command = [\"/bin/true\"]",
+        "external_script = \"worker.sh\"",
+    );
+    let manifest_path = write_user_manifest(&config, "toy_cas.toml", &manifest_source);
+    let target_path = manifest_path.parent().unwrap().join("target.sh");
+    std::fs::write(
+        &target_path,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'Toy CAS 1.2.3\\n'; exit 0; fi\nexit 1\n",
+    )
+    .unwrap();
+    let script = r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+    *'"type":"ping"'*)
+      printf '%s\n' '{"type":"pong","id":18446744073709551615,"sage_version":"toy 1.2"}'
+      ;;
+    *'"type":"eval"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+      printf '%s\n' "{\"type\":\"result\",\"id\":$id,\"ok\":true,\"latex\":null,\"text\":\"toy-ok:$TOY_CAS_PATH\",\"stdout\":\"\",\"stderr\":\"\"}"
+      ;;
+  esac
+done
+"#;
+    let script_path = manifest_path.parent().unwrap().join("worker.sh");
+    std::fs::write(&script_path, script).unwrap();
+    for path in [&target_path, &script_path] {
+        let mut perms = std::fs::metadata(path).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(path, perms).unwrap();
+    }
+
+    let registry = load_app_registry(&config);
+    let custom = BackendId::custom("toy_cas").unwrap();
+    let mut overrides = BTreeMap::new();
+    overrides.insert("toy_path".to_string(), target_path.display().to_string());
+    let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
+    let handle = spawn_manifest_backend(&registry, custom, &overrides, dir.join("plots"), notify);
+    assert_eq!(handle.id(), custom);
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut ready = false;
+    while Instant::now() < deadline {
+        while let Ok(event) = handle.events().try_recv() {
+            if let BackendEvent::Status(BackendStatus::Ready { version }) = event {
+                assert_eq!(version, "toy 1.2");
+                ready = true;
+            }
+        }
+        if ready {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(ready, "generic manifest worker did not become ready");
+
+    handle.submit(BackendRequest {
+        id: 7,
+        kind: EvalKind::Expression,
+        code: "2+3".to_string(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut completed = None;
+    while Instant::now() < deadline {
+        while let Ok(event) = handle.events().try_recv() {
+            if let BackendEvent::Completed { id: 7, outcome } = event {
+                completed = Some(outcome);
+            }
+        }
+        if completed.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let result = completed.expect("worker result").expect("worker ok result");
+    assert!(result.ok);
+    assert_eq!(
+        result.text.as_deref(),
+        Some(format!("toy-ok:{}", target_path.display()).as_str())
+    );
+    handle.shutdown();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn custom_manifest_status_uses_manifest_display_name() {
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("custom-status-ui");
+    let config = dir.join("config");
+    write_user_manifest(&config, "toy_cas.toml", &custom_manifest_toml());
+    let registry = load_app_registry(&config);
+    let custom = BackendId::custom("toy_cas").unwrap();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.registry = registry;
+    app.active_backend = custom;
+    app.status = BackendStatus::Error("worker crashed".to_string());
+    let header = render_header(&ctx, &mut app, egui::vec2(1100.0, 760.0), vec![]);
+    let all: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"Toy CAS error — check Settings"), "{all:?}");
+    app.status = BackendStatus::Error("failed to find a Toy CAS interpreter".to_string());
+    let header = render_header(&ctx, &mut app, egui::vec2(1100.0, 760.0), vec![]);
+    let all: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.contains(&"Toy CAS not found — check Settings"),
+        "{all:?}"
+    );
+    app.status = BackendStatus::Ready {
+        version: "toy 1.2".to_string(),
+    };
+    let header = render_header(&ctx, &mut app, egui::vec2(1100.0, 760.0), vec![]);
+    let all: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"● Toy CAS toy 1.2"), "{all:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn registry_backed_custom_manifest_lowers_through_app_dispatch_path() {
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("custom-manifest-app-lowering");
+    let config = dir.join("config");
+    write_user_manifest(&config, "toy_cas.toml", &custom_manifest_toml());
+    let registry = load_app_registry(&config);
+    let custom = BackendId::custom("toy_cas").unwrap();
+
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config;
+    app.registry = registry;
+    app.active_backend = custom;
+    assert_eq!(
+        app.active_manifest()
+            .map(|manifest| manifest.backend.id.as_str()),
+        Some("toy_cas")
+    );
+
+    let lowered = app
+        .lower_input_active(" 2 + 3*4 ")
+        .expect("registry-backed manifest lowers through app dispatch");
+    assert_eq!(lowered.input, "2 + 3*4");
+    assert_eq!(lowered.code, "2+3*4");
+    assert_eq!(lowered.display, "2+3*4");
+    assert_eq!(lowered.kind, crate::mathlang::CalculationKind::Expression);
+    assert!(lowered.latex.is_some());
+
+    let raw = app
+        .lower_input_active("toy: 1 + 1")
+        .expect("app dispatch honors custom raw prefix");
+    assert_eq!(raw.code, "1 + 1");
+    assert_eq!(raw.kind, crate::mathlang::CalculationKind::RawSage);
+
+    let diagnostics = app
+        .lower_input_active("5 m")
+        .expect_err("app dispatch enforces manifest capability gating");
+    assert!(diagnostics[0]
+        .message
+        .contains("unsupported by Toy CAS backend"));
+    assert!(diagnostics[0].message.contains("units and conversions"));
+    assert!(diagnostics[0].message.contains("SageMath"));
+    assert!(diagnostics[0].message.contains("Settings"));
+
+    let manifest = app.registry.get(custom).unwrap().clone();
+    let direct = lower_input_for_backend(custom, Some(&manifest), "2 + 3")
+        .expect("lower_input_for_backend uses loaded manifest syntax");
+    assert_eq!(direct.code, "2+3");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn custom_manifest_plot_production_path_submits_plot_and_maps_plot_outcome() {
+    use crate::cas::fake::{FakeBehavior, FakeConfig};
+    use crate::cas::{BackendRequest, BackendResult, EvalKind};
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("custom-manifest-plot");
+    let config = dir.join("config");
+    let manifest_source = custom_manifest_toml()
+        .replace("plots = false", "plots = true")
+        .replace(
+            "physical_constant_template = \"const('{name}')\"",
+            "physical_constant_template = \"const('{name}')\"\nplot_template = \"plot({expr}, {var}, {lower}, {upper})\"",
+        )
+        .replace(
+            "[syntax.functions]",
+            "[syntax.functions]\nsin = \"sin({args})\"",
+        );
+    write_user_manifest(&config, "toy_cas.toml", &manifest_source);
+    let registry = load_app_registry(&config);
+    let custom = BackendId::custom("toy_cas").unwrap();
+
+    let captured: Arc<Mutex<Option<BackendRequest>>> = Arc::new(Mutex::new(None));
+    let captured_eval = captured.clone();
+    let behavior = FakeBehavior::immediate(move |request| {
+        *captured_eval.lock().unwrap() = Some(request.clone());
+        Ok(BackendResult {
+            ok: true,
+            latex: None,
+            text: Some("plot-ok".to_string()),
+            stdout: String::new(),
+            stderr: String::new(),
+            image_path: request.plot_path.clone(),
+            error: None,
+        })
+    });
+
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.registry = registry;
+    app.active_backend = custom;
+    app.plot_dir = dir.join("plots");
+    app.bridge = BackendHandle::fake(
+        FakeConfig::new(custom)
+            .with_version("toy 1.2")
+            .with_behavior(behavior),
+    )
+    .0;
+    let plot_input = "plot(sin(x), x=-5..5)";
+    let lowered = app
+        .lower_input_active(plot_input)
+        .expect("custom manifest plot lowers");
+    assert_eq!(lowered.kind, crate::mathlang::CalculationKind::Plot);
+    assert_eq!(lowered.code, "plot(sin(x), x, -5, 5)");
+
+    app.submit_derived_input(plot_input.to_string());
+    app.poll_bridge_events();
+
+    let request = captured
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("plot request submitted");
+    assert_eq!(request.kind, EvalKind::Plot);
+    assert_eq!(request.code, "plot(sin(x), x, -5, 5)");
+    assert!(request.plot_style.is_some());
+    let plot_path = request.plot_path.clone().expect("plot path");
+    assert!(plot_path.ends_with(".png"), "{plot_path}");
+
+    let entry = app.session.entries.last().expect("plot entry");
+    assert_eq!(entry.backend, custom);
+    assert_eq!(entry.kind, crate::mathlang::CalculationKind::Plot);
+    assert_eq!(
+        entry.outcome,
+        Outcome::Plot {
+            image_path: std::path::PathBuf::from(plot_path),
+            background: plot_style(&app.active_scheme()).background,
+        }
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn custom_manifest_python_probe_without_target_labels_override_as_python_interpreter() {
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("python-probe-label");
+    let config = dir.join("config");
+    let manifest = r#"schema_version = 2
+
+[backend]
+id = "toy_py_probe"
+display_name = "Toy Py Probe"
+code_label = "ToyPy"
+error_label = "Toy Py Probe error"
+raw_code_label = "raw Toy Py Probe code"
+thread_prefix = "toy_py_probe"
+override_key = "toy_py_probe_python"
+override_env = "TOY_PY_PROBE_PATH"
+
+[discovery]
+mode = "python_probe"
+probe = "import toyprobe"
+missing_interpreter_error = "missing toy python: {failures}"
+discovery_error = "failed to find Toy Py Probe interpreter: {err}"
+
+[[discovery.candidates]]
+program = "/nonexistent/toy-python"
+
+[worker]
+protocol = "json_lines"
+startup_timeout_secs = 5
+external_script = "worker.py"
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = false
+exact_rationals = false
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = false
+plots = false
+raw_code = false
+session_assignments = true
+replay = false
+advanced_helpers = false
+
+[catalog]
+kind = "none"
+
+[syntax]
+raw_prefix = "toypy:"
+assignment_template = "{name} := {value}"
+constant_template = "const('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "fact({expr})"
+physical_constant_template = "const('{name}')"
+
+[syntax.constants]
+
+[syntax.functions]
+"#;
+    write_user_manifest(&config, "toy_py_probe.toml", manifest);
+    let registry = load_app_registry(&config);
+    assert!(
+        registry.user_errors().is_empty(),
+        "{:?}",
+        registry.user_errors()
+    );
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.registry = registry;
+    let size = egui::vec2(1000.0, 1000.0);
+    app.open_settings(&ctx);
+    let render = |app: &mut LocalCasApp| {
+        let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+    let _ = render(&mut app);
+    let texts = render(&mut app);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("ToyPy Python interpreter"), "{all}");
+    assert!(all.contains("import toyprobe"), "{all}");
+    assert!(all.contains("TOY_PY_PROBE_PATH is also honored."), "{all}");
+    assert!(!all.contains("Toy Py Probe executable"), "{all}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn add_backend_fixture_manifest_toml(id: &str, override_key: &str, script: &str) -> String {
+    r##"schema_version = 2
+
+[backend]
+id = "__ID__"
+display_name = "Toy Fixture"
+code_label = "ToyFixture"
+error_label = "ToyFixture error"
+raw_code_label = "raw ToyFixture code"
+thread_prefix = "toy_fixture"
+override_key = "__OVERRIDE__"
+override_env = ""
+
+[discovery]
+mode = "direct"
+
+[worker]
+protocol = "json_lines"
+external_script = "__SCRIPT__"
+startup_timeout_secs = 5
+args = []
+
+[capabilities]
+cancellation_strategy = "kill_and_replay"
+symbolic_evaluation = true
+numeric_evaluation = true
+exact_rationals = true
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = true
+plots = false
+raw_code = false
+session_assignments = true
+replay = true
+advanced_helpers = false
+
+[catalog]
+kind = "inline"
+
+[[catalog.constants]]
+slug = "c"
+token = "#c"
+title = "Toy speed of light"
+description = "Toy physical constant from the manifest."
+value = "299792458"
+units = "m s^-1"
+physical = true
+aliases = ["speed_of_light"]
+provenance = "ToyFixture manifest catalog"
+
+[[catalog.constants]]
+slug = "golden_ratio"
+token = "golden_ratio"
+title = "Toy golden ratio"
+description = "Toy mathematical constant from the manifest."
+value = "1.618033988749895"
+aliases = ["phi_toy"]
+
+[syntax]
+lowering = "manifest"
+raw_prefix = "toyfixture:"
+assignment_template = "{name} := {value}"
+constant_template = "toyconst('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "fact({expr})"
+physical_constant_template = "toyconst('{name}')"
+
+[syntax.constants]
+pi = "PI"
+
+[syntax.functions]
+sin = "sin({args})"
+"##
+    .replace("__ID__", id)
+    .replace("__OVERRIDE__", override_key)
+    .replace("__SCRIPT__", script)
+}
+
+fn add_backend_fixture_script(log: &Path) -> String {
+    format!(
+        r#"#!/bin/sh
+while IFS= read -r line; do
+  printf '%s\n' "$line" >> '{log}'
+  case "$line" in
+    *'"type":"ping"'*)
+      printf '%s\n' '{{"type":"pong","id":18446744073709551615,"sage_version":"ToyFixture 2.1"}}'
+      ;;
+    *'"type":"constants"'*)
+      printf '%s\n' '{{"type":"constants","id":18446744073709551615,"ok":true,"available":false,"entries":[]}}'
+      ;;
+    *'"type":"eval"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+      case "$line" in
+        *'"code":"crash"'*)
+          exit 1
+          ;;
+        *'"code":"fail"'*)
+          printf '%s\n' "{{\"type\":\"result\",\"id\":$id,\"ok\":false,\"error\":{{\"kind\":\"ToyError\",\"message\":\"toy failure\"}}}}"
+          ;;
+        *'"code":"barefail"'*)
+          printf '%s\n' "{{\"type\":\"result\",\"id\":$id,\"ok\":false}}"
+          ;;
+        *'"kind":"assignment"'*)
+          printf '%s\n' "{{\"type\":\"result\",\"id\":$id,\"ok\":true,\"text\":\"assigned\"}}"
+          ;;
+        *)
+          printf '%s\n' "{{\"type\":\"result\",\"id\":$id,\"ok\":true,\"text\":\"toy-ok\"}}"
+          ;;
+      esac
+      ;;
+  esac
+done
+"#,
+        log = log.display()
+    )
+}
+
+fn wait_app_ready(app: &mut LocalCasApp, label: &str) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        app.poll_bridge_events();
+        match &app.status {
+            BackendStatus::Ready { .. } => return,
+            BackendStatus::Error(message) => {
+                panic!("{label}: backend error: {message}");
+            }
+            _ => {}
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{label}: timed out waiting for Ready; status={:?}",
+            app.status
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn wait_app_entry_terminal(app: &mut LocalCasApp, expected_entries: usize, label: &str) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        app.poll_bridge_events();
+        if app.session.entries.len() >= expected_entries
+            && app
+                .session
+                .entries
+                .last()
+                .is_some_and(|entry| !matches!(entry.outcome, Outcome::Pending))
+        {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{label}: timed out waiting for terminal entry; entries={:?}",
+            app.session.entries
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn add_backend_toml_fixture_end_to_end_without_rust_changes() {
+    use crate::cas::{BackendEvent, BackendRequest};
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("add-backend-fixture");
+    let config = dir.join("config");
+    let manifests = config.join("manifests");
+    std::fs::create_dir_all(&manifests).unwrap();
+    let log = manifests.join("toy_fixture_requests.log");
+    let script_path = manifests.join("toy_worker.sh");
+    std::fs::write(&script_path, add_backend_fixture_script(&log)).unwrap();
+    let mut permissions = std::fs::metadata(&script_path).unwrap().permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&script_path, permissions).unwrap();
+    let manifest_path = manifests.join("toy_fixture.toml");
+    std::fs::write(
+        &manifest_path,
+        add_backend_fixture_manifest_toml("toy_fixture", "toy_fixture_path", "toy_worker.sh"),
+    )
+    .unwrap();
+
+    // Registry loading discovers the user manifest without executing it.
+    let registry = load_app_registry(&config);
+    assert!(
+        registry.user_errors().is_empty(),
+        "{:?}",
+        registry.user_errors()
+    );
+    let custom = BackendId::custom("toy_fixture").unwrap();
+    let manifest = registry.get(custom).expect("custom manifest").clone();
+    assert_eq!(manifest.backend.display_name, "Toy Fixture");
+    assert_eq!(
+        registry.manifest_source(custom),
+        Some(manifest_path.as_path())
+    );
+    assert_eq!(registry.code_label(custom), "ToyFixture");
+    assert_eq!(registry.error_label(custom), "ToyFixture error");
+    assert!(registry
+        .capabilities(custom)
+        .expect("custom capabilities")
+        .supports(BackendFeature::PhysicalConstants));
+
+    // Manifest lowering and capability gating work before spawn.
+    let lowered =
+        lower_input_for_backend(custom, Some(&manifest), "2 + 3*4").expect("manifest lowering");
+    assert_eq!(lowered.code, "2+3*4");
+    let assignment = lower_input_for_backend(custom, Some(&manifest), "x = 7")
+        .expect("manifest assignment lowering");
+    assert_eq!(assignment.display, "x := 7");
+    assert_eq!(assignment.code, "7");
+    let constant = lower_input_for_backend(custom, Some(&manifest), "#c")
+        .expect("manifest physical constant lowering");
+    assert_eq!(constant.code, "toyconst('c')");
+    assert_eq!(constant.display, "toyconst('c')");
+    let unsupported = lower_input_for_backend(custom, Some(&manifest), "int x dx")
+        .expect_err("disabled capability must fail before spawn");
+    assert!(
+        unsupported[0]
+            .message
+            .contains("unsupported by Toy Fixture backend"),
+        "{unsupported:?}"
+    );
+
+    // Build the real app with the config-dir registry and production factory.
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config.clone();
+    app.registry = registry.clone();
+    let plot_dir = dir.join("plots");
+    let factory_registry = registry.clone();
+    let factory_plot_dir = plot_dir.clone();
+    app.backend_factory = Arc::new(move |id, overrides| {
+        spawn_manifest_backend(
+            &factory_registry,
+            id,
+            overrides,
+            factory_plot_dir.clone(),
+            Arc::new(|| {}),
+        )
+    });
+
+    let render_settings = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+        let output = ctx.run_ui(raw_input(egui::vec2(1000.0, 1000.0), events), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+    app.open_settings(&ctx);
+    let _ = render_settings(&mut app, vec![]);
+    let texts = render_settings(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Toy Fixture"), "{all}");
+    assert!(
+        !all.contains("Toy Fixture executable"),
+        "direct discovery without a target must not show an executable override: {all}"
+    );
+
+    app.settings_backend = custom;
+    // A stale override for a hidden direct-manifest field must be cleared,
+    // persisted nowhere, and never passed to runtime discovery.
+    app.settings_overrides.insert(
+        "toy_fixture_path".to_string(),
+        " /tmp/toy-fixture ".to_string(),
+    );
+    let _ = render_settings(&mut app, vec![]);
+    let texts = render_settings(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render_settings(&mut app, events);
+    }
+    assert!(!app.settings_open);
+    assert_eq!(app.settings.backend, custom);
+    assert_eq!(app.active_backend, custom);
+    assert_eq!(app.bridge.id(), custom);
+    let persisted = load_settings(&config);
+    assert_eq!(persisted.backend, custom);
+    assert_eq!(persisted.effective_override("toy_fixture_path"), None);
+    wait_app_ready(&mut app, "initial fixture worker");
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "ToyFixture 2.1".to_string()
+        }
+    );
+
+    // Inline manifest constants feed the browser catalog and inline lookup.
+    assert_eq!(
+        app.browser
+            .constants_catalog
+            .manifest_catalog_entries()
+            .count(),
+        2
+    );
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 0);
+    let help = crate::assist::inline_help("#c", 1, &app.browser.constants_catalog)
+        .expect("manifest constant inline help");
+    assert!(help.text.contains("299792458"), "{}", help.text);
+    assert!(
+        help.text
+            .contains("Toy physical constant from the manifest"),
+        "{}",
+        help.text
+    );
+
+    let mut expected_entries = 0;
+    let mut submit = |app: &mut LocalCasApp, input: &str| {
+        expected_entries += 1;
+        app.submit_derived_input(input.to_string());
+        wait_app_entry_terminal(app, expected_entries, input);
+        app.session.entries.last().expect("entry").clone()
+    };
+
+    // Expression evaluation, assignment, and physical constant requests run
+    // through the real generic launcher and script.
+    let eval_entry = submit(&mut app, "2 + 3*4");
+    assert_eq!(eval_entry.backend, custom);
+    assert_eq!(eval_entry.sage_display, "2+3*4");
+    assert_eq!(
+        eval_entry.outcome,
+        Outcome::Value {
+            latex: None,
+            text: "toy-ok".to_string(),
+            stdout: String::new(),
+        }
+    );
+    let assign_entry = submit(&mut app, "x = 7");
+    assert_eq!(assign_entry.backend, custom);
+    assert_eq!(assign_entry.sage_display, "x := 7");
+    assert_eq!(
+        assign_entry.outcome,
+        Outcome::Value {
+            latex: None,
+            text: "assigned".to_string(),
+            stdout: String::new(),
+        }
+    );
+    let const_entry = submit(&mut app, "#c");
+    assert_eq!(const_entry.backend, custom);
+    assert_eq!(
+        const_entry.outcome,
+        Outcome::Value {
+            latex: None,
+            text: "toy-ok".to_string(),
+            stdout: String::new(),
+        }
+    );
+    let log_text = std::fs::read_to_string(&log).unwrap();
+    assert!(log_text.contains(r#""code":"2+3*4""#), "{log_text}");
+    assert!(
+        log_text.contains(r#""kind":"assignment""#)
+            && log_text.contains(r#""name":"x""#)
+            && log_text.contains(r#""code":"7""#),
+        "{log_text}"
+    );
+    assert!(log_text.contains(r#""code":"toyconst('c')""#), "{log_text}");
+    assert!(log_text.contains(r#""type":"constants""#), "{log_text}");
+
+    // Manifest error label and structured error text flow into history.
+    let fail_entry = submit(&mut app, "fail");
+    assert_eq!(
+        fail_entry.outcome,
+        Outcome::Error {
+            message: "toy failure".to_string()
+        }
+    );
+    let bare_fail_entry = submit(&mut app, "barefail");
+    assert_eq!(
+        bare_fail_entry.outcome,
+        Outcome::Error {
+            message: "ToyFixture error".to_string()
+        }
+    );
+
+    // Provenance drives the badge and copy label in the UI.
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+    let chrome = chrome_texts(&ctx, &mut app, egui::vec2(1100.0, 900.0));
+    let all: Vec<&str> = chrome.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"Toy Fixture"), "{all:?}");
+    assert!(all.contains(&"Copy ToyFixture"), "{all:?}");
+
+    // Worker crash restarts the generic worker and replays the assignment.
+    let crash_entry = submit(&mut app, "crash");
+    assert!(matches!(crash_entry.outcome, Outcome::Error { .. }));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        app.poll_bridge_events();
+        let log_text = std::fs::read_to_string(&log).unwrap_or_default();
+        let restarted = log_text.matches(r#""type":"ping""#).count() >= 2
+            && log_text.lines().any(|line| {
+                line.contains(r#""replay":true"#)
+                    && line.contains(r#""kind":"assignment""#)
+                    && line.contains(r#""name":"x""#)
+            });
+        if restarted
+            && matches!(
+                &app.status,
+                BackendStatus::Ready { version } if version == "ToyFixture 2.1"
+            )
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for worker restart; status={:?}, log={log_text}",
+            app.status
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let after_crash = submit(&mut app, "2 + 3*4");
+    assert!(matches!(after_crash.outcome, Outcome::Value { .. }));
+    let log_text = std::fs::read_to_string(&log).unwrap();
+    assert!(
+        log_text
+            .lines()
+            .any(|line| line.contains(r#""replay":true"#)
+                && line.contains(r#""kind":"assignment""#)
+                && line.contains(r#""name":"x""#)),
+        "assignment was not replayed after crash: {log_text}"
+    );
+    assert!(
+        log_text.matches(r#""type":"ping""#).count() >= 2,
+        "worker did not restart: {log_text}"
+    );
+
+    // History persists custom provenance and unknown/removed custom ids.
+    let data = dir.join("data");
+    save_history(&data, &app.session.entries).unwrap();
+    let loaded = load_history(&data);
+    assert!(loaded.iter().any(|entry| entry.backend == custom));
+    let mut unknown = loaded[0].clone();
+    unknown.id = 9999;
+    unknown.backend = BackendId::custom("removed_toy").unwrap();
+    let mut with_unknown = loaded.clone();
+    with_unknown.push(unknown);
+    save_history(&data, &with_unknown).unwrap();
+    let reloaded = load_history(&data);
+    let last = reloaded.last().expect("unknown history entry");
+    assert_eq!(last.backend, BackendId::custom("removed_toy").unwrap());
+    assert_eq!(last.backend.as_str(), "removed_toy");
+
+    // Removing the manifest makes the persisted backend cleanly unavailable.
+    let missing_config = dir.join("empty-config");
+    let missing_registry = load_app_registry(&missing_config);
+    assert!(missing_registry.user_errors().is_empty());
+    assert_eq!(missing_registry.get(custom), None);
+    assert_eq!(missing_registry.display_name(custom), "toy_fixture");
+    let overrides: BTreeMap<String, String> = persisted.effective_overrides();
+    let unavailable = spawn_manifest_backend(
+        &missing_registry,
+        custom,
+        &overrides,
+        plot_dir.clone(),
+        Arc::new(|| {}),
+    );
+    match unavailable
+        .events()
+        .recv_timeout(Duration::from_secs(2))
+        .expect("unavailable backend status")
+    {
+        BackendEvent::Status(BackendStatus::Error(message)) => {
+            assert!(
+                message.contains("is not available in loaded manifests"),
+                "{message}"
+            );
+        }
+        other => panic!("unexpected unavailable event: {other:?}"),
+    }
+    let lowered_missing =
+        lower_input_for_backend(custom, None, "1 + 1").expect_err("missing manifest cannot lower");
+    assert!(
+        lowered_missing[0].message.contains("no manifest is loaded"),
+        "{:?}",
+        lowered_missing[0]
+    );
+    assert_eq!(
+        load_settings(&config).backend,
+        custom,
+        "unknown custom settings id remains persisted"
+    );
+    assert_eq!(
+        load_history(&data)
+            .iter()
+            .filter(|entry| entry.backend == custom)
+            .count(),
+        loaded
+            .iter()
+            .filter(|entry| entry.backend == custom)
+            .count()
+    );
+    // A submitted request against the missing manifest errors cleanly instead
+    // of panicking.
+    unavailable.submit(BackendRequest {
+        id: 42,
+        kind: crate::cas::EvalKind::Expression,
+        code: "1+1".to_string(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+    });
+    match unavailable
+        .events()
+        .recv_timeout(Duration::from_secs(2))
+        .expect("unavailable submit outcome")
+    {
+        BackendEvent::Completed { id: 42, outcome } => {
+            assert!(outcome
+                .expect_err("unavailable backend must error")
+                .contains("is not available in loaded manifests"));
+        }
+        other => panic!("unexpected unavailable completion: {other:?}"),
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn add_backend_config_dir_reports_per_file_errors_and_rejects_unsafe_scripts() {
+    use crate::cas::BackendEvent;
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
+
+    let dir = test_output_dir("add-backend-security");
+    let config = dir.join("config");
+    let manifests = config.join("manifests");
+    std::fs::create_dir_all(&manifests).unwrap();
+    std::fs::write(
+        manifests.join("toy_fixture.toml"),
+        add_backend_fixture_manifest_toml("toy_fixture", "toy_fixture_path", "worker.sh"),
+    )
+    .unwrap();
+    std::fs::write(
+        manifests.join("a_bad_toml.toml"),
+        "schema_version = 2\n[backend",
+    )
+    .unwrap();
+    std::fs::write(
+        manifests.join("b_reserved.toml"),
+        add_backend_fixture_manifest_toml("sage", "reserved_toy_path", "worker.sh"),
+    )
+    .unwrap();
+    std::fs::write(
+        manifests.join("c_escape.toml"),
+        add_backend_fixture_manifest_toml("toy_escape", "toy_escape_path", "../escape.sh"),
+    )
+    .unwrap();
+    std::fs::write(
+        manifests.join("d_absolute.toml"),
+        add_backend_fixture_manifest_toml(
+            "toy_absolute",
+            "toy_absolute_path",
+            "/tmp/localcas-toy-escape.sh",
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        manifests.join("e_command_dot.toml"),
+        add_backend_fixture_manifest_toml("toy_dot_command", "toy_dot_path", "worker.sh")
+            .replace("external_script = \"worker.sh\"", "command = [\".\"]"),
+    )
+    .unwrap();
+    std::fs::write(
+        manifests.join("f_command_control.toml"),
+        add_backend_fixture_manifest_toml("toy_control_command", "toy_control_path", "worker.sh")
+            .replace(
+                "external_script = \"worker.sh\"",
+                "command = [\"/bin/sh\", \"bad\\u0007arg\"]",
+            ),
+    )
+    .unwrap();
+
+    let registry = load_app_registry(&config);
+    let error_files: Vec<String> = registry
+        .user_errors()
+        .iter()
+        .map(|error| {
+            error
+                .file
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(
+        error_files,
+        vec![
+            "a_bad_toml.toml",
+            "b_reserved.toml",
+            "c_escape.toml",
+            "d_absolute.toml",
+            "e_command_dot.toml",
+            "f_command_control.toml"
+        ]
+    );
+    let errors = registry.user_errors();
+    assert!(
+        errors[0].errors[0].message.contains("malformed TOML"),
+        "{:?}",
+        errors[0]
+    );
+    assert!(errors[1]
+        .errors
+        .iter()
+        .any(|error| error.path == "backend.id"
+            && error.message.contains("reserved by a built-in manifest")));
+    assert!(errors[2]
+        .errors
+        .iter()
+        .any(|error| error.path == "worker.external_script"
+            && error.message.contains("current, parent, or root")));
+    assert!(errors[3]
+        .errors
+        .iter()
+        .any(|error| error.path == "worker.external_script"
+            && error.message.contains("must be a relative path")));
+    assert!(errors[4]
+        .errors
+        .iter()
+        .any(|error| error.path == "worker.command[0]"
+            && error.message.contains("must not be `.` or `..`")));
+    assert!(errors[5]
+        .errors
+        .iter()
+        .any(|error| error.path == "worker.command[1]"
+            && error.message.contains("without control characters")));
+    assert_eq!(
+        registry.len(),
+        6,
+        "valid builtins and fixture remain loaded"
+    );
+    assert!(registry
+        .get(BackendId::custom("toy_fixture").unwrap())
+        .is_some());
+    for rejected in [
+        "toy_escape",
+        "toy_absolute",
+        "toy_dot_command",
+        "toy_control_command",
+    ] {
+        assert!(registry.get(BackendId::custom(rejected).unwrap()).is_none());
+    }
+
+    // Runtime path checks reject a symlink escape and a non-executable script
+    // before launching anything.
+    let outside = dir.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    let marker = outside.join("executed");
+    let outside_script = outside.join("escape.sh");
+    std::fs::write(
+        &outside_script,
+        format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+    )
+    .unwrap();
+    let mut permissions = std::fs::metadata(&outside_script).unwrap().permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&outside_script, permissions).unwrap();
+
+    let runtime_config = dir.join("runtime-config");
+    let runtime_manifests = runtime_config.join("manifests");
+    std::fs::create_dir_all(&runtime_manifests).unwrap();
+    std::os::unix::fs::symlink(&outside_script, runtime_manifests.join("linked.sh")).unwrap();
+    std::fs::write(
+        runtime_manifests.join("toy_symlink.toml"),
+        add_backend_fixture_manifest_toml("toy_symlink", "toy_symlink_path", "linked.sh"),
+    )
+    .unwrap();
+    std::fs::write(runtime_manifests.join("nonexec.sh"), "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::write(
+        runtime_manifests.join("toy_nonexec.toml"),
+        add_backend_fixture_manifest_toml("toy_nonexec", "toy_nonexec_path", "nonexec.sh"),
+    )
+    .unwrap();
+    let runtime_registry = load_app_registry(&runtime_config);
+    assert!(runtime_registry.user_errors().is_empty());
+
+    let symlink = spawn_manifest_backend(
+        &runtime_registry,
+        BackendId::custom("toy_symlink").unwrap(),
+        &BTreeMap::new(),
+        dir.join("plots"),
+        Arc::new(|| {}),
+    );
+    match symlink
+        .events()
+        .recv_timeout(Duration::from_secs(2))
+        .expect("symlink rejection status")
+    {
+        BackendEvent::Status(BackendStatus::Error(message)) => {
+            assert!(
+                message.contains("escapes the manifest directory"),
+                "{message}"
+            );
+        }
+        other => panic!("unexpected symlink event: {other:?}"),
+    }
+    assert!(!marker.exists(), "outside script must never execute");
+
+    let nonexec = spawn_manifest_backend(
+        &runtime_registry,
+        BackendId::custom("toy_nonexec").unwrap(),
+        &BTreeMap::new(),
+        dir.join("plots"),
+        Arc::new(|| {}),
+    );
+    match nonexec
+        .events()
+        .recv_timeout(Duration::from_secs(2))
+        .expect("non-executable rejection status")
+    {
+        BackendEvent::Status(BackendStatus::Error(message)) => {
+            assert!(message.contains("not executable"), "{message}");
+        }
+        other => panic!("unexpected non-executable event: {other:?}"),
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

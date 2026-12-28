@@ -1,7 +1,12 @@
+#[cfg(test)]
+use crate::assist::quick_fixes_for_error;
 use crate::assist::{
-    next_step_actions, quick_fixes_for_error, NextStepAction, NextStepKind, QuickFixKind,
+    next_step_actions, quick_fixes_for_error_with_prefix, NextStepAction, NextStepKind,
+    QuickFixKind,
 };
-use crate::cas::{BackendCapabilities, BackendFeature};
+#[cfg(test)]
+use crate::cas::registry::builtin_registry;
+use crate::cas::{BackendCapabilities, BackendFeature, BackendRegistry};
 use crate::constants::ConstantsCatalog;
 use crate::mathlang::units::UnitDimension;
 use crate::mathlang::CalculationKind;
@@ -92,6 +97,7 @@ pub(super) fn result_card(
     catalog: &ConstantsCatalog,
     session_names: &[String],
     capabilities: &BackendCapabilities,
+    registry: &BackendRegistry,
 ) -> (egui::Rect, Option<ResultCardRequest>) {
     let mut request = None;
     let response = egui::Frame::group(ui.style())
@@ -105,7 +111,8 @@ pub(super) fn result_card(
                         .monospace()
                         .strong(),
                 );
-                preview::backend_badge(ui, entry.backend);
+                let display_name = registry.display_name(entry.backend);
+                preview::backend_badge_named(ui, &display_name);
             });
             ui.separator();
             request = outcome_view(
@@ -119,6 +126,7 @@ pub(super) fn result_card(
                 catalog,
                 session_names,
                 capabilities,
+                registry,
                 320.0,
                 false,
             );
@@ -126,9 +134,9 @@ pub(super) fn result_card(
     (response.response.rect, request)
 }
 
-fn copy_code_button(ui: &mut egui::Ui, entry: &HistoryEntry) {
+fn copy_code_button(ui: &mut egui::Ui, entry: &HistoryEntry, registry: &BackendRegistry) {
     if ui
-        .button(format!("Copy {}", entry.backend.code_label()))
+        .button(format!("Copy {}", registry.code_label(entry.backend)))
         .clicked()
     {
         ui.ctx().copy_text(entry.sage_display.clone());
@@ -146,6 +154,7 @@ fn copy_actions(
     typst: &mut TypstManager,
     compact_failure: bool,
     show_steps: bool,
+    registry: &BackendRegistry,
 ) -> bool {
     let mut show_steps_clicked = false;
     let mut typst_failure: Option<&str> = None;
@@ -197,7 +206,7 @@ fn copy_actions(
                 }
             }
         }
-        copy_code_button(ui, entry);
+        copy_code_button(ui, entry, registry);
         if ui.button("Copy text").clicked() {
             ui.ctx().copy_text(copy_plain_text(latex, text, stdout));
         }
@@ -244,6 +253,7 @@ fn error_actions(
         catalog,
         session_names,
         &BackendCapabilities::sage(),
+        builtin_registry(),
     )
 }
 
@@ -253,9 +263,15 @@ fn error_actions_with_capabilities(
     catalog: &ConstantsCatalog,
     session_names: &[String],
     capabilities: &BackendCapabilities,
+    registry: &BackendRegistry,
 ) -> Option<ResultCardRequest> {
     let mut request = None;
-    let mut fixes = quick_fixes_for_error(&entry.input, catalog, session_names);
+    let raw_prefix = registry
+        .get(entry.backend)
+        .map(|manifest| manifest.syntax.raw_prefix.clone())
+        .unwrap_or_else(|| "sage:".to_string());
+    let mut fixes =
+        quick_fixes_for_error_with_prefix(&entry.input, catalog, session_names, &raw_prefix);
     if !capabilities.supports(BackendFeature::UnitsConversions) {
         fixes.retain(|fix| {
             !matches!(
@@ -265,7 +281,7 @@ fn error_actions_with_capabilities(
         });
     }
     ui.horizontal_wrapped(|ui| {
-        copy_code_button(ui, entry);
+        copy_code_button(ui, entry, registry);
         let accent = ui.visuals().hyperlink_color;
         for fix in &fixes {
             let response = ui
@@ -299,6 +315,7 @@ pub(super) fn outcome_view(
     catalog: &ConstantsCatalog,
     session_names: &[String],
     capabilities: &BackendCapabilities,
+    registry: &BackendRegistry,
     max_plot_height: f32,
     compact_failure: bool,
 ) -> Option<ResultCardRequest> {
@@ -354,6 +371,7 @@ pub(super) fn outcome_view(
                 typst,
                 compact_failure,
                 show_steps_available,
+                registry,
             );
             let mut request = show_steps_clicked
                 .then_some(show_steps_input)
@@ -400,9 +418,10 @@ pub(super) fn outcome_view(
             if has_conversion && !capabilities.supports(BackendFeature::UnitsConversions) {
                 ui.add(
                     egui::Label::new(
-                        egui::RichText::new(
-                            capabilities.unsupported_message(BackendFeature::UnitsConversions),
-                        )
+                        egui::RichText::new(capabilities.unsupported_message_with_backend_name(
+                            BackendFeature::UnitsConversions,
+                            &registry.display_name(capabilities.backend),
+                        ))
                         .small()
                         .weak(),
                     )
@@ -454,7 +473,7 @@ pub(super) fn outcome_view(
                 }
             }
             ui.horizontal(|ui| {
-                copy_code_button(ui, entry);
+                copy_code_button(ui, entry, registry);
             });
             None
         }
@@ -466,7 +485,14 @@ pub(super) fn outcome_view(
                 .show(ui, |ui| {
                     ui.colored_label(ui.visuals().error_fg_color, message.as_str());
                 });
-            error_actions_with_capabilities(ui, entry, catalog, session_names, capabilities)
+            error_actions_with_capabilities(
+                ui,
+                entry,
+                catalog,
+                session_names,
+                capabilities,
+                registry,
+            )
         }
         Outcome::Cancelled => {
             ui.weak("Cancelled");

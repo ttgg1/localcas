@@ -1,4 +1,4 @@
-schema_version = 1
+schema_version = 2
 
 [backend]
 id = "sage"
@@ -6,7 +6,13 @@ display_name = "SageMath"
 raw_code_label = "raw Sage"
 thread_prefix = "sage"
 
+code_label = "Sage"
+error_label = "Sage error"
+override_key = "sage_python"
+override_env = ""
+
 [discovery]
+mode = "python_probe"
 probe = "import sage.all; from sage.repl.preparse import preparse"
 missing_interpreter_error = "no Python interpreter able to import sage.all was found; tried: {failures}"
 discovery_error = "failed to find a Sage-capable Python interpreter: {err}"
@@ -26,9 +32,25 @@ program = "/usr/bin/python"
 
 [worker]
 protocol = "json_lines"
-embedded_script = "src/sage/worker/60_main.py"
+embedded_scripts = [
+    "src/sage/worker/00_prelude.py",
+    "src/sage/worker/10_names.py",
+    "src/sage/worker/20_validation.py",
+    "src/sage/worker/25_distributions.py",
+    "src/sage/worker/27_statistics.py",
+    "src/sage/worker/28_constants.py",
+    "src/sage/worker/29_units_catalog.py",
+    "src/sage/worker/29_units_engine.py",
+    "src/sage/worker/29_units_format.py",
+    "src/sage/worker/30_helpers.py",
+    "src/sage/worker/40_special.py",
+    "src/sage/worker/45_integration_steps.py",
+    "src/sage/worker/50_eval.py",
+    "src/sage/worker/60_main.py",
+]
 startup_timeout_secs = 60
 args = []
+spawn_error = "failed to spawn worker with {program}: {err}"
 
 [capabilities]
 cancellation_strategy = "kill_and_replay"
@@ -54,7 +76,12 @@ session_assignments = true
 replay = true
 advanced_helpers = true
 
+[catalog]
+kind = "worker"
+
 [syntax]
+lowering = "builtin_adapter"
+adapter = "sage"
 raw_prefix = "sage:"
 assignment_template = "{name} = {value}"
 constant_template = "var('{name}')"
@@ -64,7 +91,7 @@ add_operator = "+"
 subtract_operator = "-"
 multiply_operator = "*"
 divide_operator = "/"
-power_operator = "^"
+power_operator = "**"
 cross_template = "__localcas_cross__({lhs}, {rhs})"
 factorial_template = "factorial({expr})"
 physical_constant_template = "__localcas_physical_constant__('{name}')"

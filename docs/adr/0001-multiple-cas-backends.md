@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-27
-- Scope: issue #77, multiple CAS backends (updated for Maxima in issue #95, Qalculate! in issue #96, and PARI/GP in issue #97)
+- Scope: issue #77, multiple CAS backends (updated for Maxima in issue #95, Qalculate! in issue #96, PARI/GP in issue #97, and manifest-driven generic backends in issue #104)
 
 ## Context
 
@@ -14,9 +14,11 @@ that a partial backend supports features it cannot evaluate. A third backend
 (Maxima), a fourth (Qalculate!), and a fifth (PARI/GP) follow the same contract
 and honest-subset rules.
 
-The backend contract also needs seams for future backend metadata and
-discovery work (issue #94) without turning the TOML manifest seam into a
-runtime dynamic-loader UI in this change.
+Issue #104 turns the TOML manifest from a metadata seam into the runtime
+backend-definition engine while preserving every built-in backend's existing
+behavior. Users can add a local backend by placing a schema v2 TOML manifest
+(and optional adapter script) in the user manifest directory without Rust
+changes, and built-in manifests remain canonical examples.
 
 ## Decision
 
@@ -165,7 +167,8 @@ summary, the Help panel shows an active-backend support note, unit picker and
 Convert-to surfaces show capability notes, next-step actions are filtered,
 quick fixes that need unavailable features are filtered, and result-card copy
 labels follow the entry's producing backend (`Copy Sage`, `Copy SymPy`,
-`Copy Maxima`, `Copy Qalculate`, or `Copy PARI/GP`). Maxima's physical-constants capability is
+`Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, or `Copy <custom code_label>`
+with raw custom id fallback when unavailable). Maxima's physical-constants capability is
 `false`; constants catalogs and pickers stay empty with a friendly Maxima
 unavailable note instead of leaking static Sage rows. Qalculate!'s physical
 constants use its built-in `Qalculate!` catalog (5 mathematical plus 19
@@ -292,103 +295,197 @@ calculation kind). Parsing and live preview remain shared and backend neutral.
 Backend-specific lowering converts the same AST to each backend's execution
 code; runtime lowering stays separate from UI and never spawns workers.
 
-### TOML manifest seam
+### Manifest-driven runtime engine (schema v2)
 
-`src/cas/manifest.rs` adds a pure, offline, schema-versioned manifest model,
-loader, validator, and `ManifestLowering`. The built-in manifests
-`src/cas/manifests/sage.toml`, `src/cas/manifests/sympy.toml`,
-`src/cas/manifests/maxima.toml`, `src/cas/manifests/qalculate.toml`, and
-`src/cas/manifests/pari_gp.toml` are
-canonical schema examples and drift guards for runtime specs, descriptors,
-discovery settings, and capability tables.
+Issue #104 replaces the metadata-only schema v1 seam with schema version 2 and
+promotes it to the production backend-definition and runtime path.
+`src/cas/manifest.rs` defines the pure offline schema, validation, directory
+loader, and generic `ManifestLowering` engine. `src/cas/registry.rs` loads the
+five built-ins plus user manifests from `<config_dir>/manifests` (standard
+`$XDG_CONFIG_HOME/localcas/manifests` when using the XDG config directory).
+Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
 
-Schema version 1 defines top-level `schema_version = 1` plus these tables:
-
-- `[backend]`: `id`, `display_name`, `raw_code_label`, `thread_prefix`.
-- `[discovery]`: `probe`, ordered `[[discovery.candidates]]` (`program`,
-  optional `args`), `missing_interpreter_error`, `discovery_error`.
-- `[worker]`: `protocol = "json_lines"`, `startup_timeout_secs`, `args`, and
-  exactly one entry point (`embedded_script`, `external_script`, or
-  `command`).
-- `[capabilities]`: every `BackendFeature` snake_case key as a boolean plus
-  `cancellation_strategy`.
-- `[syntax]`: raw prefix, operator spellings, structural templates, and the
-  `[syntax.constants]` and `[syntax.functions]` mapping tables.
-
-Unknown keys at every level are rejected; template sources reject control
-characters, relative `embedded_script` paths reject `./` components, and
-errors carry TOML paths and source line/column when available. Directory
-loading is deterministic with per-file errors. Loading performs no worker
-calls, script execution, or network access.
-
-Schema v1 `[discovery]` models the generic Python probe and candidates; Maxima's
-separate executable validation (`maxima --version`, `maxima` candidates, proxy
-environment), Qalculate!'s `qalc --version` validation (`qalc` candidates and
-proxy environment), and PARI/GP's `gp --version` validation (`gp` candidates,
-proxy environment, and `LOCALCAS_GP_TIMEOUT_MS`) are runtime-only and cannot
-be represented as data in this schema version. Runtime discovery stays
-authoritative.
-
-Manifest lowering is a pure integration seam, not the default runtime path.
-The application still dispatches through `SageLowering`, `SymPyLowering`,
-`MaximaLowering`, `QalculateLowering`, and `PariGpLowering`, and there is no
-dynamic backend loading UI yet; the dropdown and automatic installed/backend
-detection work remains issue #94. Manifest syntax entries are canonical
-metadata while `MaximaLowering`, `QalculateLowering`, and `PariGpLowering`
-remain the runtime lowering contracts (for example arity-dependent rewrites,
-`block([var], ...)` localization, Qalculate! unit/constant/bound-variable
-validation, and PARI/GP symbolic-transcendental/identifier/reserved-name
-validation live in runtime lowering). The SymPy manifest's
-`raw_prefix = "sympy:"`, the Maxima manifest's `raw_prefix = "maxima:"`, the
-Qalculate! manifest's `raw_prefix = "qalculate:"`, and the PARI/GP manifest's
-`raw_prefix = "pari_gp:"` are canonical metadata; runtime raw code remains
-disabled on all four because their `raw_code` capability is disabled. The
-Qalculate! and PARI/GP manifests' `constant_template` is schema-required
-metadata even though runtime lowering rejects constant declarations. The GP
-manifest's `equation_operator` is `==`; assignment uses `=`.
+- **Dynamic identity and metadata**: `BackendId` remains `Copy` and keeps the
+  five built-in variants; `BackendId::Custom(&'static str)` stores an interned
+  validated lowercase `[a-z0-9_]+` slug (1-48 characters). Built-in ids are
+  reserved. `[backend]` declares `id`, `display_name`, `code_label`,
+  `error_label`, `raw_code_label`, `thread_prefix`, `override_key`, and
+  optional `override_env`. `override_env` is the Python interpreter env
+  fallback in `python_probe` without a target, or must match
+  `discovery.target.program_env` when a target is declared; direct discovery
+  without a target rejects it and hides the Settings override field. Metadata
+  drives Settings labels/fields, status and error labels, help notes, raw-code
+  labels, provenance badges, copy actions, and history display. Missing/removed
+  custom ids keep their raw id in settings and history and use raw-id fallback
+  metadata.
+- **Discovery**: `[discovery] mode = "python_probe" | "direct"` (default
+  `python_probe`). Python probe manifests declare `probe`, ordered
+  `[[discovery.candidates]]` (`program`, optional `args`),
+  `missing_interpreter_error` (`{failures}`), and `discovery_error` (`{err}`).
+  Optional `[discovery.target]` declares executable validation metadata for a
+  probe or direct backend: required `program_candidates`, `version_args`, and
+  `missing_error`, plus optional `version_marker`, `version_source = "stdout"
+  | "stderr" | "both"` (default `"both"`), `program_env`, `version_env`,
+  `override_error`, and `command_label`, plus bounded `version_regex`,
+  `startup_error`, and `probe_timeout_secs` (default `5`). Generic version
+  extraction and env binding drive Maxima (`maxima --version`), Qalculate!
+  (`qalc --version`), and PARI/GP (`gp --version`) target validation instead of
+  per-backend Rust discovery hooks; the generic runtime still preserves the
+  legacy error/status messages. Direct manifests may declare target validation
+  and env bindings, and otherwise launch a declared script or command without
+  interpreter probing; direct discovery rejects embedded Python scripts and
+  has no override field without a target. The override field targets the
+  validated target executable when `[discovery.target]` is declared and the
+  Python probe candidate in `python_probe` without a target.
+- **Worker launch and protocol**: `[worker]` requires
+  `protocol = "json_lines" | "oneshot_cli"`, `startup_timeout_secs >= 1`,
+  optional `args` and `env`, optional `spawn_error` (`{program}`, `{err}`), and
+  exactly one entry point: relative `embedded_script`, relative
+  `embedded_scripts` (concatenated in order), relative `external_script`, or
+  non-empty `command` argv. The generic launcher validates argv/env/scripts,
+  resolves built-in embedded scripts from the compile-time script map, and
+  resolves user scripts strictly inside the manifest directory. The supervisor
+  uses the manifest startup timeout, merges manifest/target/proxy environment,
+  and speaks the existing JSON-lines wire format (`ping`/`pong` with
+  `Pong.sage_version`, `eval`, `constants`, `result`) so built-in behavior and
+  external adapters stay protocol-compatible. Embedded Python chunks launch
+  through the Python probe; external scripts execute directly with their
+  executable bit checked; command entry points execute argv directly.
+  `oneshot_cli` adds a generic declarative one-shot adapter: one argv-only
+  child process per evaluation, `input = "stdin" | "arg"` (`args_template` with
+  `{input}` exactly once), static args/env, relative `working_dir`, prelude
+  lines either prepended to stdin or written to a cleaned-up temp file via
+  `prelude_args` (`{prelude_file}`), `line_endings`, `output_framing`
+  (`whole_stdout`, `last_line`, or `begin_marker`/`end_marker` `markers`),
+  `stderr_is_error`, `error_exit_codes`, per-request `timeout_secs`, bounded
+  `[[worker.output_rules]]` (`trim`, `strip_prefix`, `strip_suffix`, `replace`,
+  `regex_replace`), and process-group kill/cleanup on timeout or cancel. The
+  generic one-shot adapter is stateless: validation requires
+  `session_assignments = false`, `replay = false`, `cancellation_strategy =
+  "none"`, and no `worker` catalog; assignments/replay remain available through
+  `json_lines` adapters.
+- **Capabilities and catalogs**: `[capabilities]` keeps all 21 feature
+  booleans plus `cancellation_strategy`. Optional `[catalog] kind` is `worker`
+  (worker runtime physical-constants catalog, SciPy constants on
+  SageMath/SymPy), `none`, `qalculate` (built-in Qalculate! static
+  catalog), `inline` with one or more `[[catalog.constants]]` entries (`slug`,
+  `token`, `title`, `description`, `value`, `aliases`, and optional `units`,
+  `physical`, `latex`, `provenance`), or `kind = "external"` with a relative `path`
+  (`.json`/`.toml`) confined to the manifest directory, bounded to 256 entries
+  and 256 KiB, and parsed purely at `load_manifest_file`/registry load. Both
+  inline and external entries may include optional `category = "mathematical"
+  | "physical"` consistent with `physical`; entries become static
+  `ConstantSource::Manifest` catalog rows used by the browser, picker, inline
+  help, and quick fixes, and external load errors report per manifest/file
+  under `catalog.path`. Non-worker catalog kinds never leak stale Sage/SciPy
+  rows.
+- **Lowering**: `[syntax]` keeps raw prefix, operators, call/assignment/
+  constant templates, constants/functions maps, and adds optional templates
+  for derivatives, integrals, limits, sums/products, Taylor, numeric
+  integrals, root finding, `nsolve`, plots, vectors, matrices (row template and
+  separators), equation lists, quantities, unit quantities, conversions,
+  primes, ODEs, PDEs, and transforms, plus `[syntax.units]`,
+  `[syntax.unit_aliases]`, and optional `[syntax.unit_prefixes]`; unit tables
+  map unit tokens for lowering only, while the exact offline unit catalog
+  metadata remains built-in with no manifest units catalog or external units
+  file. Manifest dispatch reads `lowering`:
+  - `lowering = "manifest"` (default) is the generic production lowering
+    engine for custom manifests. It lowers the full supported AST through
+    templates with capability checks before emission, positioned diagnostics,
+    unknown-function/unit diagnostics, and missing-template diagnostics naming
+    the manifest/construct.
+  - `lowering = "builtin_adapter"` plus `adapter = "sage" | "sympy" | "maxima"
+    | "qalculate" | "pari_gp"` is the documented transitional escape hatch
+    used only by the five built-in manifests. Validation restricts it to a
+    built-in id whose adapter matches; runtime dispatch routes it to the
+    existing Rust adapter (`SageLowering`, `SymPyLowering`, `MaximaLowering`,
+    `QalculateLowering`, `PariGpLowering`), preserving complex quirks such as
+    arity-dependent rewrites, `block([var], ...)` localization, and
+    Qalculate!/PARI/GP identifier/unit/transcendental validation. Built-in
+    manifests still declare capability metadata and syntax templates as
+    canonical examples; custom manifests cannot use this escape hatch.
+- **Validation, loading, and security**: unknown keys at every level are
+  rejected; template placeholders/required fields, control characters
+  (including those in template sources, commands, args, and env values),
+  malformed backend/override/env/unit tokens, and non-relative or `./`/`..`
+  script paths are rejected with TOML paths and line/column when available.
+  Directory loading is deterministic, ignores non-`.toml` entries, and reports
+  per-file errors. Built-in ids are reserved; duplicate user ids and duplicate
+  `override_key` values are per-file errors that never override valid
+  manifests. Loading never executes scripts/processes and never uses the
+  network. At launch, `std::process::Command` uses argv only with no shell
+  interpolation; user script paths are canonicalized and must stay inside the
+  manifest directory (symlink escapes rejected), external scripts must be
+  executable, and command programs reject empty/`.`/`..`/control values.
+  Direct discovery rejects embedded Python scripts; TOML alone suffices for an
+  existing executable/CLI speaking JSON-lines or a stateless CLI framed by
+  `oneshot_cli` via `[worker] command`, while an `external_script` or
+  `embedded_script` adapter is needed for protocol translation, persistent
+  state, or custom output normalization.
+  Schema v2 JSON-lines workers have no manifest result-normalization rules:
+  generic external, embedded, and command JSON-lines workers must return
+  already-normalized results; normalization remains the responsibility of the
+  adapter script (or built-in proxy/transitional Rust adapter). Declarative
+  `oneshot_cli` workers use the generic adapter's optional output rules and
+  framing, while complex quirks stay in adapter scripts. External catalog
+  metadata is size/path confined and parsed without execution or network.
+  User manifests are trusted local configuration because selecting one can
+  execute its declared local script/command.
 
 ### Settings and history provenance
 
-`Settings` (`src/app/state.rs`) persists `backend` (`"sage"` default,
-`"sympy"`, `"maxima"`, `"qalculate"`, or `"pari_gp"`), `sage_python`,
-`sympy_python`, `maxima_path`, `qalc_path`, and `gp_path` (serde default).
-Legacy settings without
-`backend` and unknown backend ids fall back to Sage without failing startup.
-Blank interpreter/executable overrides normalize to absent. Settings shows the
-`CAS backend` radio choice (`SageMath (default)`, `SymPy`, `Maxima`,
-`Qalculate!`, and `PARI/GP`), active status, error details, capability summary, and separate
-Sage Python, SymPy Python, Maxima executable, Qalculate! executable, and
-PARI/GP executable fields. Save applies a backend change or an active-backend override change by
-spawning/switching the worker; Cancel restores drafts. Changing only an
-inactive backend's override persists for the next selection.
+`LocalCasApp` owns a `BackendRegistry` loaded from built-ins plus the user
+manifest directory. `Settings` (`src/app/state.rs`) persists `backend` (a
+built-in id such as `"sage"`/`"sympy"`/`"maxima"`/`"qalculate"`/`"pari_gp"` or
+a valid custom slug such as `"toy_fixture"`) and `backend_overrides`, a
+`BTreeMap<String, String>` keyed by manifest `override_key`. Legacy
+`sage_python`, `sympy_python`, `maxima_path`, `qalc_path`, and `gp_path`
+fields remain serde/default for migration and are mirrored to/from the map;
+blank overrides normalize to absent. Missing `backend` or an unrepresentable
+legacy value falls back to Sage without failing startup, while valid unknown
+custom ids stay persisted and are shown as unavailable with a clean error when
+their manifest is not loaded. Settings renders one backend radio and one
+override field per loaded manifest (built-ins in canonical order, then user
+manifests sorted by file name), using manifest labels, override keys, and
+environment notes; override fields are labeled Python interpreter or
+executable from discovery mode/entrypoint and hidden (with stale keys cleared
+on Save) for direct discovery without a target. It shows active status, error
+details, capability summary, and `Save switches the active backend to
+<backend>.` when the draft differs.
+Save applies a backend change or an active-backend override change by
+spawning/switching through the generic manifest launcher; Cancel restores
+drafts. Loading errors from user manifests are surfaced in the header,
+Settings, and Help without blocking built-ins.
 
-`HistoryEntry` persists `backend` per entry (`sage`, `sympy`, `maxima`,
-`qalculate`, or `pari_gp`; permissive fallback defaults legacy/unknown entries
-to Sage). New submissions are stamped with the active backend. History cards,
-result cards, and Desk history rows show a backend provenance badge; copy
-labels (`Copy Sage` / `Copy SymPy` / `Copy Maxima` / `Copy Qalculate` /
-`Copy PARI/GP`) and Desk tooltip prefixes (`Sage:` / `SymPy code:` /
-`Maxima code:` / `Qalculate! code:` / `PARI/GP code:`) follow the entry's
-backend. Older entries stay readable and copyable with their original
-provenance after switching.
+`HistoryEntry` persists `backend` per entry. Built-in provenance labels remain
+`Sage`, `SymPy`, `Maxima`, `Qalculate`, and `PARI/GP`; custom entries use
+manifest metadata (`display_name`, `code_label`, `error_label`) and fall back
+to the raw custom id when the manifest is unavailable. Unknown/removed custom
+ids deserialize permissively and remain readable, selectable, and copyable
+rather than failing the whole history file. New submissions are stamped with
+the active backend; result cards, Desk rows, and tooltips show provenance
+badges and `Copy <code_label>` labels from the registry. Older entries keep
+their original provenance after switching or manifest removal.
 
 Switching the active backend:
 
-- shuts down the previous worker and spawns the selected backend;
+- shuts down the previous worker and spawns the selected backend from its
+  manifest/registry entry (or a clean unavailable error if its manifest is
+  missing);
 - marks pending entries cancelled while preserving completed history and
   selection;
-- clears stale replay warnings;
-- clears the result-card unit picker and assist popup, clears the previous
-  runtime constants catalog, restores the static Sage mathematical constants
-  fallback on SageMath/SymPy while loading, installs the built-in Qalculate!
-  catalog as Ready on Qalculate! (no stale Sage/SciPy rows), shows Maxima and
-  PARI/GP their friendly unavailable notes with no rows, and reloads runtime
-  SciPy constants
-  from the newly active SageMath/SymPy backend;
+- clears stale replay warnings, result-card unit picker, assist popup, and
+  lowering preview diagnostics;
+- resets the constants catalog from the newly active manifest: `worker`
+  keeps the SageMath/SymPy SciPy behavior (12 static Sage constants remain
+  usable while loading), `inline` and `external` install the manifest-defined
+  catalog ready, `qalculate` installs the built-in Qalculate! catalog ready,
+  and `none` shows the capability-aware unavailable note with no stale rows;
 - re-lowers the live preview for the new backend.
 
 Completed history is not replayed into the new backend. Each backend worker
-starts a fresh session namespace.
+starts a fresh session namespace; cancellation/recovery replays only the
+worker's own recorded assignments for `kill_and_replay` backends.
 
 ### Offline and no-network behavior
 
@@ -428,8 +525,11 @@ installation scripts.
 - Unsupported SymPy, Maxima, Qalculate!, or PARI/GP input fails before worker
   dispatch with a clear diagnostic naming the feature and the SageMath
   remediation.
-- Manifest-driven loading is available as a tested pure seam; the UI is not
-  yet dynamically driven by manifest files.
+- Backend definitions, capabilities, runtime launch metadata, catalogs, and
+  manifest-mode lowering are dynamically driven by loaded TOML manifests.
+  Custom backends can be added from `$XDG_CONFIG_HOME/localcas/manifests`
+  without Rust changes, and the default fast suite covers the add-a-backend
+  fixture with fake local scripts (never launching real CAS tools).
 - Risks and limits: GP accepts unbound symbols silently, so the proxy token
   guard and lowering validation restrict free identifiers and replay relies on
   recorded successful assignments; GP has no reliable evaluation timeout, so
@@ -438,7 +538,9 @@ installation scripts.
   matrix `rref`/`eigenvectors` are not implemented and rejected; GP output
   requires normalization to avoid leaking `Mat(...)`, `~`, `Mod(...)`, or
   `O(...)` syntax; constants and units are unavailable and must not show stale
-  rows.
-- Future backends can implement `CasBackend` and `BackendLowering` and declare
-  capability metadata; full manifest-driven backend discovery and selection UI
-  remains separate work under #94.
+  rows. Built-in manifests still use the transitional `builtin_adapter`
+  lowering path and proxy/Rust normalization for complex quirks; schema v2
+  JSON-lines workers have no manifest result-normalization rules, so external
+  adapter scripts own their output shaping (declarative `oneshot_cli` workers
+  use optional output rules). Selecting a user manifest executes its declared
+  local script/command, so users must only install manifests they trust.

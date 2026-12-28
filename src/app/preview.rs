@@ -3,14 +3,26 @@ use crate::mathlang::diagnostics::Diagnostic;
 use crate::mathlang::{CalculationKind, CompiledCalculation};
 use crate::render::{display_size, MathRenderer, MathStyle, MathTextureState};
 
-/// Show a small `Sage` badge next to raw Sage input.
+#[allow(dead_code)]
+/// Show a small `Sage` badge next to raw Sage input (compatibility wrapper).
 pub fn sage_badge(ui: &mut egui::Ui) {
-    ui.label(egui::RichText::new("Sage").small().strong());
+    raw_badge(ui, "Sage");
 }
 
+/// Show a small manifest/backend code-label badge next to raw backend input.
+pub fn raw_badge(ui: &mut egui::Ui, label: &str) {
+    ui.label(egui::RichText::new(label).small().strong());
+}
+
+#[allow(dead_code)]
 /// Show a subtle provenance badge naming the backend that produced an entry.
 pub fn backend_badge(ui: &mut egui::Ui, backend: BackendId) -> egui::Response {
     let name = backend.display_name();
+    backend_badge_named(ui, name)
+}
+
+/// Show a provenance badge with a manifest-resolved display name.
+pub fn backend_badge_named(ui: &mut egui::Ui, name: &str) -> egui::Response {
     ui.label(egui::RichText::new(name).small().weak())
         .on_hover_text(format!("Produced by {name} backend"))
 }
@@ -77,6 +89,7 @@ fn show_compiled_input_preview(
     renderer: &mut MathRenderer,
     compiled: Option<&Result<CompiledCalculation, Vec<Diagnostic>>>,
     style: &MathStyle,
+    raw_badge_label: &str,
 ) -> egui::Rect {
     let Some(compiled) = compiled else {
         return ui.weak("Type a calculation…").rect;
@@ -85,7 +98,7 @@ fn show_compiled_input_preview(
         Ok(compiled) => match &compiled.kind {
             CalculationKind::RawSage => {
                 ui.horizontal(|ui| {
-                    sage_badge(ui);
+                    raw_badge(ui, raw_badge_label);
                     ui.label(
                         egui::RichText::new(compiled.sage_display.as_str())
                             .monospace()
@@ -116,13 +129,25 @@ fn show_compiled_input_preview(
 ///
 /// Empty or invalid input shows a muted placeholder instead of an error flash;
 /// the first diagnostic is rendered under the input by the input card.
+#[allow(dead_code)]
 pub fn show_input_preview(
     ui: &mut egui::Ui,
     renderer: &mut MathRenderer,
     compiled: Option<&Result<CompiledCalculation, Vec<Diagnostic>>>,
     style: &MathStyle,
 ) -> egui::Rect {
-    show_compiled_input_preview(ui, renderer, compiled, style)
+    show_input_preview_with_label(ui, renderer, compiled, style, "Sage")
+}
+
+/// Live preview using the active manifest's raw-code badge label.
+pub fn show_input_preview_with_label(
+    ui: &mut egui::Ui,
+    renderer: &mut MathRenderer,
+    compiled: Option<&Result<CompiledCalculation, Vec<Diagnostic>>>,
+    style: &MathStyle,
+    raw_badge_label: &str,
+) -> egui::Rect {
+    show_compiled_input_preview(ui, renderer, compiled, style, raw_badge_label)
 }
 
 /// Larger live preview for the Calculator desk main area.
@@ -130,15 +155,27 @@ pub fn show_input_preview(
 /// Shares the same compilation/fallback behavior and cached renderer as
 /// [`show_input_preview`], with a larger math font size and the same scheme
 /// foreground color.
+#[allow(dead_code)]
 pub fn show_large_input_preview(
     ui: &mut egui::Ui,
     renderer: &mut MathRenderer,
     compiled: Option<&Result<CompiledCalculation, Vec<Diagnostic>>>,
     style: &MathStyle,
 ) -> egui::Rect {
+    show_large_input_preview_with_label(ui, renderer, compiled, style, "Sage")
+}
+
+/// Larger live preview using the active manifest's raw-code badge label.
+pub fn show_large_input_preview_with_label(
+    ui: &mut egui::Ui,
+    renderer: &mut MathRenderer,
+    compiled: Option<&Result<CompiledCalculation, Vec<Diagnostic>>>,
+    style: &MathStyle,
+    raw_badge_label: &str,
+) -> egui::Rect {
     let large = MathStyle {
         font_size: 38,
         ..style.clone()
     };
-    show_compiled_input_preview(ui, renderer, compiled, &large)
+    show_compiled_input_preview(ui, renderer, compiled, &large, raw_badge_label)
 }

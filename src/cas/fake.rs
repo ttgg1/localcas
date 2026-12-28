@@ -133,6 +133,7 @@ impl FakeConfig {
             BackendId::Maxima => "Maxima 5.50.0",
             BackendId::Qalculate => "Qalculate! 5.13.1",
             BackendId::PariGp => "PARI/GP 2.19.1",
+            BackendId::Custom(_) => "custom 1.0",
         };
         Self {
             id,

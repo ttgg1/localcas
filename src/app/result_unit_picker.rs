@@ -257,7 +257,10 @@ impl LocalCasApp {
                     if !units_supported {
                         ui.add(
                             egui::Label::new(egui::RichText::new(
-                                capabilities.unsupported_message(BackendFeature::UnitsConversions),
+                                capabilities.unsupported_message_with_backend_name(
+                                    BackendFeature::UnitsConversions,
+                                    &self.active_display_name(),
+                                ),
                             ))
                             .wrap(),
                         );

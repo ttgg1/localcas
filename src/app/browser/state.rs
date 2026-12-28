@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
 use crate::app::typst::TypstManager;
+use crate::cas::manifest::{BackendManifest, CatalogKind};
+use crate::cas::registry::builtin_registry;
 use crate::cas::{BackendCapabilities, BackendFeature, BackendId};
 use crate::constants::{
     CatalogConstant, CatalogFilter, ConstantCategory, ConstantSource, ConstantsCatalog,
@@ -319,6 +321,10 @@ pub struct BrowserState {
     pub constants_status: ConstantsLoadState,
     pub constants_message: Option<String>,
     active_backend: BackendId,
+    active_display_name: String,
+    active_capabilities: BackendCapabilities,
+    active_catalog_kind: CatalogKind,
+    inline_catalog: Option<ConstantsCatalog>,
     pub guide_query: String,
     pub guide_topic: Option<String>,
     pub selected_guide_section: Option<GuideSectionSelection>,
@@ -362,6 +368,10 @@ impl BrowserState {
             constants_status: ConstantsLoadState::Loading,
             constants_message: None,
             active_backend: BackendId::Sage,
+            active_display_name: BackendId::Sage.display_name().to_string(),
+            active_capabilities: BackendCapabilities::sage(),
+            active_catalog_kind: CatalogKind::Worker,
+            inline_catalog: None,
             guide_query: String::new(),
             guide_topic: None,
             selected_guide_section: None,
@@ -515,7 +525,7 @@ impl BrowserState {
     pub(super) fn refresh_constants_cache(&mut self) {
         let key = ConstantsCacheKey {
             query: self.constants_query.clone(),
-            source: self.constants_source,
+            source: self.constants_source.clone(),
             category: self.constants_category,
             unit: self.constants_unit.clone(),
             revision: self.constants_revision,
@@ -524,7 +534,7 @@ impl BrowserState {
             return;
         }
         let filter = CatalogFilter {
-            source: self.constants_source,
+            source: self.constants_source.clone(),
             category: self.constants_category,
             unit: self.constants_unit.clone(),
             query: self.constants_query.clone(),
@@ -568,27 +578,83 @@ impl BrowserState {
         }
     }
 
-    /// Apply a `BridgeEvent::ConstantsLoaded` outcome. Static Sage entries are
-    /// retained on errors; a successful unavailable catalog reports missing
-    /// SciPy while keeping Sage entries usable.
+    /// Select a built-in backend and reset its catalog configuration. Custom
+    /// manifests must be applied with [`Self::set_active_manifest`].
     pub fn set_active_backend(&mut self, backend: BackendId) {
-        self.active_backend = backend;
+        let registry = builtin_registry();
+        if let Some(manifest) = registry.get(backend) {
+            self.apply_active_manifest(manifest);
+        } else {
+            self.active_backend = backend;
+            self.active_display_name = backend.display_name().to_string();
+            self.active_capabilities = BackendCapabilities::for_backend(backend);
+            self.active_catalog_kind = CatalogKind::None;
+            self.inline_catalog = None;
+        }
+        self.reset_constants_for_backend_switch();
     }
 
+    /// Select a manifest-defined backend and its `[catalog]` kind/capabilities.
+    /// Stale catalog rows from the previous backend are cleared immediately.
+    pub fn set_active_manifest(&mut self, manifest: &BackendManifest) {
+        self.apply_active_manifest(manifest);
+        self.reset_constants_for_backend_switch();
+    }
+
+    fn apply_active_manifest(&mut self, manifest: &BackendManifest) {
+        let id = manifest.backend_id().unwrap_or(self.active_backend);
+        self.active_backend = id;
+        self.active_display_name = manifest.backend.display_name.clone();
+        self.active_capabilities = manifest.capabilities.to_backend_capabilities(id);
+        let kind = manifest
+            .catalog
+            .as_ref()
+            .map(|catalog| catalog.kind)
+            .unwrap_or(CatalogKind::None);
+        self.active_catalog_kind = kind;
+        self.inline_catalog = matches!(kind, CatalogKind::Inline | CatalogKind::External)
+            .then(|| ConstantsCatalog::manifest_catalog(manifest));
+    }
+
+    /// Active backend display name from manifest metadata (raw id fallback).
+    pub fn active_display_name(&self) -> &str {
+        &self.active_display_name
+    }
+
+    /// Active backend capability table from manifest metadata.
+    pub fn active_capabilities(&self) -> BackendCapabilities {
+        self.active_capabilities
+    }
+
+    /// Active backend `[catalog]` kind from manifest metadata.
+    pub fn active_catalog_kind(&self) -> CatalogKind {
+        self.active_catalog_kind
+    }
+
+    /// Constants tab/picker support: a `none` catalog or unsupported
+    /// capability disables the catalog even for stale worker responses.
     pub fn constants_supported(&self) -> bool {
-        BackendCapabilities::for_backend(self.active_backend)
-            .supports(BackendFeature::PhysicalConstants)
+        match self.active_catalog_kind {
+            CatalogKind::None => false,
+            CatalogKind::Inline | CatalogKind::External => true,
+            CatalogKind::Worker | CatalogKind::Qalculate => self
+                .active_capabilities
+                .supports(BackendFeature::PhysicalConstants),
+        }
     }
 
     pub fn constants_unavailable_message(&self) -> String {
-        match self.active_backend {
-            BackendId::Maxima => crate::cas::maxima::constants_unavailable_message().to_string(),
-            BackendId::Qalculate => {
-                crate::cas::qalculate::constants_unavailable_message().to_string()
-            }
-            BackendId::PariGp => crate::cas::pari_gp::constants_unavailable_message().to_string(),
-            _ => BackendCapabilities::for_backend(self.active_backend)
-                .unsupported_message(BackendFeature::PhysicalConstants),
+        if self.active_catalog_kind == CatalogKind::None {
+            format!(
+                "Physical constants are unavailable in the {} backend; select SageMath in Settings for physical constants.",
+                self.active_display_name
+            )
+        } else {
+            self.active_capabilities
+                .unsupported_message_with_backend_name(
+                    BackendFeature::PhysicalConstants,
+                    &self.active_display_name,
+                )
         }
     }
 
@@ -601,22 +667,80 @@ impl BrowserState {
         }
     }
 
+    fn inline_catalog_or_empty(&self) -> ConstantsCatalog {
+        self.inline_catalog
+            .clone()
+            .unwrap_or_else(|| ConstantsCatalog {
+                available: false,
+                codata: None,
+                entries: Vec::new(),
+                error: Some(format!(
+                    "{} manifest catalog is not available",
+                    self.active_display_name
+                )),
+            })
+    }
+
     pub fn set_constants_outcome(&mut self, outcome: Result<ConstantsCatalog, String>) {
-        if self.active_backend == BackendId::Qalculate {
-            match outcome {
-                Ok(_) => {
-                    self.constants_catalog = ConstantsCatalog::static_qalculate_catalog();
-                    self.constants_status = ConstantsLoadState::Ready;
+        match self.active_catalog_kind {
+            CatalogKind::Qalculate => {
+                match outcome {
+                    Ok(_) => {
+                        self.constants_catalog = ConstantsCatalog::static_qalculate_catalog();
+                        self.constants_status = ConstantsLoadState::Ready;
+                    }
+                    Err(message) => {
+                        let mut catalog = ConstantsCatalog::static_qalculate_catalog();
+                        catalog.error = Some(message.clone());
+                        self.constants_catalog = catalog;
+                        self.constants_status = ConstantsLoadState::Error(message);
+                    }
                 }
-                Err(message) => {
-                    let mut catalog = ConstantsCatalog::static_qalculate_catalog();
-                    catalog.error = Some(message.clone());
-                    self.constants_catalog = catalog;
-                    self.constants_status = ConstantsLoadState::Error(message);
-                }
+                self.invalidate_constants_cache();
+                return;
             }
-            self.invalidate_constants_cache();
-            return;
+            CatalogKind::Inline | CatalogKind::External => {
+                let mut catalog = self.inline_catalog_or_empty();
+                match outcome {
+                    Ok(_) => {
+                        catalog.available = true;
+                        catalog.error = None;
+                        self.constants_catalog = catalog;
+                        self.constants_status = ConstantsLoadState::Ready;
+                    }
+                    Err(message) => {
+                        catalog.available = false;
+                        catalog.error = Some(message.clone());
+                        self.constants_catalog = catalog;
+                        self.constants_status = ConstantsLoadState::Error(message);
+                    }
+                }
+                self.invalidate_constants_cache();
+                return;
+            }
+            CatalogKind::None => {
+                let fallback = self.constants_unavailable_message();
+                match outcome {
+                    Ok(catalog) => {
+                        let message = catalog
+                            .error
+                            .clone()
+                            .filter(|message| !message.trim().is_empty())
+                            .unwrap_or(fallback);
+                        self.constants_catalog =
+                            self.unsupported_constants_catalog(message.clone());
+                        self.constants_status = ConstantsLoadState::Unavailable(message);
+                    }
+                    Err(message) => {
+                        self.constants_catalog =
+                            self.unsupported_constants_catalog(message.clone());
+                        self.constants_status = ConstantsLoadState::Error(message);
+                    }
+                }
+                self.invalidate_constants_cache();
+                return;
+            }
+            CatalogKind::Worker => {}
         }
         if !self.constants_supported() {
             let fallback = self.constants_unavailable_message();
@@ -670,23 +794,40 @@ impl BrowserState {
     /// the static Sage constants available and marked as loading. Backends
     /// without a physical constants catalog stay empty/unavailable instead.
     pub fn reset_constants_for_restart(&mut self) {
-        if self.active_backend == BackendId::Qalculate {
-            self.constants_catalog = ConstantsCatalog::static_qalculate_catalog();
-            self.constants_status = ConstantsLoadState::Ready;
-        } else if self.constants_supported() {
-            self.constants_catalog = static_sage_catalog();
-            self.constants_status = ConstantsLoadState::Loading;
-        } else {
-            let message = self.constants_unavailable_message();
-            self.constants_catalog = self.unsupported_constants_catalog(message.clone());
-            self.constants_status = ConstantsLoadState::Unavailable(message);
+        match self.active_catalog_kind {
+            CatalogKind::Qalculate => {
+                self.constants_catalog = ConstantsCatalog::static_qalculate_catalog();
+                self.constants_status = ConstantsLoadState::Ready;
+            }
+            CatalogKind::Inline | CatalogKind::External => {
+                let mut catalog = self.inline_catalog_or_empty();
+                catalog.available = true;
+                catalog.error = None;
+                self.constants_catalog = catalog;
+                self.constants_status = ConstantsLoadState::Ready;
+            }
+            CatalogKind::None => {
+                let message = self.constants_unavailable_message();
+                self.constants_catalog = self.unsupported_constants_catalog(message.clone());
+                self.constants_status = ConstantsLoadState::Unavailable(message);
+            }
+            CatalogKind::Worker => {
+                if self.constants_supported() {
+                    self.constants_catalog = static_sage_catalog();
+                    self.constants_status = ConstantsLoadState::Loading;
+                } else {
+                    let message = self.constants_unavailable_message();
+                    self.constants_catalog = self.unsupported_constants_catalog(message.clone());
+                    self.constants_status = ConstantsLoadState::Unavailable(message);
+                }
+            }
         }
-        if let Some(source) = self.constants_source {
+        if let Some(source) = self.constants_source.as_ref() {
             let source_present = self
                 .constants_catalog
                 .entries
                 .iter()
-                .any(|entry| entry.source == source);
+                .any(|entry| entry.source == *source);
             if !source_present {
                 self.constants_source = None;
             }
@@ -702,15 +843,16 @@ impl BrowserState {
     }
 
     /// Surface a bridge-level error (for example interpreter discovery or
-    /// worker crash) while keeping static Sage constants usable. Backends
-    /// without a constants catalog never inject stale Sage entries.
+    /// worker crash) while keeping static constants usable. Backends without
+    /// a constants catalog never inject stale Sage entries.
     pub fn set_constants_bridge_error(&mut self, message: String) {
-        let entries = if self.active_backend == BackendId::Qalculate {
-            ConstantsCatalog::qalculate_entries()
-        } else if self.constants_supported() {
-            ConstantsCatalog::static_sage_entries()
-        } else {
-            Vec::new()
+        let entries = match self.active_catalog_kind {
+            CatalogKind::Qalculate => ConstantsCatalog::qalculate_entries(),
+            CatalogKind::Inline | CatalogKind::External => self.inline_catalog_or_empty().entries,
+            CatalogKind::Worker if self.constants_supported() => {
+                ConstantsCatalog::static_sage_entries()
+            }
+            CatalogKind::Worker | CatalogKind::None => Vec::new(),
         };
         self.constants_catalog = ConstantsCatalog {
             available: false,

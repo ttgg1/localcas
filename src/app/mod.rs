@@ -16,15 +16,14 @@ mod state;
 pub mod tour;
 mod typst;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::assist::AssistPopup;
 use crate::cas::{
-    BackendCapabilities, BackendEvent, BackendFeature, BackendHandle, BackendId, BackendLowering,
-    BackendStatus, LoweredCalculation, MaximaLowering, PariGpLowering, QalculateLowering,
-    SageLowering, SymPyLowering,
+    BackendCapabilities, BackendEvent, BackendFeature, BackendHandle, BackendId, BackendManifest,
+    BackendRegistry, BackendStatus, LoweredCalculation,
 };
 use crate::mathlang::diagnostics::Diagnostic;
 use crate::mathlang::CompiledCalculation;
@@ -46,8 +45,9 @@ pub use export::{
     DEFAULT_LATEX_PREAMBLE, DEFAULT_TYPST_PROGRAM, TYPST_TEMPLATE_MARKER,
 };
 pub use help_panel::{
-    backend_support_note, context_key_for, current_word, insert_template, replace_completion,
-    session_var_names, HelpActions, HelpContext,
+    backend_support_note, backend_support_note_with, context_key_for, context_key_for_with_prefix,
+    current_word, help_panel_with_backend_metadata, help_panel_with_backend_metadata_and_note,
+    insert_template, replace_completion, session_var_names, HelpActions, HelpContext,
 };
 pub use input::recall_history;
 pub use paths::{cache_dir, config_dir, data_dir};
@@ -56,55 +56,69 @@ use scheme::{all_schemes, apply_visuals, math_style, plot_style, scheme_by_id, C
 pub use state::ExportFormat;
 pub use state::{
     load_history, load_settings, outcome_from_result, outcome_from_result_for_backend,
-    outcome_from_result_with_background, save_history, save_settings, selected_entry, HistoryEntry,
-    LayoutMode, Outcome, Session, Settings, HISTORY_CAP,
+    outcome_from_result_for_backend_with_error_label, outcome_from_result_with_background,
+    save_history, save_settings, selected_entry, HistoryEntry, LayoutMode, Outcome, Session,
+    Settings, HISTORY_CAP,
 };
 
-/// Spawn function injected into the app (real process runtime or a test fake).
-pub(super) type BackendFactory = Arc<
-    dyn Fn(
-            BackendId,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-        ) -> BackendHandle
-        + Send
-        + Sync,
->;
+/// Spawn function injected into the app (real manifest runtime or a test fake).
+pub(super) type BackendFactory =
+    Arc<dyn for<'a> Fn(BackendId, &'a BTreeMap<String, String>) -> BackendHandle + Send + Sync>;
 
-#[allow(clippy::too_many_arguments)]
-fn spawn_process_backend(
+fn spawn_manifest_backend(
+    registry: &BackendRegistry,
     backend: BackendId,
-    sage_python: Option<String>,
-    sympy_python: Option<String>,
-    maxima_path: Option<String>,
-    qalc_path: Option<String>,
-    gp_path: Option<String>,
+    overrides: &BTreeMap<String, String>,
     plot_dir: PathBuf,
     notify: Arc<dyn Fn() + Send + Sync>,
 ) -> BackendHandle {
-    match backend {
-        BackendId::Sage => BackendHandle::spawn_sage(sage_python, plot_dir, notify),
-        BackendId::SymPy => BackendHandle::spawn_sympy(sympy_python, plot_dir, notify),
-        BackendId::Maxima => BackendHandle::spawn_maxima(maxima_path, plot_dir, notify),
-        BackendId::Qalculate => BackendHandle::spawn_qalculate(qalc_path, plot_dir, notify),
-        BackendId::PariGp => BackendHandle::spawn_pari_gp(gp_path, plot_dir, notify),
+    let Some(manifest) = registry.get(backend) else {
+        return BackendHandle::spawn_error(
+            backend,
+            format!(
+                "backend `{}` is not available in loaded manifests; check Settings or remove it from settings.json",
+                backend.as_str()
+            ),
+        );
+    };
+    let override_exe = overrides.get(&manifest.backend.override_key).cloned();
+    let manifest_dir = registry
+        .manifest_source(backend)
+        .and_then(std::path::Path::parent);
+    match BackendHandle::spawn_manifest(manifest, manifest_dir, override_exe, plot_dir, notify) {
+        Ok(handle) => handle,
+        Err(message) => BackendHandle::spawn_error(backend, message),
     }
 }
 
 pub(super) fn lower_input_for_backend(
     backend: BackendId,
+    manifest: Option<&BackendManifest>,
     input: &str,
 ) -> Result<LoweredCalculation, Vec<Diagnostic>> {
-    match backend {
-        BackendId::Sage => SageLowering::new().lower(input),
-        BackendId::SymPy => SymPyLowering::new().lower(input),
-        BackendId::Maxima => MaximaLowering::new().lower(input),
-        BackendId::Qalculate => QalculateLowering::new().lower(input),
-        BackendId::PariGp => PariGpLowering::new().lower(input),
+    if let Some(manifest) = manifest {
+        return crate::cas::lower_with_manifest(manifest, input);
     }
+    let adapter = match backend {
+        BackendId::Sage => crate::cas::BuiltinAdapter::Sage,
+        BackendId::SymPy => crate::cas::BuiltinAdapter::SymPy,
+        BackendId::Maxima => crate::cas::BuiltinAdapter::Maxima,
+        BackendId::Qalculate => crate::cas::BuiltinAdapter::Qalculate,
+        BackendId::PariGp => crate::cas::BuiltinAdapter::PariGp,
+        BackendId::Custom(_) => {
+            return Err(vec![Diagnostic {
+                span: crate::mathlang::diagnostics::Span::new(0, input.len()),
+                message: format!(
+                    "backend manifest lowering error for {}: no manifest is loaded for this backend",
+                    backend.display_name()
+                ),
+                hint: Some(
+                    "load or reinstall the backend manifest in Settings and try again".to_string(),
+                ),
+            }]);
+        }
+    };
+    crate::cas::lower_with_adapter(adapter, input)
 }
 
 pub(super) fn compiled_from_lowered(lowered: LoweredCalculation) -> CompiledCalculation {
@@ -170,11 +184,7 @@ pub struct LocalCasApp {
     pub settings_layout: LayoutMode,
     pub settings_scheme: String,
     pub settings_backend: BackendId,
-    pub settings_sage_python: String,
-    pub settings_sympy_python: String,
-    pub settings_maxima_path: String,
-    pub settings_qalc_path: String,
-    pub settings_gp_path: String,
+    pub settings_overrides: BTreeMap<String, String>,
     pub settings_pandoc: String,
     pub settings_export_format: ExportFormat,
     pub settings_export_typst_template: String,
@@ -197,6 +207,7 @@ pub struct LocalCasApp {
     pub renderer: MathRenderer,
     pub render_generation: u64,
     pub last_scheme_id: String,
+    pub registry: Arc<BackendRegistry>,
     pub backend_factory: BackendFactory,
     pub active_backend: BackendId,
     pub bridge: BackendHandle,
@@ -221,14 +232,14 @@ impl LocalCasApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let config_dir = config_dir();
         let settings = load_settings(&config_dir);
+        let registry = Arc::new(
+            BackendRegistry::load_from_config_dir(&config_dir)
+                .expect("canonical built-in manifests must remain valid"),
+        );
+        let settings_overrides = settings.effective_overrides();
         let settings_layout = settings.layout;
         let settings_scheme = settings.color_scheme.clone();
         let settings_backend = settings.backend;
-        let settings_sage_python = settings.sage_python.clone().unwrap_or_default();
-        let settings_sympy_python = settings.sympy_python.clone().unwrap_or_default();
-        let settings_maxima_path = settings.maxima_path.clone().unwrap_or_default();
-        let settings_qalc_path = settings.qalc_path.clone().unwrap_or_default();
-        let settings_gp_path = settings.gp_path.clone().unwrap_or_default();
         let settings_pandoc = settings.pandoc.clone().unwrap_or_default();
         let settings_export_format = settings.export_format;
         let settings_export_typst_template =
@@ -252,35 +263,21 @@ impl LocalCasApp {
         let backend_factory: BackendFactory = {
             let plot_dir = plot_dir.clone();
             let notify = notify.clone();
-            Arc::new(
-                move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
-                    spawn_process_backend(
-                        id,
-                        sage_python,
-                        sympy_python,
-                        maxima_path,
-                        qalc_path,
-                        gp_path,
-                        plot_dir.clone(),
-                        notify.clone(),
-                    )
-                },
-            )
+            let registry = registry.clone();
+            Arc::new(move |id, overrides| {
+                spawn_manifest_backend(&registry, id, overrides, plot_dir.clone(), notify.clone())
+            })
         };
-        let bridge = (backend_factory)(
-            settings.backend,
-            settings.sage_python.clone(),
-            settings.sympy_python.clone(),
-            settings.maxima_path.clone(),
-            settings.qalc_path.clone(),
-            settings.gp_path.clone(),
-        );
+        let bridge = (backend_factory)(settings.backend, &settings_overrides);
         let mut typst = TypstManager::new();
         typst.set_pandoc(settings.pandoc.clone());
         let mut browser = BrowserState::new(config_dir.clone());
         browser.set_pandoc(settings.pandoc.clone());
-        browser.set_active_backend(settings.backend);
-        browser.reset_constants_for_backend_switch();
+        if let Some(manifest) = registry.get(settings.backend) {
+            browser.set_active_manifest(manifest);
+        } else {
+            browser.set_active_backend(settings.backend);
+        }
         let logo_texture = branding::load_logo_texture(&cc.egui_ctx).ok();
         let header_mark_texture = branding::load_header_mark_texture(&cc.egui_ctx).ok();
         let tour = if tour::should_auto_start(&settings) {
@@ -297,11 +294,7 @@ impl LocalCasApp {
             settings_layout,
             settings_scheme,
             settings_backend,
-            settings_sage_python,
-            settings_sympy_python,
-            settings_maxima_path,
-            settings_qalc_path,
-            settings_gp_path,
+            settings_overrides,
             settings_pandoc,
             settings_export_format,
             settings_export_typst_template,
@@ -324,6 +317,7 @@ impl LocalCasApp {
             renderer,
             render_generation: 1,
             last_scheme_id: initial_scheme.id.to_string(),
+            registry,
             backend_factory,
             active_backend: settings_backend,
             bridge,
@@ -367,23 +361,26 @@ impl LocalCasApp {
         apply_visuals(ctx, &initial_scheme);
         let mut renderer = MathRenderer::new(ctx);
         renderer.set_generation(1);
-        let backend_factory: BackendFactory = Arc::new(
-            |id, _sage_python, _sympy_python, _maxima_path, _qalc_path, _gp_path| {
-                BackendHandle::fake(crate::cas::fake::FakeConfig::new(id)).0
-            },
+        let registry = Arc::new(
+            BackendRegistry::builtins().expect("canonical built-in manifests must remain valid"),
         );
-        let bridge = (backend_factory)(BackendId::Sage, None, None, None, None, None);
+        let settings_overrides = BTreeMap::new();
+        let backend_factory: BackendFactory =
+            Arc::new(|id: BackendId, _overrides: &BTreeMap<String, String>| {
+                BackendHandle::fake(crate::cas::fake::FakeConfig::new(id)).0
+            });
+        let bridge = (backend_factory)(BackendId::Sage, &settings_overrides);
+        let mut browser = BrowserState::new(test_config_dir.clone());
+        if let Some(manifest) = registry.get(BackendId::Sage) {
+            browser.set_active_manifest(manifest);
+        }
         Self {
             settings,
             settings_open: false,
             settings_layout: LayoutMode::Rail,
             settings_scheme: initial_scheme.id.to_string(),
             settings_backend: BackendId::Sage,
-            settings_sage_python: String::new(),
-            settings_sympy_python: String::new(),
-            settings_maxima_path: String::new(),
-            settings_qalc_path: String::new(),
-            settings_gp_path: String::new(),
+            settings_overrides,
             settings_pandoc: String::new(),
             settings_export_format,
             settings_export_typst_template: String::new(),
@@ -410,6 +407,7 @@ impl LocalCasApp {
             renderer,
             render_generation: 1,
             last_scheme_id: initial_scheme.id.to_string(),
+            registry,
             backend_factory,
             active_backend: BackendId::Sage,
             bridge,
@@ -423,7 +421,7 @@ impl LocalCasApp {
             help_explicit_narrow: false,
             focus_input: true,
             replay_warning: None,
-            browser: BrowserState::new(test_config_dir),
+            browser,
             tour: tour::TourState::default(),
             tour_layout: LayoutMode::Rail,
             tour_targets: HashMap::new(),
@@ -463,7 +461,8 @@ impl LocalCasApp {
         }
         let request =
             ExportRequest::from_settings(&self.session, &self.settings, self.export_output.clone());
-        self.export.start(ctx, request);
+        self.export
+            .start_with_registry(ctx, request, self.registry.clone());
     }
 
     fn toggle_help(&mut self, available_width: f32) {
@@ -546,8 +545,13 @@ impl LocalCasApp {
                             .pending_plot_backgrounds
                             .remove(&id)
                             .unwrap_or_else(|| plot_style(&scheme::default_scheme()).background);
-                        let mapped =
-                            outcome_from_result_for_backend(&kind, outcome, background, backend);
+                        let error_label = self.registry.error_label(backend);
+                        let mapped = outcome_from_result_for_backend_with_error_label(
+                            &kind,
+                            outcome,
+                            background,
+                            error_label.as_str(),
+                        );
                         self.session.complete(id, mapped);
                         terminal_outcome = true;
                     }
@@ -570,23 +574,55 @@ impl LocalCasApp {
         }
     }
 
+    pub fn active_manifest(&self) -> Option<&BackendManifest> {
+        self.registry.get(self.active_backend)
+    }
+
+    pub fn active_display_name(&self) -> String {
+        self.registry.display_name(self.active_backend)
+    }
+
+    pub fn active_code_label(&self) -> String {
+        self.registry.code_label(self.active_backend)
+    }
+
+    pub fn active_raw_code_label(&self) -> String {
+        self.registry.raw_code_label(self.active_backend)
+    }
+
+    pub fn active_raw_prefix(&self) -> String {
+        self.active_manifest()
+            .map(|manifest| manifest.syntax.raw_prefix.clone())
+            .unwrap_or_else(|| "sage:".to_string())
+    }
+
     pub fn active_capabilities(&self) -> BackendCapabilities {
-        BackendCapabilities::for_backend(self.active_backend)
+        self.registry
+            .capabilities(self.active_backend)
+            .unwrap_or_else(|| BackendCapabilities::for_backend(self.active_backend))
     }
 
     pub fn active_backend_supports(&self, feature: BackendFeature) -> bool {
         self.active_capabilities().supports(feature)
     }
 
+    pub(super) fn active_unsupported_message(&self, feature: BackendFeature) -> String {
+        let display_name = self.active_display_name();
+        self.active_capabilities()
+            .unsupported_message_with_backend_name(feature, &display_name)
+    }
+
+    pub(super) fn lower_input_active(
+        &self,
+        input: &str,
+    ) -> Result<LoweredCalculation, Vec<Diagnostic>> {
+        let manifest = self.registry.get(self.active_backend);
+        lower_input_for_backend(self.active_backend, manifest, input)
+    }
+
     fn spawn_backend_handle(&self, backend: BackendId) -> BackendHandle {
-        (self.backend_factory)(
-            backend,
-            self.settings.sage_python.clone(),
-            self.settings.sympy_python.clone(),
-            self.settings.maxima_path.clone(),
-            self.settings.qalc_path.clone(),
-            self.settings.gp_path.clone(),
-        )
+        let overrides = self.settings.effective_overrides();
+        (self.backend_factory)(backend, &overrides)
     }
 
     /// Replace the active backend worker and apply backend-switch semantics:
@@ -601,8 +637,12 @@ impl LocalCasApp {
         let cancelled = self.session.cancel_pending();
         self.pending_plot_backgrounds.clear();
         self.replay_warning = None;
-        self.browser.set_active_backend(backend);
-        self.browser.reset_constants_for_backend_switch();
+        let manifest = self.registry.get(backend).cloned();
+        if let Some(manifest) = manifest {
+            self.browser.set_active_manifest(&manifest);
+        } else {
+            self.browser.set_active_backend(backend);
+        }
         self.result_unit_picker = None;
         self.assist_popup = None;
         self.compiled_input = None;
@@ -633,11 +673,7 @@ impl LocalCasApp {
         self.settings_layout = self.settings.layout;
         self.settings_scheme = self.settings.color_scheme.clone();
         self.settings_backend = self.settings.backend;
-        self.settings_sage_python = self.settings.sage_python.clone().unwrap_or_default();
-        self.settings_sympy_python = self.settings.sympy_python.clone().unwrap_or_default();
-        self.settings_maxima_path = self.settings.maxima_path.clone().unwrap_or_default();
-        self.settings_qalc_path = self.settings.qalc_path.clone().unwrap_or_default();
-        self.settings_gp_path = self.settings.gp_path.clone().unwrap_or_default();
+        self.settings_overrides = self.settings.effective_overrides();
         self.settings_pandoc = self.settings.pandoc.clone().unwrap_or_default();
         self.settings_export_format = self.settings.export_format;
         self.settings_export_typst_template = self
@@ -659,11 +695,7 @@ impl LocalCasApp {
         self.settings_layout = self.settings.layout;
         self.settings_scheme = self.settings.color_scheme.clone();
         self.settings_backend = self.settings.backend;
-        self.settings_sage_python = self.settings.sage_python.clone().unwrap_or_default();
-        self.settings_sympy_python = self.settings.sympy_python.clone().unwrap_or_default();
-        self.settings_maxima_path = self.settings.maxima_path.clone().unwrap_or_default();
-        self.settings_qalc_path = self.settings.qalc_path.clone().unwrap_or_default();
-        self.settings_gp_path = self.settings.gp_path.clone().unwrap_or_default();
+        self.settings_overrides = self.settings.effective_overrides();
         self.settings_pandoc = self.settings.pandoc.clone().unwrap_or_default();
         self.settings_export_format = self.settings.export_format;
         self.settings_export_typst_template = self

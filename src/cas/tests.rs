@@ -145,7 +145,11 @@ fn backend_ids_have_stable_string_ids_display_names_and_serde() {
     );
     assert_eq!("maxima".parse::<BackendId>().unwrap(), BackendId::Maxima);
     assert_eq!(BackendId::from_stable_id(" Sage "), Some(BackendId::Sage));
-    assert_eq!(BackendId::from_stable_id("unknown"), None);
+    assert_eq!(
+        BackendId::from_stable_id("unknown"),
+        BackendId::custom("unknown")
+    );
+    assert_eq!(BackendId::from_stable_id("not-valid"), None);
     assert_eq!("sympy".parse::<BackendId>().unwrap(), BackendId::SymPy);
 
     let sage = BackendId::Sage.descriptor();
@@ -168,6 +172,76 @@ fn backend_ids_have_stable_string_ids_display_names_and_serde() {
     assert_eq!(pari_gp.id, BackendId::PariGp);
     assert_eq!(pari_gp.display_name, "PARI/GP");
     assert_eq!(pari_gp.capabilities, BackendCapabilities::pari_gp());
+}
+
+#[test]
+fn custom_backend_ids_validate_intern_serialize_and_fallback() {
+    assert!(BackendId::custom("").is_none());
+    assert!(BackendId::custom("Bad").is_none());
+    assert!(BackendId::custom("bad-id").is_none());
+    assert!(BackendId::custom("bad id").is_none());
+    assert!(BackendId::custom(&"a".repeat(49)).is_none());
+    let max = BackendId::custom(&"a".repeat(48)).expect("48-char slug ok");
+    assert_eq!(max.as_str().len(), 48);
+
+    let toy = BackendId::custom("toy_2").expect("valid custom id");
+    assert!(!toy.is_builtin());
+    assert!(BackendId::Sage.is_builtin());
+    assert_eq!(toy, BackendId::custom("toy_2").unwrap());
+    assert_eq!(toy.as_str(), "toy_2");
+    assert_eq!(toy.display_name(), "toy_2");
+    assert_eq!(toy.code_label(), "toy_2");
+    assert_eq!(toy.to_string(), "toy_2");
+    assert_eq!(BackendId::from_stable_id(" TOY_2 "), Some(toy));
+    assert_eq!("toy_2".parse::<BackendId>().unwrap(), toy);
+    assert_eq!(BackendId::from_stable_id("bad-id"), None);
+
+    // Interner returns the same static string allocation for repeated ids.
+    let first = BackendId::custom("intern_test").unwrap();
+    let second = BackendId::custom("intern_test").unwrap();
+    assert!(std::ptr::eq(first.as_str(), second.as_str()));
+
+    assert_eq!(serde_json::to_string(&toy).unwrap(), r#""toy_2""#);
+    assert_eq!(
+        serde_json::from_str::<BackendId>(r#""toy_2""#).unwrap(),
+        toy
+    );
+    assert!(serde_json::from_str::<BackendId>(r#""bad-id""#).is_err());
+
+    let descriptor = toy.descriptor();
+    assert_eq!(descriptor.id, toy);
+    assert_eq!(descriptor.display_name, "toy_2");
+    let capabilities = BackendCapabilities::for_backend(toy);
+    assert_eq!(capabilities.backend, toy);
+    assert_eq!(
+        capabilities.cancellation_strategy,
+        CancellationStrategy::None
+    );
+    for feature in BackendFeature::ALL {
+        assert!(!capabilities.supports(feature));
+    }
+    assert_eq!(capabilities, descriptor.capabilities);
+
+    let handle = BackendHandle::unsupported(toy);
+    assert_eq!(handle.id(), toy);
+    assert_eq!(handle.descriptor().id, toy);
+    assert_eq!(handle.capabilities(), capabilities);
+    match next_event(&handle) {
+        BackendEvent::Status(BackendStatus::Error(message)) => {
+            assert!(message.contains("toy_2"), "{message}");
+        }
+        other => panic!("expected error status, got {other:?}"),
+    }
+    handle.submit(request(1, EvalKind::Expression, "1 + 1", None));
+    match next_event(&handle) {
+        BackendEvent::Completed { id, outcome } => {
+            assert_eq!(id, 1);
+            let message = outcome.expect_err("unsupported backend errors");
+            assert!(message.contains("toy_2"), "{message}");
+        }
+        other => panic!("expected completed error, got {other:?}"),
+    }
+    assert_eq!(handle.submitted_count(), 1);
 }
 
 #[test]

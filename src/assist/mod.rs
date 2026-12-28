@@ -11,13 +11,13 @@ pub mod units;
 pub use completion::{completion_context, completion_popup, completion_rows, CompletionContext};
 pub use constants::{constant_for_token, constant_note, constant_picker_rows, ConstantDetails};
 pub use context::{popup_for_input, route_assist_keys, update_popup, AssistKeyAction, AssistKeys};
-pub use inline::{inline_help, InlineHelp};
+pub use inline::{inline_help, inline_help_with_prefix, InlineHelp};
 pub use next_steps::{
     conversion_input, matrix_shape, next_step_actions, MatrixShape, NextStepAction, NextStepKind,
 };
 pub use quick_fixes::{
-    quick_fixes_for_diagnostics, quick_fixes_for_error, replace_span, AppliedEdit, QuickFix,
-    QuickFixKind,
+    quick_fixes_for_diagnostics, quick_fixes_for_diagnostics_with_prefix, quick_fixes_for_error,
+    quick_fixes_for_error_with_prefix, replace_span, AppliedEdit, QuickFix, QuickFixKind,
 };
 pub use units::{expr_dimension, unit_for_token, unit_picker_rows, UnitTokenMetadata};
 

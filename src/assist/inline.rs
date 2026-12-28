@@ -66,7 +66,17 @@ pub fn inline_help(
     cursor_byte: usize,
     catalog: &ConstantsCatalog,
 ) -> Option<InlineHelp> {
-    if input.trim_start().starts_with("sage:") {
+    inline_help_with_prefix(input, cursor_byte, catalog, "sage:")
+}
+
+/// Resolve inline help using the active manifest raw-input prefix.
+pub fn inline_help_with_prefix(
+    input: &str,
+    cursor_byte: usize,
+    catalog: &ConstantsCatalog,
+    raw_prefix: &str,
+) -> Option<InlineHelp> {
+    if !raw_prefix.is_empty() && input.trim_start().starts_with(raw_prefix) {
         return None;
     }
     let cursor = clamp_cursor_forward(input, cursor_byte);
@@ -990,10 +1000,11 @@ mod tests {
 
         for constant in &catalog.entries {
             for alias in &constant.aliases {
-                let token = match constant.source {
+                let token = match &constant.source {
                     crate::constants::ConstantSource::SciPy => format!("#{alias}"),
                     crate::constants::ConstantSource::Sage => alias.clone(),
-                    crate::constants::ConstantSource::Qalculate => {
+                    crate::constants::ConstantSource::Qalculate
+                    | crate::constants::ConstantSource::Manifest(_) => {
                         if constant.category == crate::constants::ConstantCategory::Physical {
                             format!("#{alias}")
                         } else {
@@ -1222,5 +1233,124 @@ mod pari_gp_tests {
         }
         assert!(inline_help("pi", 0, &catalog).is_some());
         assert!(inline_help("sqrt", 0, &catalog).is_some());
+    }
+}
+
+#[cfg(test)]
+mod manifest_inline_tests {
+    use super::*;
+    use crate::cas::load_manifest;
+    use crate::constants::{ConstantSource, ConstantsCatalog};
+
+    fn manifest_catalog() -> ConstantsCatalog {
+        let manifest = load_manifest(
+            r##"schema_version = 2
+
+[backend]
+id = "toy_inline"
+display_name = "Toy Inline"
+code_label = "Toy"
+error_label = "Toy error"
+raw_code_label = "raw toy"
+thread_prefix = "toy"
+override_key = "toy_path"
+override_env = ""
+
+[discovery]
+mode = "direct"
+
+[worker]
+protocol = "json_lines"
+startup_timeout_secs = 5
+command = ["/bin/true"]
+args = []
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = false
+exact_rationals = true
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = true
+plots = false
+raw_code = false
+session_assignments = true
+replay = false
+advanced_helpers = false
+
+[catalog]
+kind = "inline"
+
+[[catalog.constants]]
+slug = "c"
+token = "#c"
+title = "Toy speed of light"
+description = "Toy physical constant from the manifest."
+value = "299792458"
+units = "m s^-1"
+physical = true
+aliases = ["speed_of_light"]
+provenance = "Toy manifest constants"
+
+[syntax]
+raw_prefix = "toy:"
+assignment_template = "{name} := {value}"
+constant_template = "const('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "fact({expr})"
+physical_constant_template = "const('{name}')"
+
+[syntax.constants]
+
+[syntax.functions]
+"##,
+        )
+        .expect("manifest");
+        ConstantsCatalog::manifest_catalog(&manifest)
+    }
+
+    #[test]
+    fn inline_help_resolves_manifest_constants_and_honors_manifest_raw_prefix() {
+        let catalog = manifest_catalog();
+        let help = inline_help("#c", 1, &catalog).expect("manifest constant help");
+        assert_eq!(help.token, "#c");
+        assert_eq!(help.kind, AssistKind::Constant);
+        assert!(help.text.contains("299792458"), "{}", help.text);
+        assert!(help.text.contains("m s^-1"), "{}", help.text);
+        assert!(help
+            .provenance
+            .as_deref()
+            .is_some_and(|p| p.contains("Toy manifest constants")));
+        assert_eq!(
+            inline_help("#speed_of_light", 5, &catalog).unwrap().token,
+            "#c"
+        );
+
+        assert!(inline_help_with_prefix("toy: 1+1", 3, &catalog, "toy:").is_none());
+        assert!(inline_help_with_prefix("sage: #c", 6, &catalog, "toy:").is_some());
+        assert_eq!(
+            crate::assist::constant_for_token(&catalog, "#c")
+                .unwrap()
+                .source,
+            ConstantSource::Manifest("Toy Inline".into())
+        );
     }
 }

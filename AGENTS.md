@@ -20,6 +20,63 @@ Default canonical labels: `needs-triage`, `needs-info`, `ready-for-agent`, `read
 
 Single-context layout: root `GLOSSARY.md` and `docs/adr/` when they exist. See `docs/agents/domain.md`.
 
+## Backend manifests (issue #104)
+
+Backend definitions are TOML manifests validated by `src/cas/manifest.rs`
+(`SCHEMA_VERSION = 2`, strict unknown-key rejection with TOML path and
+line/column diagnostics). The canonical built-in manifests live in
+`src/cas/manifests/{sage,sympy,maxima,qalculate,pari_gp}.toml`.
+
+- **Runtime roles**: `src/cas/registry.rs` loads built-ins plus user manifests
+  from `$XDG_CONFIG_HOME/localcas/manifests` (`config_dir()/manifests`, sorted
+  by file name; a missing directory is normal). `src/cas/manifest_runtime.rs`
+  provides generic discovery, launch specs, and `BackendHandle` construction;
+  `src/cas/worker.rs` is the shared JSON-lines supervisor.
+  `src/cas/manifest.rs`/`src/cas/lowering.rs` dispatch lowering by manifest
+  `[syntax]` mode: custom manifests use the generic `manifest` engine, while
+  built-ins explicitly use `lowering = "builtin_adapter"` with an adapter
+  matching their built-in id as a documented transitional escape hatch for
+  complex built-in lowering/normalization quirks.
+- **User manifests**: user manifests cannot shadow built-in ids, duplicate
+  another user id, or reuse another manifest `override_key`. Invalid files,
+  reserved/duplicate ids, and override-key collisions are collected per file
+  and surfaced in the UI without discarding valid manifests or built-ins.
+  Custom ids are lowercase `[a-z0-9_]+` slugs (1-48 chars) and remain readable
+  in settings/history even if their manifest is later removed; selecting an
+  unavailable custom backend reports a clean error.
+- **Add-a-backend workflow** (no Rust changes): place `<id>.toml` and any
+  optional embedded/external script in the user manifest directory, restart
+  localcas, select the backend in Settings, and evaluate. Manifests
+  declare `[backend]` metadata, `[discovery]` (`python_probe` or `direct`,
+  both with optional `[discovery.target]` executable/version validation,
+  regex/marker extraction, env bindings, probe timeout, and error templates),
+  `[worker]` (`json_lines` startup timeout, args/env, exactly one of
+  `embedded_script`, `embedded_scripts`, `external_script`, or `command`; or
+  declarative stateless `oneshot_cli` with one `external_script`/`command`,
+  input/args template/prelude/framing/timeout/kill/output rules and no
+  assignment/replay/worker catalog), `[capabilities]` (21 feature booleans plus
+  `cancellation_strategy`), optional `[catalog]`
+  (`worker`/`none`/`inline`/`qalculate`/`external`, with inline entries or a
+  directory-confined bounded `.json`/`.toml` metadata path for `external`),
+  and `[syntax]` (lowering mode, operators/templates, constants, functions,
+  units/aliases/prefixes). Schema v2 JSON-lines workers have no manifest result
+  normalization rules: external/embedded/command workers speak the existing
+  JSON-lines protocol and own any text/LaTeX normalization; `oneshot_cli`
+  workers use the generic adapter's framing and optionally bounded output
+  normalization rules.
+- **Security**: loading/validation never executes scripts or processes and
+  never touches the network. Manifest command/script launch uses
+  `std::process::Command` argv only with no shell interpolation; rejects NUL
+  and control characters in paths/args/env/templates; user script paths must
+  be relative with no `./`, `..`, or root components, resolve inside the
+  manifest directory after symlink canonicalization, and external scripts must
+  have the executable bit. User manifests are trusted local configuration:
+  selecting one can run its declared local script/command, so only install
+  manifests you trust.
+- **Docs/protocol/security truth lives in** `docs/guide/backends.md`,
+  `README.md`, and `docs/adr/0001-multiple-cas-backends.md`; keep their doc
+  drift tests in sync when changing manifest schema/runtime behavior.
+
 ## Build and test
 
 Fast default suite (routine development; does not launch real Sage, SymPy, Maxima, Qalculate!, or PARI/GP `gp`):

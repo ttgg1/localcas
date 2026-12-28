@@ -1,19 +1,26 @@
 //! Backend-neutral CAS contracts shared by localcas backends and the app.
 
+use std::collections::HashSet;
 use std::fmt;
-use std::sync::mpsc::Receiver;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Mutex, OnceLock};
 
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::constants::ConstantsCatalog;
 
 pub mod features;
 pub mod lowering;
 pub mod manifest;
+pub mod manifest_runtime;
 pub mod maxima;
 pub mod pari_gp;
 pub mod protocol;
 pub mod qalculate;
+pub mod regex_lite;
+pub mod registry;
 pub mod sympy;
 pub mod worker;
 
@@ -28,37 +35,66 @@ pub use features::{
     required_features, required_features_for_backend,
 };
 pub use lowering::{
-    BackendLowering, LoweredCalculation, MaximaLowering, PariGpLowering, QalculateLowering,
-    SageLowering, SymPyLowering,
+    lower_with_adapter, lower_with_manifest, BackendLowering, LoweredCalculation, MaximaLowering,
+    PariGpLowering, QalculateLowering, SageLowering, SymPyLowering,
 };
 pub use manifest::{
-    builtin_manifests, load_manifest, load_manifest_file, load_manifests_from_dir, BackendManifest,
-    ManifestCapabilities, ManifestDirectoryLoad, ManifestError, ManifestFileError,
-    ManifestLowering, MAXIMA_MANIFEST_TOML, PARI_GP_MANIFEST_TOML, QALCULATE_MANIFEST_TOML,
-    SAGE_MANIFEST_TOML, SCHEMA_VERSION, SYMPY_MANIFEST_TOML,
+    builtin_manifests, builtin_worker_script, load_external_catalog_file, load_manifest,
+    load_manifest_file, load_manifests_from_dir, BackendManifest, BackendMetadata, BuiltinAdapter,
+    CatalogConfig, CatalogConstant, CatalogKind, DiscoveryConfig, DiscoveryMode, DiscoveryTarget,
+    LoweringKind, ManifestCandidate, ManifestCapabilities, ManifestDirectoryLoad, ManifestError,
+    ManifestFileError, ManifestLowering, NormalizationRule, OneshotConfig, OneshotInputMode,
+    OneshotLineEndings, OutputFraming, SyntaxMapping, Template, VersionSource, WorkerConfig,
+    WorkerEntryPoint, WorkerProtocol, MAXIMA_MANIFEST_TOML, MAX_EXTERNAL_CATALOG_BYTES,
+    MAX_EXTERNAL_CATALOG_ENTRIES, MAX_WORKER_OUTPUT_RULES, PARI_GP_MANIFEST_TOML,
+    QALCULATE_MANIFEST_TOML, SAGE_MANIFEST_TOML, SCHEMA_VERSION, SYMPY_MANIFEST_TOML,
+};
+pub use manifest_runtime::{
+    discover_manifest, discover_manifest_interpreter, discover_manifest_target,
+    manifest_runtime_spec, parse_target_version, spawn_worker_from_manifest, ManifestDiscovery,
 };
 pub use maxima::MaximaHandle;
 pub use pari_gp::PariGpHandle;
 pub use protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
 pub use qalculate::QalculateHandle;
+pub use registry::BackendRegistry;
 pub use sympy::SymPyHandle;
+pub use worker::RuntimeWorkerSpec;
 
 /// Stable identity of a local CAS backend.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Default,
-)]
+///
+/// The five built-in variants remain fixed; user manifests use
+/// [`BackendId::Custom`] with an interned, validated lowercase slug. `BackendId`
+/// stays `Copy`, and serde always uses the string identifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub enum BackendId {
-    #[serde(rename = "sage")]
     #[default]
     Sage,
-    #[serde(rename = "sympy")]
     SymPy,
-    #[serde(rename = "maxima")]
     Maxima,
-    #[serde(rename = "qalculate")]
     Qalculate,
-    #[serde(rename = "pari_gp")]
     PariGp,
+    Custom(&'static str),
+}
+
+impl Serialize for BackendId {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for BackendId {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        Self::from_stable_id(&raw)
+            .ok_or_else(|| D::Error::custom(format!("invalid backend id `{raw}`")))
+    }
 }
 
 impl BackendId {
@@ -78,6 +114,7 @@ impl BackendId {
             BackendId::Maxima => "maxima",
             BackendId::Qalculate => "qalculate",
             BackendId::PariGp => "pari_gp",
+            BackendId::Custom(raw) => raw,
         }
     }
 
@@ -89,6 +126,7 @@ impl BackendId {
             BackendId::Maxima => "Maxima",
             BackendId::Qalculate => "Qalculate!",
             BackendId::PariGp => "PARI/GP",
+            BackendId::Custom(raw) => raw,
         }
     }
 
@@ -100,23 +138,75 @@ impl BackendId {
             BackendId::Maxima => "Maxima",
             BackendId::Qalculate => "Qalculate",
             BackendId::PariGp => "PARI/GP",
+            BackendId::Custom(raw) => raw,
         }
     }
 
+    /// True for the five built-in backends; false for manifest-defined ids.
+    pub const fn is_builtin(self) -> bool {
+        !matches!(self, BackendId::Custom(_))
+    }
+
+    /// Intern a validated custom backend slug.
+    ///
+    /// Slugs must match `[a-z0-9_]+` and be 1..=48 characters long. Invalid
+    /// slugs return `None`.
+    pub fn custom(raw: &str) -> Option<Self> {
+        if !is_valid_custom_slug(raw) {
+            return None;
+        }
+        Some(BackendId::Custom(intern_custom_slug(raw)))
+    }
+
     pub fn from_stable_id(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
+        let normalized = value.trim().to_ascii_lowercase();
+        match normalized.as_str() {
             "sage" => Some(Self::Sage),
             "sympy" => Some(Self::SymPy),
             "maxima" => Some(Self::Maxima),
             "qalculate" => Some(Self::Qalculate),
             "pari_gp" => Some(Self::PariGp),
-            _ => None,
+            _ => Self::custom(&normalized),
         }
     }
 
     pub fn descriptor(self) -> BackendDescriptor {
         BackendDescriptor::for_id(self)
     }
+
+    /// Build a runtime descriptor from a validated manifest, including custom
+    /// backend ids and their manifest display name/capabilities.
+    pub fn descriptor_from_manifest(
+        manifest: &manifest::BackendManifest,
+    ) -> Option<BackendDescriptor> {
+        let id = Self::from_stable_id(&manifest.backend.id)?;
+        Some(BackendDescriptor {
+            id,
+            display_name: manifest.backend.display_name.clone(),
+            capabilities: manifest.capabilities.to_backend_capabilities(id),
+        })
+    }
+}
+
+/// Validate a custom backend id slug (`[a-z0-9_]+`, 1..=48 characters).
+pub fn is_valid_custom_slug(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 48
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+}
+
+fn intern_custom_slug(slug: &str) -> &'static str {
+    static INTERNED: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let set = INTERNED.get_or_init(|| Mutex::new(HashSet::new()));
+    let mut guard = set.lock().unwrap_or_else(|err| err.into_inner());
+    if let Some(existing) = guard.get(slug) {
+        return existing;
+    }
+    let leaked: &'static str = Box::leak(slug.to_string().into_boxed_str());
+    guard.insert(leaked);
+    leaked
 }
 
 impl fmt::Display for BackendId {
@@ -410,6 +500,36 @@ impl BackendCapabilities {
         }
     }
 
+    /// Conservative fallback capability table for a custom backend id when no
+    /// manifest metadata is available: nothing supported, no cancellation.
+    pub const fn custom(backend: BackendId) -> Self {
+        Self {
+            backend,
+            symbolic_evaluation: false,
+            numeric_evaluation: false,
+            exact_rationals: false,
+            calculus: false,
+            matrices: false,
+            solve: false,
+            odes: false,
+            pdes: false,
+            vectors: false,
+            complex: false,
+            combinatorics: false,
+            distributions: false,
+            statistics: false,
+            transforms: false,
+            units_conversions: false,
+            physical_constants: false,
+            plots: false,
+            raw_code: false,
+            session_assignments: false,
+            replay: false,
+            advanced_helpers: false,
+            cancellation_strategy: CancellationStrategy::None,
+        }
+    }
+
     pub fn for_backend(id: BackendId) -> Self {
         match id {
             BackendId::Sage => Self::sage(),
@@ -417,6 +537,7 @@ impl BackendCapabilities {
             BackendId::Maxima => Self::maxima(),
             BackendId::Qalculate => Self::qalculate(),
             BackendId::PariGp => Self::pari_gp(),
+            BackendId::Custom(_) => Self::custom(id),
         }
     }
 
@@ -449,18 +570,27 @@ impl BackendCapabilities {
     /// Friendly diagnostic for an unsupported feature. Callers should check
     /// `supports(feature)` first; it always names the backend and remediation.
     pub fn unsupported_message(&self, feature: BackendFeature) -> String {
-        let backend = self.backend.display_name();
+        self.unsupported_message_with_backend_name(feature, self.backend.display_name())
+    }
+
+    /// Friendly diagnostic using a manifest/registry-resolved backend display
+    /// name (for custom ids whose raw slug is not the display name).
+    pub fn unsupported_message_with_backend_name(
+        &self,
+        feature: BackendFeature,
+        backend_name: &str,
+    ) -> String {
         let feature = feature.label();
         if matches!(
             self.backend,
             BackendId::SymPy | BackendId::Maxima | BackendId::Qalculate | BackendId::PariGp
         ) {
             format!(
-                "unsupported by {backend} backend: {feature}; select SageMath in Settings for {feature}."
+                "unsupported by {backend_name} backend: {feature}; select SageMath in Settings for {feature}."
             )
         } else {
             format!(
-                "unsupported by {backend} backend: {feature}; select a backend that supports {feature} in Settings."
+                "unsupported by {backend_name} backend: {feature}; select a backend that supports {feature} in Settings."
             )
         }
     }
@@ -594,55 +724,81 @@ impl BackendHandle {
         Self { backend }
     }
 
-    /// Spawn the SageMath process backend.
+    /// Spawn a backend from a validated manifest through the generic runtime.
+    ///
+    /// `manifest_dir` is the directory containing the manifest file for user
+    /// manifests (script paths resolve strictly inside it); built-in manifests
+    /// pass `None` and use the compile-time embedded script map.
+    pub fn spawn_manifest(
+        manifest: &manifest::BackendManifest,
+        manifest_dir: Option<&std::path::Path>,
+        override_exe: Option<String>,
+        plot_dir: std::path::PathBuf,
+        notify: std::sync::Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<BackendHandle, String> {
+        manifest_runtime::spawn_worker_from_manifest(
+            manifest,
+            manifest_dir,
+            override_exe,
+            plot_dir,
+            notify,
+        )
+    }
+
+    /// Spawn the SageMath process backend from its built-in manifest.
     pub fn spawn_sage(
         sage_python: Option<String>,
         plot_dir: std::path::PathBuf,
         notify: std::sync::Arc<dyn Fn() + Send + Sync>,
     ) -> BackendHandle {
-        BackendHandle::new(Box::new(crate::sage::supervisor::SageBackend::spawn(
-            sage_python,
-            plot_dir,
-            notify,
-        )))
+        manifest_runtime::spawn_builtin_manifest(BackendId::Sage, sage_python, plot_dir, notify)
     }
 
-    /// Spawn the local SymPy process backend.
+    /// Spawn the local SymPy process backend from its built-in manifest.
     pub fn spawn_sympy(
         sympy_python: Option<String>,
         plot_dir: std::path::PathBuf,
         notify: std::sync::Arc<dyn Fn() + Send + Sync>,
     ) -> BackendHandle {
-        BackendHandle::new(Box::new(SymPyHandle::spawn(sympy_python, plot_dir, notify)))
+        manifest_runtime::spawn_builtin_manifest(BackendId::SymPy, sympy_python, plot_dir, notify)
     }
 
-    /// Spawn the local Maxima process backend.
+    /// Spawn the local Maxima process backend from its built-in manifest.
     pub fn spawn_maxima(
         maxima_path: Option<String>,
         plot_dir: std::path::PathBuf,
         notify: std::sync::Arc<dyn Fn() + Send + Sync>,
     ) -> BackendHandle {
-        BackendHandle::new(Box::new(MaximaHandle::spawn(maxima_path, plot_dir, notify)))
+        manifest_runtime::spawn_builtin_manifest(BackendId::Maxima, maxima_path, plot_dir, notify)
     }
 
-    /// Spawn the local Qalculate! process backend.
+    /// Spawn the local Qalculate! process backend from its built-in manifest.
     pub fn spawn_qalculate(
         qalc_path: Option<String>,
         plot_dir: std::path::PathBuf,
         notify: std::sync::Arc<dyn Fn() + Send + Sync>,
     ) -> BackendHandle {
-        BackendHandle::new(Box::new(QalculateHandle::spawn(
-            qalc_path, plot_dir, notify,
-        )))
+        manifest_runtime::spawn_builtin_manifest(BackendId::Qalculate, qalc_path, plot_dir, notify)
     }
 
-    /// Spawn the local PARI/GP process backend.
+    /// Spawn the local PARI/GP process backend from its built-in manifest.
     pub fn spawn_pari_gp(
         gp_path: Option<String>,
         plot_dir: std::path::PathBuf,
         notify: std::sync::Arc<dyn Fn() + Send + Sync>,
     ) -> BackendHandle {
-        BackendHandle::new(Box::new(PariGpHandle::spawn(gp_path, plot_dir, notify)))
+        manifest_runtime::spawn_builtin_manifest(BackendId::PariGp, gp_path, plot_dir, notify)
+    }
+
+    /// Clean erroring handle for manifest/runtime construction failures.
+    pub(crate) fn spawn_error(id: BackendId, message: String) -> Self {
+        Self::new(Box::new(ErrorBackend::new(id, message)))
+    }
+
+    /// Compile-safe fallback handle for a dynamic backend id that has no
+    /// runtime launcher yet. Reports a clean error instead of panicking.
+    pub fn unsupported(id: BackendId) -> Self {
+        Self::new(Box::new(UnsupportedBackend::new(id)))
     }
 
     pub fn id(&self) -> BackendId {
@@ -714,6 +870,128 @@ impl BackendHandle {
 impl Drop for BackendHandle {
     fn drop(&mut self) {
         self.backend.shutdown();
+    }
+}
+
+/// Clean erroring fallback for runtime construction failures.
+pub(crate) struct ErrorBackend {
+    id: BackendId,
+    message: String,
+    sender: Sender<BackendEvent>,
+    events: Receiver<BackendEvent>,
+    submitted: AtomicUsize,
+}
+
+impl ErrorBackend {
+    fn new(id: BackendId, message: String) -> Self {
+        let (sender, events) = mpsc::channel();
+        let _ = sender.send(BackendEvent::Status(BackendStatus::Error(message.clone())));
+        Self {
+            id,
+            message,
+            sender,
+            events,
+            submitted: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl CasBackend for ErrorBackend {
+    fn id(&self) -> BackendId {
+        self.id
+    }
+
+    fn descriptor(&self) -> BackendDescriptor {
+        BackendDescriptor::for_id(self.id)
+    }
+
+    fn capabilities(&self) -> BackendCapabilities {
+        BackendCapabilities::for_backend(self.id)
+    }
+
+    fn submit(&self, request: BackendRequest) {
+        self.submitted.fetch_add(1, Ordering::SeqCst);
+        let _ = self.sender.send(BackendEvent::Completed {
+            id: request.id,
+            outcome: Err(self.message.clone()),
+        });
+    }
+
+    fn cancel(&self, _id: u64) {}
+
+    fn refresh_constants(&self) {}
+
+    fn shutdown(&self) {}
+
+    fn events(&self) -> &Receiver<BackendEvent> {
+        &self.events
+    }
+
+    fn submitted_count(&self) -> usize {
+        self.submitted.load(Ordering::SeqCst)
+    }
+}
+
+/// Clean erroring fallback for backend ids without a runtime launcher.
+pub(crate) struct UnsupportedBackend {
+    id: BackendId,
+    events: Receiver<BackendEvent>,
+    sender: Sender<BackendEvent>,
+    submitted: AtomicUsize,
+}
+
+impl UnsupportedBackend {
+    fn new(id: BackendId) -> Self {
+        let (sender, events) = mpsc::channel();
+        let _ = sender.send(BackendEvent::Status(BackendStatus::Error(format!(
+            "backend `{}` is not available in this build",
+            id.display_name()
+        ))));
+        Self {
+            id,
+            events,
+            sender,
+            submitted: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl CasBackend for UnsupportedBackend {
+    fn id(&self) -> BackendId {
+        self.id
+    }
+
+    fn descriptor(&self) -> BackendDescriptor {
+        BackendDescriptor::for_id(self.id)
+    }
+
+    fn capabilities(&self) -> BackendCapabilities {
+        BackendCapabilities::for_backend(self.id)
+    }
+
+    fn submit(&self, request: BackendRequest) {
+        self.submitted.fetch_add(1, Ordering::SeqCst);
+        let _ = self.sender.send(BackendEvent::Completed {
+            id: request.id,
+            outcome: Err(format!(
+                "backend `{}` is not available in this build",
+                self.id.display_name()
+            )),
+        });
+    }
+
+    fn cancel(&self, _id: u64) {}
+
+    fn refresh_constants(&self) {}
+
+    fn shutdown(&self) {}
+
+    fn events(&self) -> &Receiver<BackendEvent> {
+        &self.events
+    }
+
+    fn submitted_count(&self) -> usize {
+        self.submitted.load(Ordering::SeqCst)
     }
 }
 

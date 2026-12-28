@@ -1597,3 +1597,135 @@ fn relational_operation_detection_tolerates_whitespace_before_parentheses() {
     assert!(plain.contains(" = "), "plain line: {plain}");
     assert!(!plain.contains(r"\Rightarrow"), "plain line: {plain}");
 }
+
+#[test]
+fn raw_export_prefixes_come_from_manifests_and_accept_custom_raw_input() {
+    use crate::cas::{BackendId, BackendRegistry};
+
+    // Built-in raw prefix fallback comes from manifest metadata, not hardcoded sage:.
+    let mut sympy = calc(1, "", None, CalculationKind::RawSage, value(None, "x+1"));
+    sympy.backend = BackendId::SymPy;
+    sympy.sage_display = "x+1".to_string();
+    let latex = render_latex_document(std::slice::from_ref(&sympy), None).unwrap();
+    assert!(latex.contains("sympy: x+1"), "{latex}");
+    assert!(!latex.contains("sage: x+1"), "{latex}");
+
+    // A custom raw input is detected and preserved even without registry info.
+    let custom = BackendId::custom("toy_cas").unwrap();
+    let mut custom_entry = calc(
+        2,
+        "toy: x^2",
+        None,
+        CalculationKind::Expression,
+        value(None, "x^2"),
+    );
+    custom_entry.backend = custom;
+    custom_entry.sage_display = "x^2".to_string();
+    let latex = render_latex_document(std::slice::from_ref(&custom_entry), None).unwrap();
+    assert!(latex.contains("toy: x\\^{}2"), "{latex}");
+    assert!(!latex.contains("sage:"), "{latex}");
+
+    // Registry-aware export resolves empty/legacy custom raw input using the
+    // loaded manifest's syntax.raw_prefix.
+    let dir = TestDir::new("export-custom-raw-prefix");
+    let manifests = dir.path().join("config").join("manifests");
+    fs::create_dir_all(&manifests).unwrap();
+    fs::write(
+        manifests.join("toy_cas.toml"),
+        r#"schema_version = 2
+
+[backend]
+id = "toy_cas"
+display_name = "Toy CAS"
+code_label = "Toy"
+error_label = "Toy CAS error"
+raw_code_label = "raw toy code"
+thread_prefix = "toy"
+override_key = "toy_path"
+override_env = ""
+
+[discovery]
+mode = "direct"
+
+[worker]
+protocol = "json_lines"
+startup_timeout_secs = 5
+command = ["/bin/true"]
+args = []
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = false
+exact_rationals = true
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = false
+plots = false
+raw_code = true
+session_assignments = true
+replay = false
+advanced_helpers = false
+
+[catalog]
+kind = "none"
+
+[syntax]
+raw_prefix = "toy:"
+assignment_template = "{name} := {value}"
+constant_template = "const('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "fact({expr})"
+physical_constant_template = "const('{name}')"
+
+[syntax.constants]
+
+[syntax.functions]
+"#,
+    )
+    .unwrap();
+    let registry = BackendRegistry::load_from_config_dir(&dir.path().join("config")).unwrap();
+    let mut legacy_custom = calc(3, "", None, CalculationKind::RawSage, value(None, "x^2"));
+    legacy_custom.backend = custom;
+    legacy_custom.sage_display = "x^2".to_string();
+
+    let prefixes = RawPrefixes::from_registry(&registry);
+    let latex = render_latex_document_with_clean_images_prefixes(
+        std::slice::from_ref(&legacy_custom),
+        None,
+        false,
+        |_, path| path.display().to_string(),
+        &prefixes,
+    )
+    .unwrap();
+    assert!(latex.contains("toy: x\\^{}2"), "{latex}");
+    assert!(!latex.contains("sage:"), "{latex}");
+
+    let output = output_config(dir.path(), 1700000001);
+    let path = run_export_with_registry(
+        &request(ExportFormat::Latex, vec![legacy_custom], output),
+        None,
+        Some(&registry),
+    )
+    .unwrap();
+    let exported = fs::read_to_string(path).unwrap();
+    assert!(exported.contains("toy: x\\^{}2"), "{exported}");
+    assert!(!exported.contains("sage:"), "{exported}");
+}

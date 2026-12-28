@@ -7,14 +7,19 @@
 //! configuration directories and ordered assignment preludes.
 
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
-use crate::cas::worker::{self, Interpreter, InterpreterCandidate, WorkerBackend, WorkerSpec};
+use crate::cas::manifest_runtime;
+use crate::cas::worker::{Interpreter, WorkerBackend};
 use crate::cas::{
     BackendCapabilities, BackendDescriptor, BackendEvent, BackendId, BackendRequest, CasBackend,
 };
+
+#[cfg(test)]
+use crate::cas::worker::{self, InterpreterCandidate, WorkerSpec};
+#[cfg(test)]
+use std::process::Child;
 
 /// Embedded, self-contained Qalculate! proxy JSON-lines worker script.
 pub const WORKER_SCRIPT: &str = include_str!("worker/qalculate_worker.py");
@@ -22,10 +27,10 @@ pub const WORKER_SCRIPT: &str = include_str!("worker/qalculate_worker.py");
 pub const QALCULATE_PATH_ENV: &str = "LOCALCAS_QALC_PATH";
 pub const QALCULATE_VERSION_ENV: &str = "LOCALCAS_QALC_VERSION";
 
-const QALCULATE_DEFAULT_CANDIDATES: &[&str] = &["qalc", "/usr/bin/qalc"];
-
+#[cfg(test)]
 const PYTHON_PROBE: &str = "import subprocess, sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)";
 
+#[cfg(test)]
 const PYTHON_DEFAULT_CANDIDATES: &[InterpreterCandidate] = &[
     InterpreterCandidate::new("python3", &[]),
     InterpreterCandidate::new("python", &[]),
@@ -38,12 +43,14 @@ pub const BUILTIN_CONSTANTS_CATALOG: &str = "Qalculate! built-in catalog";
 const QALCULATE_CONSTANTS_MESSAGE: &str =
     "Qalculate! uses its built-in constants catalog; runtime SciPy physical constants are unavailable; select SageMath in Settings for runtime SciPy constants.";
 
+#[cfg(test)]
 fn qalculate_missing_interpreter_error(failures: &str) -> String {
     format!(
-        "no Qalculate! interpreter was found; install Qalculate! (for example the qalc package) or set an override path in Settings (Qalculate! executable); tried: {failures}"
+        "no Python 3 interpreter able to launch the Qalculate! proxy was found; install Python 3; tried: {failures}"
     )
 }
 
+#[cfg(test)]
 fn qalculate_discovery_error(err: &str) -> String {
     if err.starts_with("failed to find a Qalculate! interpreter") {
         err.to_string()
@@ -77,128 +84,16 @@ pub fn parse_qalculate_version(output: &str) -> Option<String> {
     None
 }
 
-fn probe_qalculate(path: &str) -> Result<String, String> {
-    let output = Command::new(path)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|err| format!("{err}"))?;
-    let mut combined = String::from_utf8_lossy(&output.stdout).into_owned();
-    if !output.stderr.is_empty() {
-        combined.push('\n');
-        combined.push_str(&String::from_utf8_lossy(&output.stderr));
-    }
-    if !output.status.success() {
-        let detail = combined.trim();
-        return Err(if detail.is_empty() {
-            format!("qalc --version exited with {}", output.status)
-        } else {
-            format!("qalc --version exited with {}: {detail}", output.status)
-        });
-    }
-    parse_qalculate_version(&combined).ok_or_else(|| {
-        let detail = combined.trim();
-        if detail.is_empty() {
-            "qalc --version produced no version output".to_string()
-        } else {
-            format!("unexpected qalc --version output: {detail}")
-        }
-    })
-}
-
-fn probe_python(candidate: &Interpreter) -> Result<(), String> {
-    let output = Command::new(&candidate.program)
-        .args(&candidate.prefix_args)
-        .arg("-c")
-        .arg(PYTHON_PROBE)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|err| err.to_string())?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let detail = stderr.trim();
-        if detail.is_empty() {
-            Err(format!("probe exited with {}", output.status))
-        } else {
-            Err(format!("probe exited with {}: {detail}", output.status))
-        }
-    }
-}
-
-fn discover_qalculate_path(override_path: Option<&str>) -> Result<(String, String), String> {
-    let env_path = std::env::var(QALCULATE_PATH_ENV).ok();
-    let explicit = override_path
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .or_else(|| {
-            env_path
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-        });
-    if let Some(path) = explicit {
-        let version = probe_qalculate(path).map_err(|err| {
-            format!(
-                "failed to find a Qalculate! interpreter at `{path}`: {err}; install Qalculate! (for example the qalc package) or set a valid override path in Settings (Qalculate! executable)"
-            )
-        })?;
-        return Ok((path.to_string(), version));
-    }
-
-    let mut failures = Vec::new();
-    for candidate in QALCULATE_DEFAULT_CANDIDATES {
-        match probe_qalculate(candidate) {
-            Ok(version) => return Ok(((*candidate).to_string(), version)),
-            Err(err) => failures.push(format!("{candidate}: {err}")),
-        }
-    }
-    Err(qalculate_missing_interpreter_error(&failures.join("; ")))
-}
-
-fn discover_python_proxy() -> Result<Interpreter, String> {
-    let mut failures = Vec::new();
-    for candidate in PYTHON_DEFAULT_CANDIDATES {
-        let interp = Interpreter {
-            program: candidate.program.to_string(),
-            prefix_args: candidate
-                .prefix_args
-                .iter()
-                .map(|arg| (*arg).to_string())
-                .collect(),
-            env: Vec::new(),
-        };
-        match probe_python(&interp) {
-            Ok(()) => return Ok(interp),
-            Err(err) => failures.push(format!(
-                "{} {}: {err}",
-                interp.program,
-                interp.prefix_args.join(" ")
-            )),
-        }
-    }
-    Err(format!(
-        "no Python 3 interpreter able to launch the Qalculate! proxy was found; install Python 3; tried: {}",
-        failures.join("; ")
-    ))
-}
-
 /// Discover a valid Qalculate! executable plus Python 3 proxy interpreter.
 ///
 /// An explicit override (or `LOCALCAS_QALC_PATH`) is validated directly with
 /// `qalc --version`; otherwise `qalc` on `PATH` and `/usr/bin/qalc` are tried
 /// in order.
 pub fn discover_qalculate_interpreter(override_exe: Option<&str>) -> Result<Interpreter, String> {
-    let (qalc_path, version) = discover_qalculate_path(override_exe)?;
-    let mut python = discover_python_proxy()?;
-    python.env = vec![
-        (QALCULATE_PATH_ENV.to_string(), qalc_path),
-        (QALCULATE_VERSION_ENV.to_string(), version),
-    ];
-    Ok(python)
+    manifest_runtime::discover_builtin_interpreter(BackendId::Qalculate, override_exe)
 }
 
+#[cfg(test)]
 fn spawn_worker(interp: &Interpreter) -> Result<Child, String> {
     worker::spawn_python_worker(interp, WORKER_SCRIPT).map_err(|err| {
         format!(
@@ -207,6 +102,7 @@ fn spawn_worker(interp: &Interpreter) -> Result<Child, String> {
     })
 }
 
+#[cfg(test)]
 pub(crate) static QALCULATE_WORKER_SPEC: WorkerSpec = WorkerSpec {
     id: BackendId::Qalculate,
     capabilities: BackendCapabilities::qalculate(),
@@ -231,8 +127,10 @@ impl QalculateHandle {
         plot_dir: PathBuf,
         notify: Arc<dyn Fn() + Send + Sync>,
     ) -> QalculateHandle {
+        let spec = manifest_runtime::builtin_runtime_spec(BackendId::Qalculate)
+            .expect("canonical Qalculate! manifest must compile");
         QalculateHandle {
-            worker: WorkerBackend::spawn(&QALCULATE_WORKER_SPEC, qalc_path, plot_dir, notify),
+            worker: WorkerBackend::spawn_runtime(spec, qalc_path, plot_dir, notify),
         }
     }
 

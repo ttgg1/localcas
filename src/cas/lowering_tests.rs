@@ -427,3 +427,160 @@ fn pari_gp_lowering_propagates_parse_diagnostics_and_keeps_shared_latex() {
     assert_eq!(pari_gp.code, "x^2+1");
     assert_eq!(pari_gp.kind, CalculationKind::Expression);
 }
+
+fn custom_manifest_toml() -> &'static str {
+    r#"schema_version = 2
+
+[backend]
+id = "nord_cas"
+display_name = "Nord CAS"
+code_label = "Nord"
+error_label = "Nord error"
+raw_code_label = "raw nord"
+thread_prefix = "nord"
+override_key = "nord_path"
+override_env = ""
+
+[discovery]
+mode = "direct"
+
+[worker]
+protocol = "json_lines"
+command = ["/bin/true"]
+startup_timeout_secs = 5
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = true
+exact_rationals = true
+calculus = true
+matrices = true
+solve = true
+odes = false
+pdes = false
+vectors = true
+complex = false
+combinatorics = true
+distributions = false
+statistics = false
+transforms = false
+units_conversions = true
+physical_constants = false
+plots = false
+raw_code = false
+session_assignments = true
+replay = true
+advanced_helpers = false
+
+[syntax]
+raw_prefix = "nord:"
+assignment_template = "{name} = {value}"
+constant_template = "symbol({name})"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "fact({expr})"
+physical_constant_template = "const({name})"
+integral_indefinite_template = "integrate({expr}, {var})"
+vector_template = "vector({args})"
+quantity_template = "quantity({value}, {unit})"
+conversion_template = "convert({expr}, {target})"
+
+[syntax.constants]
+pi = "pi"
+
+[syntax.functions]
+sin = "sin({args})"
+solve = "solve({args})"
+
+[syntax.units]
+m = "meter"
+ft = "foot"
+"#
+}
+
+#[test]
+fn production_dispatch_uses_manifest_lowering_for_custom_manifest() {
+    let manifest = crate::cas::load_manifest(custom_manifest_toml()).expect("custom manifest");
+    let id = manifest.backend_id().expect("custom backend id");
+    assert_eq!(id, BackendId::custom("nord_cas").unwrap());
+    assert_eq!(manifest.syntax.lowering, crate::cas::LoweringKind::Manifest);
+
+    let lowered = crate::cas::lower_with_manifest(&manifest, "2 + 3*4").expect("lower");
+    assert_eq!(lowered.code, "2+3*4");
+    assert_eq!(lowered.display, "2+3*4");
+    assert_eq!(lowered.input, "2 + 3*4");
+    assert_eq!(lowered.kind, CalculationKind::Expression);
+    assert!(lowered.latex.is_some());
+
+    let assignment = crate::cas::lower_with_manifest(&manifest, "x = sin(pi)").expect("assign");
+    assert_eq!(assignment.code, "sin(pi)");
+    assert_eq!(assignment.display, "x = sin(pi)");
+    assert_eq!(
+        assignment.kind,
+        CalculationKind::Assignment { name: "x".into() }
+    );
+
+    let integral = crate::cas::lower_with_manifest(&manifest, "int x dx").expect("integral");
+    assert_eq!(integral.code, "integrate(x, x)");
+
+    let units = crate::cas::lower_with_manifest(&manifest, "5 m to ft").expect("units");
+    assert_eq!(units.code, "convert(quantity(5, meter), foot)");
+
+    let unsupported = crate::cas::lower_with_manifest(&manifest, "#c")
+        .expect_err("disabled capability diagnostic");
+    assert!(unsupported[0]
+        .message
+        .contains("unsupported by Nord CAS backend"));
+    assert!(unsupported[0].message.contains("SageMath"));
+    assert!(unsupported[0].message.contains("Settings"));
+    assert!(unsupported[0].span.end > unsupported[0].span.start);
+
+    let raw = crate::cas::lower_with_manifest(&manifest, "nord: 1 + 1")
+        .expect_err("disabled raw capability diagnostic");
+    assert!(raw[0].message.contains("raw backend code"));
+}
+
+#[test]
+fn production_dispatch_fails_cleanly_for_missing_or_unknown_adapters() {
+    let mut manifest =
+        crate::cas::load_manifest(crate::cas::SAGE_MANIFEST_TOML).expect("sage manifest");
+    assert_eq!(
+        crate::cas::lower_with_manifest(&manifest, "1 + 1")
+            .expect("builtin adapter dispatch")
+            .code,
+        SageLowering.lower("1 + 1").expect("direct sage").code
+    );
+
+    manifest.syntax.adapter = None;
+    let missing = crate::cas::lower_with_manifest(&manifest, "1 + 1")
+        .expect_err("missing adapter must fail cleanly");
+    assert!(missing[0].message.contains("SageMath"));
+    assert!(missing[0].message.contains("requires an `adapter` value"));
+    assert_eq!(
+        missing[0].span,
+        crate::mathlang::diagnostics::Span::new(0, 5)
+    );
+
+    manifest.syntax.adapter = Some(crate::cas::BuiltinAdapter::PariGp);
+    let mismatch = crate::cas::lower_with_manifest(&manifest, "1 + 1")
+        .expect_err("mismatched adapter must fail cleanly");
+    assert!(mismatch[0]
+        .message
+        .contains("does not match backend id `sage`"));
+
+    let invalid_adapter = crate::cas::load_manifest(
+        &crate::cas::SAGE_MANIFEST_TOML.replace("adapter = \"sage\"", "adapter = \"bogus\""),
+    )
+    .expect_err("unknown adapter is rejected during validation");
+    assert!(invalid_adapter
+        .iter()
+        .any(|error| error.path == "syntax.adapter"
+            && error.message.contains("invalid built-in lowering adapter")));
+}

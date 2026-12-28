@@ -62,29 +62,21 @@ fn pari_gp_version_parsing_discovery_and_error_messages() {
     assert_eq!(parse_pari_gp_version("not a version"), None);
     assert_eq!(parse_pari_gp_version(""), None);
 
-    let missing = (PARI_GP_WORKER_SPEC.missing_interpreter_error)("gp: not found");
-    assert!(
-        missing.contains("failed to find a PARI/GP interpreter"),
-        "{missing}"
+    let missing = (PARI_GP_WORKER_SPEC.missing_interpreter_error)("python3: not found");
+    assert_eq!(
+        missing,
+        "no Python 3 interpreter able to launch the PARI/GP proxy was found; install Python 3; tried: python3: not found"
     );
-    assert!(missing.contains("PARI/GP"), "{missing}");
-    assert!(missing.contains("install PARI/GP"), "{missing}");
-    assert!(missing.contains("Settings"), "{missing}");
-    assert!(missing.contains("PARI/GP executable"), "{missing}");
-    assert!(missing.contains("gp: not found"), "{missing}");
-
     let discovery = (PARI_GP_WORKER_SPEC.discovery_error)(&missing);
-    assert!(
-        discovery.contains("failed to find a PARI/GP interpreter"),
-        "{discovery}"
+    assert_eq!(
+        discovery,
+        format!("failed to find a PARI/GP interpreter: {missing}")
     );
-    assert_eq!(discovery, missing);
     let wrapped = (PARI_GP_WORKER_SPEC.discovery_error)("other detail");
-    assert!(
-        wrapped.contains("failed to find a PARI/GP interpreter"),
-        "{wrapped}"
+    assert_eq!(
+        wrapped,
+        "failed to find a PARI/GP interpreter: other detail"
     );
-    assert!(wrapped.contains("other detail"), "{wrapped}");
 
     let invalid = discover_pari_gp_interpreter(Some("/nonexistent/localcas-gp-override"));
     let err = invalid.expect_err("invalid override must fail");

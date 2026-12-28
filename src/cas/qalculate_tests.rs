@@ -82,15 +82,15 @@ fn qalculate_version_parsing_discovery_and_error_messages() {
     assert_eq!(parse_qalculate_version("not a version"), None);
     assert_eq!(parse_qalculate_version(""), None);
 
-    let missing = (QALCULATE_WORKER_SPEC.missing_interpreter_error)("qalc: not found");
-    assert!(missing.contains("Qalculate!"), "{missing}");
-    assert!(missing.contains("install Qalculate!"), "{missing}");
-    assert!(missing.contains("Settings"), "{missing}");
-    assert!(missing.contains("qalc: not found"), "{missing}");
+    let missing = (QALCULATE_WORKER_SPEC.missing_interpreter_error)("python3: not found");
+    assert_eq!(
+        missing,
+        "no Python 3 interpreter able to launch the Qalculate! proxy was found; install Python 3; tried: python3: not found"
+    );
     let discovery = (QALCULATE_WORKER_SPEC.discovery_error)(&missing);
-    assert!(
-        discovery.contains("failed to find a Qalculate! interpreter"),
-        "{discovery}"
+    assert_eq!(
+        discovery,
+        format!("failed to find a Qalculate! interpreter: {missing}")
     );
 
     let invalid = discover_qalculate_interpreter(Some("/nonexistent/localcas-qalc-override"));
