@@ -9,6 +9,7 @@ pub mod latex;
 pub mod lexer;
 pub mod maxima;
 pub mod names;
+pub mod pari_gp;
 pub mod parser;
 pub mod qalculate;
 pub mod sage;
@@ -17,6 +18,7 @@ pub mod units;
 
 pub use ast::CalculationKind;
 pub use maxima::expr_to_maxima;
+pub use pari_gp::{calculation_to_pari_gp, expr_to_pari_gp};
 pub use qalculate::{
     calculation_to_qalculate, expr_to_qalculate, QalculateConstant, QALCULATE_CONSTANTS,
 };
