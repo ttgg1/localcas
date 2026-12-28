@@ -224,18 +224,20 @@ fn assert_worker_spec_drift(manifest: &BackendManifest, spec: &WorkerSpec) {
 #[test]
 fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     let manifests = builtin_manifests().expect("built-in manifests must validate");
-    assert_eq!(manifests.len(), 5);
+    assert_eq!(manifests.len(), 6);
     assert_eq!(manifests[0].backend.id, "sage");
     assert_eq!(manifests[1].backend.id, "sympy");
     assert_eq!(manifests[2].backend.id, "maxima");
     assert_eq!(manifests[3].backend.id, "qalculate");
     assert_eq!(manifests[4].backend.id, "pari_gp");
+    assert_eq!(manifests[5].backend.id, "octave");
 
     let sage = load_manifest(SAGE_MANIFEST_TOML).expect("sage manifest");
     let sympy = load_manifest(SYMPY_MANIFEST_TOML).expect("sympy manifest");
     let maxima = load_manifest(MAXIMA_MANIFEST_TOML).expect("maxima manifest");
     let qalculate = load_manifest(QALCULATE_MANIFEST_TOML).expect("qalculate manifest");
     let pari_gp = load_manifest(PARI_GP_MANIFEST_TOML).expect("pari_gp manifest");
+    let octave = load_manifest(OCTAVE_MANIFEST_TOML).expect("octave manifest");
     assert_worker_spec_drift(&sage, &crate::sage::interpreter::SAGE_WORKER_SPEC);
     assert_worker_spec_drift(&sympy, &crate::cas::sympy::SYMPY_WORKER_SPEC);
     assert_worker_spec_drift(&maxima, &crate::cas::maxima::MAXIMA_WORKER_SPEC);
@@ -284,6 +286,21 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     assert_eq!(
         pari_gp.worker.entry_point,
         WorkerEntryPoint::EmbeddedScript("src/cas/worker/pari_gp_worker.py".to_string())
+    );
+    assert_eq!(
+        octave.worker.entry_point,
+        WorkerEntryPoint::EmbeddedScript("src/cas/worker/octave_worker.py".to_string())
+    );
+    let octave_script_source = builtin_worker_script("src/cas/worker/octave_worker.py")
+        .expect("octave embedded script in builtin map");
+    let octave_script_path = match &octave.worker.entry_point {
+        WorkerEntryPoint::EmbeddedScript(path) => path,
+        other => panic!("expected embedded script entry point, got {other:?}"),
+    };
+    assert_eq!(
+        octave_script_source,
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(octave_script_path))
+            .expect("read GNU Octave embedded worker script")
     );
     let maxima_script_path = match &maxima.worker.entry_point {
         WorkerEntryPoint::EmbeddedScript(path) => path,
@@ -361,6 +378,60 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
         .matches(&BackendCapabilities::pari_gp()));
     assert!(maxima.descriptor_matches(&BackendId::Maxima.descriptor()));
     assert!(qalculate.descriptor_matches(&BackendId::Qalculate.descriptor()));
+
+    let octave_id = BackendId::custom("octave").expect("octave custom id");
+    assert!(!octave_id.is_builtin());
+    assert_eq!(octave.backend_id(), Some(octave_id));
+    assert_eq!(octave.schema_version, SCHEMA_VERSION);
+    assert_eq!(octave.backend.display_name, "GNU Octave");
+    assert_eq!(octave.backend.code_label, "Octave");
+    assert_eq!(octave.backend.error_label, "GNU Octave error");
+    assert_eq!(octave.backend.raw_code_label, "raw Octave code");
+    assert_eq!(octave.backend.thread_prefix, "octave");
+    assert_eq!(octave.backend.override_key, "octave_path");
+    assert_eq!(octave.backend.override_env, "LOCALCAS_OCTAVE_PATH");
+    assert_eq!(octave.worker.protocol, WorkerProtocol::JsonLines);
+    assert_eq!(octave.worker.startup_timeout_secs, 60);
+    assert_eq!(octave.worker.startup_timeout_secs, HANDSHAKE_TIMEOUT_SECS);
+    assert!(octave.worker.args.is_empty());
+    assert_eq!(octave.discovery.mode, DiscoveryMode::PythonProbe);
+    assert_eq!(octave.discovery.candidates.len(), 3);
+    assert_eq!(
+        octave.discovery.candidates,
+        vec![
+            ManifestCandidate {
+                program: "python3".to_string(),
+                args: Vec::new(),
+            },
+            ManifestCandidate {
+                program: "python".to_string(),
+                args: Vec::new(),
+            },
+            ManifestCandidate {
+                program: "/usr/bin/python".to_string(),
+                args: Vec::new(),
+            },
+        ]
+    );
+    let octave_discovery = octave.descriptor().expect("octave manifest descriptor");
+    assert_eq!(octave_discovery.id, octave_id);
+    assert_eq!(octave_discovery.display_name, "GNU Octave");
+    assert!(octave.descriptor_matches(&octave_discovery));
+    assert_eq!(
+        octave.capabilities.to_backend_capabilities(octave_id),
+        octave_discovery.capabilities
+    );
+    assert_eq!(
+        octave.capabilities.cancellation_strategy,
+        CancellationStrategy::KillAndReplay
+    );
+    assert_eq!(
+        octave.catalog.as_ref().map(|catalog| catalog.kind),
+        Some(CatalogKind::None)
+    );
+    assert_eq!(octave.syntax.lowering, LoweringKind::Manifest);
+    assert_eq!(octave.syntax.adapter, None);
+    assert_eq!(octave.syntax.raw_prefix, "octave:");
     assert_eq!(
         qalculate.capabilities.cancellation_strategy,
         CancellationStrategy::KillAndReplay
@@ -435,6 +506,29 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
         "{name} = {value}"
     );
     assert_eq!(pari_gp.syntax.factorial_template.as_str(), "({expr})!");
+    assert_eq!(octave.syntax.equation_operator, "==");
+    assert_eq!(
+        octave.syntax.assignment_template.as_str(),
+        "{name} = {value}"
+    );
+    assert_eq!(
+        octave.syntax.vector_template.as_ref().map(Template::as_str),
+        Some("transpose([{args}])")
+    );
+    assert_eq!(
+        octave.syntax.matrix_template.as_ref().map(Template::as_str),
+        Some("[{rows}]")
+    );
+    assert_eq!(
+        octave
+            .syntax
+            .matrix_row_template
+            .as_ref()
+            .map(Template::as_str),
+        Some("{cells}")
+    );
+    assert_eq!(octave.syntax.matrix_row_separator, "; ");
+    assert_eq!(octave.syntax.matrix_cell_separator, ", ");
 
     // Schema v2 UI metadata, catalog kinds, lowering adapters, and targets.
     assert_eq!(sage.backend.code_label, "Sage");
@@ -466,6 +560,11 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
         pari_gp.backend.override_env,
         crate::cas::pari_gp::PARI_GP_PATH_ENV
     );
+    assert_eq!(octave.backend.code_label, "Octave");
+    assert_eq!(octave.backend.error_label, "GNU Octave error");
+    assert_eq!(octave.backend.raw_code_label, "raw Octave code");
+    assert_eq!(octave.backend.override_key, "octave_path");
+    assert_eq!(octave.backend.override_env, "LOCALCAS_OCTAVE_PATH");
 
     assert_eq!(
         sage.catalog.as_ref().map(|c| c.kind),
@@ -485,6 +584,10 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     );
     assert_eq!(
         pari_gp.catalog.as_ref().map(|c| c.kind),
+        Some(CatalogKind::None)
+    );
+    assert_eq!(
+        octave.catalog.as_ref().map(|c| c.kind),
         Some(CatalogKind::None)
     );
     for (manifest, adapter) in [
@@ -624,6 +727,58 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
                 .to_string()
         )
     );
+    let octave_target = octave
+        .discovery
+        .target
+        .as_ref()
+        .expect("GNU Octave discovery target");
+    assert_eq!(
+        octave_target.program_candidates,
+        vec!["octave-cli", "/usr/bin/octave-cli"]
+    );
+    assert_eq!(octave_target.version_args, vec!["--version"]);
+    assert_eq!(octave_target.version_marker.as_deref(), Some("GNU Octave"));
+    assert_eq!(octave_target.version_regex, None);
+    assert_eq!(octave_target.version_source, VersionSource::Stdout);
+    assert_eq!(octave_target.startup_error, None);
+    assert_eq!(octave_target.probe_timeout_secs, 5);
+    assert_eq!(
+        octave_target.program_env.as_deref(),
+        Some("LOCALCAS_OCTAVE_PATH")
+    );
+    assert_eq!(
+        octave_target.version_env.as_deref(),
+        Some("LOCALCAS_OCTAVE_VERSION")
+    );
+    let octave_missing = octave_target
+        .missing_error
+        .render(&[("failures", "x")])
+        .expect("octave missing_error renders");
+    assert!(
+        octave_missing.contains("failed to find a GNU Octave interpreter"),
+        "{octave_missing}"
+    );
+    assert!(
+        octave_missing.contains("GNU Octave not found — check Settings"),
+        "{octave_missing}"
+    );
+    assert!(octave_missing.contains("tried: x"), "{octave_missing}");
+    assert_eq!(octave_target.command_label.as_deref(), Some("octave-cli"));
+    let octave_override = octave_target
+        .override_error
+        .as_ref()
+        .expect("octave override_error")
+        .render(&[("path", "/bad/octave-cli"), ("err", "nope")])
+        .expect("octave override_error renders");
+    assert!(
+        octave_override.contains("failed to find a GNU Octave interpreter at `/bad/octave-cli`"),
+        "{octave_override}"
+    );
+    assert!(
+        octave_override.contains("GNU Octave not found — check Settings"),
+        "{octave_override}"
+    );
+    assert!(octave_override.contains("nope"), "{octave_override}");
 
     for (manifest, literal_prefix, literal_suffix) in [
         (
@@ -650,6 +805,11 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
             &pari_gp,
             "failed to start PARI/GP proxy worker: could not launch worker with ",
             "; install Python 3 or check the PARI/GP executable override in Settings (PARI/GP executable)",
+        ),
+        (
+            &octave,
+            "failed to start GNU Octave proxy worker: failed to spawn worker with ",
+            "; install Python 3 or check the GNU Octave executable override in Settings (GNU Octave executable)",
         ),
     ] {
         let spawn_error = manifest
@@ -816,6 +976,491 @@ fn builtin_manifests_are_canonical_syntax_examples_for_lowering() {
         .lower("5 m to ft")
         .expect_err("manifest schema does not lower units");
     assert!(manifest_units[0].message.contains("Qalculate! backend"));
+}
+
+#[test]
+fn octave_manifest_capabilities_catalog_descriptor_and_discovery_drift() {
+    let manifest = load_manifest(OCTAVE_MANIFEST_TOML).expect("octave manifest");
+    let id = BackendId::custom("octave").expect("octave id");
+    assert_eq!(manifest.schema_version, SCHEMA_VERSION);
+    assert_eq!(manifest.backend_id(), Some(id));
+    assert!(!id.is_builtin());
+    assert!(!BackendId::ALL.contains(&id));
+    assert_eq!(BackendId::ALL.len(), 5);
+    assert_eq!(manifest.backend.id, "octave");
+    assert_eq!(manifest.backend.display_name, "GNU Octave");
+    assert_eq!(manifest.backend.code_label, "Octave");
+    assert_eq!(manifest.backend.error_label, "GNU Octave error");
+    assert_eq!(manifest.backend.raw_code_label, "raw Octave code");
+    assert_eq!(manifest.backend.thread_prefix, "octave");
+    assert_eq!(manifest.backend.override_key, "octave_path");
+    assert_eq!(manifest.backend.override_env, "LOCALCAS_OCTAVE_PATH");
+    assert_eq!(
+        manifest.catalog.as_ref().map(|catalog| catalog.kind),
+        Some(CatalogKind::None)
+    );
+    assert_eq!(manifest.syntax.lowering, LoweringKind::Manifest);
+    assert_eq!(manifest.syntax.adapter, None);
+    assert_eq!(manifest.syntax.raw_prefix, "octave:");
+
+    for feature in [
+        BackendFeature::NumericEvaluation,
+        BackendFeature::Matrices,
+        BackendFeature::Vectors,
+        BackendFeature::Complex,
+        BackendFeature::SessionAssignments,
+        BackendFeature::Replay,
+    ] {
+        assert!(
+            manifest.capabilities.supports(feature),
+            "GNU Octave manifest must support {feature:?}"
+        );
+    }
+    for feature in [
+        BackendFeature::SymbolicEvaluation,
+        BackendFeature::ExactRationals,
+        BackendFeature::Calculus,
+        BackendFeature::Solve,
+        BackendFeature::Odes,
+        BackendFeature::Pdes,
+        BackendFeature::Combinatorics,
+        BackendFeature::Distributions,
+        BackendFeature::Statistics,
+        BackendFeature::Transforms,
+        BackendFeature::UnitsConversions,
+        BackendFeature::PhysicalConstants,
+        BackendFeature::Plots,
+        BackendFeature::RawCode,
+        BackendFeature::AdvancedHelpers,
+    ] {
+        assert!(
+            !manifest.capabilities.supports(feature),
+            "GNU Octave manifest must not support {feature:?}"
+        );
+    }
+    assert_eq!(
+        manifest.capabilities.cancellation_strategy,
+        CancellationStrategy::KillAndReplay
+    );
+    assert_eq!(
+        manifest.capabilities.to_backend_capabilities(id),
+        BackendCapabilities {
+            backend: id,
+            symbolic_evaluation: false,
+            numeric_evaluation: true,
+            exact_rationals: false,
+            calculus: false,
+            matrices: true,
+            solve: false,
+            odes: false,
+            pdes: false,
+            vectors: true,
+            complex: true,
+            combinatorics: false,
+            distributions: false,
+            statistics: false,
+            transforms: false,
+            units_conversions: false,
+            physical_constants: false,
+            plots: false,
+            raw_code: false,
+            session_assignments: true,
+            replay: true,
+            advanced_helpers: false,
+            cancellation_strategy: CancellationStrategy::KillAndReplay,
+        }
+    );
+    let descriptor = manifest.descriptor().expect("octave descriptor");
+    assert_eq!(descriptor.id, id);
+    assert_eq!(descriptor.display_name, "GNU Octave");
+    assert!(manifest.descriptor_matches(&descriptor));
+    assert!(manifest.capabilities.matches(&descriptor.capabilities));
+
+    assert_eq!(manifest.discovery.mode, DiscoveryMode::PythonProbe);
+    assert_eq!(manifest.discovery.candidates.len(), 3);
+    let target = manifest
+        .discovery
+        .target
+        .as_ref()
+        .expect("octave discovery target");
+    assert_eq!(
+        target.program_candidates,
+        vec!["octave-cli", "/usr/bin/octave-cli"]
+    );
+    assert_eq!(target.version_args, vec!["--version"]);
+    assert_eq!(target.version_marker.as_deref(), Some("GNU Octave"));
+    assert_eq!(target.version_regex, None);
+    assert_eq!(target.version_source, VersionSource::Stdout);
+    assert_eq!(target.probe_timeout_secs, 5);
+    assert_eq!(target.program_env.as_deref(), Some("LOCALCAS_OCTAVE_PATH"));
+    assert_eq!(
+        target.version_env.as_deref(),
+        Some("LOCALCAS_OCTAVE_VERSION")
+    );
+    assert_eq!(target.command_label.as_deref(), Some("octave-cli"));
+    assert_eq!(manifest.worker.protocol, WorkerProtocol::JsonLines);
+    assert_eq!(manifest.worker.startup_timeout_secs, 60);
+    assert!(manifest.worker.args.is_empty());
+    assert_eq!(
+        manifest.worker.entry_point,
+        WorkerEntryPoint::EmbeddedScript("src/cas/worker/octave_worker.py".to_string())
+    );
+    assert!(builtin_worker_script("src/cas/worker/octave_worker.py").is_some());
+    let script_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cas/worker/octave_worker.py");
+    assert!(script_path.is_file(), "{}", script_path.display());
+}
+
+#[test]
+fn octave_manifest_lowers_numeric_arithmetic_assignments_constants_and_functions() {
+    let manifest = load_manifest(OCTAVE_MANIFEST_TOML).expect("octave manifest");
+    let lowering = ManifestLowering::new(manifest);
+    assert_eq!(
+        lowering.backend_id(),
+        Some(BackendId::custom("octave").expect("octave id"))
+    );
+
+    for (input, expected) in [
+        ("1 + 2*3", "1+2*3"),
+        ("(1 + 2)*3", "(1+2)*3"),
+        ("1 - (2 - 3)", "1-(2-3)"),
+        ("2^3", "2^3"),
+        ("-2 + 5", "-2+5"),
+        ("1.50", "1.50"),
+        ("3/4", "3/4"),
+        ("2x + 1", "2*x+1"),
+        ("pi", "pi"),
+        ("e", "exp(1)"),
+        ("i", "1i"),
+        ("I", "1i"),
+        ("i^2", "1i^2"),
+        ("inf", "Inf"),
+        ("oo", "Inf"),
+        ("infinity", "Inf"),
+        ("sin(x)", "sin(x)"),
+        ("cos(x)", "cos(x)"),
+        ("tan(x)", "tan(x)"),
+        ("cot(x)", "cot(x)"),
+        ("sec(x)", "sec(x)"),
+        ("csc(x)", "csc(x)"),
+        ("asin(x)", "asin(x)"),
+        ("arcsin(x)", "asin(x)"),
+        ("acos(x)", "acos(x)"),
+        ("arccos(x)", "acos(x)"),
+        ("atan(x)", "atan(x)"),
+        ("arctan(x)", "atan(x)"),
+        ("sinh(x)", "sinh(x)"),
+        ("cosh(x)", "cosh(x)"),
+        ("tanh(x)", "tanh(x)"),
+        ("asinh(1)", "asinh(1)"),
+        ("acosh(2)", "acosh(2)"),
+        ("atanh(1/2)", "atanh(1/2)"),
+        ("ln(x)", "log(x)"),
+        ("log(x)", "log(x)"),
+        ("exp(x)", "exp(x)"),
+        ("sqrt(x)", "sqrt(x)"),
+        ("abs(x)", "abs(x)"),
+        ("round(2.5)", "round(2.5)"),
+        ("floor(2.5)", "floor(2.5)"),
+        ("ceil(2.5)", "ceil(2.5)"),
+        ("sign(-2)", "sign(-2)"),
+        ("sgn(-2)", "sign(-2)"),
+        ("erf(1)", "erf(1)"),
+        ("gamma(x)", "gamma(x)"),
+    ] {
+        let lowered = lowering
+            .lower(input)
+            .unwrap_or_else(|errors| panic!("{input}: {errors:?}"));
+        assert_eq!(lowered.code, expected, "{input}");
+        assert_eq!(lowered.display, expected, "{input} display");
+        assert_eq!(lowered.kind, CalculationKind::Expression, "{input}");
+        assert!(lowered.latex.is_some(), "{input} latex");
+    }
+
+    let assignment = lowering.lower("x = 4").expect("assignment");
+    assert_eq!(assignment.input, "x = 4");
+    assert_eq!(assignment.display, "x = 4");
+    assert_eq!(assignment.code, "4");
+    assert_eq!(
+        assignment.kind,
+        CalculationKind::Assignment { name: "x".into() }
+    );
+    let dependent = lowering.lower("y = x + 1").expect("dependent assignment");
+    assert_eq!(dependent.display, "y = x+1");
+    assert_eq!(dependent.code, "x+1");
+    assert_eq!(
+        dependent.kind,
+        CalculationKind::Assignment { name: "y".into() }
+    );
+
+    // Unary log rejects the binary form instead of mis-lowering it.
+    let binary_log = lowering
+        .lower("log(x, 2)")
+        .expect_err("binary log must be rejected");
+    assert!(
+        binary_log[0]
+            .message
+            .contains("backend manifest error for GNU Octave"),
+        "{binary_log:?}"
+    );
+    assert!(
+        binary_log[0].message.contains("expects 1 argument(s)"),
+        "{binary_log:?}"
+    );
+    assert!(binary_log[0].message.contains("GNU Octave"));
+    assert!(binary_log[0].message.contains("SageMath"));
+    assert!(binary_log[0].message.contains("Settings"));
+}
+
+#[test]
+fn octave_manifest_lowers_vectors_matrices_complex_and_linear_algebra() {
+    let lowering = ManifestLowering::new(load_manifest(OCTAVE_MANIFEST_TOML).expect("octave"));
+
+    for (input, expected) in [
+        ("[1, 2, 3]", "transpose([1, 2, 3])"),
+        ("[x, y]", "transpose([x, y])"),
+        ("[[1, 2], [3, 4]]", "[1, 2; 3, 4]"),
+        ("[1, 2; 3, 4]", "[1, 2; 3, 4]"),
+        ("[1; 2; 3]", "[1; 2; 3]"),
+        ("conjugate(3 + 4i)", "conj(3+4*1i)"),
+        ("conj(2 + i)", "conj(2+1i)"),
+        ("real_part(3 + 4i)", "real(3+4*1i)"),
+        ("re(3 + 4i)", "real(3+4*1i)"),
+        ("imag_part(3 + 4i)", "imag(3+4*1i)"),
+        ("im(3 + 4i)", "imag(3+4*1i)"),
+        ("arg(1 + i)", "arg(1+1i)"),
+        ("polar(2, pi/3)", "2*exp(1i*(pi/3))"),
+        ("rect(2, pi/3)", "2*cos(pi/3)+1i*2*sin(pi/3)"),
+        ("det([[1, 2], [3, 4]])", "det([1, 2; 3, 4])"),
+        ("transpose([[1, 2], [3, 4]])", "transpose([1, 2; 3, 4])"),
+        ("inverse([[1, 2], [3, 4]])", "inv([1, 2; 3, 4])"),
+        ("rank([[1, 2], [3, 4]])", "rank([1, 2; 3, 4])"),
+        ("trace([[1, 2], [3, 4]])", "trace([1, 2; 3, 4])"),
+        ("rref([[1, 2], [3, 4]])", "rref([1, 2; 3, 4])"),
+        ("eigenvalues([[1, 2], [3, 4]])", "eig([1, 2; 3, 4])"),
+        (
+            "dot([1, 2, 3], [4, 5, 6])",
+            "dot(transpose([1, 2, 3]), transpose([4, 5, 6]))",
+        ),
+        (
+            "cross([1, 2, 3], [4, 5, 6])",
+            "cross(transpose([1, 2, 3]), transpose([4, 5, 6]))",
+        ),
+        (
+            "[1, 2, 3] × [4, 5, 6]",
+            "cross(transpose([1, 2, 3]), transpose([4, 5, 6]))",
+        ),
+        ("norm([3, 4])", "norm(transpose([3, 4]))"),
+    ] {
+        let lowered = lowering
+            .lower(input)
+            .unwrap_or_else(|errors| panic!("{input}: {errors:?}"));
+        assert_eq!(lowered.code, expected, "{input}");
+        assert_eq!(lowered.kind, CalculationKind::Expression, "{input}");
+    }
+}
+
+#[test]
+fn octave_manifest_rejects_unsupported_constructs_with_friendly_diagnostics() {
+    let lowering = ManifestLowering::new(load_manifest(OCTAVE_MANIFEST_TOML).expect("octave"));
+
+    for (input, expected_label) in [
+        ("phi = const", "symbolic evaluation"),
+        ("int x dx", "calculus"),
+        ("int 0..1 x dx", "calculus"),
+        ("d/dx sin(x)", "calculus"),
+        ("lim x->0 sin(x)/x", "calculus"),
+        ("sum 1/n^2, n=1..2", "calculus"),
+        ("prod 1/n, n=1..2", "calculus"),
+        ("taylor(exp(x), x=0, 3)", "calculus"),
+        ("nint(sin(x), x=0..pi)", "calculus"),
+        ("find_root(x^2 - 2, x=0..2)", "solving equations"),
+        ("nsolve(cos(x) = x, x=0.7)", "solving equations"),
+        ("solve(x^2 = 4, x)", "solving equations"),
+        ("solve([x+y=3, x-y=1], [x,y])", "solving equations"),
+        ("y' == k*y", "ODE solving"),
+        ("u_t + c*u_x == 0", "PDE solving"),
+        ("5 m", "units and conversions"),
+        ("5 m to ft", "units and conversions"),
+        ("unit(m)", "units and conversions"),
+        ("#c", "physical constants catalog"),
+        ("octave: 1 + 1", "raw backend code"),
+        ("plot(sin(x), x=-5..5)", "plots"),
+        ("plot x^2 0 2", "plots"),
+        ("5!", "combinatorics"),
+        ("factorial(5)", "combinatorics"),
+        ("steps(int x dx)", "advanced Sage-only helpers"),
+    ] {
+        let errors = lowering
+            .lower(input)
+            .expect_err(&format!("{input} must be rejected"));
+        let message = &errors[0].message;
+        assert!(
+            message.contains("unsupported by GNU Octave backend"),
+            "{input}: {message}"
+        );
+        assert!(
+            message.contains(expected_label),
+            "{input}: expected `{expected_label}` in {message}"
+        );
+        assert!(
+            message.contains("SageMath") && message.contains("Settings"),
+            "{input}: missing remediation in {message}"
+        );
+        assert!(
+            errors[0].span.end > errors[0].span.start,
+            "{input}: empty span"
+        );
+    }
+
+    for (input, function) in [
+        ("eigenvectors([[1, 2], [3, 4]])", "eigenvectors"),
+        ("charpoly([[1, 2], [3, 4]])", "charpoly"),
+        ("approx(pi, 8)", "approx"),
+        ("simplify(x + 1)", "simplify"),
+        ("factor(x^2 - 1)", "factor"),
+        ("expand((x + 1)^2)", "expand"),
+        ("foo(x)", "foo"),
+    ] {
+        let errors = lowering
+            .lower(input)
+            .expect_err(&format!("{input} must be rejected"));
+        let message = &errors[0].message;
+        assert!(
+            message.contains("unsupported by GNU Octave backend"),
+            "{input}: {message}"
+        );
+        assert!(
+            message.contains(&format!("function `{function}` is not mapped")),
+            "{input}: {message}"
+        );
+        assert!(
+            message.contains("SageMath") && message.contains("Settings"),
+            "{input}: missing remediation in {message}"
+        );
+    }
+
+    let wrong_prefix = lowering
+        .lower("sage: 1 + 1")
+        .expect_err("Sage prefix must be rejected");
+    let message = &wrong_prefix[0].message;
+    assert!(message.contains("GNU Octave backend"), "{message}");
+    assert!(message.contains("raw_prefix `octave:`"), "{message}");
+    assert!(message.contains("SageMath"), "{message}");
+    assert!(message.contains("Settings"), "{message}");
+}
+
+#[test]
+fn octave_manifest_capability_mismatch_diagnostics_and_classifier_agree() {
+    let base = OCTAVE_MANIFEST_TOML;
+    let octave_id = BackendId::custom("octave").expect("octave id");
+    let octave_caps = load_manifest(base)
+        .expect("octave manifest")
+        .capabilities
+        .to_backend_capabilities(octave_id);
+
+    for input in [
+        "1 + 2*3",
+        "3/4",
+        "1.5",
+        "x = 4",
+        "pi",
+        "sin(pi/2)",
+        "round(2.5)",
+        "erf(1)",
+        "asinh(1)",
+        "2x + 1",
+        "[1, 2, 3]",
+        "[[1, 2], [3, 4]]",
+        "i^2",
+        "conjugate(3 + 4i)",
+        "polar(2, pi/3)",
+        "rect(2, pi/3)",
+        "det([[1, 2], [3, 4]])",
+        "inverse([[1, 2], [3, 4]])",
+        "eigenvalues([[1, 2], [3, 4]])",
+        "dot([1, 2, 3], [4, 5, 6])",
+        "norm([3, 4])",
+    ] {
+        let required = crate::cas::required_features_for_capabilities(input, &octave_caps)
+            .unwrap_or_else(|errors| panic!("{input}: {errors:?}"));
+        let missing = crate::cas::missing_features(&octave_caps, &required);
+        assert!(
+            missing.is_empty(),
+            "{input}: GNU Octave capabilities reject supported input {missing:?} ({required:?})"
+        );
+    }
+
+    for (input, expected) in [
+        ("int x dx", BackendFeature::Calculus),
+        ("solve(x^2 = 4, x)", BackendFeature::Solve),
+        ("y' == k*y", BackendFeature::Odes),
+        ("u_t + c*u_x == 0", BackendFeature::Pdes),
+        ("5 m", BackendFeature::UnitsConversions),
+        ("#c", BackendFeature::PhysicalConstants),
+        ("plot x^2 0 2", BackendFeature::Plots),
+        ("sage: 1 + 1", BackendFeature::RawCode),
+        ("phi = const", BackendFeature::SymbolicEvaluation),
+        ("5!", BackendFeature::Combinatorics),
+    ] {
+        let required = crate::cas::required_features_for_capabilities(input, &octave_caps)
+            .unwrap_or_else(|errors| panic!("{input}: {errors:?}"));
+        let missing = crate::cas::missing_features(&octave_caps, &required);
+        assert!(
+            missing.contains(&expected),
+            "{input}: expected missing {expected:?} in {missing:?} ({required:?})"
+        );
+        let message = octave_caps.unsupported_message_with_backend_name(expected, "GNU Octave");
+        assert!(message.contains("GNU Octave"), "{message}");
+        assert!(message.contains("SageMath"), "{message}");
+        assert!(message.contains("Settings"), "{message}");
+    }
+
+    for (needle, replacement, input, expected_label) in [
+        (
+            "matrices = true",
+            "matrices = false",
+            "[[1, 2], [3, 4]]",
+            "matrices",
+        ),
+        ("vectors = true", "vectors = false", "[1, 2, 3]", "vectors"),
+        (
+            "complex = true",
+            "complex = false",
+            "i^2",
+            "complex numbers",
+        ),
+        (
+            "session_assignments = true",
+            "session_assignments = false",
+            "x = 4",
+            "session assignments",
+        ),
+        (
+            "numeric_evaluation = true",
+            "numeric_evaluation = false",
+            "1 + 1",
+            "symbolic evaluation",
+        ),
+    ] {
+        let source = base.replace(needle, replacement);
+        assert_ne!(source, base, "missing fixture line {needle}");
+        let manifest = load_manifest(&source).expect("modified octave manifest validates");
+        let errors = ManifestLowering::new(manifest)
+            .lower(input)
+            .expect_err("capability mismatch must reject");
+        assert!(
+            errors[0].message.contains("GNU Octave backend"),
+            "{input}: {}",
+            errors[0].message
+        );
+        assert!(
+            errors[0].message.contains(expected_label),
+            "{input}: expected {expected_label} in {}",
+            errors[0].message
+        );
+        assert!(errors[0].message.contains("SageMath"));
+        assert!(errors[0].message.contains("Settings"));
+    }
 }
 
 #[test]
@@ -1759,6 +2404,11 @@ fn builtin_worker_script_map_covers_all_embedded_worker_files() {
             crate::cas::maxima::WORKER_SCRIPT,
         ),
         (
+            "src/cas/worker/octave_worker.py",
+            builtin_worker_script("src/cas/worker/octave_worker.py")
+                .expect("octave embedded script exists"),
+        ),
+        (
             "src/cas/worker/pari_gp_worker.py",
             crate::cas::pari_gp::WORKER_SCRIPT,
         ),
@@ -2601,12 +3251,15 @@ fn write_user_manifest(config_dir: &Path, file: &str, source: &str) -> PathBuf {
 #[test]
 fn registry_loads_builtins_descriptors_capabilities_metadata_and_sources() {
     let registry = BackendRegistry::builtins().expect("builtins registry");
-    assert_eq!(registry.len(), 5);
+    assert_eq!(registry.len(), 6);
     assert!(!registry.is_empty());
     assert!(registry.user_errors().is_empty());
     let manifests = registry.manifests();
     let ids: Vec<&str> = manifests.iter().map(|m| m.backend.id.as_str()).collect();
-    assert_eq!(ids, vec!["sage", "sympy", "maxima", "qalculate", "pari_gp"]);
+    assert_eq!(
+        ids,
+        vec!["sage", "sympy", "maxima", "qalculate", "pari_gp", "octave"]
+    );
     for (id, expected_descriptor) in [
         (BackendId::Sage, BackendDescriptor::sage()),
         (BackendId::SymPy, BackendDescriptor::sympy()),
@@ -2627,6 +3280,28 @@ fn registry_loads_builtins_descriptors_capabilities_metadata_and_sources() {
         assert_eq!(registry.manifest_source(id), None);
         assert!(manifest.descriptor_matches(&expected_descriptor));
     }
+    let octave = BackendId::custom("octave").expect("octave id");
+    let octave_manifest = registry.get(octave).expect("octave builtin manifest");
+    assert_eq!(octave_manifest.backend.display_name, "GNU Octave");
+    let octave_descriptor = registry.descriptor(octave).expect("octave descriptor");
+    assert_eq!(octave_descriptor.id, octave);
+    assert_eq!(octave_descriptor.display_name, "GNU Octave");
+    assert!(octave_manifest.descriptor_matches(&octave_descriptor));
+    assert_eq!(
+        registry.capabilities(octave),
+        Some(octave_descriptor.capabilities)
+    );
+    assert_eq!(
+        registry.metadata(octave).map(|meta| meta.id.as_str()),
+        Some("octave")
+    );
+    assert_eq!(
+        registry
+            .metadata(octave)
+            .map(|meta| meta.code_label.as_str()),
+        Some("Octave")
+    );
+    assert_eq!(registry.manifest_source(octave), None);
     let custom = BackendId::custom("custom_missing").unwrap();
     assert_eq!(registry.get(custom), None);
     assert_eq!(registry.descriptor(custom), None);
@@ -2636,7 +3311,7 @@ fn registry_loads_builtins_descriptors_capabilities_metadata_and_sources() {
 
     let missing_config = fresh_dir("registry-missing-config");
     let empty = BackendRegistry::load_from_config_dir(&missing_config).expect("missing dir ok");
-    assert_eq!(empty.len(), 5);
+    assert_eq!(empty.len(), 6);
     assert!(empty.user_errors().is_empty());
     drop(std::fs::remove_dir_all(&missing_config));
 }
@@ -2660,7 +3335,7 @@ fn registry_loads_custom_manifests_sorted_with_descriptor_and_source() {
         "{:?}",
         registry.user_errors()
     );
-    assert_eq!(registry.len(), 7);
+    assert_eq!(registry.len(), 8);
     let ids: Vec<&str> = registry
         .manifests()
         .iter()
@@ -2674,6 +3349,7 @@ fn registry_loads_custom_manifests_sorted_with_descriptor_and_source() {
             "maxima",
             "qalculate",
             "pari_gp",
+            "octave",
             "custom_a",
             "custom_b"
         ]
@@ -2751,7 +3427,7 @@ fn registry_reports_reserved_duplicate_override_invalid_and_per_file_errors() {
     );
 
     let registry = BackendRegistry::load_from_config_dir(&config).expect("load registry");
-    assert_eq!(registry.len(), 7);
+    assert_eq!(registry.len(), 8);
     assert!(registry
         .get(BackendId::custom("custom_dup").unwrap())
         .is_some());
@@ -2803,6 +3479,38 @@ fn registry_reports_reserved_duplicate_override_invalid_and_per_file_errors() {
 
     let again = BackendRegistry::load_from_config_dir(&config).expect("reload registry");
     assert_eq!(registry, again);
+    let _ = std::fs::remove_dir_all(&config);
+}
+
+#[test]
+fn registry_reserves_all_builtin_manifest_ids_including_octave() {
+    let config = fresh_dir("registry-reserved-octave");
+    let reserved = write_user_manifest(
+        &config,
+        "octave.toml",
+        &toy_manifest_toml("octave").replace("toy_override", "user_octave_override"),
+    );
+    let registry = BackendRegistry::load_from_config_dir(&config).expect("load registry");
+    assert_eq!(registry.len(), 6);
+    assert_eq!(
+        registry
+            .get(BackendId::custom("octave").unwrap())
+            .expect("builtin octave stays loaded")
+            .backend
+            .id,
+        "octave"
+    );
+    assert_eq!(
+        registry.manifest_source(BackendId::custom("octave").unwrap()),
+        None
+    );
+    assert_eq!(registry.user_errors().len(), 1);
+    assert_eq!(registry.user_errors()[0].file, reserved);
+    assert!(registry.user_errors()[0]
+        .errors
+        .iter()
+        .any(|error| error.path == "backend.id"
+            && error.message.contains("reserved by a built-in manifest")));
     let _ = std::fs::remove_dir_all(&config);
 }
 
@@ -3072,9 +3780,7 @@ fn rich_manifest_function_arity_errors_and_positioned_spans() {
 fn rich_manifest_capability_disabled_diagnostics_precede_lowering() {
     let base = rich_lowering_manifest_toml("rich");
     let cases = [
-        ("symbolic_evaluation", "x + 1", "symbolic evaluation"),
         ("numeric_evaluation", "1.5", "numeric evaluation"),
-        ("exact_rationals", "1/2", "exact rationals"),
         ("calculus", "int x dx", "calculus"),
         ("matrices", "[[1, 2], [3, 4]]", "matrices"),
         ("solve", "solve(x = 2)", "solving equations"),
@@ -3137,6 +3843,92 @@ fn rich_manifest_capability_disabled_diagnostics_precede_lowering() {
             diagnostic.span
         );
     }
+
+    // Expressions and assignments accept numeric_evaluation when symbolic
+    // evaluation is disabled, and integer/division syntax accepts
+    // numeric_evaluation when exact rationals are disabled.
+    let numeric_only = base
+        .replace("symbolic_evaluation = true", "symbolic_evaluation = false")
+        .replace("exact_rationals = true", "exact_rationals = false");
+    let numeric_lowering = ManifestLowering::new(
+        load_manifest(&numeric_only).expect("numeric-only manifest validates"),
+    );
+    for (input, expected) in [
+        ("1 + 2*3", "1+2*3"),
+        ("3/4", "3/4"),
+        ("1.5", "1.5"),
+        ("x = 4", "4"),
+        ("sin(pi/2)", "sin(PI/2)"),
+    ] {
+        assert_eq!(
+            numeric_lowering
+                .lower(input)
+                .unwrap_or_else(|errors| panic!("{input}: {errors:?}"))
+                .code,
+            expected,
+            "{input}"
+        );
+    }
+    let constant = numeric_lowering
+        .lower("phi = const")
+        .expect_err("constant declarations still require symbolic_evaluation");
+    assert!(constant[0]
+        .message
+        .contains("unsupported by Rich CAS backend"));
+    assert!(constant[0].message.contains("symbolic evaluation"));
+    assert!(constant[0].message.contains("SageMath"));
+    assert!(constant[0].message.contains("Settings"));
+
+    let no_evaluation = base
+        .replace("symbolic_evaluation = true", "symbolic_evaluation = false")
+        .replace("numeric_evaluation = true", "numeric_evaluation = false");
+    let no_evaluation_lowering = ManifestLowering::new(
+        load_manifest(&no_evaluation).expect("no-evaluation manifest validates"),
+    );
+    for input in ["x + 1", "x = 4"] {
+        let errors = no_evaluation_lowering
+            .lower(input)
+            .expect_err("expression/assignment require an evaluation capability");
+        assert!(errors[0]
+            .message
+            .contains("unsupported by Rich CAS backend"));
+        assert!(
+            errors[0].message.contains("symbolic evaluation"),
+            "{input}: {:?}",
+            errors[0].message
+        );
+        assert!(errors[0].message.contains("SageMath"));
+        assert!(errors[0].message.contains("Settings"));
+    }
+
+    let no_exact_or_numeric = base
+        .replace("numeric_evaluation = true", "numeric_evaluation = false")
+        .replace("exact_rationals = true", "exact_rationals = false");
+    let no_exact_lowering = ManifestLowering::new(
+        load_manifest(&no_exact_or_numeric).expect("no-exact-or-numeric manifest validates"),
+    );
+    for input in ["1/2", "42"] {
+        let errors = no_exact_lowering
+            .lower(input)
+            .expect_err("integer/division require exact or numeric capability");
+        assert!(errors[0]
+            .message
+            .contains("unsupported by Rich CAS backend"));
+        assert!(
+            errors[0].message.contains("exact rationals"),
+            "{input}: {:?}",
+            errors[0].message
+        );
+        assert!(errors[0].message.contains("SageMath"));
+        assert!(errors[0].message.contains("Settings"));
+    }
+    assert_eq!(
+        no_exact_lowering
+            .lower("x + y")
+            .expect("symbolic evaluation still allows expressions")
+            .code,
+        "x+y"
+    );
 }
 
 #[test]
@@ -3319,33 +4111,57 @@ fn new_syntax_templates_and_unit_tables_validate_with_paths_and_spans() {
 #[test]
 fn builtin_manifest_adapters_drive_production_lowering_dispatch() {
     let manifests = builtin_manifests().expect("builtins validate");
-    assert_eq!(manifests.len(), 5);
+    assert_eq!(manifests.len(), 6);
     for manifest in &manifests {
         let id = manifest.backend_id().expect("builtin id");
-        let adapter = manifest.syntax.adapter.expect("builtin adapter");
-        assert!(id.is_builtin());
-        assert_eq!(manifest.syntax.lowering, LoweringKind::BuiltinAdapter);
-        assert_eq!(adapter.backend_id(), id);
-        assert_eq!(adapter.as_str(), manifest.backend.id);
-        assert!(manifest
-            .capabilities
-            .matches(&BackendCapabilities::for_backend(id)));
-        assert_eq!(
-            crate::cas::lower_with_adapter(adapter, "x^2 + 1")
-                .expect("adapter lowers")
-                .code,
-            crate::cas::lower_with_manifest(manifest, "x^2 + 1")
-                .expect("manifest dispatch lowers")
-                .code
-        );
-        assert_eq!(
-            crate::cas::lower_with_adapter(adapter, "x +")
-                .expect_err("adapter rejects invalid input")
-                .len(),
-            crate::cas::lower_with_manifest(manifest, "x +")
-                .expect_err("manifest dispatch rejects invalid input")
-                .len()
-        );
+        match manifest.syntax.lowering {
+            LoweringKind::BuiltinAdapter => {
+                let adapter = manifest.syntax.adapter.expect("builtin adapter");
+                assert!(id.is_builtin());
+                assert_eq!(adapter.backend_id(), id);
+                assert_eq!(adapter.as_str(), manifest.backend.id);
+                assert!(manifest
+                    .capabilities
+                    .matches(&BackendCapabilities::for_backend(id)));
+                assert_eq!(
+                    crate::cas::lower_with_adapter(adapter, "x^2 + 1")
+                        .expect("adapter lowers")
+                        .code,
+                    crate::cas::lower_with_manifest(manifest, "x^2 + 1")
+                        .expect("manifest dispatch lowers")
+                        .code
+                );
+                assert_eq!(
+                    crate::cas::lower_with_adapter(adapter, "x +")
+                        .expect_err("adapter rejects invalid input")
+                        .len(),
+                    crate::cas::lower_with_manifest(manifest, "x +")
+                        .expect_err("manifest dispatch rejects invalid input")
+                        .len()
+                );
+            }
+            LoweringKind::Manifest => {
+                assert_eq!(id, BackendId::custom("octave").expect("octave id"));
+                assert_eq!(manifest.syntax.adapter, None);
+                assert!(!id.is_builtin());
+                let descriptor = manifest.descriptor().expect("manifest descriptor");
+                assert!(manifest.descriptor_matches(&descriptor));
+                assert_eq!(
+                    crate::cas::lower_with_manifest(manifest, "x^2 + 1")
+                        .expect("manifest lowering works")
+                        .code,
+                    "x^2+1"
+                );
+                assert!(!crate::cas::lower_with_manifest(manifest, "x +")
+                    .expect_err("manifest lowering rejects invalid input")
+                    .is_empty());
+                let errors = crate::cas::lower_with_manifest(manifest, "int x dx")
+                    .expect_err("manifest capability diagnostics apply");
+                assert!(errors[0].message.contains("GNU Octave backend"));
+                assert!(errors[0].message.contains("SageMath"));
+                assert!(errors[0].message.contains("Settings"));
+            }
+        }
     }
 
     let mut missing_adapter = load_manifest(SAGE_MANIFEST_TOML).expect("sage");
@@ -3370,7 +4186,12 @@ fn builtin_manifest_adapters_drive_production_lowering_dispatch() {
 fn builtin_manifest_core_lowering_parity_matches_runtime_adapters() {
     for manifest in builtin_manifests().expect("builtins validate") {
         let id = manifest.backend_id().expect("builtin id");
-        let adapter = manifest.syntax.adapter.expect("builtin adapter");
+        let Some(adapter) = manifest.syntax.adapter else {
+            assert_eq!(manifest.syntax.lowering, LoweringKind::Manifest);
+            assert_eq!(id, BackendId::custom("octave").expect("octave id"));
+            continue;
+        };
+        assert_eq!(manifest.syntax.lowering, LoweringKind::BuiltinAdapter);
         let manifest_lowering = ManifestLowering::new(manifest.clone());
         let core_inputs = [
             "1 + 2*3",

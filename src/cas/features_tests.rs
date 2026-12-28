@@ -449,3 +449,101 @@ fn ode_initial_conditions_contribute_classified_features() {
     assert!(required.contains(&BackendFeature::NumericEvaluation));
     assert!(required.contains(&BackendFeature::ExactRationals));
 }
+
+#[test]
+fn capability_aware_classification_matches_numeric_only_manifest_rules() {
+    let manifest = crate::cas::load_manifest(crate::cas::OCTAVE_MANIFEST_TOML)
+        .expect("octave manifest validates");
+    let id = BackendId::custom("octave").expect("octave id");
+    let caps = manifest.capabilities.to_backend_capabilities(id);
+
+    let numeric_expression =
+        required_features_for_capabilities("x + 1", &caps).expect("expression parses");
+    assert!(numeric_expression.contains(&BackendFeature::NumericEvaluation));
+    assert!(!numeric_expression.contains(&BackendFeature::SymbolicEvaluation));
+    assert!(!numeric_expression.contains(&BackendFeature::ExactRationals));
+
+    let division = required_features_for_capabilities("1/2", &caps).expect("division parses");
+    assert!(division.contains(&BackendFeature::NumericEvaluation));
+    assert!(!division.contains(&BackendFeature::ExactRationals));
+
+    let assignment = required_features_for_capabilities("x = 4", &caps).expect("assignment parses");
+    assert!(assignment.contains(&BackendFeature::NumericEvaluation));
+    assert!(assignment.contains(&BackendFeature::SessionAssignments));
+    assert!(assignment.contains(&BackendFeature::Replay));
+    assert!(!assignment.contains(&BackendFeature::SymbolicEvaluation));
+
+    for input in [
+        "1 + 2*3",
+        "3/4",
+        "1.5",
+        "x = 4",
+        "2x + 1",
+        "pi",
+        "sin(pi/2)",
+        "round(2.5)",
+        "floor(2.5)",
+        "ceil(2.5)",
+        "sign(-2)",
+        "sgn(-2)",
+        "erf(1)",
+        "asinh(1)",
+        "acosh(2)",
+        "atanh(1/2)",
+        "conjugate(3 + 4i)",
+        "[1, 2, 3]",
+        "[[1, 2], [3, 4]]",
+        "det([[1, 2], [3, 4]])",
+        "inverse([[1, 2], [3, 4]])",
+        "eigenvalues([[1, 2], [3, 4]])",
+        "dot([1, 2, 3], [4, 5, 6])",
+        "cross([1, 2, 3], [4, 5, 6])",
+        "norm([3, 4])",
+    ] {
+        let required = required_features_for_capabilities(input, &caps)
+            .unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        let missing = missing_features(&caps, &required);
+        assert!(missing.is_empty(), "{input}: {missing:?} ({required:?})");
+    }
+
+    for (input, expected) in [
+        ("phi = const", BackendFeature::SymbolicEvaluation),
+        ("int x dx", BackendFeature::Calculus),
+        ("solve(x^2 = 4, x)", BackendFeature::Solve),
+        ("y' == k*y", BackendFeature::Odes),
+        ("u_t + c*u_x == 0", BackendFeature::Pdes),
+        ("5 m", BackendFeature::UnitsConversions),
+        ("#c", BackendFeature::PhysicalConstants),
+        ("plot x^2 0 2", BackendFeature::Plots),
+        ("sage: 1 + 1", BackendFeature::RawCode),
+        ("5!", BackendFeature::Combinatorics),
+    ] {
+        let required = required_features_for_capabilities(input, &caps)
+            .unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        let missing = missing_features(&caps, &required);
+        assert!(
+            missing.contains(&expected),
+            "{input}: expected missing {expected:?} in {missing:?} ({required:?})"
+        );
+        let message = caps.unsupported_message_with_backend_name(expected, "GNU Octave");
+        assert!(message.contains("GNU Octave"), "{message}");
+        assert!(message.contains("SageMath"), "{message}");
+        assert!(message.contains("Settings"), "{message}");
+    }
+
+    // The intrinsic (backend-neutral) classifier keeps its existing
+    // symbolic/exact defaults, and PARI/GP exact-function annotations survive
+    // the generic primitive classification.
+    let neutral = features("x + 1");
+    assert!(neutral.contains(&BackendFeature::SymbolicEvaluation));
+    assert!(!neutral.contains(&BackendFeature::NumericEvaluation));
+    let neutral_div = features("1/2");
+    assert!(neutral_div.contains(&BackendFeature::ExactRationals));
+    assert!(!neutral_div.contains(&BackendFeature::NumericEvaluation));
+    let pari_round = required_features_for_backend("round(2.5)", BackendId::PariGp)
+        .expect("PARI/GP round parses");
+    assert!(pari_round.contains(&BackendFeature::ExactRationals));
+    let sympy_round =
+        required_features_for_backend("round(2.5)", BackendId::SymPy).expect("SymPy round parses");
+    assert!(!sympy_round.contains(&BackendFeature::AdvancedHelpers));
+}

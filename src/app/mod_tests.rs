@@ -692,7 +692,7 @@ fn settings_dialog_renders_export_fields_and_cancel_restores_drafts() {
     let ctx = egui::Context::default();
     let mut app = LocalCasApp::test_app(&ctx);
     app.settings_open = true;
-    let size = egui::vec2(1000.0, 1000.0);
+    let size = egui::vec2(1000.0, 1200.0);
     let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
         let output = ctx.run_ui(raw_input(size, events), |ui| {
             app.settings_dialog_ui(ui.ctx());
@@ -8315,7 +8315,7 @@ fn user_manifest_load_errors_surface_in_header_settings_and_help_without_blockin
     );
     let registry = load_app_registry(&config);
     assert_eq!(registry.user_errors().len(), 1);
-    assert_eq!(registry.len(), 5, "valid builtins remain available");
+    assert_eq!(registry.len(), 6, "valid builtins remain available");
 
     let mut app = LocalCasApp::test_app(&ctx);
     app.config_dir = config.clone();
@@ -9402,7 +9402,7 @@ fn add_backend_config_dir_reports_per_file_errors_and_rejects_unsafe_scripts() {
             && error.message.contains("without control characters")));
     assert_eq!(
         registry.len(),
-        6,
+        7,
         "valid builtins and fixture remain loaded"
     );
     assert!(registry

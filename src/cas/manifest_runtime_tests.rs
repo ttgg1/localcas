@@ -1041,7 +1041,7 @@ fn custom_probe_missing_and_target_missing_are_distinct() {
 
 #[test]
 fn builtin_probe_missing_and_target_missing_messages_are_distinct() {
-    let cases: [(&str, &str, &str, &str); 3] = [
+    let cases: [(&str, &str, &str, &str); 4] = [
         (
             crate::cas::manifest::MAXIMA_MANIFEST_TOML,
             "no Python 3 interpreter able to launch the Maxima proxy was found; install Python 3; tried: python3: missing",
@@ -1059,6 +1059,12 @@ fn builtin_probe_missing_and_target_missing_messages_are_distinct() {
             "no Python 3 interpreter able to launch the PARI/GP proxy was found; install Python 3; tried: python3: missing",
             "failed to find a PARI/GP interpreter: no PARI/GP interpreter was found; install PARI/GP (for example the pari-gp package) or set an override path in Settings (PARI/GP executable); tried: gp: missing",
             "gp",
+        ),
+        (
+            crate::cas::manifest::OCTAVE_MANIFEST_TOML,
+            "no Python 3 interpreter able to launch the GNU Octave proxy was found; install Python 3; tried: python3: missing",
+            "failed to find a GNU Octave interpreter: GNU Octave not found — check Settings (GNU Octave executable); install GNU Octave (for example the octave package) or set an override path in Settings; tried: octave-cli: missing",
+            "octave-cli",
         ),
     ];
     for (toml, probe_expected, target_expected, command_label) in cases {
@@ -1108,6 +1114,13 @@ fn builtin_override_and_version_probe_errors_match_legacy_messages() {
             "stderr",
             "failed to find a PARI/GP interpreter at `{path}`: unexpected gp --version output: not a version; install PARI/GP (for example the pari-gp package) or set a valid override path in Settings (PARI/GP executable)",
             "failed to find a PARI/GP interpreter at `{path}`: {err}; install PARI/GP (for example the pari-gp package) or set a valid override path in Settings (PARI/GP executable)",
+        ),
+        (
+            BackendId::custom("octave").expect("octave id"),
+            "octave-cli",
+            "stdout",
+            "failed to find a GNU Octave interpreter at `{path}`: unexpected octave-cli --version output: not a version; GNU Octave not found — check Settings (GNU Octave executable); install GNU Octave or set a valid override path in Settings",
+            "failed to find a GNU Octave interpreter at `{path}`: {err}; GNU Octave not found — check Settings (GNU Octave executable); install GNU Octave or set a valid override path in Settings",
         ),
     ];
     for (id, label, stream, invalid_version_expected, missing_expected) in cases {
@@ -1162,12 +1175,16 @@ fn builtin_spawn_error_messages_match_legacy_strings() {
     let pari = format!(
         "failed to start PARI/GP proxy worker: could not launch worker with {bad_program}: {os_error}; install Python 3 or check the PARI/GP executable override in Settings (PARI/GP executable)"
     );
+    let octave = format!(
+        "failed to start GNU Octave proxy worker: failed to spawn worker with {bad_program}: {os_error}; install Python 3 or check the GNU Octave executable override in Settings (GNU Octave executable)"
+    );
     let cases = [
         (BackendId::Sage, plain.clone()),
         (BackendId::SymPy, plain.clone()),
         (BackendId::Maxima, plain.clone()),
         (BackendId::Qalculate, qalc),
         (BackendId::PariGp, pari),
+        (BackendId::custom("octave").expect("octave id"), octave),
     ];
     for (id, expected) in cases {
         let manifest = builtin_manifest(id).expect("builtin manifest");
@@ -1466,7 +1483,7 @@ fn custom_manifest_python_probe_without_target_override_applies_to_python_and_en
 #[test]
 fn builtin_manifests_compile_into_runtime_specs() {
     let manifests = crate::cas::manifest::builtin_manifests().expect("builtins");
-    assert_eq!(manifests.len(), 5);
+    assert_eq!(manifests.len(), 6);
     for manifest in &manifests {
         let id = manifest.backend_id().expect("builtin id");
         let spec = manifest_runtime_spec(manifest, None)
@@ -2400,9 +2417,14 @@ fn probe_manifest_builtin_shapes_use_fake_executables_only() {
         &pari_target,
         "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'GP/PARI CALCULATOR Version 2.15.4\\n' >&2; exit 0; fi\nexit 1\n",
     );
+    let octave_target = dir.path.join("fake-octave-cli.sh");
+    write_executable(
+        &octave_target,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'GNU Octave (x86_64-pc-linux-gnu) version 11.3.0\\n'; exit 0; fi\nexit 1\n",
+    );
 
     let manifests = crate::cas::manifest::builtin_manifests().expect("builtins");
-    assert_eq!(manifests.len(), 5);
+    assert_eq!(manifests.len(), 6);
     for manifest in &manifests {
         let id = manifest.backend_id().expect("builtin id");
         match id {
@@ -2438,6 +2460,29 @@ fn probe_manifest_builtin_shapes_use_fake_executables_only() {
                 assert!(detail.contains("Python 3 available"), "{detail}");
                 assert!(detail.contains(&fake_python_path), "{detail}");
                 assert!(detail.contains(&target_path), "{detail}");
+            }
+            BackendId::Custom("octave") => {
+                assert_eq!(manifest.discovery.mode, DiscoveryMode::PythonProbe);
+                assert!(manifest.discovery.target.is_some(), "{}", id.as_str());
+                let mut local = manifest.clone();
+                local.discovery.candidates = vec![crate::cas::manifest::ManifestCandidate {
+                    program: fake_python_path.clone(),
+                    args: Vec::new(),
+                }];
+                let target_path = octave_target.display().to_string();
+                let probe = probe_manifest(&local, Some(&target_path))
+                    .unwrap_or_else(|err| panic!("{}: {err}", id.as_str()));
+                assert_eq!(
+                    probe.version.as_deref(),
+                    Some("GNU Octave 11.3.0"),
+                    "{}",
+                    id.as_str()
+                );
+                let detail = probe.detail.expect("target detail");
+                assert!(detail.contains("Python 3 available"), "{detail}");
+                assert!(detail.contains(&fake_python_path), "{detail}");
+                assert!(detail.contains(&target_path), "{detail}");
+                assert!(detail.contains("GNU Octave 11.3.0"), "{detail}");
             }
             BackendId::Custom(_) => panic!("unexpected custom builtin id"),
         }

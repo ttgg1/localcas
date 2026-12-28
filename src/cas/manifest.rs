@@ -5,9 +5,9 @@
 //! metadata, interpreter discovery/probe settings, worker protocol config,
 //! capability table, and a syntax/lowering mapping. Loading is pure: it never
 //! starts workers, runs scripts, or touches the network. Built-in manifests for
-//! SageMath, SymPy, Maxima, Qalculate!, and PARI/GP live under
+//! SageMath, SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave live under
 //! `src/cas/manifests/` as canonical schema examples; existing runtime lowering
-//! remains the default.
+//! remains the default for the legacy built-ins.
 //!
 //! Schema v2 `[discovery]` supports the generic Python probe mode and a
 //! `direct` probe-free mode. Both modes may declare optional
@@ -115,6 +115,8 @@ pub const MAXIMA_MANIFEST_TOML: &str = include_str!("manifests/maxima.toml");
 pub const QALCULATE_MANIFEST_TOML: &str = include_str!("manifests/qalculate.toml");
 /// Canonical PARI/GP manifest TOML.
 pub const PARI_GP_MANIFEST_TOML: &str = include_str!("manifests/pari_gp.toml");
+/// Canonical GNU Octave manifest TOML.
+pub const OCTAVE_MANIFEST_TOML: &str = include_str!("manifests/octave.toml");
 
 /// Maximum external constants metadata file size accepted by external catalogs.
 pub const MAX_EXTERNAL_CATALOG_BYTES: u64 = 256 * 1024;
@@ -919,6 +921,7 @@ impl BackendManifest {
 pub fn builtin_worker_script(path: &str) -> Option<&'static str> {
     match path {
         "src/cas/worker/maxima_worker.py" => Some(include_str!("worker/maxima_worker.py")),
+        "src/cas/worker/octave_worker.py" => Some(include_str!("worker/octave_worker.py")),
         "src/cas/worker/pari_gp_worker.py" => Some(include_str!("worker/pari_gp_worker.py")),
         "src/cas/worker/qalculate_worker.py" => Some(include_str!("worker/qalculate_worker.py")),
         "src/cas/worker/sympy_worker.py" => Some(include_str!("worker/sympy_worker.py")),
@@ -957,7 +960,8 @@ pub fn builtin_manifests() -> Result<Vec<BackendManifest>, Vec<ManifestError>> {
     let maxima = load_manifest(MAXIMA_MANIFEST_TOML)?;
     let qalculate = load_manifest(QALCULATE_MANIFEST_TOML)?;
     let pari_gp = load_manifest(PARI_GP_MANIFEST_TOML)?;
-    Ok(vec![sage, sympy, maxima, qalculate, pari_gp])
+    let octave = load_manifest(OCTAVE_MANIFEST_TOML)?;
+    Ok(vec![sage, sympy, maxima, qalculate, pari_gp, octave])
 }
 
 /// Parse and validate a manifest from TOML source.
@@ -1649,8 +1653,11 @@ impl ManifestLowering {
     ) -> Result<LoweredCalculation, Diagnostic> {
         match calculation {
             Calculation::Expression(expr) => {
-                self.require_feature(
-                    BackendFeature::SymbolicEvaluation,
+                self.require_any_feature(
+                    &[
+                        BackendFeature::SymbolicEvaluation,
+                        BackendFeature::NumericEvaluation,
+                    ],
                     expr.span(),
                     "expressions",
                 )?;
@@ -1669,8 +1676,11 @@ impl ManifestLowering {
                 })
             }
             Calculation::Assignment { name, value, span } => {
-                self.require_feature(
-                    BackendFeature::SymbolicEvaluation,
+                self.require_any_feature(
+                    &[
+                        BackendFeature::SymbolicEvaluation,
+                        BackendFeature::NumericEvaluation,
+                    ],
                     *span,
                     "assignments",
                 )?;
@@ -1728,12 +1738,12 @@ impl ManifestLowering {
             Calculation::RawSage { span, .. } => Err(Diagnostic {
                 span: *span,
                 message: format!(
-                    "unsupported by {} backend: raw input must start with the configured manifest raw_prefix `{}`",
+                    "unsupported by {} backend: raw input must start with the configured manifest raw_prefix `{}`; select SageMath in Settings for raw code.",
                     self.manifest.backend.display_name,
                     self.manifest.syntax.raw_prefix
                 ),
                 hint: Some(format!(
-                    "prefix raw input with `{}` or select a backend that supports this prefix",
+                    "prefix raw input with `{}` or select SageMath in Settings for raw code",
                     self.manifest.syntax.raw_prefix
                 )),
             }),
@@ -1744,12 +1754,22 @@ impl ManifestLowering {
         let syntax = &self.manifest.syntax;
         match expr {
             Expr::Number { value, span } => {
-                let feature = if value.contains(['.', 'e', 'E']) {
-                    BackendFeature::NumericEvaluation
+                if value.contains(['.', 'e', 'E']) {
+                    self.require_feature(
+                        BackendFeature::NumericEvaluation,
+                        *span,
+                        "numeric literals",
+                    )?;
                 } else {
-                    BackendFeature::ExactRationals
-                };
-                self.require_feature(feature, *span, "numeric literals")?;
+                    self.require_any_feature(
+                        &[
+                            BackendFeature::ExactRationals,
+                            BackendFeature::NumericEvaluation,
+                        ],
+                        *span,
+                        "numeric literals",
+                    )?;
+                }
                 Ok(normalize_number_literal(value))
             }
             Expr::Ident { name, span } => {
@@ -2333,7 +2353,14 @@ impl ManifestLowering {
                 )
             }
             BinaryOp::Div => {
-                self.require_feature(BackendFeature::ExactRationals, span, "division")?;
+                self.require_any_feature(
+                    &[
+                        BackendFeature::ExactRationals,
+                        BackendFeature::NumericEvaluation,
+                    ],
+                    span,
+                    "division",
+                )?;
                 let rhs_rendered = if precedence(rhs) <= PREC_MUL {
                     format!("({})", self.lower_expr(rhs)?)
                 } else {
@@ -2374,11 +2401,11 @@ impl ManifestLowering {
             return Err(Diagnostic {
                 span,
                 message: format!(
-                    "unsupported by {} backend: function `{name}` is not mapped in the backend manifest",
+                    "unsupported by {} backend: function `{name}` is not mapped in the backend manifest; select SageMath in Settings for it.",
                     self.manifest.backend.display_name
                 ),
                 hint: Some(format!(
-                    "add `{name}` to `[syntax.functions]` in the {} manifest",
+                    "add `{name}` to `[syntax.functions]` in the {} manifest or select SageMath in Settings",
                     self.manifest.backend.display_name
                 )),
             });
@@ -2410,13 +2437,13 @@ impl ManifestLowering {
                 .map_err(|message| Diagnostic {
                     span,
                     message: format!(
-                        "backend manifest error for {}: {message}",
+                        "backend manifest error for {}: {message}; select SageMath in Settings for this call.",
                         self.manifest.backend.display_name
                     ),
-                    hint: Some(
-                        "fix the function template placeholders in the backend manifest"
-                            .to_string(),
-                    ),
+                    hint: Some(format!(
+                        "use the mapped arity in the {} manifest or select SageMath in Settings",
+                        self.manifest.backend.display_name
+                    )),
                 })
         } else {
             let rendered = rendered_args.join(", ");
@@ -2610,6 +2637,25 @@ impl ManifestLowering {
         }
     }
 
+    /// Require any one of a capability family. When none is supported, the
+    /// first feature supplies the diagnostic label so existing single-feature
+    /// error messages stay stable.
+    fn require_any_feature(
+        &self,
+        features: &[BackendFeature],
+        span: Span,
+        detail: &str,
+    ) -> Result<(), Diagnostic> {
+        if features
+            .iter()
+            .any(|feature| self.manifest.capabilities.supports(*feature))
+        {
+            Ok(())
+        } else {
+            Err(self.unsupported_feature(features[0], span, detail))
+        }
+    }
+
     fn unknown_unit(&self, unit: &str, span: Span) -> Diagnostic {
         Diagnostic {
             span,
@@ -2628,11 +2674,11 @@ impl ManifestLowering {
         Diagnostic {
             span,
             message: format!(
-                "unsupported by {} backend: {construct} are not mapped by the backend manifest",
+                "unsupported by {} backend: {construct} are not mapped by the backend manifest; select SageMath in Settings for them.",
                 self.manifest.backend.display_name
             ),
             hint: Some(
-                "extend the manifest syntax mapping or select a backend that supports this construct"
+                "extend the manifest syntax mapping or select SageMath in Settings for this construct"
                     .to_string(),
             ),
         }
