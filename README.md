@@ -687,8 +687,8 @@ SageMath in Settings for units and conversions.`
   unit metadata because units and conversions are unsupported, and Maxima and
   PARI/GP reject physical constants and units entirely. A custom manifest can
   declare `[catalog] kind = "inline"` with `[[catalog.constants]]` entries
-  (`slug`, `token`, `title`, `description`, `value`, optional `units`,
-  `physical`, `aliases`, `latex`, `provenance`); these become static
+  (`slug`, `token`, `title`, `description`, `value`, `aliases`, and optional
+  `units`, `physical`, `latex`, `provenance`); these become static
   `ConstantSource::Manifest` rows in the browser, `#` picker, inline help,
   and quick fixes with the manifest display name as provenance. `kind =
   "worker"` loads runtime SciPy constants, `kind = "qalculate"` uses the
@@ -718,8 +718,9 @@ SageMath in Settings for units and conversions.`
   `Copy SymPy`, `Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, or
   `Copy <custom code_label>`. Desk history tooltips use `Sage:`,
   `SymPy code:`, `Maxima code:`, `Qalculate! code:`, `PARI/GP code:`, or
-  manifest-supplied custom metadata. Selecting an older entry after switching
-  or removing a manifest keeps its original label, badge, and copied code.
+  `<custom code_label> code:` (raw custom id when the manifest is unavailable).
+  Selecting an older entry after switching or removing a manifest keeps its
+  original label, badge, and copied code.
 - The Help panel shows the active backend's manifest metadata (`backend:
   SageMath`, `backend: SymPy`, `backend: Maxima`, `backend: Qalculate!`,
   `backend: PARI/GP`, or a custom manifest display name/raw id) and an active
@@ -753,10 +754,11 @@ Schema v2 tables are:
   `python_probe`). `python_probe` requires `probe`, ordered
   `[[discovery.candidates]]` (`program`, optional `args`),
   `missing_interpreter_error` (`{failures}`), and `discovery_error` (`{err}`),
-  and may declare `[discovery.target]` executable validation metadata
-  (`program_candidates`, `version_args`, `version_marker`, `version_source`,
-  `program_env`, `version_env`, `missing_error`, optional `override_error` /
-  `command_label`). `direct` allows only `mode`.
+  and may declare `[discovery.target]` executable validation metadata: required
+  `program_candidates`, `version_args`, `missing_error`, and optional
+  `version_marker`, `version_source = "stdout" | "stderr" | "both"` (default
+  `"both"`), `program_env`, `version_env`, `override_error`, and
+  `command_label`. `direct` allows only `mode`.
 - `[worker]`: `protocol = "json_lines"`, `startup_timeout_secs >= 1`, optional
   `args`/`env`/`spawn_error`, and exactly one entry point: relative
   `embedded_script`, relative `embedded_scripts` list, relative

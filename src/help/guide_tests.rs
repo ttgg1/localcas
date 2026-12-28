@@ -1930,3 +1930,101 @@ fn docs_document_manifest_v2_runtime_and_reject_stale_v1_claims() {
         );
     }
 }
+
+#[test]
+fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    let readme = normalize(include_str!("../../README.md"));
+    let adr = normalize(include_str!("../../docs/adr/0001-multiple-cas-backends.md"));
+    let backends = normalize(include_str!("../../docs/guide/backends.md"));
+    let constants = normalize(include_str!("../../docs/guide/constants-and-units.md"));
+    let browser = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
+
+    // Inline catalog entries require aliases; only units/physical/latex/
+    // provenance are optional (matching parse_catalog_constants).
+    let catalog_fact = "(`slug`, `token`, `title`, `description`, `value`, `aliases`, and optional `units`, `physical`, `latex`, `provenance`)";
+    for (path, doc) in [
+        ("README.md", &readme),
+        ("docs/adr/0001-multiple-cas-backends.md", &adr),
+        ("docs/guide/backends.md", &backends),
+        ("docs/guide/constants-and-units.md", &constants),
+    ] {
+        assert!(
+            doc.contains(&normalize(catalog_fact)),
+            "{path} missing exact inline catalog required/optional field order"
+        );
+        assert!(
+            !doc.contains("optional `units`, `physical`, `aliases`"),
+            "{path} incorrectly marks aliases optional"
+        );
+    }
+    assert!(readme.contains(&normalize(
+        "(`slug`, `token`, `title`, `description`, `value`, `aliases`, and optional `units`, `physical`, `latex`, `provenance`)"
+    )));
+
+    // [discovery.target] requires program_candidates, version_args, and
+    // missing_error; version_marker, version_source, program_env, version_env,
+    // override_error, and command_label are optional (matching
+    // parse_discovery_target).
+    assert!(readme.contains(&normalize(
+        "required `program_candidates`, `version_args`, `missing_error`, and optional `version_marker`, `version_source = \"stdout\" | \"stderr\" | \"both\"` (default `\"both\"`), `program_env`, `version_env`, `override_error`, and `command_label`"
+    )));
+    assert!(adr.contains(&normalize(
+        "required `program_candidates`, `version_args`, and `missing_error`, plus optional `version_marker`, `version_source = \"stdout\" | \"stderr\" | \"both\"` (default `\"both\"`), `program_env`, `version_env`, `override_error`, and `command_label`"
+    )));
+    assert!(backends.contains(&normalize(
+        "required `program_candidates`, `version_args`, `missing_error` and optional `version_marker`, `version_source` (default `\"both\"`), `program_env`, `version_env`, `override_error`, `command_label`"
+    )));
+    for (path, doc) in [
+        ("README.md", &readme),
+        ("docs/adr/0001-multiple-cas-backends.md", &adr),
+        ("docs/guide/backends.md", &backends),
+    ] {
+        assert!(
+            !doc.contains("`program_candidates`, `version_args`, `version_marker`"),
+            "{path} still lists version_marker as required target metadata"
+        );
+        assert!(
+            !doc.contains("`program_candidates`, `version_args`, `version_source`"),
+            "{path} still lists version_source as required target metadata"
+        );
+    }
+
+    // Custom manifest provenance, copy labels, tooltips, and catalog reset
+    // rules are documented in the secondary guides too.
+    for needle in [
+        "Copy <custom code_label>",
+        "display_name",
+        "raw custom id fallback",
+        "custom manifests with `inline` install their manifest-defined catalog ready",
+        "`worker` reloads the runtime SciPy-style catalog",
+        "`qalculate` uses the built-in catalog",
+        "`none` shows a capability-aware unavailable note",
+    ] {
+        assert!(
+            browser.contains(&normalize(needle)),
+            "browser-settings-export guide missing custom manifest needle {needle:?}"
+        );
+    }
+    for needle in [
+        "Copy <custom code_label>",
+        "display name for provenance badges",
+        "`inline` installs the manifest-defined catalog ready",
+        "`worker` reloads runtime SciPy constants",
+        "`qalculate` uses the built-in Qalculate! catalog",
+        "`none` shows a capability-aware unavailable note",
+    ] {
+        assert!(
+            constants.contains(&normalize(needle)),
+            "constants guide missing custom manifest needle {needle:?}"
+        );
+    }
+    assert!(backends.contains(&normalize(
+        "Desk history tooltips show `Sage:` (SageMath), `Qalculate! code:` (Qalculate!), or `<code_label> code:` otherwise"
+    )));
+    assert!(backends.contains("`<custom code_label> code:`"));
+    assert!(!backends.contains("thread/code metadata"));
+}

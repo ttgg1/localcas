@@ -318,10 +318,10 @@ Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
   `[[discovery.candidates]]` (`program`, optional `args`),
   `missing_interpreter_error` (`{failures}`), and `discovery_error` (`{err}`).
   Optional `[discovery.target]` declares executable validation metadata for a
-  Python-proxy backend: `program_candidates`, `version_args`,
-  `version_marker`, `version_source = "stdout" | "stderr" | "both"`,
-  `program_env`, `version_env`, `missing_error`, and optional
-  `override_error`/`command_label`. Generic version extraction and env
+  Python-proxy backend: required `program_candidates`, `version_args`, and
+  `missing_error`, plus optional `version_marker`, `version_source = "stdout"
+  | "stderr" | "both"` (default `"both"`), `program_env`, `version_env`,
+  `override_error`, and `command_label`. Generic version extraction and env
   binding now drive Maxima (`maxima --version`), Qalculate! (`qalc
   --version`), and PARI/GP (`gp --version`) target validation instead of
   per-backend Rust discovery hooks; the generic runtime still preserves the
@@ -345,8 +345,8 @@ Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
   booleans plus `cancellation_strategy`. Optional `[catalog] kind` is `worker`
   (runtime SciPy catalog), `none`, `qalculate` (built-in Qalculate! static
   catalog), or `inline` with one or more `[[catalog.constants]]` entries
-  (`slug`, `token`, `title`, `description`, `value`, optional `units`,
-  `physical`, `aliases`, `latex`, `provenance`). Inline entries become static
+  (`slug`, `token`, `title`, `description`, `value`, `aliases`, and optional
+  `units`, `physical`, `latex`, `provenance`). Inline entries become static
   `ConstantSource::Manifest` catalog rows used by the browser, picker, inline
   help, and quick fixes; non-worker catalog kinds never leak stale Sage/SciPy
   rows.
