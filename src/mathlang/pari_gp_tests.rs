@@ -346,6 +346,9 @@ fn pari_gp_lowers_matrices_and_rejects_unimplemented_forms() {
         ("det([1, 2; 3, 4])", "matdet([1, 2; 3, 4])"),
         ("transpose([1, 2; 3, 4])", "mattranspose([1, 2; 3, 4])"),
         ("inverse([1, 2; 3, 4])", "([1, 2; 3, 4])^-1"),
+        ("inverse([1, 2; 3, 4])^2", "(([1, 2; 3, 4])^-1)^2"),
+        ("inverse(M)^2", "((M)^-1)^2"),
+        ("inverse(M)^-1", "((M)^-1)^-1"),
         ("rank([1, 2; 3, 4])", "matrank([1, 2; 3, 4])"),
         ("trace([1, 2; 3, 4])", "trace([1, 2; 3, 4])"),
         ("charpoly([1, 2; 3, 4])", "charpoly([1, 2; 3, 4])"),
@@ -413,13 +416,13 @@ fn pari_gp_lowers_complex_and_combinatorics_calls() {
         ("Factorial(5)", "(5)!"),
         ("5!", "(5)!"),
         ("(n + 1)!", "(n+1)!"),
-        ("perm(5, 2)", "5!/(5-2)!"),
-        ("arrangements(5, 2)", "5!/(5-2)!"),
-        ("falling_factorial(5, 2)", "5!/(5-2)!"),
-        ("perm(5, 0)", "5!/(5-0)!"),
+        ("perm(5, 2)", "prod(j=0, 1, 5-j)"),
+        ("arrangements(5, 2)", "prod(j=0, 1, 5-j)"),
+        ("falling_factorial(5, 2)", "prod(j=0, 1, 5-j)"),
+        ("perm(5, 0)", "1"),
         ("perm(5, -2)", "5!/(5-(-2))!"),
-        ("rising_factorial(5, 2)", "(5+2-1)!/(5-1)!"),
-        ("rising_factorial(5, 0)", "(5+0-1)!/(5-1)!"),
+        ("rising_factorial(5, 2)", "prod(j=0, 1, 5+j)"),
+        ("rising_factorial(5, 0)", "1"),
         ("rising_factorial(5, -2)", "(5+(-2)-1)!/(5-1)!"),
         ("multinomial(3, 1, 2)", "(3+1+2)!/(3!*1!*2!)"),
     ] {
@@ -429,6 +432,37 @@ fn pari_gp_lowers_complex_and_combinatorics_calls() {
         } else {
             assert_eq!(pari_gp(input), expected, "{input}");
         }
+    }
+}
+
+#[test]
+fn pari_gp_combinatoric_products_are_domain_safe_at_boundaries() {
+    for (input, expected) in [
+        ("rising_factorial(0, 0)", "1"),
+        ("rising_factorial(0, 1)", "prod(j=0, 0, 0+j)"),
+        ("rising_factorial(0, 2)", "prod(j=0, 1, 0+j)"),
+        ("falling_factorial(0, 0)", "1"),
+        ("falling_factorial(0, 1)", "prod(j=0, 0, 0-j)"),
+        ("perm(0, 1)", "prod(j=0, 0, 0-j)"),
+        ("perm(5, 6)", "prod(j=0, 5, 5-j)"),
+        ("perm(n, 2)", "prod(j=0, 1, n-j)"),
+        ("perm(j, 2)", "prod(j0=0, 1, j-j0)"),
+        ("perm(j + j0, 1)", "prod(j1=0, 0, (j+j0)-j1)"),
+        ("rising_factorial(j, 3)", "prod(j0=0, 2, j+j0)"),
+    ] {
+        assert_eq!(pari_gp(input), expected, "{input}");
+    }
+
+    for input in [
+        "rising_factorial(0, 0)",
+        "falling_factorial(0, 1)",
+        "perm(5, 6)",
+    ] {
+        let code = pari_gp(input);
+        assert!(
+            !code.contains("(-1)!") && !code.contains("-1)!"),
+            "{input}: invalid negative factorial in {code}"
+        );
     }
 }
 

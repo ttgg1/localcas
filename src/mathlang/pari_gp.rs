@@ -528,8 +528,15 @@ fn precedence(expr: &Expr) -> u8 {
         Expr::Call { name, args, .. } => match (name.as_str(), args.len()) {
             ("rect", _) => PREC_ADD,
             ("polar", _) | ("log", 2) => PREC_MUL,
-            ("perm" | "arrangements" | "falling_factorial", _) => PREC_MUL,
-            ("rising_factorial" | "multinomial", _) => PREC_MUL,
+            ("perm" | "arrangements" | "falling_factorial" | "rising_factorial", 2) => {
+                if nonnegative_integer_literal(&args[1]).is_some() {
+                    PREC_ATOM
+                } else {
+                    PREC_MUL
+                }
+            }
+            ("multinomial", _) => PREC_MUL,
+            ("inverse", _) => PREC_POW,
             _ => PREC_ATOM,
         },
         Expr::Number { .. }
@@ -890,6 +897,9 @@ fn falling_factorial_to_pari_gp(
 ) -> Result<String, Diagnostic> {
     match args {
         [n, k] => {
+            if let Some(count) = nonnegative_integer_literal(k) {
+                return falling_product(n, count);
+            }
             let n_factorial = factorial_atom(n)?;
             let difference = render_subtraction(n, k)?;
             Ok(format!("{n_factorial}/({difference})!"))
@@ -906,6 +916,9 @@ fn falling_factorial_to_pari_gp(
 fn rising_factorial_to_pari_gp(args: &[Expr], span: Span) -> Result<String, Diagnostic> {
     match args {
         [n, k] => {
+            if let Some(count) = nonnegative_integer_literal(k) {
+                return rising_product(n, count);
+            }
             let n_text = additive_operand(n)?;
             let k_text = additive_operand(k)?;
             let numerator = format!("{n_text}+{k_text}-1");
@@ -919,6 +932,57 @@ fn rising_factorial_to_pari_gp(args: &[Expr], span: Span) -> Result<String, Diag
             span,
         )),
     }
+}
+
+fn falling_product(n: &Expr, count: u64) -> Result<String, Diagnostic> {
+    if count == 0 {
+        return Ok("1".to_string());
+    }
+    let n_text = additive_operand(n)?;
+    let dummy = fresh_product_variable(n);
+    Ok(format!("prod({dummy}=0, {}, {n_text}-{dummy})", count - 1))
+}
+
+fn rising_product(n: &Expr, count: u64) -> Result<String, Diagnostic> {
+    if count == 0 {
+        return Ok("1".to_string());
+    }
+    let n_text = additive_operand(n)?;
+    let dummy = fresh_product_variable(n);
+    Ok(format!("prod({dummy}=0, {}, {n_text}+{dummy})", count - 1))
+}
+
+fn nonnegative_integer_literal(expr: &Expr) -> Option<u64> {
+    let Expr::Number { value, .. } = expr else {
+        return None;
+    };
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let trimmed = value.trim_start_matches('0');
+    if trimmed.is_empty() {
+        Some(0)
+    } else {
+        trimmed.parse::<u64>().ok()
+    }
+}
+
+fn fresh_product_variable(expr: &Expr) -> String {
+    let used: Vec<String> = crate::mathlang::expression_free_variables(expr)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    for index in 0u32.. {
+        let candidate = if index == 0 {
+            "j".to_string()
+        } else {
+            format!("j{}", index - 1)
+        };
+        if !used.iter().any(|name| name == &candidate) {
+            return candidate;
+        }
+    }
+    unreachable!("fresh product variable search must terminate")
 }
 
 fn multinomial_to_pari_gp(args: &[Expr], span: Span) -> Result<String, Diagnostic> {
