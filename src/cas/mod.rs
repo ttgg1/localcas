@@ -51,7 +51,8 @@ pub use manifest::{
 };
 pub use manifest_runtime::{
     discover_manifest, discover_manifest_interpreter, discover_manifest_target,
-    manifest_runtime_spec, parse_target_version, spawn_worker_from_manifest, ManifestDiscovery,
+    manifest_runtime_spec, parse_target_version, probe_manifest, spawn_worker_from_manifest,
+    ManifestDiscovery, ManifestProbe,
 };
 pub use maxima::MaximaHandle;
 pub use pari_gp::PariGpHandle;

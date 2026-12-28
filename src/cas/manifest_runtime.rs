@@ -721,7 +721,15 @@ pub fn discover_manifest_target(
     Err(rendered)
 }
 
-fn run_probe_command(
+fn format_probe_timeout(timeout: Duration) -> String {
+    if timeout.subsec_nanos() == 0 {
+        format!("timed out after {}s", timeout.as_secs())
+    } else {
+        format!("timed out after {:.3}s", timeout.as_secs_f64())
+    }
+}
+
+pub(crate) fn run_probe_command(
     program: &str,
     args: &[String],
     timeout: Duration,
@@ -767,7 +775,7 @@ fn run_probe_command(
                     // process group is gone.
                     drop(stdout_reader);
                     drop(stderr_reader);
-                    return Err(format!("timed out after {}s", timeout.as_secs()));
+                    return Err(format_probe_timeout(timeout));
                 }
                 std::thread::sleep(Duration::from_millis(5));
             }
@@ -903,10 +911,24 @@ pub fn discover_manifest(
     }
 }
 
+struct PythonProbeDiscovery {
+    interpreter: Interpreter,
+    target: Option<(String, String)>,
+}
+
 fn discover_python_probe(
     manifest: &BackendManifest,
     override_exe: Option<&str>,
 ) -> Result<Interpreter, String> {
+    discover_python_probe_detailed(manifest, override_exe, worker::PYTHON_PROBE_TIMEOUT)
+        .map(|found| found.interpreter)
+}
+
+fn discover_python_probe_detailed(
+    manifest: &BackendManifest,
+    override_exe: Option<&str>,
+    python_timeout: Duration,
+) -> Result<PythonProbeDiscovery, String> {
     let display = manifest.backend.display_name.as_str();
     let probe = manifest
         .discovery
@@ -914,15 +936,17 @@ fn discover_python_probe(
         .as_deref()
         .ok_or_else(|| format!("{display} manifest is missing discovery.probe"))?;
     let mut target_env: Vec<(String, String)> = Vec::new();
+    let mut resolved_target: Option<(String, String)> = None;
     let target_present = manifest.discovery.target.is_some();
     if let Some(target) = &manifest.discovery.target {
         let (path, version) = discover_manifest_target(target, display, override_exe)?;
         if let Some(key) = &target.program_env {
-            target_env.push((key.clone(), path));
+            target_env.push((key.clone(), path.clone()));
         }
         if let Some(key) = &target.version_env {
-            target_env.push((key.clone(), version));
+            target_env.push((key.clone(), version.clone()));
         }
+        resolved_target = Some((path, version));
     }
     let env_override = if target_present || manifest.backend.override_env.is_empty() {
         None
@@ -957,13 +981,16 @@ fn discover_python_probe(
 
     let mut failures = Vec::new();
     for candidate in &candidates {
-        match worker::probe_python(candidate, probe) {
+        match worker::probe_python_with_timeout(candidate, probe, python_timeout) {
             Ok(()) => {
                 let mut found = candidate.clone();
                 if target_present {
                     found.env = target_env;
                 }
-                return Ok(found);
+                return Ok(PythonProbeDiscovery {
+                    interpreter: found,
+                    target: resolved_target,
+                });
             }
             Err(err) => failures.push(format!(
                 "{} {}: {}",
@@ -985,6 +1012,76 @@ fn discover_python_probe(
             format!("{display} discovery missing_interpreter_error template could not be rendered")
         })?;
     Err(rendered)
+}
+
+/// Result of a non-mutating manifest availability probe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManifestProbe {
+    pub version: Option<String>,
+    pub detail: Option<String>,
+}
+
+fn describe_interpreter(interpreter: &Interpreter) -> String {
+    if interpreter.prefix_args.is_empty() {
+        interpreter.program.clone()
+    } else {
+        format!(
+            "{} {}",
+            interpreter.program,
+            interpreter.prefix_args.join(" ")
+        )
+    }
+}
+
+/// Probe a manifest's declared discovery rules without spawning a worker or
+/// mutating history. Pure discovery (no targets) returns `Available` with no
+/// version; `direct` discovery without a target reports
+/// `No discovery probe declared` explicitly.
+pub fn probe_manifest(
+    manifest: &BackendManifest,
+    override_exe: Option<&str>,
+) -> Result<ManifestProbe, String> {
+    probe_manifest_with_timeout(manifest, override_exe, worker::PYTHON_PROBE_TIMEOUT)
+}
+
+pub(crate) fn probe_manifest_with_timeout(
+    manifest: &BackendManifest,
+    override_exe: Option<&str>,
+    python_timeout: Duration,
+) -> Result<ManifestProbe, String> {
+    let display = manifest.backend.display_name.as_str();
+    match manifest.discovery.mode {
+        DiscoveryMode::Direct => match &manifest.discovery.target {
+            Some(target) => {
+                let (path, version) = discover_manifest_target(target, display, override_exe)?;
+                Ok(ManifestProbe {
+                    version: Some(version),
+                    detail: Some(format!("{display} target: {path}")),
+                })
+            }
+            None => Ok(ManifestProbe {
+                version: None,
+                detail: Some("No discovery probe declared".to_string()),
+            }),
+        },
+        DiscoveryMode::PythonProbe => {
+            let discovered =
+                discover_python_probe_detailed(manifest, override_exe, python_timeout)?;
+            let interpreter = describe_interpreter(&discovered.interpreter);
+            match discovered.target {
+                Some((path, version)) => Ok(ManifestProbe {
+                    version: Some(version.clone()),
+                    detail: Some(format!(
+                        "Python 3 available: {interpreter}; {display} target `{path}` ({version})"
+                    )),
+                }),
+                None => Ok(ManifestProbe {
+                    version: None,
+                    detail: Some(format!("Python 3 available: {interpreter}")),
+                }),
+            }
+        }
+    }
 }
 
 /// Run generic discovery for a manifest that requires a Python interpreter

@@ -2377,3 +2377,398 @@ args_template = ["{input}"]
         assert!(err.contains("escapes the manifest directory"), "{err}");
     }
 }
+
+#[test]
+fn probe_manifest_builtin_shapes_use_fake_executables_only() {
+    let dir = TempDir::new("probe-builtins");
+    let fake_python = dir.path.join("fake python.sh");
+    write_executable(&fake_python, "#!/bin/sh\nexit 0\n");
+    let fake_python_path = fake_python.display().to_string();
+
+    let maxima_target = dir.path.join("fake-maxima.sh");
+    write_executable(
+        &maxima_target,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'Maxima 5.50.0\\n'; exit 0; fi\nexit 1\n",
+    );
+    let qalculate_target = dir.path.join("fake-qalc.sh");
+    write_executable(
+        &qalculate_target,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'Qalculate! 5.3.1\\n'; exit 0; fi\nexit 1\n",
+    );
+    let pari_target = dir.path.join("fake-gp.sh");
+    write_executable(
+        &pari_target,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'GP/PARI CALCULATOR Version 2.15.4\\n' >&2; exit 0; fi\nexit 1\n",
+    );
+
+    let manifests = crate::cas::manifest::builtin_manifests().expect("builtins");
+    assert_eq!(manifests.len(), 5);
+    for manifest in &manifests {
+        let id = manifest.backend_id().expect("builtin id");
+        match id {
+            BackendId::Sage | BackendId::SymPy => {
+                assert_eq!(manifest.discovery.mode, DiscoveryMode::PythonProbe);
+                assert!(manifest.discovery.target.is_none());
+                let probe = probe_manifest(manifest, Some(&fake_python_path))
+                    .unwrap_or_else(|err| panic!("{}: {err}", id.as_str()));
+                assert_eq!(probe.version, None, "{}", id.as_str());
+                let detail = probe.detail.expect("python detail");
+                assert!(detail.contains("Python 3 available"), "{detail}");
+                assert!(detail.contains(&fake_python_path), "{detail}");
+            }
+            BackendId::Maxima | BackendId::Qalculate | BackendId::PariGp => {
+                assert_eq!(manifest.discovery.mode, DiscoveryMode::PythonProbe);
+                assert!(manifest.discovery.target.is_some(), "{}", id.as_str());
+                let mut local = manifest.clone();
+                local.discovery.candidates = vec![crate::cas::manifest::ManifestCandidate {
+                    program: fake_python_path.clone(),
+                    args: Vec::new(),
+                }];
+                let (target, expected) = match id {
+                    BackendId::Maxima => (&maxima_target, "Maxima 5.50.0"),
+                    BackendId::Qalculate => (&qalculate_target, "Qalculate! 5.3.1"),
+                    BackendId::PariGp => (&pari_target, "PARI/GP 2.15.4"),
+                    _ => unreachable!(),
+                };
+                let target_path = target.display().to_string();
+                let probe = probe_manifest(&local, Some(&target_path))
+                    .unwrap_or_else(|err| panic!("{}: {err}", id.as_str()));
+                assert_eq!(probe.version.as_deref(), Some(expected), "{}", id.as_str());
+                let detail = probe.detail.expect("target detail");
+                assert!(detail.contains("Python 3 available"), "{detail}");
+                assert!(detail.contains(&fake_python_path), "{detail}");
+                assert!(detail.contains(&target_path), "{detail}");
+            }
+            BackendId::Custom(_) => panic!("unexpected custom builtin id"),
+        }
+    }
+}
+
+#[test]
+fn probe_manifest_python_probe_without_target_reports_available_or_missing() {
+    let dir = TempDir::new("probe-python-no-target");
+    let fake_python = dir.path.join("fake-python.sh");
+    write_executable(&fake_python, "#!/bin/sh\nexit 0\n");
+    let fake_python_path = fake_python.display().to_string();
+    let env_var = unique_override_env("PROBE_PYTHON");
+    let toml = base_manifest_toml(
+        "toy_probe_python",
+        "Toy Python Probe",
+        &python_probe_discovery("/nonexistent/default-python"),
+        "embedded_script = \"worker.py\"",
+        5,
+        "[]",
+        "",
+    )
+    .replace(
+        "override_env = \"\"",
+        &format!("override_env = \"{env_var}\""),
+    );
+    let manifest = load_manifest(&toml).expect("python probe manifest");
+
+    let explicit = probe_manifest(&manifest, Some(&fake_python_path)).expect("explicit python");
+    assert_eq!(explicit.version, None);
+    let detail = explicit.detail.expect("python detail");
+    assert!(detail.contains("Python 3 available"), "{detail}");
+    assert!(detail.contains(&fake_python_path), "{detail}");
+
+    std::env::set_var(&env_var, &fake_python_path);
+    let via_env = probe_manifest(&manifest, None).expect("env python");
+    std::env::remove_var(&env_var);
+    assert_eq!(via_env.version, None);
+    let detail = via_env.detail.expect("env python detail");
+    assert!(detail.contains(&fake_python_path), "{detail}");
+
+    let missing = probe_manifest(&manifest, Some("/nonexistent/localcas-toy-python"))
+        .expect_err("missing python must fail");
+    assert!(missing.starts_with("missing toy interpreter:"), "{missing}");
+    assert!(
+        missing.contains("/nonexistent/localcas-toy-python"),
+        "{missing}"
+    );
+    assert!(missing.contains("/nonexistent/default-python"), "{missing}");
+
+    let failing = dir.path.join("failing-python.sh");
+    write_executable(&failing, "#!/bin/sh\necho 'toy boom' >&2\nexit 7\n");
+    let err = probe_manifest(&manifest, Some(&failing.display().to_string()))
+        .expect_err("failing python must fail");
+    assert!(err.starts_with("missing toy interpreter:"), "{err}");
+    assert!(err.contains("probe exited with"), "{err}");
+    assert!(err.contains("toy boom"), "{err}");
+}
+
+#[test]
+fn probe_manifest_custom_python_probe_target_override_precedence_and_errors() {
+    let dir = TempDir::new("probe-python-target");
+    let target = dir.path.join("fake-target.sh");
+    write_executable(
+        &target,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'ToyTool 1.2.3 (test)\\n'; exit 0; fi\nexit 1\n",
+    );
+    let env_var = format!(
+        "LOCALCAS_PROBE_TARGET_{}_{}",
+        std::process::id(),
+        NEXT_DIR.fetch_add(1, Ordering::Relaxed)
+    );
+    let manifest = target_test_manifest(&dir.path, "stdout", &env_var);
+    let target_path = target.display().to_string();
+
+    // Override wins over a broken env target.
+    std::env::set_var(&env_var, "/nonexistent/env-target");
+    let probe = probe_manifest(&manifest, Some(&target_path)).expect("explicit target");
+    assert_eq!(probe.version.as_deref(), Some("ToyTool 1.2.3"));
+    let detail = probe.detail.expect("target detail");
+    assert!(detail.contains("ToyTool"), "{detail}");
+    assert!(detail.contains(&target_path), "{detail}");
+    assert!(detail.contains("fake-python.sh"), "{detail}");
+
+    // Env target applies when no explicit override is passed.
+    std::env::set_var(&env_var, &target_path);
+    let via_env = probe_manifest(&manifest, None).expect("env target");
+    std::env::remove_var(&env_var);
+    assert_eq!(via_env.version.as_deref(), Some("ToyTool 1.2.3"));
+    assert!(via_env
+        .detail
+        .expect("env target detail")
+        .contains(&target_path));
+
+    let missing = probe_manifest(&manifest, None).expect_err("missing target");
+    assert!(
+        missing.starts_with("no ToyTool executable found; tried:"),
+        "{missing}"
+    );
+    assert!(missing.contains("/nonexistent/toy-target"), "{missing}");
+
+    let invalid = probe_manifest(&manifest, Some("/nonexistent/localcas-toy-target-override"))
+        .expect_err("invalid target override");
+    assert!(
+        invalid.starts_with(
+            "failed to find a ToyTool interpreter at `/nonexistent/localcas-toy-target-override`"
+        ),
+        "{invalid}"
+    );
+    assert!(
+        invalid.contains("Settings (ToyTool executable)"),
+        "{invalid}"
+    );
+}
+
+#[test]
+fn probe_manifest_direct_target_and_no_target_shapes() {
+    let dir = TempDir::new("probe-direct");
+    let target = dir.path.join("toy-target.sh");
+    write_executable(
+        &target,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'ToyTool 3.4.5 (release)\\n'; exit 0; fi\nexit 1\n",
+    );
+    let env_var = unique_override_env("PROBE_DIRECT");
+    let discovery = format!(
+        "{}\n{}",
+        direct_discovery(),
+        target_validation_block(&env_var)
+    );
+    let manifest = load_manifest(&base_manifest_toml(
+        "toy_probe_direct",
+        "Toy Direct",
+        &discovery,
+        "external_script = \"worker.sh\"",
+        5,
+        "[]",
+        "",
+    ))
+    .expect("direct target manifest");
+    let target_path = target.display().to_string();
+
+    std::env::set_var(&env_var, "/nonexistent/env-direct-target");
+    let explicit = probe_manifest(&manifest, Some(&target_path)).expect("explicit direct target");
+    assert_eq!(explicit.version.as_deref(), Some("Toy Direct 3.4.5"));
+    let detail = explicit.detail.expect("direct detail");
+    assert!(detail.contains("Toy Direct target"), "{detail}");
+    assert!(detail.contains(&target_path), "{detail}");
+
+    std::env::set_var(&env_var, &target_path);
+    let via_env = probe_manifest(&manifest, None).expect("env direct target");
+    std::env::remove_var(&env_var);
+    assert_eq!(via_env.version.as_deref(), Some("Toy Direct 3.4.5"));
+    assert!(via_env
+        .detail
+        .expect("env direct detail")
+        .contains(&target_path));
+
+    let missing = probe_manifest(&manifest, None).expect_err("missing direct target");
+    assert!(missing.starts_with("no ToyTool target:"), "{missing}");
+    let invalid = probe_manifest(&manifest, Some("/nonexistent/localcas-direct-override"))
+        .expect_err("invalid direct override");
+    assert!(
+        invalid.starts_with("bad ToyTool override `/nonexistent/localcas-direct-override`:"),
+        "{invalid}"
+    );
+
+    let bad_output = dir.path.join("bad-output.sh");
+    write_executable(
+        &bad_output,
+        "#!/bin/sh\nprintf 'no version here\\n'\nexit 0\n",
+    );
+    let bad = probe_manifest(&manifest, Some(&bad_output.display().to_string()))
+        .expect_err("bad direct version output");
+    assert!(bad.starts_with("bad ToyTool override"), "{bad}");
+    assert!(bad.contains("unexpected"), "{bad}");
+    assert!(bad.contains("no version here"), "{bad}");
+
+    let failing = dir.path.join("failing-target.sh");
+    write_executable(&failing, "#!/bin/sh\necho 'boom' >&2\nexit 3\n");
+    let nonzero = probe_manifest(&manifest, Some(&failing.display().to_string()))
+        .expect_err("nonzero direct target");
+    assert!(nonzero.starts_with("bad ToyTool override"), "{nonzero}");
+    assert!(nonzero.contains("exited with"), "{nonzero}");
+    assert!(nonzero.contains("boom"), "{nonzero}");
+
+    let no_target = load_manifest(&base_manifest_toml(
+        "toy_probe_none",
+        "Toy None",
+        &direct_discovery(),
+        "external_script = \"worker.sh\"",
+        5,
+        "[]",
+        "",
+    ))
+    .expect("direct no-target manifest");
+    let probe = probe_manifest(&no_target, None).expect("direct no target");
+    assert_eq!(probe.version, None);
+    assert_eq!(probe.detail.as_deref(), Some("No discovery probe declared"));
+    let with_override = probe_manifest(&no_target, Some("/nonexistent/ignored"))
+        .expect("direct no target ignores override");
+    assert_eq!(with_override, probe);
+}
+
+#[test]
+fn probe_manifest_python_probe_timeout_kills_hanging_script() {
+    let dir = TempDir::new("probe-python-timeout");
+    let fake_python = dir.path.join("slow-python.sh");
+    let pid_file = dir.path.join("python.pid");
+    write_executable(
+        &fake_python,
+        &format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$$\" > '{}'\nsleep 30\n",
+            pid_file.display()
+        ),
+    );
+    let manifest = load_manifest(&base_manifest_toml(
+        "toy_probe_timeout",
+        "Toy Probe Timeout",
+        &python_probe_discovery("/nonexistent/default-python"),
+        "embedded_script = \"worker.py\"",
+        5,
+        "[]",
+        "",
+    ))
+    .expect("timeout manifest");
+    let start = Instant::now();
+    let err = probe_manifest_with_timeout(
+        &manifest,
+        Some(&fake_python.display().to_string()),
+        Duration::from_millis(150),
+    )
+    .expect_err("hanging python probe must time out");
+    assert!(
+        start.elapsed() < Duration::from_secs(2),
+        "python probe timeout was not bounded: {:?}",
+        start.elapsed()
+    );
+    assert!(err.contains("missing toy interpreter:"), "{err}");
+    assert!(err.contains("timed out after"), "{err}");
+    let pid = std::fs::read_to_string(&pid_file)
+        .expect("hanging script wrote pid")
+        .trim()
+        .to_string();
+    assert!(!pid.is_empty());
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while process_alive(&pid) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        !process_alive(&pid),
+        "timed-out python probe process {pid} must be killed and reaped"
+    );
+}
+
+#[test]
+fn probe_manifest_never_interprets_shell_metacharacters() {
+    let dir = TempDir::new("probe-noshell");
+    let marker = dir.path.join("shell-marker");
+    let fake_python = dir.path.join("fake-python.sh");
+    let args_log = dir.path.join("probe-args.log");
+    write_executable(
+        &fake_python,
+        &format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\nexit 0\n",
+            args_log.display()
+        ),
+    );
+    let probe_code = format!(
+        "import toy; touch {} ; $(touch {})",
+        marker.display(),
+        marker.display()
+    );
+    let mut manifest = load_manifest(&base_manifest_toml(
+        "toy_probe_noshell",
+        "Toy Probe NoShell",
+        &python_probe_discovery("/nonexistent/default-python"),
+        "embedded_script = \"worker.py\"",
+        5,
+        "[]",
+        "",
+    ))
+    .expect("noshell python manifest");
+    manifest.discovery.probe = Some(probe_code.clone());
+
+    probe_manifest(&manifest, Some(&fake_python.display().to_string()))
+        .expect("fake python probe succeeds");
+    let args = std::fs::read_to_string(&args_log).expect("probe args log");
+    assert_eq!(args, format!("-c\n{probe_code}\n"));
+    assert!(
+        !marker.exists(),
+        "probe code must be passed as one argv element, never through a shell"
+    );
+
+    // Executable paths with shell metacharacters go through argv only too.
+    let weird_target = dir.path.join("toy; touch shell-marker-weird.sh");
+    write_executable(
+        &weird_target,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'ToyTool 4.5.6\\n'; exit 0; fi\nexit 1\n",
+    );
+    let env_var = unique_override_env("PROBE_NOSHELL");
+    let discovery = format!(
+        "{}\n{}",
+        direct_discovery(),
+        target_validation_block(&env_var)
+    );
+    let direct = load_manifest(&base_manifest_toml(
+        "toy_probe_noshell_target",
+        "Toy NoShell Target",
+        &discovery,
+        "external_script = \"worker.sh\"",
+        5,
+        "[]",
+        "",
+    ))
+    .expect("noshell direct manifest");
+    let probe = probe_manifest(&direct, Some(&weird_target.display().to_string()))
+        .expect("metacharacter executable path runs via argv");
+    assert_eq!(probe.version.as_deref(), Some("Toy NoShell Target 4.5.6"));
+    assert!(!Path::new("shell-marker-weird.sh").exists());
+
+    let marker_name = format!(
+        "localcas-probe-injection-{}-{}.sh",
+        std::process::id(),
+        NEXT_DIR.fetch_add(1, Ordering::Relaxed)
+    );
+    let bad_override = format!("/nonexistent/toy $(touch {marker_name}) ; touch {marker_name}");
+    let _ = probe_manifest(&direct, Some(&bad_override)).expect_err("missing executable fails");
+    let existed = Path::new(&marker_name).exists();
+    let _ = std::fs::remove_file(&marker_name);
+    assert!(
+        !existed,
+        "executable path must never be evaluated by a shell"
+    );
+}
