@@ -2320,6 +2320,93 @@ fn pari_gp_constants_tab_shows_unavailable_note_without_rendering_stale_rows() {
     assert!(!all.contains("Qalculate! built-in"), "{all}");
 }
 
+#[test]
+fn octave_manifest_constants_are_gated_empty_with_friendly_unavailable_note() {
+    use crate::cas::{BackendId, BackendRegistry};
+
+    let dir = TestDir::new("octave-constants");
+    let registry = BackendRegistry::builtins().expect("builtin registry");
+    let octave = BackendId::custom("octave").expect("octave id");
+    let manifest = registry.get(octave).expect("octave builtin manifest");
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert_eq!(state.constants_status, ConstantsLoadState::Ready);
+
+    state.set_active_manifest(manifest);
+    assert!(!state.constants_supported());
+    assert!(state.constants_catalog.entries.is_empty());
+    assert_eq!(state.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(state.constants_catalog.scipy_entries().count(), 0);
+    assert_eq!(
+        state.constants_catalog.qalculate_catalog_entries().count(),
+        0
+    );
+    assert_eq!(
+        state.constants_catalog.manifest_catalog_entries().count(),
+        0
+    );
+    let expected =
+        "Physical constants are unavailable in the GNU Octave backend; select SageMath in Settings for physical constants.";
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Unavailable(expected.to_string())
+    );
+
+    // Stale available catalogs and bridge errors never inject Sage/SciPy rows.
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    assert!(state.constants_catalog.entries.is_empty());
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Unavailable(expected.to_string())
+    );
+    state.set_constants_bridge_error("worker failed".into());
+    assert!(state.constants_catalog.entries.is_empty());
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Error("worker failed".into())
+    );
+    state.reset_constants_for_backend_switch();
+    assert_eq!(
+        state.constants_status,
+        ConstantsLoadState::Unavailable(expected.to_string())
+    );
+}
+
+#[test]
+fn octave_manifest_constants_tab_shows_unavailable_note_without_stale_rows() {
+    use crate::cas::{BackendId, BackendRegistry};
+
+    let dir = TestDir::new("octave-constants-ui");
+    let ctx = egui::Context::default();
+    let mut renderer = MathRenderer::new(&ctx);
+    let style = crate::app::scheme::math_style(&crate::app::scheme::default_scheme(), 1.0);
+    let registry = BackendRegistry::builtins().expect("builtin registry");
+    let octave = BackendId::custom("octave").expect("octave id");
+    let manifest = registry.get(octave).expect("octave builtin manifest");
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    state.set_active_manifest(manifest);
+    state.open_constants();
+    let size = egui::vec2(900.0, 1200.0);
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _action, _copied) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        all.contains(
+            "Physical constants are unavailable in the GNU Octave backend; select SageMath in Settings for physical constants."
+        ),
+        "{all}"
+    );
+    assert!(!all.contains("golden_ratio"), "{all}");
+    assert!(!all.contains("SciPy"), "{all}");
+    assert!(!all.contains("Qalculate! built-in"), "{all}");
+}
+
 fn inline_manifest_toml(id: &str, display: &str, catalog_kind: &str) -> String {
     let catalog = if catalog_kind == "inline" {
         r##"[catalog]

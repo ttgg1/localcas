@@ -781,6 +781,12 @@ fn copy_actions_labels_and_copied_code_follow_entry_backend() {
             "Copy Qalculate",
             "x^2 + 1",
         ),
+        (
+            BackendId::custom("octave").unwrap(),
+            "Copy Octave",
+            "Copy Sage",
+            "2+3*4",
+        ),
     ] {
         let entry = HistoryEntry {
             backend,
@@ -834,6 +840,12 @@ fn error_actions_labels_and_copied_code_follow_entry_backend() {
             "Copy PARI/GP",
             "Copy Qalculate",
             "x^2 + 1",
+        ),
+        (
+            BackendId::custom("octave").unwrap(),
+            "Copy Octave",
+            "Copy Sage",
+            "inv([1, 2; 3, 4; 5, 6])",
         ),
     ] {
         let entry = HistoryEntry {

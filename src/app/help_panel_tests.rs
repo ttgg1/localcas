@@ -104,6 +104,52 @@ fn pari_gp_backend_support_note_lists_limits_and_keeps_supported_features() {
     assert!(note.contains("advanced Sage-only helpers"), "{note}");
 }
 
+#[test]
+fn octave_backend_support_note_lists_limits_and_keeps_supported_features() {
+    use crate::cas::{BackendFeature, BackendId};
+
+    let octave = BackendId::custom("octave").expect("octave id");
+    let note = backend_support_note(octave);
+    assert!(note.contains("Active backend: GNU Octave"), "{note}");
+    assert!(note.contains("unavailable features:"), "{note}");
+    assert!(note.contains("Select SageMath in Settings"), "{note}");
+    let capabilities = crate::cas::registry::builtin_registry()
+        .capabilities(octave)
+        .expect("octave manifest capabilities");
+    assert!(capabilities.numeric_evaluation);
+    assert!(capabilities.matrices);
+    assert!(capabilities.vectors);
+    assert!(capabilities.complex);
+    assert!(capabilities.session_assignments);
+    assert!(capabilities.replay);
+    for feature in BackendFeature::ALL {
+        let label = feature.label();
+        if capabilities.supports(feature) {
+            assert!(
+                !features_list_contains_unavailable(&note, label),
+                "supported feature listed as unavailable: {label}: {note}"
+            );
+        } else {
+            assert!(
+                note.contains(label),
+                "missing unavailable feature {label}: {note}"
+            );
+        }
+    }
+    assert!(!note.contains("numeric evaluation"), "{note}");
+    assert!(!note.contains("matrices"), "{note}");
+    assert!(!note.contains("vectors"), "{note}");
+    assert!(!note.contains("complex numbers"), "{note}");
+    assert!(note.contains("symbolic evaluation"), "{note}");
+    assert!(note.contains("calculus"), "{note}");
+    assert!(note.contains("solving equations"), "{note}");
+    assert!(note.contains("units and conversions"), "{note}");
+    assert!(note.contains("physical constants catalog"), "{note}");
+    assert!(note.contains("plots"), "{note}");
+    assert!(note.contains("raw backend code"), "{note}");
+    assert!(note.contains("advanced Sage-only helpers"), "{note}");
+}
+
 fn features_list_contains_unavailable(note: &str, label: &str) -> bool {
     let Some(list) = note
         .split("unavailable features: ")
