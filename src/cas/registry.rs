@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use crate::cas::manifest::{
     builtin_manifests, load_manifests_from_dir, BackendManifest, BackendMetadata, ManifestError,
@@ -23,6 +24,16 @@ struct RegistryEntry {
     id: BackendId,
     manifest: BackendManifest,
     source: Option<PathBuf>,
+}
+
+static BUILTIN_REGISTRY: OnceLock<BackendRegistry> = OnceLock::new();
+
+/// Cached built-in registry used by UI/state helpers that do not own a
+/// registry. The canonical manifests are validated at compile/test time.
+pub fn builtin_registry() -> &'static BackendRegistry {
+    BUILTIN_REGISTRY.get_or_init(|| {
+        BackendRegistry::builtins().expect("canonical built-in manifests must remain valid")
+    })
 }
 
 /// Immutable set of built-in and user backend manifests.
@@ -214,6 +225,48 @@ impl BackendRegistry {
     /// Per-file errors encountered while loading user manifests.
     pub fn user_errors(&self) -> &[ManifestFileError] {
         &self.user_errors
+    }
+
+    /// Resolve metadata for a backend id, falling back to plain id-derived
+    /// labels for removed/unknown custom backends.
+    pub fn metadata_or_fallback(&self, id: BackendId) -> BackendMetadata {
+        self.metadata(id)
+            .cloned()
+            .unwrap_or_else(|| BackendMetadata {
+                id: id.as_str().to_string(),
+                display_name: id.display_name().to_string(),
+                code_label: id.code_label().to_string(),
+                error_label: format!("{} error", id.display_name()),
+                raw_code_label: format!("raw {} code", id.display_name()),
+                thread_prefix: id.as_str().to_string(),
+                override_key: String::new(),
+                override_env: String::new(),
+            })
+    }
+
+    /// Display name for a backend id with raw-id fallback.
+    pub fn display_name(&self, id: BackendId) -> String {
+        self.metadata_or_fallback(id).display_name
+    }
+
+    /// Copy/tooltip code label for a backend id with raw-id fallback.
+    pub fn code_label(&self, id: BackendId) -> String {
+        self.metadata_or_fallback(id).code_label
+    }
+
+    /// Error label for a backend id with raw-id fallback.
+    pub fn error_label(&self, id: BackendId) -> String {
+        self.metadata_or_fallback(id).error_label
+    }
+
+    /// Raw-code badge label for a backend id with raw-id fallback.
+    pub fn raw_code_label(&self, id: BackendId) -> String {
+        self.metadata_or_fallback(id).raw_code_label
+    }
+
+    /// Manifest `[catalog]` configuration for a backend id, if any.
+    pub fn catalog(&self, id: BackendId) -> Option<&crate::cas::manifest::CatalogConfig> {
+        self.get(id).and_then(|manifest| manifest.catalog.as_ref())
     }
 
     /// Number of loaded manifests (built-ins plus accepted user manifests).

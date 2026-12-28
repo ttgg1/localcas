@@ -1,3 +1,4 @@
+use crate::cas::registry::builtin_registry;
 use crate::cas::{BackendCapabilities, BackendFeature, BackendId};
 use crate::help::{self, Template};
 use crate::mathlang::CalculationKind;
@@ -58,8 +59,48 @@ pub fn help_panel_with_backend(
     actions: &mut HelpActions,
     backend: BackendId,
 ) -> egui::Rect {
+    let registry = builtin_registry();
+    let display_name = registry.display_name(backend);
+    let capabilities = registry
+        .capabilities(backend)
+        .unwrap_or_else(|| BackendCapabilities::for_backend(backend));
+    help_panel_with_backend_metadata(ui, context, actions, backend, &display_name, &capabilities)
+}
+
+/// Render the shared contextual help panel using manifest-provided display
+/// name and capability metadata for the active backend.
+pub fn help_panel_with_backend_metadata(
+    ui: &mut egui::Ui,
+    context: &HelpContext,
+    actions: &mut HelpActions,
+    backend: BackendId,
+    display_name: &str,
+    capabilities: &BackendCapabilities,
+) -> egui::Rect {
+    help_panel_with_backend_metadata_and_note(
+        ui,
+        context,
+        actions,
+        backend,
+        display_name,
+        capabilities,
+        None,
+    )
+}
+
+/// Render the shared contextual help panel with an optional manifest-specific
+/// note (for example a manifest-defined constants catalog).
+pub fn help_panel_with_backend_metadata_and_note(
+    ui: &mut egui::Ui,
+    context: &HelpContext,
+    actions: &mut HelpActions,
+    backend: BackendId,
+    display_name: &str,
+    capabilities: &BackendCapabilities,
+    manifest_note: Option<&str>,
+) -> egui::Rect {
     let entry = help::entry(context.key).unwrap_or_else(help::quick_start);
-    let support_note = backend_support_note(backend);
+    let support_note = backend_support_note_with(display_name, capabilities);
 
     let output = egui::ScrollArea::vertical()
         .id_salt("localcas_help_panel")
@@ -68,11 +109,13 @@ pub fn help_panel_with_backend(
             ui.heading(entry.title);
             ui.weak(format!(
                 "{} · backend: {}",
-                entry.category,
-                backend.display_name()
+                entry.category, display_name
             ));
             if backend != BackendId::Sage {
                 ui.add(egui::Label::new(egui::RichText::new(&support_note).small().weak()).wrap());
+            }
+            if let Some(note) = manifest_note {
+                ui.add(egui::Label::new(egui::RichText::new(note).small().weak()).wrap());
             }
             ui.add_space(2.0);
             ui.add(egui::Label::new(entry.summary).wrap());
@@ -133,7 +176,7 @@ pub fn help_panel_with_backend(
                 if ui
                     .button("Constants catalog")
                     .on_hover_text(
-                        "Browse Sage mathematical constants and SciPy physical constants",
+                        "Browse Sage mathematical constants, SciPy physical constants, Qalculate! constants, and manifest-defined constants catalogs",
                     )
                     .clicked()
                 {
@@ -172,23 +215,31 @@ pub fn help_panel_with_backend(
     output.inner_rect
 }
 
-/// Short capability note shown at the top of the shared help panel.
-pub fn backend_support_note(backend: BackendId) -> String {
-    let capabilities = BackendCapabilities::for_backend(backend);
-    let name = backend.display_name();
+/// Short capability note with explicit manifest metadata.
+pub fn backend_support_note_with(display_name: &str, capabilities: &BackendCapabilities) -> String {
     let unsupported: Vec<&str> = BackendFeature::ALL
         .iter()
         .filter(|feature| !capabilities.supports(**feature))
         .map(|feature| feature.label())
         .collect();
     if unsupported.is_empty() {
-        format!("Active backend: {name} — all localcas features are supported.")
+        format!("Active backend: {display_name} — all localcas features are supported.")
     } else {
         format!(
-            "Active backend: {name} — unavailable features: {}. Select SageMath in Settings to use them.",
+            "Active backend: {display_name} — unavailable features: {}. Select SageMath in Settings to use them.",
             unsupported.join(", ")
         )
     }
+}
+
+/// Short capability note shown at the top of the shared help panel.
+pub fn backend_support_note(backend: BackendId) -> String {
+    let registry = builtin_registry();
+    let display_name = registry.display_name(backend);
+    let capabilities = registry
+        .capabilities(backend)
+        .unwrap_or_else(|| BackendCapabilities::for_backend(backend));
+    backend_support_note_with(&display_name, &capabilities)
 }
 
 /// Clamp a byte offset to the nearest char boundary at or before it.
@@ -252,10 +303,19 @@ pub fn insert_template(input: &str, cursor_byte: usize, template: &Template) -> 
 
 /// Resolve the help context key for the current input and cursor position.
 pub fn context_key_for(input: &str, cursor_byte: Option<usize>) -> &'static str {
+    context_key_for_with_prefix(input, cursor_byte, "sage:")
+}
+
+/// Resolve the help context key using the active manifest raw prefix.
+pub fn context_key_for_with_prefix(
+    input: &str,
+    cursor_byte: Option<usize>,
+    raw_prefix: &str,
+) -> &'static str {
     if input.trim().is_empty() {
         return "quick_start";
     }
-    if input.trim_start().starts_with("sage:") {
+    if !raw_prefix.is_empty() && input.trim_start().starts_with(raw_prefix) {
         return "raw_sage";
     }
     help::context_key(input, cursor_byte.unwrap_or(input.len()))

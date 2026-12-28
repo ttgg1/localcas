@@ -68,9 +68,26 @@ impl LocalCasApp {
             }
             ui.label(egui::RichText::new("localcas").strong().size(18.0));
             ui.add_space(8.0);
-            status_pill(ui, self.active_backend, &self.status);
+            let active_name = self.active_display_name();
+            status_pill(ui, &active_name, &self.status);
             if let Some(error) = &self.settings_error {
                 ui.colored_label(ui.visuals().error_fg_color, error.as_str());
+            }
+            let manifest_errors = self.registry.user_errors();
+            if !manifest_errors.is_empty() {
+                let details = manifest_errors
+                    .iter()
+                    .map(|error| error.to_string())
+                    .collect::<Vec<_>>()
+                    .join(
+                        "
+",
+                    );
+                ui.colored_label(
+                    ui.visuals().warn_fg_color,
+                    format!("Manifest errors ({})", manifest_errors.len()),
+                )
+                .on_hover_text(details);
             }
             if let Some(warning) = self.replay_warning.clone() {
                 ui.colored_label(
@@ -170,6 +187,11 @@ impl LocalCasApp {
             return;
         }
 
+        let registry = self.registry.clone();
+        let entries = settings_backend_entries(&registry);
+        let manifest_errors = registry.user_errors().to_vec();
+        let active_name = registry.display_name(self.active_backend);
+
         let mut save = false;
         let mut cancel = false;
         let mut start_tour = false;
@@ -190,39 +212,50 @@ impl LocalCasApp {
                             ui.set_width(ui.available_width());
 
                         ui.strong("CAS backend");
-                        ui.horizontal(|ui| {
-                            ui.radio_value(
-                                &mut self.settings_backend,
-                                BackendId::Sage,
-                                "SageMath (default)",
-                            );
-                            ui.radio_value(&mut self.settings_backend, BackendId::SymPy, "SymPy");
-                            ui.radio_value(&mut self.settings_backend, BackendId::Maxima, "Maxima");
-                            ui.radio_value(
-                                &mut self.settings_backend,
-                                BackendId::Qalculate,
-                                "Qalculate!",
-                            );
-                            ui.radio_value(
-                                &mut self.settings_backend,
-                                BackendId::PariGp,
-                                "PARI/GP",
-                            );
+                        ui.horizontal_wrapped(|ui| {
+                            for entry in &entries {
+                                ui.radio_value(
+                                    &mut self.settings_backend,
+                                    entry.id,
+                                    entry.radio_label.as_str(),
+                                );
+                            }
                         });
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(format!(
                                     "Active: {}",
-                                    status_text_for_backend(self.active_backend, &self.status)
+                                    status_text_for_backend_named(&active_name, &self.status)
                                 ))
                                 .small(),
                             )
                             .wrap(),
                         );
+                        let selected_name = entries
+                            .iter()
+                            .find(|entry| entry.id == self.settings_backend)
+                            .map(|entry| entry.display_name.clone())
+                            .unwrap_or_else(|| registry.display_name(self.settings_backend));
+                        if !entries
+                            .iter()
+                            .any(|entry| entry.id == self.settings_backend)
+                        {
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(format!(
+                                        "Selected backend `{}` is not available in loaded manifests.",
+                                        self.settings_backend.as_str()
+                                    ))
+                                    .small()
+                                    .color(ui.visuals().warn_fg_color),
+                                )
+                                .wrap(),
+                            );
+                        }
                         if self.settings_backend != self.active_backend {
                             ui.weak(format!(
                                 "Save switches the active backend to {}.",
-                                self.settings_backend.display_name()
+                                selected_name
                             ));
                         }
                         if let BackendStatus::Error(details) = &self.status {
@@ -235,16 +268,44 @@ impl LocalCasApp {
                                 .wrap(),
                             );
                         }
+                        let selected_capabilities = registry
+                            .capabilities(self.settings_backend)
+                            .unwrap_or_else(|| BackendCapabilities::for_backend(self.settings_backend));
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(backend_capability_summary(
-                                    self.settings_backend,
+                                    &selected_name,
+                                    &selected_capabilities,
                                 ))
                                 .small()
                                 .weak(),
                             )
                             .wrap(),
                         );
+                        if !manifest_errors.is_empty() {
+                            ui.add_space(4.0);
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(format!(
+                                        "Manifest load errors ({}):",
+                                        manifest_errors.len()
+                                    ))
+                                    .small()
+                                    .color(ui.visuals().warn_fg_color),
+                                )
+                                .wrap(),
+                            );
+                            for error in &manifest_errors {
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(error.to_string())
+                                            .small()
+                                            .color(ui.visuals().warn_fg_color),
+                                    )
+                                    .wrap(),
+                                );
+                            }
+                        }
 
                         ui.add_space(4.0);
                         ui.strong("Layout");
@@ -281,76 +342,42 @@ impl LocalCasApp {
                                 }
                             });
 
-                        ui.add_space(4.0);
-                        ui.strong("Sage Python interpreter");
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(
-                                    "Optional override for a Python that can import sage.all; blank auto-detects.",
-                                )
-                                .weak(),
-                            )
-                            .wrap(),
-                        );
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.settings_sage_python)
-                                .hint_text("Auto-detect")
-                                .desired_width(f32::INFINITY),
-                        );
-                        ui.add_space(4.0);
-                        ui.strong("SymPy Python interpreter");
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(
-                                    "Optional override for a Python that can import sympy; blank auto-detects.",
-                                )
-                                .weak(),
-                            )
-                            .wrap(),
-                        );
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.settings_sympy_python)
-                                .hint_text("Auto-detect")
-                                .desired_width(f32::INFINITY),
-                        );
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            ui.strong("Maxima executable")
-                                .on_hover_text(
-                                    "Optional override for the maxima executable; blank auto-detects.",
+                        for entry in entries
+                            .iter()
+                            .filter(|entry| !entry.override_key.is_empty())
+                        {
+                            ui.add_space(6.0);
+                            let value = self
+                                .settings_overrides
+                                .entry(entry.override_key.clone())
+                                .or_default();
+                            if entry.python_style {
+                                ui.strong(entry.override_label.as_str());
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(entry.override_tooltip.as_str())
+                                            .weak(),
+                                    )
+                                    .wrap(),
                                 );
-                            ui.add(
-                                egui::TextEdit::singleline(&mut self.settings_maxima_path)
-                                    .hint_text("Auto-detect")
-                                    .desired_width(f32::INFINITY),
-                            );
-                        });
-
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            ui.strong("Qalculate! executable")
-                                .on_hover_text(
-                                    "Optional override for the qalc executable (validated with qalc --version); blank auto-detects qalc or /usr/bin/qalc. A Python 3 interpreter is used for the stdlib-only Qalculate! proxy. LOCALCAS_QALC_PATH is also honored.",
+                                ui.add(
+                                    egui::TextEdit::singleline(value)
+                                        .hint_text("Auto-detect")
+                                        .desired_width(f32::INFINITY),
                                 );
-                            ui.add(
-                                egui::TextEdit::singleline(&mut self.settings_qalc_path)
-                                    .hint_text("Auto-detect")
-                                    .desired_width(f32::INFINITY),
-                            );
-                        });
-
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            ui.strong("PARI/GP executable")
-                                .on_hover_text(
-                                    "Optional override for the gp executable (validated with gp --version); blank auto-detects gp or /usr/bin/gp. A Python 3 interpreter is used for the stdlib-only PARI/GP proxy. LOCALCAS_GP_PATH is also honored.",
-                                );
-                            ui.add(
-                                egui::TextEdit::singleline(&mut self.settings_gp_path)
-                                    .hint_text("Auto-detect")
-                                    .desired_width(f32::INFINITY),
-                            );
-                        });
+                            } else {
+                                ui.horizontal(|ui| {
+                                    ui.strong(entry.override_label.as_str()).on_hover_text(
+                                        entry.override_tooltip.as_str(),
+                                    );
+                                    ui.add(
+                                        egui::TextEdit::singleline(value)
+                                            .hint_text("Auto-detect")
+                                            .desired_width(f32::INFINITY),
+                                    );
+                                });
+                            }
+                        }
 
                         ui.add_space(8.0);
                         ui.strong("Pandoc executable (Copy Typst)");
@@ -474,58 +501,44 @@ impl LocalCasApp {
             self.start_tour(ctx);
         } else if save {
             let old_backend = self.settings.backend;
-            let old_sage_python = self.settings.sage_python.clone();
-            let old_sympy_python = self.settings.sympy_python.clone();
-            let old_maxima_path = self.settings.maxima_path.clone();
-            let old_qalc_path = self.settings.qalc_path.clone();
-            let old_gp_path = self.settings.gp_path.clone();
-            let sage_override_path = self.settings_sage_python.trim();
-            let sympy_override_path = self.settings_sympy_python.trim();
-            let maxima_override_path = self.settings_maxima_path.trim();
-            let qalc_override_path = self.settings_qalc_path.trim();
-            let gp_override_path = self.settings_gp_path.trim();
+            let old_overrides = self.settings.effective_overrides();
+            let mut overrides = old_overrides.clone();
+            for entry in entries
+                .iter()
+                .filter(|entry| !entry.override_key.is_empty())
+            {
+                let normalized = self
+                    .settings_overrides
+                    .get(&entry.override_key)
+                    .map(|value| value.trim())
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_string);
+                match normalized {
+                    Some(value) => {
+                        overrides.insert(entry.override_key.clone(), value);
+                    }
+                    None => {
+                        overrides.remove(&entry.override_key);
+                    }
+                }
+            }
             let pandoc_path = self.settings_pandoc.trim();
             self.settings.layout = self.settings_layout;
             self.settings.color_scheme = self.settings_scheme.clone();
             self.settings.backend = self.settings_backend;
-            self.settings.sage_python = if sage_override_path.is_empty() {
-                None
-            } else {
-                Some(sage_override_path.to_string())
-            };
-            self.settings.sympy_python = if sympy_override_path.is_empty() {
-                None
-            } else {
-                Some(sympy_override_path.to_string())
-            };
-            self.settings.maxima_path = if maxima_override_path.is_empty() {
-                None
-            } else {
-                Some(maxima_override_path.to_string())
-            };
-            self.settings.qalc_path = if qalc_override_path.is_empty() {
-                None
-            } else {
-                Some(qalc_override_path.to_string())
-            };
-            self.settings.gp_path = if gp_override_path.is_empty() {
-                None
-            } else {
-                Some(gp_override_path.to_string())
-            };
+            self.settings.replace_overrides(overrides);
             self.settings.pandoc = if pandoc_path.is_empty() {
                 None
             } else {
                 Some(pandoc_path.to_string())
             };
-            let active_override_changed = match self.settings.backend {
-                BackendId::Sage => self.settings.sage_python != old_sage_python,
-                BackendId::SymPy => self.settings.sympy_python != old_sympy_python,
-                BackendId::Maxima => self.settings.maxima_path != old_maxima_path,
-                BackendId::Qalculate => self.settings.qalc_path != old_qalc_path,
-                BackendId::PariGp => self.settings.gp_path != old_gp_path,
-                BackendId::Custom(_) => false,
-            };
+            let active_override_changed = registry
+                .metadata(self.settings.backend)
+                .map(|metadata| {
+                    let key = metadata.override_key.as_str();
+                    old_overrides.get(key) != self.settings.backend_overrides.get(key)
+                })
+                .unwrap_or(false);
             let backend_changed = self.settings.backend != old_backend;
             self.settings.export_format = self.settings_export_format;
             self.settings.export_clean = self.settings_export_clean;
@@ -562,8 +575,98 @@ impl LocalCasApp {
     }
 }
 
+struct BackendSettingsEntry {
+    id: BackendId,
+    display_name: String,
+    radio_label: String,
+    override_key: String,
+    override_label: String,
+    override_tooltip: String,
+    python_style: bool,
+}
+
+fn settings_backend_entries(registry: &crate::cas::BackendRegistry) -> Vec<BackendSettingsEntry> {
+    use crate::cas::WorkerEntryPoint;
+    registry
+        .manifests()
+        .into_iter()
+        .filter_map(|manifest| {
+            let id = manifest.backend_id()?;
+            let metadata = &manifest.backend;
+            let display_name = metadata.display_name.clone();
+            let radio_label = if id == BackendId::Sage {
+                format!("{display_name} (default)")
+            } else {
+                display_name.clone()
+            };
+            let has_target = manifest.discovery.target.is_some();
+            let command_or_external = matches!(
+                manifest.worker.entry_point,
+                WorkerEntryPoint::ExternalScript(_) | WorkerEntryPoint::Command(_)
+            );
+            let target_driven = has_target || command_or_external;
+            let override_label = if target_driven {
+                format!("{display_name} executable")
+            } else {
+                format!("{} Python interpreter", metadata.code_label)
+            };
+            let override_tooltip = if let Some(target) = &manifest.discovery.target {
+                let args = target.version_args.join(" ");
+                let command = target
+                    .command_label
+                    .clone()
+                    .filter(|label| !label.is_empty())
+                    .unwrap_or_else(|| metadata.code_label.clone());
+                let candidates = target.program_candidates.join(" or ");
+                let env_note = if metadata.override_env.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {} is also honored.", metadata.override_env)
+                };
+                format!(
+                    "Optional override for the {command} executable (validated with {command} {args}); blank auto-detects {candidates}. A Python 3 interpreter is used for the stdlib-only {display_name} proxy.{env_note}"
+                )
+            } else if let Some(probe) = manifest.discovery.probe.as_deref() {
+                let module = imported_module_from_probe(probe)
+                    .unwrap_or_else(|| metadata.code_label.clone());
+                format!(
+                    "Optional override for a Python that can import {module}; blank auto-detects."
+                )
+            } else {
+                format!(
+                    "Optional override for the {display_name} executable; blank auto-detects."
+                )
+            };
+            Some(BackendSettingsEntry {
+                id,
+                display_name,
+                radio_label,
+                override_key: metadata.override_key.clone(),
+                override_label,
+                override_tooltip,
+                python_style: !target_driven,
+            })
+        })
+        .collect()
+}
+
+fn imported_module_from_probe(probe: &str) -> Option<String> {
+    let after_import = probe.split("import ").nth(1)?;
+    let module = after_import
+        .split([';', '\n'])
+        .next()?
+        .split_whitespace()
+        .next()?
+        .trim_matches(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '.'));
+    (!module.is_empty()).then(|| module.to_string())
+}
+
 pub fn status_text_for_backend(backend: BackendId, status: &BackendStatus) -> String {
-    let name = backend.display_name();
+    let name = crate::cas::registry::builtin_registry().display_name(backend);
+    status_text_for_backend_named(&name, status)
+}
+
+fn status_text_for_backend_named(name: &str, status: &BackendStatus) -> String {
     match status {
         BackendStatus::Starting => "Starting…".to_string(),
         BackendStatus::Ready { version } => {
@@ -605,9 +708,7 @@ pub fn status_detail(status: &BackendStatus) -> Option<&str> {
     }
 }
 
-fn backend_capability_summary(backend: BackendId) -> String {
-    let capabilities = BackendCapabilities::for_backend(backend);
-    let name = backend.display_name();
+fn backend_capability_summary(name: &str, capabilities: &BackendCapabilities) -> String {
     let supported: Vec<&str> = BackendFeature::ALL
         .iter()
         .filter(|feature| capabilities.supports(**feature))
@@ -629,8 +730,8 @@ fn backend_capability_summary(backend: BackendId) -> String {
     }
 }
 
-fn status_pill(ui: &mut egui::Ui, backend: BackendId, status: &BackendStatus) {
-    let text = status_text_for_backend(backend, status);
+fn status_pill(ui: &mut egui::Ui, display_name: &str, status: &BackendStatus) {
+    let text = status_text_for_backend_named(display_name, status);
     let text_color = match status {
         BackendStatus::Ready { .. } => ui.visuals().text_color(),
         BackendStatus::Error(_) => ui.visuals().error_fg_color,

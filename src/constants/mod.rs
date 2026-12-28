@@ -11,20 +11,28 @@ use crate::mathlang::names::is_physical_constant_slug;
 use crate::mathlang::units::{canonicalize_unit_spelling, unit_latex};
 use crate::sage::protocol::Response;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ConstantSource {
     Sage,
     SciPy,
     Qalculate,
+    /// Static catalog declared by a backend manifest, carrying the manifest
+    /// display name as its provenance label.
+    Manifest(String),
 }
 
 impl ConstantSource {
-    pub fn as_str(self) -> &'static str {
+    pub fn as_str(&self) -> &str {
         match self {
             ConstantSource::Sage => "Sage",
             ConstantSource::SciPy => "SciPy",
             ConstantSource::Qalculate => "Qalculate!",
+            ConstantSource::Manifest(label) => label,
         }
+    }
+
+    pub fn is_manifest(&self) -> bool {
+        matches!(self, ConstantSource::Manifest(_))
     }
 }
 
@@ -431,7 +439,11 @@ pub struct CatalogFilter {
 
 impl CatalogFilter {
     pub fn matches(&self, constant: &CatalogConstant) -> bool {
-        if self.source.is_some_and(|source| constant.source != source) {
+        if self
+            .source
+            .as_ref()
+            .is_some_and(|source| &constant.source != source)
+        {
             return false;
         }
         if self
@@ -820,6 +832,86 @@ impl ConstantsCatalog {
             entries: Self::qalculate_entries(),
             error: None,
         }
+    }
+
+    /// Build static entries for a manifest inline catalog. Returns an empty
+    /// list for manifests without `[catalog] kind = "inline"`.
+    pub fn manifest_entries(
+        manifest: &crate::cas::manifest::BackendManifest,
+    ) -> Vec<CatalogConstant> {
+        Self::manifest_entries_for(manifest)
+    }
+
+    /// Build the static catalog declared by an inline manifest catalog.
+    pub fn manifest_catalog(manifest: &crate::cas::manifest::BackendManifest) -> Self {
+        let display_name = manifest.backend.display_name.clone();
+        let entries = Self::manifest_entries(manifest);
+        Self {
+            available: true,
+            codata: Some(format!("{display_name} manifest catalog")),
+            entries,
+            error: None,
+        }
+    }
+
+    fn manifest_entries_for(
+        manifest: &crate::cas::manifest::BackendManifest,
+    ) -> Vec<CatalogConstant> {
+        use crate::cas::manifest::CatalogKind;
+        let Some(catalog) = manifest.catalog.as_ref() else {
+            return Vec::new();
+        };
+        if catalog.kind != CatalogKind::Inline {
+            return Vec::new();
+        }
+        let label = manifest.backend.display_name.clone();
+        let backend_id = manifest.backend.id.clone();
+        let default_provenance = format!("{label} manifest catalog");
+        catalog
+            .constants
+            .iter()
+            .map(|constant| {
+                let category = if constant.physical {
+                    ConstantCategory::Physical
+                } else {
+                    ConstantCategory::Mathematical
+                };
+                CatalogConstant {
+                    id: format!("manifest:{backend_id}:{}", constant.slug),
+                    source: ConstantSource::Manifest(label.clone()),
+                    category,
+                    name: constant.slug.clone(),
+                    title: constant.title.clone(),
+                    description: constant.description.clone(),
+                    insert: constant.token.clone(),
+                    latex: constant
+                        .latex
+                        .clone()
+                        .unwrap_or_else(|| constant.token.clone()),
+                    sage: constant.token.clone(),
+                    python: None,
+                    value: constant.value.clone(),
+                    units: constant.units.clone(),
+                    uncertainty: None,
+                    relative_uncertainty: None,
+                    codata: Some(
+                        constant
+                            .provenance
+                            .clone()
+                            .unwrap_or_else(|| default_provenance.clone()),
+                    ),
+                    scipy_key: None,
+                    aliases: constant.aliases.clone(),
+                    notes: None,
+                }
+            })
+            .collect()
+    }
+
+    pub fn manifest_catalog_entries(&self) -> impl Iterator<Item = &CatalogConstant> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.source.is_manifest())
     }
 
     pub fn sage_entries(&self) -> impl Iterator<Item = &CatalogConstant> {

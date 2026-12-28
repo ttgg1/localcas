@@ -1,9 +1,11 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::cas::registry::builtin_registry;
 use crate::cas::BackendId;
 use crate::mathlang::{CalculationKind, CompiledCalculation};
 use crate::sage::BridgeResult;
@@ -57,6 +59,12 @@ pub struct Settings {
     pub color_scheme: String,
     #[serde(default, deserialize_with = "deserialize_backend")]
     pub backend: BackendId,
+    /// Canonical per-manifest executable/interpreter overrides keyed by
+    /// manifest `override_key` (for example `sage_python`, `maxima_path`, or
+    /// a custom manifest key). Legacy fields below are migrated into and
+    /// mirrored from this map.
+    #[serde(default)]
+    pub backend_overrides: BTreeMap<String, String>,
     #[serde(default)]
     pub sage_python: Option<String>,
     #[serde(default)]
@@ -87,6 +95,7 @@ impl Default for Settings {
             layout: LayoutMode::Rail,
             color_scheme: default_color_scheme_id(),
             backend: BackendId::Sage,
+            backend_overrides: BTreeMap::new(),
             sage_python: None,
             sympy_python: None,
             maxima_path: None,
@@ -103,27 +112,105 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Legacy override keys mirrored for backwards compatibility.
+    pub const LEGACY_OVERRIDE_KEYS: [&'static str; 5] = [
+        "sage_python",
+        "sympy_python",
+        "maxima_path",
+        "qalc_path",
+        "gp_path",
+    ];
+
+    /// Trimmed override for `key`, honoring both the canonical map and the
+    /// legacy fields when an in-memory Settings was constructed by hand.
+    pub fn effective_override(&self, key: &str) -> Option<String> {
+        if let Some(value) = self.backend_overrides.get(key) {
+            if let Some(value) = normalize_interpreter_override(value) {
+                return Some(value);
+            }
+        }
+        let legacy = match key {
+            "sage_python" => self.sage_python.as_deref(),
+            "sympy_python" => self.sympy_python.as_deref(),
+            "maxima_path" => self.maxima_path.as_deref(),
+            "qalc_path" => self.qalc_path.as_deref(),
+            "gp_path" => self.gp_path.as_deref(),
+            _ => None,
+        };
+        legacy.and_then(normalize_interpreter_override)
+    }
+
+    /// Legacy field accessor naming for a backend override key.
+    pub fn override_accessor(&self, key: &str) -> Option<String> {
+        self.effective_override(key)
+    }
+
+    /// Canonical trimmed override map merged with any non-empty legacy fields.
+    pub fn effective_overrides(&self) -> BTreeMap<String, String> {
+        let mut map = BTreeMap::new();
+        for (key, value) in &self.backend_overrides {
+            if let Some(value) = normalize_interpreter_override(value) {
+                map.insert(key.clone(), value);
+            }
+        }
+        for key in Self::LEGACY_OVERRIDE_KEYS {
+            if !map.contains_key(key) {
+                if let Some(value) = self.effective_override(key) {
+                    map.insert(key.to_string(), value);
+                }
+            }
+        }
+        map
+    }
+
+    /// Set/clear one override key, keeping the legacy mirror in sync.
+    pub fn set_override(&mut self, key: &str, value: Option<&str>) {
+        let normalized = value.and_then(normalize_interpreter_override);
+        match normalized {
+            Some(value) => {
+                self.backend_overrides.insert(key.to_string(), value);
+            }
+            None => {
+                self.backend_overrides.remove(key);
+            }
+        }
+        self.mirror_legacy_override(key);
+    }
+
+    /// Replace the whole override map and mirror known legacy fields.
+    pub fn replace_overrides(&mut self, overrides: BTreeMap<String, String>) {
+        self.backend_overrides = overrides
+            .into_iter()
+            .filter_map(|(key, value)| {
+                normalize_interpreter_override(&value).map(|value| (key, value))
+            })
+            .collect();
+        for key in Self::LEGACY_OVERRIDE_KEYS {
+            self.mirror_legacy_override(key);
+        }
+    }
+
+    fn mirror_legacy_override(&mut self, key: &str) {
+        let value = self.backend_overrides.get(key).cloned();
+        match key {
+            "sage_python" => self.sage_python = value,
+            "sympy_python" => self.sympy_python = value,
+            "maxima_path" => self.maxima_path = value,
+            "qalc_path" => self.qalc_path = value,
+            "gp_path" => self.gp_path = value,
+            _ => {}
+        }
+    }
+
     /// Canonicalize persisted values: unknown or stale scheme ids fall back to
-    /// the dark default without failing startup.
+    /// the dark default without failing startup. Legacy override fields are
+    /// migrated into `backend_overrides`; blank values clear both.
     pub fn sanitized(mut self) -> Self {
         self.color_scheme = crate::app::scheme::scheme_by_id(&self.color_scheme)
             .id
             .to_string();
-        self.sage_python = self
-            .sage_python
-            .and_then(|value| normalize_interpreter_override(&value));
-        self.sympy_python = self
-            .sympy_python
-            .and_then(|value| normalize_interpreter_override(&value));
-        self.maxima_path = self
-            .maxima_path
-            .and_then(|value| normalize_interpreter_override(&value));
-        self.qalc_path = self
-            .qalc_path
-            .and_then(|value| normalize_interpreter_override(&value));
-        self.gp_path = self
-            .gp_path
-            .and_then(|value| normalize_interpreter_override(&value));
+        let overrides = self.effective_overrides();
+        self.replace_overrides(overrides);
         self
     }
 }
@@ -393,20 +480,30 @@ pub fn outcome_from_result_for_backend(
     plot_background: [u8; 3],
     backend: BackendId,
 ) -> Outcome {
+    let error_label = builtin_registry().error_label(backend);
+    outcome_from_result_for_backend_with_error_label(
+        kind,
+        result,
+        plot_background,
+        error_label.as_str(),
+    )
+}
+
+/// Map a backend result to a history outcome using the manifest-provided
+/// error label for bare worker errors.
+pub fn outcome_from_result_for_backend_with_error_label(
+    kind: &CalculationKind,
+    result: Result<BridgeResult, String>,
+    plot_background: [u8; 3],
+    error_label: &str,
+) -> Outcome {
     match result {
         Err(message) => Outcome::Error { message },
         Ok(result) if !result.ok => Outcome::Error {
             message: result
                 .error
                 .map(|error| error.message)
-                .unwrap_or_else(|| match backend {
-                    BackendId::Sage => "Sage error".to_string(),
-                    BackendId::SymPy => "SymPy error".to_string(),
-                    BackendId::Maxima => "Maxima error".to_string(),
-                    BackendId::Qalculate => "Qalculate! error".to_string(),
-                    BackendId::PariGp => "PARI/GP error".to_string(),
-                    BackendId::Custom(_) => format!("{} error", backend.display_name()),
-                }),
+                .unwrap_or_else(|| error_label.to_string()),
         },
         Ok(result) => {
             if matches!(kind, CalculationKind::Plot) {

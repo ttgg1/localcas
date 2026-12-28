@@ -78,7 +78,17 @@ pub fn quick_fixes_for_diagnostics(
     diagnostics: &[Diagnostic],
     catalog: &ConstantsCatalog,
 ) -> Vec<QuickFix> {
-    if is_raw_sage(input) || diagnostics.is_empty() {
+    quick_fixes_for_diagnostics_with_prefix(input, diagnostics, catalog, "sage:")
+}
+
+/// Build inline quick fixes for a backend-specific raw-input prefix.
+pub fn quick_fixes_for_diagnostics_with_prefix(
+    input: &str,
+    diagnostics: &[Diagnostic],
+    catalog: &ConstantsCatalog,
+    raw_prefix: &str,
+) -> Vec<QuickFix> {
+    if is_raw_input(input, raw_prefix) || diagnostics.is_empty() {
         return Vec::new();
     }
 
@@ -136,7 +146,17 @@ pub fn quick_fixes_for_error(
     catalog: &ConstantsCatalog,
     session_names: &[String],
 ) -> Vec<QuickFix> {
-    if is_raw_sage(input) {
+    quick_fixes_for_error_with_prefix(input, catalog, session_names, "sage:")
+}
+
+/// Build result-card quick fixes for a backend-specific raw-input prefix.
+pub fn quick_fixes_for_error_with_prefix(
+    input: &str,
+    catalog: &ConstantsCatalog,
+    session_names: &[String],
+    raw_prefix: &str,
+) -> Vec<QuickFix> {
+    if is_raw_input(input, raw_prefix) {
         return Vec::new();
     }
 
@@ -176,8 +196,8 @@ pub fn quick_fixes_for_error(
     fixes
 }
 
-fn is_raw_sage(input: &str) -> bool {
-    input.trim_start().starts_with("sage:")
+fn is_raw_input(input: &str, raw_prefix: &str) -> bool {
+    !raw_prefix.is_empty() && input.trim_start().starts_with(raw_prefix)
 }
 
 fn counts_for(counts: &HashMap<QuickFixKind, usize>, kind: QuickFixKind) -> usize {
@@ -352,17 +372,37 @@ fn constant_candidates(catalog: &ConstantsCatalog, query: &str) -> Vec<String> {
 
     for (order, constant) in catalog.entries.iter().enumerate() {
         if !matches!(
-            constant.source,
-            ConstantSource::SciPy | ConstantSource::Qalculate
+            &constant.source,
+            ConstantSource::SciPy | ConstantSource::Qalculate | ConstantSource::Manifest(_)
         ) {
             continue;
         }
-        let token = if constant.source == ConstantSource::Qalculate
-            && constant.category != crate::constants::ConstantCategory::Physical
-        {
-            constant.insert.trim().to_string()
-        } else {
-            format!("#{}", constant.name)
+        let token = match &constant.source {
+            ConstantSource::Manifest(_) => {
+                let insert = constant.insert.trim();
+                if !insert.is_empty() {
+                    if constant.category == crate::constants::ConstantCategory::Physical
+                        && !insert.starts_with('#')
+                    {
+                        format!("#{insert}")
+                    } else {
+                        insert.to_string()
+                    }
+                } else if constant.category == crate::constants::ConstantCategory::Physical {
+                    format!("#{}", constant.name)
+                } else {
+                    constant.name.clone()
+                }
+            }
+            ConstantSource::Qalculate
+                if constant.category != crate::constants::ConstantCategory::Physical =>
+            {
+                constant.insert.trim().to_string()
+            }
+            ConstantSource::Qalculate | ConstantSource::SciPy => {
+                format!("#{}", constant.name)
+            }
+            ConstantSource::Sage => continue,
         };
         let replacement = constant_for_token(catalog, &token)
             .map(|details| details.token)
@@ -1097,8 +1137,8 @@ fn add_solve_for_fixes(
 fn is_catalog_constant_name(catalog: &ConstantsCatalog, name: &str) -> bool {
     catalog.entries.iter().any(|constant| {
         matches!(
-            constant.source,
-            ConstantSource::Sage | ConstantSource::Qalculate
+            &constant.source,
+            ConstantSource::Sage | ConstantSource::Qalculate | ConstantSource::Manifest(_)
         ) && (constant.name == name
             || constant.insert.trim_start_matches('#') == name
             || constant.aliases.iter().any(|alias| alias == name))
@@ -2084,5 +2124,114 @@ mod pari_gp_tests {
         let catalog = pari_gp_unavailable_catalog();
         assert!(quick_fixes_for_error("#sped_of_light", &catalog, &[]).is_empty());
         assert!(quick_fixes_for_error("#c", &catalog, &[]).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod manifest_quick_fix_tests {
+    use super::*;
+    use crate::cas::load_manifest;
+
+    fn manifest_catalog() -> ConstantsCatalog {
+        let manifest = load_manifest(
+            r##"schema_version = 2
+
+[backend]
+id = "toy_quick"
+display_name = "Toy Quick"
+code_label = "Toy"
+error_label = "Toy error"
+raw_code_label = "raw toy"
+thread_prefix = "toy"
+override_key = "toy_path"
+override_env = ""
+
+[discovery]
+mode = "direct"
+
+[worker]
+protocol = "json_lines"
+startup_timeout_secs = 5
+command = ["/bin/true"]
+args = []
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = false
+exact_rationals = true
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = true
+plots = false
+raw_code = false
+session_assignments = true
+replay = false
+advanced_helpers = false
+
+[catalog]
+kind = "inline"
+
+[[catalog.constants]]
+slug = "c"
+token = "#c"
+title = "Toy speed of light"
+description = "Toy physical constant."
+value = "299792458"
+units = "m s^-1"
+physical = true
+aliases = ["speed_of_light"]
+provenance = "Toy manifest constants"
+
+[syntax]
+raw_prefix = "toy:"
+assignment_template = "{name} := {value}"
+constant_template = "const('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "fact({expr})"
+physical_constant_template = "const('{name}')"
+
+[syntax.constants]
+
+[syntax.functions]
+"##,
+        )
+        .expect("manifest");
+        ConstantsCatalog::manifest_catalog(&manifest)
+    }
+
+    #[test]
+    fn manifest_constants_feed_runtime_quick_fixes_and_raw_prefix_is_respected() {
+        let catalog = manifest_catalog();
+        let fixes = quick_fixes_for_error_with_prefix("#sped_of_light", &catalog, &[], "toy:");
+        let fix = fixes
+            .iter()
+            .find(|fix| fix.kind == QuickFixKind::UnknownConstant)
+            .expect("manifest constant typo fix");
+        assert_eq!(fix.label, "Replace with #c");
+        assert_eq!(fix.new_input, "#c");
+        assert!(compile(&fix.new_input).is_ok());
+
+        assert!(
+            quick_fixes_for_error_with_prefix("toy: #sped_of_light", &catalog, &[], "toy:")
+                .is_empty()
+        );
     }
 }

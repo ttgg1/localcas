@@ -5363,14 +5363,14 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
+        move |id: BackendId, overrides: &std::collections::BTreeMap<String, String>| {
             spawns_clone.lock().unwrap().push((
                 id,
-                sage_python,
-                sympy_python,
-                maxima_path,
-                qalc_path,
-                gp_path,
+                overrides.get("sage_python").cloned(),
+                overrides.get("sympy_python").cloned(),
+                overrides.get("maxima_path").cloned(),
+                overrides.get("qalc_path").cloned(),
+                overrides.get("gp_path").cloned(),
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -5447,7 +5447,10 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
     // the selected backend with its override.
     app.open_settings(&ctx);
     app.settings_backend = BackendId::SymPy;
-    app.settings_sympy_python = "/custom/sympy-python".to_string();
+    app.settings_overrides.insert(
+        "sympy_python".to_string(),
+        "/custom/sympy-python".to_string(),
+    );
     app.status = BackendStatus::Error("full probe details".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
@@ -5501,7 +5504,10 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
 
     // Saving a changed active interpreter restarts the active backend.
     app.open_settings(&ctx);
-    app.settings_sympy_python = "/second/sympy-python".to_string();
+    app.settings_overrides.insert(
+        "sympy_python".to_string(),
+        "/second/sympy-python".to_string(),
+    );
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let save_pos = button_center(&texts, "Save");
@@ -6141,14 +6147,14 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
+        move |id: BackendId, overrides: &std::collections::BTreeMap<String, String>| {
             spawns_clone.lock().unwrap().push((
                 id,
-                sage_python,
-                sympy_python,
-                maxima_path,
-                qalc_path,
-                gp_path,
+                overrides.get("sage_python").cloned(),
+                overrides.get("sympy_python").cloned(),
+                overrides.get("maxima_path").cloned(),
+                overrides.get("qalc_path").cloned(),
+                overrides.get("gp_path").cloned(),
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -6166,7 +6172,8 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
 
     app.open_settings(&ctx);
     app.settings_backend = BackendId::Maxima;
-    app.settings_maxima_path = "/custom/maxima".to_string();
+    app.settings_overrides
+        .insert("maxima_path".to_string(), "/custom/maxima".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let all = texts
@@ -6231,7 +6238,8 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
     // Saving a changed Maxima executable restarts the active Maxima worker
     // and persists the new override; saving it unchanged does not respawn.
     app.open_settings(&ctx);
-    app.settings_maxima_path = "  /second/maxima  ".to_string();
+    app.settings_overrides
+        .insert("maxima_path".to_string(), "  /second/maxima  ".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let save_pos = button_center(&texts, "Save");
@@ -6579,14 +6587,14 @@ fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering()
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
+        move |id: BackendId, overrides: &std::collections::BTreeMap<String, String>| {
             spawns_clone.lock().unwrap().push((
                 id,
-                sage_python,
-                sympy_python,
-                maxima_path,
-                qalc_path,
-                gp_path,
+                overrides.get("sage_python").cloned(),
+                overrides.get("sympy_python").cloned(),
+                overrides.get("maxima_path").cloned(),
+                overrides.get("qalc_path").cloned(),
+                overrides.get("gp_path").cloned(),
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -6614,7 +6622,8 @@ fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering()
     assert!(all.contains("Qalculate! executable"), "{all}");
 
     app.settings_backend = BackendId::Qalculate;
-    app.settings_qalc_path = "  /custom/qalc  ".to_string();
+    app.settings_overrides
+        .insert("qalc_path".to_string(), "  /custom/qalc  ".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let all = texts
@@ -6684,7 +6693,8 @@ fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering()
     // Saving a changed Qalculate executable restarts the active worker; saving
     // it unchanged does not respawn.
     app.open_settings(&ctx);
-    app.settings_qalc_path = "  /second/qalc  ".to_string();
+    app.settings_overrides
+        .insert("qalc_path".to_string(), "  /second/qalc  ".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let save_pos = button_center(&texts, "Save");
@@ -7113,14 +7123,14 @@ fn pari_gp_backend_selection_saves_path_persists_and_uses_pari_gp_lowering() {
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
     app.backend_factory = Arc::new(
-        move |id, sage_python, sympy_python, maxima_path, qalc_path, gp_path| {
+        move |id: BackendId, overrides: &std::collections::BTreeMap<String, String>| {
             spawns_clone.lock().unwrap().push((
                 id,
-                sage_python,
-                sympy_python,
-                maxima_path,
-                qalc_path,
-                gp_path,
+                overrides.get("sage_python").cloned(),
+                overrides.get("sympy_python").cloned(),
+                overrides.get("maxima_path").cloned(),
+                overrides.get("qalc_path").cloned(),
+                overrides.get("gp_path").cloned(),
             ));
             BackendHandle::fake(FakeConfig::new(id)).0
         },
@@ -7148,7 +7158,8 @@ fn pari_gp_backend_selection_saves_path_persists_and_uses_pari_gp_lowering() {
     assert!(all.contains("PARI/GP executable"), "{all}");
 
     app.settings_backend = BackendId::PariGp;
-    app.settings_gp_path = "  /custom/gp  ".to_string();
+    app.settings_overrides
+        .insert("gp_path".to_string(), "  /custom/gp  ".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let all = texts
@@ -7222,7 +7233,8 @@ fn pari_gp_backend_selection_saves_path_persists_and_uses_pari_gp_lowering() {
     // Saving a changed PARI/GP executable restarts the active worker; saving
     // it unchanged does not respawn.
     app.open_settings(&ctx);
-    app.settings_gp_path = "  /second/gp  ".to_string();
+    app.settings_overrides
+        .insert("gp_path".to_string(), "  /second/gp  ".to_string());
     let _ = render(&mut app, vec![]);
     let texts = render(&mut app, vec![]);
     let save_pos = button_center(&texts, "Save");
@@ -7713,4 +7725,630 @@ fn pari_gp_sage_switching_preserves_provenance_live_preview_and_renders_all_layo
             }
         }
     }
+}
+
+fn custom_manifest_toml() -> String {
+    r##"schema_version = 2
+
+[backend]
+id = "toy_cas"
+display_name = "Toy CAS"
+code_label = "Toy"
+error_label = "Toy CAS error"
+raw_code_label = "raw toy code"
+thread_prefix = "toy"
+override_key = "toy_path"
+override_env = "TOY_CAS_PATH"
+
+[discovery]
+mode = "direct"
+
+[worker]
+protocol = "json_lines"
+startup_timeout_secs = 5
+command = ["/bin/true"]
+args = []
+
+[capabilities]
+cancellation_strategy = "none"
+symbolic_evaluation = true
+numeric_evaluation = false
+exact_rationals = true
+calculus = false
+matrices = false
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = false
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = true
+plots = false
+raw_code = true
+session_assignments = true
+replay = false
+advanced_helpers = false
+
+[catalog]
+kind = "inline"
+
+[[catalog.constants]]
+slug = "c"
+token = "#c"
+title = "Toy speed of light"
+description = "Toy physical constant from the manifest."
+value = "299792458"
+units = "m s^-1"
+physical = true
+aliases = ["speed_of_light"]
+provenance = "Toy manifest constants"
+
+[[catalog.constants]]
+slug = "golden_ratio"
+token = "golden_ratio"
+title = "Toy golden ratio"
+description = "Toy mathematical constant from the manifest."
+value = "1.618033988749895"
+aliases = ["phi_toy"]
+
+[syntax]
+raw_prefix = "toy:"
+assignment_template = "{name} := {value}"
+constant_template = "const('{name}')"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "fact({expr})"
+physical_constant_template = "const('{name}')"
+
+[syntax.constants]
+
+[syntax.functions]
+"##
+    .to_string()
+}
+
+fn write_user_manifest(config_dir: &Path, file: &str, source: &str) -> PathBuf {
+    let manifests = config_dir.join("manifests");
+    std::fs::create_dir_all(&manifests).unwrap();
+    let path = manifests.join(file);
+    std::fs::write(&path, source).unwrap();
+    path
+}
+
+fn load_app_registry(config_dir: &Path) -> std::sync::Arc<BackendRegistry> {
+    std::sync::Arc::new(BackendRegistry::load_from_config_dir(config_dir).expect("registry"))
+}
+
+#[test]
+fn custom_manifest_backend_settings_persistence_provenance_constants_and_layouts() {
+    use crate::cas::fake::{FakeBehavior, FakeConfig};
+    use crate::cas::BackendResult;
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("custom-manifest-app");
+    let config = dir.join("config");
+    write_user_manifest(&config, "toy_cas.toml", &custom_manifest_toml());
+    let registry = load_app_registry(&config);
+    let manifest = registry
+        .get(BackendId::custom("toy_cas").unwrap())
+        .unwrap()
+        .clone();
+    let custom = BackendId::custom("toy_cas").unwrap();
+
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config.clone();
+    app.registry = registry;
+    app.browser.set_active_manifest(&manifest);
+
+    type SpawnRecord = (BackendId, BTreeMap<String, String>);
+    let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_clone = spawns.clone();
+    app.backend_factory = Arc::new(move |id: BackendId, overrides: &BTreeMap<String, String>| {
+        spawns_clone.lock().unwrap().push((id, overrides.clone()));
+        let behavior = FakeBehavior::immediate(|request| {
+            if request.code.contains("bad") {
+                Ok(BackendResult {
+                    ok: false,
+                    latex: None,
+                    text: None,
+                    stdout: String::new(),
+                    stderr: String::new(),
+                    image_path: None,
+                    error: None,
+                })
+            } else {
+                Ok(BackendResult {
+                    ok: true,
+                    latex: None,
+                    text: Some(format!("toy:{}", request.code)),
+                    stdout: String::new(),
+                    stderr: String::new(),
+                    image_path: None,
+                    error: None,
+                })
+            }
+        });
+        BackendHandle::fake(
+            FakeConfig::new(id)
+                .with_version("toy 1.2")
+                .with_behavior(behavior),
+        )
+        .0
+    });
+
+    let size = egui::vec2(1000.0, 1000.0);
+    let render_settings = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+
+    app.open_settings(&ctx);
+    let _ = render_settings(&mut app, vec![]);
+    let texts = render_settings(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Toy CAS"), "{all}");
+    assert!(all.contains("Toy CAS executable"), "{all}");
+
+    app.settings_backend = custom;
+    app.settings_overrides
+        .insert("toy_path".to_string(), "  /opt/toy  ".to_string());
+    let _ = render_settings(&mut app, vec![]);
+    let texts = render_settings(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Toy CAS supports:"), "{all}");
+    assert!(all.contains("Unavailable in Toy CAS:"), "{all}");
+    assert!(all.contains("units and conversions"), "{all}");
+    assert!(
+        all.contains("Save switches the active backend to Toy CAS."),
+        "{all}"
+    );
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render_settings(&mut app, events);
+    }
+    assert!(!app.settings_open);
+    assert_eq!(app.settings.backend, custom);
+    assert_eq!(app.active_backend, custom);
+    assert_eq!(app.bridge.id(), custom);
+    assert_eq!(
+        app.settings
+            .backend_overrides
+            .get("toy_path")
+            .map(String::as_str),
+        Some("/opt/toy")
+    );
+    assert_eq!(
+        spawns.lock().unwrap().as_slice(),
+        &[(custom, {
+            let mut map = BTreeMap::new();
+            map.insert("toy_path".to_string(), "/opt/toy".to_string());
+            map
+        })]
+    );
+    let loaded = load_settings(&config);
+    assert_eq!(loaded.backend, custom);
+    assert_eq!(
+        loaded.effective_override("toy_path").as_deref(),
+        Some("/opt/toy")
+    );
+
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "toy 1.2".to_string()
+        }
+    );
+    let header = render_header(&ctx, &mut app, egui::vec2(1100.0, 760.0), vec![]);
+    assert!(
+        header.iter().any(|(text, _)| text == "● Toy CAS toy 1.2"),
+        "header: {:?}",
+        header.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+
+    // Manifest metadata drives capabilities, inline catalog, and assist rows.
+    assert!(app
+        .active_capabilities()
+        .supports(BackendFeature::PhysicalConstants));
+    assert!(!app
+        .active_capabilities()
+        .supports(BackendFeature::UnitsConversions));
+    assert!(app.browser.constants_supported());
+    assert_eq!(
+        app.browser
+            .constants_catalog
+            .manifest_catalog_entries()
+            .count(),
+        2
+    );
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 0);
+    let rows = crate::assist::constant_picker_rows(&app.browser.constants_catalog, "Toy");
+    assert!(rows.iter().any(|row| row.insert_text == "#c"), "{rows:?}");
+    let help = crate::assist::inline_help("#c", 1, &app.browser.constants_catalog)
+        .expect("manifest constant inline help");
+    assert!(help.text.contains("299792458"), "{}", help.text);
+
+    // Manifest lowering evaluates through the injected backend and stamps
+    // custom backend provenance; a bare worker error uses the manifest error
+    // label.
+    app.submit_derived_input("2 + 3".to_string());
+    app.poll_bridge_events();
+    let entry = app.session.entries.last().expect("custom entry").clone();
+    assert_eq!(entry.backend, custom);
+    assert_eq!(entry.sage_display, "2+3");
+    assert!(
+        matches!(entry.outcome, Outcome::Value { .. }),
+        "{:?}",
+        entry.outcome
+    );
+
+    app.submit_derived_input("bad".to_string());
+    app.poll_bridge_events();
+    let error_entry = app.session.entries.last().expect("error entry").clone();
+    assert_eq!(error_entry.backend, custom);
+    assert_eq!(
+        error_entry.outcome,
+        Outcome::Error {
+            message: "Toy CAS error".to_string()
+        }
+    );
+
+    // Raw prefix/labels come from the manifest.
+    set_editor_input_at(&mut app, "toy: 1 + 1", 9);
+    let _ = render_rail(&ctx, &mut app, egui::vec2(760.0, 600.0), vec![]);
+    let texts = render_rail(&ctx, &mut app, egui::vec2(760.0, 600.0), vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"Toy"), "{all:?}");
+    assert!(
+        app.compiled_input
+            .as_ref()
+            .is_some_and(|(_, result)| matches!(result, Ok(compiled) if matches!(compiled.kind, crate::mathlang::CalculationKind::RawSage))),
+        "{:?}",
+        app.compiled_input
+    );
+
+    // Help rail note uses manifest metadata and mentions the manifest catalog.
+    app.help_open = true;
+    let texts = render_help_rail(&ctx, &mut app, egui::vec2(360.0, 3200.0), vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.iter()
+            .any(|text| text.contains("Active backend: Toy CAS")),
+        "{all:?}"
+    );
+    assert!(
+        all.iter()
+            .any(|text| text.contains("units and conversions")),
+        "{all:?}"
+    );
+    assert!(
+        all.iter()
+            .any(|text| text.contains("manifest-defined catalog for Toy CAS")),
+        "{all:?}"
+    );
+
+    // Custom provenance badges/labels render across Rail/Desk, dark/light, and
+    // narrow/wide layouts without stale built-in backend labels.
+    app.help_open = false;
+    app.input.clear();
+    app.compiled_input = None;
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.settings.layout = layout;
+            app.session
+                .select(app.session.entries.last().map(|entry| entry.id));
+            for (size, check_labels) in [
+                (egui::vec2(1100.0, 900.0), true),
+                (egui::vec2(720.0, 520.0), false),
+            ] {
+                let _ = chrome_texts(&ctx, &mut app, size);
+                let texts = chrome_texts(&ctx, &mut app, size);
+                if check_labels {
+                    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                    assert!(
+                        all.contains(&"Toy CAS"),
+                        "{scheme_id} {layout:?}: missing Toy CAS badge; texts: {all:?}"
+                    );
+                    assert!(
+                        all.contains(&"Copy Toy"),
+                        "{scheme_id} {layout:?}: missing Copy Toy label; texts: {all:?}"
+                    );
+                    assert!(
+                        !all.contains(&"Copy Sage"),
+                        "{scheme_id} {layout:?}: leaked Sage copy label; texts: {all:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    // Saving a changed custom override restarts with the updated map.
+    app.open_settings(&ctx);
+    app.settings_overrides
+        .insert("toy_path".to_string(), "/second/toy".to_string());
+    let _ = render_settings(&mut app, vec![]);
+    let texts = render_settings(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render_settings(&mut app, events);
+    }
+    assert_eq!(spawns.lock().unwrap().len(), 2);
+    assert_eq!(
+        spawns
+            .lock()
+            .unwrap()
+            .last()
+            .and_then(|(_, map)| map.get("toy_path").cloned()),
+        Some("/second/toy".to_string())
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn desk_history_tooltip_and_unknown_custom_backend_display_raw_id() {
+    let size = egui::vec2(1100.0, 760.0);
+    let ctx = egui::Context::default();
+    ctx.all_styles_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Desk;
+    let unknown = BackendId::custom("ghost_backend").unwrap();
+    let mut entry = terminal_entry(301);
+    entry.backend = unknown;
+    entry.input = "x^2".to_string();
+    entry.sage_display = "x**2".to_string();
+    app.session = Session::new(vec![entry]);
+    app.session.select(Some(301));
+
+    let _ = chrome_texts(&ctx, &mut app, size);
+    let texts = chrome_texts(&ctx, &mut app, size);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"ghost_backend"), "{all:?}");
+    assert!(all.contains(&"Copy ghost_backend"), "{all:?}");
+
+    let pos = texts
+        .iter()
+        .filter(|(text, _)| text == "x^2")
+        .min_by(|a, b| a.1.min.x.total_cmp(&b.1.min.x))
+        .map(|(_, rect)| rect.center())
+        .expect("history row");
+    let mut hovered = Vec::new();
+    for _ in 0..3 {
+        let output = ctx.run_ui(
+            raw_input(size, vec![egui::Event::PointerMoved(pos)]),
+            |ui| {
+                let available_width = ui.ctx().content_rect().width();
+                app.chrome_ui(ui, available_width);
+            },
+        );
+        hovered.extend(rendered_texts(&output).into_iter().map(|(text, _)| text));
+        output.drop_without_applying_deltas();
+    }
+    assert!(
+        hovered
+            .iter()
+            .any(|text| text.contains("Backend: ghost_backend")
+                && text.contains("ghost_backend code: x**2")),
+        "hovered: {hovered:?}"
+    );
+}
+
+#[test]
+fn user_manifest_load_errors_surface_in_header_settings_and_help_without_blocking_builtins() {
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("manifest-errors-ui");
+    let config = dir.join("config");
+    let bad_path = write_user_manifest(
+        &config,
+        "broken.toml",
+        "schema_version = 2\n[backend]\nid = \"broken\"\n",
+    );
+    let registry = load_app_registry(&config);
+    assert_eq!(registry.user_errors().len(), 1);
+    assert_eq!(registry.len(), 5, "valid builtins remain available");
+
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config.clone();
+    app.registry = registry;
+    let size = egui::vec2(1100.0, 760.0);
+    let header = render_header(&ctx, &mut app, size, vec![]);
+    let all: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.iter().any(|text| text.contains("Manifest errors (1)")),
+        "{all:?}"
+    );
+    assert!(
+        all.contains(&"● SageMath 10.10")
+            || all.iter().any(|text| text.contains("Starting"))
+            || app.status == BackendStatus::Starting,
+        "builtins still usable"
+    );
+
+    app.open_settings(&ctx);
+    let render_settings = |app: &mut LocalCasApp| {
+        let output = ctx.run_ui(raw_input(egui::vec2(1000.0, 1000.0), vec![]), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+    let _ = render_settings(&mut app);
+    let settings_texts = render_settings(&mut app);
+    let all: Vec<&str> = settings_texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect();
+    assert!(
+        all.iter()
+            .any(|text| text.contains("Manifest load errors (1)")),
+        "{all:?}"
+    );
+    assert!(
+        all.iter()
+            .any(|text| text.contains(bad_path.file_name().unwrap().to_str().unwrap())),
+        "{all:?}"
+    );
+    assert!(
+        all.iter()
+            .any(|text| text.contains("backend.id") || text.contains("missing")),
+        "{all:?}"
+    );
+    app.close_settings();
+
+    app.help_open = true;
+    let help = render_help_rail(&ctx, &mut app, egui::vec2(360.0, 900.0), vec![]);
+    let all: Vec<&str> = help.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.iter()
+            .any(|text| text.contains("Manifest load error:") && text.contains("broken.toml")),
+        "{all:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn production_manifest_spawn_runs_custom_user_external_worker() {
+    use crate::cas::{BackendEvent, BackendRequest, EvalKind};
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    let dir = test_output_dir("custom-external-worker");
+    let config = dir.join("config");
+    let manifest_source = custom_manifest_toml().replace(
+        "command = [\"/bin/true\"]",
+        "external_script = \"worker.sh\"",
+    );
+    let manifest_path = write_user_manifest(&config, "toy_cas.toml", &manifest_source);
+    let script = r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+    *'"type":"ping"'*)
+      printf '%s\n' '{"type":"pong","id":18446744073709551615,"sage_version":"toy 1.2"}'
+      ;;
+    *'"type":"eval"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+      printf '%s\n' "{\"type\":\"result\",\"id\":$id,\"ok\":true,\"latex\":null,\"text\":\"toy-ok\",\"stdout\":\"\",\"stderr\":\"\"}"
+      ;;
+  esac
+done
+"#;
+    let script_path = manifest_path.parent().unwrap().join("worker.sh");
+    std::fs::write(&script_path, script).unwrap();
+    let mut perms = std::fs::metadata(&script_path).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&script_path, perms).unwrap();
+
+    let registry = load_app_registry(&config);
+    let custom = BackendId::custom("toy_cas").unwrap();
+    let mut overrides = BTreeMap::new();
+    overrides.insert("toy_path".to_string(), "/ignored/by-direct".to_string());
+    let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
+    let handle = spawn_manifest_backend(&registry, custom, &overrides, dir.join("plots"), notify);
+    assert_eq!(handle.id(), custom);
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut ready = false;
+    while Instant::now() < deadline {
+        while let Ok(event) = handle.events().try_recv() {
+            if let BackendEvent::Status(BackendStatus::Ready { version }) = event {
+                assert_eq!(version, "toy 1.2");
+                ready = true;
+            }
+        }
+        if ready {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(ready, "generic manifest worker did not become ready");
+
+    handle.submit(BackendRequest {
+        id: 7,
+        kind: EvalKind::Expression,
+        code: "2+3".to_string(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut completed = None;
+    while Instant::now() < deadline {
+        while let Ok(event) = handle.events().try_recv() {
+            if let BackendEvent::Completed { id: 7, outcome } = event {
+                completed = Some(outcome);
+            }
+        }
+        if completed.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let result = completed.expect("worker result").expect("worker ok result");
+    assert!(result.ok);
+    assert_eq!(result.text.as_deref(), Some("toy-ok"));
+    handle.shutdown();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn custom_manifest_status_uses_manifest_display_name() {
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("custom-status-ui");
+    let config = dir.join("config");
+    write_user_manifest(&config, "toy_cas.toml", &custom_manifest_toml());
+    let registry = load_app_registry(&config);
+    let custom = BackendId::custom("toy_cas").unwrap();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.registry = registry;
+    app.active_backend = custom;
+    app.status = BackendStatus::Error("worker crashed".to_string());
+    let header = render_header(&ctx, &mut app, egui::vec2(1100.0, 760.0), vec![]);
+    let all: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"Toy CAS error — check Settings"), "{all:?}");
+    app.status = BackendStatus::Error("failed to find a Toy CAS interpreter".to_string());
+    let header = render_header(&ctx, &mut app, egui::vec2(1100.0, 760.0), vec![]);
+    let all: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.contains(&"Toy CAS not found — check Settings"),
+        "{all:?}"
+    );
+    app.status = BackendStatus::Ready {
+        version: "toy 1.2".to_string(),
+    };
+    let header = render_header(&ctx, &mut app, egui::vec2(1100.0, 760.0), vec![]);
+    let all: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"● Toy CAS toy 1.2"), "{all:?}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

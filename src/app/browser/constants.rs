@@ -212,14 +212,19 @@ pub(super) fn constant_detail_ui(
 
     ui.add_space(6.0);
     let qalculate = constant.source == ConstantSource::Qalculate;
+    let manifest = matches!(&constant.source, ConstantSource::Manifest(_));
     let payloads: ConstantCopyPayloads = constant_copy_payloads(&constant);
     ui.horizontal_wrapped(|ui| {
-        if qalculate {
+        if qalculate || manifest {
             copy_button(
                 ui,
                 state,
                 "Copy insertion",
-                "Copy the Qalculate! insertion token (for example #c or pi)",
+                if manifest {
+                    "Copy the manifest insertion token (for example #c or golden_ratio)"
+                } else {
+                    "Copy the Qalculate! insertion token (for example #c or pi)"
+                },
                 "No insertion token available",
                 Some(payloads.name.clone()),
             );
@@ -257,7 +262,7 @@ pub(super) fn constant_detail_ui(
             "No LaTeX available",
             Some(payloads.latex.clone()),
         );
-        if !qalculate {
+        if !qalculate && !manifest {
             copy_button(
                 ui,
                 state,
@@ -297,16 +302,18 @@ pub(super) fn constant_detail_ui(
         ui,
         if qalculate {
             "Qalculate! token"
+        } else if manifest {
+            "Token"
         } else {
             "Name"
         },
         &constant.insert,
         true,
     );
-    let value_label = match constant.source {
+    let value_label = match &constant.source {
         ConstantSource::Sage => "Approximation",
         ConstantSource::SciPy => "Value (runtime float)",
-        ConstantSource::Qalculate => "Catalog value",
+        ConstantSource::Qalculate | ConstantSource::Manifest(_) => "Catalog value",
     };
     detail_field(ui, value_label, &constant.value, true);
     detail_field(
@@ -324,10 +331,14 @@ pub(super) fn constant_detail_ui(
     } else {
         constant.aliases.join(", ")
     };
-    if qalculate {
+    if qalculate || manifest {
         detail_field(
             ui,
-            "Catalog provenance",
+            if manifest {
+                "Manifest provenance"
+            } else {
+                "Catalog provenance"
+            },
             constant.codata.as_deref().unwrap_or("—"),
             false,
         );
@@ -392,6 +403,11 @@ fn constants_status_ui(ui: &mut egui::Ui, state: &mut BrowserState, action: &mut
                 .is_some()
             {
                 "Qalculate! built-in constants catalog loaded.".to_string()
+            } else if let Some(entry) = state.constants_catalog.manifest_catalog_entries().next() {
+                format!(
+                    "{} manifest-defined constants catalog loaded.",
+                    entry.source
+                )
             } else {
                 match state.constants_catalog.codata.as_deref() {
                     Some(codata) => {
@@ -418,7 +434,8 @@ fn constants_status_ui(ui: &mut egui::Ui, state: &mut BrowserState, action: &mut
                 }
             });
             if state.constants_supported() {
-                ui.weak(constants_remaining_note(state));
+                let note = constants_remaining_note(state);
+                ui.weak(note);
             }
         }
         ConstantsLoadState::Error(message) => {
@@ -437,22 +454,28 @@ fn constants_status_ui(ui: &mut egui::Ui, state: &mut BrowserState, action: &mut
                 }
             });
             if state.constants_supported() {
-                ui.weak(constants_remaining_note(state));
+                let note = constants_remaining_note(state);
+                ui.weak(note);
             }
         }
     }
 }
 
-fn constants_remaining_note(state: &BrowserState) -> &'static str {
+fn constants_remaining_note(state: &BrowserState) -> String {
     if state
         .constants_catalog
         .qalculate_catalog_entries()
         .next()
         .is_some()
     {
-        "Qalculate! built-in constants remain available."
+        "Qalculate! built-in constants remain available.".to_string()
+    } else if let Some(entry) = state.constants_catalog.manifest_catalog_entries().next() {
+        format!(
+            "{} manifest-defined constants remain available.",
+            entry.source
+        )
     } else {
-        "Sage mathematical constants remain available."
+        "Sage mathematical constants remain available.".to_string()
     }
 }
 
@@ -483,27 +506,42 @@ pub(super) fn constants_tab_ui(
         ui.separator();
         ui.label("Source:");
         ui.selectable_value(&mut state.constants_source, None, "All");
-        ui.selectable_value(
-            &mut state.constants_source,
-            Some(ConstantSource::Sage),
-            "Sage",
-        );
-        ui.selectable_value(
-            &mut state.constants_source,
-            Some(ConstantSource::SciPy),
-            "SciPy",
-        );
-        if state
+        let has_sage = state.constants_catalog.sage_entries().next().is_some();
+        let has_scipy = state.constants_catalog.scipy_entries().next().is_some();
+        let has_qalculate = state
             .constants_catalog
             .qalculate_catalog_entries()
             .next()
-            .is_some()
-        {
+            .is_some();
+        let manifest_source = state
+            .constants_catalog
+            .manifest_catalog_entries()
+            .next()
+            .map(|entry| entry.source.clone());
+        if has_sage {
+            ui.selectable_value(
+                &mut state.constants_source,
+                Some(ConstantSource::Sage),
+                "Sage",
+            );
+        }
+        if has_scipy {
+            ui.selectable_value(
+                &mut state.constants_source,
+                Some(ConstantSource::SciPy),
+                "SciPy",
+            );
+        }
+        if has_qalculate {
             ui.selectable_value(
                 &mut state.constants_source,
                 Some(ConstantSource::Qalculate),
                 "Qalculate!",
             );
+        }
+        if let Some(source) = manifest_source {
+            let label = source.as_str().to_string();
+            ui.selectable_value(&mut state.constants_source, Some(source), label);
         }
         ui.separator();
         egui::ComboBox::from_id_salt("browser-constants-category")

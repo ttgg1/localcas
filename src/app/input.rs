@@ -1,6 +1,7 @@
 use crate::assist::{
-    inline_help, popup_for_input, quick_fixes_for_diagnostics, route_assist_keys, update_popup,
-    AssistKeyAction, AssistKeys, AssistKind, AssistPopup, PopupMode, QuickFixKind,
+    inline_help_with_prefix, popup_for_input, quick_fixes_for_diagnostics_with_prefix,
+    route_assist_keys, update_popup, AssistKeyAction, AssistKeys, AssistKind, AssistPopup,
+    PopupMode, QuickFixKind,
 };
 use crate::cas::BackendFeature;
 use crate::help::Template;
@@ -13,7 +14,7 @@ use super::help_panel::{
 };
 use super::preview;
 use super::scheme::{math_style, plot_style};
-use super::{compiled_from_lowered, lower_input_for_backend, HistoryEntry, LocalCasApp};
+use super::{compiled_from_lowered, HistoryEntry, LocalCasApp};
 
 pub(super) fn input_id() -> egui::Id {
     egui::Id::unique("localcas-input")
@@ -104,8 +105,14 @@ impl LocalCasApp {
                 if show_preview {
                     let style = math_style(&self.active_scheme(), ui.ctx().pixels_per_point());
                     let compiled = self.compiled_input.as_ref().map(|(_, result)| result);
-                    let preview_rect =
-                        preview::show_input_preview(ui, &mut self.renderer, compiled, &style);
+                    let raw_badge = self.active_code_label();
+                    let preview_rect = preview::show_input_preview_with_label(
+                        ui,
+                        &mut self.renderer,
+                        compiled,
+                        &style,
+                        &raw_badge,
+                    );
                     self.tour_targets
                         .insert(super::tour::TourTarget::Preview, preview_rect);
                 }
@@ -419,10 +426,12 @@ impl LocalCasApp {
                 let mut quick_fixes = if self.diagnostics.is_empty() {
                     Vec::new()
                 } else {
-                    quick_fixes_for_diagnostics(
+                    let raw_prefix = self.active_raw_prefix();
+                    quick_fixes_for_diagnostics_with_prefix(
                         &self.input,
                         &self.diagnostics,
                         &self.browser.constants_catalog,
+                        &raw_prefix,
                     )
                 };
                 if !self.active_backend_supports(BackendFeature::UnitsConversions) {
@@ -468,7 +477,13 @@ impl LocalCasApp {
                 }
 
                 let capabilities = self.active_capabilities();
-                let mut inline = inline_help(&self.input, cursor, &self.browser.constants_catalog);
+                let raw_prefix = self.active_raw_prefix();
+                let mut inline = inline_help_with_prefix(
+                    &self.input,
+                    cursor,
+                    &self.browser.constants_catalog,
+                    &raw_prefix,
+                );
                 if inline.is_none()
                     && !capabilities.supports(BackendFeature::PhysicalConstants)
                 {
@@ -565,7 +580,7 @@ impl LocalCasApp {
         &self,
         input: &str,
     ) -> Result<crate::cas::LoweredCalculation, Vec<crate::mathlang::diagnostics::Diagnostic>> {
-        lower_input_for_backend(self.active_backend, input)
+        self.lower_input_active(input)
     }
 
     fn capability_filtered_popup(&self, popup: Option<AssistPopup>) -> Option<AssistPopup> {
@@ -594,7 +609,12 @@ impl LocalCasApp {
 
     pub(super) fn current_help_context(&self, ctx: &egui::Context) -> help_panel::HelpContext {
         let cursor = editor_cursor_byte(ctx, &self.input);
-        help_panel::HelpContext::new(help_panel::context_key_for(&self.input, cursor))
+        let raw_prefix = self.active_raw_prefix();
+        help_panel::HelpContext::new(help_panel::context_key_for_with_prefix(
+            &self.input,
+            cursor,
+            &raw_prefix,
+        ))
     }
 
     pub(super) fn apply_example(&mut self, example: &str) {

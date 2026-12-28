@@ -1,9 +1,12 @@
-use crate::cas::BackendCapabilities;
+use crate::cas::manifest::CatalogKind;
+use crate::cas::{BackendCapabilities, BackendRegistry};
 use crate::mathlang::CalculationKind;
 use crate::render::{MathRenderer, MathStyle};
 use crate::sage::BridgeHandle;
 
-use super::help_panel::{help_panel_with_backend, session_var_names, HelpActions};
+use super::help_panel::{
+    help_panel_with_backend_metadata_and_note, session_var_names, HelpActions,
+};
 use super::preview;
 use super::result_card::{self, ResultCardRequest};
 use super::scheme::math_style;
@@ -33,7 +36,30 @@ impl LocalCasApp {
     pub(super) fn help_rail_ui(&mut self, ui: &mut egui::Ui) {
         let context = self.current_help_context(ui.ctx());
         let mut actions = HelpActions::default();
-        let panel_rect = help_panel_with_backend(ui, &context, &mut actions, self.active_backend);
+        let registry = self.registry.clone();
+        for error in registry.user_errors() {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(format!("Manifest load error: {error}"))
+                        .small()
+                        .color(ui.visuals().warn_fg_color),
+                )
+                .wrap(),
+            );
+        }
+        let display_name = self.active_display_name();
+        let capabilities = self.active_capabilities();
+        let manifest_note = (self.browser.active_catalog_kind() == CatalogKind::Inline)
+            .then(|| format!("Constants: manifest-defined catalog for {display_name}."));
+        let panel_rect = help_panel_with_backend_metadata_and_note(
+            ui,
+            &context,
+            &mut actions,
+            self.active_backend,
+            &display_name,
+            &capabilities,
+            manifest_note.as_deref(),
+        );
         self.tour_targets.insert(TourTarget::HelpPanel, panel_rect);
         if let Some(example) = actions.load_example {
             self.apply_example(&example);
@@ -81,6 +107,7 @@ impl LocalCasApp {
         let bridge = &self.bridge;
         let typst = &mut self.typst;
         let catalog = &self.browser.constants_catalog;
+        let registry = self.registry.clone();
         let total = entries.len();
         let mut result_request = None;
 
@@ -114,6 +141,7 @@ impl LocalCasApp {
                         catalog,
                         &session_names,
                         &capabilities,
+                        &registry,
                     ) {
                         result_request = Some(request);
                     }
@@ -144,6 +172,7 @@ fn entry_card(
     catalog: &crate::constants::ConstantsCatalog,
     session_names: &[String],
     capabilities: &BackendCapabilities,
+    registry: &BackendRegistry,
 ) -> Option<ResultCardRequest> {
     let mut result_request = None;
     ui.allocate_ui_with_layout(
@@ -162,7 +191,8 @@ fn entry_card(
                 ui.set_width(ui.available_width());
                 ui.set_min_height((RAIL_HISTORY_ROW_HEIGHT - 20.0).max(0.0));
                 ui.horizontal(|ui| {
-                    preview::backend_badge(ui, entry.backend);
+                    let display_name = registry.display_name(entry.backend);
+                    preview::backend_badge_named(ui, &display_name);
                     ui.add(
                         egui::Label::new(
                             egui::RichText::new(entry.input.as_str())
@@ -176,7 +206,7 @@ fn entry_card(
                 match &entry.kind {
                     CalculationKind::RawSage => {
                         ui.horizontal(|ui| {
-                            preview::sage_badge(ui);
+                            preview::raw_badge(ui, &registry.code_label(entry.backend));
                             ui.label(
                                 egui::RichText::new(entry.sage_display.as_str())
                                     .monospace()
@@ -209,6 +239,7 @@ fn entry_card(
                     catalog,
                     session_names,
                     capabilities,
+                    registry,
                     RAIL_PLOT_MAX_HEIGHT,
                     true,
                 );

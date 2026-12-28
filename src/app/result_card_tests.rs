@@ -38,7 +38,17 @@ fn render_actions(
     typst: &mut TypstManager,
 ) -> Vec<String> {
     let output = ctx.run_ui(Default::default(), |ui| {
-        copy_actions(ui, entry, latex, "fallback", "out", typst, false, false);
+        copy_actions(
+            ui,
+            entry,
+            latex,
+            "fallback",
+            "out",
+            typst,
+            false,
+            false,
+            crate::cas::registry::builtin_registry(),
+        );
     });
     let mut texts = Vec::new();
     for clipped in &output.shapes {
@@ -81,6 +91,7 @@ fn render_action_rows(
             typst,
             compact_failure,
             false,
+            crate::cas::registry::builtin_registry(),
         );
     });
     let mut rows = Vec::new();
@@ -399,7 +410,17 @@ fn show_steps_button_renders_in_action_row_only_when_requested() {
     );
 
     let output = ctx.run_ui(Default::default(), |ui| {
-        copy_actions(ui, &entry, Some("x"), "x", "", &mut typst, false, true);
+        copy_actions(
+            ui,
+            &entry,
+            Some("x"),
+            "x",
+            "",
+            &mut typst,
+            false,
+            true,
+            crate::cas::registry::builtin_registry(),
+        );
     });
     let mut texts = Vec::new();
     for clipped in &output.shapes {
@@ -779,7 +800,17 @@ fn copy_actions_labels_and_copied_code_follow_entry_backend() {
         );
         click_action_copies(&entry, expected_label, code, |ui, entry| {
             let mut typst = TypstManager::new();
-            copy_actions(ui, entry, None, "fallback", "out", &mut typst, false, false);
+            copy_actions(
+                ui,
+                entry,
+                None,
+                "fallback",
+                "out",
+                &mut typst,
+                false,
+                false,
+                crate::cas::registry::builtin_registry(),
+            );
         });
     }
 }
@@ -818,6 +849,7 @@ fn error_actions_labels_and_copied_code_follow_entry_backend() {
                 &catalog,
                 &[],
                 &BackendCapabilities::for_backend(backend),
+                crate::cas::registry::builtin_registry(),
             );
         });
         let mut texts = Vec::new();
@@ -841,6 +873,7 @@ fn error_actions_labels_and_copied_code_follow_entry_backend() {
                 &catalog,
                 &[],
                 &BackendCapabilities::for_backend(backend),
+                crate::cas::registry::builtin_registry(),
             );
         });
     }

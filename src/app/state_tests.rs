@@ -125,6 +125,7 @@ fn settings_roundtrip_defaults_and_corrupt() {
             layout: LayoutMode::Rail,
             color_scheme: "dark_laboratory".to_string(),
             backend: crate::cas::BackendId::Sage,
+            backend_overrides: std::collections::BTreeMap::new(),
             sage_python: None,
             sympy_python: None,
             maxima_path: None,
@@ -145,6 +146,7 @@ fn settings_roundtrip_defaults_and_corrupt() {
         layout: LayoutMode::Desk,
         color_scheme: "nord".to_string(),
         backend: crate::cas::BackendId::Sage,
+        backend_overrides: std::collections::BTreeMap::new(),
         sage_python: Some("/usr/bin/python".to_string()),
         sympy_python: None,
         maxima_path: None,
@@ -159,7 +161,7 @@ fn settings_roundtrip_defaults_and_corrupt() {
     };
     save_settings(&dir, &settings).unwrap();
     assert!(dir.join("settings.json").exists());
-    assert_eq!(load_settings(&dir), settings);
+    assert_eq!(load_settings(&dir), settings.clone().sanitized());
 
     fs::write(dir.join("settings.json"), "not json").unwrap();
     assert_eq!(load_settings(&dir), Settings::default());
@@ -194,6 +196,7 @@ fn settings_color_scheme_defaults_roundtrip_and_unknown_fallback() {
         layout: LayoutMode::Rail,
         color_scheme: "tokyo_night".to_string(),
         backend: crate::cas::BackendId::Sage,
+        backend_overrides: std::collections::BTreeMap::new(),
         sage_python: None,
         sympy_python: None,
         maxima_path: None,
@@ -207,7 +210,7 @@ fn settings_color_scheme_defaults_roundtrip_and_unknown_fallback() {
         export_clean: false,
     };
     save_settings(&dir, &settings).unwrap();
-    assert_eq!(load_settings(&dir), settings);
+    assert_eq!(load_settings(&dir), settings.clone().sanitized());
 
     // Unknown id falls back to the dark default on load and apply.
     fs::write(
@@ -253,6 +256,7 @@ fn settings_pandoc_defaults_roundtrips_and_legacy_missing() {
         layout: LayoutMode::Rail,
         color_scheme: "dark_laboratory".to_string(),
         backend: crate::cas::BackendId::Sage,
+        backend_overrides: std::collections::BTreeMap::new(),
         sage_python: Some("/usr/bin/python".to_string()),
         sympy_python: None,
         maxima_path: None,
@@ -269,7 +273,7 @@ fn settings_pandoc_defaults_roundtrips_and_legacy_missing() {
     let saved_json = fs::read_to_string(dir.join("settings.json")).unwrap();
     let saved_value: serde_json::Value = serde_json::from_str(&saved_json).unwrap();
     assert_eq!(saved_value["pandoc"], "/usr/bin/pandoc");
-    assert_eq!(load_settings(&dir), with_override);
+    assert_eq!(load_settings(&dir), with_override.clone().sanitized());
 
     // None round-trips too, including clearing a previous override.
     let no_override = Settings {
@@ -314,6 +318,7 @@ fn settings_tour_completed_defaults_legacy_and_roundtrip() {
         layout: LayoutMode::Rail,
         color_scheme: "dark_laboratory".to_string(),
         backend: crate::cas::BackendId::Sage,
+        backend_overrides: std::collections::BTreeMap::new(),
         sage_python: None,
         sympy_python: None,
         maxima_path: None,
@@ -378,6 +383,7 @@ fn settings_export_defaults_legacy_and_roundtrip() {
             layout: LayoutMode::Rail,
             color_scheme: "dark_laboratory".to_string(),
             backend: crate::cas::BackendId::Sage,
+            backend_overrides: std::collections::BTreeMap::new(),
             sage_python: None,
             sympy_python: None,
             maxima_path: None,
@@ -400,7 +406,7 @@ fn settings_export_defaults_legacy_and_roundtrip() {
         );
         assert_eq!(saved["export_latex_preamble"], "\\documentclass{article}");
         assert_eq!(saved["export_clean"], true);
-        assert_eq!(load_settings(&dir), settings);
+        assert_eq!(load_settings(&dir), settings.clone().sanitized());
         assert!(load_settings(&dir).export_clean);
         assert_eq!(
             load_settings(&dir).pandoc.as_deref(),
@@ -711,6 +717,17 @@ fn settings_backend_defaults_legacy_and_roundtrip() {
     assert_eq!(legacy.backend, BackendId::Sage);
     assert_eq!(legacy.sage_python.as_deref(), Some("/usr/bin/python"));
     assert_eq!(legacy.sympy_python, None);
+    assert_eq!(
+        legacy.effective_override("sage_python").as_deref(),
+        Some("/usr/bin/python")
+    );
+    assert_eq!(
+        legacy
+            .backend_overrides
+            .get("sage_python")
+            .map(String::as_str),
+        Some("/usr/bin/python")
+    );
     assert!(legacy.tour_completed);
 
     // Unknown backend ids fall back to Sage without discarding other settings.
@@ -728,6 +745,7 @@ fn settings_backend_defaults_legacy_and_roundtrip() {
         layout: LayoutMode::Rail,
         color_scheme: "dark_laboratory".to_string(),
         backend: BackendId::SymPy,
+        backend_overrides: std::collections::BTreeMap::new(),
         sage_python: Some("/opt/sage-python".to_string()),
         sympy_python: Some("/opt/sympy-python".to_string()),
         maxima_path: None,
@@ -746,7 +764,7 @@ fn settings_backend_defaults_legacy_and_roundtrip() {
     assert_eq!(saved["backend"], "sympy");
     assert_eq!(saved["sympy_python"], "/opt/sympy-python");
     assert_eq!(saved["sage_python"], "/opt/sage-python");
-    assert_eq!(load_settings(&dir), settings);
+    assert_eq!(load_settings(&dir), settings.clone().sanitized());
     assert_eq!(settings.clone().sanitized().backend, BackendId::SymPy);
     assert_eq!(
         settings.clone().sanitized().sympy_python.as_deref(),
@@ -857,6 +875,7 @@ fn maxima_path_settings_and_history_backend_fallback_are_permissive() {
 
     let settings = Settings {
         backend: BackendId::Maxima,
+        backend_overrides: std::collections::BTreeMap::new(),
         maxima_path: Some("/opt/maxima/bin/maxima".to_string()),
         qalc_path: None,
         gp_path: None,
@@ -867,7 +886,7 @@ fn maxima_path_settings_and_history_backend_fallback_are_permissive() {
         serde_json::from_str(&fs::read_to_string(dir.join("settings.json")).unwrap()).unwrap();
     assert_eq!(saved["backend"], "maxima");
     assert_eq!(saved["maxima_path"], "/opt/maxima/bin/maxima");
-    assert_eq!(load_settings(&dir), settings);
+    assert_eq!(load_settings(&dir), settings.clone().sanitized());
 
     let blank = Settings {
         maxima_path: Some("   ".to_string()),
@@ -936,6 +955,7 @@ fn qalculate_path_settings_backend_deserialization_and_error_label() {
 
     let settings = Settings {
         backend: BackendId::Qalculate,
+        backend_overrides: std::collections::BTreeMap::new(),
         qalc_path: Some("/usr/bin/qalc".to_string()),
         gp_path: None,
         ..Settings::default()
@@ -945,10 +965,11 @@ fn qalculate_path_settings_backend_deserialization_and_error_label() {
         serde_json::from_str(&fs::read_to_string(dir.join("settings.json")).unwrap()).unwrap();
     assert_eq!(saved["backend"], "qalculate");
     assert_eq!(saved["qalc_path"], "/usr/bin/qalc");
-    assert_eq!(load_settings(&dir), settings);
+    assert_eq!(load_settings(&dir), settings.clone().sanitized());
 
     let legacy = Settings {
         backend: BackendId::Qalculate,
+        backend_overrides: std::collections::BTreeMap::new(),
         ..Settings::default()
     };
     assert_eq!(legacy.qalc_path, None);
@@ -1004,6 +1025,7 @@ fn pari_gp_path_settings_backend_deserialization_and_error_label() {
 
     let settings = Settings {
         backend: BackendId::PariGp,
+        backend_overrides: std::collections::BTreeMap::new(),
         gp_path: Some("/usr/bin/gp".to_string()),
         ..Settings::default()
     };
@@ -1012,10 +1034,11 @@ fn pari_gp_path_settings_backend_deserialization_and_error_label() {
         serde_json::from_str(&fs::read_to_string(dir.join("settings.json")).unwrap()).unwrap();
     assert_eq!(saved["backend"], "pari_gp");
     assert_eq!(saved["gp_path"], "/usr/bin/gp");
-    assert_eq!(load_settings(&dir), settings);
+    assert_eq!(load_settings(&dir), settings.clone().sanitized());
 
     let legacy = Settings {
         backend: BackendId::PariGp,
+        backend_overrides: std::collections::BTreeMap::new(),
         ..Settings::default()
     };
     assert_eq!(legacy.gp_path, None);
@@ -1057,4 +1080,133 @@ fn pari_gp_path_settings_backend_deserialization_and_error_label() {
             message: "PARI/GP error".to_string()
         }
     );
+}
+
+#[test]
+fn settings_backend_overrides_migrate_legacy_and_persist_custom_keys() {
+    use crate::cas::BackendId;
+    use std::collections::BTreeMap;
+
+    let root = TestDir::new("backend-overrides");
+    let dir = root.path().join("dir");
+    fs::create_dir_all(&dir).unwrap();
+
+    // Legacy top-level fields migrate into backend_overrides and stay readable.
+    fs::write(
+        dir.join("settings.json"),
+        r#"{"layout":"Rail","color_scheme":"dark_laboratory","backend":"maxima","maxima_path":"  /opt/maxima/bin/maxima  ","qalc_path":"   "}"#,
+    )
+    .unwrap();
+    let migrated = load_settings(&dir);
+    assert_eq!(migrated.backend, BackendId::Maxima);
+    assert_eq!(
+        migrated
+            .backend_overrides
+            .get("maxima_path")
+            .map(String::as_str),
+        Some("/opt/maxima/bin/maxima")
+    );
+    assert!(!migrated.backend_overrides.contains_key("qalc_path"));
+    assert_eq!(
+        migrated.effective_override("maxima_path").as_deref(),
+        Some("/opt/maxima/bin/maxima")
+    );
+    assert_eq!(
+        migrated.maxima_path.as_deref(),
+        Some("/opt/maxima/bin/maxima")
+    );
+    assert_eq!(migrated.qalc_path, None);
+
+    // Custom manifest override keys persist alongside backend selection.
+    let custom = BackendId::custom("toy_cas").unwrap();
+    let mut overrides = BTreeMap::new();
+    overrides.insert(
+        "toy_cas_override".to_string(),
+        "/tmp/toy binary".to_string(),
+    );
+    let settings = Settings {
+        backend: custom,
+        backend_overrides: overrides,
+        ..Settings::default()
+    };
+    save_settings(&dir, &settings).unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(saved["backend"], "toy_cas");
+    assert_eq!(
+        saved["backend_overrides"]["toy_cas_override"],
+        "/tmp/toy binary"
+    );
+    let loaded = load_settings(&dir);
+    assert_eq!(loaded.backend, custom);
+    assert_eq!(
+        loaded.effective_override("toy_cas_override").as_deref(),
+        Some("/tmp/toy binary")
+    );
+
+    // Clearing via accessor removes the key and mirrors legacy fields.
+    let mut cleared = loaded.clone();
+    cleared.set_override("toy_cas_override", Some("   "));
+    assert!(!cleared.backend_overrides.contains_key("toy_cas_override"));
+    assert_eq!(cleared.effective_override("toy_cas_override"), None);
+    cleared.set_override("maxima_path", Some(" /bin/maxima "));
+    assert_eq!(
+        cleared
+            .backend_overrides
+            .get("maxima_path")
+            .map(String::as_str),
+        Some("/bin/maxima")
+    );
+    assert_eq!(cleared.maxima_path.as_deref(), Some("/bin/maxima"));
+    cleared.set_override("maxima_path", None);
+    assert_eq!(cleared.maxima_path, None);
+    assert!(!cleared.backend_overrides.contains_key("maxima_path"));
+
+    // Explicit replacement syncs all legacy mirrors.
+    let mut replaced = cleared;
+    let mut map = BTreeMap::new();
+    map.insert("sage_python".to_string(), " /opt/py ".to_string());
+    map.insert("custom_path".to_string(), " /opt/custom ".to_string());
+    replaced.replace_overrides(map);
+    assert_eq!(replaced.sage_python.as_deref(), Some("/opt/py"));
+    assert_eq!(replaced.sympy_python, None);
+    assert_eq!(
+        replaced.effective_override("custom_path").as_deref(),
+        Some("/opt/custom")
+    );
+    assert_eq!(
+        replaced
+            .backend_overrides
+            .get("sage_python")
+            .map(String::as_str),
+        Some("/opt/py")
+    );
+}
+
+#[test]
+fn history_removed_backend_ids_deserialize_permissively_and_roundtrip() {
+    use crate::cas::BackendId;
+
+    let root = TestDir::new("removed-history-backend");
+    let dir = root.path().join("dir");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("history.json"),
+        r#"{"entries":[{"id":1,"backend":"removed_backend","input":"1+1","latex":null,"sage_display":"2","kind":"Expression","outcome":{"Value":{"latex":null,"text":"2","stdout":""}},"created_at_secs":1},{"id":2,"backend":"weird backend!","input":"2+2","latex":null,"sage_display":"4","kind":"Expression","outcome":{"Value":{"latex":null,"text":"4","stdout":""}},"created_at_secs":2}]}"#,
+    )
+    .unwrap();
+    let loaded = load_history(&dir);
+    assert_eq!(loaded.len(), 2);
+    assert_eq!(
+        loaded[0].backend,
+        BackendId::custom("removed_backend").unwrap()
+    );
+    assert_eq!(loaded[0].backend.as_str(), "removed_backend");
+    // An unrepresentable raw id still falls back permissively instead of
+    // failing the whole history file.
+    assert_eq!(loaded[1].backend, BackendId::Sage);
+    save_history(&dir, &loaded).unwrap();
+    let reloaded = load_history(&dir);
+    assert_eq!(reloaded[0].backend, loaded[0].backend);
+    assert_eq!(reloaded[1].backend, loaded[1].backend);
 }
