@@ -27,7 +27,10 @@
 //!   `[[discovery.candidates]]` tables (`program` and optional `args`),
 //!   `missing_interpreter_error` (`{failures}`), and `discovery_error`
 //!   (`{err}`), and may declare `[discovery.target]` program/version
-//!   validation metadata. Direct mode allows only `mode`.
+//!   validation metadata (`program_candidates`, `version_args`,
+//!   `version_marker`, `version_source`, `program_env`, `version_env`,
+//!   `missing_error`, plus optional `command_label` and `override_error` with
+//!   `{path}`/`{err}` placeholders). Direct mode allows only `mode`.
 //! - `[worker]`: `protocol = "json_lines"`, `startup_timeout_secs >= 1`,
 //!   optional `args` (default `[]`), optional `env` table, and exactly one
 //!   entry point: relative `embedded_script`, relative `embedded_scripts`
@@ -114,6 +117,8 @@ const DISCOVERY_TARGET_KEYS: &[&str] = &[
     "program_env",
     "version_env",
     "missing_error",
+    "override_error",
+    "command_label",
 ];
 const CANDIDATE_KEYS: &[&str] = &["program", "args"];
 const WORKER_KEYS: &[&str] = &[
@@ -125,6 +130,7 @@ const WORKER_KEYS: &[&str] = &[
     "embedded_scripts",
     "external_script",
     "command",
+    "spawn_error",
 ];
 const CATALOG_KEYS: &[&str] = &["kind", "constants"];
 const CATALOG_CONSTANT_KEYS: &[&str] = &[
@@ -311,6 +317,12 @@ pub struct DiscoveryTarget {
     pub program_env: Option<String>,
     pub version_env: Option<String>,
     pub missing_error: Template,
+    /// Optional exact template for an invalid explicit target override, with
+    /// `{path}` and `{err}` placeholders.
+    pub override_error: Option<Template>,
+    /// Optional canonical command label used in probe diagnostics (for
+    /// example `qalc` instead of the override path basename).
+    pub command_label: Option<String>,
 }
 
 /// Interpreter discovery and probe settings.
@@ -357,6 +369,9 @@ pub struct WorkerConfig {
     pub startup_timeout_secs: u64,
     pub args: Vec<String>,
     pub env: BTreeMap<String, String>,
+    /// Optional launch-error template with `{program}` and `{err}`
+    /// placeholders; absent uses the generic backend-named error wrapper.
+    pub spawn_error: Option<Template>,
 }
 
 /// Kind of constants catalog provided by a backend.
@@ -1590,6 +1605,20 @@ impl<'a> Validator<'a> {
         }
     }
 
+    fn optional_template(
+        &mut self,
+        table: &Table,
+        parent_path: &str,
+        key: &str,
+        kind: TemplateKind,
+    ) -> Option<Option<Template>> {
+        if table.get(key).is_none() {
+            return Some(None);
+        }
+        self.validated_template(table, parent_path, key, kind)
+            .map(Some)
+    }
+
     fn require_bool(&mut self, table: &Table, parent_path: &str, key: &str) -> Option<bool> {
         let path = join_path(parent_path, key);
         match table.get(key) {
@@ -1919,6 +1948,22 @@ impl<'a> Validator<'a> {
                 required: &["failures"],
             },
         );
+        let override_error = self
+            .optional_template(
+                table,
+                path,
+                "override_error",
+                TemplateKind::Named {
+                    allowed: &["path", "err"],
+                    required: &["path", "err"],
+                },
+            )
+            .flatten();
+        let command_label = self
+            .optional_validated_string(table, path, "command_label", |value| {
+                validate_non_empty_text(value, "command_label")
+            })
+            .flatten();
 
         if self.errors.len() != errors_before {
             return None;
@@ -1931,6 +1976,8 @@ impl<'a> Validator<'a> {
             program_env,
             version_env,
             missing_error: missing_error?,
+            override_error,
+            command_label,
         })
     }
 
@@ -2032,6 +2079,15 @@ impl<'a> Validator<'a> {
             .optional_string_array(table, "worker", "args")
             .unwrap_or_default();
         let env = self.parse_env(table, "worker", "env");
+        let spawn_error = self.optional_template(
+            table,
+            "worker",
+            "spawn_error",
+            TemplateKind::Named {
+                allowed: &["program", "err"],
+                required: &["program", "err"],
+            },
+        );
 
         let entry_keys = [
             "embedded_script",
@@ -2086,6 +2142,7 @@ impl<'a> Validator<'a> {
             startup_timeout_secs: startup_timeout_secs?,
             args,
             env: env?,
+            spawn_error: spawn_error.flatten(),
         })
     }
 

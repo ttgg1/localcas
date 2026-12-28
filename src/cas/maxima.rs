@@ -42,7 +42,7 @@ const MAXIMA_CONSTANTS_UNAVAILABLE_MESSAGE: &str =
 #[cfg(test)]
 fn maxima_missing_interpreter_error(failures: &str) -> String {
     format!(
-        "no Maxima interpreter was found; install Maxima (for example the maxima package) or set an override path in Settings (Maxima executable); tried: {failures}"
+        "no Python 3 interpreter able to launch the Maxima proxy was found; install Python 3; tried: {failures}"
     )
 }
 

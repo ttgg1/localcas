@@ -13,7 +13,7 @@ thread_prefix = "maxima"
 [discovery]
 mode = "python_probe"
 probe = "import subprocess, sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)"
-missing_interpreter_error = "no Maxima interpreter was found; install Maxima (for example the maxima package) or set an override path in Settings (Maxima executable); tried: {failures}"
+missing_interpreter_error = "no Python 3 interpreter able to launch the Maxima proxy was found; install Python 3; tried: {failures}"
 discovery_error = "failed to find a Maxima interpreter: {err}"
 
 [[discovery.candidates]]
@@ -33,12 +33,15 @@ version_source = "both"
 program_env = "LOCALCAS_MAXIMA_PATH"
 version_env = "LOCALCAS_MAXIMA_VERSION"
 missing_error = "no Maxima interpreter was found; install Maxima (for example the maxima package) or set an override path in Settings (Maxima executable); tried: {failures}"
+command_label = "maxima"
+override_error = "failed to find a valid Maxima interpreter at `{path}`: {err}; install Maxima or set a valid override path in Settings (Maxima executable)"
 
 [worker]
 protocol = "json_lines"
 embedded_script = "src/cas/worker/maxima_worker.py"
 startup_timeout_secs = 60
 args = []
+spawn_error = "failed to spawn worker with {program}: {err}"
 
 [capabilities]
 cancellation_strategy = "kill_and_replay"

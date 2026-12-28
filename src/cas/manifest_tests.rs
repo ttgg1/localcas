@@ -508,7 +508,21 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     );
     assert_eq!(
         maxima_target.missing_error.render(&[("failures", "x")]),
-        Some((crate::cas::maxima::MAXIMA_WORKER_SPEC.missing_interpreter_error)("x"))
+        Some(
+            "no Maxima interpreter was found; install Maxima (for example the maxima package) or set an override path in Settings (Maxima executable); tried: x"
+                .to_string()
+        )
+    );
+    assert_eq!(maxima_target.command_label.as_deref(), Some("maxima"));
+    assert_eq!(
+        maxima_target.override_error.as_ref().expect("override_error").render(&[
+            ("path", "/bad/maxima"),
+            ("err", "nope"),
+        ]),
+        Some(
+            "failed to find a valid Maxima interpreter at `/bad/maxima`: nope; install Maxima or set a valid override path in Settings (Maxima executable)"
+                .to_string()
+        )
     );
     let qalc_target = qalculate
         .discovery
@@ -532,7 +546,21 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     );
     assert_eq!(
         qalc_target.missing_error.render(&[("failures", "x")]),
-        Some((crate::cas::qalculate::QALCULATE_WORKER_SPEC.missing_interpreter_error)("x"))
+        Some(
+            "no Qalculate! interpreter was found; install Qalculate! (for example the qalc package) or set an override path in Settings (Qalculate! executable); tried: x"
+                .to_string()
+        )
+    );
+    assert_eq!(qalc_target.command_label.as_deref(), Some("qalc"));
+    assert_eq!(
+        qalc_target.override_error.as_ref().expect("override_error").render(&[
+            ("path", "/bad/qalc"),
+            ("err", "nope"),
+        ]),
+        Some(
+            "failed to find a Qalculate! interpreter at `/bad/qalc`: nope; install Qalculate! (for example the qalc package) or set a valid override path in Settings (Qalculate! executable)"
+                .to_string()
+        )
     );
     let pari_target = pari_gp
         .discovery
@@ -556,8 +584,61 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     );
     assert_eq!(
         pari_target.missing_error.render(&[("failures", "x")]),
-        Some((crate::cas::pari_gp::PARI_GP_WORKER_SPEC.missing_interpreter_error)("x"))
+        Some(
+            "failed to find a PARI/GP interpreter: no PARI/GP interpreter was found; install PARI/GP (for example the pari-gp package) or set an override path in Settings (PARI/GP executable); tried: x"
+                .to_string()
+        )
     );
+    assert_eq!(pari_target.command_label.as_deref(), Some("gp"));
+    assert_eq!(
+        pari_target.override_error.as_ref().expect("override_error").render(&[
+            ("path", "/bad/gp"),
+            ("err", "nope"),
+        ]),
+        Some(
+            "failed to find a PARI/GP interpreter at `/bad/gp`: nope; install PARI/GP (for example the pari-gp package) or set a valid override path in Settings (PARI/GP executable)"
+                .to_string()
+        )
+    );
+
+    for (manifest, literal_prefix, literal_suffix) in [
+        (
+            &sage,
+            "failed to spawn worker with ",
+            "",
+        ),
+        (
+            &sympy,
+            "failed to spawn worker with ",
+            "",
+        ),
+        (
+            &maxima,
+            "failed to spawn worker with ",
+            "",
+        ),
+        (
+            &qalculate,
+            "failed to start Qalculate! proxy worker: failed to spawn worker with ",
+            "; install Python 3 or check the Qalculate! executable override in Settings (Qalculate! executable)",
+        ),
+        (
+            &pari_gp,
+            "failed to start PARI/GP proxy worker: could not launch worker with ",
+            "; install Python 3 or check the PARI/GP executable override in Settings (PARI/GP executable)",
+        ),
+    ] {
+        let spawn_error = manifest
+            .worker
+            .spawn_error
+            .as_ref()
+            .unwrap_or_else(|| panic!("{} manifest needs spawn_error", manifest.backend.id));
+        let rendered = spawn_error
+            .render(&[("program", "python3"), ("err", "boom")])
+            .expect("spawn_error template renders");
+        let expected = format!("{literal_prefix}python3: boom{literal_suffix}");
+        assert_eq!(rendered, expected, "{} spawn_error", manifest.backend.id);
+    }
 }
 
 #[test]
@@ -1822,6 +1903,8 @@ version_source = "stdout"
 program_env = "TOY_PATH"
 version_env = "TOY_VERSION"
 missing_error = "failed to find Toy: {failures}"
+command_label = "toycmd"
+override_error = "bad override `{path}`: {err}"
 "#;
     let with_target =
         toy_manifest_toml("toy").replace("[worker]\n", &format!("{target_block}\n[worker]\n"));
@@ -1836,6 +1919,15 @@ missing_error = "failed to find Toy: {failures}"
     assert_eq!(
         target.missing_error.render(&[("failures", "toy: missing")]),
         Some("failed to find Toy: toy: missing".to_string())
+    );
+    assert_eq!(target.command_label.as_deref(), Some("toycmd"));
+    assert_eq!(
+        target
+            .override_error
+            .as_ref()
+            .expect("override_error template")
+            .render(&[("path", "/bad/toy"), ("err", "boom")]),
+        Some("bad override `/bad/toy`: boom".to_string())
     );
     let default_source = load_manifest(&with_target.replace("version_source = \"stdout\"\n", ""))
         .expect("default version_source");
@@ -1899,6 +1991,24 @@ missing_error = "failed to find Toy: {failures}"
             "discovery.target.missing_error",
             "missing required placeholder",
         ),
+        (
+            "command_label = \"toycmd\"",
+            "command_label = \"\"",
+            "discovery.target.command_label",
+            "must not be empty",
+        ),
+        (
+            "override_error = \"bad override `{path}`: {err}\"",
+            "override_error = \"bad override `{path}`\"",
+            "discovery.target.override_error",
+            "missing required placeholder",
+        ),
+        (
+            "override_error = \"bad override `{path}`: {err}\"",
+            "override_error = \"bad override `{path}`: {nope}\"",
+            "discovery.target.override_error",
+            "unknown template placeholder",
+        ),
     ] {
         let source = with_target.replace(needle, replacement);
         let errors = errors_for(&source);
@@ -1931,6 +2041,28 @@ fn worker_v2_entrypoints_paths_env_command_and_timeout_validation() {
     let no_args = load_manifest(&base.replace("args = [\"--stdio\"]\n", ""))
         .expect("worker args default empty");
     assert!(no_args.worker.args.is_empty());
+
+    let with_spawn_error = load_manifest(&base.replace(
+        "args = [\"--stdio\"]\n",
+        "args = [\"--stdio\"]\nspawn_error = \"launch {program}: {err}\"\n",
+    ))
+    .expect("worker spawn_error template");
+    assert_eq!(
+        with_spawn_error
+            .worker
+            .spawn_error
+            .as_ref()
+            .expect("spawn_error")
+            .render(&[("program", "toy"), ("err", "boom")]),
+        Some("launch toy: boom".to_string())
+    );
+    let bad_spawn_error = errors_for(&base.replace(
+        "args = [\"--stdio\"]\n",
+        "args = [\"--stdio\"]\nspawn_error = \"launch {program}\"\n",
+    ));
+    assert!(error_at(&bad_spawn_error, "worker.spawn_error")
+        .message
+        .contains("missing required placeholder"));
 
     let list = load_manifest(&base.replace(
         "embedded_script = \"toy/worker.py\"",

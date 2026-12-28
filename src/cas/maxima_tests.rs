@@ -16,18 +16,17 @@ fn maxima_discovery_spec_version_parse_and_error_messages() {
     );
     assert_eq!(parse_maxima_version("not maxima"), None);
 
-    let missing = (MAXIMA_WORKER_SPEC.missing_interpreter_error)("maxima: not found");
-    assert!(missing.contains("Maxima"), "{missing}");
-    assert!(missing.contains("install Maxima"), "{missing}");
-    assert!(missing.contains("Settings"), "{missing}");
-    assert!(missing.contains("maxima: not found"), "{missing}");
+    let missing = (MAXIMA_WORKER_SPEC.missing_interpreter_error)("python3: not found");
+    assert_eq!(
+        missing,
+        "no Python 3 interpreter able to launch the Maxima proxy was found; install Python 3; tried: python3: not found"
+    );
 
     let discovery = (MAXIMA_WORKER_SPEC.discovery_error)(&missing);
-    assert!(
-        discovery.contains("failed to find a Maxima interpreter"),
-        "{discovery}"
+    assert_eq!(
+        discovery,
+        format!("failed to find a Maxima interpreter: {missing}")
     );
-    assert!(discovery.contains("Maxima"), "{discovery}");
 
     let invalid = discover_maxima_interpreter(Some("/nonexistent/localcas-maxima-override"));
     let err = invalid.expect_err("invalid override must fail");

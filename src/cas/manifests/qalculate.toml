@@ -13,7 +13,7 @@ thread_prefix = "qalculate"
 [discovery]
 mode = "python_probe"
 probe = "import subprocess, sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)"
-missing_interpreter_error = "no Qalculate! interpreter was found; install Qalculate! (for example the qalc package) or set an override path in Settings (Qalculate! executable); tried: {failures}"
+missing_interpreter_error = "no Python 3 interpreter able to launch the Qalculate! proxy was found; install Python 3; tried: {failures}"
 discovery_error = "failed to find a Qalculate! interpreter: {err}"
 
 [[discovery.candidates]]
@@ -33,12 +33,15 @@ version_source = "both"
 program_env = "LOCALCAS_QALC_PATH"
 version_env = "LOCALCAS_QALC_VERSION"
 missing_error = "no Qalculate! interpreter was found; install Qalculate! (for example the qalc package) or set an override path in Settings (Qalculate! executable); tried: {failures}"
+command_label = "qalc"
+override_error = "failed to find a Qalculate! interpreter at `{path}`: {err}; install Qalculate! (for example the qalc package) or set a valid override path in Settings (Qalculate! executable)"
 
 [worker]
 protocol = "json_lines"
 embedded_script = "src/cas/worker/qalculate_worker.py"
 startup_timeout_secs = 60
 args = []
+spawn_error = "failed to start Qalculate! proxy worker: failed to spawn worker with {program}: {err}; install Python 3 or check the Qalculate! executable override in Settings (Qalculate! executable)"
 
 [capabilities]
 cancellation_strategy = "kill_and_replay"

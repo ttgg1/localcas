@@ -42,7 +42,7 @@ const PARI_GP_CONSTANTS_UNAVAILABLE_MESSAGE: &str =
 #[cfg(test)]
 fn pari_gp_missing_interpreter_error(failures: &str) -> String {
     format!(
-        "failed to find a PARI/GP interpreter: no PARI/GP interpreter was found; install PARI/GP (for example the pari-gp package) or set an override path in Settings (PARI/GP executable); tried: {failures}"
+        "no Python 3 interpreter able to launch the PARI/GP proxy was found; install Python 3; tried: {failures}"
     )
 }
 

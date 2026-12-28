@@ -46,7 +46,7 @@ const QALCULATE_CONSTANTS_MESSAGE: &str =
 #[cfg(test)]
 fn qalculate_missing_interpreter_error(failures: &str) -> String {
     format!(
-        "no Qalculate! interpreter was found; install Qalculate! (for example the qalc package) or set an override path in Settings (Qalculate! executable); tried: {failures}"
+        "no Python 3 interpreter able to launch the Qalculate! proxy was found; install Python 3; tried: {failures}"
     )
 }
 

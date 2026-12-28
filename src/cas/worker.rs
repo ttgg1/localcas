@@ -297,6 +297,23 @@ pub fn spawn_python_worker_with_env(
     spawn_python_worker_command(interp, script, envs, false, &[])
 }
 
+/// Raw spawn failure for Python worker launch, before backend-specific
+/// manifest error templates are applied.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PythonSpawnFailure {
+    pub program: String,
+    pub message: String,
+}
+
+impl PythonSpawnFailure {
+    pub(crate) fn formatted(&self) -> String {
+        format!(
+            "failed to spawn worker with {}: {}",
+            self.program, self.message
+        )
+    }
+}
+
 /// Spawn a Python worker with owned (manifest-derived) script/args, applying
 /// manifest environment variables before interpreter environment overrides.
 pub fn spawn_python_worker_owned(
@@ -305,11 +322,21 @@ pub fn spawn_python_worker_owned(
     extra_envs: &[(String, String)],
     args: &[String],
 ) -> Result<Child, String> {
+    spawn_python_worker_owned_detailed(interp, script, extra_envs, args)
+        .map_err(|failure| failure.formatted())
+}
+
+pub(crate) fn spawn_python_worker_owned_detailed(
+    interp: &Interpreter,
+    script: &str,
+    extra_envs: &[(String, String)],
+    args: &[String],
+) -> Result<Child, PythonSpawnFailure> {
     let envs: Vec<(&str, &str)> = extra_envs
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect();
-    spawn_python_worker_command(interp, script, &envs, true, args)
+    spawn_python_worker_command_detailed(interp, script, &envs, true, args)
 }
 
 fn spawn_python_worker_command(
@@ -319,6 +346,17 @@ fn spawn_python_worker_command(
     include_interp_env: bool,
     args: &[String],
 ) -> Result<Child, String> {
+    spawn_python_worker_command_detailed(interp, script, envs, include_interp_env, args)
+        .map_err(|failure| failure.formatted())
+}
+
+fn spawn_python_worker_command_detailed(
+    interp: &Interpreter,
+    script: &str,
+    envs: &[(&str, &str)],
+    include_interp_env: bool,
+    args: &[String],
+) -> Result<Child, PythonSpawnFailure> {
     let mut command = Command::new(&interp.program);
     command.args(&interp.prefix_args).arg("-u").arg("-c");
     if args.is_empty() {
@@ -344,9 +382,10 @@ fn spawn_python_worker_command(
             command.env(key, value);
         }
     }
-    command
-        .spawn()
-        .map_err(|err| format!("failed to spawn worker with {}: {err}", interp.program))
+    command.spawn().map_err(|err| PythonSpawnFailure {
+        program: interp.program.clone(),
+        message: err.to_string(),
+    })
 }
 
 pub(crate) fn worker_script_chunks(script: &str) -> Vec<&str> {

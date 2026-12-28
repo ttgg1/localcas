@@ -579,8 +579,17 @@ fn target_version_parser_handles_markers_tokens_and_punctuation() {
         Some("3.40-1_2".to_string())
     );
     assert_eq!(
+        parse_target_version("tool 1.2.3+ ready\n", None),
+        Some("1.2.3+".to_string())
+    );
+    assert_eq!(
+        parse_target_version("tool 4.5- ready\n", None),
+        Some("4.5-".to_string())
+    );
+    // Marker lines without a version token do not stop later marker lines.
+    assert_eq!(
         parse_target_version("GenTool unknown\nGenTool 4.5\n", Some("GenTool")),
-        None
+        Some("4.5".to_string())
     );
     assert_eq!(parse_target_version("not a version", None), None);
     assert_eq!(parse_target_version("", Some("Maxima")), None);
@@ -617,6 +626,7 @@ program_candidates = ["/nonexistent/toy-target"]
 version_args = ["--version"]
 version_marker = "ToyTool"
 version_source = "{version_source}"
+command_label = "toycmd"
 program_env = "{env_var}"
 version_env = "{env_var}_VERSION"
 missing_error = "no ToyTool executable found; tried: {{failures}}"
@@ -801,18 +811,26 @@ fn manifest_target_discovery_reads_stderr_and_reports_failures() {
     );
     let bad = discover_manifest_interpreter(&manifest, Some(&bad_output.display().to_string()))
         .expect_err("output without version token must fail");
-    assert!(bad.contains("unexpected"), "{bad}");
-    assert!(bad.contains("not a version"), "{bad}");
+    assert!(
+        bad.contains("unexpected toycmd --version output: not a version"),
+        "{bad}"
+    );
 
     let failing = dir.path.join("failing-target.sh");
-    write_executable(&failing, "#!/bin/sh\necho 'boom' >&2\nexit 3\n");
+    write_executable(
+        &failing,
+        "#!/bin/sh\necho 'stdout-detail'\necho 'boom' >&2\nexit 3\n",
+    );
     let nonzero = discover_manifest_interpreter(&manifest, Some(&failing.display().to_string()))
         .expect_err("nonzero version probe must fail");
-    assert!(nonzero.contains("exited with"), "{nonzero}");
     assert!(
-        nonzero.contains("boom") || nonzero.contains("exited with 3"),
+        nonzero.contains("toycmd --version exited with"),
         "{nonzero}"
     );
+    assert!(
+        nonzero.contains("stdout-detail") && nonzero.contains("boom"),
+        "stderr version_source must still preserve combined stdout/stderr error detail: {nonzero}"
+    )
 }
 
 #[test]
@@ -963,6 +981,238 @@ fn manifest_runtime_rejects_invalid_command_env_and_args() {
     timeout.worker.startup_timeout_secs = 0;
     let err = manifest_runtime_spec(&timeout, Some(&dir.path)).expect_err("zero timeout rejected");
     assert!(err.contains("startup_timeout_secs"), "{err}");
+}
+
+#[test]
+fn custom_probe_missing_and_target_missing_are_distinct() {
+    let dir = TempDir::new("probe-vs-target");
+    let target = dir.path.join("fake-target.sh");
+    write_executable(
+        &target,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then\n  printf 'ToyTool 1.2.3\\n'\n  exit 0\nfi\nexit 1\n",
+    );
+    let env_var = format!(
+        "LOCALCAS_TOY_DISTINCT_{}_{}",
+        std::process::id(),
+        NEXT_DIR.fetch_add(1, Ordering::Relaxed)
+    );
+    let mut manifest = target_test_manifest(&dir.path, "stdout", &env_var);
+    std::fs::write(dir.path.join("worker.sh"), "#!/bin/sh\n").expect("write script");
+
+    // Target succeeds, but the Python probe candidates all fail.
+    manifest.discovery.candidates = vec![crate::cas::manifest::ManifestCandidate {
+        program: "/nonexistent/toy-python3".to_string(),
+        args: Vec::new(),
+    }];
+    let probe_failure =
+        discover_manifest_interpreter(&manifest, Some(&target.display().to_string()))
+            .expect_err("probe failure must fail discovery");
+    assert!(
+        probe_failure.starts_with("missing toy python: /nonexistent/toy-python3"),
+        "{probe_failure}"
+    );
+    assert!(
+        !probe_failure.contains("ToyTool executable"),
+        "{probe_failure}"
+    );
+
+    // No target override/env and only a nonexistent candidate: target failure.
+    let target_failure = discover_manifest_interpreter(&manifest, None)
+        .expect_err("missing target must fail discovery");
+    assert!(
+        target_failure.starts_with("no ToyTool executable found; tried:"),
+        "{target_failure}"
+    );
+    assert!(
+        target_failure.contains("/nonexistent/toy-target"),
+        "{target_failure}"
+    );
+    assert!(!target_failure.contains("toy python"), "{target_failure}");
+}
+
+#[test]
+fn builtin_probe_missing_and_target_missing_messages_are_distinct() {
+    let cases: [(&str, &str, &str, &str); 3] = [
+        (
+            crate::cas::manifest::MAXIMA_MANIFEST_TOML,
+            "no Python 3 interpreter able to launch the Maxima proxy was found; install Python 3; tried: python3: missing",
+            "no Maxima interpreter was found; install Maxima (for example the maxima package) or set an override path in Settings (Maxima executable); tried: maxima: missing",
+            "maxima",
+        ),
+        (
+            crate::cas::manifest::QALCULATE_MANIFEST_TOML,
+            "no Python 3 interpreter able to launch the Qalculate! proxy was found; install Python 3; tried: python3: missing",
+            "no Qalculate! interpreter was found; install Qalculate! (for example the qalc package) or set an override path in Settings (Qalculate! executable); tried: qalc: missing",
+            "qalc",
+        ),
+        (
+            crate::cas::manifest::PARI_GP_MANIFEST_TOML,
+            "no Python 3 interpreter able to launch the PARI/GP proxy was found; install Python 3; tried: python3: missing",
+            "failed to find a PARI/GP interpreter: no PARI/GP interpreter was found; install PARI/GP (for example the pari-gp package) or set an override path in Settings (PARI/GP executable); tried: gp: missing",
+            "gp",
+        ),
+    ];
+    for (toml, probe_expected, target_expected, command_label) in cases {
+        let manifest = load_manifest(toml).expect("builtin manifest");
+        let probe_missing = manifest
+            .discovery
+            .missing_interpreter_error
+            .as_ref()
+            .expect("probe missing template")
+            .render(&[("failures", "python3: missing")]);
+        assert_eq!(probe_missing.as_deref(), Some(probe_expected));
+        let target = manifest
+            .discovery
+            .target
+            .as_ref()
+            .expect("discovery target");
+        assert_eq!(target.command_label.as_deref(), Some(command_label));
+        let target_missing = target
+            .missing_error
+            .render(&[("failures", &format!("{command_label}: missing"))]);
+        assert_eq!(target_missing.as_deref(), Some(target_expected));
+        assert_ne!(probe_missing.as_deref(), target_missing.as_deref());
+    }
+}
+
+#[test]
+fn builtin_override_and_version_probe_errors_match_legacy_messages() {
+    let dir = TempDir::new("builtin-override-errors");
+    let cases = [
+        (
+            BackendId::Maxima,
+            "maxima",
+            "stdout",
+            "failed to find a valid Maxima interpreter at `{path}`: unexpected maxima --version output: not a version; install Maxima or set a valid override path in Settings (Maxima executable)",
+            "failed to find a valid Maxima interpreter at `{path}`: {err}; install Maxima or set a valid override path in Settings (Maxima executable)",
+        ),
+        (
+            BackendId::Qalculate,
+            "qalc",
+            "stdout",
+            "failed to find a Qalculate! interpreter at `{path}`: unexpected qalc --version output: not a version; install Qalculate! (for example the qalc package) or set a valid override path in Settings (Qalculate! executable)",
+            "failed to find a Qalculate! interpreter at `{path}`: {err}; install Qalculate! (for example the qalc package) or set a valid override path in Settings (Qalculate! executable)",
+        ),
+        (
+            BackendId::PariGp,
+            "gp",
+            "stderr",
+            "failed to find a PARI/GP interpreter at `{path}`: unexpected gp --version output: not a version; install PARI/GP (for example the pari-gp package) or set a valid override path in Settings (PARI/GP executable)",
+            "failed to find a PARI/GP interpreter at `{path}`: {err}; install PARI/GP (for example the pari-gp package) or set a valid override path in Settings (PARI/GP executable)",
+        ),
+    ];
+    for (id, label, stream, invalid_version_expected, missing_expected) in cases {
+        let script = dir.path.join(format!("fake-{}.sh", id.as_str()));
+        let redirect = if stream == "stderr" { ">&2" } else { "" };
+        write_executable(
+            &script,
+            &format!(
+                "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then\n  echo 'not a version' {redirect}\n  exit 0\nfi\nexit 1\n"
+            ),
+        );
+        let path = script.display().to_string();
+        let err = discover_builtin_interpreter(id, Some(&path))
+            .expect_err("unparseable version output must fail");
+        assert_eq!(
+            err,
+            invalid_version_expected.replace("{path}", &path),
+            "{} invalid version",
+            id.as_str()
+        );
+
+        let missing_path = format!("/nonexistent/localcas-manifest-{}-missing", id.as_str());
+        let os_error = std::process::Command::new(&missing_path)
+            .arg("--version")
+            .output()
+            .expect_err("missing override path must fail")
+            .to_string();
+        let err = discover_builtin_interpreter(id, Some(&missing_path))
+            .expect_err("missing override must fail");
+        assert_eq!(
+            err,
+            missing_expected
+                .replace("{path}", &missing_path)
+                .replace("{err}", &os_error),
+            "{} missing override ({label})",
+            id.as_str()
+        );
+    }
+}
+
+#[test]
+fn builtin_spawn_error_messages_match_legacy_strings() {
+    let bad_program = "/nonexistent/localcas-manifest-python";
+    let os_error = std::process::Command::new(bad_program)
+        .spawn()
+        .expect_err("nonexistent python must fail")
+        .to_string();
+    let plain = format!("failed to spawn worker with {bad_program}: {os_error}");
+    let qalc = format!(
+        "failed to start Qalculate! proxy worker: failed to spawn worker with {bad_program}: {os_error}; install Python 3 or check the Qalculate! executable override in Settings (Qalculate! executable)"
+    );
+    let pari = format!(
+        "failed to start PARI/GP proxy worker: could not launch worker with {bad_program}: {os_error}; install Python 3 or check the PARI/GP executable override in Settings (PARI/GP executable)"
+    );
+    let cases = [
+        (BackendId::Sage, plain.clone()),
+        (BackendId::SymPy, plain.clone()),
+        (BackendId::Maxima, plain.clone()),
+        (BackendId::Qalculate, qalc),
+        (BackendId::PariGp, pari),
+    ];
+    for (id, expected) in cases {
+        let manifest = builtin_manifest(id).expect("builtin manifest");
+        let spec = manifest_runtime_spec(manifest, None).expect("compile builtin spec");
+        let err = (spec.spawn)(&Interpreter {
+            program: bad_program.to_string(),
+            prefix_args: Vec::new(),
+            env: Vec::new(),
+        })
+        .expect_err("spawn must fail with nonexistent program");
+        assert_eq!(err, expected, "{} spawn_error", id.as_str());
+    }
+
+    // Custom manifests without spawn_error keep the backend-named fallback.
+    let dir = TempDir::new("custom-spawn-error");
+    std::fs::write(dir.path.join("worker.py"), "pass\n").expect("write embedded");
+    let toml = base_manifest_toml(
+        "toy_spawn_error",
+        "Toy Spawn Error CAS",
+        &python_probe_discovery("/nonexistent/candidate-python"),
+        "embedded_script = \"worker.py\"",
+        5,
+        "[]",
+        "",
+    );
+    let manifest = load_manifest(&toml).expect("custom manifest");
+    let spec = manifest_runtime_spec(&manifest, Some(&dir.path)).expect("custom spec");
+    let err = (spec.spawn)(&Interpreter {
+        program: bad_program.to_string(),
+        prefix_args: Vec::new(),
+        env: Vec::new(),
+    })
+    .expect_err("custom spawn must fail");
+    assert_eq!(
+        err,
+        format!(
+            "failed to start Toy Spawn Error CAS proxy worker: failed to spawn worker with {bad_program}: {os_error}; install Python 3 or check the Toy Spawn Error CAS executable override in Settings (Toy Spawn Error CAS executable)"
+        )
+    );
+}
+
+#[test]
+fn noncanonical_builtin_id_manifest_cannot_use_builtin_script_map() {
+    let dir = TempDir::new("builtin-map-gate");
+    let source = crate::cas::manifest::SYMPY_MANIFEST_TOML
+        .replace("id = \"sympy\"", "id = \"sage\"")
+        .replace("display_name = \"SymPy\"", "display_name = \"Fake Sage\"")
+        .replace("adapter = \"sympy\"", "adapter = \"sage\"");
+    let manifest = load_manifest(&source).expect("noncanonical builtin-id manifest");
+    assert_eq!(manifest.backend_id(), Some(BackendId::Sage));
+    let err = manifest_runtime_spec(&manifest, Some(&dir.path))
+        .expect_err("noncanonical builtin id must not resolve compiled builtin scripts");
+    assert!(err.contains("Fake Sage"), "{err}");
+    assert!(err.contains("embedded script"), "{err}");
 }
 
 #[test]

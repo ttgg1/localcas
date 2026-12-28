@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use crate::cas::manifest::{
     builtin_manifests, builtin_worker_script, BackendManifest, DiscoveryMode, DiscoveryTarget,
-    VersionSource, WorkerEntryPoint,
+    Template, VersionSource, WorkerEntryPoint,
 };
 use crate::cas::worker::{self, Interpreter, RuntimeWorkerSpec, WorkerBackend};
 use crate::cas::{BackendHandle, BackendId};
@@ -57,26 +57,29 @@ pub(crate) fn builtin_manifest(id: BackendId) -> Option<&'static BackendManifest
 /// starting with an ASCII digit and containing only `0-9 . - _ +` wins, with
 /// trailing punctuation trimmed.
 pub fn parse_target_version(output: &str, marker: Option<&str>) -> Option<String> {
-    let line = match marker {
-        Some(marker) => output.lines().find(|line| line.contains(marker))?,
-        None => output.lines().next()?,
-    };
-    for raw in line.split_whitespace() {
-        let trimmed = raw.trim_end_matches(|ch: char| {
-            !ch.is_ascii_alphanumeric() && !matches!(ch, '.' | '-' | '_' | '+')
-        });
-        let token = trimmed.trim_end_matches(['.', '-', '_', '+']);
-        if !token.starts_with(|ch: char| ch.is_ascii_digit()) {
-            continue;
+    for line in output.lines() {
+        if let Some(marker) = marker {
+            if !line.contains(marker) {
+                continue;
+            }
         }
-        if !token
-            .chars()
-            .all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | '-' | '_' | '+'))
-        {
-            continue;
-        }
-        if !token.is_empty() {
-            return Some(token.to_string());
+        for raw in line.split_whitespace() {
+            let trimmed = raw.trim_end_matches(|ch: char| {
+                !ch.is_ascii_alphanumeric() && !matches!(ch, '.' | '-' | '_' | '+')
+            });
+            let token = trimmed.trim_end_matches('.');
+            if !token.starts_with(|ch: char| ch.is_ascii_digit()) {
+                continue;
+            }
+            if !token
+                .chars()
+                .all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | '-' | '_' | '+'))
+            {
+                continue;
+            }
+            if !token.is_empty() {
+                return Some(token.to_string());
+            }
         }
     }
     None
@@ -104,9 +107,15 @@ pub fn discover_manifest_target(
         });
     if let Some(path) = explicit {
         let version = probe_target_version(path, target, display_name).map_err(|err| {
-            format!(
-                "failed to find a {display_name} interpreter at `{path}`: {err}; install {display_name} or set a valid override path in Settings ({display_name} executable)"
-            )
+            target
+                .override_error
+                .as_ref()
+                .and_then(|template| template.render(&[("path", path), ("err", &err)]))
+                .unwrap_or_else(|| {
+                    format!(
+                        "failed to find a {display_name} interpreter at `{path}`: {err}; install {display_name} or set a valid override path in Settings ({display_name} executable)"
+                    )
+                })
         })?;
         return Ok((path.to_string(), version));
     }
@@ -139,28 +148,32 @@ fn probe_target_version(
         .map_err(|err| err.to_string())?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
+    let mut combined = stdout.to_string();
+    if !stderr.is_empty() {
+        if !combined.is_empty() {
+            combined.push('\n');
+        }
+        combined.push_str(&stderr);
+    }
     let selected = match target.version_source {
         VersionSource::Stdout => stdout.into_owned(),
         VersionSource::Stderr => stderr.into_owned(),
-        VersionSource::Both => {
-            let mut combined = stdout.into_owned();
-            if !stderr.is_empty() {
-                if !combined.is_empty() {
-                    combined.push('\n');
-                }
-                combined.push_str(&stderr);
-            }
-            combined
-        }
+        VersionSource::Both => combined.clone(),
     };
-    let label = Path::new(path)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .filter(|name| !name.is_empty())
+    let label = target
+        .command_label
+        .as_deref()
+        .filter(|label| !label.is_empty())
+        .or_else(|| {
+            Path::new(path)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .filter(|name| !name.is_empty())
+        })
         .unwrap_or(path);
     let args = target.version_args.join(" ");
     if !output.status.success() {
-        let detail = selected.trim();
+        let detail = combined.trim();
         return Err(if detail.is_empty() {
             format!("{label} {args} exited with {}", output.status)
         } else {
@@ -169,7 +182,7 @@ fn probe_target_version(
     }
     let token =
         parse_target_version(&selected, target.version_marker.as_deref()).ok_or_else(|| {
-            let detail = selected.trim();
+            let detail = combined.trim();
             if detail.is_empty() {
                 format!("{label} {args} produced no version output")
             } else {
@@ -406,13 +419,20 @@ fn resolve_confined_file(
     Ok(resolved)
 }
 
+fn is_canonical_builtin_manifest(manifest: &BackendManifest) -> bool {
+    manifest
+        .backend_id()
+        .and_then(builtin_manifest)
+        .is_some_and(|canonical| canonical == manifest)
+}
+
 fn resolve_embedded_script(
     manifest: &BackendManifest,
     manifest_dir: Option<&Path>,
     relative: &str,
     display: &str,
 ) -> Result<String, String> {
-    if manifest.backend_id().is_some_and(BackendId::is_builtin) {
+    if is_canonical_builtin_manifest(manifest) {
         if let Some(script) = builtin_worker_script(relative) {
             return Ok(script.to_string());
         }
@@ -509,6 +529,22 @@ fn resolve_entry(
     }
 }
 
+fn format_spawn_error(
+    template: Option<&Template>,
+    display: &str,
+    program: &str,
+    err: &str,
+) -> String {
+    if let Some(template) = template {
+        if let Some(rendered) = template.render(&[("program", program), ("err", err)]) {
+            return rendered;
+        }
+    }
+    format!(
+        "failed to start {display} proxy worker: failed to spawn worker with {program}: {err}; install Python 3 or check the {display} executable override in Settings ({display} executable)"
+    )
+}
+
 fn apply_launch_env(
     command: &mut Command,
     manifest_env: &[(String, String)],
@@ -547,6 +583,7 @@ pub fn manifest_runtime_spec(
     validate_worker_args_runtime(&manifest.worker.args, &display)?;
     let manifest_env = validate_env_runtime(&manifest.worker.env, &display)?;
     let args = manifest.worker.args.clone();
+    let spawn_error_template = manifest.worker.spawn_error.clone();
     let entry = resolve_entry(manifest, manifest_dir, &display)?;
 
     let discovery_manifest = manifest.clone();
@@ -571,13 +608,15 @@ pub fn manifest_runtime_spec(
                         "failed to start {spawn_display} worker: embedded scripts require discovery.mode = \"python_probe\" (no Python interpreter was selected)"
                     ));
                 }
-                worker::spawn_python_worker_owned(interp, script, &manifest_env, &args).map_err(
-                    |err| {
-                        format!(
-                            "failed to start {spawn_display} proxy worker: {err}; install Python 3 or check the {spawn_display} executable override in Settings ({spawn_display} executable)"
+                worker::spawn_python_worker_owned_detailed(interp, script, &manifest_env, &args)
+                    .map_err(|failure| {
+                        format_spawn_error(
+                            spawn_error_template.as_ref(),
+                            &spawn_display,
+                            &failure.program,
+                            &failure.message,
                         )
-                    },
-                )
+                    })
             }
             ResolvedEntry::ExternalScript { path, relative } => {
                 check_external_script(path, relative, &spawn_display)?;
@@ -589,7 +628,16 @@ pub fn manifest_runtime_spec(
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped());
                 command.spawn().map_err(|err| {
-                    format!("failed to start {spawn_display} worker script `{relative}`: {err}")
+                    if spawn_error_template.is_some() {
+                        format_spawn_error(
+                            spawn_error_template.as_ref(),
+                            &spawn_display,
+                            &path.display().to_string(),
+                            &err.to_string(),
+                        )
+                    } else {
+                        format!("failed to start {spawn_display} worker script `{relative}`: {err}")
+                    }
                 })
             }
             ResolvedEntry::Command(argv) => {
@@ -603,12 +651,20 @@ pub fn manifest_runtime_spec(
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped());
                 command.spawn().map_err(|err| {
-                    format!("failed to start {spawn_display} worker command `{program}`: {err}")
+                    if spawn_error_template.is_some() {
+                        format_spawn_error(
+                            spawn_error_template.as_ref(),
+                            &spawn_display,
+                            program,
+                            &err.to_string(),
+                        )
+                    } else {
+                        format!("failed to start {spawn_display} worker command `{program}`: {err}")
+                    }
                 })
             }
         }
     });
-
     Ok(Arc::new(RuntimeWorkerSpec::new(
         id,
         descriptor,

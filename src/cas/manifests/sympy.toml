@@ -31,6 +31,7 @@ protocol = "json_lines"
 embedded_script = "src/cas/worker/sympy_worker.py"
 startup_timeout_secs = 60
 args = []
+spawn_error = "failed to spawn worker with {program}: {err}"
 
 [capabilities]
 cancellation_strategy = "kill_and_replay"

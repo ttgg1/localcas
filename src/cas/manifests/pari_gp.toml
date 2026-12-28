@@ -13,7 +13,7 @@ thread_prefix = "pari_gp"
 [discovery]
 mode = "python_probe"
 probe = "import subprocess, sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)"
-missing_interpreter_error = "failed to find a PARI/GP interpreter: no PARI/GP interpreter was found; install PARI/GP (for example the pari-gp package) or set an override path in Settings (PARI/GP executable); tried: {failures}"
+missing_interpreter_error = "no Python 3 interpreter able to launch the PARI/GP proxy was found; install Python 3; tried: {failures}"
 discovery_error = "failed to find a PARI/GP interpreter: {err}"
 
 # Schema v2 discovery target describes the Python 3 proxy interpreter and the
@@ -36,12 +36,15 @@ version_source = "stderr"
 program_env = "LOCALCAS_GP_PATH"
 version_env = "LOCALCAS_GP_VERSION"
 missing_error = "failed to find a PARI/GP interpreter: no PARI/GP interpreter was found; install PARI/GP (for example the pari-gp package) or set an override path in Settings (PARI/GP executable); tried: {failures}"
+command_label = "gp"
+override_error = "failed to find a PARI/GP interpreter at `{path}`: {err}; install PARI/GP (for example the pari-gp package) or set a valid override path in Settings (PARI/GP executable)"
 
 [worker]
 protocol = "json_lines"
 embedded_script = "src/cas/worker/pari_gp_worker.py"
 startup_timeout_secs = 60
 args = []
+spawn_error = "failed to start PARI/GP proxy worker: could not launch worker with {program}: {err}; install Python 3 or check the PARI/GP executable override in Settings (PARI/GP executable)"
 
 [capabilities]
 cancellation_strategy = "kill_and_replay"
