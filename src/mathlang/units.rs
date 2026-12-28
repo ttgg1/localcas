@@ -6,6 +6,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::mathlang::ast::{BinaryOp, ConversionTarget, Expr, UnaryOp};
+
 /// Canonical (unprefixed) unit ids supported by the parser and worker.
 pub const CANONICAL_UNITS: &[&str] = &[
     "m", "kg", "g", "s", "A", "K", "mol", "cd", "Hz", "N", "Pa", "J", "W", "C", "V", "F", "ohm",
@@ -1567,6 +1569,171 @@ pub fn composite_unit_dimension(unit: &UnitExpr) -> Option<UnitDimension> {
         dimension = dimension.multiply(&powered)?;
     }
     Some(dimension)
+}
+
+/// Infer a physical dimension from a parsed expression without evaluating it.
+///
+/// Unknown identifiers, physical constants, non-numeric expressions, and
+/// incompatible arithmetic return `None` rather than guessing a category.
+pub fn expr_dimension(expr: &Expr) -> Option<UnitDimension> {
+    match expr {
+        Expr::Number { .. } => Some(UnitDimension::DIMENSIONLESS),
+        Expr::Ident { .. } | Expr::PhysicalConstant { .. } => None,
+        Expr::Unary { expr, .. } => expr_dimension(expr),
+        Expr::Binary { op, lhs, rhs, .. } => match op {
+            BinaryOp::Add | BinaryOp::Sub => {
+                let left = expr_dimension(lhs)?;
+                let right = expr_dimension(rhs)?;
+                left.compatible(&right).then_some(left)
+            }
+            BinaryOp::Mul | BinaryOp::ImplicitMul => {
+                let left = expr_dimension(lhs)?;
+                let right = expr_dimension(rhs)?;
+                left.multiply(&right)
+            }
+            BinaryOp::Div => {
+                let left = expr_dimension(lhs)?;
+                let right = expr_dimension(rhs)?;
+                left.divided_by(&right)
+            }
+            BinaryOp::Pow => {
+                let base = expr_dimension(lhs)?;
+                let exponent = numeric_exponent(rhs)?;
+                base.pow(exponent)
+            }
+            BinaryOp::Cross => None,
+        },
+        Expr::Call { name, args, .. } => call_dimension(name, args),
+        Expr::Quantity { value, unit, .. } => {
+            let value_dimension = expr_dimension(value)?;
+            let unit_dimension = composite_unit_dimension(unit)?;
+            value_dimension.multiply(&unit_dimension)
+        }
+        Expr::UnitQuantity { unit, .. } => composite_unit_dimension(unit),
+        Expr::Conversion { expr, target, .. } => {
+            let source = expr_dimension(expr)?;
+            match target {
+                ConversionTarget::Base => Some(source),
+                ConversionTarget::Units(unit) => {
+                    let target = composite_unit_dimension(unit)?;
+                    source.compatible(&target).then_some(source)
+                }
+            }
+        }
+        Expr::Factorial { expr, .. } => {
+            let dimension = expr_dimension(expr)?;
+            dimension.is_dimensionless().then_some(dimension)
+        }
+        Expr::Equation { .. }
+        | Expr::Integral { .. }
+        | Expr::Derivative { .. }
+        | Expr::Limit { .. }
+        | Expr::SumProduct { .. }
+        | Expr::Plot { .. }
+        | Expr::Taylor { .. }
+        | Expr::NInt { .. }
+        | Expr::FindRoot { .. }
+        | Expr::NSolve { .. }
+        | Expr::Vector { .. }
+        | Expr::Matrix { .. }
+        | Expr::EquationList { .. }
+        | Expr::Prime { .. }
+        | Expr::Ode { .. }
+        | Expr::Pde { .. }
+        | Expr::Transform { .. } => None,
+    }
+}
+
+fn call_dimension(name: &str, args: &[Expr]) -> Option<UnitDimension> {
+    if args.len() != 1 {
+        return None;
+    }
+    let argument = expr_dimension(&args[0])?;
+    match name {
+        "sqrt" => argument.pow(UnitExponent::new(1, 2)?),
+        "abs" => Some(argument),
+        "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "sinh" | "cosh" | "tanh" | "exp"
+        | "log" | "ln" | "log10" | "floor" | "ceil" | "round" | "sgn" => argument
+            .is_dimensionless()
+            .then_some(UnitDimension::DIMENSIONLESS),
+        _ => None,
+    }
+}
+
+fn numeric_exponent(expr: &Expr) -> Option<UnitExponent> {
+    match expr {
+        Expr::Number { value, .. } => parse_number_exponent(value),
+        Expr::Unary { op, expr, .. } => {
+            let exponent = numeric_exponent(expr)?;
+            match op {
+                UnaryOp::Neg => {
+                    UnitExponent::new(exponent.numerator.checked_neg()?, exponent.denominator)
+                }
+                UnaryOp::Pos => Some(exponent),
+            }
+        }
+        Expr::Binary {
+            op: BinaryOp::Mul,
+            lhs,
+            rhs,
+            ..
+        } => {
+            let left = numeric_exponent(lhs)?;
+            let right = numeric_exponent(rhs)?;
+            UnitExponent::new(
+                left.numerator.checked_mul(right.numerator)?,
+                left.denominator.checked_mul(right.denominator)?,
+            )
+        }
+        Expr::Binary {
+            op: BinaryOp::Div,
+            lhs,
+            rhs,
+            ..
+        } => {
+            let left = numeric_exponent(lhs)?;
+            let right = numeric_exponent(rhs)?;
+            UnitExponent::new(
+                left.numerator.checked_mul(right.denominator)?,
+                left.denominator.checked_mul(right.numerator)?,
+            )
+        }
+        _ => None,
+    }
+}
+
+fn parse_number_exponent(raw: &str) -> Option<UnitExponent> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let (mantissa, exponent) = match raw.find(['e', 'E']) {
+        Some(index) => {
+            let exponent = raw[index + 1..].parse::<i32>().ok()?;
+            (&raw[..index], exponent)
+        }
+        None => (raw, 0),
+    };
+    let (digits, fractional_digits) = match mantissa.split_once('.') {
+        Some((whole, fraction)) => {
+            if whole.is_empty() || fraction.is_empty() {
+                return None;
+            }
+            (format!("{whole}{fraction}"), fraction.len())
+        }
+        None => (mantissa.to_string(), 0),
+    };
+    if !digits.chars().all(|ch| ch.is_ascii_digit()) {
+        return None;
+    }
+    let mut numerator = digits.parse::<i64>().ok()?;
+    let mut denominator = 10i64.checked_pow(u32::try_from(fractional_digits).ok()?)?;
+    if exponent >= 0 {
+        numerator = numerator.checked_mul(10i64.checked_pow(u32::try_from(exponent).ok()?)?)?;
+    } else {
+        denominator = denominator.checked_mul(10i64.checked_pow(exponent.unsigned_abs())?)?;
+    }
+    UnitExponent::new(numerator, denominator)
 }
 
 #[cfg(test)]

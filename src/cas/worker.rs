@@ -354,12 +354,28 @@ impl ReplayEntry {
 
 struct WorkerConn {
     child: Child,
-    stdin: ChildStdin,
+    stdin: Option<ChildStdin>,
     generation: u64,
 }
 
 impl Drop for WorkerConn {
     fn drop(&mut self) {
+        // Closing the worker's stdin lets protocol workers exit cleanly (and
+        // remove temporary state such as proxy temp directories) before the
+        // supervisor falls back to killing a still-running process.
+        drop(self.stdin.take());
+        let deadline = Instant::now() + Duration::from_millis(500);
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(_)) => return,
+                Ok(None) => {}
+                Err(_) => break,
+            }
+            if Instant::now() >= deadline {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -601,7 +617,7 @@ impl Supervisor {
 
         let mut worker = WorkerConn {
             child,
-            stdin,
+            stdin: Some(stdin),
             generation,
         };
         if let Err(err) = write_request(&mut worker.stdin, &Request::Ping { id: INTERNAL_ID }) {
@@ -1140,7 +1156,10 @@ impl Supervisor {
     }
 }
 
-fn write_request(stdin: &mut ChildStdin, request: &Request) -> Result<(), String> {
+fn write_request(stdin: &mut Option<ChildStdin>, request: &Request) -> Result<(), String> {
+    let Some(stdin) = stdin.as_mut() else {
+        return Err("worker stdin is closed".to_string());
+    };
     let line = serde_json::to_string(request).map_err(|err| err.to_string())?;
     writeln!(stdin, "{line}").map_err(|err| err.to_string())?;
     stdin.flush().map_err(|err| err.to_string())

@@ -15,6 +15,7 @@ use crate::sage::protocol::Response;
 pub enum ConstantSource {
     Sage,
     SciPy,
+    Qalculate,
 }
 
 impl ConstantSource {
@@ -22,6 +23,7 @@ impl ConstantSource {
         match self {
             ConstantSource::Sage => "Sage",
             ConstantSource::SciPy => "SciPy",
+            ConstantSource::Qalculate => "Qalculate!",
         }
     }
 }
@@ -501,9 +503,12 @@ impl ConstantsCatalog {
         }
 
         if !available {
-            let unsupported = error
-                .as_ref()
-                .is_some_and(|error| error.kind == "UnsupportedCapability");
+            let static_catalog_only = error.as_ref().is_some_and(|error| {
+                matches!(
+                    error.kind.as_str(),
+                    "UnsupportedCapability" | "StaticCatalog"
+                )
+            });
             let reason = error
                 .map(|error| error.message)
                 .filter(|message| !message.trim().is_empty())
@@ -511,7 +516,7 @@ impl ConstantsCatalog {
             return Ok(ConstantsCatalog {
                 available: false,
                 codata: None,
-                entries: if unsupported {
+                entries: if static_catalog_only {
                     Vec::new()
                 } else {
                     Self::static_sage_entries()
@@ -742,6 +747,81 @@ impl ConstantsCatalog {
         ]
     }
 
+    /// Built-in Qalculate! constants catalog derived from the single curated
+    /// metadata table shared with lowering.
+    pub fn qalculate_entries() -> Vec<CatalogConstant> {
+        let provenance = crate::cas::qalculate::BUILTIN_CONSTANTS_CATALOG.to_string();
+        crate::mathlang::qalculate::QALCULATE_CONSTANTS
+            .iter()
+            .map(|constant| {
+                let category = if constant.is_physical {
+                    ConstantCategory::Physical
+                } else {
+                    ConstantCategory::Mathematical
+                };
+                let insert = if constant.is_physical {
+                    format!("#{}", constant.preferred_alias)
+                } else {
+                    constant.preferred_alias.to_string()
+                };
+                let aliases: Vec<String> = constant
+                    .aliases
+                    .iter()
+                    .map(|alias| (*alias).to_string())
+                    .collect();
+                let notes = if constant.is_physical {
+                    Some(format!(
+                        "Qalculate! name `{}`; bare physical names require the `#` prefix.",
+                        constant.qalc_name
+                    ))
+                } else if constant.qalc_name != constant.slug {
+                    Some(format!("Qalculate! name `{}`.", constant.qalc_name))
+                } else {
+                    None
+                };
+                CatalogConstant {
+                    id: format!("qalculate:{}", constant.slug),
+                    source: ConstantSource::Qalculate,
+                    category,
+                    name: constant.slug.to_string(),
+                    title: constant.title.to_string(),
+                    description: constant.description.to_string(),
+                    insert,
+                    latex: constant.latex.to_string(),
+                    sage: if constant.is_physical {
+                        format!("#{}", constant.preferred_alias)
+                    } else {
+                        constant.preferred_alias.to_string()
+                    },
+                    python: None,
+                    value: constant.value.to_string(),
+                    units: constant.units.map(str::to_string),
+                    uncertainty: None,
+                    relative_uncertainty: None,
+                    codata: Some(provenance.clone()),
+                    scipy_key: None,
+                    aliases,
+                    notes,
+                }
+            })
+            .collect()
+    }
+
+    /// Alias for the built-in Qalculate! entry list.
+    pub fn static_qalculate_entries() -> Vec<CatalogConstant> {
+        Self::qalculate_entries()
+    }
+
+    /// Static Qalculate! catalog ready for immediate offline use in the app.
+    pub fn static_qalculate_catalog() -> Self {
+        Self {
+            available: true,
+            codata: Some(crate::cas::qalculate::BUILTIN_CONSTANTS_CATALOG.to_string()),
+            entries: Self::qalculate_entries(),
+            error: None,
+        }
+    }
+
     pub fn sage_entries(&self) -> impl Iterator<Item = &CatalogConstant> {
         self.entries
             .iter()
@@ -752,6 +832,12 @@ impl ConstantsCatalog {
         self.entries
             .iter()
             .filter(|entry| entry.source == ConstantSource::SciPy)
+    }
+
+    pub fn qalculate_catalog_entries(&self) -> impl Iterator<Item = &CatalogConstant> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.source == ConstantSource::Qalculate)
     }
 
     pub fn get(&self, id: &str) -> Option<&CatalogConstant> {
@@ -771,6 +857,16 @@ impl ConstantsCatalog {
             ..Default::default()
         })
     }
+}
+
+/// Free-function alias for the built-in Qalculate! catalog entries.
+pub fn qalculate_entries() -> Vec<CatalogConstant> {
+    ConstantsCatalog::qalculate_entries()
+}
+
+/// Free-function alias for the static Qalculate! catalog.
+pub fn static_qalculate_catalog() -> ConstantsCatalog {
+    ConstantsCatalog::static_qalculate_catalog()
 }
 
 #[allow(clippy::too_many_arguments)]

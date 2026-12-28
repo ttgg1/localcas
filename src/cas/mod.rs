@@ -12,6 +12,7 @@ pub mod lowering;
 pub mod manifest;
 pub mod maxima;
 pub mod protocol;
+pub mod qalculate;
 pub mod sympy;
 pub mod worker;
 
@@ -26,16 +27,18 @@ pub use features::{
     required_features, required_features_for_backend,
 };
 pub use lowering::{
-    BackendLowering, LoweredCalculation, MaximaLowering, SageLowering, SymPyLowering,
+    BackendLowering, LoweredCalculation, MaximaLowering, QalculateLowering, SageLowering,
+    SymPyLowering,
 };
 pub use manifest::{
     builtin_manifests, load_manifest, load_manifest_file, load_manifests_from_dir, BackendManifest,
     ManifestCapabilities, ManifestDirectoryLoad, ManifestError, ManifestFileError,
-    ManifestLowering, MAXIMA_MANIFEST_TOML, SAGE_MANIFEST_TOML, SCHEMA_VERSION,
-    SYMPY_MANIFEST_TOML,
+    ManifestLowering, MAXIMA_MANIFEST_TOML, QALCULATE_MANIFEST_TOML, SAGE_MANIFEST_TOML,
+    SCHEMA_VERSION, SYMPY_MANIFEST_TOML,
 };
 pub use maxima::MaximaHandle;
 pub use protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
+pub use qalculate::QalculateHandle;
 pub use sympy::SymPyHandle;
 
 /// Stable identity of a local CAS backend.
@@ -50,10 +53,17 @@ pub enum BackendId {
     SymPy,
     #[serde(rename = "maxima")]
     Maxima,
+    #[serde(rename = "qalculate")]
+    Qalculate,
 }
 
 impl BackendId {
-    pub const ALL: [BackendId; 3] = [BackendId::Sage, BackendId::SymPy, BackendId::Maxima];
+    pub const ALL: [BackendId; 4] = [
+        BackendId::Sage,
+        BackendId::SymPy,
+        BackendId::Maxima,
+        BackendId::Qalculate,
+    ];
 
     /// Stable persisted identifier (also used in serde wire JSON).
     pub const fn as_str(self) -> &'static str {
@@ -61,6 +71,7 @@ impl BackendId {
             BackendId::Sage => "sage",
             BackendId::SymPy => "sympy",
             BackendId::Maxima => "maxima",
+            BackendId::Qalculate => "qalculate",
         }
     }
 
@@ -70,6 +81,7 @@ impl BackendId {
             BackendId::Sage => "SageMath",
             BackendId::SymPy => "SymPy",
             BackendId::Maxima => "Maxima",
+            BackendId::Qalculate => "Qalculate!",
         }
     }
 
@@ -79,6 +91,7 @@ impl BackendId {
             BackendId::Sage => "Sage",
             BackendId::SymPy => "SymPy",
             BackendId::Maxima => "Maxima",
+            BackendId::Qalculate => "Qalculate",
         }
     }
 
@@ -87,6 +100,7 @@ impl BackendId {
             "sage" => Some(Self::Sage),
             "sympy" => Some(Self::SymPy),
             "maxima" => Some(Self::Maxima),
+            "qalculate" => Some(Self::Qalculate),
             _ => None,
         }
     }
@@ -320,11 +334,46 @@ impl BackendCapabilities {
         }
     }
 
+    /// Honest subset for the local Qalculate! backend: everyday symbolic and
+    /// numeric evaluation, exact rationals, calculus, single-equation solving,
+    /// complex numbers, combinatorics, units/conversions, curated physical
+    /// constants, and session assignments/replay. Matrices, ODEs/PDEs,
+    /// vectors, distributions/statistics/transforms, plots, raw code, and
+    /// advanced helpers are disabled.
+    pub const fn qalculate() -> Self {
+        Self {
+            backend: BackendId::Qalculate,
+            symbolic_evaluation: true,
+            numeric_evaluation: true,
+            exact_rationals: true,
+            calculus: true,
+            matrices: false,
+            solve: true,
+            odes: false,
+            pdes: false,
+            vectors: false,
+            complex: true,
+            combinatorics: true,
+            distributions: false,
+            statistics: false,
+            transforms: false,
+            units_conversions: true,
+            physical_constants: true,
+            plots: false,
+            raw_code: false,
+            session_assignments: true,
+            replay: true,
+            advanced_helpers: false,
+            cancellation_strategy: CancellationStrategy::KillAndReplay,
+        }
+    }
+
     pub fn for_backend(id: BackendId) -> Self {
         match id {
             BackendId::Sage => Self::sage(),
             BackendId::SymPy => Self::sympy(),
             BackendId::Maxima => Self::maxima(),
+            BackendId::Qalculate => Self::qalculate(),
         }
     }
 
@@ -359,7 +408,10 @@ impl BackendCapabilities {
     pub fn unsupported_message(&self, feature: BackendFeature) -> String {
         let backend = self.backend.display_name();
         let feature = feature.label();
-        if matches!(self.backend, BackendId::SymPy | BackendId::Maxima) {
+        if matches!(
+            self.backend,
+            BackendId::SymPy | BackendId::Maxima | BackendId::Qalculate
+        ) {
             format!(
                 "unsupported by {backend} backend: {feature}; select SageMath in Settings for {feature}."
             )
@@ -397,6 +449,10 @@ impl BackendDescriptor {
 
     pub fn maxima() -> Self {
         Self::for_id(BackendId::Maxima)
+    }
+
+    pub fn qalculate() -> Self {
+        Self::for_id(BackendId::Qalculate)
     }
 }
 
@@ -520,6 +576,17 @@ impl BackendHandle {
         notify: std::sync::Arc<dyn Fn() + Send + Sync>,
     ) -> BackendHandle {
         BackendHandle::new(Box::new(MaximaHandle::spawn(maxima_path, plot_dir, notify)))
+    }
+
+    /// Spawn the local Qalculate! process backend.
+    pub fn spawn_qalculate(
+        qalc_path: Option<String>,
+        plot_dir: std::path::PathBuf,
+        notify: std::sync::Arc<dyn Fn() + Send + Sync>,
+    ) -> BackendHandle {
+        BackendHandle::new(Box::new(QalculateHandle::spawn(
+            qalc_path, plot_dir, notify,
+        )))
     }
 
     pub fn id(&self) -> BackendId {

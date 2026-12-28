@@ -23,7 +23,8 @@ use std::sync::Arc;
 use crate::assist::AssistPopup;
 use crate::cas::{
     BackendCapabilities, BackendEvent, BackendFeature, BackendHandle, BackendId, BackendLowering,
-    BackendStatus, LoweredCalculation, MaximaLowering, SageLowering, SymPyLowering,
+    BackendStatus, LoweredCalculation, MaximaLowering, QalculateLowering, SageLowering,
+    SymPyLowering,
 };
 use crate::mathlang::diagnostics::Diagnostic;
 use crate::mathlang::CompiledCalculation;
@@ -61,7 +62,13 @@ pub use state::{
 
 /// Spawn function injected into the app (real process runtime or a test fake).
 pub(super) type BackendFactory = Arc<
-    dyn Fn(BackendId, Option<String>, Option<String>, Option<String>) -> BackendHandle
+    dyn Fn(
+            BackendId,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        ) -> BackendHandle
         + Send
         + Sync,
 >;
@@ -71,6 +78,7 @@ fn spawn_process_backend(
     sage_python: Option<String>,
     sympy_python: Option<String>,
     maxima_path: Option<String>,
+    qalc_path: Option<String>,
     plot_dir: PathBuf,
     notify: Arc<dyn Fn() + Send + Sync>,
 ) -> BackendHandle {
@@ -78,6 +86,7 @@ fn spawn_process_backend(
         BackendId::Sage => BackendHandle::spawn_sage(sage_python, plot_dir, notify),
         BackendId::SymPy => BackendHandle::spawn_sympy(sympy_python, plot_dir, notify),
         BackendId::Maxima => BackendHandle::spawn_maxima(maxima_path, plot_dir, notify),
+        BackendId::Qalculate => BackendHandle::spawn_qalculate(qalc_path, plot_dir, notify),
     }
 }
 
@@ -89,6 +98,7 @@ pub(super) fn lower_input_for_backend(
         BackendId::Sage => SageLowering::new().lower(input),
         BackendId::SymPy => SymPyLowering::new().lower(input),
         BackendId::Maxima => MaximaLowering::new().lower(input),
+        BackendId::Qalculate => QalculateLowering::new().lower(input),
     }
 }
 
@@ -158,6 +168,7 @@ pub struct LocalCasApp {
     pub settings_sage_python: String,
     pub settings_sympy_python: String,
     pub settings_maxima_path: String,
+    pub settings_qalc_path: String,
     pub settings_pandoc: String,
     pub settings_export_format: ExportFormat,
     pub settings_export_typst_template: String,
@@ -210,6 +221,7 @@ impl LocalCasApp {
         let settings_sage_python = settings.sage_python.clone().unwrap_or_default();
         let settings_sympy_python = settings.sympy_python.clone().unwrap_or_default();
         let settings_maxima_path = settings.maxima_path.clone().unwrap_or_default();
+        let settings_qalc_path = settings.qalc_path.clone().unwrap_or_default();
         let settings_pandoc = settings.pandoc.clone().unwrap_or_default();
         let settings_export_format = settings.export_format;
         let settings_export_typst_template =
@@ -233,22 +245,26 @@ impl LocalCasApp {
         let backend_factory: BackendFactory = {
             let plot_dir = plot_dir.clone();
             let notify = notify.clone();
-            Arc::new(move |id, sage_python, sympy_python, maxima_path| {
-                spawn_process_backend(
-                    id,
-                    sage_python,
-                    sympy_python,
-                    maxima_path,
-                    plot_dir.clone(),
-                    notify.clone(),
-                )
-            })
+            Arc::new(
+                move |id, sage_python, sympy_python, maxima_path, qalc_path| {
+                    spawn_process_backend(
+                        id,
+                        sage_python,
+                        sympy_python,
+                        maxima_path,
+                        qalc_path,
+                        plot_dir.clone(),
+                        notify.clone(),
+                    )
+                },
+            )
         };
         let bridge = (backend_factory)(
             settings.backend,
             settings.sage_python.clone(),
             settings.sympy_python.clone(),
             settings.maxima_path.clone(),
+            settings.qalc_path.clone(),
         );
         let mut typst = TypstManager::new();
         typst.set_pandoc(settings.pandoc.clone());
@@ -275,6 +291,7 @@ impl LocalCasApp {
             settings_sage_python,
             settings_sympy_python,
             settings_maxima_path,
+            settings_qalc_path,
             settings_pandoc,
             settings_export_format,
             settings_export_typst_template,
@@ -340,11 +357,12 @@ impl LocalCasApp {
         apply_visuals(ctx, &initial_scheme);
         let mut renderer = MathRenderer::new(ctx);
         renderer.set_generation(1);
-        let backend_factory: BackendFactory =
-            Arc::new(|id, _sage_python, _sympy_python, _maxima_path| {
+        let backend_factory: BackendFactory = Arc::new(
+            |id, _sage_python, _sympy_python, _maxima_path, _qalc_path| {
                 BackendHandle::fake(crate::cas::fake::FakeConfig::new(id)).0
-            });
-        let bridge = (backend_factory)(BackendId::Sage, None, None, None);
+            },
+        );
+        let bridge = (backend_factory)(BackendId::Sage, None, None, None, None);
         Self {
             settings,
             settings_open: false,
@@ -354,6 +372,7 @@ impl LocalCasApp {
             settings_sage_python: String::new(),
             settings_sympy_python: String::new(),
             settings_maxima_path: String::new(),
+            settings_qalc_path: String::new(),
             settings_pandoc: String::new(),
             settings_export_format,
             settings_export_typst_template: String::new(),
@@ -554,6 +573,7 @@ impl LocalCasApp {
             self.settings.sage_python.clone(),
             self.settings.sympy_python.clone(),
             self.settings.maxima_path.clone(),
+            self.settings.qalc_path.clone(),
         )
     }
 
@@ -604,6 +624,7 @@ impl LocalCasApp {
         self.settings_sage_python = self.settings.sage_python.clone().unwrap_or_default();
         self.settings_sympy_python = self.settings.sympy_python.clone().unwrap_or_default();
         self.settings_maxima_path = self.settings.maxima_path.clone().unwrap_or_default();
+        self.settings_qalc_path = self.settings.qalc_path.clone().unwrap_or_default();
         self.settings_pandoc = self.settings.pandoc.clone().unwrap_or_default();
         self.settings_export_format = self.settings.export_format;
         self.settings_export_typst_template = self
@@ -628,6 +649,7 @@ impl LocalCasApp {
         self.settings_sage_python = self.settings.sage_python.clone().unwrap_or_default();
         self.settings_sympy_python = self.settings.sympy_python.clone().unwrap_or_default();
         self.settings_maxima_path = self.settings.maxima_path.clone().unwrap_or_default();
+        self.settings_qalc_path = self.settings.qalc_path.clone().unwrap_or_default();
         self.settings_pandoc = self.settings.pandoc.clone().unwrap_or_default();
         self.settings_export_format = self.settings.export_format;
         self.settings_export_typst_template = self

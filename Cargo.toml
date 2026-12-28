@@ -13,6 +13,7 @@ default = []
 sage-tests = []
 sympy-tests = []
 maxima-tests = []
+qalculate-tests = []
 
 [[test]]
 name = "cli_version"
@@ -41,6 +42,11 @@ required-features = ["sympy-tests"]
 name = "maxima_backend"
 path = "tests/maxima_backend.rs"
 required-features = ["maxima-tests"]
+
+[[test]]
+name = "qalculate_backend"
+path = "tests/qalculate_backend.rs"
+required-features = ["qalculate-tests"]
 
 [dependencies]
 eframe = "0.38"

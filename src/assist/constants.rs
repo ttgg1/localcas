@@ -61,12 +61,16 @@ pub fn constant_note(catalog: &ConstantsCatalog) -> Option<String> {
 /// offered and [`constant_note`] carries the friendly explanation.
 pub fn constant_picker_rows(catalog: &ConstantsCatalog, query: &str) -> Vec<AssistRow> {
     let query_lower = query.trim().to_lowercase();
-    let scipy_unavailable = !catalog.available || catalog.error.is_some();
+    let dynamic_unavailable = !catalog.available || catalog.error.is_some();
     let mut ranked: Vec<(u8, AssistRow)> = Vec::new();
     let mut seen_inserts: HashSet<String> = HashSet::new();
 
     for constant in &catalog.entries {
-        if constant.source == ConstantSource::SciPy && scipy_unavailable {
+        if matches!(
+            constant.source,
+            ConstantSource::SciPy | ConstantSource::Qalculate
+        ) && dynamic_unavailable
+        {
             continue;
         }
         let primary_insert = primary_insert(constant);
@@ -102,6 +106,13 @@ pub fn constant_picker_rows(catalog: &ConstantsCatalog, query: &str) -> Vec<Assi
             let alias_insert = match constant.source {
                 ConstantSource::SciPy => format!("#{alias}"),
                 ConstantSource::Sage => alias.clone(),
+                ConstantSource::Qalculate => {
+                    if constant.category == ConstantCategory::Physical {
+                        format!("#{alias}")
+                    } else {
+                        alias.clone()
+                    }
+                }
             };
             let Some(tier) = alias_match_tier(alias, &query_lower) else {
                 continue;
@@ -153,8 +164,10 @@ impl ConstantDetails<'_> {
     pub fn inline_description(&self) -> &str {
         match self.source {
             ConstantSource::SciPy => self.title.as_str(),
-            ConstantSource::Sage if !self.description.is_empty() => self.description.as_str(),
-            ConstantSource::Sage => self.title.as_str(),
+            ConstantSource::Sage | ConstantSource::Qalculate if !self.description.is_empty() => {
+                self.description.as_str()
+            }
+            ConstantSource::Sage | ConstantSource::Qalculate => self.title.as_str(),
         }
     }
 }
@@ -185,18 +198,42 @@ pub fn constant_for_token<'a>(
     {
         return None;
     }
-    let constant = if hashed {
-        if !catalog.available || catalog.error.is_some() {
+    let catalog_ready = catalog.available && catalog.error.is_none();
+    if hashed {
+        if !catalog_ready {
             return None;
         }
-        catalog.entries.iter().find(|constant| {
-            constant.source == ConstantSource::SciPy && scipy_token_matches(constant, name)
-        })?
-    } else {
-        catalog.entries.iter().find(|constant| {
+        let constant = catalog
+            .entries
+            .iter()
+            .find(|constant| {
+                constant.source == ConstantSource::SciPy && scipy_token_matches(constant, name)
+            })
+            .or_else(|| {
+                catalog.entries.iter().find(|constant| {
+                    constant.source == ConstantSource::Qalculate
+                        && constant.category == ConstantCategory::Physical
+                        && qalculate_token_matches(constant, name)
+                })
+            })?;
+        return Some(constant_details(constant, catalog));
+    }
+    let constant = catalog
+        .entries
+        .iter()
+        .find(|constant| {
             constant.source == ConstantSource::Sage && sage_token_matches(constant, name)
-        })?
-    };
+        })
+        .or_else(|| {
+            if !catalog_ready {
+                return None;
+            }
+            catalog.entries.iter().find(|constant| {
+                constant.source == ConstantSource::Qalculate
+                    && constant.category == ConstantCategory::Mathematical
+                    && qalculate_token_matches(constant, name)
+            })
+        })?;
     Some(constant_details(constant, catalog))
 }
 
@@ -210,6 +247,13 @@ fn scipy_token_matches(constant: &CatalogConstant, name: &str) -> bool {
 fn sage_token_matches(constant: &CatalogConstant, name: &str) -> bool {
     constant.name == name
         || primary_insert(constant) == name
+        || constant.aliases.iter().any(|alias| alias == name)
+}
+
+fn qalculate_token_matches(constant: &CatalogConstant, name: &str) -> bool {
+    constant.name == name
+        || preferred_alias(constant).is_some_and(|alias| alias == name)
+        || primary_insert(constant).trim_start_matches('#') == name
         || constant.aliases.iter().any(|alias| alias == name)
 }
 
@@ -256,13 +300,24 @@ fn primary_insert(constant: &CatalogConstant) -> String {
                 format!("#{}", canonical_slug(constant))
             }
         }
+        ConstantSource::Qalculate => {
+            let insert = constant.insert.trim();
+            if !insert.is_empty() {
+                insert.to_string()
+            } else if constant.category == ConstantCategory::Physical {
+                format!("#{}", canonical_slug(constant))
+            } else {
+                canonical_slug(constant)
+            }
+        }
     }
 }
 
 fn display_text(constant: &CatalogConstant, primary_insert: &str) -> String {
     match constant.source {
-        ConstantSource::Sage => primary_insert.to_string(),
-        ConstantSource::SciPy => primary_insert.to_string(),
+        ConstantSource::Sage | ConstantSource::SciPy | ConstantSource::Qalculate => {
+            primary_insert.to_string()
+        }
     }
 }
 
@@ -281,6 +336,13 @@ fn canonical_slug(constant: &CatalogConstant) -> String {
 }
 
 fn preferred_alias(constant: &CatalogConstant) -> Option<String> {
+    if constant.source == ConstantSource::Qalculate {
+        let insert = constant.insert.trim();
+        if insert.is_empty() {
+            return None;
+        }
+        return Some(insert.trim_start_matches('#').to_string());
+    }
     if constant.source != ConstantSource::SciPy {
         return None;
     }
@@ -348,6 +410,14 @@ fn value_units_and_provenance(
                 format!("SciPy · CODATA {raw_version}")
             }
         }
+        ConstantSource::Qalculate => constant
+            .codata
+            .as_deref()
+            .or(catalog.codata.as_deref())
+            .map(str::trim)
+            .filter(|version| !version.is_empty())
+            .unwrap_or("Qalculate! built-in catalog")
+            .to_string(),
     };
     (value_units, provenance)
 }
@@ -355,7 +425,7 @@ fn value_units_and_provenance(
 fn row_description(constant: &CatalogConstant, value_units: &str) -> String {
     match constant.source {
         ConstantSource::SciPy => format!("{} — {}", constant.title.trim(), value_units),
-        ConstantSource::Sage => {
+        ConstantSource::Sage | ConstantSource::Qalculate => {
             let description = constant.description.trim().trim_end_matches('.');
             if description.is_empty() {
                 format!("{} — {}", constant.title.trim(), value_units)
@@ -927,5 +997,147 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod qalculate_tests {
+    use super::*;
+
+    fn qalculate_catalog() -> ConstantsCatalog {
+        ConstantsCatalog::static_qalculate_catalog()
+    }
+
+    #[test]
+    fn qalculate_tokens_resolve_physical_aliases_and_bare_math_constants() {
+        let catalog = qalculate_catalog();
+        let c = constant_for_token(&catalog, "#c").expect("#c lookup");
+        assert_eq!(c.constant.id, "qalculate:speed_of_light_in_vacuum");
+        assert_eq!(c.token, "#c");
+        assert_eq!(c.source, ConstantSource::Qalculate);
+        assert_eq!(c.category, ConstantCategory::Physical);
+        assert_eq!(c.value_units, "299792458 m/s");
+        assert_eq!(c.provenance, "Qalculate! built-in catalog");
+        assert_eq!(
+            c.inline_description(),
+            "Speed of light in vacuum, exact in SI."
+        );
+
+        for token in ["#speed_of_light", "#speed_of_light_in_vacuum"] {
+            let resolved =
+                constant_for_token(&catalog, token).unwrap_or_else(|| panic!("{token} lookup"));
+            assert_eq!(resolved.constant.id, c.constant.id, "{token}");
+            assert_eq!(resolved.token, "#c", "{token}");
+        }
+        assert_eq!(
+            constant_for_token(&catalog, "#Boltzmann")
+                .expect("Boltzmann alias")
+                .token,
+            "#k_B"
+        );
+        assert_eq!(
+            constant_for_token(&catalog, "#e")
+                .expect("e charge alias")
+                .constant
+                .id,
+            "qalculate:elementary_charge"
+        );
+        assert_eq!(
+            constant_for_token(&catalog, "#Planck")
+                .expect("Planck alias")
+                .token,
+            "#h"
+        );
+
+        let pi = constant_for_token(&catalog, "pi").expect("pi lookup");
+        assert_eq!(pi.token, "pi");
+        assert_eq!(pi.source, ConstantSource::Qalculate);
+        assert_eq!(pi.category, ConstantCategory::Mathematical);
+        assert_eq!(pi.provenance, "Qalculate! built-in catalog");
+        assert_eq!(pi.inline_description(), pi.description);
+        assert_eq!(constant_for_token(&catalog, "I").unwrap().token, "i");
+        assert_eq!(
+            constant_for_token(&catalog, "golden_ratio").unwrap().token,
+            "golden_ratio"
+        );
+        assert_eq!(
+            constant_for_token(&catalog, "catalan").unwrap().token,
+            "catalan"
+        );
+
+        for token in [
+            "", " ", "#", "unknown", "#pi", "#unknown", "c", "hbar", "#m/s",
+        ] {
+            assert!(
+                constant_for_token(&catalog, token).is_none(),
+                "`{token}` must not resolve"
+            );
+        }
+    }
+
+    #[test]
+    fn qalculate_tokens_still_reject_when_catalog_unavailable_or_errored() {
+        let mut unavailable = qalculate_catalog();
+        unavailable.available = false;
+        for token in ["#c", "pi", "I"] {
+            assert!(constant_for_token(&unavailable, token).is_none(), "{token}");
+        }
+
+        let mut errored = qalculate_catalog();
+        errored.error = Some("bridge failed".to_string());
+        for token in ["#c", "pi"] {
+            assert!(constant_for_token(&errored, token).is_none(), "{token}");
+        }
+    }
+
+    #[test]
+    fn qalculate_picker_queries_insert_preferred_aliases_and_keep_sage_out() {
+        let catalog = qalculate_catalog();
+        let rows = constant_picker_rows(&catalog, "speed");
+        let first = &rows[0];
+        assert_eq!(first.insert_text, "#c");
+        assert_eq!(first.display, "#c");
+        assert_eq!(first.signature, "#c");
+        assert!(first.meta.contains("Qalculate! built-in catalog"));
+        assert_eq!(first.group.as_deref(), Some("Physical"));
+        assert!(first.description.to_lowercase().contains("speed of light"));
+
+        let alias = rows
+            .iter()
+            .find(|row| row.insert_text == "#speed_of_light")
+            .expect("speed_of_light alias row");
+        assert_eq!(alias.example, "#speed_of_light");
+
+        let pions = constant_picker_rows(&catalog, "pi");
+        let pi = pions
+            .iter()
+            .find(|row| row.insert_text == "pi")
+            .expect("pi row");
+        assert_eq!(pi.display, "pi");
+        assert!(pi.meta.contains("Qalculate! built-in catalog"));
+        assert!(!pions
+            .iter()
+            .any(|row| row.insert_text.contains("euler_gamma")));
+
+        let all = constant_picker_rows(&catalog, "");
+        assert_eq!(all.len(), 24);
+        assert!(all.iter().any(|row| row.insert_text == "pi"));
+        assert!(all.iter().any(|row| row.insert_text == "#c"));
+        assert!(all.iter().any(|row| row.insert_text == "#N_A"));
+        assert!(all.iter().any(|row| row.insert_text == "golden_ratio"));
+        assert!(!all.iter().any(|row| row.insert_text == "euler_gamma"));
+        assert!(!all.iter().any(|row| row.insert_text == "log2"));
+        for row in &all {
+            assert!(
+                crate::mathlang::compile(&row.insert_text).is_ok(),
+                "insert `{}` must compile",
+                row.insert_text
+            );
+        }
+
+        let mut unavailable = catalog;
+        unavailable.available = false;
+        assert!(constant_picker_rows(&unavailable, "").is_empty());
+        assert!(constant_picker_rows(&unavailable, "#c").is_empty());
     }
 }

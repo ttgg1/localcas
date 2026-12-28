@@ -1,0 +1,146 @@
+schema_version = 1
+
+[backend]
+id = "qalculate"
+display_name = "Qalculate!"
+raw_code_label = "raw Qalculate! code"
+thread_prefix = "qalculate"
+
+[discovery]
+probe = "import subprocess, sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)"
+missing_interpreter_error = "no Qalculate! interpreter was found; install Qalculate! (for example the qalc package) or set an override path in Settings (Qalculate! executable); tried: {failures}"
+discovery_error = "failed to find a Qalculate! interpreter: {err}"
+
+[[discovery.candidates]]
+program = "python3"
+
+[[discovery.candidates]]
+program = "python"
+
+[[discovery.candidates]]
+program = "/usr/bin/python"
+
+[worker]
+protocol = "json_lines"
+embedded_script = "src/cas/worker/qalculate_worker.py"
+startup_timeout_secs = 60
+args = []
+
+[capabilities]
+cancellation_strategy = "kill_and_replay"
+symbolic_evaluation = true
+numeric_evaluation = true
+exact_rationals = true
+calculus = true
+matrices = false
+solve = true
+odes = false
+pdes = false
+vectors = false
+complex = true
+combinatorics = true
+distributions = false
+statistics = false
+transforms = false
+units_conversions = true
+physical_constants = true
+plots = false
+raw_code = false
+session_assignments = true
+replay = true
+advanced_helpers = false
+
+[syntax]
+raw_prefix = "qalculate:"
+assignment_template = "{name} = {value}"
+# Schema v1 requires constant_template even though the Qalculate! runtime
+# lowering rejects constant declarations (`phi = const`); runtime lowering is
+# authoritative.
+constant_template = "const('{name}')"
+call_template = "{name}({args})"
+equation_operator = "="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "factorial({expr})"
+physical_constant_template = "{name}"
+
+[syntax.constants]
+pi = "pi"
+e = "e"
+i = "i"
+I = "i"
+inf = "infinity"
+oo = "infinity"
+infinity = "infinity"
+golden_ratio = "golden"
+catalan = "catalan"
+
+[syntax.functions]
+sin = "sin({args})"
+cos = "cos({args})"
+tan = "tan({args})"
+cot = "cot({args})"
+sec = "sec({args})"
+csc = "csc({args})"
+asin = "asin({args})"
+arcsin = "asin({args})"
+acos = "acos({args})"
+arccos = "acos({args})"
+atan = "atan({args})"
+arctan = "atan({args})"
+sinh = "sinh({args})"
+cosh = "cosh({args})"
+tanh = "tanh({args})"
+asinh = "asinh({args})"
+acosh = "acosh({args})"
+atanh = "atanh({args})"
+ln = "ln({args})"
+# Schema v1 has one template per function name. Runtime lowering also accepts
+# binary `log(x, base)` -> `ln(x)/ln(base)`; this template records the unary
+# form only and rejects extra arguments instead of mis-lowering them.
+log = "ln({0})"
+exp = "exp({args})"
+sqrt = "sqrt({args})"
+abs = "abs({args})"
+round = "round({args})"
+floor = "floor({args})"
+ceil = "ceil({args})"
+sgn = "sgn({args})"
+gcd = "gcd({args})"
+lcm = "lcm({args})"
+mod = "mod({args})"
+gamma = "gamma({args})"
+erf = "erf({args})"
+conjugate = "conj({args})"
+conj = "conj({args})"
+real_part = "re({args})"
+re = "re({args})"
+imag_part = "im({args})"
+im = "im({args})"
+arg = "arg({args})"
+polar = "{0}*exp(i*{1})"
+rect = "{0}*cos({1})+i*{0}*sin({1})"
+binom = "comb({args})"
+choose = "comb({args})"
+factorial = "factorial({args})"
+Factorial = "factorial({args})"
+perm = "perm({args})"
+arrangements = "perm({args})"
+falling_factorial = "factorial({0})/factorial({0}-{1})"
+rising_factorial = "gamma({0}+{1})/gamma({0})"
+# Schema v1 cannot express variadic `factorial(sum)/product(factorials)`.
+# Runtime lowering accepts `multinomial(k1, k2, ...)` with 2+ arguments; this
+# template records only the canonical 3-argument formula and runtime lowering
+# remains authoritative for other arities.
+multinomial = "factorial({0}+{1}+{2})/(factorial({0})*factorial({1})*factorial({2}))"
+simplify = "{args}"
+expand = "{args}"
+solve = "solve({args})"
+diff = "diff({args})"
+integrate = "integrate({args})"
+sum = "sum({args})"
+product = "product({args})"

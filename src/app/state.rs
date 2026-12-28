@@ -64,6 +64,8 @@ pub struct Settings {
     #[serde(default)]
     pub maxima_path: Option<String>,
     #[serde(default)]
+    pub qalc_path: Option<String>,
+    #[serde(default)]
     pub pandoc: Option<String>,
     #[serde(default)]
     pub tour_completed: bool,
@@ -86,6 +88,7 @@ impl Default for Settings {
             sage_python: None,
             sympy_python: None,
             maxima_path: None,
+            qalc_path: None,
             pandoc: None,
             tour_completed: false,
             export_format: ExportFormat::Pdf,
@@ -111,6 +114,9 @@ impl Settings {
             .and_then(|value| normalize_interpreter_override(&value));
         self.maxima_path = self
             .maxima_path
+            .and_then(|value| normalize_interpreter_override(&value));
+        self.qalc_path = self
+            .qalc_path
             .and_then(|value| normalize_interpreter_override(&value));
         self
     }
@@ -391,6 +397,7 @@ pub fn outcome_from_result_for_backend(
                     BackendId::Sage => "Sage error".to_string(),
                     BackendId::SymPy => "SymPy error".to_string(),
                     BackendId::Maxima => "Maxima error".to_string(),
+                    BackendId::Qalculate => "Qalculate! error".to_string(),
                 }),
         },
         Ok(result) => {

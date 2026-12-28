@@ -5352,16 +5352,27 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
     let config = dir.join("config");
     let mut app = LocalCasApp::test_app(&ctx);
     app.config_dir = config.clone();
-    type SpawnRecord = (BackendId, Option<String>, Option<String>);
+    type SpawnRecord = (
+        BackendId,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
-    app.backend_factory = Arc::new(move |id, sage_python, sympy_python, _maxima_path| {
-        spawns_clone
-            .lock()
-            .unwrap()
-            .push((id, sage_python, sympy_python));
-        BackendHandle::fake(FakeConfig::new(id)).0
-    });
+    app.backend_factory = Arc::new(
+        move |id, sage_python, sympy_python, maxima_path, qalc_path| {
+            spawns_clone.lock().unwrap().push((
+                id,
+                sage_python,
+                sympy_python,
+                maxima_path,
+                qalc_path,
+            ));
+            BackendHandle::fake(FakeConfig::new(id)).0
+        },
+    );
 
     let size = egui::vec2(1000.0, 1000.0);
     let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
@@ -5389,6 +5400,7 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         "SymPy Python interpreter",
         "Sage Python interpreter",
         "Maxima executable",
+        "Qalculate! executable",
         "Active: Starting…",
     ] {
         assert!(all.contains(needle), "settings missing {needle:?}: {all}");
@@ -5459,7 +5471,9 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         &[(
             BackendId::SymPy,
             None,
-            Some("/custom/sympy-python".to_string())
+            Some("/custom/sympy-python".to_string()),
+            None,
+            None
         )]
     );
     let loaded = load_settings(&config);
@@ -5495,7 +5509,9 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         Some((
             BackendId::SymPy,
             None,
-            Some("/second/sympy-python".to_string())
+            Some("/second/sympy-python".to_string()),
+            None,
+            None
         ))
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -5551,6 +5567,25 @@ fn status_header_shows_active_backend_name_version_and_error_states() {
             ),
             "Maxima not found — check Settings",
         ),
+        (
+            BackendId::Qalculate,
+            BackendStatus::Ready {
+                version: "Qalculate! 5.13.1".to_string(),
+            },
+            "● Qalculate! 5.13.1",
+        ),
+        (
+            BackendId::Qalculate,
+            BackendStatus::Error(
+                "failed to find a Qalculate! interpreter: install Qalculate! or set the Qalculate! executable path in Settings".to_string(),
+            ),
+            "Qalculate! not found — check Settings",
+        ),
+        (
+            BackendId::Qalculate,
+            BackendStatus::Error("worker crashed".to_string()),
+            "Qalculate! error — check Settings",
+        ),
     ] {
         let mut app = LocalCasApp::test_app(&ctx);
         app.active_backend = backend;
@@ -5568,7 +5603,7 @@ fn status_header_shows_active_backend_name_version_and_error_states() {
 fn history_provenance_badges_render_for_mixed_backends_in_all_surfaces() {
     use crate::cas::fake::FakeConfig;
 
-    let size = egui::vec2(520.0, 1300.0);
+    let size = egui::vec2(520.0, 1800.0);
     for scheme_id in ["dark_laboratory", "white_paper"] {
         for layout in [LayoutMode::Rail, LayoutMode::Desk] {
             let ctx = egui::Context::default();
@@ -5584,8 +5619,11 @@ fn history_provenance_badges_render_for_mixed_backends_in_all_surfaces() {
             let mut maxima = terminal_entry(3);
             maxima.backend = BackendId::Maxima;
             maxima.input = "x^3".to_string();
-            app.session = Session::new(vec![sage, sympy, maxima]);
-            app.session.select(Some(3));
+            let mut qalculate = terminal_entry(4);
+            qalculate.backend = BackendId::Qalculate;
+            qalculate.input = "x^4".to_string();
+            app.session = Session::new(vec![sage, sympy, maxima, qalculate]);
+            app.session.select(Some(4));
             // Switching the active backend must not erase per-entry badges.
             let handle = BackendHandle::fake(FakeConfig::sympy()).0;
             app.switch_backend(BackendId::SymPy, handle);
@@ -5604,6 +5642,14 @@ fn history_provenance_badges_render_for_mixed_backends_in_all_surfaces() {
             assert!(
                 all.contains(&"Maxima"),
                 "{scheme_id} {layout:?}: missing Maxima badge; texts: {all:?}"
+            );
+            assert!(
+                all.contains(&"Qalculate!"),
+                "{scheme_id} {layout:?}: missing Qalculate! badge; texts: {all:?}"
+            );
+            assert!(
+                all.contains(&"Copy Qalculate"),
+                "{scheme_id} {layout:?}: missing Copy Qalculate label; texts: {all:?}"
             );
         }
     }
@@ -5981,6 +6027,16 @@ fn desk_history_tooltip_uses_entry_backend_code_label() {
     for (backend, expected, leaked) in [
         (BackendId::Sage, "Sage: x**2", "SymPy code: x**2"),
         (BackendId::SymPy, "SymPy code: x**2", "Sage: x**2"),
+        (
+            BackendId::Maxima,
+            "Maxima code: x**2",
+            "Qalculate! code: x**2",
+        ),
+        (
+            BackendId::Qalculate,
+            "Qalculate! code: x**2",
+            "Maxima code: x**2",
+        ),
     ] {
         let ctx = egui::Context::default();
         ctx.all_styles_mut(|style| {
@@ -6044,16 +6100,27 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
     let config = dir.join("config");
     let mut app = LocalCasApp::test_app(&ctx);
     app.config_dir = config.clone();
-    type SpawnRecord = (BackendId, Option<String>, Option<String>, Option<String>);
+    type SpawnRecord = (
+        BackendId,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
     let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
     let spawns_clone = spawns.clone();
-    app.backend_factory = Arc::new(move |id, sage_python, sympy_python, maxima_path| {
-        spawns_clone
-            .lock()
-            .unwrap()
-            .push((id, sage_python, sympy_python, maxima_path));
-        BackendHandle::fake(FakeConfig::new(id)).0
-    });
+    app.backend_factory = Arc::new(
+        move |id, sage_python, sympy_python, maxima_path, qalc_path| {
+            spawns_clone.lock().unwrap().push((
+                id,
+                sage_python,
+                sympy_python,
+                maxima_path,
+                qalc_path,
+            ));
+            BackendHandle::fake(FakeConfig::new(id)).0
+        },
+    );
 
     let size = egui::vec2(1000.0, 1000.0);
     let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
@@ -6096,7 +6163,8 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
             BackendId::Maxima,
             None,
             None,
-            Some("/custom/maxima".to_string())
+            Some("/custom/maxima".to_string()),
+            None
         )]
     );
     let loaded = load_settings(&config);
@@ -6145,7 +6213,8 @@ fn maxima_backend_selection_saves_path_persists_and_uses_maxima_lowering() {
             BackendId::Maxima,
             None,
             None,
-            Some("/second/maxima".to_string())
+            Some("/second/maxima".to_string()),
+            None
         ))
     );
     assert_eq!(
@@ -6448,6 +6517,536 @@ fn maxima_sage_switching_preserves_provenance_cancels_pending_and_renders_all_la
                     assert!(
                         all.contains(&"Maxima"),
                         "{scheme_id} {layout:?}: missing Maxima badge; texts: {all:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn qalculate_backend_selection_saves_path_persists_and_uses_qalculate_lowering() {
+    use crate::cas::fake::FakeConfig;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("settings-qalculate-swap");
+    let config = dir.join("config");
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config.clone();
+    type SpawnRecord = (
+        BackendId,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_clone = spawns.clone();
+    app.backend_factory = Arc::new(
+        move |id, sage_python, sympy_python, maxima_path, qalc_path| {
+            spawns_clone.lock().unwrap().push((
+                id,
+                sage_python,
+                sympy_python,
+                maxima_path,
+                qalc_path,
+            ));
+            BackendHandle::fake(FakeConfig::new(id)).0
+        },
+    );
+
+    let size = egui::vec2(1000.0, 1000.0);
+    let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+        let output = ctx.run_ui(raw_input(size, events), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        let texts = rendered_texts(&output);
+        output.drop_without_applying_deltas();
+        texts
+    };
+
+    app.open_settings(&ctx);
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Qalculate!"), "{all}");
+    assert!(all.contains("Qalculate! executable"), "{all}");
+
+    app.settings_backend = BackendId::Qalculate;
+    app.settings_qalc_path = "  /custom/qalc  ".to_string();
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(all.contains("Qalculate! supports:"), "{all}");
+    assert!(all.contains("Unavailable in Qalculate!:"), "{all}");
+    assert!(all.contains("units and conversions"), "{all}");
+    assert!(
+        !all.contains("Unavailable in Qalculate!: units and conversions"),
+        "{all}"
+    );
+    assert!(all.contains("physical constants catalog"), "{all}");
+    assert!(
+        all.contains("Save switches the active backend to Qalculate!."),
+        "{all}"
+    );
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(app.settings.backend, BackendId::Qalculate);
+    assert_eq!(app.settings.qalc_path.as_deref(), Some("/custom/qalc"));
+    assert_eq!(app.active_backend, BackendId::Qalculate);
+    assert_eq!(app.bridge.id(), BackendId::Qalculate);
+    assert_eq!(
+        spawns.lock().unwrap().as_slice(),
+        &[(
+            BackendId::Qalculate,
+            None,
+            None,
+            None,
+            Some("/custom/qalc".to_string())
+        )]
+    );
+    let loaded = load_settings(&config);
+    assert_eq!(loaded.backend, BackendId::Qalculate);
+    assert_eq!(loaded.qalc_path.as_deref(), Some("/custom/qalc"));
+
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "Qalculate! 5.13.1".to_string()
+        }
+    );
+    let header = render_header(&ctx, &mut app, size, vec![]);
+    assert!(
+        header.iter().any(|(text, _)| text == "● Qalculate! 5.13.1"),
+        "header: {:?}",
+        header.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+
+    app.submit_derived_input("int x dx".to_string());
+    let submitted = app.session.entries.last().expect("submitted");
+    assert_eq!(submitted.backend, BackendId::Qalculate);
+    assert_eq!(submitted.sage_display, "integrate(x)");
+    app.poll_bridge_events();
+    assert!(matches!(
+        app.session.entries.last().map(|entry| &entry.outcome),
+        Some(Outcome::Value { .. })
+    ));
+
+    // Saving a changed Qalculate executable restarts the active worker; saving
+    // it unchanged does not respawn.
+    app.open_settings(&ctx);
+    app.settings_qalc_path = "  /second/qalc  ".to_string();
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(spawns.lock().unwrap().len(), 2);
+    assert_eq!(
+        spawns.lock().unwrap().last().cloned(),
+        Some((
+            BackendId::Qalculate,
+            None,
+            None,
+            None,
+            Some("/second/qalc".to_string())
+        ))
+    );
+    assert_eq!(
+        load_settings(&config).qalc_path.as_deref(),
+        Some("/second/qalc")
+    );
+    app.open_settings(&ctx);
+    let _ = render(&mut app, vec![]);
+    let texts = render(&mut app, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render(&mut app, events);
+    }
+    assert_eq!(
+        spawns.lock().unwrap().len(),
+        2,
+        "saving an unchanged Qalculate executable must not respawn"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn qalculate_capability_units_constants_pickers_next_steps_inline_help_and_quick_fixes() {
+    use crate::cas::fake::FakeConfig;
+
+    let size = egui::vec2(1100.0, 760.0);
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        let handle = BackendHandle::fake(FakeConfig::qalculate()).0;
+        app.switch_backend(BackendId::Qalculate, handle);
+        app.poll_bridge_events();
+        assert_eq!(
+            app.status,
+            BackendStatus::Ready {
+                version: "Qalculate! 5.13.1".to_string()
+            }
+        );
+        assert_eq!(
+            app.browser
+                .constants_catalog
+                .qalculate_catalog_entries()
+                .count(),
+            24
+        );
+        assert_eq!(app.browser.constants_catalog.sage_entries().count(), 0);
+        assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 0);
+        assert_eq!(app.browser.constants_status, ConstantsLoadState::Ready);
+
+        // Scalar next steps keep Differentiate/Integrate/Solve = 0 and omit Plot.
+        let mut scalar = next_steps_entry(110, "x^2 - 1");
+        scalar.backend = BackendId::Qalculate;
+        app.session = Session::new(vec![scalar]);
+        app.session.select(Some(110));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        for label in [
+            "Next steps",
+            "Differentiate",
+            "Integrate",
+            "Solve = 0",
+            "Copy Qalculate",
+        ] {
+            assert!(
+                all.contains(&label),
+                "{layout:?}: missing `{label}`; texts: {all:?}"
+            );
+        }
+        assert!(
+            !all.contains(&"Plot"),
+            "{layout:?}: Plot must be omitted for Qalculate!; texts: {all:?}"
+        );
+
+        // Matrix next steps are filtered out because matrices are disabled.
+        let mut matrix = next_steps_entry(111, "[1,2;3,4]");
+        matrix.backend = BackendId::Qalculate;
+        app.session = Session::new(vec![matrix]);
+        app.session.select(Some(111));
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            !all.contains(&"Next steps"),
+            "{layout:?}: matrix next steps must be absent; texts: {all:?}"
+        );
+        for label in ["det", "inverse", "eigenvalues", "transpose"] {
+            assert!(
+                !all.contains(&label),
+                "{layout:?}: unexpected matrix action {label}; texts: {all:?}"
+            );
+        }
+
+        // Units capabilities keep next steps conversion and the Convert picker usable.
+        let mut quantity = next_steps_entry(112, "5 m");
+        quantity.backend = BackendId::Qalculate;
+        app.session = Session::new(vec![quantity]);
+        app.session.select(Some(112));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.contains(&"Next steps") && all.contains(&"Convert to…"),
+            "{layout:?}: missing conversion action; texts: {all:?}"
+        );
+        app.result_unit_picker = Some(crate::app::ResultUnitPickerState {
+            entry_id: 112,
+            source: "5 m".to_string(),
+            dimension: crate::mathlang::units::UnitDimension::LENGTH,
+            query: String::new(),
+            selected: 0,
+            anchor: egui::Rect::from_min_size(egui::pos2(40.0, 60.0), egui::vec2(80.0, 24.0)),
+        });
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.contains(&"Convert to"),
+            "{layout:?}: picker header missing"
+        );
+        assert!(
+            all.iter().any(|text| text.starts_with("ft  —")),
+            "{layout:?}: compatible unit rows missing; texts: {all:?}"
+        );
+        assert!(
+            !all.iter()
+                .any(|text| text.contains("unsupported by Qalculate! backend")),
+            "{layout:?}: units should be supported; texts: {all:?}"
+        );
+        app.result_unit_picker = None;
+        app.input.clear();
+        app.assist_popup = None;
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        warm_assist_input(&ctx, &mut app, layout, size);
+
+        // `unit(` picker opens with rows because units/conversions are supported.
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("unit(")]);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .unwrap_or_else(|| panic!("{layout:?}: unit picker did not open"));
+        assert_eq!(popup.mode, crate::assist::PopupMode::Units);
+        assert!(!popup.rows.is_empty());
+        assert!(popup.rows.iter().any(|row| row.insert_text == "m"));
+        assert!(
+            !popup
+                .note
+                .as_deref()
+                .is_some_and(|note| note.contains("unsupported by Qalculate! backend")),
+            "{layout:?}: unexpected unit capability note: {:?}",
+            popup.note
+        );
+
+        // `#` picker lists the built-in Qalculate! catalog and aliases, with no
+        // stale Sage/SciPy rows.
+        app.input.clear();
+        app.assist_popup = None;
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#")]);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .unwrap_or_else(|| panic!("{layout:?}: constants picker did not open"));
+        assert_eq!(popup.mode, crate::assist::PopupMode::Constants);
+        assert!(popup.rows.iter().any(|row| row.insert_text == "#c"));
+        assert!(popup.rows.iter().any(|row| row.insert_text == "pi"));
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("spe")]);
+        let popup = app.assist_popup.as_ref().expect("#spe filtered picker");
+        assert_eq!(popup.query, "spe");
+        assert!(popup.rows.iter().any(|row| row.insert_text == "#c"));
+        assert!(popup
+            .rows
+            .iter()
+            .any(|row| row.insert_text == "#speed_of_light"));
+        let joined = texts
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            joined.contains("Qalculate! built-in catalog"),
+            "{layout:?}: missing Qalculate catalog provenance; texts: {joined}"
+        );
+        assert!(!joined.contains("Sage · exact"), "{layout:?}: {joined}");
+        assert!(!joined.contains("SciPy · CODATA"), "{layout:?}: {joined}");
+
+        // Inline `#c` help uses the Qalculate! entry and units/description.
+        app.assist_popup = None;
+        set_editor_input_at(&mut app, "#c", 2);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.iter().any(|text| {
+                text.contains("#c — Speed of light in vacuum, exact in SI")
+                    && text.contains("299792458 m/s")
+            }),
+            "{layout:?}: missing Qalculate inline help; texts: {all:?}"
+        );
+        assert!(
+            !all.contains(&INLINE_C_LINE),
+            "{layout:?}: stale Sage/SciPy inline help leaked; texts: {all:?}"
+        );
+
+        // Unsupported lowering diagnostics stay friendly in the editor card.
+        set_editor_input_at(&mut app, "factor(x^2 - 1)", "factor(x^2 - 1)".len());
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.iter()
+                .any(|text| text.contains("unsupported by Qalculate! backend")
+                    && text.contains("factor")
+                    && text.contains("SageMath")
+                    && text.contains("Settings")),
+            "{layout:?}: missing friendly lowering diagnostic; texts: {all:?}"
+        );
+
+        // Quick fixes for constants and units work with the Qalculate! catalog.
+        set_editor_input_at(&mut app, "#spe", 4);
+        assert!(
+            crate::assist::quick_fixes_for_diagnostics(
+                "#spe",
+                &app.diagnostics,
+                &app.browser.constants_catalog,
+            )
+            .iter()
+            .any(|fix| fix.label == "Replace with #c"),
+            "{layout:?}: missing #c quick fix; diagnostics: {:?}",
+            app.diagnostics
+        );
+        click_quick_fix(&ctx, &mut app, layout, size, "Replace with #c");
+        assert_eq!(app.input, "#c", "{layout:?}");
+        assert!(
+            app.diagnostics.is_empty(),
+            "{layout:?}: {:?}",
+            app.diagnostics
+        );
+
+        set_editor_input_at(&mut app, "unit(fot)", "unit(fot)".len());
+        click_quick_fix(&ctx, &mut app, layout, size, "Replace fot with ft");
+        assert_eq!(app.input, "unit(ft)", "{layout:?}");
+        assert!(
+            app.diagnostics.is_empty(),
+            "{layout:?}: {:?}",
+            app.diagnostics
+        );
+        assert_eq!(app.bridge.submitted_count(), 0, "{layout:?}");
+    }
+}
+
+#[test]
+fn qalculate_sage_switching_preserves_provenance_resets_constants_and_renders_all_layouts() {
+    use crate::cas::fake::{FakeBehavior, FakeConfig};
+
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+
+    // Start on Sage and complete one Sage entry.
+    app.submit_derived_input("2 + 5".to_string());
+    app.poll_bridge_events();
+    let sage_done = app.session.entries.last().expect("sage entry");
+    assert_eq!(sage_done.backend, BackendId::Sage);
+    assert_eq!(sage_done.sage_display, "2+5");
+    assert!(matches!(sage_done.outcome, Outcome::Value { .. }));
+
+    // Switch to Qalculate! with a fake worker; history survives, constants
+    // reset to the built-in Qalculate! catalog with no Sage/SciPy rows, and
+    // new submissions use Qalculate! lowering.
+    let handle = BackendHandle::fake(FakeConfig::qalculate()).0;
+    app.switch_backend(BackendId::Qalculate, handle);
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "Qalculate! 5.13.1".to_string()
+        }
+    );
+    assert_eq!(app.session.entries.len(), 1);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert_eq!(
+        app.browser
+            .constants_catalog
+            .qalculate_catalog_entries()
+            .count(),
+        24
+    );
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 0);
+    assert_eq!(app.browser.constants_status, ConstantsLoadState::Ready);
+
+    app.browser.reset_constants_for_restart();
+    assert_eq!(app.browser.constants_status, ConstantsLoadState::Ready);
+    assert_eq!(
+        app.browser
+            .constants_catalog
+            .qalculate_catalog_entries()
+            .count(),
+        24
+    );
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 0);
+    app.browser
+        .set_constants_bridge_error("Qalculate! worker failed".to_string());
+    assert_eq!(
+        app.browser
+            .constants_catalog
+            .qalculate_catalog_entries()
+            .count(),
+        24
+    );
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 0);
+    assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 0);
+    assert!(matches!(
+        app.browser.constants_status,
+        ConstantsLoadState::Error(_)
+    ));
+    app.browser.reset_constants_for_restart();
+    assert_eq!(app.browser.constants_status, ConstantsLoadState::Ready);
+
+    app.submit_derived_input("int y dy".to_string());
+    let (qid, q_display) = {
+        let pending = app.session.entries.last().expect("pending Qalculate entry");
+        assert_eq!(pending.backend, BackendId::Qalculate);
+        assert_eq!(pending.sage_display, "integrate(y)");
+        (pending.id, pending.sage_display.clone())
+    };
+    assert_eq!(q_display, "integrate(y)");
+    app.poll_bridge_events();
+    let q_done = app
+        .session
+        .entries
+        .iter()
+        .find(|entry| entry.id == qid)
+        .expect("completed Qalculate entry");
+    assert_eq!(q_done.backend, BackendId::Qalculate);
+    assert!(matches!(q_done.outcome, Outcome::Value { .. }));
+
+    // Switch back to Sage: historical provenance is preserved and new
+    // submissions use Sage lowering again.
+    let (sage_handle, _sage_control) =
+        BackendHandle::fake(FakeConfig::sage().with_behavior(FakeBehavior::manual_ok()));
+    app.switch_backend(BackendId::Sage, sage_handle);
+    app.poll_bridge_events();
+    assert_eq!(app.active_backend, BackendId::Sage);
+    assert_eq!(app.session.entries.len(), 2);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert_eq!(app.session.entries[1].backend, BackendId::Qalculate);
+    app.submit_derived_input("x^2".to_string());
+    let sage_pending = app.session.entries.last().expect("new Sage entry");
+    assert_eq!(sage_pending.backend, BackendId::Sage);
+    assert_eq!(sage_pending.sage_display, "x**2");
+    app.bridge.cancel(sage_pending.id);
+    app.poll_bridge_events();
+    app.session.select(Some(qid));
+
+    // Rail/Desk across schemes and narrow/wide viewports render without panic
+    // while history carries mixed Sage/Qalculate! provenance.
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.settings.layout = layout;
+            for (size, check_badges) in [
+                (egui::vec2(1100.0, 900.0), true),
+                (egui::vec2(720.0, 520.0), false),
+            ] {
+                let _ = chrome_texts(&ctx, &mut app, size);
+                let texts = chrome_texts(&ctx, &mut app, size);
+                if check_badges {
+                    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                    assert!(
+                        all.contains(&"SageMath"),
+                        "{scheme_id} {layout:?}: missing SageMath badge; texts: {all:?}"
+                    );
+                    assert!(
+                        all.contains(&"Qalculate!"),
+                        "{scheme_id} {layout:?}: missing Qalculate! badge; texts: {all:?}"
+                    );
+                    assert!(
+                        all.contains(&"Copy Qalculate"),
+                        "{scheme_id} {layout:?}: missing Copy Qalculate; texts: {all:?}"
                     );
                 }
             }

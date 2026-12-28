@@ -1,6 +1,6 @@
 # Syntax and operators
 
-Friendly input is whitespace-insensitive single-line math with live typesetting. This topic documents arithmetic operators, operator precedence, implicit multiplication, grouping, names, and unicode input. Parsing and preview are shared across backends; lowering targets the active backend (SageMath default, or SymPy or Maxima in Settings). Unsupported SymPy and Maxima feature families fail before worker dispatch with an unsupported diagnostic naming SageMath in Settings, and raw `sage:` input requires the SageMath backend.
+Friendly input is whitespace-insensitive single-line math with live typesetting. This topic documents arithmetic operators, operator precedence, implicit multiplication, grouping, names, and unicode input. Parsing and preview are shared across backends; lowering targets the active backend (SageMath default, or SymPy, Maxima, or Qalculate! in Settings). Unsupported SymPy, Maxima, and Qalculate! feature families fail before worker dispatch with an unsupported diagnostic naming SageMath in Settings, and raw `sage:` input requires the SageMath backend.
 
 ## Canonical syntax
 
@@ -20,9 +20,9 @@ Friendly input is whitespace-insensitive single-line math with live typesetting.
 - `^` binds tighter than unary minus, so `-x^2` means `-(x^2)`, while `(-x)^2` squares the negated value.
 - `!` binds tighter than `^`, so `-n!` is `-(n!)`, `2n!` is `2*(n!)`, and `n!^2` is `(n!)^2`.
 - Whitespace is ignored for arithmetic, but adjacency rules matter for units: attached unit exponents such as `m2` and `s-1` require no whitespace, while `5 m 2` is not exponent shorthand.
-- Identifiers may contain letters, digits after the first character, and underscores; unbound identifiers become symbolic variables automatically.
+- Identifiers may contain letters, digits after the first character, and underscores; on SageMath, SymPy, and Maxima unbound identifiers become symbolic variables automatically. Qalculate! limits free and bound symbolic names to `x`, `y`, `z`, and `n`; free identifiers that collide with Qalculate! units (including prefixed spellings such as `km`), physical constants, or functions (for example `m`, `s`, `c`, `G`, `alpha`, `eV`, or `sin`) are rejected in lowering with a Qalculate! diagnostic before worker dispatch, while `x`/`y`/`z`/`n` and supported math constants remain available. Other non-colliding names must be assigned first (`a = 5`), and assignments share a global namespace, so assigning `x` shadows bound `x` in later calculus. Unknown identifiers are rejected by Qalculate!'s token guard with a structured `QalculateError` before `qalc` can reinterpret them as units.
 - Names are case-sensitive; `pi` and `π` both denote pi, while `x` and `X` are different variables.
-- The input is a single line. Use `sage:` for multiple statements, definitions, inequalities, or general programming on SageMath; SymPy and Maxima reject raw backend code and support subsets documented in CAS backends. On Maxima, basic constants `pi`, `e`, `i`/`I`, and `inf` map to `%pi`, `%e`, `%i`, and `inf`, and named Sage constants such as `golden_ratio` are rejected.
+- The input is a single line. Use `sage:` for multiple statements, definitions, inequalities, or general programming on SageMath; SymPy, Maxima, and Qalculate! reject raw backend code and support subsets documented in CAS backends. On Maxima, basic constants `pi`, `e`, `i`/`I`, and `inf` map to `%pi`, `%e`, `%i`, and `inf`, and named Sage constants such as `golden_ratio` are rejected. On Qalculate!, `pi`, `e`, `i`/`I`, `golden_ratio` (lowered to `golden`), `catalan`, and `inf`/`oo`/`infinity` (lowered to `infinity`) are supported, while other named Sage constants are rejected.
 
 ## Sage equivalents
 
@@ -31,7 +31,7 @@ Friendly input is whitespace-insensitive single-line math with live typesetting.
 - `1/2x` lowers to `1/2*x` with left-associative implicit multiplication.
 - `2^3^2` lowers to `2**(3**2)`.
 - `5!` lowers to `factorial(5)`.
-- Greek `θ` lowers to `theta`, and `π` lowers to `pi`; on Maxima, `π`/`pi` lowers to `%pi`, `e` to `%e`, `i`/`I` to `%i`, and `inf`/`oo`/`infinity` to `inf`.
+- Greek `θ` lowers to `theta`, and `π` lowers to `pi`; on Maxima, `π`/`pi` lowers to `%pi`, `e` to `%e`, `i`/`I` to `%i`, and `inf`/`oo`/`infinity` to `inf`; on Qalculate!, `π`/`pi` lowers to `pi`, `e` to `e`, `i`/`I` to `i`, `golden_ratio` to `golden`, and `inf`/`oo`/`infinity` to `infinity`.
 
 ## Pitfalls and diagnostics
 
@@ -39,7 +39,7 @@ Friendly input is whitespace-insensitive single-line math with live typesetting.
 - `-x^2` is not `(-x)^2`; use parentheses to negate before squaring.
 - Prefix or lone `!` and double factorial `n!!` are rejected with positioned diagnostics; double factorial is out of scope (use `(n!)!` or `factorial(n)*factorial(n-1)`).
 - Semicolons have context-specific meanings: inside `[...]` they separate matrix rows, while inside `(...)` they form the binomial shortcut `(n; k)`.
-- Stray or malformed operators produce positioned parser diagnostics rather than being passed to the worker. Unsupported SymPy and Maxima feature families give positioned diagnostics naming the feature and SageMath in Settings, without calling the worker.
+- Stray or malformed operators produce positioned parser diagnostics rather than being passed to the worker. Unsupported SymPy, Maxima, and Qalculate! feature families give positioned diagnostics naming the feature and SageMath in Settings, without calling the worker. Qalculate! rejects `approx`, `factor`, `limit`, `taylor`, `nint`, `find_root`, `nsolve`, matrices, vectors, plots, raw code, systems, symbolic constant declarations, and non-`x`/`y`/`z`/`n` bound variables before dispatch.
 - A leading `name = expression` is a session assignment, and `name = const` is a symbolic constant declaration; use `==` for a top-level equation or `solve(...)` explicitly. The inline `Use == to solve` quick fix is offered only for a top-level single-`=` equation such as `x^2 = 4` and rewrites it to `x^2 == 4`; valid assignments and constant declarations stay untouched.
 - Missing closing parentheses or brackets are reported as positioned parser diagnostics. Inline quick fixes append the matching closer (`Add )` for `(2 + 3`, `Add ]` for `[1, 2`) or remove an unambiguous extra closer (`Remove )` for `2)`, `Remove ]` for `[1, 2]]`); every candidate must compile before it is shown, and invalid spans or mismatched delimiters such as `(2]` offer no fix.
 

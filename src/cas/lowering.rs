@@ -136,6 +136,37 @@ impl BackendLowering for MaximaLowering {
     }
 }
 
+/// Qalculate! backend lowering: shared friendly parse/LaTeX preview plus
+/// explicit Qalculate! expression generation and capability diagnostics.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct QalculateLowering;
+
+impl QalculateLowering {
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl BackendLowering for QalculateLowering {
+    fn id(&self) -> BackendId {
+        BackendId::Qalculate
+    }
+
+    fn lower(&self, input: &str) -> Result<LoweredCalculation, Vec<Diagnostic>> {
+        let (calculation, latex, input) = parse_and_preview(input)?;
+        let (display, code, kind) =
+            crate::mathlang::qalculate::calculation_to_qalculate(&calculation)
+                .map_err(|diagnostic| vec![diagnostic])?;
+        Ok(LoweredCalculation {
+            input,
+            latex,
+            display,
+            code,
+            kind,
+        })
+    }
+}
+
 #[cfg(test)]
 #[path = "lowering_tests.rs"]
 mod tests;

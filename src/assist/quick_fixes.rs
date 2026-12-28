@@ -349,12 +349,22 @@ fn constant_candidates(catalog: &ConstantsCatalog, query: &str) -> Vec<String> {
     let mut candidates = Vec::new();
 
     for (order, constant) in catalog.entries.iter().enumerate() {
-        if constant.source != ConstantSource::SciPy {
+        if !matches!(
+            constant.source,
+            ConstantSource::SciPy | ConstantSource::Qalculate
+        ) {
             continue;
         }
-        let replacement = constant_for_token(catalog, &format!("#{}", constant.name))
+        let token = if constant.source == ConstantSource::Qalculate
+            && constant.category != crate::constants::ConstantCategory::Physical
+        {
+            constant.insert.trim().to_string()
+        } else {
+            format!("#{}", constant.name)
+        };
+        let replacement = constant_for_token(catalog, &token)
             .map(|details| details.token)
-            .unwrap_or_else(|| format!("#{}", constant.name));
+            .unwrap_or(token);
         let mut terms: Vec<&str> = constant.aliases.iter().map(String::as_str).collect();
         terms.push(constant.name.as_str());
         for term in terms {
@@ -1084,10 +1094,12 @@ fn add_solve_for_fixes(
 
 fn is_catalog_constant_name(catalog: &ConstantsCatalog, name: &str) -> bool {
     catalog.entries.iter().any(|constant| {
-        constant.source == ConstantSource::Sage
-            && (constant.name == name
-                || constant.insert.trim_start_matches('#') == name
-                || constant.aliases.iter().any(|alias| alias == name))
+        matches!(
+            constant.source,
+            ConstantSource::Sage | ConstantSource::Qalculate
+        ) && (constant.name == name
+            || constant.insert.trim_start_matches('#') == name
+            || constant.aliases.iter().any(|alias| alias == name))
     })
 }
 
@@ -1958,6 +1970,27 @@ mod tests {
         assert!(quick_fixes_for_error("#foo_bar", &catalog, &[]).is_empty());
         assert!(quick_fixes_for_error("#zzzzzzzz", &catalog, &[]).is_empty());
         assert!(quick_fixes_for_error("#sped_of_light", &unavailable_catalog(), &[]).is_empty());
+    }
+
+    #[test]
+    fn runtime_unknown_physical_constant_suggests_qalculate_aliases_when_loaded() {
+        let catalog = crate::constants::ConstantsCatalog::static_qalculate_catalog();
+        let input = "#sped_of_light";
+        let fixes = quick_fixes_for_error(input, &catalog, &[]);
+        assert_eq!(fixes.len(), 1, "{fixes:?}");
+        let fix = &fixes[0];
+        assert_eq!(fix.kind, QuickFixKind::UnknownConstant);
+        assert_eq!(fix.label, "Replace with #c");
+        assert_eq!(fix.replacement, "#c");
+        assert_eq!(fix.new_input, "#c");
+        assert_fix_compiles_and_rewrites(input, fix);
+
+        assert!(quick_fixes_for_error("#c", &catalog, &[]).is_empty());
+        assert!(quick_fixes_for_error("#speed_of_light_in_vacuum", &catalog, &[]).is_empty());
+
+        let mut unavailable = catalog;
+        unavailable.available = false;
+        assert!(quick_fixes_for_error("#sped_of_light", &unavailable, &[]).is_empty());
     }
 
     #[test]

@@ -131,6 +131,7 @@ impl FakeConfig {
             BackendId::Sage => "10.10",
             BackendId::SymPy => "1.14.0",
             BackendId::Maxima => "Maxima 5.50.0",
+            BackendId::Qalculate => "Qalculate! 5.13.1",
         };
         Self {
             id,
@@ -151,6 +152,10 @@ impl FakeConfig {
 
     pub fn maxima() -> Self {
         Self::new(BackendId::Maxima)
+    }
+
+    pub fn qalculate() -> Self {
+        Self::new(BackendId::Qalculate)
     }
 
     pub fn with_version(mut self, version: impl Into<String>) -> Self {
