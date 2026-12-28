@@ -36,7 +36,7 @@ _MARKER_PREFIX = "@@LC|"
 
 _CONSTANTS_UNAVAILABLE_MESSAGE = "Physical constants are unavailable in the PARI/GP backend; select SageMath in Settings for physical constants."
 
-_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 _TOKEN_SCAN_RE = re.compile(
     r"[A-Za-z_][A-Za-z0-9_]*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
 )
@@ -352,7 +352,7 @@ _DANGEROUS_IDENTIFIERS = _GP_RESERVED_KEYWORDS | {
     "my",
 }
 
-_MARKER_TAIL_RE = re.compile(r"^(?:[A-Za-z0-9_]+)$")
+_MARKER_TAIL_RE = re.compile(r"[A-Za-z0-9_]+\Z")
 _DECIMAL_RE = re.compile(
     r"(?<![A-Za-z0-9_.])(\d+\.\d*|\.\d+)(?:\s*[eE]\s*([+-]?\d+))?(?![A-Za-z0-9_])"
 )
@@ -525,9 +525,13 @@ def _is_reserved_identifier(name):
 
 
 def _validate_assignment_name(name):
-    if not isinstance(name, str) or not _IDENTIFIER_RE.match(name):
+    if (
+        not isinstance(name, str)
+        or not _IDENTIFIER_RE.fullmatch(name)
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in name)
+    ):
         raise _PariGpFailure(
-            "ValueError", "invalid assignment name `%s`" % (name,)
+            "ValueError", "invalid assignment name %r" % (name,)
         )
     if (
         name in _ASSIGNMENT_RESERVED
@@ -955,10 +959,103 @@ class _GpSession:
 
     def _replay_history(self, proc):
         for name, code in self.history:
-            proc.send("%s = %s;" % (name, code))
-        proc.send('print("@@LC|REPLAY|");')
+            self._replay_assignment(proc, name, code)
+
+    def _replay_assignment(self, proc, name, code):
+        marker = self._next_marker(0)
+        prefix = _MARKER_PREFIX + marker + "|"
         timeout = max(2.0, _timeout_ms() / 1000.0)
-        self._wait_for_marker(proc, "@@LC|REPLAY|", timeout)
+        deadline = time.monotonic() + timeout
+        proc.clear_stderr()
+        try:
+            proc.send('print("@@LC|%s|BEGIN");' % (marker,))
+            ok_body = (
+                "lc_val = (%s); %s = lc_val; print(\"@@LC|%s|OK\")"
+                % (code, name, marker)
+            )
+            err_body = (
+                'print("@@LC|%s|ERR"); print(errname(E)); print(Str(E))'
+                % (marker,)
+            )
+            proc.send("iferr(%s, E, %s);" % (ok_body, err_body))
+            proc.send('print("@@LC|%s|END");' % (marker,))
+        except _GpDied as exc:
+            raise _PariGpFailure(
+                "ReplayError",
+                "PARI/GP process closed while replaying assignment `%s = %s`: %s"
+                % (name, code, exc),
+            )
+        saw_ok = False
+        saw_error = False
+        saw_end = False
+        current_tag = None
+        err_lines = []
+        while True:
+            if _SHUTDOWN.is_set():
+                raise _ShutdownRequested()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise _PariGpFailure(
+                    "ReplayError",
+                    "PARI/GP replay of assignment `%s = %s` timed out after %d ms"
+                    % (name, code, int(timeout * 1000)),
+                )
+            try:
+                line = proc.read_line(min(remaining, 0.05))
+            except _GpTimeout:
+                continue
+            if line is None:
+                raise _PariGpFailure(
+                    "ReplayError",
+                    "PARI/GP process closed output while replaying assignment `%s = %s`"
+                    % (name, code),
+                )
+            line = line.rstrip("\r\n")
+            if line.startswith(prefix):
+                rest = line[len(prefix) :]
+                if rest == "BEGIN":
+                    continue
+                if rest == "OK":
+                    saw_ok = True
+                    current_tag = "OK"
+                    continue
+                if rest == "ERR":
+                    saw_error = True
+                    current_tag = "ERR"
+                    continue
+                if rest == "END":
+                    saw_end = True
+                    break
+                continue
+            if current_tag == "ERR":
+                err_lines.append(line)
+        if saw_ok and saw_end and not saw_error:
+            return
+        if saw_error:
+            tag = err_lines[0].strip() if err_lines else "e_MISC"
+            message = "\n".join(err_lines[1:]) if len(err_lines) > 1 else ""
+            detail = _format_gp_error(tag, message)
+            raise _PariGpFailure(
+                "ReplayError",
+                "PARI/GP failed to replay assignment `%s = %s`: %s"
+                % (name, code, detail),
+            )
+        if saw_end:
+            detail = _clean_gp_stderr(proc.stderr_text())
+            if detail:
+                message = "PARI/GP syntax error: %s" % (" ".join(detail[:2]),)
+            else:
+                message = "PARI/GP syntax error: gp could not parse the replayed assignment"
+            raise _PariGpFailure(
+                "ReplayError",
+                "PARI/GP failed to replay assignment `%s = %s`: %s"
+                % (name, code, message),
+            )
+        raise _PariGpFailure(
+            "ReplayError",
+            "PARI/GP failed to replay assignment `%s = %s`: no result"
+            % (name, code),
+        )
 
     def start(self):
         self.process = self._spawn_process()
@@ -974,10 +1071,14 @@ class _GpSession:
             if self.history:
                 self._replay_history(proc)
             return None
+        except _ShutdownRequested:
+            raise
         except Exception as exc:
             if self.process is not None:
                 self.process.close()
                 self.process = None
+            if isinstance(exc, _PariGpFailure):
+                return "%s: %s" % (exc.kind, exc.message)
             return str(exc)
 
     def _ensure_process(self):
@@ -986,14 +1087,15 @@ class _GpSession:
             if err is not None:
                 raise _PariGpFailure(
                     "PariGpError",
-                    "failed to start PARI/GP process: %s" % (err,),
+                    "failed to start PARI/GP process with session replay: %s"
+                    % (err,),
                 )
         return self.process
 
     def _next_marker(self, request_id):
         self._counter += 1
         marker = "M%d_%d" % (self._counter, request_id)
-        if not _MARKER_TAIL_RE.match(marker):
+        if not _MARKER_TAIL_RE.fullmatch(marker):
             marker = "M%d" % (self._counter,)
         return marker
 
@@ -1028,7 +1130,7 @@ class _GpSession:
             if restart_err is not None:
                 raise _PariGpFailure(
                     "PariGpError",
-                    "PARI/GP process exited unexpectedly and could not be restarted: %s"
+                    "PARI/GP process exited unexpectedly and failed to restart with session replay: %s"
                     % (restart_err,),
                 )
             raise _PariGpFailure(
@@ -1048,7 +1150,13 @@ class _GpSession:
                 raise _ShutdownRequested()
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                self._restart_after_failure()
+                restart_err = self._restart_after_failure()
+                if restart_err is not None:
+                    raise _PariGpFailure(
+                        "PariGpError",
+                        "PARI/GP evaluation timed out after %d ms; gp failed to restart with session replay: %s"
+                        % (timeout_ms, restart_err),
+                    )
                 raise _PariGpFailure(
                     "Timeout",
                     "PARI/GP evaluation timed out after %d ms; gp was restarted and session assignments were replayed."
@@ -1063,7 +1171,7 @@ class _GpSession:
                 if restart_err is not None:
                     raise _PariGpFailure(
                         "PariGpError",
-                        "PARI/GP process exited unexpectedly and could not be restarted: %s"
+                        "PARI/GP process exited unexpectedly and failed to restart with session replay: %s"
                         % (restart_err,),
                     )
                 raise _PariGpFailure(

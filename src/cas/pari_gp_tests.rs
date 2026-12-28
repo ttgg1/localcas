@@ -237,7 +237,6 @@ fn pari_gp_worker_script_declares_proxy_protocol_helpers_and_pdeathsig() {
         "\"ERR\"",
         "\"END\"",
         "\"@@LC|READY|\"",
-        "\"@@LC|REPLAY|\"",
         "\"pong\"",
         "\"sage_version\"",
         "\"eval\"",
@@ -351,7 +350,20 @@ for good in (
 
 validate_tokens("x + y*2")
 validate_assignment_name("x")
-for bad_name in ("sin", "lc_val", "Pi", "e", "system", "golden_ratio", "9x", "a b"):
+for bad_name in (
+    "sin",
+    "lc_val",
+    "Pi",
+    "e",
+    "system",
+    "golden_ratio",
+    "9x",
+    "a b",
+    "x\n",
+    "x\r",
+    "x\t",
+    "x\x00",
+):
     try:
         validate_assignment_name(bad_name)
     except Exception as exc:
@@ -394,6 +406,151 @@ assert response["error"]["message"] == "Physical constants are unavailable in th
 assert "PARI/GP" in unsupported_message("plots")
 assert "SageMath" in unsupported_message("plots")
 assert clean_stderr("  ***   syntax error, unexpected end of file\n  ***   at top-level: 1+\n  ***                      ^---\n") == ["syntax error, unexpected end of file"]
+
+_GpSession = ns["_GpSession"]
+_GpTimeout = ns["_GpTimeout"]
+
+class ReplayFakeProc:
+    def __init__(self, ok=False, tag="e_INV", message='error("replay failed")', fail_syntax=False):
+        self.ok = ok
+        self.tag = tag
+        self.message = message
+        self.fail_syntax = fail_syntax
+        self.sent = []
+        self.closed = False
+        self._lines = []
+        self._marker = None
+
+    def send(self, line):
+        self.sent.append(line)
+        index = line.find("@@LC|")
+        if index != -1:
+            rest = line[index + 5 :]
+            end = rest.find("|")
+            if end != -1:
+                marker = rest[:end]
+                if marker not in ("READY", "REPLAY"):
+                    self._marker = marker
+        if "|END" in line:
+            marker = self._marker or "M0"
+            self._lines = ["@@LC|%s|BEGIN" % marker]
+            if self.fail_syntax:
+                pass
+            elif self.ok:
+                self._lines.append("@@LC|%s|OK" % marker)
+            else:
+                self._lines.extend(["@@LC|%s|ERR" % marker, self.tag, self.message])
+            self._lines.append("@@LC|%s|END" % marker)
+
+    def read_line(self, timeout):
+        if not self._lines:
+            raise _GpTimeout()
+        return self._lines.pop(0)
+
+    def clear_stderr(self):
+        pass
+
+    def stderr_text(self):
+        return "  ***   syntax error, unexpected ')': iferr(...\n" if self.fail_syntax else ""
+
+    def close(self):
+        self.closed = True
+
+class TimeoutFakeProc:
+    def __init__(self):
+        self.sent = []
+        self.closed = False
+
+    def send(self, line):
+        self.sent.append(line)
+
+    def read_line(self, timeout):
+        raise _GpTimeout()
+
+    def clear_stderr(self):
+        pass
+
+    def stderr_text(self):
+        return ""
+
+    def close(self):
+        self.closed = True
+
+session = _GpSession("fake-gp", {})
+session.history = [("x", "1")]
+ok_proc = ReplayFakeProc(ok=True)
+session._spawn_process = lambda: ok_proc
+assert session._restart_after_failure() is None
+assert session.process is ok_proc
+assert any("iferr(" in line and "lc_val" in line for line in ok_proc.sent)
+assert any("x = lc_val" in line for line in ok_proc.sent)
+
+failed_session = _GpSession("fake-gp", {})
+failed_session.history = [("x", "1")]
+bad_proc = ReplayFakeProc(ok=False, tag="e_INV", message='error("replay failed")')
+failed_session._spawn_process = lambda: bad_proc
+replay_error = failed_session._restart_after_failure()
+assert replay_error is not None
+assert "ReplayError" in replay_error, replay_error
+assert "failed to replay assignment `x = 1`" in replay_error, replay_error
+assert "e_INV" in replay_error and "replay failed" in replay_error, replay_error
+assert failed_session.process is None
+assert bad_proc.closed is True
+
+syntax_session = _GpSession("fake-gp", {})
+syntax_session.history = [("x", "1")]
+syntax_proc = ReplayFakeProc(fail_syntax=True)
+syntax_session._spawn_process = lambda: syntax_proc
+syntax_error = syntax_session._restart_after_failure()
+assert syntax_error is not None and "syntax error" in syntax_error, syntax_error
+assert syntax_session.process is None
+
+spawn_session = _GpSession("fake-gp", {})
+def spawn_boom():
+    raise RuntimeError("spawn boom")
+spawn_session._spawn_process = spawn_boom
+spawn_error = spawn_session._restart_after_failure()
+assert spawn_error is not None and "spawn boom" in spawn_error, spawn_error
+assert spawn_session.process is None
+
+ns["os"].environ["LOCALCAS_GP_TIMEOUT_MS"] = "20"
+timeout_session = _GpSession("fake-gp", {})
+timeout_session.history = [("x", "1")]
+timeout_proc = TimeoutFakeProc()
+timeout_session.process = timeout_proc
+timeout_replay_proc = ReplayFakeProc(ok=False, tag="e_INV", message='error("replay failed")')
+timeout_session._spawn_process = lambda: timeout_replay_proc
+try:
+    timeout_session.evaluate("1+1", "expression", None, 1)
+except Exception as exc:
+    timeout_message = str(exc)
+else:
+    raise AssertionError("expected timeout restart failure")
+del ns["os"].environ["LOCALCAS_GP_TIMEOUT_MS"]
+assert "PARI/GP evaluation timed out after 20 ms" in timeout_message, timeout_message
+assert "failed to restart with session replay" in timeout_message, timeout_message
+assert "failed to replay assignment `x = 1`" in timeout_message, timeout_message
+assert "was restarted and session assignments were replayed" not in timeout_message, timeout_message
+assert timeout_proc.closed is True
+assert timeout_replay_proc.closed is True
+assert timeout_session.process is None
+
+ns["os"].environ["LOCALCAS_GP_TIMEOUT_MS"] = "20"
+ok_timeout_session = _GpSession("fake-gp", {})
+ok_timeout_session.history = [("x", "1")]
+ok_timeout_proc = TimeoutFakeProc()
+ok_timeout_session.process = ok_timeout_proc
+ok_restart_proc = ReplayFakeProc(ok=True)
+ok_timeout_session._spawn_process = lambda: ok_restart_proc
+try:
+    ok_timeout_session.evaluate("1+1", "expression", None, 1)
+except Exception as exc:
+    ok_timeout_message = str(exc)
+else:
+    raise AssertionError("expected timeout failure")
+del ns["os"].environ["LOCALCAS_GP_TIMEOUT_MS"]
+assert ok_timeout_message == "PARI/GP evaluation timed out after 20 ms; gp was restarted and session assignments were replayed.", ok_timeout_message
+assert ok_timeout_session.process is ok_restart_proc
 "#;
     let mut child = match Command::new("python3")
         .args(["-c", harness])
