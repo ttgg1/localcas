@@ -23,6 +23,7 @@ use crate::mathlang::{compile, expression_free_variables, parse};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum QuickFixKind {
     NameTypo,
+    UnitTypo,
     Delimiter,
     EquationOperator,
     ConversionTarget,
@@ -87,6 +88,7 @@ pub fn quick_fixes_for_diagnostics(
 
     for diagnostic in diagnostics {
         if counts_for(&counts, QuickFixKind::NameTypo) >= 3
+            && counts_for(&counts, QuickFixKind::UnitTypo) >= 3
             && counts_for(&counts, QuickFixKind::UnknownConstant) >= 3
             && counts_for(&counts, QuickFixKind::Delimiter) >= 3
             && counts_for(&counts, QuickFixKind::EquationOperator) >= 3
@@ -482,7 +484,7 @@ fn add_unit_typo_fixes(
         return;
     }
     for replacement in unit_candidates(query) {
-        if counts_for(counts, QuickFixKind::NameTypo) >= 3 {
+        if counts_for(counts, QuickFixKind::UnitTypo) >= 3 {
             break;
         }
         let label = format!("Replace {query} with {replacement}");
@@ -491,7 +493,7 @@ fn add_unit_typo_fixes(
         ));
         let Some(fix) = build_fix(
             input,
-            QuickFixKind::NameTypo,
+            QuickFixKind::UnitTypo,
             label,
             tooltip,
             diagnostic.span,
@@ -1465,7 +1467,7 @@ mod tests {
             let fixes = diagnostic_fixes(input, &catalog);
             assert_eq!(fixes.len(), 1, "{input}: {fixes:?}");
             let fix = &fixes[0];
-            assert_eq!(fix.kind, QuickFixKind::NameTypo);
+            assert_eq!(fix.kind, QuickFixKind::UnitTypo);
             assert_eq!(fix.label, expected_label);
             assert_eq!(fix.new_input, expected_new);
             assert_eq!(fix.replacement, replacement);

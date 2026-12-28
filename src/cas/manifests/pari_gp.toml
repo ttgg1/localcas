@@ -1,0 +1,164 @@
+schema_version = 1
+
+[backend]
+id = "pari_gp"
+display_name = "PARI/GP"
+raw_code_label = "raw PARI/GP code"
+thread_prefix = "pari_gp"
+
+[discovery]
+probe = "import subprocess, sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)"
+missing_interpreter_error = "failed to find a PARI/GP interpreter: no PARI/GP interpreter was found; install PARI/GP (for example the pari-gp package) or set an override path in Settings (PARI/GP executable); tried: {failures}"
+discovery_error = "failed to find a PARI/GP interpreter: {err}"
+
+# Schema v1 discovery describes the Python 3 proxy interpreter. The gp
+# executable is validated at runtime (`gp --version`) by the backend's custom
+# discovery hook, which tries an explicit override or LOCALCAS_GP_PATH first
+# and then `gp` and `/usr/bin/gp`.
+[[discovery.candidates]]
+program = "python3"
+
+[[discovery.candidates]]
+program = "python"
+
+[[discovery.candidates]]
+program = "/usr/bin/python"
+
+[worker]
+protocol = "json_lines"
+embedded_script = "src/cas/worker/pari_gp_worker.py"
+startup_timeout_secs = 60
+args = []
+
+[capabilities]
+cancellation_strategy = "kill_and_replay"
+symbolic_evaluation = true
+numeric_evaluation = true
+exact_rationals = true
+calculus = false
+matrices = true
+solve = false
+odes = false
+pdes = false
+vectors = false
+complex = true
+combinatorics = true
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = false
+plots = false
+raw_code = false
+session_assignments = true
+replay = true
+advanced_helpers = false
+
+[syntax]
+raw_prefix = "pari_gp:"
+assignment_template = "{name} = {value}"
+# Schema v1 requires constant_template even though the PARI/GP runtime
+# lowering rejects constant declarations (`phi = const`); runtime lowering is
+# authoritative.
+constant_template = "const('{name}')"
+call_template = "{name}({args})"
+equation_operator = "="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "({expr})!"
+physical_constant_template = "'{name}"
+
+[syntax.constants]
+pi = "Pi"
+e = "exp(1)"
+i = "I"
+I = "I"
+inf = "oo"
+oo = "oo"
+infinity = "oo"
+
+[syntax.functions]
+sin = "sin({args})"
+cos = "cos({args})"
+tan = "tan({args})"
+asin = "asin({args})"
+arcsin = "asin({args})"
+acos = "acos({args})"
+arccos = "acos({args})"
+atan = "atan({args})"
+arctan = "atan({args})"
+sinh = "sinh({args})"
+cosh = "cosh({args})"
+tanh = "tanh({args})"
+asinh = "asinh({args})"
+acosh = "acosh({args})"
+atanh = "atanh({args})"
+exp = "exp({args})"
+sqrt = "sqrt({args})"
+gamma = "gamma({args})"
+ln = "log({args})"
+# Schema v1 has one template per function name. Runtime lowering also accepts
+# binary `log(x, base)` -> `log(x)/log(base)`; this template records the unary
+# form only and rejects extra arguments instead of mis-lowering them.
+log = "log({0})"
+abs = "abs({args})"
+round = "round({args})"
+floor = "floor({args})"
+ceil = "ceil({args})"
+sgn = "sign({args})"
+simplify = "simplify({args})"
+expand = "({0})"
+factor = "factor({args})"
+# Runtime lowering folds variadic gcd/lcm into nested binary calls; the
+# manifest template records the canonical two-argument form.
+gcd = "gcd({0}, {1})"
+lcm = "lcm({0}, {1})"
+mod = "lift(Mod({0}, {1}))"
+isprime = "isprime({args})"
+nextprime = "nextprime({args})"
+precprime = "precprime({args})"
+prime = "prime({args})"
+primepi = "primepi({args})"
+eulerphi = "eulerphi({args})"
+numdiv = "numdiv({args})"
+moebius = "moebius({args})"
+polroots = "polroots({args})"
+valuation = "valuation({0}, {1})"
+polresultant = "polresultant({args})"
+poldegree = "poldegree({args})"
+polcoeff = "polcoeff({args})"
+pollead = "pollead({args})"
+subst = "subst({0}, {1}, {2})"
+det = "matdet({args})"
+transpose = "mattranspose({args})"
+inverse = "({0})^-1"
+rank = "matrank({args})"
+trace = "trace({args})"
+charpoly = "charpoly({args})"
+eigenvalues = "polroots(charpoly({args}))"
+conjugate = "conj({args})"
+conj = "conj({args})"
+real_part = "real({args})"
+re = "real({args})"
+imag_part = "imag({args})"
+im = "imag({args})"
+arg = "arg({args})"
+polar = "{0}*exp(I*({1}))"
+rect = "{0}*cos({1})+I*{0}*sin({1})"
+binom = "binomial({0}, {1})"
+choose = "binomial({0}, {1})"
+factorial = "({0})!"
+Factorial = "({0})!"
+perm = "{0}!/({0}-{1})!"
+arrangements = "{0}!/({0}-{1})!"
+falling_factorial = "{0}!/({0}-{1})!"
+rising_factorial = "({0}+{1}-1)!/({0}-1)!"
+# Schema v1 cannot express variadic `(sum)!/(product factorials)`. Runtime
+# lowering accepts `multinomial(k1, k2, ...)` with 2+ arguments; this template
+# records only the canonical 3-argument formula and runtime lowering remains
+# authoritative for other arities.
+multinomial = "({0}+{1}+{2})!/({0}!*{1}!*{2}!)"

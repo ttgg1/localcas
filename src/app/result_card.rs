@@ -257,7 +257,12 @@ fn error_actions_with_capabilities(
     let mut request = None;
     let mut fixes = quick_fixes_for_error(&entry.input, catalog, session_names);
     if !capabilities.supports(BackendFeature::UnitsConversions) {
-        fixes.retain(|fix| fix.kind != QuickFixKind::ConversionTarget);
+        fixes.retain(|fix| {
+            !matches!(
+                fix.kind,
+                QuickFixKind::ConversionTarget | QuickFixKind::UnitTypo
+            )
+        });
     }
     ui.horizontal_wrapped(|ui| {
         copy_code_button(ui, entry);

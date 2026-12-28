@@ -176,20 +176,23 @@ fn assert_worker_spec_drift(manifest: &BackendManifest, spec: &WorkerSpec) {
 #[test]
 fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     let manifests = builtin_manifests().expect("built-in manifests must validate");
-    assert_eq!(manifests.len(), 4);
+    assert_eq!(manifests.len(), 5);
     assert_eq!(manifests[0].backend.id, "sage");
     assert_eq!(manifests[1].backend.id, "sympy");
     assert_eq!(manifests[2].backend.id, "maxima");
     assert_eq!(manifests[3].backend.id, "qalculate");
+    assert_eq!(manifests[4].backend.id, "pari_gp");
 
     let sage = load_manifest(SAGE_MANIFEST_TOML).expect("sage manifest");
     let sympy = load_manifest(SYMPY_MANIFEST_TOML).expect("sympy manifest");
     let maxima = load_manifest(MAXIMA_MANIFEST_TOML).expect("maxima manifest");
     let qalculate = load_manifest(QALCULATE_MANIFEST_TOML).expect("qalculate manifest");
+    let pari_gp = load_manifest(PARI_GP_MANIFEST_TOML).expect("pari_gp manifest");
     assert_worker_spec_drift(&sage, &crate::sage::interpreter::SAGE_WORKER_SPEC);
     assert_worker_spec_drift(&sympy, &crate::cas::sympy::SYMPY_WORKER_SPEC);
     assert_worker_spec_drift(&maxima, &crate::cas::maxima::MAXIMA_WORKER_SPEC);
     assert_worker_spec_drift(&qalculate, &crate::cas::qalculate::QALCULATE_WORKER_SPEC);
+    assert_worker_spec_drift(&pari_gp, &crate::cas::pari_gp::PARI_GP_WORKER_SPEC);
 
     assert_eq!(
         sage.worker.entry_point,
@@ -206,6 +209,10 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     assert_eq!(
         qalculate.worker.entry_point,
         WorkerEntryPoint::EmbeddedScript("src/cas/worker/qalculate_worker.py".to_string())
+    );
+    assert_eq!(
+        pari_gp.worker.entry_point,
+        WorkerEntryPoint::EmbeddedScript("src/cas/worker/pari_gp_worker.py".to_string())
     );
     let maxima_script_path = match &maxima.worker.entry_point {
         WorkerEntryPoint::EmbeddedScript(path) => path,
@@ -234,11 +241,28 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
         qalculate.discovery.probe,
         crate::cas::qalculate::QALCULATE_WORKER_SPEC.probe_code
     );
+    let pari_gp_script_path = match &pari_gp.worker.entry_point {
+        WorkerEntryPoint::EmbeddedScript(path) => path,
+        other => panic!("expected embedded script entry point, got {other:?}"),
+    };
+    let pari_gp_script_source =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(pari_gp_script_path))
+            .expect("read PARI/GP embedded worker script");
+    assert_eq!(pari_gp_script_source, crate::cas::pari_gp::WORKER_SCRIPT);
+    assert_eq!(
+        pari_gp.discovery.probe,
+        crate::cas::pari_gp::PARI_GP_WORKER_SPEC.probe_code
+    );
+    assert_eq!(pari_gp.worker.startup_timeout_secs, HANDSHAKE_TIMEOUT_SECS);
+    assert_eq!(pari_gp.worker.startup_timeout_secs, 60);
+    assert!(pari_gp.worker.args.is_empty());
+    assert_eq!(pari_gp.worker.protocol, WorkerProtocol::JsonLines);
 
     assert!(sage.descriptor_matches(&BackendDescriptor::sage()));
     assert!(sympy.descriptor_matches(&BackendDescriptor::sympy()));
     assert!(maxima.descriptor_matches(&BackendDescriptor::maxima()));
     assert!(qalculate.descriptor_matches(&BackendDescriptor::qalculate()));
+    assert!(pari_gp.descriptor_matches(&BackendDescriptor::pari_gp()));
     assert_eq!(
         sympy.capabilities.to_backend_capabilities(BackendId::SymPy),
         BackendCapabilities::sympy()
@@ -255,6 +279,15 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
             .to_backend_capabilities(BackendId::Qalculate),
         BackendCapabilities::qalculate()
     );
+    assert_eq!(
+        pari_gp
+            .capabilities
+            .to_backend_capabilities(BackendId::PariGp),
+        BackendCapabilities::pari_gp()
+    );
+    assert!(pari_gp
+        .capabilities
+        .matches(&BackendCapabilities::pari_gp()));
     assert!(maxima.descriptor_matches(&BackendId::Maxima.descriptor()));
     assert!(qalculate.descriptor_matches(&BackendId::Qalculate.descriptor()));
     assert_eq!(
@@ -276,14 +309,57 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     assert!(qalculate
         .capabilities
         .supports(BackendFeature::PhysicalConstants));
+    assert_eq!(
+        pari_gp.capabilities.cancellation_strategy,
+        CancellationStrategy::KillAndReplay
+    );
+    for feature in [
+        BackendFeature::SymbolicEvaluation,
+        BackendFeature::NumericEvaluation,
+        BackendFeature::ExactRationals,
+        BackendFeature::Matrices,
+        BackendFeature::Complex,
+        BackendFeature::Combinatorics,
+        BackendFeature::SessionAssignments,
+        BackendFeature::Replay,
+    ] {
+        assert!(
+            pari_gp.capabilities.supports(feature),
+            "PARI/GP manifest must support {feature:?}"
+        );
+    }
+    for feature in [
+        BackendFeature::Calculus,
+        BackendFeature::Solve,
+        BackendFeature::Odes,
+        BackendFeature::Pdes,
+        BackendFeature::Vectors,
+        BackendFeature::Distributions,
+        BackendFeature::Statistics,
+        BackendFeature::Transforms,
+        BackendFeature::UnitsConversions,
+        BackendFeature::PhysicalConstants,
+        BackendFeature::Plots,
+        BackendFeature::RawCode,
+        BackendFeature::AdvancedHelpers,
+    ] {
+        assert!(
+            !pari_gp.capabilities.supports(feature),
+            "PARI/GP manifest must not support {feature:?}"
+        );
+    }
     assert_eq!(sympy.discovery.candidates.len(), 3);
     assert_eq!(maxima.discovery.candidates.len(), 3);
     assert_eq!(qalculate.discovery.candidates.len(), 3);
+    assert_eq!(pari_gp.discovery.candidates.len(), 3);
     assert_eq!(sage.discovery.candidates.len(), 4);
     assert_eq!(sage.syntax.raw_prefix, "sage:");
     assert_eq!(sympy.syntax.raw_prefix, "sympy:");
     assert_eq!(maxima.syntax.raw_prefix, "maxima:");
     assert_eq!(qalculate.syntax.raw_prefix, "qalculate:");
+    assert_eq!(pari_gp.syntax.raw_prefix, "pari_gp:");
+    assert_eq!(pari_gp.syntax.equation_operator, "=");
+    assert_eq!(pari_gp.syntax.factorial_template.as_str(), "({expr})!");
 }
 
 #[test]
@@ -529,6 +605,179 @@ fn qalculate_manifest_syntax_metadata_documents_schema_v1_limitations() {
             .code,
         "factorial(1+2+3+4)/(factorial(1)*factorial(2)*factorial(3)*factorial(4))"
     );
+}
+
+#[test]
+fn pari_gp_manifest_syntax_metadata_and_lowering_match_verified_subset() {
+    let manifest = load_manifest(PARI_GP_MANIFEST_TOML).expect("pari_gp manifest");
+    let manifest_lowering = ManifestLowering::new(manifest);
+    assert_eq!(manifest_lowering.backend_id(), Some(BackendId::PariGp));
+
+    assert_eq!(manifest_lowering.lower("2 + 2").expect("sum").code, "2+2");
+    assert_eq!(manifest_lowering.lower("x^2").expect("power").code, "x^2");
+    assert_eq!(manifest_lowering.lower("pi").expect("pi").code, "Pi");
+    assert_eq!(manifest_lowering.lower("I").expect("I").code, "I");
+    assert_eq!(manifest_lowering.lower("i").expect("i").code, "I");
+    assert_eq!(manifest_lowering.lower("e").expect("e").code, "exp(1)");
+    assert_eq!(manifest_lowering.lower("inf").expect("inf").code, "oo");
+    assert_eq!(
+        manifest_lowering.lower("infinity").expect("infinity").code,
+        "oo"
+    );
+    assert_eq!(
+        manifest_lowering.lower("sin(x)").expect("sin").code,
+        "sin(x)"
+    );
+    assert_eq!(
+        manifest_lowering.lower("5!").expect("factorial").code,
+        "(5)!"
+    );
+    assert_eq!(
+        manifest_lowering
+            .lower("factorial(5)")
+            .expect("factorial call")
+            .code,
+        "(5)!"
+    );
+    assert_eq!(
+        manifest_lowering.lower("mod(17, 5)").expect("mod").code,
+        "lift(Mod(17, 5))"
+    );
+    assert_eq!(
+        manifest_lowering
+            .lower("my_symbol")
+            .expect("free identifier stays symbolic")
+            .code,
+        "my_symbol"
+    );
+
+    let assignment = manifest_lowering
+        .lower("x = 4")
+        .expect("assignment template");
+    assert_eq!(assignment.display, "x = 4");
+    assert_eq!(assignment.code, "4");
+    assert_eq!(
+        assignment.kind,
+        CalculationKind::Assignment { name: "x".into() }
+    );
+
+    // Schema v1 requires constant_template even though runtime lowering
+    // rejects constant declarations; the manifest value is a metadata
+    // placeholder rather than a runtime claim.
+    let constant = manifest_lowering
+        .lower("phi = const")
+        .expect("schema v1 constant_template renders");
+    assert_eq!(constant.code, "const('phi')");
+
+    let raw = manifest_lowering
+        .lower("pari_gp: 1 + 1")
+        .expect_err("PARI/GP manifest has raw_code disabled");
+    assert!(
+        raw[0].message.contains("PARI/GP backend"),
+        "{:?}",
+        raw[0].message
+    );
+    assert!(
+        raw[0].message.contains("raw backend code"),
+        "{:?}",
+        raw[0].message
+    );
+
+    let integral = manifest_lowering
+        .lower("int x dx")
+        .expect_err("manifest schema does not map integrals");
+    assert!(
+        integral[0]
+            .message
+            .contains("unsupported by PARI/GP backend"),
+        "{:?}",
+        integral[0].message
+    );
+    assert!(
+        integral[0].message.contains("integrals"),
+        "{:?}",
+        integral[0].message
+    );
+
+    let unmapped = manifest_lowering
+        .lower("solve(x = 2)")
+        .expect_err("solve is not a supported PARI/GP manifest function");
+    assert!(
+        unmapped[0]
+            .message
+            .contains("unsupported by PARI/GP backend"),
+        "{:?}",
+        unmapped[0].message
+    );
+    assert!(
+        unmapped[0].message.contains("function `solve`"),
+        "{:?}",
+        unmapped[0].message
+    );
+
+    for unsupported_function in ["cot(x)", "sec(x)", "csc(x)", "erf(x)"] {
+        let errors = manifest_lowering
+            .lower(unsupported_function)
+            .expect_err("unsupported function must not be mapped");
+        assert!(
+            errors[0].message.contains("unsupported by PARI/GP backend"),
+            "{unsupported_function}: {:?}",
+            errors[0].message
+        );
+    }
+}
+
+#[test]
+fn pari_gp_manifest_validation_errors_carry_paths_and_spans() {
+    let unknown_key = errors_for(&PARI_GP_MANIFEST_TOML.replace(
+        "thread_prefix = \"pari_gp\"",
+        "thread_prefix = \"pari_gp\"\nextra = true",
+    ));
+    let error = error_at(&unknown_key, "backend.extra");
+    assert!(error.message.contains("unknown key"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
+
+    let invalid_strategy = errors_for(&PARI_GP_MANIFEST_TOML.replace(
+        "cancellation_strategy = \"kill_and_replay\"",
+        "cancellation_strategy = \"restart\"",
+    ));
+    let error = error_at(&invalid_strategy, "capabilities.cancellation_strategy");
+    assert!(error.message.contains("invalid cancellation_strategy"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
+
+    let missing_capability = errors_for(&PARI_GP_MANIFEST_TOML.replace("matrices = true\n", ""));
+    let error = error_at(&missing_capability, "capabilities.matrices");
+    assert!(error.message.contains("missing required key"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
+
+    let missing_worker_script = errors_for(&PARI_GP_MANIFEST_TOML.replace(
+        "embedded_script = \"src/cas/worker/pari_gp_worker.py\"\n",
+        "",
+    ));
+    let error = error_at(&missing_worker_script, "worker");
+    assert!(error.message.contains("missing worker entry point"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
+
+    let invalid_operator = errors_for(
+        &PARI_GP_MANIFEST_TOML.replace("power_operator = \"^\"", "power_operator = \"pow\""),
+    );
+    let error = error_at(&invalid_operator, "syntax.power_operator");
+    assert!(error.message.contains("invalid operator"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
+
+    let invalid_template = errors_for(&PARI_GP_MANIFEST_TOML.replace(
+        "factorial_template = \"({expr})!\"",
+        "factorial_template = \"({value})!\"",
+    ));
+    let error = error_at(&invalid_template, "syntax.factorial_template");
+    assert!(error.message.contains("unknown template placeholder"));
+    assert!(error.line.is_some());
+    assert!(error.column.is_some());
 }
 
 #[test]

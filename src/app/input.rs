@@ -426,7 +426,12 @@ impl LocalCasApp {
                     )
                 };
                 if !self.active_backend_supports(BackendFeature::UnitsConversions) {
-                    quick_fixes.retain(|fix| fix.kind != QuickFixKind::ConversionTarget);
+                    quick_fixes.retain(|fix| {
+                        !matches!(
+                            fix.kind,
+                            QuickFixKind::ConversionTarget | QuickFixKind::UnitTypo
+                        )
+                    });
                 }
                 let mut clicked_quick_fix = None;
                 if !quick_fixes.is_empty() {
