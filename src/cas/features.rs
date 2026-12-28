@@ -442,9 +442,17 @@ impl FeatureSet {
                 }
             }
             Expr::Prime { .. } => self.add(BackendFeature::Odes),
-            Expr::Ode { equation, .. } => {
+            Expr::Ode {
+                equation,
+                initial_conditions,
+                ..
+            } => {
                 self.add(BackendFeature::Odes);
                 self.collect_expr(equation);
+                for condition in initial_conditions {
+                    self.collect_expr(&condition.point);
+                    self.collect_expr(&condition.value);
+                }
             }
             Expr::Pde { equation, .. } => {
                 self.add(BackendFeature::Pdes);

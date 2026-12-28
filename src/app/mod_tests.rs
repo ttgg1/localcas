@@ -8384,3 +8384,55 @@ fn custom_manifest_status_uses_manifest_display_name() {
     assert!(all.contains(&"● Toy CAS toy 1.2"), "{all:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn registry_backed_custom_manifest_lowers_through_app_dispatch_path() {
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("custom-manifest-app-lowering");
+    let config = dir.join("config");
+    write_user_manifest(&config, "toy_cas.toml", &custom_manifest_toml());
+    let registry = load_app_registry(&config);
+    let custom = BackendId::custom("toy_cas").unwrap();
+
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.config_dir = config;
+    app.registry = registry;
+    app.active_backend = custom;
+    assert_eq!(
+        app.active_manifest()
+            .map(|manifest| manifest.backend.id.as_str()),
+        Some("toy_cas")
+    );
+
+    let lowered = app
+        .lower_input_active(" 2 + 3*4 ")
+        .expect("registry-backed manifest lowers through app dispatch");
+    assert_eq!(lowered.input, "2 + 3*4");
+    assert_eq!(lowered.code, "2+3*4");
+    assert_eq!(lowered.display, "2+3*4");
+    assert_eq!(lowered.kind, crate::mathlang::CalculationKind::Expression);
+    assert!(lowered.latex.is_some());
+
+    let raw = app
+        .lower_input_active("toy: 1 + 1")
+        .expect("app dispatch honors custom raw prefix");
+    assert_eq!(raw.code, "1 + 1");
+    assert_eq!(raw.kind, crate::mathlang::CalculationKind::RawSage);
+
+    let diagnostics = app
+        .lower_input_active("5 m")
+        .expect_err("app dispatch enforces manifest capability gating");
+    assert!(diagnostics[0]
+        .message
+        .contains("unsupported by Toy CAS backend"));
+    assert!(diagnostics[0].message.contains("units and conversions"));
+    assert!(diagnostics[0].message.contains("SageMath"));
+    assert!(diagnostics[0].message.contains("Settings"));
+
+    let manifest = app.registry.get(custom).unwrap().clone();
+    let direct = lower_input_for_backend(custom, Some(&manifest), "2 + 3")
+        .expect("lower_input_for_backend uses loaded manifest syntax");
+    assert_eq!(direct.code, "2+3");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

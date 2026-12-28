@@ -440,3 +440,12 @@ fn pari_gp_required_features_cover_supported_calls_and_reject_disabled_families(
     assert!(sage_nsolve.contains(&BackendFeature::Solve));
     assert!(!sage_nsolve.contains(&BackendFeature::AdvancedHelpers));
 }
+
+#[test]
+fn ode_initial_conditions_contribute_classified_features() {
+    let required = features("y' == k*y, y(0.5) == 1");
+    assert!(required.contains(&BackendFeature::Odes));
+    assert!(required.contains(&BackendFeature::Solve));
+    assert!(required.contains(&BackendFeature::NumericEvaluation));
+    assert!(required.contains(&BackendFeature::ExactRationals));
+}

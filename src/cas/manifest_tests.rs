@@ -69,7 +69,7 @@ plots = false
 raw_code = true
 session_assignments = true
 replay = true
-advanced_helpers = false
+advanced_helpers = true
 
 [syntax]
 raw_prefix = "toy:"
@@ -1297,8 +1297,8 @@ fn rejects_unsupported_schema_version_unknown_and_missing_keys() {
     assert!(error.message.contains("missing required key"));
 
     let unknown_capability = errors_for(&toy_manifest_toml("toy").replace(
-        "advanced_helpers = false",
-        "advanced_helpers = false\nbogus_feature = true",
+        "advanced_helpers = true",
+        "advanced_helpers = true\nbogus_feature = true",
     ));
     let error = error_at(&unknown_capability, "capabilities.bogus_feature");
     assert!(error.message.contains("unknown key"));
@@ -2877,7 +2877,7 @@ fn rich_manifest_lowers_calculus_solve_matrices_vectors_units_and_raw() {
         ("[[1, 2], [3, 4]]", "mat([1, 2], [3, 4])"),
         (
             "solve([x+y=3, x-y=1], [x,y])",
-            "solve(eqs(x+y==3, x-y==1), vec(x, y))",
+            "solve(eqs(x+y==3, x-y==1), [x, y])",
         ),
         ("5 m", "q(5, meter)"),
         ("unit(ft)", "uq(foot)"),
@@ -3141,6 +3141,12 @@ fn new_syntax_templates_and_unit_tables_validate_with_paths_and_spans() {
             "syntax.unit_aliases.degC",
             "invalid unit token",
         ),
+        (
+            "[syntax.unit_aliases]",
+            "[syntax.unit_prefixes]\nk = \"bad prefix\"\n\n[syntax.unit_aliases]",
+            "syntax.unit_prefixes.k",
+            "invalid unit token",
+        ),
     ] {
         assert!(base.contains(needle), "fixture line missing: {needle}");
         let source = base.replace(needle, replacement);
@@ -3261,4 +3267,190 @@ fn builtin_manifest_core_lowering_parity_matches_runtime_adapters() {
             assert_eq!(from_manifest, from_adapter, "{id:?} parity for {input}");
         }
     }
+}
+
+#[test]
+fn system_solve_variable_list_does_not_require_vectors_capability() {
+    let source = rich_lowering_manifest_toml("rich").replace("vectors = true", "vectors = false");
+    let manifest = load_manifest(&source).expect("vectors-disabled manifest validates");
+    let lowering = ManifestLowering::new(manifest);
+
+    let lowered = lowering
+        .lower("solve([x+y=3, x-y=1], [x,y])")
+        .expect("system solve variable list is syntax, not vector arithmetic");
+    assert_eq!(lowered.code, "solve(eqs(x+y==3, x-y==1), [x, y])");
+
+    let vector = lowering
+        .lower("[1, 2, 3]")
+        .expect_err("actual vector literals still require vectors capability");
+    assert!(vector[0]
+        .message
+        .contains("unsupported by Rich CAS backend"));
+    assert!(vector[0].message.contains("vectors"));
+
+    let required = crate::cas::required_features_for_backend(
+        "solve([x+y=3, x-y=1], [x,y])",
+        BackendId::custom("rich").unwrap(),
+    )
+    .expect("classifier parses system solve");
+    assert!(required.contains(&BackendFeature::Solve));
+    assert!(!required.contains(&BackendFeature::Vectors));
+}
+
+#[test]
+fn ode_and_pde_lowering_require_solve_capability_like_classifier() {
+    let source = rich_lowering_manifest_toml("rich").replace("solve = true", "solve = false");
+    let manifest = load_manifest(&source).expect("solve-disabled manifest validates");
+    let lowering = ManifestLowering::new(manifest);
+    let id = BackendId::custom("rich").unwrap();
+
+    for input in ["y' == k*y", "y' == k*y, y(0) == 1", "u_t + c*u_x == 0"] {
+        let diagnostics = lowering
+            .lower(input)
+            .expect_err("ODE/PDE equations require solve capability");
+        assert!(
+            diagnostics[0]
+                .message
+                .contains("unsupported by Rich CAS backend"),
+            "{input}: {:?}",
+            diagnostics[0]
+        );
+        assert!(
+            diagnostics[0].message.contains("solving equations"),
+            "{input}: {:?}",
+            diagnostics[0]
+        );
+        let required = crate::cas::required_features_for_backend(input, id)
+            .unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        assert!(
+            required.contains(&BackendFeature::Solve),
+            "{input}: classifier must require Solve, got {required:?}"
+        );
+    }
+}
+
+#[test]
+fn ode_initial_conditions_are_capability_classified() {
+    let required = crate::cas::required_features("y' == k*y, y(0.5) == 1")
+        .expect("ODE with decimal initial condition parses");
+    assert!(required.contains(&BackendFeature::Odes));
+    assert!(required.contains(&BackendFeature::Solve));
+    assert!(required.contains(&BackendFeature::NumericEvaluation));
+}
+
+#[test]
+fn mapped_custom_function_requires_advanced_helpers_like_classifier() {
+    let source = rich_lowering_manifest_toml("rich")
+        .replace("advanced_helpers = true", "advanced_helpers = false");
+    let manifest = load_manifest(&source).expect("advanced-disabled manifest validates");
+    let id = manifest.backend_id().expect("custom id");
+    let lowering = ManifestLowering::new(manifest);
+
+    let diagnostics = lowering
+        .lower("mul2(1, 2)")
+        .expect_err("mapped non-family function requires advanced helpers");
+    assert!(diagnostics[0]
+        .message
+        .contains("unsupported by Rich CAS backend"));
+    assert!(diagnostics[0]
+        .message
+        .contains("advanced Sage-only helpers"));
+    let required = crate::cas::required_features_for_backend("mul2(1, 2)", id)
+        .expect("classifier parses mapped custom call");
+    assert!(
+        required.contains(&BackendFeature::AdvancedHelpers),
+        "classifier must agree on AdvancedHelpers: {required:?}"
+    );
+}
+
+#[test]
+fn nsolve_capability_policy_matches_classifier() {
+    // Custom manifests use Solve + NumericEvaluation.
+    let source = rich_lowering_manifest_toml("rich").replace("solve = true", "solve = false");
+    let manifest = load_manifest(&source).expect("solve-disabled manifest validates");
+    let lowering = ManifestLowering::new(manifest);
+    let diagnostics = lowering
+        .lower("nsolve(cos(x) = x, x=0.7)")
+        .expect_err("custom nsolve requires solve capability");
+    assert!(diagnostics[0].message.contains("solving equations"));
+    let custom_required = crate::cas::required_features_for_backend(
+        "nsolve(cos(x) = x, x=0.7)",
+        BackendId::custom("rich").unwrap(),
+    )
+    .expect("classifier parses custom nsolve");
+    assert!(custom_required.contains(&BackendFeature::Solve));
+    assert!(custom_required.contains(&BackendFeature::NumericEvaluation));
+
+    // Maxima/Qalculate!/PARI/GP nsolve is classified as an advanced helper.
+    for (toml, id) in [
+        (MAXIMA_MANIFEST_TOML, BackendId::Maxima),
+        (QALCULATE_MANIFEST_TOML, BackendId::Qalculate),
+        (PARI_GP_MANIFEST_TOML, BackendId::PariGp),
+    ] {
+        let manifest = load_manifest(toml).expect("built-in manifest validates");
+        let diagnostics = ManifestLowering::new(manifest)
+            .lower("nsolve(cos(x) = x, x=0.7)")
+            .expect_err("built-in nsolve advanced helper must be rejected");
+        assert!(
+            diagnostics[0]
+                .message
+                .contains("advanced Sage-only helpers"),
+            "{id:?}: {:?}",
+            diagnostics[0]
+        );
+        let required = crate::cas::required_features_for_backend("nsolve(cos(x) = x, x=0.7)", id)
+            .expect("classifier parses builtin nsolve");
+        assert!(
+            required.contains(&BackendFeature::AdvancedHelpers),
+            "{id:?}: {required:?}"
+        );
+    }
+}
+
+#[test]
+fn unit_prefix_fallback_requires_safe_prefix_mapping_or_symbolic_base() {
+    let base = rich_lowering_manifest_toml("rich");
+    assert!(base.contains("km = \"kilometer\"\n"));
+
+    // Without an explicit `km` mapping and without a prefix mapping, a mapped
+    // word target ("meter") must not concatenate into nonsense (`cmeter`).
+    let without_km = base.replace("km = \"kilometer\"\n", "");
+    let manifest = load_manifest(&without_km).expect("manifest without km validates");
+    let diagnostics = ManifestLowering::new(manifest)
+        .lower("5 km")
+        .expect_err("unsafe prefix concatenation must be rejected");
+    assert!(diagnostics[0]
+        .message
+        .contains("unit `km` is not mapped in the backend manifest"));
+    assert!(!diagnostics[0].message.contains("kmeter"));
+
+    // Explicit prefix metadata maps symbol prefix -> target prefix.
+    let with_prefixes = without_km.replace(
+        "[syntax.unit_aliases]\ndegC = \"celsius\"\n",
+        "[syntax.unit_aliases]\ndegC = \"celsius\"\n\n[syntax.unit_prefixes]\nk = \"kilo\"\nc = \"centi\"\n",
+    );
+    let manifest = load_manifest(&with_prefixes).expect("prefix manifest validates");
+    let lowering = ManifestLowering::new(manifest);
+    assert_eq!(
+        lowering.lower("5 km").expect("kilo prefix fallback").code,
+        "q(5, kilometer)"
+    );
+    assert_eq!(
+        lowering.lower("5 cm").expect("centi prefix fallback").code,
+        "q(5, centimeter)"
+    );
+
+    // Symbolic unit targets (`m` -> `m`) keep direct SI prefix concatenation
+    // working without an extra prefix table.
+    let symbolic = with_prefixes
+        .replace("m = \"meter\"\n", "m = \"m\"\n")
+        .replace("k = \"kilo\"\nc = \"centi\"\n", "");
+    let manifest = load_manifest(&symbolic).expect("symbolic unit manifest validates");
+    assert_eq!(
+        ManifestLowering::new(manifest)
+            .lower("5 cm")
+            .expect("symbolic prefix fallback")
+            .code,
+        "q(5, cm)"
+    );
 }

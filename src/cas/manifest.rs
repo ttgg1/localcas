@@ -47,7 +47,8 @@
 //!   operator spellings, structural templates for assignments, constants,
 //!   calls, equations, calculus, solving, matrices, vectors, units, and raw
 //!   prefixes, plus the `[syntax.constants]`, `[syntax.functions]`,
-//!   `[syntax.units]`, and `[syntax.unit_aliases]` mapping tables. Optional
+//!   `[syntax.units]`, `[syntax.unit_aliases]`, and optional
+//!   `[syntax.unit_prefixes]` mapping tables. Optional
 //!   construct templates are required at lowering time only when the
 //!   corresponding capability is enabled.
 //!
@@ -197,6 +198,7 @@ const SYNTAX_KEYS: &[&str] = &[
     "functions",
     "units",
     "unit_aliases",
+    "unit_prefixes",
 ];
 
 const CAPABILITY_KEYS: [&str; 21] = [
@@ -697,6 +699,7 @@ pub struct SyntaxMapping {
     pub functions: BTreeMap<String, Template>,
     pub units: BTreeMap<String, String>,
     pub unit_aliases: BTreeMap<String, String>,
+    pub unit_prefixes: BTreeMap<String, String>,
 }
 
 /// One fully validated backend manifest.
@@ -1386,8 +1389,14 @@ impl ManifestLowering {
                 guess,
                 span,
             } => {
-                self.require_feature(BackendFeature::Solve, *span, "nsolve")?;
-                self.require_feature(BackendFeature::NumericEvaluation, *span, "nsolve")?;
+                if let Some(features) = call_feature_family("nsolve", self.manifest.backend_id()) {
+                    for feature in features {
+                        self.require_feature(feature, *span, "nsolve")?;
+                    }
+                } else {
+                    self.require_feature(BackendFeature::Solve, *span, "nsolve")?;
+                    self.require_feature(BackendFeature::NumericEvaluation, *span, "nsolve")?;
+                }
                 let expr_code = self.lower_expr(equation)?;
                 let guess_code = self.lower_expr(guess)?;
                 self.render_optional_named(
@@ -1481,6 +1490,7 @@ impl ManifestLowering {
                 span,
             } => {
                 self.require_feature(BackendFeature::Odes, *span, "differential equations")?;
+                self.require_feature(BackendFeature::Solve, *span, "differential equations")?;
                 let Expr::Equation { lhs, rhs, .. } = &**equation else {
                     return Err(Diagnostic {
                         span: *span,
@@ -1527,6 +1537,11 @@ impl ManifestLowering {
             } => {
                 self.require_feature(
                     BackendFeature::Pdes,
+                    *span,
+                    "partial differential equations",
+                )?;
+                self.require_feature(
+                    BackendFeature::Solve,
                     *span,
                     "partial differential equations",
                 )?;
@@ -1704,10 +1719,11 @@ impl ManifestLowering {
     }
 
     fn call_to_code(&self, name: &str, args: &[Expr], span: Span) -> Result<String, Diagnostic> {
-        if let Some(features) = call_feature_family(name, self.manifest.backend_id()) {
-            let detail = format!("function `{name}`");
+        let families = call_feature_family(name, self.manifest.backend_id());
+        let detail = format!("function `{name}`");
+        if let Some(features) = &families {
             for feature in features {
-                self.require_feature(feature, span, &detail)?;
+                self.require_feature(*feature, span, &detail)?;
             }
         }
         let Some(template) = self.manifest.syntax.functions.get(name) else {
@@ -1723,8 +1739,25 @@ impl ManifestLowering {
                 )),
             });
         };
+        if families.is_none() {
+            self.require_feature(BackendFeature::AdvancedHelpers, span, &detail)?;
+        }
+        let is_system_solve = name == "solve"
+            && args
+                .first()
+                .is_some_and(|arg| matches!(arg, Expr::EquationList { .. }));
         let mut rendered_args = Vec::with_capacity(args.len());
-        for arg in args {
+        for (index, arg) in args.iter().enumerate() {
+            if is_system_solve && index == 1 {
+                if let Expr::Vector { items, .. } = arg {
+                    let mut variables = Vec::with_capacity(items.len());
+                    for item in items {
+                        variables.push(self.lower_expr(item)?);
+                    }
+                    rendered_args.push(format!("[{}]", variables.join(", ")));
+                    continue;
+                }
+            }
             rendered_args.push(self.lower_expr(arg)?);
         }
         if template.has_placeholders() {
@@ -1896,14 +1929,25 @@ impl ManifestLowering {
             if rest.is_empty() || !crate::mathlang::units::is_prefixable_unit(rest) {
                 continue;
             }
-            if let Some(base) = syntax.units.get(rest) {
-                return Some(format!("{prefix_symbol}{base}"));
+            let base = if let Some(base) = syntax.units.get(rest) {
+                base.clone()
+            } else if let Some(alias) = syntax.unit_aliases.get(rest) {
+                syntax
+                    .units
+                    .get(alias)
+                    .cloned()
+                    .unwrap_or_else(|| alias.clone())
+            } else {
+                continue;
+            };
+            if base.is_empty() {
+                continue;
             }
-            if let Some(alias) = syntax.unit_aliases.get(rest) {
-                let base = syntax.units.get(alias).unwrap_or(alias);
-                if !base.is_empty() {
-                    return Some(format!("{prefix_symbol}{base}"));
-                }
+            if let Some(prefix_target) = syntax.unit_prefixes.get(*prefix_symbol) {
+                return Some(format!("{prefix_target}{base}"));
+            }
+            if base == rest {
+                return Some(format!("{prefix_symbol}{base}"));
             }
         }
         None
@@ -1930,7 +1974,7 @@ impl ManifestLowering {
                 self.manifest.backend.display_name
             ),
             hint: Some(format!(
-                "add `{unit}` to `[syntax.units]` or `[syntax.unit_aliases]` in the {} manifest",
+                "add `{unit}` to `[syntax.units]`, `[syntax.unit_aliases]`, or `[syntax.unit_prefixes]` in the {} manifest",
                 self.manifest.backend.display_name
             )),
         }
@@ -3607,6 +3651,7 @@ impl<'a> Validator<'a> {
         let functions = self.parse_functions(table);
         let units = self.parse_unit_table(table, "units", false);
         let unit_aliases = self.parse_unit_table(table, "unit_aliases", true);
+        let unit_prefixes = self.parse_unit_table(table, "unit_prefixes", true);
 
         if self.errors.len() != errors_before {
             return None;
@@ -3656,6 +3701,7 @@ impl<'a> Validator<'a> {
             functions: functions?,
             units: units?,
             unit_aliases: unit_aliases?,
+            unit_prefixes: unit_prefixes?,
         })
     }
 
