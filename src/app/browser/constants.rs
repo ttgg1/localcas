@@ -421,7 +421,10 @@ fn constants_status_ui(ui: &mut egui::Ui, state: &mut BrowserState, action: &mut
             } else {
                 "Loading physical constants…"
             };
-            ui.weak(text);
+            ui.horizontal_wrapped(|ui| {
+                ui.add(egui::Spinner::new());
+                ui.weak(text);
+            });
         }
         ConstantsLoadState::Ready => {
             let text = if state
@@ -603,11 +606,14 @@ pub(super) fn constants_tab_ui(
             state.constants_category = None;
             state.constants_unit.clear();
         }
-        if ui
-            .button("Refresh")
-            .on_hover_text("Reload the runtime SciPy physical constants catalog")
-            .clicked()
-        {
+        let loading = state.constants_status == ConstantsLoadState::Loading;
+        let refresh = ui.add_enabled(!loading, egui::Button::new("Refresh"));
+        let refresh = if loading {
+            refresh.on_disabled_hover_text("Physical constants are already loading…")
+        } else {
+            refresh.on_hover_text("Reload the runtime SciPy physical constants catalog")
+        };
+        if refresh.clicked() {
             state.mark_constants_refreshing();
             action.refresh_constants = true;
         }
@@ -630,8 +636,16 @@ pub(super) fn constants_tab_ui(
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
                 if state.constants_entries.is_empty() {
-                    ui.add_space(8.0);
-                    ui.weak("No constants match the current search and filters.");
+                    if super::no_results_ui(
+                        ui,
+                        "No constants match the current search and filters.",
+                    ) {
+                        state.constants_query.clear();
+                        state.constants_source = None;
+                        state.constants_category = None;
+                        state.constants_unit.clear();
+                        state.refresh_constants_cache();
+                    }
                     return;
                 }
                 let state_ref: &BrowserState = state;

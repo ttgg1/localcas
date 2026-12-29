@@ -529,7 +529,17 @@ pub(super) fn formula_tab_ui(
                 ui.weak(format!("{} formulas", state.formula_entries.len()));
                 ui.separator();
                 let mut clicked: Option<String> = None;
-                {
+                if state.formula_entries.is_empty() {
+                    if super::no_results_ui(ui, "No formulas match the current search and filters.")
+                    {
+                        state.formula_query.clear();
+                        state.subject_filter = None;
+                        state.topic_filter = None;
+                        state.level_filter = None;
+                        state.favorites_only = false;
+                        state.refresh_formula_cache();
+                    }
+                } else {
                     let state_ref: &BrowserState = state;
                     let entries = &state_ref.formula_entries;
                     let selected = state_ref.selected_formula_id.as_deref();

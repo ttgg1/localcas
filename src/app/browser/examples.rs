@@ -155,7 +155,16 @@ pub(super) fn example_tab_ui(
     ui.separator();
 
     let mut clicked: Option<String> = None;
-    {
+    if state.example_entries.is_empty() {
+        if super::no_results_ui(
+            ui,
+            "No examples match the current search and category filter.",
+        ) {
+            state.example_query.clear();
+            state.example_category = None;
+            state.refresh_example_cache();
+        }
+    } else {
         let entries = &state.example_entries;
         egui::ScrollArea::vertical()
             .id_salt("browser-examples-scroll")
