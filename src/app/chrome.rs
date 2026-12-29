@@ -883,6 +883,7 @@ impl LocalCasApp {
                     old_overrides.get(key) != self.settings.backend_overrides.get(key)
                 })
                 .unwrap_or(false);
+            let overrides_changed = self.settings.effective_overrides() != old_overrides;
             let backend_changed = self.settings.backend != old_backend;
             self.settings.export_format = self.settings_export_format;
             self.settings.export_clean = self.settings_export_clean;
@@ -905,6 +906,8 @@ impl LocalCasApp {
                 let backend = self.settings.backend;
                 let handle = self.spawn_backend_handle(backend);
                 self.switch_backend(backend, handle);
+            } else if overrides_changed {
+                self.invalidate_result_cache();
             }
             self.close_settings(ctx);
             self.refresh_discovery();

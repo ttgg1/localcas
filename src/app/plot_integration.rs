@@ -295,6 +295,7 @@ impl LocalCasApp {
                     .error
                     .map(|error| error.message)
                     .unwrap_or(error_label);
+                self.invalidate_result_cache();
                 let _ = self.plot_windows.apply_resample_error(
                     route.entry_id,
                     route.generation,
@@ -302,6 +303,7 @@ impl LocalCasApp {
                 );
             }
             Err(message) => {
+                self.invalidate_result_cache();
                 let _ = self.plot_windows.apply_resample_error(
                     route.entry_id,
                     route.generation,
@@ -313,6 +315,7 @@ impl LocalCasApp {
 
     pub(super) fn apply_plot_resample_cancelled(&mut self, route: ResampleRoute) {
         let _ = std::fs::remove_file(&route.image_path);
+        self.invalidate_result_cache();
         let _ = self.plot_windows.apply_resample_error(
             route.entry_id,
             route.generation,

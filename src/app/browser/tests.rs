@@ -322,6 +322,7 @@ fn formula_insert_actions_are_pure_and_use_new_or_sage_input() {
             load_input: Some("1/2*9.81*3^2".to_string()),
             close: true,
             refresh_constants: false,
+            formula_calculation: None,
         }
     );
     let sage_only = Formula {
@@ -338,6 +339,7 @@ fn formula_insert_actions_are_pure_and_use_new_or_sage_input() {
             load_input: Some("sage: factor(x**2 - 1)".to_string()),
             close: true,
             refresh_constants: false,
+            formula_calculation: None,
         }
     );
     let no_insert = Formula::default();
@@ -350,6 +352,7 @@ fn formula_insert_actions_are_pure_and_use_new_or_sage_input() {
             load_input: Some(example.input.to_string()),
             close: true,
             refresh_constants: false,
+            formula_calculation: None,
         }
     );
 }
@@ -1872,6 +1875,7 @@ fn guide_state_search_topic_selection_and_example_action_are_pure() {
             load_input: Some(example.input.clone()),
             close: true,
             refresh_constants: false,
+            formula_calculation: None,
         }
     );
 
@@ -5133,5 +5137,347 @@ fn formula_editor_errors_and_delete_confirmation_render_at_standard_and_narrow_s
             "size {size:?}: {:?}",
             texts.iter().map(|text| &text.text).collect::<Vec<_>>()
         );
+    }
+}
+
+fn render_formula_detail(
+    ctx: &egui::Context,
+    state: &mut BrowserState,
+    renderer: &mut MathRenderer,
+    style: &MathStyle,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> (
+    BrowserAction,
+    Vec<(String, egui::Rect)>,
+    Option<egui::accesskit::TreeUpdate>,
+) {
+    let mut action = BrowserAction::default();
+    let output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            events,
+            ..Default::default()
+        },
+        |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("formula-workbench-detail-test")
+                .show(ui, |ui| {
+                    ui.set_width((size.x - 32.0).max(180.0));
+                    formula_detail_ui(ui, state, renderer, style, &mut action);
+                });
+        },
+    );
+    let texts = rendered_texts(&output);
+    let update = output.platform_output.accesskit_update.clone();
+    output.drop_without_applying_deltas();
+    (action, texts, update)
+}
+
+fn click_formula_detail_text(
+    ctx: &egui::Context,
+    state: &mut BrowserState,
+    renderer: &mut MathRenderer,
+    style: &MathStyle,
+    size: egui::Vec2,
+    label: &str,
+) -> BrowserAction {
+    let (_, texts, _) = render_formula_detail(ctx, state, renderer, style, size, vec![]);
+    let pos = texts
+        .iter()
+        .find(|(text, _)| text == label)
+        .unwrap_or_else(|| {
+            panic!(
+                "missing rendered label {label:?}; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            )
+        })
+        .1
+        .center();
+    let mut combined = BrowserAction::default();
+    for events in click_events(pos) {
+        let (action, _, _) = render_formula_detail(ctx, state, renderer, style, size, events);
+        if action.load_input.is_some() {
+            combined.load_input = action.load_input;
+        }
+        combined.close |= action.close;
+        if action.formula_calculation.is_some() {
+            combined.formula_calculation = action.formula_calculation;
+        }
+    }
+    combined
+}
+
+#[test]
+fn formula_workbench_renders_output_inputs_and_accessible_controls() {
+    let dir = TestDir::new("workbench-ui");
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let scheme = crate::app::scheme::scheme_by_id("high_contrast");
+    crate::app::scheme::apply_visuals(&ctx, &scheme);
+    let style = crate::app::scheme::math_style(&scheme, 1.0);
+    let mut renderer = MathRenderer::new(&ctx);
+    let mut state = BrowserState::new(dir.path());
+    state.open_formulas();
+    state.select_formula("mech-kinetic-energy");
+    let size = egui::vec2(1280.0, 1400.0);
+    let _ = render_formula_detail(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (_, texts, update) =
+        render_formula_detail(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    for needle in [
+        "Formula workbench",
+        "Output: K [J]",
+        "Substituted expression:",
+        "1/2*m*v^2",
+        "Ready: enter values and press Calculate.",
+        "Calculate",
+        "Insert into input",
+        "m",
+        "v",
+        "mass",
+        "speed",
+        "[kg]",
+        "[m/s]",
+    ] {
+        assert!(
+            texts_contain(&texts, needle),
+            "missing {needle:?}; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+    }
+    let update = update.expect("accesskit update");
+    for expected in [
+        "m (mass) value in kg",
+        "v (speed) value in m/s",
+        "Unit for m (mass)",
+        "Unit for v (speed)",
+        "Output unit for K (kinetic energy)",
+    ] {
+        let found = update.nodes.iter().any(|(_, node)| {
+            matches!(
+                node.role(),
+                egui::accesskit::Role::TextInput | egui::accesskit::Role::ComboBox
+            ) && node.label() == Some(expected)
+        });
+        assert!(found, "missing accessible control {expected:?}");
+    }
+    for label in ["Calculate", "Insert into input"] {
+        let (_, node) = find_accesskit_row_node(&update, egui::accesskit::Role::Button, label);
+        assert!(node.supports_action(egui::accesskit::Action::Focus));
+        assert!(node.supports_action(egui::accesskit::Action::Click));
+    }
+}
+
+#[test]
+fn formula_workbench_calculate_and_insert_actions_use_substituted_expression() {
+    let dir = TestDir::new("workbench-actions");
+    let ctx = egui::Context::default();
+    let scheme = crate::app::scheme::scheme_by_id("dark_laboratory");
+    crate::app::scheme::apply_visuals(&ctx, &scheme);
+    let style = crate::app::scheme::math_style(&scheme, 1.0);
+    let mut renderer = MathRenderer::new(&ctx);
+    let mut state = BrowserState::new(dir.path());
+    state.open_formulas();
+    state.select_formula("mech-kinetic-energy");
+    let size = egui::vec2(900.0, 1800.0);
+    let _ = render_formula_detail(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let session = state.formula_workbench.as_mut().expect("workbench session");
+    session.state.inputs[0].value = "2".into();
+    session.state.inputs[1].value = "3".into();
+    let _ = render_formula_detail(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let action =
+        click_formula_detail_text(&ctx, &mut state, &mut renderer, &style, size, "Calculate");
+    let request = action
+        .formula_calculation
+        .expect("Calculate submits workbench request");
+    assert_eq!(request.formula_id, "mech-kinetic-energy");
+    assert!(request.input.contains("(2 kg)"), "{}", request.input);
+    assert!(request.input.contains("(3 m/s)"), "{}", request.input);
+    assert!(
+        state.formula_workbench.as_ref().unwrap().state.status
+            == crate::formulas::WorkbenchStatus::Pending
+    );
+    // Fake the routed completion and verify stale tokens are ignored.
+    let stale = crate::formulas::WorkbenchStatus::Pending;
+    let session = state.formula_workbench.as_mut().unwrap();
+    let token = session.state.request_token;
+    assert_eq!(session.state.status, stale);
+    assert!(state.apply_formula_workbench_success(
+        "mech-kinetic-energy",
+        token,
+        "9 J".to_string(),
+        None
+    ));
+    assert!(!state.apply_formula_workbench_success(
+        "mech-kinetic-energy",
+        token.wrapping_sub(1),
+        "stale".to_string(),
+        None
+    ));
+
+    // Insert uses the same substituted expression and existing load/close path.
+    let insert = click_formula_detail_text(
+        &ctx,
+        &mut state,
+        &mut renderer,
+        &style,
+        size,
+        "Insert into input",
+    );
+    assert!(insert.close);
+    assert!(insert.formula_calculation.is_none());
+    let inserted = insert.load_input.expect("inserted expression");
+    assert!(inserted.contains("(2 kg)"), "{inserted}");
+    assert!(inserted.contains("(3 m/s)"), "{inserted}");
+    assert_eq!(
+        state.formula_workbench.as_ref().unwrap().state.inputs[0].value,
+        "2"
+    );
+}
+
+#[test]
+fn formula_workbench_reports_errors_inline_and_gates_unsupported_backend() {
+    let dir = TestDir::new("workbench-errors");
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let scheme = crate::app::scheme::scheme_by_id("light_laboratory");
+    crate::app::scheme::apply_visuals(&ctx, &scheme);
+    let style = crate::app::scheme::math_style(&scheme, 1.0);
+    let mut renderer = MathRenderer::new(&ctx);
+    let mut state = BrowserState::new(dir.path());
+    state.open_formulas();
+    state.select_formula("mech-kinetic-energy");
+    let size = egui::vec2(900.0, 1800.0);
+    let _ = render_formula_detail(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let session = state.formula_workbench.as_mut().unwrap();
+    session.state.inputs[0].value = "2".into();
+    session.state.inputs[1].value = "inf".into();
+    let (_, texts, update) =
+        render_formula_detail(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let action =
+        click_formula_detail_text(&ctx, &mut state, &mut renderer, &style, size, "Calculate");
+    assert!(action.formula_calculation.is_none());
+    let (_, texts2, update2) =
+        render_formula_detail(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let all = format!(
+        "{}\n{}",
+        texts2
+            .iter()
+            .map(|(t, _)| t.as_str())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        texts
+            .iter()
+            .map(|(t, _)| t.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    assert!(all.contains("Error:"), "{all}");
+    assert!(all.to_ascii_lowercase().contains("finite"), "{all}");
+    assert!(all.contains("v"), "{all}");
+    let session = state.formula_workbench.as_ref().unwrap();
+    assert_eq!(session.state.inputs[0].value, "2");
+    assert_eq!(session.state.inputs[1].value, "inf");
+    let update = update2.or(update).expect("accesskit update");
+    assert!(update.nodes.iter().any(|(_, node)| {
+        node.role() == egui::accesskit::Role::Status
+            && node.label().is_some_and(|label| label.contains("Error:"))
+    }));
+
+    // SymPy has no units/conversions: explain and point to Settings, disable Calculate.
+    state.set_active_backend(crate::cas::BackendId::SymPy);
+    let _ = render_formula_detail(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (_, texts, update) =
+        render_formula_detail(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let joined = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        joined.contains("Unit conversion unavailable in SymPy"),
+        "{joined}"
+    );
+    assert!(joined.contains("Settings"), "{joined}");
+    let update = update.expect("accesskit update");
+    let (_, calculate) =
+        find_accesskit_row_node(&update, egui::accesskit::Role::Button, "Calculate");
+    assert!(calculate.is_disabled(), "Calculate must be disabled");
+}
+
+#[test]
+fn formula_workbench_wraps_at_narrow_browser_sizes_across_schemes() {
+    let dir = TestDir::new("workbench-narrow");
+    for scheme_id in ["light_laboratory", "dark_laboratory", "high_contrast"] {
+        for (size, detail_width) in [
+            (egui::vec2(1280.0, 800.0), 620.0_f32),
+            (egui::vec2(720.0, 440.0), 210.0_f32),
+        ] {
+            let ctx = egui::Context::default();
+            let scheme = crate::app::scheme::scheme_by_id(scheme_id);
+            crate::app::scheme::apply_visuals(&ctx, &scheme);
+            let style = crate::app::scheme::math_style(&scheme, 1.0);
+            let mut renderer = MathRenderer::new(&ctx);
+            let mut state = BrowserState::new(dir.path());
+            state.open_formulas();
+            state.select_formula("em-coulomb-force");
+            let mut seen = Vec::new();
+            for time in [0.0, 0.25, 0.5] {
+                let mut input = constants_browser_input(size, vec![]);
+                input.time = Some(time);
+                let output = ctx.run_ui(input, |ui| {
+                    let _ = browser_window_ui(ui.ctx(), &mut state, &mut renderer, &style);
+                });
+                seen = rendered_texts(&output);
+                output.drop_without_applying_deltas();
+            }
+            let _ = seen;
+            let mut detail_action = BrowserAction::default();
+            let mut detail_texts = Vec::new();
+            for time in [0.0, 0.25] {
+                let output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(detail_width + 24.0, 1800.0),
+                        )),
+                        time: Some(time),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_salt(("workbench-narrow-detail", scheme_id))
+                            .show(ui, |ui| {
+                                ui.set_width(detail_width);
+                                formula_detail_ui(
+                                    ui,
+                                    &mut state,
+                                    &mut renderer,
+                                    &style,
+                                    &mut detail_action,
+                                );
+                            });
+                    },
+                );
+                detail_texts = rendered_texts(&output);
+                output.drop_without_applying_deltas();
+            }
+            for needle in ["Formula workbench", "Calculate", "Insert into input"] {
+                assert!(
+                    texts_contain(&detail_texts, needle),
+                    "{scheme_id} detail width {detail_width}: missing {needle:?}"
+                );
+            }
+            let right_edge = detail_width + 24.0 + 1.0;
+            for (text, rect) in &detail_texts {
+                if text.is_empty() || !rect.max.x.is_finite() {
+                    continue;
+                }
+                assert!(
+                    rect.max.x <= right_edge,
+                    "{scheme_id} width {detail_width}: text {text:?} rect {rect:?} overflowed horizontal edge {right_edge}"
+                );
+            }
+        }
     }
 }

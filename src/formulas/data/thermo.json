@@ -33,7 +33,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "9/5*100 + 32",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Temperature-scale offset relation; use the calculator's unit conversion syntax (for example `25 degC to degF`) instead."
  },
  {
   "id": "thermo-temp-kelvin-celsius",
@@ -69,7 +70,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Temperature-scale offset relation; use the calculator's unit conversion syntax (for example `25 degC to degF`) instead."
  },
  {
   "id": "thermo-temp-rankine",
@@ -105,7 +107,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Temperature-scale offset relation; use the calculator's unit conversion syntax (for example `25 degC to degF`) instead."
  },
  {
   "id": "thermo-expansion-linear",
@@ -152,7 +155,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "thermo-expansion-volume",
@@ -199,7 +203,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "thermo-expansion-area",
@@ -246,7 +251,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "thermo-calorimetry",
@@ -293,7 +299,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "2*4184*10",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "thermo-latent-heat",
@@ -336,7 +343,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "m*L",
+  "output_symbol": "Q"
  },
  {
   "id": "thermo-mixture-equilibrium",
@@ -383,7 +392,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "thermo-heat-capacity",
@@ -434,7 +444,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "thermo-conduction",
@@ -487,7 +498,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "thermo-thermal-resistance",
@@ -534,7 +546,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "L/(k*A)",
+  "output_symbol": "R_th"
  },
  {
   "id": "thermo-stefan-boltzmann",
@@ -594,7 +608,9 @@
    "sigma = 5.670374419e-8 W/(m^2 K^4)"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "epsilon*sigma*A*(T^4 - T_env^4)",
+  "output_symbol": "P"
  },
  {
   "id": "thermo-convection",
@@ -652,7 +668,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "thermo-wien",
@@ -696,7 +713,9 @@
    "b = 2.897771955e-3 m K"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "b/T",
+  "output_symbol": "lambda_max"
  },
  {
   "id": "thermo-ideal-gas-law",
@@ -750,7 +769,9 @@
    "R = 8.314462618 J/(mol K)"
   ],
   "friendly_example": "3*4/(0.082*2)",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "n*R*T/V",
+  "output_symbol": "P"
  },
  {
   "id": "thermo-ideal-gas-molecules",
@@ -806,7 +827,8 @@
    "k_B = 1.380649e-23 J/K"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols collide with reserved calculator names; use the calculator directly."
  },
  {
   "id": "thermo-combined-gas-law",
@@ -863,7 +885,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "P_1*V_1*T_2/(T_1*V_2)",
+  "output_symbol": "P_2"
  },
  {
   "id": "thermo-gas-density",
@@ -915,7 +939,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "P*M/(R*T)",
+  "output_symbol": "rho"
  },
  {
   "id": "thermo-van-der-waals",
@@ -979,7 +1005,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "thermo-rms-speed",
@@ -1038,7 +1065,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "sqrt(3*8.314*300/0.028)",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "thermo-average-ke",
@@ -1082,7 +1110,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "3/2*k_B*T",
+  "output_symbol": "K"
  },
  {
   "id": "thermo-pressure-kinetic",
@@ -1140,7 +1170,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "thermo-mean-free-path",
@@ -1182,7 +1213,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/(sqrt(2)*n*sigma)",
+  "output_symbol": "lambda"
  },
  {
   "id": "thermo-equipartition",
@@ -1223,7 +1256,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/2*k_B*T",
+  "output_symbol": "E_quad"
  },
  {
   "id": "thermo-internal-energy-ideal",
@@ -1276,7 +1311,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "f/2*n*R*T",
+  "output_symbol": "U"
  },
  {
   "id": "thermo-work-pdv",
@@ -1319,7 +1356,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "thermo-isothermal-work",
@@ -1377,7 +1415,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "n*R*T*ln(V_2/V_1)",
+  "output_symbol": "W"
  },
  {
   "id": "thermo-adiabatic-pv",
@@ -1430,7 +1470,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "thermo-adiabatic-tv",
@@ -1473,7 +1514,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "thermo-isobaric-work",
@@ -1514,7 +1556,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "thermo-first-law",
@@ -1556,7 +1599,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "Q - W",
+  "output_symbol": "Delta U"
  },
  {
   "id": "thermo-first-law-chem",
@@ -1600,7 +1645,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "Q + W",
+  "output_symbol": "Delta U"
  },
  {
   "id": "thermo-second-law-entropy",
@@ -1632,7 +1679,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "thermo-carnot-cop-fridge",
@@ -1675,7 +1723,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "T_C/(T_H - T_C)",
+  "output_symbol": "COP_R"
  },
  {
   "id": "thermo-cop-heat-pump",
@@ -1719,7 +1769,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "T_H/(T_H - T_C)",
+  "output_symbol": "COP_HP"
  },
  {
   "id": "thermo-heat-engine-efficiency",
@@ -1767,7 +1819,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "thermo-carnot-efficiency",
@@ -1808,7 +1861,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "1 - 300/600",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1 - T_C/T_H",
+  "output_symbol": "eta_Carnot"
  },
  {
   "id": "thermo-engine-work",
@@ -1852,7 +1907,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "Q_H - Q_C",
+  "output_symbol": "W"
  },
  {
   "id": "thermo-otto-efficiency",
@@ -1894,7 +1951,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1 - 1/r^(gamma - 1)",
+  "output_symbol": "eta"
  },
  {
   "id": "thermo-entropy-clausius",
@@ -1936,7 +1995,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "thermo-entropy-ideal-gas",
@@ -2003,7 +2063,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "thermo-entropy-isothermal",
@@ -2056,7 +2117,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "n*R*ln(V_2/V_1)",
+  "output_symbol": "Delta S"
  },
  {
   "id": "thermo-boltzmann-entropy",
@@ -2097,7 +2160,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "k_B*ln(Omega)",
+  "output_symbol": "S"
  },
  {
   "id": "thermo-enthalpy",
@@ -2142,7 +2207,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "U + P*V",
+  "output_symbol": "H"
  },
  {
   "id": "thermo-helmholtz",
@@ -2189,7 +2256,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "U - T*S",
+  "output_symbol": "F"
  },
  {
   "id": "thermo-gibbs",
@@ -2251,7 +2320,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "thermo-fundamental-relation",
@@ -2303,7 +2373,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "thermo-maxwell-relation",
@@ -2352,7 +2423,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "thermo-maxwell-boltzmann",
@@ -2405,7 +2477,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "thermo-bose-einstein",
@@ -2458,7 +2531,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/(exp((epsilon_i - mu)/(k_B*T)) - 1)",
+  "output_symbol": "n_i"
  },
  {
   "id": "thermo-fermi-dirac",
@@ -2511,7 +2586,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/(exp((epsilon_i - mu)/(k_B*T)) + 1)",
+  "output_symbol": "n_i"
  },
  {
   "id": "thermo-mb-occupation",
@@ -2569,7 +2646,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "g_i*exp(-(epsilon_i - mu)/(k_B*T))",
+  "output_symbol": "n_i"
  },
  {
   "id": "thermo-mean-speed",
@@ -2626,7 +2705,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "thermo-partition-function",
@@ -2678,7 +2758,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "thermo-helmholtz-from-z",
@@ -2727,7 +2808,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "-k_B*T*ln(Z)",
+  "output_symbol": "F"
  },
  {
   "id": "thermo-energy-from-z",
@@ -2780,7 +2863,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "thermo-entropy-from-z",
@@ -2832,7 +2916,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "k_B*(ln(Z) + beta*U)",
+  "output_symbol": "S"
  },
  {
   "id": "thermo-grand-partition",
@@ -2885,6 +2971,7 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  }
 ]

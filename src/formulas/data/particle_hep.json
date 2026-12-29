@@ -38,15 +38,16 @@
   ],
   "assumptions": [
    "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-sm-lagrangian",
@@ -111,15 +112,16 @@
   ],
   "assumptions": [
    "Natural units hbar = c = 1; minimal renormalisable couplings and one Higgs doublet.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-sm-hypercharge",
@@ -156,15 +158,17 @@
   ],
   "assumptions": [
    "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "T_3 + Y/2",
+  "output_symbol": "Q"
  },
  {
   "id": "hep-sm-covariant-derivative",
@@ -235,15 +239,16 @@
   ],
   "assumptions": [
    "Gauge couplings in the convention where covariant derivative has -i g times generators; sign conventions vary.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-sm-yang-mills-field-strength",
@@ -285,15 +290,16 @@
   ],
   "assumptions": [
    "Group generators satisfy [T^a, T^b] = i f^{abc} T^c.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-sm-higgs-potential",
@@ -332,15 +338,16 @@
   ],
   "assumptions": [
    "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-sm-higgs-doublet-vev",
@@ -377,15 +384,16 @@
   ],
   "assumptions": [
    "Unitary gauge after electroweak symmetry breaking.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-sm-ew-vev",
@@ -426,10 +434,10 @@
   ],
   "assumptions": [
    "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [
@@ -437,7 +445,8 @@
    "G_F = 1.1663787e-5 GeV^-2"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-sm-w-mass",
@@ -474,15 +483,17 @@
   ],
   "assumptions": [
    "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "g*v/2",
+  "output_symbol": "m_W"
  },
  {
   "id": "hep-sm-z-mass",
@@ -533,15 +544,16 @@
   ],
   "assumptions": [
    "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "hep-sm-weak-mixing",
@@ -586,16 +598,17 @@
   ],
   "assumptions": [
    "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
    "The quoted effective weak mixing angle at the Z pole is MS-bar renormalised at M_Z.",
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-sm-electric-charge-couplings",
@@ -636,15 +649,16 @@
   ],
   "assumptions": [
    "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "hep-sm-fermi-constant",
@@ -694,17 +708,18 @@
   ],
   "assumptions": [
    "Tree-level matching in the low-energy effective theory below m_W.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [
    "\\frac{G_F}{(\\hbar c)^{3}} = 1.1663787\\times 10^{-5}\\,\\mathrm{GeV}^{-2}"
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "hep-sm-higgs-mass",
@@ -739,15 +754,17 @@
   ],
   "assumptions": [
    "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(2*lambda)*v",
+  "output_symbol": "m_H"
  },
  {
   "id": "hep-sm-yukawa-mass",
@@ -798,15 +815,16 @@
   ],
   "assumptions": [
    "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-sm-ckm-unitarity",
@@ -836,15 +854,16 @@
   ],
   "assumptions": [
    "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-sm-rho-parameter",
@@ -885,15 +904,17 @@
   ],
   "assumptions": [
    "Tree-level relation for Higgs doublets with custodial symmetry; radiative corrections shift rho slightly above one.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "m_W^2/(m_Z^2*cos(theta_W)^2)",
+  "output_symbol": "rho"
  },
  {
   "id": "hep-sm-wolfenstein",
@@ -934,16 +955,17 @@
   ],
   "assumptions": [
    "Four-dimensional quantum field theory in flat spacetime; natural units hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-) unless a formula states otherwise."
   ],
   "notes": [
    "Leading-order Wolfenstein expansion; higher orders are O(lambda^4).",
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = ∂_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); gauge couplings use D_mu = \u2202_mu - i g_s T^a G^a_mu - i g (tau^i/2) W^i_mu - i g' (Y/2) B_mu."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qed-lagrangian",
@@ -998,15 +1020,16 @@
   ],
   "assumptions": [
    "Four-dimensional renormalisable quantum electrodynamics in flat spacetime; hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-qed-covariant-derivative",
@@ -1040,15 +1063,16 @@
   ],
   "assumptions": [
    "Particle physics convention with electron charge -e; the sign of the coupling term changes with the charge convention.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-qed-field-strength",
@@ -1079,15 +1103,16 @@
   ],
   "assumptions": [
    "Four-dimensional renormalisable quantum electrodynamics in flat spacetime; hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qed-dirac-propagator",
@@ -1127,17 +1152,18 @@
   ],
   "assumptions": [
    "Four-dimensional renormalisable quantum electrodynamics in flat spacetime; hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [
    "S_{F}(p) = \\frac{i\\left(\\gamma^{\\mu}p_{\\mu} + m\\right)}{p^{2} - m^{2} + i\\epsilon}"
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-qed-photon-propagator",
@@ -1181,18 +1207,19 @@
   ],
   "assumptions": [
    "Four-dimensional renormalisable quantum electrodynamics in flat spacetime; hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
    "Feynman gauge xi = 1 gives D_munu = -i g_munu/(q^2 + i epsilon).",
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [
    "D_{\\mu\\nu}(q) = \\frac{-i g_{\\mu\\nu}}{q^{2} + i\\epsilon} \\qquad \\left(\\xi = 1\\right)"
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-qed-vertex",
@@ -1227,15 +1254,16 @@
   ],
   "assumptions": [
    "Four-dimensional renormalisable quantum electrodynamics in flat spacetime; hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "hep-qed-noether-current",
@@ -1275,15 +1303,16 @@
   ],
   "assumptions": [
    "On-shell fermions satisfying the Dirac equation; sign corresponds to electron charge -e.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-qed-klein-nishina",
@@ -1335,16 +1364,17 @@
   ],
   "assumptions": [
    "Unpolarized photon and electron; electron initially at rest; natural units hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
    "omega'/omega = 1/(1 + (omega/m_e)(1 - cos theta)).",
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qed-thomson",
@@ -1385,17 +1415,18 @@
   ],
   "assumptions": [
    "Natural units hbar = c = 1; omega much less than m_e.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [],
   "constants": [
    "r_e = 2.8179403262e-15 m"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qed-r-ratio",
@@ -1424,15 +1455,16 @@
   ],
   "assumptions": [
    "Massless quarks and muons; centre-of-mass energy well above quark thresholds but below electroweak scale; QCD corrections neglected.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qed-beta-function",
@@ -1461,15 +1493,16 @@
   ],
   "assumptions": [
    "One-loop QED with at least one charged Dirac fermion; MS-bar scheme.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qed-running-alpha",
@@ -1509,17 +1542,18 @@
   ],
   "assumptions": [
    "Mu much larger than m_e; electron loops dominate; higher-loop and heavy-fermion corrections omitted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [
    "\\alpha(Q^{2}) \\approx \\frac{\\alpha(0)}{1 - \\frac{\\alpha(0)}{3\\pi}\\ln\\frac{Q^{2}}{m_{e}^{2}}}"
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qed-anomalous-moment",
@@ -1555,16 +1589,17 @@
   ],
   "assumptions": [
    "Four-dimensional renormalisable quantum electrodynamics in flat spacetime; hbar = c = 1 unless noted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
    "The one-loop result is alpha/(2 pi); higher-order QED and hadronic contributions are small but measured to high precision.",
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qed-compton-energy",
@@ -1605,15 +1640,17 @@
   ],
   "assumptions": [
    "Free electron at rest; natural units hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "omega/(1 + omega/m_e*(1 - cos(theta)))",
+  "output_symbol": "omega'"
  },
  {
   "id": "hep-qed-pair-threshold",
@@ -1660,16 +1697,17 @@
   ],
   "assumptions": [
    "Two real photons collide; threshold condition s = 4 m_e^2.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
    "For a head-on collision with a soft background photon: E_gamma omega_bg >= 2 m_e^2 (natural units hbar = c = 1).",
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qed-vacuum-polarization",
@@ -1710,15 +1748,16 @@
   ],
   "assumptions": [
    "One charged fermion (electron) loop; |q^2| much larger than m_e^2; MS-bar or on-shell subtraction differences are constants.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses and energies in GeV; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = ∂_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
+   "Convention: natural units (\u210f = c = 1), GeV masses/energies, mostly-minus metric (+,-,-,-); electron charge -e with D_mu = \u2202_mu + i e A_mu; covariant gauge parameter xi (Feynman gauge xi = 1)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qcd-lagrangian",
@@ -1761,16 +1800,17 @@
   ],
   "assumptions": [
    "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric.",
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric.",
    "Quark masses m_q and alpha_s are scheme- and scale-dependent; quote the renormalisation scale with numerical values."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-qcd-field-strength",
@@ -1810,15 +1850,16 @@
   ],
   "assumptions": [
    "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qcd-covariant-derivative",
@@ -1857,15 +1898,16 @@
   ],
   "assumptions": [
    "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-qcd-color-factors",
@@ -1904,15 +1946,16 @@
   ],
   "assumptions": [
    "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qcd-color-identity",
@@ -1947,15 +1990,16 @@
   ],
   "assumptions": [
    "Generators normalised by Tr(T^a T^b) = T_F delta^{ab} with T_F = 1/2.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qcd-beta0",
@@ -1997,15 +2041,16 @@
   ],
   "assumptions": [
    "MS-bar scheme; n_f quark flavours lighter than the scale mu.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qcd-asymptotic-freedom",
@@ -2035,15 +2080,16 @@
   ],
   "assumptions": [
    "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qcd-alpha-s-running",
@@ -2084,17 +2130,19 @@
   ],
   "assumptions": [
    "One-loop MS-bar running; Q much larger than Lambda_QCD; n_f fixed between flavour thresholds.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [
    "\\frac{1}{\\alpha_{s}(Q^{2})} = \\frac{33 - 2 n_{f}}{12\\pi}\\ln\\frac{Q^{2}}{\\Lambda_{\\mathrm{QCD}}^{2}}"
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "12*pi/((33 - 2*n_f)*ln(Q^2/Lambda_QCD^2))",
+  "output_symbol": "alpha_s"
  },
  {
   "id": "hep-qcd-lambda-running",
@@ -2139,15 +2187,16 @@
   ],
   "assumptions": [
    "One-loop MS-bar scheme with beta_0 = 11 - 2 n_f/3.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qcd-running-mu",
@@ -2194,15 +2243,16 @@
   ],
   "assumptions": [
    "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "hep-qcd-static-potential",
@@ -2244,16 +2294,17 @@
   ],
   "assumptions": [
    "Static quarks in the fundamental representation; string breaking by light quark pair creation omitted.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
    "Typical sigma ~ 0.9 GeV/fm.",
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-qcd-bjorken-x",
@@ -2304,15 +2355,16 @@
   ],
   "assumptions": [
    "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qcd-callan-gross",
@@ -2352,15 +2404,16 @@
   ],
   "assumptions": [
    "Leading-order parton model with massless spin-1/2 quarks.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qcd-dis-cross-section",
@@ -2417,16 +2470,17 @@
   ],
   "assumptions": [
    "One-photon exchange; unpolarised lepton-nucleon scattering; target mass and radiative corrections neglected.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
    "In the massless leading-order parton model F_L = F_2 - 2x F_1, so the Callan-Gross relation makes F_L vanish.",
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qcd-pdf-momentum-sum",
@@ -2462,15 +2516,16 @@
   ],
   "assumptions": [
    "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qcd-pdf-valence-sum",
@@ -2517,15 +2572,16 @@
   ],
   "assumptions": [
    "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qcd-dglap",
@@ -2575,15 +2631,16 @@
   ],
   "assumptions": [
    "Massless parton approximation; leading-twist evolution.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qcd-parton-luminosity",
@@ -2633,15 +2690,16 @@
   ],
   "assumptions": [
    "Collinear factorisation; the symmetry factor for identical partons is included by the indicated sum.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qcd-partonic-2to2",
@@ -2681,17 +2739,18 @@
   ],
   "assumptions": [
    "Massless partons; identical-particle symmetry factor included in |M|^2 as appropriate.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [
    "\\frac{d\\sigma}{d\\Omega} = \\frac{\\left|\\mathcal{M}\\right|^{2}}{64\\pi^{2}\\hat{s}}"
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qcd-r-ratio-nlo",
@@ -2726,15 +2785,16 @@
   ],
   "assumptions": [
    "Massless quarks; energy above thresholds but below electroweak scale; MS-bar alpha_s.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qcd-fragmentation-sum",
@@ -2771,15 +2831,16 @@
   ],
   "assumptions": [
    "Quantum chromodynamics with SU(3) colour gauge group; quark masses and scheme stated in notes.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qcd-quarkonium-levels",
@@ -2825,15 +2886,17 @@
   ],
   "assumptions": [
    "Heavy-quark nonrelativistic limit; Coulombic potential valid for ground-state size much smaller than Lambda_QCD^-1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "-m_q*C_F^2*alpha_s^2/(4*n^2)",
+  "output_symbol": "E_n"
  },
  {
   "id": "hep-qcd-chiral-condensate",
@@ -2859,15 +2922,16 @@
   ],
   "assumptions": [
    "Nonperturbative QCD vacuum; renormalisation scale around 2 GeV in MS-bar.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus metric (+,-,-,-); MS-bar scheme for running quantities."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = ∂_mu - i g_s T^a A^a_mu; mostly-minus metric."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, MS-bar renormalisation for running quantities, SU(3) colour with T_F = 1/2 and D_mu = \u2202_mu - i g_s T^a A^a_mu; mostly-minus metric."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qft-free-scalar",
@@ -2904,15 +2968,16 @@
   ],
   "assumptions": [
    "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qft-free-dirac",
@@ -2953,15 +3018,16 @@
   ],
   "assumptions": [
    "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-qft-canonical-commutator",
@@ -2998,15 +3064,16 @@
   ],
   "assumptions": [
    "hbar = 1; equal-time commutator; other equal-time commutators vanish.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qft-fermion-anticommutator",
@@ -3047,15 +3114,16 @@
   ],
   "assumptions": [
    "hbar = 1; equal-time anticommutator.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-qft-scalar-propagator",
@@ -3101,15 +3169,16 @@
   ],
   "assumptions": [
    "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qft-dirac-propagator",
@@ -3155,17 +3224,18 @@
   ],
   "assumptions": [
    "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [
    "S_{F}(p) = \\frac{i}{\\gamma^{\\mu}p_{\\mu} - m + i\\epsilon}"
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-qft-noether-stress-tensor",
@@ -3207,15 +3277,16 @@
   ],
   "assumptions": [
    "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qft-phi4-lagrangian",
@@ -3256,15 +3327,16 @@
   ],
   "assumptions": [
    "Perturbative regime lambda small; 4! chosen so the quartic vertex Feynman rule is -i lambda.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qft-yukawa-lagrangian",
@@ -3303,15 +3375,16 @@
   ],
   "assumptions": [
    "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-qft-s-matrix",
@@ -3356,15 +3429,16 @@
   ],
   "assumptions": [
    "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qft-lsz",
@@ -3409,15 +3483,16 @@
   ],
   "assumptions": [
    "Asymptotic completeness and on-shell normalisation; spectator combinatorics omitted in symbolic form.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qft-two-body-phase-space",
@@ -3459,15 +3534,17 @@
   ],
   "assumptions": [
    "Total phase space (4 pi integration of angles included); natural units.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt((s - (m_1 + m_2)^2)*(s - (m_1 - m_2)^2))/(8*pi*s)",
+  "output_symbol": "Phi_2"
  },
  {
   "id": "hep-qft-two-body-decay-width",
@@ -3508,17 +3585,18 @@
   ],
   "assumptions": [
    "Two-body final state; averaging over initial spin and summing over final spins included in |M|^2.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [
    "\\Gamma = \\frac{\\left|\\overline{\\mathcal{M}}\\right|^{2}}{2M}\\Phi_{2}"
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qft-mandelstam",
@@ -3557,15 +3635,16 @@
   ],
   "assumptions": [
    "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qft-mandelstam-sum",
@@ -3605,15 +3684,16 @@
   ],
   "assumptions": [
    "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qft-trace-four-gammas",
@@ -3644,15 +3724,16 @@
   ],
   "assumptions": [
    "Four spacetime dimensions; trace over spinor indices.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qft-gamma-contraction",
@@ -3683,15 +3764,16 @@
   ],
   "assumptions": [
    "Mostly-minus metric signature (+,-,-,-).",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-qft-optical-theorem",
@@ -3725,15 +3807,16 @@
   ],
   "assumptions": [
    "Convention where M is the invariant amplitude without external wavefunction factors; sum over all final states.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qft-fermi-golden-rule",
@@ -3768,15 +3851,16 @@
   ],
   "assumptions": [
    "First-order time-dependent perturbation theory; hbar = 1; continuum density normalised accordingly.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qft-rg-beta",
@@ -3812,15 +3896,16 @@
   ],
   "assumptions": [
    "Relativistic quantum field theory in four-dimensional Minkowski spacetime; hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-qft-dimensional-regularization",
@@ -3867,15 +3952,16 @@
   ],
   "assumptions": [
    "Minkowski integral Wick rotated; implicit i epsilon terms omitted; d = 4 - 2 epsilon.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); masses, momenta, and energies in GeV; mostly-minus Minkowski metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
+   "Convention: natural units (\u210f = c = 1), GeV masses/momenta, mostly-minus metric (+,-,-,-), four-dimensional Dirac algebra with Tr(I) = 4; loop integrals Wick-rotated where stated."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-acc-cyclotron-frequency",
@@ -3915,15 +4001,17 @@
   ],
   "assumptions": [
    "Nonrelativistic particle; uniform magnetic field perpendicular to velocity.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "q*B/m",
+  "output_symbol": "omega_c"
  },
  {
   "id": "hep-acc-relativistic-cyclotron",
@@ -3978,15 +4066,16 @@
   ],
   "assumptions": [
    "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "hep-acc-magnetic-rigidity",
@@ -4030,10 +4119,10 @@
   ],
   "assumptions": [
    "Ultrarelativistic definition p/q in natural units; conversion uses e = 1.602176634e-19 C.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J.",
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J.",
    "The relation B rho = p/q is SI when p is in kg m/s and q in C; the second form is the practical T m conversion for p in GeV/c and q in units of e."
   ],
   "alternate_forms": [
@@ -4041,7 +4130,8 @@
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-acc-betatron-condition",
@@ -4070,15 +4160,17 @@
   ],
   "assumptions": [
    "Axially symmetric betatron field; nonrelativistic or adiabatic orbit approximation.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "B_bar/2",
+  "output_symbol": "B_0"
  },
  {
   "id": "hep-acc-cyclotron-max-energy",
@@ -4124,15 +4216,17 @@
   ],
   "assumptions": [
    "Nonrelativistic cyclotron; q and B chosen so orbit fits within R.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "q^2*B^2*R^2/(2*m_0)",
+  "output_symbol": "K_max"
  },
  {
   "id": "hep-acc-synchrotron-frequency",
@@ -4197,15 +4291,16 @@
   ],
   "assumptions": [
    "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-acc-rf-synchronous-phase",
@@ -4246,15 +4341,17 @@
   ],
   "assumptions": [
    "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "q*V_rf*sin(phi_s)",
+  "output_symbol": "Delta E"
  },
  {
   "id": "hep-acc-harmonic-number",
@@ -4288,15 +4385,17 @@
   ],
   "assumptions": [
    "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "f_rf/f_rev",
+  "output_symbol": "h"
  },
  {
   "id": "hep-acc-slip-factor",
@@ -4351,15 +4450,16 @@
   ],
   "assumptions": [
    "Small momentum deviations; ultrarelativistic or exact gamma dependence shown.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-acc-synchrotron-tune",
@@ -4419,15 +4519,17 @@
   ],
   "assumptions": [
    "Small-amplitude synchrotron oscillations; below transition or above with cos phi_s and eta product positive.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(h*eta*q*V_rf*cos(phi_s)/(2*pi*beta^2*E))",
+  "output_symbol": "nu_s"
  },
  {
   "id": "hep-acc-betatron-phase-advance",
@@ -4473,15 +4575,16 @@
   ],
   "assumptions": [
    "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-acc-courant-snyder",
@@ -4531,15 +4634,16 @@
   ],
   "assumptions": [
    "Linear uncoupled transverse motion; emittance is the ensemble average of W.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-acc-twiss-transfer",
@@ -4585,15 +4689,16 @@
   ],
   "assumptions": [
    "Uncoupled linear motion with constant Twiss parameters over the segment.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-acc-dispersion",
@@ -4653,15 +4758,16 @@
   ],
   "assumptions": [
    "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-acc-chromaticity",
@@ -4715,15 +4821,16 @@
   ],
   "assumptions": [
    "Natural chromaticity from quadrupoles only; sextupole correction omitted.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "hep-acc-admittance",
@@ -4758,15 +4865,17 @@
   ],
   "assumptions": [
    "Circular or rectangular aperture approximated by an effective half-width; linear uncoupled optics.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "a^2/beta_max",
+  "output_symbol": "A"
  },
  {
   "id": "hep-acc-emittance",
@@ -4805,15 +4914,17 @@
   ],
   "assumptions": [
    "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "beta*gamma*epsilon",
+  "output_symbol": "epsilon_n"
  },
  {
   "id": "hep-acc-rms-beam-size",
@@ -4860,15 +4971,16 @@
   ],
   "assumptions": [
    "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-acc-synchrotron-radiation-power",
@@ -4929,17 +5041,18 @@
   ],
   "assumptions": [
    "Ultrarelativistic beta approximately equal to 1; dipole bending field perpendicular to velocity.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [
    "P_{\\gamma} = \\frac{2}{3}\\frac{r_{e} m_{e} c^{3} \\gamma^{4}}{\\rho^{2}}"
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "hep-acc-synchrotron-energy-loss",
@@ -5006,17 +5119,18 @@
   ],
   "assumptions": [
    "Relativistic charged-particle beam optics in the ultrarelativistic or stated regime.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [
    "U_{0} = \\frac{4\\pi}{3} r_{e} m_{e} c^{2} \\frac{\\beta^{3}\\gamma^{4}}{\\rho}"
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "hep-acc-critical-energy",
@@ -5068,15 +5182,16 @@
   ],
   "assumptions": [
    "Ultrarelativistic electron in a dipole magnet.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-acc-damping-partition",
@@ -5113,15 +5228,16 @@
   ],
   "assumptions": [
    "Separated-function synchrotron with azimuthally symmetric RF cavities; Robinson theorem.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "hep-acc-damping-time",
@@ -5166,15 +5282,17 @@
   ],
   "assumptions": [
    "Electron storage ring above transition; U_0 much smaller than E.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "2*E*T_0/(J_i*U_0)",
+  "output_symbol": "tau_i"
  },
  {
   "id": "hep-acc-adiabatic-damping",
@@ -5214,15 +5332,17 @@
   ],
   "assumptions": [
    "Slow acceleration compared with betatron period; radiation damping and scattering neglected.",
-   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and ℏ factors where present; no ℏ = c = 1 natural-unit substitution is used in SI equations."
+   "SI units for machine quantities (m, kg, s, A, C, T, J) with explicit c and \u210f factors where present; no \u210f = c = 1 natural-unit substitution is used in SI equations."
   ],
   "notes": [
-   "Convention: SI units for machine quantities with explicit c and ℏ = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
+   "Convention: SI units for machine quantities with explicit c and \u210f = h/(2 pi) factors; momenta labelled GeV/c enter only dimensionless ratios (Delta p/p) or the explicitly labelled magnetic-rigidity conversion B rho [T m] = 3.33564 p[GeV/c]/q[e]; energies in J convert to eV via 1 eV = 1.602176634e-19 J."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "beta*gamma*epsilon_x",
+  "output_symbol": "epsilon_n"
  },
  {
   "id": "hep-coll-luminosity-event-rate",
@@ -5268,7 +5388,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "L*sigma",
+  "output_symbol": "R"
  },
  {
   "id": "hep-coll-luminosity-beam",
@@ -5332,7 +5454,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "N_1*N_2*n_b*f_rev/(4*pi*sigma_x*sigma_y)",
+  "output_symbol": "L"
  },
  {
   "id": "hep-coll-beam-sigma",
@@ -5392,7 +5516,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-coll-pileup",
@@ -5442,7 +5567,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "L*sigma_inel/f_bunch",
+  "output_symbol": "mu"
  },
  {
   "id": "hep-coll-rapidity",
@@ -5475,15 +5602,17 @@
   ],
   "assumptions": [
    "High-energy hadron or lepton collider in the centre-of-mass frame; natural units hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+   "Convention: natural units (\u210f = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/2*ln((E + p_z)/(E - p_z))",
+  "output_symbol": "y"
  },
  {
   "id": "hep-coll-pseudorapidity",
@@ -5518,7 +5647,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "-ln(tan(theta/2))",
+  "output_symbol": "eta"
  },
  {
   "id": "hep-coll-eta-rapidity",
@@ -5559,15 +5690,16 @@
   ],
   "assumptions": [
    "Particle momentum much larger than its mass.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+   "Convention: natural units (\u210f = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-coll-transverse-momentum",
@@ -5611,15 +5743,16 @@
   ],
   "assumptions": [
    "High-energy hadron or lepton collider in the centre-of-mass frame; natural units hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+   "Convention: natural units (\u210f = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-coll-invariant-mass",
@@ -5654,15 +5787,16 @@
   ],
   "assumptions": [
    "Natural units hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+   "Convention: natural units (\u210f = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-coll-two-body-mass",
@@ -5718,15 +5852,16 @@
   ],
   "assumptions": [
    "High-energy hadron or lepton collider in the centre-of-mass frame; natural units hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+   "Convention: natural units (\u210f = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-coll-cm-energy",
@@ -5763,15 +5898,17 @@
   ],
   "assumptions": [
    "Head-on collision and ultrarelativistic particles so masses are negligible.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+   "Convention: natural units (\u210f = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "2*sqrt(E_1*E_2)",
+  "output_symbol": "sqrt_s"
  },
  {
   "id": "hep-coll-parton-x",
@@ -5817,15 +5954,16 @@
   ],
   "assumptions": [
    "Leading-order 2-to-1 production in the collinear parton model.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+   "Convention: natural units (\u210f = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-coll-breit-wigner-propagator",
@@ -5866,15 +6004,16 @@
   ],
   "assumptions": [
    "Narrow-width or energy-independent-width Breit-Wigner form; overall factors depend on spin and channel.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+   "Convention: natural units (\u210f = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "hep-coll-z-lineshape",
@@ -5924,16 +6063,18 @@
   ],
   "assumptions": [
    "Massless final fermions; initial-state radiation and photon-Z interference neglected; narrow-width approximation.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
    "At the peak s = M_Z^2 this gives sigma_peak = 12 pi Gamma_ee Gamma_ff/(M_Z^2 Gamma_Z^2).",
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+   "Convention: natural units (\u210f = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "12*pi*Gamma_ee*Gamma_ff/((sqrt_s^2 - M_Z^2)^2 + M_Z^2*Gamma_Z^2)",
+  "output_symbol": "sigma_ff"
  },
  {
   "id": "hep-coll-z-peak",
@@ -5984,17 +6125,18 @@
   ],
   "assumptions": [
    "Narrow-width approximation; photon exchange neglected.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+   "Convention: natural units (\u210f = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
   ],
   "alternate_forms": [
    "\\sigma_{\\mathrm{peak}} = \\frac{12\\pi}{M_{Z}^{2}}\\,\\mathrm{Br}\\left(Z\\to e^{+}e^{-}\\right)\\mathrm{Br}\\left(Z\\to f\\bar{f}\\right)"
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-coll-z-afb",
@@ -6039,16 +6181,17 @@
   ],
   "assumptions": [
    "High-energy hadron or lepton collider in the centre-of-mass frame; natural units hbar = c = 1.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-).",
+   "Convention: natural units (\u210f = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-).",
    "Forward hemisphere is cos(theta) in [0, 1] relative to the initial electron direction; backward hemisphere is cos(theta) in [-1, 0]."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-coll-z-afb-leptons",
@@ -6095,15 +6238,16 @@
   ],
   "assumptions": [
    "Pure Z exchange at the Z pole; effective couplings include oblique and vertex radiative corrections.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+   "Convention: natural units (\u210f = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "hep-coll-drell-yan",
@@ -6145,16 +6289,17 @@
   ],
   "assumptions": [
    "Leading-order QCD parton model; collinear factorisation; electroweak couplings evaluated at M.",
-   "Natural units: hbar = c = 1 (ℏ = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
+   "Natural units: hbar = c = 1 (\u210f = c = 1); energies, momenta, and masses in GeV; cross sections in GeV^-2; mostly-minus metric (+,-,-,-)."
   ],
   "notes": [
    "For massless fermions sigma_hat_{q qbar -> l+l-} = 4 pi alpha^2 e_q^2/(9 N_c M^2) summed over colours.",
-   "Convention: natural units (ℏ = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
+   "Convention: natural units (\u210f = c = 1), energies/momenta/masses in GeV, cross sections and propagators in GeV^-2, mostly-minus metric (+,-,-,-)."
   ],
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "hep-coll-geometric-reduction",
@@ -6208,6 +6353,7 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  }
 ]

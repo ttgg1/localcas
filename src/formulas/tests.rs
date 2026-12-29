@@ -365,15 +365,18 @@ fn final_review_data_cleanup_invariants_hold() {
         }
     }
 
-    // README claim matches the catalog: radian units/convention are noted
+    // Browser/formula docs match the catalog: radian units/convention are noted
     // in legends or prose rather than claimed for every angular formula.
-    let readme = include_str!("../../README.md");
-    let readme_normalized = readme.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(readme_normalized.contains(
+    let formulas_doc = include_str!("../../docs/guide/browser-settings-export.md");
+    let formulas_normalized = formulas_doc
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(formulas_normalized.contains(
         "angular quantities carry `rad` units in variable legends or state the radian convention"
     ));
     assert!(
-        !readme_normalized.contains("dimensionless angular formulas state the radian convention")
+        !formulas_normalized.contains("dimensionless angular formulas state the radian convention")
     );
 }
 
@@ -635,4 +638,254 @@ fn recent_formulas_returns_known_ids_in_recent_order() {
         .map(|f| f.id.as_str())
         .collect();
     assert_eq!(ids, vec!["b", "a"]);
+}
+
+#[test]
+fn builtin_formulas_define_evaluable_workbench_or_explicit_reason() {
+    let mut supported = 0usize;
+    let mut unavailable = 0usize;
+    for formula in builtin_formulas() {
+        match formula_workbench(formula) {
+            FormulaWorkbench::Available(spec) => {
+                assert!(
+                    formula.expression.is_some() && formula.output_symbol.is_some(),
+                    "{} missing expression metadata",
+                    formula.id
+                );
+                assert_eq!(
+                    spec.output_symbol,
+                    formula.output_symbol.clone().unwrap_or_default()
+                );
+                assert!(
+                    expression_uses_all_inputs(formula),
+                    "{} expression does not use every input variable: {}",
+                    formula.id,
+                    spec.expression
+                );
+                assert!(
+                    expression_is_scalar(&spec.expression),
+                    "{} expression is not a scalar expression: {}",
+                    formula.id,
+                    spec.expression
+                );
+                assert!(
+                    spec.inputs
+                        .iter()
+                        .all(|input| variable_units_supported(&FormulaVariable {
+                            symbol: input.symbol.clone(),
+                            meaning: input.meaning.clone(),
+                            units: input.unit.label.clone(),
+                        })),
+                    "{} input units did not resolve",
+                    formula.id
+                );
+                supported += 1;
+            }
+            FormulaWorkbench::Unavailable(reason) => {
+                assert!(
+                    formula.expression.is_none(),
+                    "{} has expression metadata that failed workbench validation: {reason}",
+                    formula.id
+                );
+                assert!(
+                    formula
+                        .workbench_unavailable
+                        .as_deref()
+                        .is_some_and(|note| !note.trim().is_empty()),
+                    "{} must carry an explicit workbench_unavailable reason",
+                    formula.id
+                );
+                assert!(!reason.trim().is_empty(), "{} blank reason", formula.id);
+                unavailable += 1;
+            }
+        }
+    }
+    assert!(supported >= 200, "supported built-ins: {supported}");
+    assert!(unavailable >= 200, "explicitly unavailable: {unavailable}");
+}
+
+#[test]
+fn builtin_evaluable_workbench_expressions_compile_after_substitution() {
+    let mut checked = 0usize;
+    for formula in builtin_formulas() {
+        let FormulaWorkbench::Available(spec) = formula_workbench(formula) else {
+            continue;
+        };
+        let mut state = FormulaWorkbenchState::new(&spec);
+        for input in &mut state.inputs {
+            input.value = "1".to_string();
+        }
+        let expression = state
+            .validate_and_build(&spec)
+            .unwrap_or_else(|error| panic!("{}: {error}", formula.id));
+        crate::mathlang::compile(&expression).unwrap_or_else(|diagnostics| {
+            panic!(
+                "{} substituted expression `{expression}` failed to compile: {diagnostics:?}",
+                formula.id
+            )
+        });
+        checked += 1;
+    }
+    assert!(checked >= 200, "checked {checked}");
+}
+
+#[test]
+fn workbench_specs_distinguish_output_and_input_units() {
+    let formula = builtin_formulas()
+        .iter()
+        .find(|formula| formula.id == "em-coulomb-force")
+        .expect("Coulomb formula");
+    let FormulaWorkbench::Available(spec) = formula_workbench(formula) else {
+        panic!("Coulomb force must be evaluable");
+    };
+    assert_eq!(spec.output_symbol, "F");
+    assert_eq!(spec.output_unit.label, "N");
+    let symbols: Vec<&str> = spec
+        .inputs
+        .iter()
+        .map(|input| input.symbol.as_str())
+        .collect();
+    assert_eq!(symbols, vec!["epsilon_0", "q_1", "q_2", "r"]);
+    assert_eq!(spec.inputs[3].unit.label, "m");
+    assert!(spec.uses_units);
+}
+
+#[test]
+fn workbench_builds_canonical_and_offset_unit_conversions() {
+    let formula = builtin_formulas()
+        .iter()
+        .find(|formula| formula.id == "thermo-ideal-gas-law")
+        .expect("ideal gas law");
+    let FormulaWorkbench::Available(spec) = formula_workbench(formula) else {
+        panic!("ideal gas law must be evaluable");
+    };
+    let mut state = FormulaWorkbenchState::new(&spec);
+    assert_eq!(state.inputs.len(), 4);
+    let symbols: Vec<&str> = spec
+        .inputs
+        .iter()
+        .map(|input| input.symbol.as_str())
+        .collect();
+    let index = |symbol: &str| symbols.iter().position(|name| *name == symbol).unwrap();
+    state.inputs[index("V")].value = "1000".into();
+    state.inputs[index("V")].unit = "L".into();
+    state.inputs[index("n")].value = "1".into();
+    state.inputs[index("R")].value = "8.314".into();
+    state.inputs[index("T")].value = "25".into();
+    state.inputs[index("T")].unit = "degC".into();
+    let expression = state.validate_and_build(&spec).expect("build expression");
+    assert!(
+        expression.contains("((1000 L) to m^3)"),
+        "expected canonical volume conversion in {expression}"
+    );
+    assert!(
+        expression.contains("((25 degC) to K)"),
+        "expected offset temperature conversion in {expression}"
+    );
+    assert!(expression.contains("8.314"), "{expression}");
+    crate::mathlang::compile(&expression).expect("conversion expression compiles");
+
+    state.output_unit = "kPa".into();
+    let converted = state
+        .validate_and_build(&spec)
+        .expect("build output conversion");
+    assert!(converted.ends_with("to kPa"), "{converted}");
+    crate::mathlang::compile(&converted).expect("output conversion compiles");
+}
+
+#[test]
+fn workbench_validation_preserves_rows_and_reports_inline_errors() {
+    let formula = builtin_formulas()
+        .iter()
+        .find(|formula| formula.id == "mech-kinetic-energy")
+        .expect("kinetic energy");
+    let FormulaWorkbench::Available(spec) = formula_workbench(formula) else {
+        panic!("kinetic energy must be evaluable");
+    };
+    let mut state = FormulaWorkbenchState::new(&spec);
+    assert_eq!(
+        spec.inputs
+            .iter()
+            .map(|i| i.symbol.as_str())
+            .collect::<Vec<_>>(),
+        vec!["m", "v"]
+    );
+    state.inputs[0].value = "2".into();
+    state.inputs[1].value = "inf".into();
+    let error = state
+        .validate_and_build(&spec)
+        .expect_err("non-finite rejected");
+    assert!(error.contains("v"), "{error}");
+    assert!(error.to_ascii_lowercase().contains("finite"), "{error}");
+    assert_eq!(state.inputs[0].value, "2");
+    assert!(state.inputs[0].error.is_none());
+    assert!(state.inputs[1].error.as_deref().unwrap().contains("finite"));
+
+    state.inputs[1].value = "3".into();
+    state.inputs[1].unit = "s".into();
+    state.inputs[0].unit = "not_a_unit".into();
+    let error = state
+        .validate_and_build(&spec)
+        .expect_err("mismatch rejected");
+    assert!(!error.is_empty());
+    assert!(state.inputs[0].error.is_some());
+    assert!(state.inputs[1].error.is_some());
+    assert_eq!(state.inputs[0].value, "2");
+    assert_eq!(state.inputs[1].value, "3");
+
+    state.inputs[0].unit = "kg".into();
+    state.inputs[1].unit = "m/s".into();
+    state.output_unit = "J".into();
+    let expression = state.validate_and_build(&spec).expect("valid rows recover");
+    assert!(expression.contains("2 kg"), "{expression}");
+    assert!(expression.contains("3 m/s"), "{expression}");
+    assert!(state.inputs.iter().all(|input| input.error.is_none()));
+}
+
+#[test]
+fn workbench_gates_unavailable_relations_and_backend_units_honestly() {
+    let unavailable = builtin_formulas()
+        .iter()
+        .find(|formula| formula.id == "em-maxwell-gauss-e")
+        .expect("Maxwell formula");
+    match formula_workbench(unavailable) {
+        FormulaWorkbench::Unavailable(reason) => {
+            assert!(reason.len() > 10, "{reason}");
+            assert!(!reason.contains("silent"), "{reason}");
+        }
+        FormulaWorkbench::Available(_) => panic!("vector field equation must be gated"),
+    }
+
+    let formula = builtin_formulas()
+        .iter()
+        .find(|formula| formula.id == "mech-kinetic-energy")
+        .expect("kinetic energy");
+    let FormulaWorkbench::Available(spec) = formula_workbench(formula) else {
+        panic!("kinetic energy must be evaluable");
+    };
+    assert!(workbench_backend_supported(
+        &spec,
+        &crate::cas::BackendCapabilities::sage()
+    ));
+    assert!(!workbench_backend_supported(
+        &spec,
+        &crate::cas::BackendCapabilities::sympy()
+    ));
+}
+
+#[test]
+fn workbench_unit_rows_filter_compatible_units_and_include_canonical() {
+    let length = resolve_unit("m").unwrap();
+    let rows = workbench_unit_rows(&length, "");
+    assert!(rows.iter().any(|row| row.insert_text == "ft"));
+    assert!(rows.iter().any(|row| row.insert_text == "m"));
+    assert!(rows.iter().all(|row| {
+        crate::mathlang::parse_unit(&row.insert_text)
+            .ok()
+            .and_then(|unit| crate::mathlang::units::composite_unit_dimension(&unit))
+            .is_some_and(|dimension| dimension == length.dimension)
+    }));
+    let temperature = resolve_unit("K").unwrap();
+    let rows = workbench_unit_rows(&temperature, "celsius");
+    assert!(rows.iter().any(|row| row.insert_text == "degC"));
 }

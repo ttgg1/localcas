@@ -115,8 +115,9 @@ calculus calls are unmapped and rejected in lowering.
   selecting one can run its declared local script/command, so only install
   manifests you trust.
 - **Docs/protocol/security truth lives in** `docs/guide/backends.md`,
-  `README.md`, and `docs/adr/0001-multiple-cas-backends.md`; keep their doc
-  drift tests in sync when changing manifest schema/runtime behavior.
+  `docs/guide/installation.md`, and `docs/adr/0001-multiple-cas-backends.md`
+  (`README.md` is the concise project overview); keep their doc drift tests in
+  sync when changing manifest schema/runtime behavior.
 
 ## Backend dropdown and discovery UI (issue #94)
 
@@ -145,8 +146,9 @@ calculus calls are unmapped and rejected in lowering.
   matches the saved override; other rows/edited drafts use cached discovery.
 - **Registry lifetime**: user manifests load only at startup. Refresh re-probes
   existing loaded entries only and never reloads manifests; newly added or
-  edited user manifests require restart. Update `README.md`, guides,
-  `docs/adr/0001-multiple-cas-backends.md`, Help quick_start notes, and drift
+  edited user manifests require restart. Update `docs/guide/backends.md`,
+  `docs/guide/installation.md`, guides, `docs/adr/0001-multiple-cas-backends.md`,
+  Help quick_start notes, and drift
   tests (`src/help/tests.rs`, `src/help/guide_tests.rs`,
   `src/app/help_panel_tests.rs`) when this UI/discovery behavior changes.
 
@@ -167,9 +169,10 @@ memory, removes `usage.json`, refreshes an open popup, and preserves input,
 history, selection, and saved settings. No suggestion, skeleton, or reset path
 calls a worker or the network, parses result text, or auto-evaluates. Behavior
 truth/drift tests live in `src/help/tests.rs`, `src/help/guide_tests.rs`, and
-`src/app/help_panel_tests.rs`; keep `README.md`, Help registry notes,
-`docs/guide/`, and `docs/adr/0001-multiple-cas-backends.md` in sync when this
-behavior or its UI labels/commands change.
+`src/app/help_panel_tests.rs`; keep `docs/guide/getting-started.md`,
+`docs/guide/browser-settings-export.md`, `docs/guide/notation-reference.md`,
+Help registry notes, `docs/guide/`, and `docs/adr/0001-multiple-cas-backends.md`
+in sync when this behavior or its UI labels/commands change.
 
 ## Editor Tab focus, Ctrl+Space assist, and custom-row focus (issue #84)
 
@@ -203,8 +206,9 @@ hover/selection precedence; native widgets keep native egui focus visuals.
 Behavior truth/drift tests live in `src/app/input_tests.rs`,
 `src/app/mod_tests.rs`, `src/app/browser/tests.rs`, `src/help/tests.rs`,
 `src/help/guide_tests.rs`, `src/app/help_panel_tests.rs`, and
-`src/app/tour/tests.rs`; keep `README.md`, `docs/guide/`, Help registry notes,
-and Tour copy in sync when focus/keyboard behavior or labels change.
+`src/app/tour/tests.rs`; keep `docs/guide/getting-started.md`,
+`docs/guide/browser-settings-export.md`, `docs/guide/`, Help registry notes, and
+Tour copy in sync when focus/keyboard behavior or labels change.
 
 ## Guided tour keyboard controls and focus restoration (issue #87)
 
@@ -228,7 +232,7 @@ clamping/narrow centering fallback stay unchanged. Behavior truth lives in
 `overlay_exposes_accessible_step_progress_and_controls`,
 `tour_keyboard_shortcuts_navigate_try_it_finish_and_restore_focus`,
 `tour_keyboard_navigation_survives_mid_tour_layout_switch_and_narrow_window`);
-docs truth lives in `README.md`, `docs/guide/getting-started.md`,
+docs truth lives in `docs/guide/getting-started.md`,
 `docs/guide/browser-settings-export.md`, Tour welcome copy, and Help
 quick_start notes, with drift tests in `src/help/tests.rs` and
 `src/help/guide_tests.rs`.
@@ -251,8 +255,8 @@ persistence, and compact Help/layout remain unchanged. Behavior truth lives in
 `settings_escape_closes_and_returns_focus_to_editor`,
 `settings_modal_exposes_dialog_name_and_labelled_backend_control`, plus existing
 Save/Cancel/narrow tests); docs truth lives in
-`docs/guide/browser-settings-export.md`, `README.md`, and Help quick_start
-notes, with drift tests in `src/help/guide_tests.rs`.
+`docs/guide/browser-settings-export.md` and Help quick_start notes, with drift
+tests in `src/help/guide_tests.rs`.
 
 ## Accessible custom rows, outcome status, notices, and truncated details (issue #85/#90)
 
@@ -317,7 +321,8 @@ Help compactness/layouts are preserved.
 Behavior truth/drift tests live in `src/app/mod_tests.rs`,
 `src/app/browser/tests.rs`, `src/app/result_card_tests.rs`,
 `src/app/rail_tests.rs`, `src/help/tests.rs`, `src/help/guide_tests.rs`,
-`src/app/help_panel_tests.rs`, and `src/app/tour/tests.rs`; keep `README.md`,
+`src/app/help_panel_tests.rs`, and `src/app/tour/tests.rs`; keep
+`docs/guide/getting-started.md`, `docs/guide/browser-settings-export.md`,
 `docs/guide/`, `docs/adr/0001-multiple-cas-backends.md`, Help
 quick_start/notes, and Tour copy in sync when behavior, labels, or
 accessibility semantics change.
@@ -343,7 +348,7 @@ minimum behavior (#89) is documented below. Scope does not include generic Desk
 accessibility beyond the #90 truncation/disclosure work (#92), or browser
 empty/loading states (#91). Behavior truth and drift tests live in
 `src/help/tests.rs`, `src/help/guide_tests.rs`, and
-`src/app/help_panel_tests.rs`; keep `README.md`, Help quick_start/notes,
+`src/app/help_panel_tests.rs`; keep Help quick_start/notes,
 `docs/guide/getting-started.md`, `docs/guide/browser-settings-export.md`, and
 `docs/adr/0001-multiple-cas-backends.md` in sync when compact Help behavior or
 labels change.
@@ -369,7 +374,7 @@ Behavior truth lives in `src/app/mod_tests.rs`
 (`narrow_explicit_help_drawer_keeps_rail_desk_and_center_readable_and_toggleable`,
 `help_panel_narrow_layouts_and_schemes_keep_primary_content_readable_and_unclipped`,
 `help_panel_auto_collapses_when_narrow_but_stays_toggleable`); docs truth lives
-in `README.md`, `docs/guide/getting-started.md`,
+in `docs/guide/getting-started.md`,
 `docs/guide/browser-settings-export.md`, and the quick_start Help note, with
 drift tests in `src/help/tests.rs`, `src/help/guide_tests.rs`, and
 `src/app/help_panel_tests.rs`.
@@ -387,7 +392,7 @@ color on primary and metadata/secondary text over the selection fill so selected
 labels stay legible; unselected row colors, click/truncation/tooltip behavior,
 and selection-over-hover precedence stay unchanged. Rendered/contrast tests
 live in `src/app/scheme/tests.rs`, `src/app/browser/tests.rs`, and
-`src/app/mod_tests.rs`; docs truth lives in `README.md` and
+`src/app/mod_tests.rs`; docs truth lives in
 `docs/guide/browser-settings-export.md` with drift tests in
 `src/help/tests.rs`, `src/help/guide_tests.rs`, and
 `src/app/help_panel_tests.rs`.
@@ -478,7 +483,7 @@ dependencies.
 - **Docs/tests**: behavior truth lives in `docs/guide/plots-and-numerics.md`,
   `docs/guide/getting-started.md`, `docs/guide/browser-settings-export.md`,
   `docs/guide/raw-sage-and-diagnostics.md`, `docs/guide/backends.md`,
-  `README.md`, `docs/adr/0001-multiple-cas-backends.md`, Help plot/quick_start
+  `docs/adr/0001-multiple-cas-backends.md`, Help plot/quick_start
   notes, and Tour plot copy; keep drift/needle tests in `src/help/tests.rs`,
   `src/help/guide_tests.rs`, `src/app/help_panel_tests.rs`, and
   `src/app/tour/tests.rs` in sync. Fast default tests (`src/plot/tests.rs`,
@@ -574,10 +579,48 @@ replay, and capability metadata). `localcas --version`/`-V` remains exact
   `cargo test --offline --test cli_serve`,
   `cargo test --offline --test cli_sage --features sage-tests`,
   `cargo test --offline --test cli_sympy --features sympy-tests`. Docs truth
-  lives in `README.md`, `docs/guide/cli-and-stdio-protocol.md`, Help
-  quick_start notes, and drift tests in `src/help/tests.rs`,
+  lives in `docs/guide/cli-and-stdio-protocol.md`, Help quick_start notes, and
+  drift tests in `src/help/tests.rs`,
   `src/help/guide_tests.rs`, and `src/app/help_panel_tests.rs`; keep them in
   sync with CLI/protocol behavior.
+
+## Formula workbench (issue #127)
+
+Built-in formula JSON records in `src/formulas/data/*.json` may carry optional
+backward-compatible `expression` (friendly machine-readable scalar
+expression), `output_symbol` (explicit output variable), and
+`workbench_unavailable` (explicit reason numeric workbench evaluation is
+unavailable) metadata; missing fields keep old/custom formula files valid and
+show a clear unavailable note instead of failing silently. Formulas
+(`src/formulas/workbench.rs`) resolves canonical units with the existing
+offline unit catalog, builds substituted expressions with per-input conversions
+to canonical units and optional output conversion (including affine
+`degC`/`degF`), validates finite locale-independent numbers and compatible
+units inline while preserving entered rows/errors, and gates relation-only,
+differential, vector/tensor, multi-output, reserved-symbol, and non-catalog-unit
+entries with explicit reasons. The Formulas tab detail (`src/app/browser/formulas.rs`)
+renders an inline **Formula workbench** with an output-first substituted
+expression preview/result strip, one numeric field per non-output variable with
+persistent symbol/meaning/unit labels, searchable dimension-compatible unit
+pickers, explicit **Calculate** (or Enter in a field), and **Insert into input**
+(substituted expression through the existing swap/close insertion path).
+Calculations use the normal parser/lowering/worker path once per explicit
+request via synthetic request ids in `src/app/formula_integration.rs`
+(`FORMULA_REQUEST_ID_BASE = 1 << 62`), never create/mutate history, selection,
+or editor state, discard stale/backend-switch responses, and report
+pending/result/error states with AccessKit `Role::Status` nodes and
+non-color-only `Pending:`/`Result:`/`Error:` text. Backends without
+`units_conversions` (SymPy, Maxima, PARI/GP, GNU Octave, Julia) show an
+actionable Settings capability message and disable unit-bearing workbench
+calculation; SageMath and Qalculate! support it. Controls are keyboard
+reachable with visible focus, persistent accessible labels, and wrap without
+clipping at `1280x800` and `720x440` across schemes. Parenthesized expressions
+may contain conversions (`src/mathlang/parser/core.rs` `parse_group`) so
+substituted input conversions compose inside one expression. Behavior truth;
+docs live in `README.md`, `docs/guide/statmechanics-and-formulas.md`,
+`docs/guide/browser-settings-export.md`, and `docs/guide/constants-and-units.md`.
+Fast tests never launch real CAS and live in `src/formulas/tests.rs`,
+`src/app/browser/tests.rs`, and `src/app/formula_integration_tests.rs`.
 
 ## Build and test
 

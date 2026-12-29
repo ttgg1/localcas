@@ -50,7 +50,9 @@
    "1/(4 pi epsilon_0) = 8.9875517923e9 N m^2/C^2"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/(4*pi*epsilon_0)*abs(q_1*q_2)/r^2",
+  "output_symbol": "F"
  },
  {
   "id": "em-coulomb-constant",
@@ -88,7 +90,9 @@
    "k_e = 8.9875517923e9 N m^2/C^2"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/(4*pi*epsilon_0)",
+  "output_symbol": "k_e"
  },
  {
   "id": "em-coulomb-vector",
@@ -145,7 +149,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-superposition-force",
@@ -182,7 +187,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-electric-field-def",
@@ -224,7 +230,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-point-charge-field",
@@ -277,7 +284,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "8.9875517923e9*1e-6/0.1^2",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-point-charge-potential",
@@ -325,7 +333,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/(4*pi*epsilon_0)*q/r",
+  "output_symbol": "V"
  },
  {
   "id": "em-field-potential-gradient",
@@ -363,7 +373,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-electric-potential-energy",
@@ -417,7 +428,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/(4*pi*epsilon_0)*q_1*q_2/r",
+  "output_symbol": "U"
  },
  {
   "id": "em-potential-work",
@@ -471,7 +484,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-gauss-law",
@@ -517,7 +531,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-gauss-point-field",
@@ -565,7 +580,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/(4*pi*epsilon_0)*Q_enc/r^2",
+  "output_symbol": "E"
  },
  {
   "id": "em-gauss-line-field",
@@ -613,7 +630,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "lambda/(2*pi*epsilon_0*r)",
+  "output_symbol": "E"
  },
  {
   "id": "em-gauss-plane-field",
@@ -656,7 +675,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sigma/(2*epsilon_0)",
+  "output_symbol": "E"
  },
  {
   "id": "em-conductor-surface-field",
@@ -699,7 +720,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sigma/epsilon_0",
+  "output_symbol": "E"
  },
  {
   "id": "em-dipole-moment",
@@ -741,7 +764,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "q*d",
+  "output_symbol": "p"
  },
  {
   "id": "em-dipole-torque",
@@ -783,7 +808,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-dipole-energy",
@@ -826,7 +852,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-dipole-field",
@@ -878,7 +905,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-dipole-potential",
@@ -930,7 +958,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-capacitance-def",
@@ -971,7 +1000,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "Q/V",
+  "output_symbol": "C"
  },
  {
   "id": "em-parallel-plate-capacitance",
@@ -1018,7 +1049,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "epsilon_0*A/d",
+  "output_symbol": "C"
  },
  {
   "id": "em-dielectric-capacitance",
@@ -1069,7 +1102,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "kappa*epsilon_0*A/d",
+  "output_symbol": "C"
  },
  {
   "id": "em-capacitor-energy",
@@ -1116,7 +1151,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "1/2*2*3^2",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "em-capacitors-series",
@@ -1152,7 +1188,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-capacitors-parallel",
@@ -1188,7 +1225,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-cylinder-capacitance",
@@ -1240,7 +1278,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-ohm-law",
@@ -1281,7 +1320,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "2*5",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols collide with reserved calculator names; use the calculator directly."
  },
  {
   "id": "em-resistivity",
@@ -1327,7 +1367,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "rho*L/A",
+  "output_symbol": "R"
  },
  {
   "id": "em-electric-power",
@@ -1374,7 +1416,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "2^2*5",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "em-resistors-series",
@@ -1410,7 +1453,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-resistors-parallel",
@@ -1446,7 +1490,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-kirchhoff-current",
@@ -1480,7 +1525,8 @@
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-kirchhoff-voltage",
@@ -1512,7 +1558,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-rc-tau",
@@ -1553,7 +1600,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "R*C",
+  "output_symbol": "tau"
  },
  {
   "id": "em-rc-charging",
@@ -1606,7 +1655,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "C*E*(1 - exp(-t/(R*C)))",
+  "output_symbol": "q"
  },
  {
   "id": "em-rc-discharging",
@@ -1659,7 +1710,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "Q_0*exp(-t/(R*C))",
+  "output_symbol": "q"
  },
  {
   "id": "em-rc-charging-current",
@@ -1710,7 +1763,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "E/R*exp(-t/(R*C))",
+  "output_symbol": "i"
  },
  {
   "id": "em-biot-savart",
@@ -1769,7 +1824,8 @@
    "mu_0 = 4 pi x 10^-7 T m/A (exact in pre-2019 SI)"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-long-wire-field",
@@ -1818,7 +1874,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols collide with reserved calculator names; use the calculator directly."
  },
  {
   "id": "em-loop-center-field",
@@ -1867,7 +1924,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols collide with reserved calculator names; use the calculator directly."
  },
  {
   "id": "em-ampere-law",
@@ -1913,7 +1971,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-solenoid-field",
@@ -1962,7 +2021,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols collide with reserved calculator names; use the calculator directly."
  },
  {
   "id": "em-toroid-field",
@@ -2015,7 +2075,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols collide with reserved calculator names; use the calculator directly."
  },
  {
   "id": "em-sheet-magnetic-field",
@@ -2059,7 +2120,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "mu_0*K/2",
+  "output_symbol": "B"
  },
  {
   "id": "em-lorentz-force",
@@ -2111,7 +2174,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-magnetic-force-particle",
@@ -2164,7 +2228,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "q*v*B*sin(theta)",
+  "output_symbol": "F"
  },
  {
   "id": "em-wire-force",
@@ -2212,7 +2278,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "2*3*4",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-wire-force-differential",
@@ -2261,7 +2328,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-gyroradius",
@@ -2314,7 +2382,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "m*v_perp/(abs(q)*B)",
+  "output_symbol": "r"
  },
  {
   "id": "em-cyclotron-frequency",
@@ -2361,7 +2431,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "abs(q)*B/m",
+  "output_symbol": "omega_c"
  },
  {
   "id": "em-cyclotron-period",
@@ -2407,7 +2479,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "2*pi*m/(abs(q)*B)",
+  "output_symbol": "T"
  },
  {
   "id": "em-velocity-selector",
@@ -2449,7 +2523,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "E/B",
+  "output_symbol": "v"
  },
  {
   "id": "em-helical-pitch",
@@ -2507,7 +2583,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "em-faraday-law",
@@ -2556,7 +2633,8 @@
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-magnetic-flux",
@@ -2597,7 +2675,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-flux-uniform",
@@ -2646,7 +2725,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "B*A*cos(theta)",
+  "output_symbol": "Phi_B"
  },
  {
   "id": "em-motional-emf",
@@ -2692,7 +2773,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "B*L*v",
+  "output_symbol": "E_emf"
  },
  {
   "id": "em-lenz-law",
@@ -2739,7 +2822,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-inductance-def",
@@ -2785,7 +2869,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols collide with reserved calculator names; use the calculator directly."
  },
  {
   "id": "em-solenoid-inductance",
@@ -2837,7 +2922,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "mu_0*n^2*A*ell",
+  "output_symbol": "L"
  },
  {
   "id": "em-inductor-emf",
@@ -2884,7 +2971,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-inductor-energy",
@@ -2926,7 +3014,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols collide with reserved calculator names; use the calculator directly."
  },
  {
   "id": "em-rl-charging-current",
@@ -2978,7 +3067,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "E/R*(1 - exp(-t*R/L))",
+  "output_symbol": "I"
  },
  {
   "id": "em-rl-tau",
@@ -3019,7 +3110,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "L/R",
+  "output_symbol": "tau_L"
  },
  {
   "id": "em-ac-voltage",
@@ -3070,7 +3163,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "V_0*cos(omega*t + phi_v)",
+  "output_symbol": "v"
  },
  {
   "id": "em-reactance",
@@ -3122,7 +3217,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-series-rlc-impedance",
@@ -3169,7 +3265,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(R^2 + (X_L - X_C)^2)",
+  "output_symbol": "Z"
  },
  {
   "id": "em-rlc-phase",
@@ -3217,7 +3315,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "em-rms",
@@ -3265,7 +3364,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-ac-power",
@@ -3311,7 +3411,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "V_rms*I_rms*cos(varphi)",
+  "output_symbol": "P_avg"
  },
  {
   "id": "em-lc-resonance",
@@ -3352,7 +3454,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "1/sqrt(2*1e-6)",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/sqrt(L*C)",
+  "output_symbol": "omega_0"
  },
  {
   "id": "em-rlc-q-factor",
@@ -3405,7 +3509,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "em-rlc-bandwidth",
@@ -3457,7 +3562,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-maxwell-gauss-e",
@@ -3500,7 +3606,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-maxwell-gauss-b",
@@ -3532,7 +3639,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-maxwell-faraday",
@@ -3575,7 +3683,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-maxwell-ampere",
@@ -3632,7 +3741,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-speed-of-light",
@@ -3677,7 +3787,9 @@
    "c = 299792458 m/s (exact)"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/sqrt(mu_0*epsilon_0)",
+  "output_symbol": "c"
  },
  {
   "id": "em-wave-field-relation",
@@ -3721,7 +3833,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "c*B",
+  "output_symbol": "E"
  },
  {
   "id": "em-wave-equation-field",
@@ -3768,7 +3882,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "em-poynting-vector",
@@ -3814,7 +3929,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-wave-intensity",
@@ -3863,7 +3979,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/2*c*epsilon_0*E_0^2",
+  "output_symbol": "I"
  },
  {
   "id": "em-radiation-pressure",
@@ -3904,7 +4022,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "em-em-energy-density",
@@ -3956,6 +4075,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/2*(epsilon_0*E^2 + B^2/mu_0)",
+  "output_symbol": "u"
  }
 ]

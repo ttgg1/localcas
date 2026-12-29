@@ -5,6 +5,7 @@ mod chrome;
 mod desk;
 pub mod discovery;
 mod export;
+mod formula_integration;
 pub mod help_panel;
 pub mod input;
 mod paths;
@@ -12,6 +13,7 @@ mod plot_integration;
 pub mod plot_window;
 mod preview;
 mod rail;
+mod result_cache;
 mod result_card;
 mod result_unit_picker;
 pub mod scheme;
@@ -36,7 +38,9 @@ use crate::render::MathRenderer;
 use crate::sage::{BridgeEvent, BridgeHandle, BridgeStatus};
 use discovery::normalize_override_exe;
 pub use discovery::{BackendAvailability, DiscoveryManager, DiscoveryProbe, DiscoveryRequest};
+use formula_integration::{FormulaCalculationRoute, FORMULA_REQUEST_ID_BASE};
 use plot_integration::{ResampleRoute, RESAMPLE_REQUEST_ID_BASE};
+use result_cache::{ResultCache, ResultCacheKey};
 use typst::TypstManager;
 
 pub use browser::{
@@ -264,6 +268,9 @@ pub struct LocalCasApp {
     pub export_output: ExportOutputConfig,
     pub config_dir: PathBuf,
     pub session: Session,
+    session_revision: u64,
+    result_cache: ResultCache,
+    pending_result_keys: HashMap<u64, ResultCacheKey>,
     pub input: String,
     pub diagnostics: Vec<Diagnostic>,
     pub diagnostic_submitted: bool,
@@ -296,6 +303,8 @@ pub struct LocalCasApp {
     pub(crate) plot_resample_routes: HashMap<u64, ResampleRoute>,
     pub(crate) next_plot_resample_id: u64,
     pub(crate) plot_clock_ms: Option<u64>,
+    pub(crate) formula_calculation_routes: HashMap<u64, FormulaCalculationRoute>,
+    pub(crate) next_formula_request_id: u64,
     pub history_cursor: Option<usize>,
     pub help_open: bool,
     pub help_explicit_narrow: bool,
@@ -330,16 +339,12 @@ impl LocalCasApp {
             settings.export_latex_preamble.clone().unwrap_or_default();
         let settings_export_clean = settings.export_clean;
         let export_output = ExportOutputConfig::from_env();
-        let session = Session::new(load_history(&data_dir()));
         let plot_dir = cache_dir().join("plots");
         let _ = std::fs::create_dir_all(&plot_dir);
 
-        // Apply the persisted scheme before the first frame.
-        let initial_scheme = scheme_by_id(&settings.color_scheme);
-        apply_visuals(&cc.egui_ctx, &initial_scheme);
-        let mut renderer = MathRenderer::new(&cc.egui_ctx);
-        renderer.set_generation(1);
-
+        // Start the selected backend worker as early as possible so its
+        // discovery/probe, worker import, and handshake overlap the remaining
+        // startup work (history load, renderer setup, browser/texture init).
         let repaint_ctx = cc.egui_ctx.clone();
         let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(move || repaint_ctx.request_repaint());
         let backend_factory: BackendFactory = {
@@ -352,6 +357,15 @@ impl LocalCasApp {
         };
         let discovery_probe = production_discovery_probe(registry.clone());
         let bridge = (backend_factory)(settings.backend, &settings_overrides);
+
+        let session = Session::new(load_history(&data_dir()));
+
+        // Apply the persisted scheme before the first frame.
+        let initial_scheme = scheme_by_id(&settings.color_scheme);
+        apply_visuals(&cc.egui_ctx, &initial_scheme);
+        let mut renderer = MathRenderer::new(&cc.egui_ctx);
+        renderer.set_generation(1);
+
         let mut discovery = DiscoveryManager::with_wake(discovery_probe.clone(), Some(notify));
         discovery.refresh(&discovery_entries(&registry, &settings_overrides));
         let mut typst = TypstManager::new();
@@ -392,6 +406,9 @@ impl LocalCasApp {
             export_output,
             config_dir,
             session,
+            session_revision: 0,
+            result_cache: ResultCache::new(),
+            pending_result_keys: HashMap::new(),
             input: String::new(),
             diagnostics: Vec::new(),
             diagnostic_submitted: false,
@@ -424,6 +441,8 @@ impl LocalCasApp {
             plot_resample_routes: HashMap::new(),
             next_plot_resample_id: RESAMPLE_REQUEST_ID_BASE,
             plot_clock_ms: None,
+            formula_calculation_routes: HashMap::new(),
+            next_formula_request_id: FORMULA_REQUEST_ID_BASE,
             history_cursor: None,
             help_open: true,
             help_explicit_narrow: false,
@@ -533,6 +552,9 @@ impl LocalCasApp {
             },
             config_dir: test_config_dir.clone(),
             session: Session::new(Vec::new()),
+            session_revision: 0,
+            result_cache: ResultCache::new(),
+            pending_result_keys: HashMap::new(),
             input: String::new(),
             diagnostics: Vec::new(),
             diagnostic_submitted: false,
@@ -568,6 +590,8 @@ impl LocalCasApp {
             plot_resample_routes: HashMap::new(),
             next_plot_resample_id: RESAMPLE_REQUEST_ID_BASE,
             plot_clock_ms: None,
+            formula_calculation_routes: HashMap::new(),
+            next_formula_request_id: FORMULA_REQUEST_ID_BASE,
             history_cursor: None,
             help_open: true,
             help_explicit_narrow: false,
@@ -760,12 +784,19 @@ impl LocalCasApp {
                         }
                         BackendStatus::Ready { .. } => {}
                     }
+                    if matches!(&status, BackendStatus::Restarting | BackendStatus::Error(_)) {
+                        self.invalidate_result_cache();
+                    }
                     self.status = status;
                 }
                 // Started carries no status payload; the entry stays Pending
                 // until a Completed/Cancelled event arrives.
                 BackendEvent::Started { .. } => {}
                 BackendEvent::Completed { id, outcome } => {
+                    if let Some(route) = self.formula_calculation_routes.remove(&id) {
+                        self.apply_formula_calculation_outcome(route, outcome);
+                        continue;
+                    }
                     if let Some(route) = self.plot_resample_routes.remove(&id) {
                         self.apply_plot_resample_outcome(route, outcome);
                         continue;
@@ -777,11 +808,13 @@ impl LocalCasApp {
                         .find(|entry| entry.id == id)
                         .map(|entry| (entry.kind.clone(), entry.backend));
                     if let Some((kind, backend)) = target {
+                        let pending_key = self.pending_result_keys.remove(&id);
                         let background = self
                             .pending_plot_backgrounds
                             .remove(&id)
                             .unwrap_or_else(|| plot_style(&scheme::default_scheme()).background);
                         let error_label = self.registry.error_label(backend);
+                        let mut cacheable_result = None;
                         let (plot_data, mapped) = match outcome {
                             Ok(mut result) => {
                                 let plot_data = if result.ok
@@ -791,6 +824,9 @@ impl LocalCasApp {
                                 } else {
                                     None
                                 };
+                                if result.ok && pending_key.is_some() {
+                                    cacheable_result = Some(result.clone());
+                                }
                                 let mapped = outcome_from_result_for_backend_with_error_label(
                                     &kind,
                                     Ok(result),
@@ -810,7 +846,17 @@ impl LocalCasApp {
                             ),
                         };
                         let mapped_is_plot = matches!(mapped, Outcome::Plot { .. });
+                        let mapped_is_error = matches!(mapped, Outcome::Error { .. });
                         self.session.complete(id, mapped);
+                        if mapped_is_error {
+                            self.invalidate_result_cache();
+                        } else if let (Some(key), Some(result)) = (pending_key, cacheable_result) {
+                            if key.backend == self.active_backend
+                                && key.session_revision == self.session_revision
+                            {
+                                self.result_cache.insert(key, result);
+                            }
+                        }
                         if mapped_is_plot {
                             if let Some(data) = plot_data {
                                 self.store_initial_plot_data(id, data);
@@ -820,15 +866,21 @@ impl LocalCasApp {
                     }
                 }
                 BackendEvent::Cancelled { id } => {
+                    if let Some(route) = self.formula_calculation_routes.remove(&id) {
+                        self.apply_formula_calculation_cancelled(route);
+                        continue;
+                    }
                     if let Some(route) = self.plot_resample_routes.remove(&id) {
                         self.apply_plot_resample_cancelled(route);
                         continue;
                     }
                     self.pending_plot_backgrounds.remove(&id);
+                    self.invalidate_result_cache();
                     self.session.cancel(id);
                     terminal_outcome = true;
                 }
                 BackendEvent::ReplayWarning { message } => {
+                    self.invalidate_result_cache();
                     self.replay_warning = Some(message);
                 }
                 BackendEvent::ConstantsLoaded { outcome } => {
@@ -893,6 +945,15 @@ impl LocalCasApp {
         (self.backend_factory)(backend, &overrides)
     }
 
+    /// Invalidate cached evaluation results and any pending cache inserts.
+    /// Bumping the session revision also discards results for requests that
+    /// were submitted before a mutation or invalidation.
+    pub(crate) fn invalidate_result_cache(&mut self) {
+        self.result_cache.clear();
+        self.pending_result_keys.clear();
+        self.session_revision = self.session_revision.wrapping_add(1);
+    }
+
     /// Replace the active backend worker and apply backend-switch semantics:
     /// shutdown the previous worker, mark pending entries cancelled while
     /// preserving completed history and selection, clear stale replay warnings
@@ -900,11 +961,13 @@ impl LocalCasApp {
     pub(crate) fn switch_backend(&mut self, backend: BackendId, handle: BackendHandle) {
         let previous = std::mem::replace(&mut self.bridge, handle);
         previous.shutdown();
+        self.invalidate_result_cache();
         self.active_backend = backend;
         self.status = BackendStatus::Starting;
         let cancelled = self.session.cancel_pending();
         self.pending_plot_backgrounds.clear();
         self.cancel_plot_resamples_on_backend_switch();
+        self.cancel_formula_calculations_on_backend_switch();
         self.replay_warning = None;
         let manifest = self.registry.get(backend).cloned();
         if let Some(manifest) = manifest {
@@ -1015,6 +1078,9 @@ impl LocalCasApp {
     pub(super) fn apply_browser_action(&mut self, action: BrowserAction) {
         if action.refresh_constants {
             self.bridge.refresh_constants();
+        }
+        if let Some(request) = action.formula_calculation {
+            self.submit_formula_calculation(request);
         }
         if let Some(input) = action.load_input {
             self.apply_example(&input);
@@ -1153,3 +1219,7 @@ impl eframe::App for LocalCasApp {
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "eval_cache_tests.rs"]
+mod eval_cache_tests;

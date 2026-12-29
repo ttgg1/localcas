@@ -30,6 +30,15 @@ pub struct Formula {
     pub friendly_example: Option<String>,
     #[serde(default)]
     pub sage_equivalent: Option<String>,
+    /// Machine-readable friendly expression for the inline Formula workbench.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expression: Option<String>,
+    /// Explicit output symbol for the machine-readable expression.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_symbol: Option<String>,
+    /// Explicit reason the workbench cannot evaluate this formula numerically.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workbench_unavailable: Option<String>,
 }
 
 impl Default for Formula {
@@ -50,6 +59,9 @@ impl Default for Formula {
             constants: Vec::new(),
             friendly_example: None,
             sage_equivalent: None,
+            expression: None,
+            output_symbol: None,
+            workbench_unavailable: None,
         }
     }
 }
