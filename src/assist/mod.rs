@@ -1,5 +1,6 @@
 //! Shared assist metadata and popup state for in-place pickers/completions.
 
+pub mod capability;
 pub mod completion;
 pub mod constants;
 pub mod context;
@@ -10,7 +11,13 @@ pub mod quick_fixes;
 pub mod units;
 pub mod usage;
 
-pub use completion::{completion_context, completion_popup, completion_rows, CompletionContext};
+pub use capability::{
+    completion_is_supported, completion_missing_features, completion_required_features,
+};
+pub use completion::{
+    completion_context, completion_popup, completion_rows, completion_site, ranked_completion_rows,
+    CompletionContext, CompletionSite,
+};
 pub use constants::{constant_for_token, constant_note, constant_picker_rows, ConstantDetails};
 pub use context::{popup_for_input, route_assist_keys, update_popup, AssistKeyAction, AssistKeys};
 pub use inline::{inline_help, inline_help_with_prefix, InlineHelp};
