@@ -1827,13 +1827,15 @@ def _write_response(response):
 
 def _handle_signal(_signum, _frame):
     session = _ACTIVE_SESSION
-    if session is not None:
-        try:
-            session.close()
-        except Exception:
-            pass
     try:
+        # Remove the temp driver directory before a slow child shutdown can
+        # race a supervisor kill and leave it behind.
         _cleanup_worker_env()
+        if session is not None:
+            try:
+                session.close()
+            except Exception:
+                pass
     finally:
         os._exit(0)
 
@@ -1933,9 +1935,11 @@ def main():
         pass
     finally:
         _SHUTDOWN.set()
+        # Clean the temp driver directory before closing a possibly busy
+        # child: supervisors may kill the proxy after a 500 ms grace period.
+        _cleanup_worker_env()
         session.close()
         _ACTIVE_SESSION = None
-        _cleanup_worker_env()
     return 0
 
 
