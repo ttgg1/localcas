@@ -13,7 +13,7 @@ use super::result_card::{self, ResultCardRequest};
 use super::scheme::math_style;
 use super::tour::TourTarget;
 use super::typst::TypstManager;
-use super::{HistoryEntry, LocalCasApp, PlotTextures};
+use super::{HistoryEntry, LocalCasApp, PlotImageResizes, PlotTextures};
 
 /// Reserve for a wrapped Next steps row (up to three button rows) plus its
 /// spacing above the following rows.
@@ -110,6 +110,7 @@ impl LocalCasApp {
         let selected = self.session.selected;
         let renderer = &mut self.renderer;
         let plot_textures = &mut self.plot_textures;
+        let plot_image_resizes = &mut self.plot_image_resizes;
         let bridge = &self.bridge;
         let typst = &mut self.typst;
         let catalog = &self.browser.constants_catalog;
@@ -141,6 +142,7 @@ impl LocalCasApp {
                         selected == Some(entry.id),
                         renderer,
                         plot_textures,
+                        plot_image_resizes,
                         bridge,
                         typst,
                         &style,
@@ -173,6 +175,7 @@ fn entry_card(
     selected: bool,
     renderer: &mut MathRenderer,
     plot_textures: &mut PlotTextures,
+    plot_image_resizes: &mut PlotImageResizes,
     bridge: &BridgeHandle,
     typst: &mut TypstManager,
     math_style: &MathStyle,
@@ -247,6 +250,7 @@ fn entry_card(
                     entry,
                     renderer,
                     plot_textures,
+                    plot_image_resizes,
                     bridge,
                     typst,
                     math_style,

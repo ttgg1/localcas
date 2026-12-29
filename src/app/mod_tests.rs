@@ -17891,3 +17891,453 @@ fn header_notices_wrap_and_stay_inside_narrow_windows_with_full_accesskit_text()
         }
     }
 }
+
+fn write_plot_resize_test_png(path: &Path, width: u32, height: u32) {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).unwrap();
+    }
+    let rgba = vec![80u8, 140, 200, 255]
+        .into_iter()
+        .cycle()
+        .take((width * height * 4) as usize)
+        .collect::<Vec<_>>();
+    image::save_buffer_with_format(
+        path,
+        &rgba,
+        width,
+        height,
+        image::ColorType::Rgba8,
+        image::ImageFormat::Png,
+    )
+    .unwrap();
+}
+
+fn plot_resize_entry(id: u64, path: &Path) -> HistoryEntry {
+    HistoryEntry {
+        id,
+        backend: BackendId::Sage,
+        input: "plot(sin(x), x=-2..2)".to_string(),
+        latex: None,
+        sage_display: "plot(sin(x), x=-2..2)".to_string(),
+        kind: crate::mathlang::CalculationKind::Plot,
+        outcome: Outcome::Plot {
+            image_path: path.to_path_buf(),
+            background: [12, 13, 14],
+        },
+        created_at_secs: id,
+    }
+}
+
+fn plot_resize_image_rect(fills: &[AppRectFill]) -> egui::Rect {
+    let background = crate::app::scheme::color32([12, 13, 14]);
+    fills
+        .iter()
+        .filter(|fill| {
+            fill.fill == background && fill.rect.width() > 20.0 && fill.rect.height() > 20.0
+        })
+        .max_by(|left, right| left.rect.area().total_cmp(&right.rect.area()))
+        .map(|fill| fill.rect)
+        .unwrap_or_else(|| panic!("missing plot image background fill; fills: {fills:?}"))
+}
+
+fn assert_plot_aspect(rect: egui::Rect, natural: egui::Vec2, context: &str) {
+    let expected = natural.x / natural.y;
+    let actual = rect.width() / rect.height();
+    assert!(
+        (actual - expected).abs() < 0.02,
+        "{context}: aspect {actual:.3} != expected {expected:.3} (rect {rect:?})"
+    );
+}
+
+#[test]
+fn plot_picture_resize_handle_is_visible_accessible_and_themed_in_rail_and_desk() {
+    let dir = test_output_dir("plot-resize-render");
+    let image_path = dir.join("plot.png");
+    write_plot_resize_test_png(&image_path, 500, 350);
+    let natural = egui::vec2(500.0, 350.0);
+    let entry = plot_resize_entry(601, &image_path);
+    let handle_id = super::plot_image_resize::plot_resize_handle_id(601);
+
+    for scheme in all_schemes() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.session = Session::new(vec![entry.clone()]);
+        app.session.select(Some(601));
+        set_test_scheme(&ctx, &mut app, scheme.id);
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            app.settings.layout = layout;
+            let size = egui::vec2(1100.0, 760.0);
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            let (update, texts, fills, _strokes, _) =
+                render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            let (_, node) = find_app_accesskit_node(
+                &update,
+                egui::accesskit::Role::Button,
+                super::plot_image_resize::PLOT_IMAGE_HANDLE_LABEL,
+            );
+            assert!(!node.is_hidden(), "{} {layout:?}: handle hidden", scheme.id);
+            assert!(
+                !node.is_disabled(),
+                "{} {layout:?}: handle disabled",
+                scheme.id
+            );
+            assert!(
+                node.supports_action(egui::accesskit::Action::Focus),
+                "{} {layout:?}: handle must support Focus",
+                scheme.id
+            );
+            let description = node.description().unwrap_or_default();
+            assert!(
+                description.contains("Current size") && description.contains("arrow keys"),
+                "{} {layout:?}: handle description missing size/keyboard hints: {description}",
+                scheme.id
+            );
+            let image_rect = plot_resize_image_rect(&fills);
+            assert_plot_aspect(image_rect, natural, &format!("{} {layout:?}", scheme.id));
+            let handle_rect = ctx
+                .read_response(handle_id)
+                .expect("plot resize handle response")
+                .rect;
+            assert!(
+                (handle_rect.max.x - image_rect.max.x).abs() < 1.5
+                    && (handle_rect.max.y - image_rect.max.y).abs() < 1.5,
+                "{} {layout:?}: handle {handle_rect:?} not at image corner {image_rect:?}",
+                scheme.id
+            );
+            assert!(
+                !texts
+                    .iter()
+                    .any(|text| text.text == super::plot_image_resize::PLOT_IMAGE_RESET_LABEL),
+                "{} {layout:?}: reset action must stay hidden at default size",
+                scheme.id
+            );
+
+            // Focused handle paints a scheme-accent focus stroke, not color-only state.
+            ctx.memory_mut(|memory| memory.request_focus(handle_id));
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            let (_, _, _, strokes, focused) =
+                render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            assert_eq!(focused, Some(handle_id));
+            let accent = crate::app::scheme::color32(scheme.ui.accent);
+            let focused_rect = ctx
+                .read_response(handle_id)
+                .expect("focused plot resize handle response")
+                .rect;
+            assert!(
+                strokes.iter().any(|stroke| {
+                    stroke.color == accent
+                        && stroke.width >= 2.0
+                        && (stroke.rect.center() - focused_rect.center()).length() < 2.0
+                }),
+                "{} {layout:?}: missing scheme accent focus stroke on handle {focused_rect:?}",
+                scheme.id
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn plot_picture_drag_keyboard_reset_and_narrow_clamp_preserve_history_and_state() {
+    let dir = test_output_dir("plot-resize-interaction");
+    let image_path = dir.join("plot.png");
+    write_plot_resize_test_png(&image_path, 500, 350);
+    let natural = egui::vec2(500.0, 350.0);
+    let entry = plot_resize_entry(701, &image_path);
+    let other = HistoryEntry {
+        id: 702,
+        input: "2 + 3".to_string(),
+        sage_display: "2 + 3".to_string(),
+        kind: crate::mathlang::CalculationKind::Expression,
+        outcome: Outcome::Value {
+            latex: Some("5".to_string()),
+            text: "5".to_string(),
+            stdout: String::new(),
+        },
+        ..entry.clone()
+    };
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Desk;
+    set_test_scheme(&ctx, &mut app, "high_contrast");
+    app.session = Session::new(vec![entry.clone(), other.clone()]);
+    app.session.select(Some(701));
+    set_editor_input_at(&mut app, "keep draft", "keep draft".len());
+    let entries_before = app.session.entries.clone();
+    let handle_id = super::plot_image_resize::plot_resize_handle_id(701);
+    let size = egui::vec2(1100.0, 1200.0);
+    let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let (_, _, fills, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let initial_rect = plot_resize_image_rect(&fills);
+    assert_plot_aspect(initial_rect, natural, "initial");
+    assert!(app.plot_image_resizes.is_empty());
+    assert_eq!(app.bridge.submitted_count(), 0);
+
+    // Single click focuses the handle without changing size or state.
+    let handle_center = ctx
+        .read_response(handle_id)
+        .expect("handle response")
+        .rect
+        .center();
+    for events in click_positions(egui::PointerButton::Primary, handle_center) {
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, events);
+    }
+    let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    assert_eq!(ctx.memory(|memory| memory.focused()), Some(handle_id));
+    assert!(app.plot_image_resizes.is_empty());
+    let (_, _, fills, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let clicked_rect = plot_resize_image_rect(&fills);
+    assert!((clicked_rect.width() - initial_rect.width()).abs() < 1.0);
+
+    // Drag the corner handle +120 points horizontally.
+    let start_center = ctx
+        .read_response(handle_id)
+        .expect("handle response")
+        .rect
+        .center();
+    let _ = render_chrome_accesskit_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![egui::Event::PointerMoved(start_center)],
+    );
+    let _ = render_chrome_accesskit_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![egui::Event::PointerButton {
+            pos: start_center,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+    let _ = render_chrome_accesskit_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![egui::Event::PointerMoved(
+            start_center + egui::vec2(40.0, 0.0),
+        )],
+    );
+    let _ = render_chrome_accesskit_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![egui::Event::PointerMoved(
+            start_center + egui::vec2(120.0, 0.0),
+        )],
+    );
+    let _ = render_chrome_accesskit_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![egui::Event::PointerButton {
+            pos: start_center + egui::vec2(120.0, 0.0),
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+    let (_, texts, fills, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let resized_rect = plot_resize_image_rect(&fills);
+    let resized_state = app
+        .plot_image_resizes
+        .get(&701)
+        .copied()
+        .expect("drag should record session-local resize width");
+    assert!(
+        (resized_state.width - (initial_rect.width() + 120.0)).abs() < 3.0,
+        "dragged width {} vs initial {} + 120",
+        resized_state.width,
+        initial_rect.width()
+    );
+    assert!((resized_rect.width() - resized_state.width).abs() < 1.0);
+    assert!(resized_rect.width() > initial_rect.width() + 100.0);
+    assert_plot_aspect(resized_rect, natural, "after drag");
+    assert!(texts
+        .iter()
+        .any(|text| text.text == super::plot_image_resize::PLOT_IMAGE_RESET_LABEL));
+    assert_eq!(app.session.entries, entries_before);
+    assert_eq!(app.session.selected, Some(701));
+    assert_eq!(app.input, "keep draft");
+    assert_eq!(app.bridge.submitted_count(), 0);
+    let resized_handle_rect = ctx
+        .read_response(handle_id)
+        .expect("resized handle response")
+        .rect;
+    assert!((resized_handle_rect.max.x - resized_rect.max.x).abs() < 1.5);
+    assert!((resized_handle_rect.max.y - resized_rect.max.y).abs() < 1.5);
+
+    // Huge drags clamp to the maximum size and stay clamped.
+    let drag_handle_huge = |app: &mut LocalCasApp, dx: f32, render_ctx: &egui::Context| {
+        // Settle the widget rect after any prior geometry change before reading it.
+        let _ = render_chrome_accesskit_frame(render_ctx, app, size, vec![]);
+        let _ = render_chrome_accesskit_frame(render_ctx, app, size, vec![]);
+        let center = render_ctx
+            .read_response(handle_id)
+            .expect("handle response")
+            .rect
+            .center();
+        let _ = render_chrome_accesskit_frame(
+            render_ctx,
+            app,
+            size,
+            vec![egui::Event::PointerMoved(center)],
+        );
+        let _ = render_chrome_accesskit_frame(
+            render_ctx,
+            app,
+            size,
+            vec![egui::Event::PointerButton {
+                pos: center,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        let _ = render_chrome_accesskit_frame(
+            render_ctx,
+            app,
+            size,
+            vec![egui::Event::PointerMoved(
+                center + egui::vec2(30.0 * dx.signum(), 0.0),
+            )],
+        );
+        let _ = render_chrome_accesskit_frame(
+            render_ctx,
+            app,
+            size,
+            vec![egui::Event::PointerMoved(center + egui::vec2(dx, 0.0))],
+        );
+        let _ = render_chrome_accesskit_frame(
+            render_ctx,
+            app,
+            size,
+            vec![egui::Event::PointerButton {
+                pos: center + egui::vec2(dx, 0.0),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        let (_, _, fills, _, _) = render_chrome_accesskit_frame(render_ctx, app, size, vec![]);
+        plot_resize_image_rect(&fills)
+    };
+    let max_rect = drag_handle_huge(&mut app, 5000.0, &ctx);
+    let max_width = app.plot_image_resizes.get(&701).unwrap().width;
+    assert!(
+        max_width <= super::plot_image_resize::PLOT_IMAGE_MAX_WIDTH + 0.1,
+        "max width {max_width} exceeds cap"
+    );
+    assert!(
+        max_rect.height() <= super::plot_image_resize::PLOT_IMAGE_MAX_HEIGHT + 0.1,
+        "max height {} exceeds cap",
+        max_rect.height()
+    );
+    assert_plot_aspect(max_rect, natural, "max clamp");
+    let max_rect_again = drag_handle_huge(&mut app, 5000.0, &ctx);
+    assert!((max_rect_again.width() - max_rect.width()).abs() < 1.0);
+    assert!((app.plot_image_resizes.get(&701).unwrap().width - max_width).abs() < 0.1);
+
+    let min_rect = drag_handle_huge(&mut app, -5000.0, &ctx);
+    let min_width = app.plot_image_resizes.get(&701).unwrap().width;
+    assert!(
+        (min_width - super::plot_image_resize::PLOT_IMAGE_MIN_WIDTH).abs() < 0.2,
+        "min width {min_width} should clamp to minimum"
+    );
+    assert!((min_rect.width() - min_width).abs() < 1.0);
+    assert_plot_aspect(min_rect, natural, "min clamp");
+
+    // Keyboard: focus handle, grow by one step, then Enter restores default.
+    let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    ctx.memory_mut(|memory| memory.request_focus(handle_id));
+    let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let before_keyboard = app.plot_image_resizes.get(&701).unwrap().width;
+    let _ = render_chrome_accesskit_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::ArrowRight, egui::Modifiers::NONE)],
+    );
+    let after_keyboard = app.plot_image_resizes.get(&701).unwrap().width;
+    assert!(
+        (after_keyboard - (before_keyboard + super::plot_image_resize::PLOT_IMAGE_RESIZE_STEP))
+            .abs()
+            < 0.2,
+        "ArrowRight resize {before_keyboard} -> {after_keyboard}"
+    );
+    let _ = render_chrome_accesskit_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    let (_, texts, fills, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    assert!(
+        app.plot_image_resizes.is_empty(),
+        "Enter should reset plot size"
+    );
+    let reset_default_rect = plot_resize_image_rect(&fills);
+    assert!((reset_default_rect.width() - initial_rect.width()).abs() < 1.0);
+    assert!(!texts
+        .iter()
+        .any(|text| text.text == super::plot_image_resize::PLOT_IMAGE_RESET_LABEL));
+
+    // Visible Reset plot size button restores the default too.
+    let _ = drag_handle_huge(&mut app, 80.0, &ctx);
+    let (_, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let reset_pos = find_app_text(&texts, super::plot_image_resize::PLOT_IMAGE_RESET_LABEL)
+        .rect
+        .center();
+    for events in click_positions(egui::PointerButton::Primary, reset_pos) {
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, events);
+    }
+    let (_, _, fills, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    assert!(app.plot_image_resizes.is_empty());
+    assert!((plot_resize_image_rect(&fills).width() - initial_rect.width()).abs() < 1.0);
+
+    // Session-local state survives entry reselection and clamps in a narrow layout.
+    let _ = drag_handle_huge(&mut app, 120.0, &ctx);
+    let stored_width = app.plot_image_resizes.get(&701).unwrap().width;
+    app.session.select(Some(702));
+    let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    app.session.select(Some(701));
+    let (_, _, fills, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    assert!((plot_resize_image_rect(&fills).width() - stored_width).abs() < 1.5);
+
+    let narrow_size = egui::vec2(720.0, 520.0);
+    let (_, _, fills, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, narrow_size, vec![]);
+    let narrow_rect = plot_resize_image_rect(&fills);
+    assert!(
+        narrow_rect.width() < stored_width,
+        "narrow layout should clamp resized plot picture: {} vs {stored_width}",
+        narrow_rect.width()
+    );
+    assert!(narrow_rect.width() <= narrow_size.x);
+    assert_plot_aspect(narrow_rect, natural, "narrow clamp");
+    assert!(
+        (app.plot_image_resizes.get(&701).unwrap().width - stored_width).abs() < 0.1,
+        "responsive clamp must not overwrite requested width"
+    );
+    let (_, _, fills, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    assert!((plot_resize_image_rect(&fills).width() - stored_width).abs() < 1.5);
+
+    // Layout switch keeps the same session-local size and handle.
+    app.settings.layout = LayoutMode::Rail;
+    let (_, _, fills, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let rail_rect = plot_resize_image_rect(&fills);
+    assert_plot_aspect(rail_rect, natural, "rail layout");
+    app.settings.layout = LayoutMode::Desk;
+    let (_, _, fills, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    assert!((plot_resize_image_rect(&fills).width() - stored_width).abs() < 1.5);
+
+    assert_eq!(app.session.entries, entries_before);
+    assert_eq!(app.bridge.submitted_count(), 0);
+    assert_eq!(app.input, "keep draft");
+    let _ = std::fs::remove_dir_all(&dir);
+}

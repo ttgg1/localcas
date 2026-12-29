@@ -2337,6 +2337,14 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
         "reset range",
         "symbolic bounds",
         "themed",
+        "drag-resizable plot pictures",
+        "src/app/plot_image_resize.rs",
+        "resize plot image",
+        "reset plot size",
+        "with_resizable(true)",
+        "plot_picture_resize_*",
+        "session-local",
+        "narrow layouts",
     ] {
         assert!(
             agents.contains(needle),
@@ -2371,6 +2379,20 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
             assert!(
                 text.contains(needle),
                 "{source} missing shared interactive plot needle {needle:?}"
+            );
+        }
+    }
+    for (source, text) in [
+        ("canonical docs", &readme),
+        ("docs/guide/plots-and-numerics.md", &plots),
+        ("docs/guide/getting-started.md", &getting_started),
+        ("docs/guide/browser-settings-export.md", &browser),
+        ("docs/guide/raw-sage-and-diagnostics.md", &raw),
+    ] {
+        for needle in ["drag-resize", "reset plot size", "aspect"] {
+            assert!(
+                text.contains(needle),
+                "{source} missing resizable plot picture needle {needle:?}"
             );
         }
     }
@@ -2418,6 +2440,11 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
                 "plot error: <message>",
                 "legacy png",
                 "plots = false",
+                "drag-resize corner handle",
+                "reset plot size",
+                "resize plot image",
+                "aspect ratio",
+                "session-local",
             ][..],
         ),
         (
@@ -2447,6 +2474,11 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
                 "reset range",
                 "symbolic",
                 "color scheme live",
+                "drag-resize corner handle",
+                "resize plot image",
+                "reset plot size",
+                "session-local",
+                "native os window frame",
             ][..],
         ),
     ] {
@@ -2488,6 +2520,8 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
         "Plot error: <message>",
         "config_dir()/plot_data/<entry_id>.json",
         "180 ms",
+        "Resize plot image",
+        "Reset plot size",
     ] {
         assert!(
             all.contains(needle),
