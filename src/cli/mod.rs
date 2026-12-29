@@ -4,6 +4,8 @@ pub mod args;
 pub mod backend;
 pub mod error;
 pub mod one_shot;
+pub mod protocol;
+pub mod serve;
 
 use clap::Parser;
 
@@ -27,6 +29,7 @@ pub fn dispatch(cli: Cli) -> i32 {
         Some(Command::Eval(args)) => one_shot::run_eval(args),
         Some(Command::Backends(args)) => one_shot::run_backends(args),
         Some(Command::Check(args)) => one_shot::run_check(args),
+        Some(Command::Serve(args)) => serve::run_serve(args),
         None => {
             eprintln!("error: missing subcommand");
             EXIT_USAGE

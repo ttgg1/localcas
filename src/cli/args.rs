@@ -2,6 +2,8 @@
 
 use clap::{Args, Parser, Subcommand};
 
+use super::protocol::{DEFAULT_MAX_OUTPUT_BYTES, MIN_MAX_OUTPUT_BYTES};
+
 pub const DEFAULT_BACKEND: &str = "sage";
 pub const DEFAULT_TIMEOUT_MS: u64 = 30_000;
 pub const MIN_TIMEOUT_MS: u64 = 1;
@@ -12,6 +14,18 @@ fn parse_timeout_ms(raw: &str) -> Result<u64, String> {
         .map_err(|_| format!("timeout must be a whole number of milliseconds, got `{raw}`"))?;
     if value < MIN_TIMEOUT_MS {
         return Err(format!("timeout must be at least {MIN_TIMEOUT_MS} ms"));
+    }
+    Ok(value)
+}
+
+fn parse_max_output_bytes(raw: &str) -> Result<usize, String> {
+    let value: usize = raw
+        .parse()
+        .map_err(|_| format!("max output bytes must be a whole number of bytes, got `{raw}`"))?;
+    if value < MIN_MAX_OUTPUT_BYTES {
+        return Err(format!(
+            "max output bytes must be at least {MIN_MAX_OUTPUT_BYTES}"
+        ));
     }
     Ok(value)
 }
@@ -37,6 +51,8 @@ pub enum Command {
     Backends(BackendsArgs),
     /// Parse and lower an expression without launching a worker
     Check(CheckArgs),
+    /// Run the persistent newline-delimited JSON protocol over stdio
+    Serve(ServeArgs),
 }
 
 /// Mutually exclusive executable override aliases for a backend manifest.
@@ -89,6 +105,34 @@ pub struct BackendsArgs {
     /// Print a JSON envelope to stdout
     #[arg(long)]
     pub json: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Args)]
+pub struct ServeArgs {
+    /// Explicitly select the stdio protocol transport (required)
+    #[arg(long)]
+    pub stdio: bool,
+    /// Built-in backend manifest id (sage or sympy)
+    #[arg(long, value_name = "ID", default_value = DEFAULT_BACKEND)]
+    pub backend: String,
+    #[command(flatten)]
+    pub overrides: OverrideArgs,
+    /// Evaluation timeout in milliseconds
+    #[arg(
+        long = "timeout-ms",
+        value_name = "MS",
+        default_value_t = DEFAULT_TIMEOUT_MS,
+        value_parser = parse_timeout_ms
+    )]
+    pub timeout_ms: u64,
+    /// Maximum response line length in bytes
+    #[arg(
+        long = "max-output-bytes",
+        value_name = "BYTES",
+        default_value_t = DEFAULT_MAX_OUTPUT_BYTES,
+        value_parser = parse_max_output_bytes
+    )]
+    pub max_output_bytes: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Args)]

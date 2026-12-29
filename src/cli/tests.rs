@@ -2,7 +2,7 @@ use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser};
 
 use super::args::{
-    BackendsArgs, CheckArgs, Cli, Command, EvalArgs, OverrideArgs, DEFAULT_TIMEOUT_MS,
+    BackendsArgs, CheckArgs, Cli, Command, EvalArgs, OverrideArgs, ServeArgs, DEFAULT_TIMEOUT_MS,
 };
 use super::backend::{
     effective_override_exe, format_backend_entry, list_backend_entries, BackendAvailabilityStatus,
@@ -139,6 +139,53 @@ fn clap_parses_backends_and_check_commands() {
             json: false,
         }))
     );
+}
+
+#[test]
+fn clap_parses_serve_stdio_defaults_and_validates_limits() {
+    let cli = Cli::try_parse_from(["localcas", "serve", "--stdio"]).expect("serve defaults parse");
+    assert_eq!(
+        cli.command,
+        Some(Command::Serve(ServeArgs {
+            stdio: true,
+            backend: "sage".to_string(),
+            overrides: OverrideArgs::default(),
+            timeout_ms: DEFAULT_TIMEOUT_MS,
+            max_output_bytes: super::protocol::DEFAULT_MAX_OUTPUT_BYTES,
+        }))
+    );
+
+    let cli = Cli::try_parse_from([
+        "localcas",
+        "serve",
+        "--stdio",
+        "--backend",
+        "sympy",
+        "--python",
+        "/tmp/py",
+        "--timeout-ms",
+        "250",
+        "--max-output-bytes",
+        "512",
+    ])
+    .expect("serve flags parse");
+    let Some(Command::Serve(args)) = cli.command else {
+        panic!("expected serve command");
+    };
+    assert!(args.stdio);
+    assert_eq!(args.backend, "sympy");
+    assert_eq!(args.overrides.override_exe(), Some("/tmp/py"));
+    assert_eq!(args.timeout_ms, 250);
+    assert_eq!(args.max_output_bytes, 512);
+
+    for bad in ["0", "100", "255", "nope"] {
+        let err = Cli::try_parse_from(["localcas", "serve", "--stdio", "--max-output-bytes", bad])
+            .expect_err("invalid max output bytes rejected");
+        assert_eq!(err.exit_code(), 2);
+    }
+    let err = Cli::try_parse_from(["localcas", "serve", "--stdio", "--timeout-ms", "0"])
+        .expect_err("invalid serve timeout rejected");
+    assert_eq!(err.exit_code(), 2);
 }
 
 #[test]
