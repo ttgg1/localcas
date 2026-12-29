@@ -121,6 +121,9 @@ impl LocalCasApp {
                 self.result_unit_picker = None;
                 self.apply_quick_fix_edit(&new_input, cursor);
             }
+            ResultCardRequest::OpenPlot { entry_id } => {
+                let _ = self.open_plot_entry_window(entry_id);
+            }
             ResultCardRequest::Convert {
                 entry_id,
                 source,

@@ -903,6 +903,16 @@ impl PlotWindows {
             .min()
     }
 
+    /// Abandon any pending or in-flight resample state while keeping open
+    /// windows, their last valid data, parameters, and errors intact.
+    pub fn cancel_pending_resamples(&mut self) {
+        for window in self.windows.values_mut() {
+            window.in_flight_generation = None;
+            window.dirty = false;
+            window.debounce_deadline_ms = None;
+        }
+    }
+
     pub fn apply_resample_success(
         &mut self,
         entry_id: u64,

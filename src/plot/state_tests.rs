@@ -702,6 +702,45 @@ fn debounce_coalesces_latest_params_and_allows_one_in_flight_request() {
 }
 
 #[test]
+fn cancel_pending_resamples_clears_scheduler_state_and_preserves_window() {
+    let mut windows = open_one(1, "plot(a*x + b, x=-1..1)", basic_data());
+    windows.set_parameter_value(1, "a", 2.0, 0).unwrap();
+    let generation = windows
+        .begin_resample(1, RESAMPLE_DEBOUNCE_MS)
+        .unwrap()
+        .generation;
+    windows.set_parameter_value(1, "a", 3.0, 200).unwrap();
+    assert!(windows.get(1).unwrap().is_pending());
+    assert_eq!(
+        windows.next_debounce_deadline_ms(),
+        Some(200 + RESAMPLE_DEBOUNCE_MS)
+    );
+    let data_before = windows.get(1).unwrap().last_valid_data.clone();
+
+    windows.cancel_pending_resamples();
+    let window = windows.get(1).unwrap();
+    assert!(!window.is_pending());
+    assert_eq!(window.in_flight_generation(), None);
+    assert!(!window.has_scheduled_resample());
+    assert_eq!(window.debounce_deadline_ms, None);
+    assert_eq!(window.last_valid_data, data_before);
+    assert_eq!(window.spec.parameters[0].value, 3.0);
+    assert_eq!(windows.next_debounce_deadline_ms(), None);
+    assert_eq!(
+        windows.apply_resample_success(1, generation, basic_data()),
+        ResampleApplyOutcome::Ignored
+    );
+
+    // A fresh edit after cancellation schedules normally again.
+    windows.set_parameter_value(1, "a", 4.0, 500).unwrap();
+    assert!(windows.get(1).unwrap().is_pending());
+    let next = windows
+        .begin_resample(1, 500 + RESAMPLE_DEBOUNCE_MS)
+        .unwrap();
+    assert_eq!(next.params.get("a"), Some(&4.0));
+}
+
+#[test]
 fn collect_due_resamples_is_sorted_and_retry_schedules_fresh_generation() {
     let mut windows = open_one(2, "plot(a*x, x=-1..1)", basic_data());
     windows
