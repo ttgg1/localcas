@@ -1,5 +1,6 @@
 use super::state::{BrowserAction, BrowserState, ConstantCopyPayloads, ConstantsLoadState};
 use super::{constant_copy_payloads, insert_constant_action, CONSTANT_ROW_HEIGHT};
+use crate::app::scheme::paint_row_focus;
 use crate::constants::{CatalogConstant, ConstantCategory, ConstantSource};
 use crate::render::{display_size, MathRenderer, MathStyle, MathTextureState};
 
@@ -76,12 +77,12 @@ pub(super) fn constant_row(
             .selectable(false),
         );
     }
-    response
-        .on_hover_text(format!(
-            "{}\n{}\nClick to view details",
-            constant.insert, constant.title
-        ))
-        .clicked()
+    let response = response.on_hover_text(format!(
+        "{}\n{}\nClick to view details",
+        constant.insert, constant.title
+    ));
+    paint_row_focus(ui, &response, rect, 4.0, selected);
+    response.clicked()
 }
 
 fn show_constant_preview(

@@ -120,6 +120,39 @@ fn feedback_fill(base: egui::Color32, accent: egui::Color32, strength: f32) -> e
     egui::Color32::from_rgb(mixed[0], mixed[1], mixed[2])
 }
 
+/// Stroke width in points for keyboard focus rings painted on custom rows.
+pub const ROW_FOCUS_STROKE_WIDTH: f32 = 2.0;
+
+/// Paint a scheme-aware keyboard focus ring on a custom interactive row.
+///
+/// Unselected rows use the scheme accent; selected rows use the scheme's
+/// selection text color so the ring stays legible on the selection fill. The
+/// ring is painted inside `rect` and never changes row fill, text colors, or
+/// layout.
+pub fn paint_row_focus(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    rect: egui::Rect,
+    corner_radius: impl Into<egui::CornerRadius>,
+    selected: bool,
+) {
+    if !response.has_focus() {
+        return;
+    }
+    let visuals = ui.visuals();
+    let color = if selected {
+        visuals.selection.stroke.color
+    } else {
+        visuals.widgets.active.bg_stroke.color
+    };
+    ui.painter().rect_stroke(
+        rect,
+        corner_radius,
+        egui::Stroke::new(ROW_FOCUS_STROKE_WIDTH, color),
+        egui::StrokeKind::Inside,
+    );
+}
+
 /// Apply a scheme to the egui context's dark and light styles.
 ///
 /// Idempotent: called every frame from the active scheme.

@@ -2942,6 +2942,13 @@ struct RectFill {
     fill: egui::Color32,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct RectStroke {
+    rect: egui::Rect,
+    color: egui::Color32,
+    width: f32,
+}
+
 fn collect_rendered_texts(shape: &egui::Shape, out: &mut Vec<RenderedText>) {
     match shape {
         egui::Shape::Text(text) => {
@@ -2995,6 +3002,34 @@ fn rendered_rect_fills(output: &egui::FullOutput) -> Vec<RectFill> {
     let mut out = Vec::new();
     for clipped in &output.shapes {
         collect_rect_fills(&clipped.shape, &mut out);
+    }
+    out
+}
+
+fn collect_rect_strokes(shape: &egui::Shape, out: &mut Vec<RectStroke>) {
+    match shape {
+        egui::Shape::Rect(rect) => {
+            if rect.stroke.width > 0.0 && rect.stroke.color.a() > 0 {
+                out.push(RectStroke {
+                    rect: rect.rect,
+                    color: rect.stroke.color,
+                    width: rect.stroke.width,
+                });
+            }
+        }
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_rect_strokes(shape, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn rendered_rect_strokes(output: &egui::FullOutput) -> Vec<RectStroke> {
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        collect_rect_strokes(&clipped.shape, &mut out);
     }
     out
 }
@@ -3056,17 +3091,50 @@ fn scheme_render_context(
 fn run_rich_row_frame(
     ctx: &egui::Context,
     events: Vec<egui::Event>,
-    mut render: impl FnMut(&mut egui::Ui) -> bool,
+    render: impl FnMut(&mut egui::Ui) -> bool,
 ) -> (bool, Vec<RenderedText>, Vec<RectFill>) {
+    let (clicked, texts, fills, _) = run_rich_row_frame_with_strokes(ctx, events, false, render);
+    (clicked, texts, fills)
+}
+
+fn run_rich_row_frame_with_strokes(
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+    request_focus: bool,
+    mut render: impl FnMut(&mut egui::Ui) -> bool,
+) -> (bool, Vec<RenderedText>, Vec<RectFill>, Vec<RectStroke>) {
     let mut clicked = false;
     let output = ctx.run_ui(row_test_input(events), |ui| {
         ui.set_width(700.0);
+        if request_focus {
+            let row_id = ui.next_auto_id();
+            ui.ctx().memory_mut(|memory| memory.request_focus(row_id));
+        }
         clicked |= render(ui);
     });
     let texts = rendered_rich_texts(&output);
     let fills = rendered_rect_fills(&output);
+    let strokes = rendered_rect_strokes(&output);
     output.drop_without_applying_deltas();
-    (clicked, texts, fills)
+    (clicked, texts, fills, strokes)
+}
+
+fn focus_row_stroke(strokes: &[RectStroke], row_height: f32) -> Option<RectStroke> {
+    strokes.iter().copied().find(|stroke| {
+        (stroke.rect.height() - row_height).abs() < 0.5
+            && stroke.rect.width() > 100.0
+            && (stroke.width - crate::app::scheme::ROW_FOCUS_STROKE_WIDTH).abs() < 0.01
+    })
+}
+
+fn keyboard_key_event(key: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3216,6 +3284,188 @@ fn assert_row_legibility_across_states(
             .iter()
             .any(|fill| { fill.fill == hover_fill && fill.rect.contains(selected_hover_anchor) }),
         "scheme {} hovered selected row painted hover fill",
+        scheme.id
+    );
+
+    // Keyboard focus paints a visible scheme-aware ring without changing text
+    // colors, fills, or hover/selection precedence.
+    let focus_color = visuals.widgets.active.bg_stroke.color;
+    let (focus_ctx, _) = scheme_render_context(scheme);
+    let (_, focus_texts, focus_fills, focus_strokes) =
+        run_rich_row_frame_with_strokes(&focus_ctx, vec![], true, |ui| render(ui, false));
+    for (needle, kind) in entries {
+        let rendered = find_rendered_text(&focus_texts, needle);
+        assert_eq!(
+            rendered.color,
+            expected_unselected_color(*kind, scheme),
+            "scheme {} focused unselected row text {needle:?} changed color",
+            scheme.id
+        );
+    }
+    let focused_stroke = focus_row_stroke(&focus_strokes, row_height).unwrap_or_else(|| {
+        panic!(
+            "scheme {} focused unselected row missing focus stroke; strokes: {focus_strokes:?}",
+            scheme.id
+        )
+    });
+    assert_eq!(
+        focused_stroke.color, focus_color,
+        "scheme {} focused unselected row stroke color",
+        scheme.id
+    );
+    assert!(
+        contrast_ratio(
+            focused_stroke.color,
+            crate::app::scheme::color32(scheme.ui.background)
+        ) >= 4.5,
+        "scheme {} focused unselected row stroke contrast too low",
+        scheme.id
+    );
+    let focus_anchor = find_rendered_text(&focus_texts, &entries[0].0)
+        .rect
+        .center();
+    assert!(
+        !focus_fills
+            .iter()
+            .any(|fill| fill.fill == hover_fill && fill.rect.contains(focus_anchor)),
+        "scheme {} focused unselected row painted hover fill",
+        scheme.id
+    );
+
+    // Focus plus hover keeps the hover fill and a contrasting focus ring.
+    let (focus_hover_ctx, _) = scheme_render_context(scheme);
+    let _ = run_rich_row_frame_with_strokes(
+        &focus_hover_ctx,
+        vec![egui::Event::PointerMoved(row_anchor)],
+        false,
+        |ui| render(ui, false),
+    );
+    let (_, focus_hover_texts, focus_hover_fills, focus_hover_strokes) =
+        run_rich_row_frame_with_strokes(
+            &focus_hover_ctx,
+            vec![egui::Event::PointerMoved(row_anchor)],
+            true,
+            |ui| render(ui, false),
+        );
+    for (needle, kind) in entries {
+        let rendered = find_rendered_text(&focus_hover_texts, needle);
+        assert_eq!(
+            rendered.color,
+            expected_unselected_color(*kind, scheme),
+            "scheme {} focused hovered row text {needle:?} changed color",
+            scheme.id
+        );
+    }
+    let focus_hover_anchor = find_rendered_text(&focus_hover_texts, &entries[0].0)
+        .rect
+        .center();
+    assert_eq!(
+        fill_at_point(&focus_hover_fills, focus_hover_anchor),
+        Some(hover_fill),
+        "scheme {} focused hovered row fill",
+        scheme.id
+    );
+    let focus_hover_stroke =
+        focus_row_stroke(&focus_hover_strokes, row_height).unwrap_or_else(|| {
+            panic!(
+                "scheme {} focused hovered row missing focus stroke; strokes: {focus_hover_strokes:?}",
+                scheme.id
+            )
+        });
+    assert_eq!(
+        focus_hover_stroke.color, focus_color,
+        "scheme {} focused hovered row stroke color",
+        scheme.id
+    );
+    assert!(
+        contrast_ratio(focus_hover_stroke.color, hover_fill) >= 4.5,
+        "scheme {} focused hovered row stroke contrast too low",
+        scheme.id
+    );
+
+    // Focused selected rows keep selection fill/text and paint the selection
+    // text color ring so the indicator contrasts with the selection fill.
+    let (selected_focus_ctx, _) = scheme_render_context(scheme);
+    let (_, selected_focus_texts, selected_focus_fills, selected_focus_strokes) =
+        run_rich_row_frame_with_strokes(&selected_focus_ctx, vec![], true, |ui| render(ui, true));
+    for (needle, _) in entries {
+        let rendered = find_rendered_text(&selected_focus_texts, needle);
+        assert_eq!(
+            rendered.color, selected_color,
+            "scheme {} focused selected row text {needle:?} changed color",
+            scheme.id
+        );
+    }
+    let selected_focus_anchor = find_rendered_text(&selected_focus_texts, &entries[0].0)
+        .rect
+        .center();
+    assert_eq!(
+        fill_at_point(&selected_focus_fills, selected_focus_anchor),
+        Some(selection_fill),
+        "scheme {} focused selected row fill",
+        scheme.id
+    );
+    let selected_focus_stroke =
+        focus_row_stroke(&selected_focus_strokes, row_height).unwrap_or_else(|| {
+            panic!(
+                "scheme {} focused selected row missing focus stroke; strokes: {selected_focus_strokes:?}",
+                scheme.id
+            )
+        });
+    assert_eq!(
+        selected_focus_stroke.color, selected_color,
+        "scheme {} focused selected row stroke color",
+        scheme.id
+    );
+    assert!(
+        contrast_ratio(selected_focus_stroke.color, selection_fill) >= 4.5,
+        "scheme {} focused selected row stroke contrast too low",
+        scheme.id
+    );
+
+    // Focus plus hover on a selected row keeps selection fill precedence.
+    let (selected_focus_hover_ctx, _) = scheme_render_context(scheme);
+    let _ = run_rich_row_frame_with_strokes(
+        &selected_focus_hover_ctx,
+        vec![egui::Event::PointerMoved(selected_anchor)],
+        false,
+        |ui| render(ui, true),
+    );
+    let (_, selected_focus_hover_texts, selected_focus_hover_fills, selected_focus_hover_strokes) =
+        run_rich_row_frame_with_strokes(
+            &selected_focus_hover_ctx,
+            vec![egui::Event::PointerMoved(selected_anchor)],
+            true,
+            |ui| render(ui, true),
+        );
+    for (needle, _) in entries {
+        let rendered = find_rendered_text(&selected_focus_hover_texts, needle);
+        assert_eq!(
+            rendered.color, selected_color,
+            "scheme {} focused hovered selected row text {needle:?} changed color",
+            scheme.id
+        );
+    }
+    let selected_focus_hover_anchor =
+        find_rendered_text(&selected_focus_hover_texts, &entries[0].0)
+            .rect
+            .center();
+    assert_eq!(
+        fill_at_point(&selected_focus_hover_fills, selected_focus_hover_anchor),
+        Some(selection_fill),
+        "scheme {} focused hovered selected row fill",
+        scheme.id
+    );
+    let selected_focus_hover_stroke =
+        focus_row_stroke(&selected_focus_hover_strokes, row_height).unwrap_or_else(|| {
+            panic!(
+                "scheme {} focused hovered selected row missing focus stroke; strokes: {selected_focus_hover_strokes:?}",
+                scheme.id
+            )
+        });
+    assert_eq!(
+        selected_focus_hover_stroke.color, selected_color,
+        "scheme {} focused hovered selected row stroke color",
         scheme.id
     );
 }
@@ -3437,6 +3687,201 @@ fn full_window_selected_rows_render_legibly_at_both_sizes() {
                 );
             }
         }
+    }
+}
+
+fn focus_scheme_ids() -> [&'static str; 3] {
+    ["high_contrast", "white_paper", "dark_laboratory"]
+}
+
+#[test]
+fn example_row_focus_stroke_is_visible_and_preserves_hover_distinction() {
+    let entry = &examples::all_examples()[0];
+    for scheme_id in focus_scheme_ids() {
+        let scheme = crate::app::scheme::scheme_by_id(scheme_id);
+        let (ctx, visuals) = scheme_render_context(&scheme);
+        let focus_color = visuals.widgets.active.bg_stroke.color;
+        let (_, texts, fills, strokes) =
+            run_rich_row_frame_with_strokes(&ctx, vec![], true, |ui| {
+                example_row(ui, entry, EXAMPLE_ROW_HEIGHT)
+            });
+        assert!(
+            !texts.is_empty(),
+            "scheme {scheme_id}: focused example row rendered no text"
+        );
+        let stroke = focus_row_stroke(&strokes, EXAMPLE_ROW_HEIGHT).unwrap_or_else(|| {
+            panic!("scheme {scheme_id}: focused example row missing focus stroke; strokes: {strokes:?}")
+        });
+        assert_eq!(
+            stroke.color, focus_color,
+            "scheme {scheme_id}: example focus stroke color"
+        );
+        assert!(
+            contrast_ratio(
+                stroke.color,
+                crate::app::scheme::color32(scheme.ui.background)
+            ) >= 4.5,
+            "scheme {scheme_id}: example focus stroke contrast too low"
+        );
+        let anchor = find_rendered_text(&texts, entry.title).rect.center();
+        assert!(
+            !fills.iter().any(|fill| {
+                fill.fill == visuals.widgets.hovered.bg_fill && fill.rect.contains(anchor)
+            }),
+            "scheme {scheme_id}: focused example row painted hover fill"
+        );
+
+        // Hover plus focus keeps the hover fill and a contrasting ring.
+        let (hover_ctx, _) = scheme_render_context(&scheme);
+        let _ = run_rich_row_frame_with_strokes(
+            &hover_ctx,
+            vec![egui::Event::PointerMoved(anchor)],
+            false,
+            |ui| example_row(ui, entry, EXAMPLE_ROW_HEIGHT),
+        );
+        let (_, hover_texts, hover_fills, hover_strokes) = run_rich_row_frame_with_strokes(
+            &hover_ctx,
+            vec![egui::Event::PointerMoved(anchor)],
+            true,
+            |ui| example_row(ui, entry, EXAMPLE_ROW_HEIGHT),
+        );
+        let hover_anchor = find_rendered_text(&hover_texts, entry.title).rect.center();
+        assert_eq!(
+            fill_at_point(&hover_fills, hover_anchor),
+            Some(visuals.widgets.hovered.bg_fill),
+            "scheme {scheme_id}: focused hovered example row fill"
+        );
+        let hover_stroke =
+            focus_row_stroke(&hover_strokes, EXAMPLE_ROW_HEIGHT).unwrap_or_else(|| {
+                panic!(
+                    "scheme {scheme_id}: focused hovered example row missing focus stroke; strokes: {hover_strokes:?}"
+                )
+            });
+        assert_eq!(
+            hover_stroke.color, focus_color,
+            "scheme {scheme_id}: focused hovered example row stroke color"
+        );
+        assert!(
+            contrast_ratio(hover_stroke.color, visuals.widgets.hovered.bg_fill) >= 4.5,
+            "scheme {scheme_id}: focused hovered example row stroke contrast too low"
+        );
+    }
+}
+
+#[test]
+fn custom_rows_activate_with_space_and_enter_when_focused() {
+    let formula = formulas::builtin_formulas()
+        .iter()
+        .find(|formula| formula.id == "mech-kinematics-v")
+        .expect("builtin formula present");
+    let golden = ConstantsCatalog::static_sage_entries()
+        .into_iter()
+        .find(|constant| constant.name == "golden_ratio")
+        .expect("golden ratio entry");
+    let hit = crate::help::guide::GuideSearchHit {
+        document_id: "getting-started",
+        document_title: "Getting started with localcas".to_string(),
+        topic: "Getting started",
+        section_id: "examples".to_string(),
+        section_title: "Examples".to_string(),
+        heading_level: 2,
+    };
+    let example = &examples::all_examples()[0];
+    for key in [egui::Key::Space, egui::Key::Enter] {
+        let ctx = egui::Context::default();
+        crate::app::scheme::apply_visuals(&ctx, &crate::app::scheme::scheme_by_id("high_contrast"));
+        let (clicked, _, _, _) =
+            run_rich_row_frame_with_strokes(&ctx, vec![keyboard_key_event(key)], true, |ui| {
+                example_row(ui, example, EXAMPLE_ROW_HEIGHT)
+            });
+        assert!(clicked, "{key:?} must activate a focused example row");
+
+        let ctx = egui::Context::default();
+        crate::app::scheme::apply_visuals(&ctx, &crate::app::scheme::scheme_by_id("high_contrast"));
+        let (clicked, _, _, _) =
+            run_rich_row_frame_with_strokes(&ctx, vec![keyboard_key_event(key)], true, |ui| {
+                formula_row(ui, formula, false, false, false, FORMULA_ROW_HEIGHT)
+            });
+        assert!(clicked, "{key:?} must activate a focused formula row");
+
+        let ctx = egui::Context::default();
+        crate::app::scheme::apply_visuals(&ctx, &crate::app::scheme::scheme_by_id("high_contrast"));
+        let (clicked, _, _, _) =
+            run_rich_row_frame_with_strokes(&ctx, vec![keyboard_key_event(key)], true, |ui| {
+                constant_row(ui, &golden, false, CONSTANT_ROW_HEIGHT)
+            });
+        assert!(clicked, "{key:?} must activate a focused constant row");
+
+        let ctx = egui::Context::default();
+        crate::app::scheme::apply_visuals(&ctx, &crate::app::scheme::scheme_by_id("high_contrast"));
+        let (clicked, _, _, _) =
+            run_rich_row_frame_with_strokes(&ctx, vec![keyboard_key_event(key)], true, |ui| {
+                guide_section_row(ui, &hit, false, GUIDE_ROW_HEIGHT)
+            });
+        assert!(clicked, "{key:?} must activate a focused guide row");
+    }
+}
+
+#[test]
+fn tab_focuses_browser_custom_rows() {
+    let example = &examples::all_examples()[0];
+    let formula = formulas::builtin_formulas()
+        .iter()
+        .find(|formula| formula.id == "mech-kinematics-v")
+        .expect("builtin formula present");
+    let golden = ConstantsCatalog::static_sage_entries()
+        .into_iter()
+        .find(|constant| constant.name == "golden_ratio")
+        .expect("golden ratio entry");
+    let hit = crate::help::guide::GuideSearchHit {
+        document_id: "getting-started",
+        document_title: "Getting started with localcas".to_string(),
+        topic: "Getting started",
+        section_id: "examples".to_string(),
+        section_title: "Examples".to_string(),
+        heading_level: 2,
+    };
+    let scheme = crate::app::scheme::scheme_by_id("high_contrast");
+    for (label, row_height, render) in [
+        (
+            "example",
+            EXAMPLE_ROW_HEIGHT,
+            Box::new(move |ui: &mut egui::Ui| example_row(ui, example, EXAMPLE_ROW_HEIGHT))
+                as Box<dyn FnMut(&mut egui::Ui) -> bool>,
+        ),
+        (
+            "formula",
+            FORMULA_ROW_HEIGHT,
+            Box::new(move |ui: &mut egui::Ui| {
+                formula_row(ui, formula, false, false, false, FORMULA_ROW_HEIGHT)
+            }),
+        ),
+        (
+            "constant",
+            CONSTANT_ROW_HEIGHT,
+            Box::new(move |ui: &mut egui::Ui| {
+                constant_row(ui, &golden, false, CONSTANT_ROW_HEIGHT)
+            }),
+        ),
+        (
+            "guide",
+            GUIDE_ROW_HEIGHT,
+            Box::new(move |ui: &mut egui::Ui| guide_section_row(ui, &hit, false, GUIDE_ROW_HEIGHT)),
+        ),
+    ] {
+        let ctx = egui::Context::default();
+        crate::app::scheme::apply_visuals(&ctx, &scheme);
+        let (_, _, _, strokes) = run_rich_row_frame_with_strokes(
+            &ctx,
+            vec![keyboard_key_event(egui::Key::Tab)],
+            false,
+            render,
+        );
+        assert!(
+            focus_row_stroke(&strokes, row_height).is_some(),
+            "Tab must focus the {label} browser row; strokes: {strokes:?}, focused: {:?}",
+            ctx.memory(|memory| memory.focused())
+        );
     }
 }
 

@@ -185,6 +185,13 @@ struct AppRectFill {
     fill: egui::Color32,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct AppRectStroke {
+    rect: egui::Rect,
+    color: egui::Color32,
+    width: f32,
+}
+
 fn collect_rendered_app_texts(shape: &egui::Shape, out: &mut Vec<RenderedAppText>) {
     match shape {
         egui::Shape::Text(text) => {
@@ -226,6 +233,26 @@ fn collect_app_rect_fills(shape: &egui::Shape, out: &mut Vec<AppRectFill>) {
     }
 }
 
+fn collect_app_rect_strokes(shape: &egui::Shape, out: &mut Vec<AppRectStroke>) {
+    match shape {
+        egui::Shape::Rect(rect) => {
+            if rect.stroke.width > 0.0 && rect.stroke.color.a() > 0 {
+                out.push(AppRectStroke {
+                    rect: rect.rect,
+                    color: rect.stroke.color,
+                    width: rect.stroke.width,
+                });
+            }
+        }
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_app_rect_strokes(shape, out);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn rendered_app_text_and_fills(
     output: &egui::FullOutput,
 ) -> (Vec<RenderedAppText>, Vec<AppRectFill>) {
@@ -238,6 +265,34 @@ fn rendered_app_text_and_fills(
         collect_app_rect_fills(&clipped.shape, &mut fills);
     }
     (texts, fills)
+}
+
+fn render_chrome_rich_focused(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> (
+    Vec<RenderedAppText>,
+    Vec<AppRectFill>,
+    Vec<AppRectStroke>,
+    Option<egui::Id>,
+) {
+    let output = ctx.run_ui(raw_input(size, events), |ui| {
+        let available_width = ui.ctx().content_rect().width();
+        app.chrome_ui(ui, available_width);
+    });
+    let mut texts = Vec::new();
+    let mut fills = Vec::new();
+    let mut strokes = Vec::new();
+    for clipped in &output.shapes {
+        collect_rendered_app_texts(&clipped.shape, &mut texts);
+        collect_app_rect_fills(&clipped.shape, &mut fills);
+        collect_app_rect_strokes(&clipped.shape, &mut strokes);
+    }
+    let focused = ctx.memory(|memory| memory.focused());
+    output.drop_without_applying_deltas();
+    (texts, fills, strokes, focused)
 }
 
 fn render_rich_for_layout(
@@ -14992,6 +15047,7 @@ fn tab_traversal_reaches_header_help_history_quick_fix_result_browser_and_tour_c
     app.session.select(Some(80));
     set_editor_input_at(&mut app, "unit(fot)", "unit(fot)".len());
     app.browser.open_formulas();
+    app.browser.formula_query = "Velocity as time derivative".to_string();
     app.start_tour(&ctx);
     let _ = full_app_frame(&ctx, &mut app, size, vec![]);
     let _ = full_app_frame(&ctx, &mut app, size, vec![]);
@@ -15007,6 +15063,7 @@ fn tab_traversal_reaches_header_help_history_quick_fix_result_browser_and_tour_c
         ("input quick-fix", "Replace fot with ft"),
         ("result action", "Copy text"),
         ("browser", "Add formula"),
+        ("browser row", "Velocity as time derivative"),
         ("tour", "Next"),
     ];
     let mut reached = Vec::new();
@@ -15054,6 +15111,7 @@ fn tab_traversal_reaches_header_help_history_quick_fix_result_browser_and_tour_c
     );
     for region in [
         "browser",
+        "browser row",
         "desk history",
         "header",
         "help",
@@ -15064,6 +15122,183 @@ fn tab_traversal_reaches_header_help_history_quick_fix_result_browser_and_tour_c
         assert!(
             reached.contains(&region),
             "missing traversal region {region:?}; reached {reached:?}"
+        );
+    }
+}
+
+fn desk_history_focus_test_app(ctx: &egui::Context, scheme_id: &str) -> (LocalCasApp, egui::Vec2) {
+    let size = egui::vec2(1200.0, 900.0);
+    let mut app = LocalCasApp::test_app(ctx);
+    set_test_scheme(ctx, &mut app, scheme_id);
+    app.settings.layout = LayoutMode::Desk;
+    app.help_open = false;
+    let mut selected = terminal_entry(80);
+    selected.input = "2 + 5".to_string();
+    let mut earlier = terminal_entry(81);
+    earlier.input = "9 + 9".to_string();
+    app.session = Session::new(vec![earlier, selected]);
+    app.session.select(Some(80));
+    set_editor_input_at(&mut app, "2 + 5", "2 + 5".len());
+    for _ in 0..2 {
+        let _ = render_chrome_rich_focused(ctx, &mut app, size, vec![]);
+    }
+    (app, size)
+}
+
+fn find_row_focus_stroke(
+    strokes: &[AppRectStroke],
+    row_text: &RenderedAppText,
+    row_height: f32,
+) -> Option<AppRectStroke> {
+    strokes.iter().copied().find(|stroke| {
+        (stroke.width - crate::app::scheme::ROW_FOCUS_STROKE_WIDTH).abs() < 0.01
+            && (stroke.rect.height() - row_height).abs() < 0.5
+            && stroke.rect.width() > 100.0
+            && stroke.rect.contains(row_text.rect.center())
+    })
+}
+
+#[test]
+fn desk_history_rows_paint_focus_stroke_across_schemes_and_preserve_selection() {
+    for scheme_id in ["high_contrast", "white_paper", "dark_laboratory"] {
+        let scheme = scheme_by_id(scheme_id);
+        let ctx = egui::Context::default();
+        let (mut app, size) = desk_history_focus_test_app(&ctx, scheme_id);
+        let selected_text = crate::app::scheme::selection_text_color(scheme.ui.selection);
+        let unselected_text = crate::app::scheme::color32(scheme.ui.text);
+        let focus_accent = crate::app::scheme::color32(scheme.ui.accent);
+        let mut seen_selected = false;
+        let mut seen_unselected = false;
+        for _ in 0..200 {
+            let (texts, _fills, strokes, focused_id) = render_chrome_rich_focused(
+                &ctx,
+                &mut app,
+                size,
+                vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+            );
+            let Some(response) = focused_response(&ctx, focused_id) else {
+                continue;
+            };
+            if response.rect.height() > 32.0 {
+                continue;
+            }
+            let row_text = texts.iter().find(|text| {
+                (text.text == "2 + 5" || text.text == "9 + 9")
+                    && response.rect.contains(text.rect.center())
+            });
+            let Some(row_text) = row_text else {
+                continue;
+            };
+            let is_selected = row_text.text == "2 + 5";
+            let expected_text = if is_selected {
+                selected_text
+            } else {
+                unselected_text
+            };
+            assert_eq!(
+                row_text.color, expected_text,
+                "scheme {scheme_id}: focused history row text color changed for {:?}",
+                row_text.text
+            );
+            let stroke = find_row_focus_stroke(&strokes, row_text, 28.0).unwrap_or_else(|| {
+                panic!(
+                    "scheme {scheme_id}: focused history row {:?} missing focus stroke; strokes: {strokes:?}",
+                    row_text.text
+                )
+            });
+            let expected_stroke = if is_selected {
+                selected_text
+            } else {
+                focus_accent
+            };
+            assert_eq!(
+                stroke.color, expected_stroke,
+                "scheme {scheme_id}: focused history row {:?} stroke color",
+                row_text.text
+            );
+            let backing = if is_selected {
+                crate::app::scheme::color32(scheme.ui.selection)
+            } else {
+                crate::app::scheme::color32(scheme.ui.background)
+            };
+            assert!(
+                wcag_contrast_ratio(stroke.color, backing) >= 4.5,
+                "scheme {scheme_id}: focused history row {:?} stroke contrast too low",
+                row_text.text
+            );
+            if is_selected {
+                seen_selected = true;
+            } else {
+                seen_unselected = true;
+            }
+            if seen_selected && seen_unselected {
+                break;
+            }
+        }
+        assert!(
+            seen_selected && seen_unselected,
+            "scheme {scheme_id}: Tab traversal did not focus both history rows; selected={seen_selected}, unselected={seen_unselected}"
+        );
+        assert_eq!(
+            app.input, "2 + 5",
+            "scheme {scheme_id}: Tab traversal must not edit input"
+        );
+        assert_eq!(
+            selected_entry(&app.session).map(|entry| entry.id),
+            Some(80),
+            "scheme {scheme_id}: Tab traversal must not select a row"
+        );
+    }
+}
+
+#[test]
+fn desk_history_rows_activate_with_space_and_enter_when_focused() {
+    for key in [egui::Key::Space, egui::Key::Enter] {
+        let ctx = egui::Context::default();
+        let (mut app, size) = desk_history_focus_test_app(&ctx, "high_contrast");
+        let mut focused_unselected = false;
+        for _ in 0..200 {
+            let (texts, _fills, _strokes, focused_id) = render_chrome_rich_focused(
+                &ctx,
+                &mut app,
+                size,
+                vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+            );
+            let Some(response) = focused_response(&ctx, focused_id) else {
+                continue;
+            };
+            if response.rect.height() <= 32.0
+                && texts
+                    .iter()
+                    .any(|text| text.text == "9 + 9" && response.rect.contains(text.rect.center()))
+            {
+                focused_unselected = true;
+                break;
+            }
+        }
+        assert!(
+            focused_unselected,
+            "{key:?}: Tab traversal did not focus the unselected history row"
+        );
+        let _ = render_chrome_rich_focused(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(key, egui::Modifiers::NONE)],
+        );
+        assert_eq!(
+            app.input, "9 + 9",
+            "{key:?} must activate the focused history row"
+        );
+        assert_eq!(
+            selected_entry(&app.session).map(|entry| entry.id),
+            Some(81),
+            "{key:?} must select the activated history row"
+        );
+        let _ = render_chrome_rich_focused(&ctx, &mut app, size, vec![]);
+        assert!(
+            input_has_focus(&ctx),
+            "{key:?}: activating a history row must restore editor focus"
         );
     }
 }

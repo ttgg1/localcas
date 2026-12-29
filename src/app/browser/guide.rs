@@ -198,12 +198,12 @@ pub(super) fn guide_section_row(
             .selectable(false),
         );
     }
-    response
-        .on_hover_text(format!(
-            "{}\n{}\nClick to view section",
-            hit.document_title, hit.section_title
-        ))
-        .clicked()
+    let response = response.on_hover_text(format!(
+        "{}\n{}\nClick to view section",
+        hit.document_title, hit.section_title
+    ));
+    crate::app::scheme::paint_row_focus(ui, &response, rect, 4.0, selected);
+    response.clicked()
 }
 
 /// Render the offline Guide tab: search, topic filter, virtualized section
