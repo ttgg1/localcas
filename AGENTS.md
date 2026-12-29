@@ -491,6 +491,35 @@ dependencies.
   `src/app/plot_integration_tests.rs`) never launch real CAS; gated
   `sage-tests` `worker_protocol` tests cover real Sage structured plot data.
 
+## Drag-resizable plot pictures
+
+Result-card plot pictures (legacy PNG and structured plot cards alike) in Rail
+and Desk have an overlay bottom-right corner resize handle
+(`src/app/plot_image_resize.rs`) with a visible diagonal grip, resize cursor,
+tooltip, and accessible `Role::Button` labelled `Resize plot image` (description
+includes current size and instructions). Width and height stay aspect-locked;
+minimum is `96 × 64` unless the default is smaller, maximum is `960 × 640`
+(clamped to the current column width and never below the legacy default), and
+resizing clamps responsively in narrow layouts without losing the session-local
+requested width. Dragging, focused arrow keys (32 px steps), double-click,
+Enter, Home, Space, or the visible **Reset plot size** action (shown while
+resized) update only per-entry session-local `PlotImageResizes` state on
+`LocalCasApp` in `show_resizable_plot_image`; they never call the worker or
+network, touch history, selection, editor input, exports, stored PNG/background
+snapshots, structured plot cache, or the legacy PNG rendering path. Handle
+focus uses a scheme-accent focus stroke; the visible grip, tooltip, and reset
+action avoid color-only state. The separate interactive plot window is already
+resized by its native OS window frame (`with_resizable(true)`) and needs no
+extra canvas drag handle; its pan/zoom controls remain unchanged. Behavior
+truth lives in `src/app/plot_image_resize.rs` unit tests and
+`src/app/mod_tests.rs` (`plot_picture_resize_*`), with drift tests in
+`src/app/help_panel_tests.rs`, `src/help/tests.rs`, `src/help/guide_tests.rs`,
+and `src/app/tour/tests.rs`; keep `docs/guide/plots-and-numerics.md`,
+`docs/guide/getting-started.md`, `docs/guide/browser-settings-export.md`,
+`docs/guide/raw-sage-and-diagnostics.md`,
+`docs/adr/0001-multiple-cas-backends.md`, README, Help plot/quick_start notes,
+and Tour plot copy in sync.
+
 ## CLI and stdio protocol (issue #100)
 
 Headless CLI lives in `src/cli/` (`mod.rs`, `args.rs`, `backend.rs`, `error.rs`,

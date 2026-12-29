@@ -13,12 +13,13 @@ use crate::mathlang::CalculationKind;
 use crate::render::{decode_png_on_background, MathRenderer, MathStyle};
 use crate::sage::BridgeHandle;
 
+use super::plot_image_resize::{show_resizable_plot_image, PLOT_IMAGE_RESET_LABEL};
 use super::plot_integration::PlotOpenAvailability;
 use super::preview;
-use super::scheme::{color32, status_colors, ColorScheme};
+use super::scheme::{status_colors, ColorScheme};
 use super::state::{copy_latex_text, copy_plain_text, outcome_status_label};
 use super::typst::{TypstManager, TypstStatus};
-use super::{HistoryEntry, Outcome, PlotTextures};
+use super::{HistoryEntry, Outcome, PlotImageResizes, PlotTextures};
 
 /// Action requested from a rendered result card.
 #[derive(Debug, Clone, PartialEq)]
@@ -210,6 +211,7 @@ pub(super) fn result_card(
     entry: &HistoryEntry,
     renderer: &mut MathRenderer,
     plot_textures: &mut PlotTextures,
+    plot_image_resizes: &mut PlotImageResizes,
     bridge: &BridgeHandle,
     typst: &mut TypstManager,
     math_style: &MathStyle,
@@ -287,6 +289,7 @@ pub(super) fn result_card(
                 entry,
                 renderer,
                 plot_textures,
+                plot_image_resizes,
                 bridge,
                 typst,
                 math_style,
@@ -538,6 +541,7 @@ pub(super) fn outcome_view(
     entry: &HistoryEntry,
     renderer: &mut MathRenderer,
     plot_textures: &mut PlotTextures,
+    plot_image_resizes: &mut PlotImageResizes,
     bridge: &BridgeHandle,
     typst: &mut TypstManager,
     math_style: &MathStyle,
@@ -685,18 +689,14 @@ pub(super) fn outcome_view(
                     // Show the stored plot surface behind the image too, so a
                     // legacy/transparent image stays legible with its own
                     // background after switching schemes.
-                    egui::Frame::new()
-                        .fill(color32(*background))
-                        .corner_radius(4)
-                        .inner_margin(egui::Margin::same(0))
-                        .show(ui, |ui| {
-                            let max_width = ui.available_width().max(1.0);
-                            let max_height = max_plot_height.clamp(40.0, 320.0);
-                            let image = egui::Image::from_texture(&*handle)
-                                .max_size(egui::vec2(max_width, max_height))
-                                .maintain_aspect_ratio(true);
-                            ui.add(image);
-                        });
+                    show_resizable_plot_image(
+                        ui,
+                        entry.id,
+                        handle,
+                        *background,
+                        max_plot_height,
+                        plot_image_resizes,
+                    );
                 }
                 Err(err) => {
                     ui.weak(format!("Could not load plot: {err}"));
@@ -708,6 +708,14 @@ pub(super) fn outcome_view(
             ui.horizontal_wrapped(|ui| {
                 if copy_code_button(ui, entry, registry) {
                     copied = true;
+                }
+                if plot_image_resizes.contains_key(&entry.id)
+                    && ui
+                        .add(egui::Button::new(PLOT_IMAGE_RESET_LABEL))
+                        .on_hover_text("Restore this plot picture to its default size")
+                        .clicked()
+                {
+                    plot_image_resizes.remove(&entry.id);
                 }
                 let default_unavailable = PlotOpenAvailability::unavailable(
                     "Interactive plot data is unavailable; showing the legacy PNG plot.",
