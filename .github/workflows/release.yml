@@ -1,0 +1,88 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing git tag to release (for example v0.1.6)"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark the release as a pre-release"
+        required: false
+        default: false
+        type: boolean
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
+
+      - name: Resolve release metadata
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag || github.ref_name }}"
+          if ! git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+            git fetch --force origin "refs/tags/${tag}:refs/tags/${tag}"
+          fi
+          target_sha="$(git rev-parse "${tag}^{commit}")"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "target_sha=${target_sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Package release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp target/release/localcas dist/localcas
+          cp packaging/localcas.desktop.in dist/localcas.desktop.in
+          cp packaging/localcas.svg dist/localcas.svg
+          cp LICENSE dist/LICENSE
+          tar -czf dist/localcas-x86_64-unknown-linux-gnu.tar.gz -C dist localcas localcas.desktop.in localcas.svg LICENSE
+          rm dist/localcas dist/localcas.desktop.in dist/localcas.svg dist/LICENSE
+          (cd dist && sha256sum localcas-x86_64-unknown-linux-gnu.tar.gz > SHA256SUMS)
+          cat dist/SHA256SUMS
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          TARGET_SHA: ${{ steps.release.outputs.target_sha }}
+          PRERELEASE: ${{ inputs.prerelease || false }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          title="localcas ${TAG}"
+          flags=()
+          if [[ "${PRERELEASE}" == "true" ]]; then
+            flags+=(--prerelease)
+          fi
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" "${flags[@]}" --title "${title}"
+          else
+            gh release create "${TAG}" --repo "${GITHUB_REPOSITORY}" --verify-tag "${flags[@]}" --title "${title}" --generate-notes
+          fi
+          gh release upload "${TAG}" --repo "${GITHUB_REPOSITORY}" dist/localcas-x86_64-unknown-linux-gnu.tar.gz dist/SHA256SUMS --clobber
