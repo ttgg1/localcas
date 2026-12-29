@@ -40,8 +40,10 @@ pub use features::{
     required_features, required_features_for_backend, required_features_for_capabilities,
 };
 pub use lowering::{
-    lower_with_adapter, lower_with_manifest, BackendLowering, LoweredCalculation, MaximaLowering,
-    PariGpLowering, QalculateLowering, SageLowering, SymPyLowering,
+    classify_lowering_failure, compiled_from_lowered, eval_target, lower_input_for_backend,
+    lower_with_adapter, lower_with_manifest, request_from_compiled, request_from_lowered,
+    BackendLowering, LoweredCalculation, LoweringFailureKind, MaximaLowering, PariGpLowering,
+    QalculateLowering, SageLowering, SymPyLowering,
 };
 pub use manifest::{
     builtin_manifests, builtin_worker_script, load_external_catalog_file, load_manifest,
@@ -57,8 +59,8 @@ pub use manifest::{
 };
 pub use manifest_runtime::{
     discover_manifest, discover_manifest_interpreter, discover_manifest_target,
-    manifest_runtime_spec, parse_target_version, probe_manifest, spawn_worker_from_manifest,
-    ManifestDiscovery, ManifestProbe,
+    manifest_runtime_spec, manifest_uses_override, parse_target_version, probe_manifest,
+    spawn_worker_from_manifest, ManifestDiscovery, ManifestProbe,
 };
 pub use maxima::MaximaHandle;
 pub use pari_gp::PariGpHandle;

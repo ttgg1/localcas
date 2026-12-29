@@ -1038,6 +1038,14 @@ fn describe_interpreter(interpreter: &Interpreter) -> String {
     }
 }
 
+/// Whether a manifest's discovery step accepts an explicit executable
+/// override (`--python`/`--executable` in the CLI, settings overrides in the
+/// app). Python-probe manifests and direct manifests with a target can use an
+/// override; target-less direct manifests cannot.
+pub fn manifest_uses_override(manifest: &BackendManifest) -> bool {
+    manifest.discovery.target.is_some() || manifest.discovery.mode == DiscoveryMode::PythonProbe
+}
+
 /// Probe a manifest's declared discovery rules without spawning a worker or
 /// mutating history. Pure discovery (no targets) returns `Available` with no
 /// version; `direct` discovery without a target reports

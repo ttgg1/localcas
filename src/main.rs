@@ -1,9 +1,11 @@
 fn main() -> eframe::Result<()> {
-    if let Some(arg) = std::env::args().nth(1) {
-        if arg == "--version" || arg == "-V" {
-            println!("localcas {}", env!("CARGO_PKG_VERSION"));
-            return Ok(());
-        }
+    if std::env::args_os().len() == 1 {
+        return localcas::app::run();
     }
-    localcas::app::run()
+    let code = localcas::cli::run_from_env();
+    if code == 0 {
+        Ok(())
+    } else {
+        std::process::exit(code);
+    }
 }

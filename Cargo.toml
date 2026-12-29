@@ -23,6 +23,10 @@ name = "cli_version"
 path = "tests/cli_version.rs"
 
 [[test]]
+name = "cli_stdio"
+path = "tests/cli_stdio.rs"
+
+[[test]]
 name = "install_script"
 path = "tests/install_script.rs"
 
@@ -67,6 +71,7 @@ path = "tests/julia_backend.rs"
 required-features = ["julia-tests"]
 
 [dependencies]
+clap = { version = "=4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
 eframe = "0.38"
 egui = "0.38"
 egui_plot = "0.39"

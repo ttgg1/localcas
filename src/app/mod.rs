@@ -89,11 +89,6 @@ fn production_discovery_probe(registry: Arc<BackendRegistry>) -> DiscoveryProbe 
     })
 }
 
-fn manifest_uses_override(manifest: &BackendManifest) -> bool {
-    manifest.discovery.target.is_some()
-        || manifest.discovery.mode == crate::cas::DiscoveryMode::PythonProbe
-}
-
 fn discovery_entries(
     registry: &BackendRegistry,
     overrides: &BTreeMap<String, String>,
@@ -103,7 +98,7 @@ fn discovery_entries(
         .into_iter()
         .filter_map(|manifest| {
             let id = manifest.backend_id()?;
-            let override_exe = if manifest_uses_override(manifest) {
+            let override_exe = if crate::cas::manifest_uses_override(manifest) {
                 normalize_override_exe(
                     overrides
                         .get(&manifest.backend.override_key)
@@ -143,7 +138,7 @@ fn spawn_manifest_backend(
     let Some(manifest) = registry.get(backend) else {
         return BackendHandle::spawn_error(backend, manifest_unavailable_message(backend));
     };
-    let override_exe = if manifest_uses_override(manifest) {
+    let override_exe = if crate::cas::manifest_uses_override(manifest) {
         overrides.get(&manifest.backend.override_key).cloned()
     } else {
         None
@@ -157,45 +152,7 @@ fn spawn_manifest_backend(
     }
 }
 
-pub(super) fn lower_input_for_backend(
-    backend: BackendId,
-    manifest: Option<&BackendManifest>,
-    input: &str,
-) -> Result<LoweredCalculation, Vec<Diagnostic>> {
-    if let Some(manifest) = manifest {
-        return crate::cas::lower_with_manifest(manifest, input);
-    }
-    let adapter = match backend {
-        BackendId::Sage => crate::cas::BuiltinAdapter::Sage,
-        BackendId::SymPy => crate::cas::BuiltinAdapter::SymPy,
-        BackendId::Maxima => crate::cas::BuiltinAdapter::Maxima,
-        BackendId::Qalculate => crate::cas::BuiltinAdapter::Qalculate,
-        BackendId::PariGp => crate::cas::BuiltinAdapter::PariGp,
-        BackendId::Custom(_) => {
-            return Err(vec![Diagnostic {
-                span: crate::mathlang::diagnostics::Span::new(0, input.len()),
-                message: format!(
-                    "backend manifest lowering error for {}: no manifest is loaded for this backend",
-                    backend.display_name()
-                ),
-                hint: Some(
-                    "load or reinstall the backend manifest in Settings and try again".to_string(),
-                ),
-            }]);
-        }
-    };
-    crate::cas::lower_with_adapter(adapter, input)
-}
-
-pub(super) fn compiled_from_lowered(lowered: LoweredCalculation) -> CompiledCalculation {
-    CompiledCalculation {
-        input: lowered.input,
-        latex: lowered.latex,
-        sage_display: lowered.display,
-        sage_code: lowered.code,
-        kind: lowered.kind,
-    }
-}
+pub(super) use crate::cas::{compiled_from_lowered, lower_input_for_backend};
 
 pub type PlotTextures = HashMap<(PathBuf, [u8; 3]), Result<egui::TextureHandle, String>>;
 
@@ -696,7 +653,7 @@ impl LocalCasApp {
         let draft = normalize_override_exe(draft_override);
         if id == self.active_backend {
             if let Some(manifest) = self.registry.get(id) {
-                let saved = if manifest_uses_override(manifest) {
+                let saved = if crate::cas::manifest_uses_override(manifest) {
                     self.settings
                         .effective_override(&manifest.backend.override_key)
                 } else {
