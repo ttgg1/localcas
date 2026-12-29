@@ -1,17 +1,33 @@
 use super::state::{BrowserAction, BrowserState};
 use super::{load_example_action, EXAMPLE_ROW_HEIGHT};
-use crate::app::scheme::paint_row_focus;
+use crate::app::scheme::{accessible_row_child, accessible_row_info, paint_row_focus};
 use crate::help::examples::{self, ExampleCategory, ExampleEntry};
 
 pub(super) fn example_row(ui: &mut egui::Ui, entry: &ExampleEntry, height: f32) -> bool {
     let width = ui.available_width().max(1.0);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+    let meta = format!("{} · {}", entry.category.label(), entry.tags.join(", "));
+    let load_hint = "Click to load into input (replaces current text; does not run)";
+    let accessible_description = format!(
+        "{}\n{}\n{}\n{}",
+        meta, entry.description, entry.input, load_hint
+    );
+    if ui.is_rect_visible(rect) && response.hovered() {
+        ui.painter()
+            .rect_filled(rect, 6.0, ui.visuals().widgets.hovered.bg_fill);
+    }
+    accessible_row_info(
+        ui,
+        &response,
+        egui::accesskit::Role::Button,
+        entry.title,
+        accessible_description,
+        None,
+    );
     if ui.is_rect_visible(rect) {
-        if response.hovered() {
-            ui.painter()
-                .rect_filled(rect, 6.0, ui.visuals().widgets.hovered.bg_fill);
-        }
-        let mut child = ui.new_child(
+        let mut child = accessible_row_child(
+            ui,
+            &response,
             egui::UiBuilder::new()
                 .max_rect(rect.shrink2(egui::vec2(10.0, 6.0)))
                 .layout(egui::Layout::top_down(egui::Align::Min)),
@@ -21,17 +37,7 @@ pub(super) fn example_row(ui: &mut egui::Ui, entry: &ExampleEntry, height: f32) 
         child.set_width((width - 20.0).max(1.0));
         child.horizontal(|ui| {
             ui.add(egui::Label::new(egui::RichText::new(entry.title).strong()).selectable(false));
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(format!(
-                        "{} · {}",
-                        entry.category.label(),
-                        entry.tags.join(", ")
-                    ))
-                    .weak(),
-                )
-                .selectable(false),
-            );
+            ui.add(egui::Label::new(egui::RichText::new(meta.as_str()).weak()).selectable(false));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(egui::Label::new(egui::RichText::new("Load →").weak()).selectable(false));
             });
@@ -47,10 +53,7 @@ pub(super) fn example_row(ui: &mut egui::Ui, entry: &ExampleEntry, height: f32) 
                 .selectable(false),
         );
     }
-    let response = response.on_hover_text(format!(
-        "{}\nClick to load into input (replaces current text; does not run)",
-        entry.description
-    ));
+    let response = response.on_hover_text(format!("{}\n{}", entry.description, load_hint));
     paint_row_focus(ui, &response, rect, 6.0, false);
     response.clicked()
 }

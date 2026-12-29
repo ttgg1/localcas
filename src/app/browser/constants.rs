@@ -1,6 +1,6 @@
 use super::state::{BrowserAction, BrowserState, ConstantCopyPayloads, ConstantsLoadState};
 use super::{constant_copy_payloads, insert_constant_action, CONSTANT_ROW_HEIGHT};
-use crate::app::scheme::paint_row_focus;
+use crate::app::scheme::{accessible_row_child, accessible_row_info, paint_row_focus};
 use crate::constants::{CatalogConstant, ConstantCategory, ConstantSource};
 use crate::render::{display_size, MathRenderer, MathStyle, MathTextureState};
 
@@ -31,6 +31,7 @@ pub(super) fn constant_row(
 ) -> bool {
     let width = ui.available_width().max(1.0);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+    let meta = constant_meta(constant);
     if ui.is_rect_visible(rect) {
         if selected {
             ui.painter()
@@ -39,7 +40,19 @@ pub(super) fn constant_row(
             ui.painter()
                 .rect_filled(rect, 4.0, ui.visuals().widgets.hovered.bg_fill);
         }
-        let mut child = ui.new_child(
+    }
+    accessible_row_info(
+        ui,
+        &response,
+        egui::accesskit::Role::ListItem,
+        format!("{} — {}", constant.insert, constant.title),
+        format!("{}\nClick to view details", meta),
+        Some(selected),
+    );
+    if ui.is_rect_visible(rect) {
+        let mut child = accessible_row_child(
+            ui,
+            &response,
             egui::UiBuilder::new()
                 .max_rect(rect.shrink2(egui::vec2(8.0, 4.0)))
                 .layout(egui::Layout::top_down(egui::Align::Min)),
@@ -71,7 +84,7 @@ pub(super) fn constant_row(
         );
         child.add(
             egui::Label::new(selected_color(
-                egui::RichText::new(constant_meta(constant)).small().weak(),
+                egui::RichText::new(meta.as_str()).small().weak(),
             ))
             .truncate()
             .selectable(false),

@@ -4,7 +4,7 @@ use crate::help::Template;
 
 use super::preview;
 use super::result_card;
-use super::scheme::{math_style, paint_row_focus};
+use super::scheme::{accessible_row_child, accessible_row_info, math_style, paint_row_focus};
 use super::selected_entry;
 use super::tour::TourTarget;
 use super::{HistoryEntry, LocalCasApp};
@@ -248,7 +248,17 @@ fn history_row(
         )
     };
 
-    let mut child = ui.new_child(
+    accessible_row_info(
+        ui,
+        &response,
+        egui::accesskit::Role::ListItem,
+        row_text,
+        tooltip.clone(),
+        Some(active),
+    );
+    let mut child = accessible_row_child(
+        ui,
+        &response,
         egui::UiBuilder::new()
             .id_salt(("desk-history-row", entry.id))
             .max_rect(rect.shrink2(egui::vec2(8.0, 4.0)))

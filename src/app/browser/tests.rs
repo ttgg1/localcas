@@ -3913,3 +3913,441 @@ fn selected_rows_accept_text_clicks_without_label_selection() {
         guide_section_row(ui, &hit, true, GUIDE_ROW_HEIGHT)
     });
 }
+
+struct AccessKitRowFrame {
+    clicked: bool,
+    update: egui::accesskit::TreeUpdate,
+    texts: Vec<RenderedText>,
+    fills: Vec<RectFill>,
+    strokes: Vec<RectStroke>,
+}
+
+fn run_accesskit_row_frame(
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+    mut render: impl FnMut(&mut egui::Ui) -> bool,
+) -> AccessKitRowFrame {
+    let mut clicked = false;
+    let output = ctx.run_ui(row_test_input(events), |ui| {
+        ui.set_width(700.0);
+        clicked |= render(ui);
+    });
+    let update = output
+        .platform_output
+        .accesskit_update
+        .clone()
+        .expect("accesskit update");
+    let texts = rendered_rich_texts(&output);
+    let fills = rendered_rect_fills(&output);
+    let strokes = rendered_rect_strokes(&output);
+    output.drop_without_applying_deltas();
+    AccessKitRowFrame {
+        clicked,
+        update,
+        texts,
+        fills,
+        strokes,
+    }
+}
+
+fn find_accesskit_row_node<'a>(
+    update: &'a egui::accesskit::TreeUpdate,
+    role: egui::accesskit::Role,
+    label: &str,
+) -> (egui::accesskit::NodeId, &'a egui::accesskit::Node) {
+    update
+        .nodes
+        .iter()
+        .find_map(|(id, node)| {
+            (node.role() == role && node.label() == Some(label)).then_some((*id, node))
+        })
+        .unwrap_or_else(|| {
+            let nodes: Vec<(egui::accesskit::Role, Option<String>, Option<String>)> = update
+                .nodes
+                .iter()
+                .map(|(_, node)| {
+                    (
+                        node.role(),
+                        node.label().map(str::to_string),
+                        node.description().map(str::to_string),
+                    )
+                })
+                .collect();
+            panic!("missing accessible {role:?} {label:?}; nodes: {nodes:?}")
+        })
+}
+
+fn assert_hidden_accesskit_row_children(
+    update: &egui::accesskit::TreeUpdate,
+    row_id: egui::accesskit::NodeId,
+    row: &egui::accesskit::Node,
+) {
+    assert!(
+        !row.children().is_empty(),
+        "custom row node must own a hidden visual child subtree"
+    );
+    let mut hidden_subtree = Vec::new();
+    let mut stack: Vec<egui::accesskit::NodeId> = row.children().to_vec();
+    while let Some(id) = stack.pop() {
+        let child = update
+            .nodes
+            .iter()
+            .find_map(|(node_id, node)| (*node_id == id).then_some(node))
+            .unwrap_or_else(|| panic!("row child {id:?} missing from accessibility tree"));
+        if row.children().contains(&id) {
+            assert!(
+                child.is_hidden(),
+                "row visual child {id:?} must be hidden from accessibility"
+            );
+        }
+        hidden_subtree.push(id);
+        stack.extend(child.children().iter().copied());
+    }
+    for (id, node) in &update.nodes {
+        if node.role() == egui::accesskit::Role::Label && !hidden_subtree.contains(id) {
+            panic!(
+                "row text leaked into a visible duplicate label node: {id:?} {node:?} (row {row_id:?})"
+            );
+        }
+    }
+}
+
+fn assert_browser_row_accessibility(
+    role: egui::accesskit::Role,
+    label: &str,
+    description: &str,
+    selected: Option<bool>,
+    mut render: impl FnMut(&mut egui::Ui) -> bool,
+) {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let scheme = crate::app::scheme::scheme_by_id("high_contrast");
+    crate::app::scheme::apply_visuals(&ctx, &scheme);
+    let _ = run_accesskit_row_frame(&ctx, vec![], &mut render);
+    let frame = run_accesskit_row_frame(&ctx, vec![], &mut render);
+    let (id, node) = find_accesskit_row_node(&frame.update, role, label);
+    assert!(
+        node.supports_action(egui::accesskit::Action::Focus),
+        "{label:?} row must support Focus"
+    );
+    assert!(
+        node.supports_action(egui::accesskit::Action::Click),
+        "{label:?} row must support Click"
+    );
+    assert_eq!(node.description(), Some(description));
+    assert_eq!(node.is_selected(), selected, "{label:?} row selected state");
+    assert_eq!(
+        node.toggled(),
+        None,
+        "{label:?} row must use explicit selected, not toggled"
+    );
+    assert_hidden_accesskit_row_children(&frame.update, id, node);
+}
+
+#[test]
+fn browser_custom_rows_expose_accesskit_semantics_and_hide_visual_labels() {
+    let example = &examples::all_examples()[0];
+    let example_meta = format!("{} · {}", example.category.label(), example.tags.join(", "));
+    assert_browser_row_accessibility(
+        egui::accesskit::Role::Button,
+        example.title,
+        &format!(
+            "{}\n{}\n{}\nClick to load into input (replaces current text; does not run)",
+            example_meta, example.description, example.input
+        ),
+        None,
+        |ui| example_row(ui, example, EXAMPLE_ROW_HEIGHT),
+    );
+
+    let formula = formulas::builtin_formulas()
+        .iter()
+        .find(|formula| formula.id == "mech-kinematics-v")
+        .expect("builtin formula present");
+    let formula_meta = format!("{} · {}", formula.subject, formula.topic);
+    for (selected, favorite, custom, markers) in [
+        (false, false, false, ""),
+        (true, true, true, "\nFavorite\nCustom formula"),
+    ] {
+        assert_browser_row_accessibility(
+            egui::accesskit::Role::ListItem,
+            &formula.title,
+            &format!("{}\n{}{}", formula_meta, formula.description, markers),
+            Some(selected),
+            |ui| formula_row(ui, formula, selected, favorite, custom, FORMULA_ROW_HEIGHT),
+        );
+    }
+
+    let golden = ConstantsCatalog::static_sage_entries()
+        .into_iter()
+        .find(|constant| constant.name == "golden_ratio")
+        .expect("golden ratio entry");
+    let golden_label = format!("{} — {}", golden.insert, golden.title);
+    for selected in [false, true] {
+        assert_browser_row_accessibility(
+            egui::accesskit::Role::ListItem,
+            &golden_label,
+            "Sage · Mathematical\nClick to view details",
+            Some(selected),
+            |ui| constant_row(ui, &golden, selected, CONSTANT_ROW_HEIGHT),
+        );
+    }
+
+    let hit = crate::help::guide::GuideSearchHit {
+        document_id: "getting-started",
+        document_title: "Getting started with localcas".to_string(),
+        topic: "Getting started",
+        section_id: "examples".to_string(),
+        section_title: "Examples".to_string(),
+        heading_level: 2,
+    };
+    for selected in [false, true] {
+        assert_browser_row_accessibility(
+            egui::accesskit::Role::ListItem,
+            &hit.section_title,
+            "Getting started with localcas · Getting started\nClick to view section",
+            Some(selected),
+            |ui| guide_section_row(ui, &hit, selected, GUIDE_ROW_HEIGHT),
+        );
+    }
+}
+
+fn assert_accesskit_row_activation(
+    role: egui::accesskit::Role,
+    label: &str,
+    click_text: &str,
+    row_height: f32,
+    selected: bool,
+    mut render: impl FnMut(&mut egui::Ui) -> bool,
+) {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let scheme = crate::app::scheme::scheme_by_id("high_contrast");
+    crate::app::scheme::apply_visuals(&ctx, &scheme);
+    let _ = run_accesskit_row_frame(&ctx, vec![], &mut render);
+    let frame = run_accesskit_row_frame(&ctx, vec![], &mut render);
+    let (row_id, _) = find_accesskit_row_node(&frame.update, role, label);
+
+    if selected {
+        let selection_fill = crate::app::scheme::color32(scheme.ui.selection);
+        assert!(
+            frame.fills.iter().any(|fill| {
+                fill.fill == selection_fill && (fill.rect.height() - row_height).abs() < 0.5
+            }),
+            "{label:?} selected row must paint the selection fill"
+        );
+    } else {
+        let hover_pos = frame
+            .texts
+            .iter()
+            .find(|text| text.text == click_text)
+            .map(|text| text.rect.center())
+            .unwrap_or_else(|| panic!("{label:?} missing rendered text {click_text:?}"));
+        let hovered = run_accesskit_row_frame(
+            &ctx,
+            vec![egui::Event::PointerMoved(hover_pos)],
+            &mut render,
+        );
+        let hover_fill = ctx.global_style().visuals.widgets.hovered.bg_fill;
+        assert_eq!(
+            fill_at_point(&hovered.fills, hover_pos),
+            Some(hover_fill),
+            "{label:?} hovered row must keep its hover fill"
+        );
+    }
+
+    let focus = egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+        action: egui::accesskit::Action::Focus,
+        target_tree: egui::accesskit::TreeId::ROOT,
+        target_node: row_id,
+        data: None,
+    });
+    let focused = run_accesskit_row_frame(&ctx, vec![focus], &mut render);
+    assert_eq!(
+        ctx.memory(|memory| memory.focused())
+            .map(|id| id.accesskit_id()),
+        Some(row_id),
+        "{label:?} AccessKit Focus must focus the custom row"
+    );
+    assert!(!focused.clicked);
+    let stroke = focus_row_stroke(&focused.strokes, row_height)
+        .unwrap_or_else(|| panic!("{label:?} focused row missing focus stroke"));
+    let expected_stroke = if selected {
+        crate::app::scheme::selection_text_color(scheme.ui.selection)
+    } else {
+        ctx.global_style().visuals.widgets.active.bg_stroke.color
+    };
+    assert_eq!(
+        stroke.color, expected_stroke,
+        "{label:?} AccessKit focus stroke color"
+    );
+
+    for key in [egui::Key::Space, egui::Key::Enter] {
+        let activated = run_accesskit_row_frame(&ctx, vec![keyboard_key_event(key)], &mut render);
+        assert!(
+            activated.clicked,
+            "{key:?} must activate focused {label:?} row"
+        );
+    }
+
+    let click = egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+        action: egui::accesskit::Action::Click,
+        target_tree: egui::accesskit::TreeId::ROOT,
+        target_node: row_id,
+        data: None,
+    });
+    let clicked = run_accesskit_row_frame(&ctx, vec![click], &mut render);
+    assert!(
+        clicked.clicked,
+        "AccessKit Click must activate {label:?} row"
+    );
+
+    let pos = frame
+        .texts
+        .iter()
+        .find(|text| text.text == click_text)
+        .unwrap_or_else(|| {
+            panic!(
+                "{label:?} missing rendered text {click_text:?}; texts: {:?}",
+                frame
+                    .texts
+                    .iter()
+                    .map(|text| &text.text)
+                    .collect::<Vec<_>>()
+            )
+        })
+        .rect
+        .center();
+    let mut pointer_clicked = false;
+    for events in [
+        vec![egui::Event::PointerMoved(pos)],
+        vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![],
+    ] {
+        pointer_clicked |= run_accesskit_row_frame(&ctx, events, &mut render).clicked;
+    }
+    assert!(
+        pointer_clicked,
+        "pointer click on {click_text:?} must activate {label:?} row"
+    );
+    assert!(
+        !label_selection_active(&ctx),
+        "pointer click on {click_text:?} must not start label selection"
+    );
+}
+
+#[test]
+fn browser_custom_rows_activate_via_accesskit_and_preserve_focus_visuals() {
+    let example = &examples::all_examples()[0];
+    assert_accesskit_row_activation(
+        egui::accesskit::Role::Button,
+        example.title,
+        "Load →",
+        EXAMPLE_ROW_HEIGHT,
+        false,
+        |ui| example_row(ui, example, EXAMPLE_ROW_HEIGHT),
+    );
+
+    let formula = formulas::builtin_formulas()
+        .iter()
+        .find(|formula| formula.id == "mech-kinematics-v")
+        .expect("builtin formula present");
+    assert_accesskit_row_activation(
+        egui::accesskit::Role::ListItem,
+        &formula.title,
+        &formula.title,
+        FORMULA_ROW_HEIGHT,
+        true,
+        |ui| formula_row(ui, formula, true, true, true, FORMULA_ROW_HEIGHT),
+    );
+
+    let golden = ConstantsCatalog::static_sage_entries()
+        .into_iter()
+        .find(|constant| constant.name == "golden_ratio")
+        .expect("golden ratio entry");
+    assert_accesskit_row_activation(
+        egui::accesskit::Role::ListItem,
+        &format!("{} — {}", golden.insert, golden.title),
+        &golden.insert,
+        CONSTANT_ROW_HEIGHT,
+        false,
+        |ui| constant_row(ui, &golden, false, CONSTANT_ROW_HEIGHT),
+    );
+
+    let hit = crate::help::guide::GuideSearchHit {
+        document_id: "getting-started",
+        document_title: "Getting started with localcas".to_string(),
+        topic: "Getting started",
+        section_id: "examples".to_string(),
+        section_title: "Examples".to_string(),
+        heading_level: 2,
+    };
+    assert_accesskit_row_activation(
+        egui::accesskit::Role::ListItem,
+        &hit.section_title,
+        &hit.section_title,
+        GUIDE_ROW_HEIGHT,
+        true,
+        |ui| guide_section_row(ui, &hit, true, GUIDE_ROW_HEIGHT),
+    );
+}
+
+#[test]
+fn browser_tabs_expose_accessible_names_and_selected_state() {
+    let dir = TestDir::new("accesskit-tabs");
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let scheme = crate::app::scheme::scheme_by_id("high_contrast");
+    crate::app::scheme::apply_visuals(&ctx, &scheme);
+    let style = crate::app::scheme::math_style(&scheme, 1.0);
+    let mut renderer = MathRenderer::new(&ctx);
+    let mut state = BrowserState::new(dir.path());
+    state.open_formulas();
+    let size = egui::vec2(1280.0, 800.0);
+    let mut update = None;
+    for time in [0.0, 0.25, 0.5] {
+        let mut input = constants_browser_input(size, vec![]);
+        input.time = Some(time);
+        let output = ctx.run_ui(input, |ui| {
+            let _ = browser_window_ui(ui.ctx(), &mut state, &mut renderer, &style);
+        });
+        update = output.platform_output.accesskit_update.clone();
+        output.drop_without_applying_deltas();
+    }
+    let update = update.expect("browser accessibility update");
+    for (label, active) in [
+        ("Examples", false),
+        ("Formulas", true),
+        ("Constants", false),
+        ("Guide", false),
+    ] {
+        let (id, node) = find_accesskit_row_node(&update, egui::accesskit::Role::Button, label);
+        assert!(
+            node.supports_action(egui::accesskit::Action::Focus),
+            "browser tab {label:?} must be focusable ({id:?})"
+        );
+        assert!(
+            node.supports_action(egui::accesskit::Action::Click),
+            "browser tab {label:?} must be clickable ({id:?})"
+        );
+        assert_eq!(
+            node.toggled(),
+            Some(if active {
+                egui::accesskit::Toggled::True
+            } else {
+                egui::accesskit::Toggled::False
+            }),
+            "browser tab {label:?} selected state"
+        );
+    }
+}

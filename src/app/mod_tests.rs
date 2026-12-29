@@ -15346,3 +15346,285 @@ fn desk_history_rows_activate_with_space_and_enter_when_focused() {
         );
     }
 }
+
+fn render_chrome_accesskit_frame(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> (
+    egui::accesskit::TreeUpdate,
+    Vec<RenderedAppText>,
+    Vec<AppRectFill>,
+    Vec<AppRectStroke>,
+    Option<egui::Id>,
+) {
+    let output = ctx.run_ui(raw_input(size, events), |ui| {
+        let available_width = ui.ctx().content_rect().width();
+        app.chrome_ui(ui, available_width);
+    });
+    let update = output
+        .platform_output
+        .accesskit_update
+        .clone()
+        .expect("accesskit update");
+    let (texts, fills) = rendered_app_text_and_fills(&output);
+    let mut strokes = Vec::new();
+    for clipped in &output.shapes {
+        collect_app_rect_strokes(&clipped.shape, &mut strokes);
+    }
+    let focused = ctx.memory(|memory| memory.focused());
+    output.drop_without_applying_deltas();
+    (update, texts, fills, strokes, focused)
+}
+
+fn desk_history_accesskit_app(ctx: &egui::Context) -> (LocalCasApp, egui::Vec2) {
+    ctx.enable_accesskit();
+    let size = egui::vec2(1200.0, 900.0);
+    let mut app = LocalCasApp::test_app(ctx);
+    set_test_scheme(ctx, &mut app, "high_contrast");
+    app.settings.layout = LayoutMode::Desk;
+    app.help_open = false;
+    let mut selected = terminal_entry(80);
+    selected.input = "2 + 5".to_string();
+    selected.sage_display = "2 + 5".to_string();
+    let mut earlier = terminal_entry(81);
+    earlier.input = "9 + 9".to_string();
+    earlier.sage_display = "9 + 9".to_string();
+    app.session = Session::new(vec![earlier, selected]);
+    app.session.select(Some(80));
+    set_editor_input_at(&mut app, "2 + 5", "2 + 5".len());
+    for _ in 0..2 {
+        let _ = render_chrome_accesskit_frame(ctx, &mut app, size, vec![]);
+    }
+    (app, size)
+}
+
+fn find_app_accesskit_node<'a>(
+    update: &'a egui::accesskit::TreeUpdate,
+    role: egui::accesskit::Role,
+    label: &str,
+) -> (egui::accesskit::NodeId, &'a egui::accesskit::Node) {
+    update
+        .nodes
+        .iter()
+        .find_map(|(id, node)| {
+            (node.role() == role && node.label() == Some(label)).then_some((*id, node))
+        })
+        .unwrap_or_else(|| {
+            let nodes: Vec<(egui::accesskit::Role, Option<String>)> = update
+                .nodes
+                .iter()
+                .map(|(_, node)| (node.role(), node.label().map(str::to_string)))
+                .collect();
+            panic!("missing accessible {role:?} {label:?}; nodes: {nodes:?}")
+        })
+}
+
+fn accesskit_action_event(
+    action: egui::accesskit::Action,
+    target_node: egui::accesskit::NodeId,
+) -> egui::Event {
+    egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+        action,
+        target_tree: egui::accesskit::TreeId::ROOT,
+        target_node,
+        data: None,
+    })
+}
+
+#[test]
+fn desk_history_rows_expose_accesskit_semantics_and_hide_visual_labels() {
+    let ctx = egui::Context::default();
+    let (mut app, size) = desk_history_accesskit_app(&ctx);
+    let (update, texts, fills, _strokes, _focused) =
+        render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let scheme = crate::app::scheme::scheme_by_id("high_contrast");
+    let selection_fill = crate::app::scheme::color32(scheme.ui.selection);
+    assert!(
+        fills.iter().any(|fill| {
+            fill.fill == selection_fill
+                && (fill.rect.height() - 28.0).abs() < 0.5
+                && fill.rect.width() > 100.0
+        }),
+        "selected history row must keep its selection fill"
+    );
+    assert!(texts.iter().any(|text| text.text == "2 + 5"));
+    assert!(texts.iter().any(|text| text.text == "9 + 9"));
+
+    for (label, selected, description) in [
+        ("2 + 5", true, "2 + 5\nBackend: SageMath\nSage: 2 + 5"),
+        ("9 + 9", false, "9 + 9\nBackend: SageMath\nSage: 9 + 9"),
+    ] {
+        let (_, node) = find_app_accesskit_node(&update, egui::accesskit::Role::ListItem, label);
+        assert!(
+            node.supports_action(egui::accesskit::Action::Focus),
+            "history row {label:?} must support Focus"
+        );
+        assert!(
+            node.supports_action(egui::accesskit::Action::Click),
+            "history row {label:?} must support Click"
+        );
+        assert_eq!(node.description(), Some(description));
+        assert_eq!(
+            node.is_selected(),
+            Some(selected),
+            "history row {label:?} selected state"
+        );
+        assert_eq!(
+            node.toggled(),
+            None,
+            "history row {label:?} must use explicit selected, not toggled"
+        );
+        assert!(
+            !node.children().is_empty(),
+            "history row {label:?} must own a hidden visual child subtree"
+        );
+        for child_id in node.children() {
+            let child = update
+                .nodes
+                .iter()
+                .find_map(|(node_id, child)| (*node_id == *child_id).then_some(child))
+                .unwrap_or_else(|| panic!("history row child {child_id:?} missing"));
+            assert!(
+                child.is_hidden(),
+                "history row {label:?} visual child {child_id:?} must be hidden"
+            );
+            let mut stack = vec![*child_id];
+            let mut labels = Vec::new();
+            while let Some(id) = stack.pop() {
+                if let Some((_, descendant)) =
+                    update.nodes.iter().find(|(node_id, _)| *node_id == id)
+                {
+                    if descendant.role() == egui::accesskit::Role::Label {
+                        labels.push(
+                            descendant
+                                .value()
+                                .or_else(|| descendant.label())
+                                .unwrap_or_default()
+                                .to_string(),
+                        );
+                    }
+                    stack.extend(descendant.children().iter().copied());
+                }
+            }
+            assert!(
+                labels.iter().any(|text| text == label),
+                "history row {label:?} hidden subtree must contain its visual label, got {labels:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn desk_history_rows_activate_via_accesskit_focus_keys_click_and_text_click() {
+    for key in [egui::Key::Space, egui::Key::Enter] {
+        let ctx = egui::Context::default();
+        let (mut app, size) = desk_history_accesskit_app(&ctx);
+        let (update, _, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let (row_id, _) =
+            find_app_accesskit_node(&update, egui::accesskit::Role::ListItem, "9 + 9");
+        let (_, texts, _, strokes, focused) = render_chrome_accesskit_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![accesskit_action_event(
+                egui::accesskit::Action::Focus,
+                row_id,
+            )],
+        );
+        assert_eq!(
+            focused.map(|id| id.accesskit_id()),
+            Some(row_id),
+            "{key:?}: AccessKit Focus must focus the unselected history row"
+        );
+        let row_text = texts
+            .iter()
+            .find(|text| text.text == "9 + 9")
+            .expect("unselected history row text");
+        let stroke = find_row_focus_stroke(&strokes, row_text, 28.0).unwrap_or_else(|| {
+            panic!("{key:?}: AccessKit focused history row missing focus stroke")
+        });
+        let scheme = crate::app::scheme::scheme_by_id("high_contrast");
+        assert_eq!(
+            stroke.color,
+            crate::app::scheme::color32(scheme.ui.accent),
+            "{key:?}: focused unselected history row stroke color"
+        );
+        // Let the editor's recent-lost-focus window from the AccessKit focus
+        // transfer elapse before sending the activation key.
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let _ = render_chrome_accesskit_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(key, egui::Modifiers::NONE)],
+        );
+        assert_eq!(
+            app.input, "9 + 9",
+            "{key:?} must activate the AccessKit-focused history row"
+        );
+        assert_eq!(
+            selected_entry(&app.session).map(|entry| entry.id),
+            Some(81),
+            "{key:?} must select the activated history row"
+        );
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        assert!(
+            input_has_focus(&ctx),
+            "{key:?}: activating a history row must restore editor focus"
+        );
+    }
+
+    let ctx = egui::Context::default();
+    let (mut app, size) = desk_history_accesskit_app(&ctx);
+    let (update, _, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let (row_id, _) = find_app_accesskit_node(&update, egui::accesskit::Role::ListItem, "9 + 9");
+    let _ = render_chrome_accesskit_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![accesskit_action_event(
+            egui::accesskit::Action::Click,
+            row_id,
+        )],
+    );
+    assert_eq!(
+        app.input, "9 + 9",
+        "AccessKit Click must activate history row"
+    );
+    assert_eq!(
+        selected_entry(&app.session).map(|entry| entry.id),
+        Some(81),
+        "AccessKit Click must select history row"
+    );
+
+    let ctx = egui::Context::default();
+    let (mut app, size) = desk_history_accesskit_app(&ctx);
+    let (_, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let pos = texts
+        .iter()
+        .find(|text| text.text == "9 + 9")
+        .map(|text| text.rect.center())
+        .expect("unselected history row text position");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, events);
+    }
+    assert_eq!(
+        app.input, "9 + 9",
+        "pointer click must activate history row"
+    );
+    assert_eq!(
+        selected_entry(&app.session).map(|entry| entry.id),
+        Some(81),
+        "pointer click must select history row"
+    );
+    let selecting = ctx
+        .plugin::<egui::text_selection::LabelSelectionState>()
+        .lock()
+        .has_selection();
+    assert!(
+        !selecting,
+        "pointer click on history row text must not start label selection"
+    );
+}
