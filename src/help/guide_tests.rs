@@ -3658,6 +3658,12 @@ fn guide_documents_cli_and_stdio_protocol_contract() {
         "preferred discovery candidate",
         "fall back to a declared interpreter",
         "nonexistent or invalid override path can still succeed",
+        "built-in target-bearing manifests (`maxima`, `qalculate`, `pari_gp`, `octave`, `julia`) validate an explicit override immediately and fail without falling back to declared candidates",
+        "`eval` and `serve` exit `3` when the backend is unavailable",
+        "`backends` still exits `0` when rows are unavailable",
+        "`3` backend unavailable for `eval` and `serve`",
+        "falls back to declared candidates only for the built-in python-probe manifests",
+        "an unavailable row (exit `0`) in `backends` and exit `3` in `eval`",
         "argv-only and never shell-interpolated",
         "worker.startup_timeout_secs",
         "`60` seconds for built-in manifests",
@@ -3718,6 +3724,10 @@ fn guide_documents_cli_and_stdio_protocol_contract() {
         "invalid paths fail cleanly",
         "each request id receives exactly one completion",
         "every request id receives exactly one completion",
+        "only failure of all candidates makes the backend unavailable",
+        "all discovery candidates (including the override) fail",
+        "only when all candidates fail",
+        "`3` backend unavailable (discovery probe, spawn, or startup ready failure).",
     ] {
         assert!(
             !guide.contains(stale),

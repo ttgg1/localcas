@@ -6803,6 +6803,12 @@ fn readme_help_and_agents_document_cli_and_stdio_protocol() {
         "preferred discovery candidate",
         "fall back to a declared interpreter",
         "nonexistent or invalid override path can still succeed",
+        "built-in python-probe manifests (`sage`, `sympy`) try the override first as the preferred discovery candidate",
+        "built-in target-bearing manifests (`maxima`, `qalculate`, `pari_gp`, `octave`, `julia`) validate an explicit override immediately",
+        "fail without falling back to declared candidates",
+        "`eval` and `serve`, an unavailable backend exits `3`",
+        "`backends` still lists unavailable rows and exits `0`",
+        "`3`: backend unavailable for `eval` and `serve`",
         "argv-only, never shell-interpolated",
         "worker.startup_timeout_secs",
         "`60` seconds for built-in manifests",
@@ -6868,6 +6874,10 @@ fn readme_help_and_agents_document_cli_and_stdio_protocol() {
         "preferred first discovery candidate",
         "fallback to declared candidates",
         "invalid override path can still succeed",
+        "target-bearing built-ins `maxima`/`qalculate`/`pari_gp`/`octave`/`julia` validate an explicit override immediately",
+        "fail without fallback",
+        "`eval` and `serve` exit `3` when the backend is unavailable",
+        "`backends` exits `0` with unavailable rows",
         "worker.startup_timeout_secs",
         "startup readiness",
         "accepted request gets exactly one completion",
@@ -6909,11 +6919,25 @@ fn readme_help_and_agents_document_cli_and_stdio_protocol() {
             "failure envelope uses the resolved backend id",
             "invalid paths fail cleanly",
             "each request id receives exactly one completion",
+            "all discovery candidates (including the override) fail",
+            "exit `3` only when all candidates fail",
+            "only when all candidates fail",
         ] {
             assert!(
                 !text.contains(stale),
                 "{source} contains stale or overclaimed CLI wording {stale:?}"
             );
         }
+    }
+    for stale in [
+        "exit `3` only when all candidates fail",
+        "only when all candidates fail",
+        "all discovery candidates (including the override) fail",
+        "`3` backend unavailable (discovery probe",
+    ] {
+        assert!(
+            !agents.contains(stale),
+            "AGENTS.md contains stale or overclaimed CLI wording {stale:?}"
+        );
     }
 }

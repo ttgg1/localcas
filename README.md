@@ -1569,13 +1569,16 @@ localcas serve --stdio --backend sage --timeout-ms 30000
   or `{"ok":false,"backend":"sage","valid":false,"error":{"kind":"parse","message":"..."}}`.
 - `--python` and `--executable` are mutually exclusive aliases mapping to the
   selected manifest's `override_exe` when the manifest uses an override.
-  Overrides are always argv-only, never shell-interpolated. For built-in
-  Python-probe manifests the override is tried first as the preferred
-  discovery candidate, then the manifest's declared candidates are tried in
+  Overrides are always argv-only, never shell-interpolated. The built-in
+  Python-probe manifests (`sage`, `sympy`) try the override first as the
+  preferred discovery candidate, then the manifest's declared candidates in
   order; discovery can therefore fall back to a declared interpreter, so a
   nonexistent or invalid override path can still succeed (exit `0`). The
-  command reports the backend unavailable and exits `3` only when all
-  discovery candidates (including the override) fail.
+  built-in target-bearing manifests (`maxima`, `qalculate`, `pari_gp`,
+  `octave`, `julia`) validate an explicit override immediately against the
+  target probe and fail without falling back to declared candidates. For
+  `eval` and `serve`, an unavailable backend exits `3`; `backends` still lists
+  unavailable rows and exits `0`.
 
 ### Persistent stdio server (`serve --stdio`)
 
@@ -1611,7 +1614,9 @@ localcas serve --stdio [--backend sage|sympy] [--python <PATH> | --executable <P
   worker error, timeout, cancelled).
 - `2`: usage or invalid arguments, unknown backend, or protocol startup failure
   such as an unsupported `hello` protocol version.
-- `3`: backend unavailable (discovery probe, spawn, or startup Ready failure).
+- `3`: backend unavailable for `eval` and `serve` (discovery probe, invalid
+  target override, spawn, or startup Ready failure); `backends` exits `0` with
+  unavailable rows.
 
 Clap `--help` and `--version` exit `0`. Clap argument errors print
 human-readable stderr and exit `2` even when `--json` is present; they never

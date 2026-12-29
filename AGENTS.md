@@ -294,9 +294,13 @@ replay, and capability metadata). `localcas --version`/`-V` remains exact
 
 - **Commands and defaults**: `eval <EXPRESSION>` (`--backend` default `sage`,
   `--python`/`--executable` mutually exclusive argv-only aliases for manifest
-  `override_exe` (preferred first discovery candidate for built-in
-  Python-probe manifests with fallback to declared candidates, so an invalid
-  override path can still succeed; exit `3` only when all candidates fail),
+  `override_exe`: built-in Python-probe manifests `sage`/`sympy` try the
+  override as preferred first discovery candidate with fallback to declared
+  candidates, so an invalid override path can still succeed; target-bearing
+  built-ins `maxima`/`qalculate`/`pari_gp`/`octave`/`julia` validate an
+  explicit override immediately and fail without fallback; `eval` and `serve`
+  exit `3` when the backend is unavailable, while `backends` exits `0` with
+  unavailable rows),
   `--timeout-ms` default `30000` minimum `1` (one-shot `eval` deadline covers
   startup readiness plus evaluation), `--json`),
   `backends` (optional `--backend`, overrides, `--json`; bounded discovery
@@ -312,8 +316,10 @@ replay, and capability metadata). `localcas --version`/`-V` remains exact
 - **Exit codes**: `0` success/clean EOF/shutdown; `1` eval/check operation
   failure (parse, unsupported, backend worker error, timeout, cancelled); `2`
   usage/invalid arguments/unknown backend/protocol startup failure; `3` backend
-  unavailable (discovery probe, spawn, or startup Ready failure). Clap argument
-  errors print human-readable stderr and exit `2` even with `--json`;
+  unavailable for `eval` and `serve` (discovery probe, invalid target
+  override, spawn, or startup Ready failure; `backends` exits `0` with
+  unavailable rows). Clap argument errors print human-readable stderr and exit
+  `2` even with `--json`;
   one-shot `eval`/`check` failure `--json` echoes the requested `--backend`
   verbatim while success uses the resolved backend id.
 - **Protocol v1 (`protocol.rs`/`serve.rs`)**: newline-delimited UTF-8 JSON, one
