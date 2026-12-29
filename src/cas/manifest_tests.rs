@@ -257,6 +257,7 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
         "src/sage/worker/29_units_engine.py",
         "src/sage/worker/29_units_format.py",
         "src/sage/worker/30_helpers.py",
+        "src/cas/worker/inspect_common.py",
         "src/sage/worker/40_special.py",
         "src/sage/worker/45_integration_steps.py",
         "src/sage/worker/50_eval.py",
@@ -275,7 +276,10 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     assert_eq!(sage_combined, crate::sage::WORKER_SCRIPT);
     assert_eq!(
         sympy.worker.entry_point,
-        WorkerEntryPoint::EmbeddedScript("src/cas/worker/sympy_worker.py".to_string())
+        WorkerEntryPoint::EmbeddedScripts(vec![
+            "src/cas/worker/inspect_common.py".to_string(),
+            "src/cas/worker/sympy_worker.py".to_string(),
+        ])
     );
     assert_eq!(
         maxima.worker.entry_point,
@@ -3479,8 +3483,12 @@ fn builtin_worker_script_map_covers_all_embedded_worker_files() {
             crate::cas::qalculate::WORKER_SCRIPT,
         ),
         (
+            "src/cas/worker/inspect_common.py",
+            builtin_worker_script("src/cas/worker/inspect_common.py").expect("common script"),
+        ),
+        (
             "src/cas/worker/sympy_worker.py",
-            crate::cas::sympy::WORKER_SCRIPT,
+            builtin_worker_script("src/cas/worker/sympy_worker.py").expect("sympy script"),
         ),
     ] {
         assert_eq!(builtin_worker_script(path), Some(expected));
@@ -3506,6 +3514,13 @@ fn builtin_worker_script_map_covers_all_embedded_worker_files() {
         let full = Path::new(env!("CARGO_MANIFEST_DIR")).join(&path);
         assert_eq!(source, std::fs::read_to_string(full).unwrap());
     }
+    let common = builtin_worker_script("src/cas/worker/inspect_common.py").expect("common in map");
+    let sympy_script =
+        builtin_worker_script("src/cas/worker/sympy_worker.py").expect("sympy in map");
+    assert_eq!(
+        format!("{common}{sympy_script}"),
+        crate::cas::sympy::WORKER_SCRIPT
+    );
     assert!(builtin_worker_script("src/cas/worker/missing.py").is_none());
 }
 

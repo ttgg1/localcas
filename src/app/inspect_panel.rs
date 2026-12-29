@@ -1,17 +1,18 @@
 //! Inspect view rendering: output-first overview, themed analysis cards,
-//! interactive `egui_plot` graph with non-color markers, keyboard-accessible
-//! actions, and a separate interactive plot window.
-
-use egui_plot::{AxisHints, HLine, LineStyle, MarkerShape, Plot, Points, Text, VLine};
+//! shared interactive `egui_plot` canvas with non-color markers,
+//! keyboard-accessible actions, and a separate interactive plot window that
+//! reuses the app's plot renderer, view controls, and scheme theming.
 
 use crate::inspect::{
-    insert_text_for_form, notable_values_csv, roots_csv, stationary_csv, FormEntry,
-    InspectAnalysis, InspectStatus, MarkerKind, PlotMarker, PlotSection, Section,
+    insert_text_for_form, notable_values_csv, roots_csv, stationary_csv, FormEntry, FormStatus,
+    InspectAnalysis, InspectStatus, MarkerKind, PlotMarker, PlotSection, Provenance, Section,
 };
-use crate::plot::plot_data_to_csv;
+use crate::plot::{plot_data_to_csv_visible, PlotBounds, PlotData, PlotView};
 
-use super::inspect_integration::InspectUiState;
-use super::plot_window::curve_color;
+use super::inspect_integration::{InspectRangeError, InspectRangeField, InspectUiState};
+use super::plot_window::{
+    draw_shared_plot_canvas, SharedPlotCanvas, PLOT_WINDOW_DEFAULT_SIZE, PLOT_WINDOW_MIN_SIZE,
+};
 use super::scheme::{accessible_row_info, color32, status_colors, ColorScheme};
 
 enum InspectAction {
@@ -23,6 +24,23 @@ enum InspectAction {
     Insert(String),
     SelectMarker(usize),
     OpenFullPlot,
+}
+
+enum PlotControlAction {
+    UpdateRange,
+    CopyCsv,
+    CopySummary,
+    OpenFullPlot,
+}
+
+struct PlotControls<'a> {
+    view: &'a mut PlotView,
+    series_visible: &'a mut Vec<bool>,
+    lower_text: &'a mut String,
+    upper_text: &'a mut String,
+    selected_marker: &'a mut Option<usize>,
+    range_error: &'a mut Option<InspectRangeError>,
+    full_window: bool,
 }
 
 impl super::LocalCasApp {
@@ -67,7 +85,6 @@ impl super::LocalCasApp {
         if !window_open {
             actions.push(InspectAction::Close);
         }
-        // Deduplicate Close actions from the window X and header button.
         let mut closed = false;
         for action in actions {
             match action {
@@ -92,6 +109,7 @@ impl super::LocalCasApp {
                 }
                 InspectAction::OpenFullPlot => {
                     self.inspect.full_plot_open = true;
+                    self.inspect.full_plot_raise = true;
                     ctx.request_repaint();
                 }
             }
@@ -113,121 +131,171 @@ impl super::LocalCasApp {
             self.inspect.full_plot_open = false;
             return;
         };
-        let title = format!(
-            "Inspect plot — f({}) = {}",
-            analysis.variable, analysis.expression
-        );
+        let title = format!("Plot — inspect({})", analysis.expression);
         let viewport_id = egui::ViewportId::from_hash_of("localcas_inspect_plot_window");
-        let widget_id = egui::Id::unique("localcas_inspect_plot_full_widget");
-        let selected = self.inspect.selected_marker;
+        let raise = self.inspect.full_plot_raise;
+        self.inspect.full_plot_raise = false;
+        let mut builder = egui::ViewportBuilder::default()
+            .with_title(title)
+            .with_app_id("localcas-inspect-plot")
+            .with_inner_size(PLOT_WINDOW_DEFAULT_SIZE)
+            .with_min_inner_size(PLOT_WINDOW_MIN_SIZE)
+            .with_resizable(true);
+        if raise {
+            builder = builder.with_active(true);
+            ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::Focus);
+        }
         let mut close_plot = false;
-        let mut copy_csv = false;
-        let mut copy_summary = false;
-        let mut select_marker = None;
-        ctx.show_viewport_immediate(
-            viewport_id,
-            egui::ViewportBuilder::default()
-                .with_title(title)
-                .with_app_id("localcas-inspect-plot")
-                .with_inner_size([900.0, 640.0])
-                .with_min_inner_size([260.0, 240.0])
-                .with_resizable(true),
-            |ui, _class| {
-                if ui.input(|input| input.viewport().close_requested()) {
-                    close_plot = true;
-                    return;
-                }
-                super::scheme::apply_visuals(ui.ctx(), scheme);
-                egui::CentralPanel::default()
-                    .frame(
-                        egui::Frame::new()
-                            .fill(color32(scheme.ui.background))
-                            .inner_margin(egui::Margin::same(8)),
-                    )
-                    .show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "f({}) = {}",
-                                    analysis.variable, analysis.expression
-                                ))
-                                .monospace()
-                                .strong(),
-                            );
-                            if ui
-                                .button("Close plot window")
-                                .on_hover_text("Close this Inspect plot window")
-                                .clicked()
-                            {
-                                close_plot = true;
-                            }
-                            if ui
-                                .button("Copy CSV")
-                                .on_hover_text("Copy visible sampled plot points as CSV")
-                                .clicked()
-                            {
-                                copy_csv = true;
-                            }
-                            if ui
-                                .button("Copy summary")
-                                .on_hover_text("Copy the inspected expression and plot range")
-                                .clicked()
-                            {
-                                copy_summary = true;
-                            }
-                        });
-                        ui.separator();
-                        draw_inspect_plot(
-                            ui,
-                            scheme,
-                            plot,
-                            widget_id,
-                            selected,
-                            (ui.available_height() - 96.0).max(180.0),
-                            &analysis.variable,
-                        );
-                        if let Some(index) = selected {
-                            if let Some(marker) = plot.markers.get(index) {
-                                ui.add(
-                                    egui::Label::new(format!(
-                                        "Selected marker: {} — {}",
-                                        marker.accessible_label(),
-                                        marker.detail
+        let mut copy_actions: Vec<(String, String)> = Vec::new();
+        let mut apply_controls = false;
+        let mut local_view = self.inspect.plot_view;
+        let mut local_visibility = self.inspect.plot_series_visible.clone();
+        let mut local_lower = self.inspect.range_lower_text.clone();
+        let mut local_upper = self.inspect.range_upper_text.clone();
+        let mut local_selected = self.inspect.selected_marker;
+        let mut local_range_error = self.inspect.range_error.clone();
+        let confirmation = self.inspect_copy_confirmation_text(ctx);
+
+        ctx.show_viewport_immediate(viewport_id, builder, |ui, _class| {
+            if ui.input(|input| input.viewport().close_requested()) {
+                close_plot = true;
+                return;
+            }
+            super::scheme::apply_visuals(ui.ctx(), scheme);
+            egui::CentralPanel::default()
+                .frame(
+                    egui::Frame::new()
+                        .fill(color32(scheme.ui.background))
+                        .inner_margin(egui::Margin::same(8)),
+                )
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("localcas_inspect_plot_window_scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "f({}) = {}",
+                                        analysis.variable, analysis.expression
                                     ))
-                                    .wrap(),
+                                    .monospace()
+                                    .strong(),
                                 );
+                                if ui
+                                    .button("Close window")
+                                    .on_hover_text("Close this interactive Inspect plot window")
+                                    .clicked()
+                                {
+                                    close_plot = true;
+                                }
+                            });
+                            if let Some(message) = confirmation.as_deref() {
+                                status_label(ui, message);
                             }
-                        }
-                        ui.separator();
-                        marker_list_ui(ui, scheme, plot, selected, true, &mut |action| {
-                            if let InspectAction::SelectMarker(index) = action {
-                                select_marker = Some(index);
+                            ui.separator();
+                            let mut controls = PlotControls {
+                                view: &mut local_view,
+                                series_visible: &mut local_visibility,
+                                lower_text: &mut local_lower,
+                                upper_text: &mut local_upper,
+                                selected_marker: &mut local_selected,
+                                range_error: &mut local_range_error,
+                                full_window: true,
+                            };
+                            let mut plot_actions = Vec::new();
+                            render_plot_controls(
+                                ui,
+                                analysis,
+                                plot,
+                                &mut controls,
+                                &mut plot_actions,
+                            );
+                            for action in plot_actions {
+                                match action {
+                                    PlotControlAction::UpdateRange => apply_controls = true,
+                                    PlotControlAction::CopyCsv => {
+                                        let csv =
+                                            plot_data_to_csv_visible(&plot.data, &local_visibility);
+                                        copy_actions.push(("plot CSV".to_string(), csv));
+                                    }
+                                    PlotControlAction::CopySummary => {
+                                        copy_actions.push((
+                                            "plot summary".to_string(),
+                                            plot_summary_text(analysis),
+                                        ));
+                                    }
+                                    PlotControlAction::OpenFullPlot => {}
+                                }
+                            }
+                            ui.separator();
+                            let canvas_height = (ui.available_height() - 180.0).clamp(220.0, 520.0);
+                            let outcome = draw_shared_plot_canvas(
+                                ui,
+                                scheme,
+                                SharedPlotCanvas {
+                                    widget_id: egui::Id::unique(
+                                        "localcas_inspect_plot_full_widget",
+                                    ),
+                                    height: canvas_height,
+                                    var: &analysis.variable,
+                                    data: Some(&plot.data),
+                                    series_visibility: &local_visibility,
+                                    markers: &plot.markers,
+                                    selected_marker: local_selected,
+                                    view: local_view,
+                                    hide_curves: false,
+                                },
+                            );
+                            if let Some(index) = outcome.clicked_marker {
+                                local_selected = if local_selected == Some(index) {
+                                    None
+                                } else {
+                                    Some(index)
+                                };
+                            }
+                            if outcome.double_clicked {
+                                reset_plot_view(&mut local_view, &plot.data);
+                            } else if plot_view_interacted(ui, &outcome) {
+                                if let Some(bounds) = outcome.bounds {
+                                    local_view.bounds = Some(bounds);
+                                    local_view.auto_fit = false;
+                                }
+                            } else if local_view.auto_fit {
+                                if let Some(bounds) = outcome.bounds {
+                                    local_view.bounds = Some(bounds);
+                                }
+                            }
+                            if let Some(index) = local_selected {
+                                if let Some(marker) = plot.markers.get(index) {
+                                    wrapped_label(
+                                        ui,
+                                        &format!(
+                                            "Selected marker: {} — {}",
+                                            marker.accessible_label(),
+                                            marker.detail
+                                        ),
+                                    );
+                                }
                             }
                         });
-                    });
-            },
-        );
-        let csv = plot_data_to_csv(&plot.data);
-        let summary = format!(
-            "f({}) = {} on [{}, {}]",
-            analysis.variable, analysis.expression, analysis.range[0], analysis.range[1]
-        );
+                });
+        });
         self.inspect.analysis = stored_analysis;
         if close_plot {
             self.inspect.full_plot_open = false;
         }
-        if copy_csv {
-            self.inspect_copy(ctx, "plot CSV", csv);
+        self.inspect.plot_view = local_view;
+        self.inspect.plot_series_visible = local_visibility;
+        self.inspect.range_lower_text = local_lower;
+        self.inspect.range_upper_text = local_upper;
+        self.inspect.selected_marker = local_selected;
+        self.inspect.range_error = local_range_error;
+        for (label, text) in copy_actions {
+            self.inspect_copy(ctx, &label, text);
         }
-        if copy_summary {
-            self.inspect_copy(ctx, "plot summary", summary);
-        }
-        if let Some(index) = select_marker {
-            self.inspect.selected_marker = if self.inspect.selected_marker == Some(index) {
-                None
-            } else {
-                Some(index)
-            };
+        if apply_controls {
+            self.apply_inspect_controls();
         }
     }
 }
@@ -265,10 +333,7 @@ fn render_inspect_content(
         }
     });
     if let Some(message) = confirmation {
-        let response = ui.add(egui::Label::new(egui::RichText::new(message).small().weak()).wrap());
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::accesskit::Role::Status, true, message)
-        });
+        status_label(ui, message);
     }
     let Some(analysis) = analysis else {
         wrapped_label(ui, "No Inspect target is selected.");
@@ -328,15 +393,20 @@ fn render_inspect_content(
     render_overview_card(ui, scheme, analysis, actions);
     render_forms_card(ui, scheme, analysis, actions);
     render_plot_card(ui, scheme, analysis, state, actions);
-    render_derivatives_card(ui, scheme, analysis, actions);
+    render_derivatives_card(ui, scheme, analysis, state, actions);
     render_series_card(ui, scheme, analysis, state, actions);
-    render_roots_card(ui, scheme, analysis, actions);
-    render_stationary_card(ui, scheme, analysis, actions);
+    render_roots_card(ui, scheme, analysis, state, actions);
+    render_stationary_card(ui, scheme, analysis, state, actions);
     render_multivariable_card(ui, scheme, analysis, actions);
     render_limits_card(ui, scheme, analysis, actions);
     render_intervals_card(ui, scheme, analysis, actions);
     render_additional_card(ui, scheme, analysis, actions);
     render_provenance_card(ui, scheme, analysis, actions);
+}
+
+fn status_label(ui: &mut egui::Ui, text: &str) {
+    let response = ui.add(egui::Label::new(egui::RichText::new(text).small().weak()).wrap());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Status, true, text));
 }
 
 fn status_ui(ui: &mut egui::Ui, scheme: &ColorScheme, status: &InspectStatus) {
@@ -366,7 +436,7 @@ fn card(
     add_contents: impl FnOnce(&mut egui::Ui),
 ) {
     ui.add_space(6.0);
-    let response = egui::Frame::new()
+    egui::Frame::new()
         .fill(color32(scheme.ui.surface))
         .stroke(egui::Stroke::new(1.0, color32(scheme.ui.widget_stroke)))
         .corner_radius(egui::CornerRadius::same(scheme.ui.rounding))
@@ -377,7 +447,6 @@ fn card(
             ui.add_space(2.0);
             add_contents(ui);
         });
-    let _ = response;
 }
 
 fn wrapped_label(ui: &mut egui::Ui, text: &str) {
@@ -396,12 +465,24 @@ fn mono_wrapped(ui: &mut egui::Ui, text: &str) {
     );
 }
 
-fn copy_insert_buttons(
+fn provenance_label(provenance: Provenance) -> &'static str {
+    provenance.label()
+}
+
+fn provenance_tag(ui: &mut egui::Ui, provenance: Provenance) {
+    ui.label(
+        egui::RichText::new(format!("Provenance: {}", provenance_label(provenance)))
+            .small()
+            .weak(),
+    );
+}
+
+fn expression_actions(
     ui: &mut egui::Ui,
-    scheme: &ColorScheme,
     label: &str,
     copy_text: String,
     insert_text: String,
+    insertable: bool,
     actions: &mut Vec<InspectAction>,
 ) {
     ui.horizontal_wrapped(|ui| {
@@ -409,36 +490,73 @@ fn copy_insert_buttons(
         copy.widget_info(|| {
             egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, format!("Copy {label}"))
         });
-        let copy = copy.on_hover_text(format!("Copy {label} to the clipboard"));
-        if copy.clicked() {
+        if copy
+            .on_hover_text(format!("Copy {label} to the clipboard"))
+            .clicked()
+        {
             actions.push(InspectAction::Copy {
                 label: label.to_string(),
                 text: copy_text,
             });
         }
-        let insert = ui.button("Insert");
-        insert.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::accesskit::Role::Button,
-                true,
-                format!("Insert {label} into input"),
-            )
-        });
-        let insert = insert.on_hover_text(format!(
-            "Insert {label} into the input editor without evaluating (input is not auto-evaluated)"
-        ));
-        if insert.clicked() {
-            actions.push(InspectAction::Insert(insert_text));
+        if insertable {
+            let insert = ui.button("Insert");
+            insert.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::accesskit::Role::Button,
+                    true,
+                    format!("Insert {label} into input"),
+                )
+            });
+            if insert
+                .on_hover_text(format!(
+                    "Insert {label} into the input editor without evaluating (input is not auto-evaluated)"
+                ))
+                .clicked()
+            {
+                actions.push(InspectAction::Insert(insert_text));
+            }
+        } else {
+            ui.label(
+                egui::RichText::new("Insert unavailable: not friendly-parser syntax; copy raw text.")
+                    .small()
+                    .weak(),
+            );
         }
-        let _ = scheme;
     });
 }
 
-fn render_unavailable_or_error<T>(
+fn copy_insert_buttons(
     ui: &mut egui::Ui,
-    section: &Section<T>,
-    unsupported: &mut Vec<String>,
-) -> bool {
+    label: &str,
+    copy_text: String,
+    insert_text: String,
+    actions: &mut Vec<InspectAction>,
+) {
+    expression_actions(ui, label, copy_text, insert_text, true, actions);
+}
+
+fn copy_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    button_label: &str,
+    tooltip: &str,
+    text: String,
+    actions: &mut Vec<InspectAction>,
+) {
+    let button = ui.button(button_label);
+    button.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::accesskit::Role::Button, true, format!("Copy {label}"))
+    });
+    if button.on_hover_text(tooltip).clicked() {
+        actions.push(InspectAction::Copy {
+            label: label.to_string(),
+            text,
+        });
+    }
+}
+
+fn render_unavailable_or_error<T>(ui: &mut egui::Ui, section: &Section<T>) -> bool {
     match section {
         Section::Ready(_) => false,
         Section::Unsupported(reason) => {
@@ -446,7 +564,6 @@ fn render_unavailable_or_error<T>(
                 egui::Label::new(egui::RichText::new(format!("Unsupported: {reason}")).weak())
                     .wrap(),
             );
-            unsupported.push(reason.clone());
             true
         }
         Section::Error(message) => {
@@ -460,6 +577,33 @@ fn render_unavailable_or_error<T>(
             true
         }
     }
+}
+
+fn render_gaps(ui: &mut egui::Ui, gaps: &[String]) {
+    if gaps.is_empty() {
+        return;
+    }
+    ui.separator();
+    ui.label(egui::RichText::new("Not computed in this view").strong());
+    for gap in gaps {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(format!("Not computed: {gap}"))
+                    .small()
+                    .weak(),
+            )
+            .wrap(),
+        );
+    }
+}
+
+fn friendly_insert(text: &str) -> (String, bool) {
+    let friendly = crate::inspect::friendly_expression(text);
+    let valid = matches!(
+        crate::mathlang::parse(&friendly),
+        Ok(crate::mathlang::ast::Calculation::Expression(_))
+    );
+    (friendly, valid)
 }
 
 fn render_overview_card(
@@ -498,13 +642,12 @@ fn render_overview_card(
                 )
                 .wrap(),
             );
+            provenance_tag(ui, Provenance::Structural);
         } else {
-            let mut sink = Vec::new();
-            let _ = render_unavailable_or_error(ui, &analysis.overview, &mut sink);
+            let _ = render_unavailable_or_error(ui, &analysis.overview);
         }
         copy_insert_buttons(
             ui,
-            scheme,
             "original expression",
             analysis.expression.clone(),
             analysis.expression.clone(),
@@ -520,14 +663,6 @@ fn section_ready<T>(section: &Section<T>) -> Option<&T> {
     }
 }
 
-fn provenance_label(exact: bool) -> &'static str {
-    if exact {
-        "exact / symbolic"
-    } else {
-        "numeric"
-    }
-}
-
 fn render_forms_card(
     ui: &mut egui::Ui,
     scheme: &ColorScheme,
@@ -535,8 +670,7 @@ fn render_forms_card(
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Alternative and simplified forms", |ui| {
-        let mut unsupported = Vec::new();
-        if render_unavailable_or_error(ui, &analysis.forms, &mut unsupported) {
+        if render_unavailable_or_error(ui, &analysis.forms) {
             return;
         }
         let Some(forms) = section_ready(&analysis.forms) else {
@@ -546,7 +680,6 @@ fn render_forms_card(
         mono_wrapped(ui, &forms.original);
         copy_insert_buttons(
             ui,
-            scheme,
             "original form",
             forms.original.clone(),
             forms.original.clone(),
@@ -561,7 +694,7 @@ fn render_forms_card(
         }
         for form in &forms.forms {
             ui.separator();
-            form_ui(ui, scheme, form, analysis, actions);
+            form_ui(ui, form, &forms.original, actions);
         }
         if let Some(caveat) = &forms.caveat {
             ui.separator();
@@ -572,50 +705,286 @@ fn render_forms_card(
     });
 }
 
-fn form_ui(
-    ui: &mut egui::Ui,
-    scheme: &ColorScheme,
-    form: &FormEntry,
-    analysis: &InspectAnalysis,
-    actions: &mut Vec<InspectAction>,
-) {
+fn form_ui(ui: &mut egui::Ui, form: &FormEntry, original: &str, actions: &mut Vec<InspectAction>) {
     ui.horizontal_wrapped(|ui| {
         ui.label(egui::RichText::new(form.label.as_str()).strong());
-        if form.preferred {
+        if form.status == FormStatus::Ready && form.preferred {
             ui.label(egui::RichText::new("Preferred output").small().weak());
         }
-        ui.label(
-            egui::RichText::new(provenance_label(matches!(
-                analysis.provenance,
-                Section::Ready(ref provenance) if provenance.exact
-            )))
-            .small()
-            .weak(),
-        );
+        provenance_tag(ui, form.provenance);
     });
-    mono_wrapped(ui, &form.expression);
-    if let Some(caveat) = &form.caveat {
-        wrapped_label(ui, &format!("Caveat: {caveat}"));
-    }
-    if form.kind == "simplified" && form.expression.trim() == analysis.expression.trim() {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(
-                    "The backend returned the original expression as already simplified.",
+    match form.status {
+        FormStatus::Ready => {
+            mono_wrapped(ui, &form.expression);
+            if let Some(caveat) = &form.caveat {
+                wrapped_label(ui, &format!("Caveat: {caveat}"));
+            }
+            if let Some(reason) = &form.reason {
+                wrapped_label(ui, &format!("Note: {reason}"));
+            }
+            if form.kind == "simplified" && form.expression.trim() == original.trim() {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(
+                            "The backend returned the original expression as already simplified.",
+                        )
+                        .small()
+                        .weak(),
+                    )
+                    .wrap(),
+                );
+            }
+            expression_actions(
+                ui,
+                &form.label,
+                form.expression.clone(),
+                insert_text_for_form(form),
+                form.friendly_valid,
+                actions,
+            );
+        }
+        FormStatus::Unsupported => {
+            let reason = form
+                .reason
+                .as_deref()
+                .unwrap_or("The backend did not provide this form.");
+            wrapped_label(ui, &format!("Unsupported: {reason}"));
+        }
+        FormStatus::Error => {
+            let reason = form
+                .reason
+                .as_deref()
+                .unwrap_or("The backend failed to compute this form.");
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(format!("Error: {reason}"))
+                        .color(ui.visuals().error_fg_color),
                 )
-                .small()
-                .weak(),
-            )
-            .wrap(),
-        );
+                .wrap(),
+            );
+        }
     }
-    copy_insert_buttons(
+}
+
+fn plot_summary_text(analysis: &InspectAnalysis) -> String {
+    format!(
+        "f({}) = {} on [{}, {}]",
+        analysis.variable,
+        analysis.expression,
+        crate::mathlang::format_number(analysis.range[0]),
+        crate::mathlang::format_number(analysis.range[1])
+    )
+}
+
+fn plot_view_interacted(ui: &egui::Ui, outcome: &super::plot_window::SharedPlotOutcome) -> bool {
+    outcome.dragged
+        || outcome.drag_stopped
+        || (outcome.contains_pointer
+            && ui.input(|input| {
+                input.zoom_delta() != 1.0
+                    || input.smooth_scroll_delta() != egui::Vec2::ZERO
+                    || input.pointer.any_down()
+            }))
+}
+
+fn reset_plot_view(view: &mut PlotView, data: &PlotData) {
+    view.auto_fit = true;
+    view.bounds = PlotBounds::from_data(data).or(view.bounds);
+}
+
+fn set_auto_fit(view: &mut PlotView, data: &PlotData, auto_fit: bool) {
+    view.auto_fit = auto_fit;
+    if auto_fit {
+        if let Some(bounds) = PlotBounds::from_data(data) {
+            view.bounds = Some(bounds);
+        }
+    }
+}
+
+fn toggle_plot_button(ui: &mut egui::Ui, label: &str, active: bool, tooltip: &str) -> bool {
+    let clicked = ui
+        .add(egui::Button::new(label).selected(active))
+        .on_hover_text(format!(
+            "{tooltip} (currently {})",
+            if active { "on" } else { "off" }
+        ))
+        .clicked();
+    ui.label(if active { "On" } else { "Off" });
+    clicked
+}
+
+fn render_plot_controls(
+    ui: &mut egui::Ui,
+    analysis: &InspectAnalysis,
+    plot: &PlotSection,
+    controls: &mut PlotControls<'_>,
+    actions: &mut Vec<PlotControlAction>,
+) {
+    ui.label(format!("Plot variable: {}", analysis.variable));
+    if let Some(error) = controls.range_error.as_ref() {
+        let message = error.message();
+        let response = ui.label(
+            egui::RichText::new(message.as_str())
+                .small()
+                .color(ui.visuals().error_fg_color),
+        );
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::accesskit::Role::Status, true, message.clone())
+        });
+    }
+    let error_color = ui.visuals().error_fg_color;
+    let lower_bad = controls
+        .range_error
+        .as_ref()
+        .and_then(InspectRangeError::field)
+        == Some(InspectRangeField::Lower);
+    let upper_bad = controls
+        .range_error
+        .as_ref()
+        .and_then(InspectRangeError::field)
+        == Some(InspectRangeField::Upper);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(format!("{} range", analysis.variable));
+        let lower_frame = if lower_bad {
+            egui::Frame::new()
+                .stroke(egui::Stroke::new(1.5, error_color))
+                .inner_margin(egui::Margin::same(1))
+        } else {
+            egui::Frame::NONE
+        };
+        lower_frame
+            .show(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(controls.lower_text)
+                        .id_salt("inspect_range_lower")
+                        .desired_width(72.0)
+                        .hint_text("lower"),
+                )
+                .accessible_name(format!("Inspect plot {} lower bound", analysis.variable))
+            })
+            .inner
+            .on_hover_text("Lower numeric plot bound (exclusive of the upper bound)");
+        ui.label("to");
+        let upper_frame = if upper_bad {
+            egui::Frame::new()
+                .stroke(egui::Stroke::new(1.5, error_color))
+                .inner_margin(egui::Margin::same(1))
+        } else {
+            egui::Frame::NONE
+        };
+        upper_frame
+            .show(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(controls.upper_text)
+                        .id_salt("inspect_range_upper")
+                        .desired_width(72.0)
+                        .hint_text("upper"),
+                )
+                .accessible_name(format!("Inspect plot {} upper bound", analysis.variable))
+            })
+            .inner
+            .on_hover_text("Upper numeric plot bound (must exceed the lower bound)");
+        if ui
+            .button("Reset range")
+            .on_hover_text("Restore the inspected range bounds")
+            .clicked()
+        {
+            *controls.lower_text = crate::mathlang::format_number(analysis.range[0]);
+            *controls.upper_text = crate::mathlang::format_number(analysis.range[1]);
+            *controls.range_error = None;
+        }
+        if ui
+            .button("Update range")
+            .on_hover_text("Re-run Inspect once with this plot range and the series controls")
+            .clicked()
+        {
+            actions.push(PlotControlAction::UpdateRange);
+        }
+    });
+
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button("Reset view")
+            .on_hover_text("Reset zoom and pan to the plotted bounds")
+            .clicked()
+        {
+            reset_plot_view(controls.view, &plot.data);
+        }
+        let auto_fit = controls.view.auto_fit;
+        if toggle_plot_button(
+            ui,
+            "Auto-fit",
+            auto_fit,
+            "Fit the view to the current plot data",
+        ) {
+            set_auto_fit(controls.view, &plot.data, !auto_fit);
+        }
+        let equal_aspect = controls.view.equal_aspect;
+        if toggle_plot_button(
+            ui,
+            "Equal aspect",
+            equal_aspect,
+            "Use equal x and y scaling",
+        ) {
+            controls.view.equal_aspect = !equal_aspect;
+        }
+        let grid = controls.view.grid;
+        if toggle_plot_button(ui, "Grid", grid, "Show or hide the plot grid") {
+            controls.view.grid = !grid;
+        }
+    });
+
+    let series_count = plot.data.series.len();
+    controls.series_visible.resize(series_count, true);
+    controls.series_visible.truncate(series_count);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(egui::RichText::new("Series").strong());
+        for (index, series) in plot.data.series.iter().enumerate() {
+            let label = crate::plot::series_display_label(series, index);
+            let mut visible = controls.series_visible[index];
+            let response = ui
+                .checkbox(&mut visible, label.as_str())
+                .on_hover_text(format!("Show or hide series {label}"));
+            if response.changed() {
+                controls.series_visible[index] = visible;
+            }
+        }
+    });
+    if series_count > 0 && controls.series_visible.iter().all(|visible| !*visible) {
+        ui.label(egui::RichText::new("All series hidden — enable a series to view it.").weak());
+    }
+
+    ui.horizontal_wrapped(|ui| {
+        if !controls.full_window
+            && ui
+                .button("Open interactive plot window")
+                .on_hover_text("Open or raise the shared interactive plot window for Inspect")
+                .clicked()
+        {
+            actions.push(PlotControlAction::OpenFullPlot);
+        }
+        if ui
+            .button("Copy CSV")
+            .on_hover_text("Copy visible sampled finite plot points as CSV")
+            .clicked()
+        {
+            actions.push(PlotControlAction::CopyCsv);
+        }
+        if ui
+            .button("Copy summary")
+            .on_hover_text("Copy the inspected expression and plot range")
+            .clicked()
+        {
+            actions.push(PlotControlAction::CopySummary);
+        }
+    });
+
+    marker_list_ui(
         ui,
-        scheme,
-        &form.label,
-        form.expression.clone(),
-        insert_text_for_form(form),
-        actions,
+        plot,
+        *controls.selected_marker,
+        controls.full_window,
+        controls.selected_marker,
     );
 }
 
@@ -627,129 +996,77 @@ fn render_plot_card(
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Interactive plot", |ui| {
-        if let Some(error) = &state.range_error {
-            let resp = ui.label(
-                egui::RichText::new(error.as_str())
-                    .small()
-                    .color(ui.visuals().error_fg_color),
-            );
-            resp.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::accesskit::Role::Status, true, error.clone())
-            });
-        }
-        ui.horizontal_wrapped(|ui| {
-            ui.label(format!("{} range", analysis.variable));
-            let error_color = ui.visuals().error_fg_color;
-            let lower_bad = state
-                .range_error
-                .as_deref()
-                .is_some_and(|m| m.contains("lower"));
-            let lower_frame = if lower_bad {
-                egui::Frame::new()
-                    .stroke(egui::Stroke::new(1.5, error_color))
-                    .inner_margin(egui::Margin::same(1))
-            } else {
-                egui::Frame::NONE
-            };
-            let lower = lower_frame
-                .show(ui, |ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut state.range_lower_text)
-                            .id_salt("inspect_range_lower")
-                            .desired_width(72.0)
-                            .hint_text("lower"),
-                    )
-                    .accessible_name(format!("Inspect plot {} lower bound", analysis.variable))
-                })
-                .inner
-                .on_hover_text("Lower numeric plot bound (exclusive of the upper bound)");
-            let _ = lower;
-            ui.label("to");
-            let upper_bad = state
-                .range_error
-                .as_deref()
-                .is_some_and(|m| m.contains("upper"));
-            let upper_frame = if upper_bad {
-                egui::Frame::new()
-                    .stroke(egui::Stroke::new(1.5, error_color))
-                    .inner_margin(egui::Margin::same(1))
-            } else {
-                egui::Frame::NONE
-            };
-            let upper = upper_frame
-                .show(ui, |ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut state.range_upper_text)
-                            .id_salt("inspect_range_upper")
-                            .desired_width(72.0)
-                            .hint_text("upper"),
-                    )
-                    .accessible_name(format!("Inspect plot {} upper bound", analysis.variable))
-                })
-                .inner
-                .on_hover_text("Upper numeric plot bound (must exceed the lower bound)");
-            let _ = upper;
-            if ui
-                .button("Update range")
-                .on_hover_text("Re-run Inspect once with this plot range and the series controls")
-                .clicked()
-            {
-                actions.push(InspectAction::ApplyControls);
-            }
-        });
-        let mut unsupported = Vec::new();
-        if render_unavailable_or_error(ui, &analysis.plot, &mut unsupported) {
+        if render_unavailable_or_error(ui, &analysis.plot) {
             return;
         }
         let Some(plot) = section_ready(&analysis.plot) else {
             return;
         };
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .button("Open interactive plot window")
-                .on_hover_text("Open or focus the separate interactive Inspect plot window")
-                .clicked()
-            {
-                actions.push(InspectAction::OpenFullPlot);
-            }
-            if ui
-                .button("Copy CSV")
-                .on_hover_text("Copy sampled finite plot points as CSV")
-                .clicked()
-            {
-                actions.push(InspectAction::Copy {
+        provenance_tag(ui, plot.provenance);
+        let mut control_actions = Vec::new();
+        {
+            let mut controls = PlotControls {
+                view: &mut state.plot_view,
+                series_visible: &mut state.plot_series_visible,
+                lower_text: &mut state.range_lower_text,
+                upper_text: &mut state.range_upper_text,
+                selected_marker: &mut state.selected_marker,
+                range_error: &mut state.range_error,
+                full_window: false,
+            };
+            render_plot_controls(ui, analysis, plot, &mut controls, &mut control_actions);
+        }
+        for action in control_actions {
+            match action {
+                PlotControlAction::UpdateRange => actions.push(InspectAction::ApplyControls),
+                PlotControlAction::CopyCsv => actions.push(InspectAction::Copy {
                     label: "plot CSV".to_string(),
-                    text: plot_data_to_csv(&plot.data),
-                });
-            }
-            if ui
-                .button("Copy summary")
-                .on_hover_text("Copy the inspected expression and plot range")
-                .clicked()
-            {
-                actions.push(InspectAction::Copy {
+                    text: plot_data_to_csv_visible(&plot.data, &state.plot_series_visible),
+                }),
+                PlotControlAction::CopySummary => actions.push(InspectAction::Copy {
                     label: "plot summary".to_string(),
-                    text: format!(
-                        "f({}) = {} on [{}, {}]",
-                        analysis.variable,
-                        analysis.expression,
-                        analysis.range[0],
-                        analysis.range[1]
-                    ),
-                });
+                    text: plot_summary_text(analysis),
+                }),
+                PlotControlAction::OpenFullPlot => actions.push(InspectAction::OpenFullPlot),
             }
-        });
+        }
         let widget_id = egui::Id::unique("localcas_inspect_plot_inline_widget");
         let canvas_height = (ui.available_width() * 0.62).clamp(180.0, 340.0);
-        draw_inspect_plot(
+        let outcome = draw_shared_plot_canvas(
             ui,
             scheme,
-            plot,
-            widget_id,
-            state.selected_marker,
-            canvas_height,
-            &analysis.variable,
+            SharedPlotCanvas {
+                widget_id,
+                height: canvas_height,
+                var: &analysis.variable,
+                data: Some(&plot.data),
+                series_visibility: &state.plot_series_visible,
+                markers: &plot.markers,
+                selected_marker: state.selected_marker,
+                view: state.plot_view,
+                hide_curves: false,
+            },
         );
+        ui.label(egui::RichText::new(format!("Hover: {}", outcome.hover_readout)).monospace());
+        if outcome.double_clicked {
+            reset_plot_view(&mut state.plot_view, &plot.data);
+        } else if plot_view_interacted(ui, &outcome) {
+            if let Some(bounds) = outcome.bounds {
+                state.plot_view.bounds = Some(bounds);
+                state.plot_view.auto_fit = false;
+            }
+        } else if state.plot_view.auto_fit {
+            if let Some(bounds) = outcome.bounds {
+                state.plot_view.bounds = Some(bounds);
+            }
+        }
+        if let Some(index) = outcome.clicked_marker {
+            state.selected_marker = if state.selected_marker == Some(index) {
+                None
+            } else {
+                Some(index)
+            };
+        }
         if let Some(index) = state.selected_marker {
             if let Some(marker) = plot.markers.get(index) {
                 wrapped_label(
@@ -762,22 +1079,6 @@ fn render_plot_card(
                 );
             }
         }
-        marker_list_ui(
-            ui,
-            scheme,
-            plot,
-            state.selected_marker,
-            false,
-            &mut |action| {
-                if let InspectAction::SelectMarker(index) = action {
-                    if state.selected_marker == Some(index) {
-                        state.selected_marker = None;
-                    } else {
-                        state.selected_marker = Some(index);
-                    }
-                }
-            },
-        );
     });
 }
 
@@ -787,13 +1088,11 @@ fn marker_glyph_legend(marker: &PlotMarker) -> String {
 
 fn marker_list_ui(
     ui: &mut egui::Ui,
-    scheme: &ColorScheme,
     plot: &PlotSection,
     selected: Option<usize>,
     full_window: bool,
-    apply: &mut impl FnMut(InspectAction),
+    selected_slot: &mut Option<usize>,
 ) {
-    let _ = scheme;
     if plot.markers.is_empty() {
         ui.add(
             egui::Label::new(
@@ -828,7 +1127,11 @@ fn marker_list_ui(
         );
         let response = response.on_hover_text(detail);
         if response.clicked() {
-            apply(InspectAction::SelectMarker(index));
+            *selected_slot = if *selected_slot == Some(index) {
+                None
+            } else {
+                Some(index)
+            };
         }
         if is_selected || full_window {
             ui.add(
@@ -843,217 +1146,86 @@ fn marker_list_ui(
     }
 }
 
-fn marker_shape(kind: MarkerKind) -> MarkerShape {
-    match kind {
-        MarkerKind::Root => MarkerShape::Diamond,
-        MarkerKind::Minimum => MarkerShape::Up,
-        MarkerKind::Maximum => MarkerShape::Down,
-        MarkerKind::StationaryInflection => MarkerShape::Cross,
-        MarkerKind::Inflection => MarkerShape::Square,
-        MarkerKind::Saddle => MarkerShape::Plus,
-        MarkerKind::CriticalPoint => MarkerShape::Circle,
-        MarkerKind::VerticalAsymptote => MarkerShape::Cross,
-        MarkerKind::HorizontalAsymptote => MarkerShape::Asterisk,
-        MarkerKind::Discontinuity => MarkerShape::Cross,
-    }
+fn marker_index_for(analysis: &InspectAnalysis, kind: MarkerKind, x: Option<f64>) -> Option<usize> {
+    let Section::Ready(plot) = &analysis.plot else {
+        return None;
+    };
+    let x = x?;
+    plot.markers.iter().position(|marker| {
+        marker.kind == kind && marker.x.is_some_and(|existing| (existing - x).abs() < 1e-6)
+    })
 }
 
-fn draw_inspect_plot(
+fn linked_marker_control(
     ui: &mut egui::Ui,
-    scheme: &ColorScheme,
-    plot: &PlotSection,
-    widget_id: egui::Id,
-    selected_marker: Option<usize>,
-    height: f32,
-    var: &str,
+    label: &str,
+    marker_index: Option<usize>,
+    selected: Option<usize>,
+    actions: &mut Vec<InspectAction>,
 ) {
-    let axes_color = color32(scheme.plot.axes);
-    let axes_width = scheme.plot.axes_width.max(1) as f32;
-    let var_label = var.to_string();
-    let data_for_hover = plot.data.clone();
-    let marker_for_hover = plot.markers.clone();
-    let selected = selected_marker;
-    ui.scope(|ui| {
-        let visuals = ui.visuals_mut();
-        visuals.extreme_bg_color = color32(scheme.plot.background);
-        visuals.override_text_color = Some(color32(scheme.plot.axes_label));
-        visuals.widgets.noninteractive.bg_stroke =
-            egui::Stroke::new(1.0, color32(scheme.plot.axes));
-        let x_axis = AxisHints::new_x()
-            .label(var_label.clone())
-            .tick_label_color(color32(scheme.plot.tick_label));
-        let y_axis = AxisHints::new_y()
-            .label("y")
-            .tick_label_color(color32(scheme.plot.tick_label));
-        let plot_widget = Plot::new(("localcas_inspect_plot", widget_id))
-            .id(widget_id)
-            .height(height)
-            .show_background(true)
-            .show_axes(true)
-            .show_grid(true)
-            .grid_color(color32(scheme.plot.grid))
-            .cursor_color(axes_color)
-            .custom_x_axes(vec![x_axis])
-            .custom_y_axes(vec![y_axis])
-            .label_formatter(move |position| {
-                let point = match position {
-                    egui_plot::HoverPosition::NearDataPoint { position, .. }
-                    | egui_plot::HoverPosition::Elsewhere { position } => *position,
-                };
-                let mut text = format!("{} = {:.4}, y = {:.4}", var_label, point.x, point.y);
-                if let Some(marker) = marker_for_hover.iter().find(|marker| {
-                    marker.x.is_some_and(|x| (x - point.x).abs() < 0.05)
-                        && marker.y.is_none_or(|y| (y - point.y).abs() < 0.25)
-                }) {
-                    text.push_str(&format!(
-                        " · {} {}",
-                        marker.kind.glyph(),
-                        marker.kind.label()
-                    ));
-                } else {
-                    let _ = &data_for_hover;
-                }
-                Some(text)
-            });
-        plot_widget.show(ui, |plot_ui| {
-            let vertical_axis = VLine::new("y-axis", 0.0)
-                .color(axes_color)
-                .width(axes_width);
-            let horizontal_axis = HLine::new("x-axis", 0.0)
-                .color(axes_color)
-                .width(axes_width);
-            plot_ui.add(vertical_axis);
-            plot_ui.add(horizontal_axis);
-            for (index, series) in plot.data.series.iter().enumerate() {
-                let points: Vec<[f64; 2]> = series
-                    .points
-                    .iter()
-                    .map(|point| [point.x, point.y])
-                    .collect();
-                let label = crate::plot::series_display_label(series, index);
-                plot_ui.line(
-                    egui_plot::Line::new(label, points)
-                        .color(curve_color(scheme, index))
-                        .width(2.0)
-                        .id(("localcas_inspect_series", widget_id, index)),
-                );
-            }
-            for (index, marker) in plot.markers.iter().enumerate() {
-                let color = curve_color(scheme, index + 1);
-                let highlight = selected == Some(index);
-                match marker.kind {
-                    MarkerKind::VerticalAsymptote | MarkerKind::Discontinuity => {
-                        if let Some(x) = marker.x {
-                            let style = if marker.kind == MarkerKind::Discontinuity {
-                                LineStyle::dotted_dense()
-                            } else {
-                                LineStyle::dashed_dense()
-                            };
-                            plot_ui.add(
-                                VLine::new(
-                                    format!("{} {}", marker.kind.glyph(), marker.kind.label()),
-                                    x,
-                                )
-                                .color(color)
-                                .width(if highlight { 2.5 } else { 1.5 })
-                                .style(style)
-                                .allow_hover(true),
-                            );
-                        }
-                    }
-                    MarkerKind::HorizontalAsymptote => {
-                        if let Some(y) = marker.y {
-                            plot_ui.add(
-                                HLine::new(
-                                    format!("{} {}", marker.kind.glyph(), marker.kind.label()),
-                                    y,
-                                )
-                                .color(color)
-                                .width(if highlight { 2.5 } else { 1.5 })
-                                .style(LineStyle::dashed_dense())
-                                .allow_hover(true),
-                            );
-                        }
-                    }
-                    _ => {
-                        if let (Some(x), Some(y)) = (marker.x, marker.y) {
-                            let shape = marker_shape(marker.kind);
-                            plot_ui.add(
-                                Points::new(
-                                    format!("{} {}", marker.kind.glyph(), marker.kind.label()),
-                                    vec![[x, y]],
-                                )
-                                .shape(shape)
-                                .radius(if highlight { 8.0 } else { 6.0 })
-                                .color(color)
-                                .filled(true)
-                                .highlight(highlight)
-                                .allow_hover(true)
-                                .id((
-                                    "localcas_inspect_marker",
-                                    widget_id,
-                                    index,
-                                )),
-                            );
-                            if highlight {
-                                plot_ui.text(
-                                    Text::new(
-                                        "selected marker",
-                                        egui_plot::PlotPoint::new(x, y),
-                                        marker.label.clone(),
-                                    )
-                                    .color(color32(scheme.plot.axes_label)),
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-        });
-    });
+    let Some(index) = marker_index else {
+        return;
+    };
+    let is_selected = selected == Some(index);
+    let label = if is_selected {
+        format!("Selected plot marker ({label})")
+    } else {
+        format!("Select plot marker ({label})")
+    };
+    let response = ui.add(egui::Button::new(label).selected(is_selected));
+    if response.clicked() {
+        actions.push(InspectAction::SelectMarker(index));
+    }
+    if is_selected {
+        wrapped_label(ui, "Linked to the selected plot marker.");
+    }
 }
 
 fn render_derivatives_card(
     ui: &mut egui::Ui,
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
+    state: &InspectUiState,
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Derivatives, sign chart & concavity", |ui| {
-        let mut unsupported = Vec::new();
-        if render_unavailable_or_error(ui, &analysis.derivatives, &mut unsupported) {
+        if render_unavailable_or_error(ui, &analysis.derivatives) {
             return;
         }
         let Some(section) = section_ready(&analysis.derivatives) else {
             return;
         };
+        let var = &analysis.variable;
         for derivative in &section.derivatives {
             let label = match derivative.order {
-                1 => "f'(x)",
-                2 => "f''(x)",
-                3 => "f'''(x)",
-                _ => "derivative",
+                1 => format!("f'({var})"),
+                2 => format!("f''({var})"),
+                3 => format!("f'''({var})"),
+                _ => "derivative".to_string(),
             };
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new(label).strong().monospace());
-                mono_wrapped(ui, &derivative.expression);
+                provenance_tag(ui, derivative.provenance);
             });
+            mono_wrapped(ui, &derivative.expression);
             if let Some(simplified) = &derivative.simplified {
                 wrapped_label(ui, &format!("Simplified: {simplified}"));
             }
-            copy_insert_buttons(
+            expression_actions(
                 ui,
-                scheme,
                 &format!("derivative {}", derivative.order),
                 derivative
                     .simplified
                     .clone()
                     .unwrap_or_else(|| derivative.expression.clone()),
                 derivative.friendly_expression.clone(),
+                derivative.friendly_valid,
                 actions,
             );
         }
-        if !section.monotonicity.is_empty() {
+        if section.monotonicity.is_empty() {
+            wrapped_label(ui, "Monotonicity intervals: not returned by the backend.");
+        } else {
             ui.separator();
             ui.label(egui::RichText::new("Monotonicity intervals").strong());
             for interval in &section.monotonicity {
@@ -1064,9 +1236,14 @@ fn render_derivatives_card(
                         interval.lower, interval.upper, interval.behavior
                     ),
                 );
+                if let Some(note) = &interval.note {
+                    ui.add(egui::Label::new(egui::RichText::new(note).small().weak()).wrap());
+                }
             }
         }
-        if !section.concavity.is_empty() {
+        if section.concavity.is_empty() {
+            wrapped_label(ui, "Concavity intervals: not returned by the backend.");
+        } else {
             ui.separator();
             ui.label(egui::RichText::new("Concavity intervals").strong());
             for interval in &section.concavity {
@@ -1077,17 +1254,37 @@ fn render_derivatives_card(
                         interval.lower, interval.upper, interval.behavior
                     ),
                 );
+                if let Some(note) = &interval.note {
+                    ui.add(egui::Label::new(egui::RichText::new(note).small().weak()).wrap());
+                }
             }
         }
         if !section.inflection_points.is_empty() {
             ui.separator();
             ui.label(egui::RichText::new("Inflection points").strong());
             for point in &section.inflection_points {
-                let mut text = format!("x = {} — {}", point.expression, point.classification);
+                let mut text = format!("{var} = {} — {}", point.expression, point.classification);
                 if let Some(numeric) = point.numeric {
-                    text.push_str(&format!(" (x ≈ {numeric:.6})"));
+                    text.push_str(&format!(" ({var} ≈ {numeric:.6})"));
                 }
                 wrapped_label(ui, &text);
+                provenance_tag(ui, point.provenance);
+                let marker = marker_index_for(
+                    analysis,
+                    if point.classification.contains("stationary") {
+                        MarkerKind::StationaryInflection
+                    } else {
+                        MarkerKind::Inflection
+                    },
+                    point.numeric,
+                );
+                linked_marker_control(
+                    ui,
+                    point.expression.as_str(),
+                    marker,
+                    state.selected_marker,
+                    actions,
+                );
             }
         }
     });
@@ -1136,13 +1333,13 @@ fn render_series_card(
                 actions.push(InspectAction::ApplyControls);
             }
         });
-        let mut unsupported = Vec::new();
-        if render_unavailable_or_error(ui, &analysis.series, &mut unsupported) {
+        if render_unavailable_or_error(ui, &analysis.series) {
             return;
         }
         let Some(series) = section_ready(&analysis.series) else {
             return;
         };
+        provenance_tag(ui, series.provenance);
         wrapped_label(
             ui,
             &format!(
@@ -1159,12 +1356,12 @@ fn render_series_card(
                 .wrap(),
             );
         }
-        copy_insert_buttons(
+        expression_actions(
             ui,
-            scheme,
             "series polynomial",
             series.polynomial.clone(),
             series.friendly_polynomial.clone(),
+            series.friendly_valid,
             actions,
         );
     });
@@ -1174,22 +1371,23 @@ fn render_roots_card(
     ui: &mut egui::Ui,
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
+    state: &InspectUiState,
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Roots and zeroes", |ui| {
-        let mut unsupported = Vec::new();
-        if render_unavailable_or_error(ui, &analysis.roots, &mut unsupported) {
+        if render_unavailable_or_error(ui, &analysis.roots) {
             return;
         }
         let Some(roots) = section_ready(&analysis.roots) else {
             return;
         };
+        let var = &analysis.variable;
         ui.label(egui::RichText::new("Real roots (first)").strong());
         if roots.real.is_empty() {
             wrapped_label(ui, "No real roots returned by the backend solver.");
         }
         for root in &roots.real {
-            let mut text = format!("x = {}", root.expression);
+            let mut text = format!("{var} = {}", root.expression);
             if let Some(approx) = &root.approximation {
                 text.push_str(&format!(" ≈ {approx}"));
             }
@@ -1197,9 +1395,28 @@ fn render_roots_card(
                 text.push_str(&format!(" · multiplicity {multiplicity}"));
             }
             if let Some(interval) = &root.interval {
-                text.push_str(&format!(" · isolating interval {interval}"));
+                text.push_str(&format!(" · approx bracket {interval}"));
             }
             wrapped_label(ui, &text);
+            provenance_tag(ui, root.provenance);
+            if root.approximation.is_some() || root.numeric.is_some() {
+                ui.label(
+                    egui::RichText::new("Approximation/bracket: numeric")
+                        .small()
+                        .weak(),
+                );
+            }
+            let (friendly, valid) = friendly_insert(&root.expression);
+            expression_actions(
+                ui,
+                &format!("real root {}", root.expression),
+                root.expression.clone(),
+                friendly,
+                valid,
+                actions,
+            );
+            let marker = marker_index_for(analysis, MarkerKind::Root, root.numeric);
+            linked_marker_control(ui, &root.expression, marker, state.selected_marker, actions);
         }
         ui.separator();
         ui.label(egui::RichText::new("Complex roots").strong());
@@ -1207,7 +1424,7 @@ fn render_roots_card(
             wrapped_label(ui, "No complex roots returned by the backend solver.");
         }
         for root in &roots.complex {
-            let mut text = format!("x = {}", root.expression);
+            let mut text = format!("{var} = {}", root.expression);
             if let Some(approx) = &root.approximation {
                 text.push_str(&format!(" ≈ {approx}"));
             }
@@ -1215,31 +1432,47 @@ fn render_roots_card(
                 text.push_str(&format!(" · multiplicity {multiplicity}"));
             }
             wrapped_label(ui, &text);
+            provenance_tag(ui, root.provenance);
+            if root.approximation.is_some() || root.numeric.is_some() {
+                ui.label(egui::RichText::new("Approximation: numeric").small().weak());
+            }
+            let (friendly, valid) = friendly_insert(&root.expression);
+            expression_actions(
+                ui,
+                &format!("complex root {}", root.expression),
+                root.expression.clone(),
+                friendly,
+                valid,
+                actions,
+            );
+        }
+        if !roots.sign_changes.is_empty() {
+            ui.separator();
+            ui.label(egui::RichText::new("Sign changes").strong());
+            for change in &roots.sign_changes {
+                wrapped_label(ui, change);
+            }
         }
         if let Some(note) = &roots.note {
             wrapped_label(ui, note);
         }
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .button("Copy roots")
-                .on_hover_text("Copy root list")
-                .clicked()
-            {
-                actions.push(InspectAction::Copy {
-                    label: "roots".to_string(),
-                    text: roots.text(&analysis.variable),
-                });
-            }
-            if ui
-                .button("Copy CSV")
-                .on_hover_text("Copy roots as CSV")
-                .clicked()
-            {
-                actions.push(InspectAction::Copy {
-                    label: "roots CSV".to_string(),
-                    text: roots_csv(roots, &analysis.variable),
-                });
-            }
+            copy_button(
+                ui,
+                "roots",
+                "Copy roots",
+                "Copy root list",
+                roots.text(&analysis.variable),
+                actions,
+            );
+            copy_button(
+                ui,
+                "roots CSV",
+                "Copy CSV",
+                "Copy roots as CSV",
+                roots_csv(roots, &analysis.variable),
+                actions,
+            );
         });
     });
 }
@@ -1256,8 +1489,14 @@ impl crate::inspect::RootsSection {
                 if let Some(multiplicity) = root.multiplicity {
                     out.push_str(&format!(" (multiplicity {multiplicity})"));
                 }
+                if let Some(interval) = &root.interval {
+                    out.push_str(&format!(" bracket {interval}"));
+                }
                 out.push('\n');
             }
+        }
+        for change in &self.sign_changes {
+            out.push_str(&format!("sign change: {change}\n"));
         }
         out
     }
@@ -1267,16 +1506,17 @@ fn render_stationary_card(
     ui: &mut egui::Ui,
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
+    state: &InspectUiState,
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Stationary points and extrema", |ui| {
-        let mut unsupported = Vec::new();
-        if render_unavailable_or_error(ui, &analysis.stationary, &mut unsupported) {
+        if render_unavailable_or_error(ui, &analysis.stationary) {
             return;
         }
         let Some(section) = section_ready(&analysis.stationary) else {
             return;
         };
+        let var = &analysis.variable;
         if section.points.is_empty() {
             if let Some(note) = &section.note {
                 wrapped_label(ui, note);
@@ -1285,35 +1525,56 @@ fn render_stationary_card(
             }
         }
         for point in &section.points {
-            let mut text = format!("x = {} — {}", point.x, point.classification);
+            let mut text = format!("{var} = {} — {}", point.x, point.classification);
             if let Some(x) = point.x_numeric {
-                text.push_str(&format!(" (x ≈ {x:.6})"));
+                text.push_str(&format!(" ({var} ≈ {x:.6})"));
             }
             wrapped_label(ui, &text);
-            let mut detail = format!("f(x) = {}", point.y);
+            provenance_tag(ui, point.provenance);
+            let mut detail = format!("f({var}) = {}", point.y);
             if let Some(y) = point.y_numeric {
                 detail.push_str(&format!(" (≈ {y:.6})"));
             }
             if let Some(second) = &point.second_derivative {
-                detail.push_str(&format!(" · f'' = {second}"));
+                detail.push_str(&format!(" · f''({var}) = {second}"));
             }
             wrapped_label(ui, &detail);
             if let Some(note) = &point.note {
                 wrapped_label(ui, note);
             }
+            let (friendly, valid) = friendly_insert(&point.x);
+            expression_actions(
+                ui,
+                &format!("stationary {var} = {}", point.x),
+                point.x.clone(),
+                friendly,
+                valid,
+                actions,
+            );
+            let kind = if point.classification.contains("minimum") {
+                MarkerKind::Minimum
+            } else if point.classification.contains("maximum") {
+                MarkerKind::Maximum
+            } else if point.classification.contains("stationary inflection") {
+                MarkerKind::StationaryInflection
+            } else if point.classification.contains("saddle") {
+                MarkerKind::Saddle
+            } else {
+                MarkerKind::CriticalPoint
+            };
+            let marker = marker_index_for(analysis, kind, point.x_numeric);
+            linked_marker_control(ui, &point.x, marker, state.selected_marker, actions);
         }
         if !section.points.is_empty() {
             ui.horizontal_wrapped(|ui| {
-                if ui
-                    .button("Copy table")
-                    .on_hover_text("Copy stationary points as CSV")
-                    .clicked()
-                {
-                    actions.push(InspectAction::Copy {
-                        label: "stationary-point table".to_string(),
-                        text: stationary_csv(&section.points),
-                    });
-                }
+                copy_button(
+                    ui,
+                    "stationary-point table",
+                    "Copy table",
+                    "Copy stationary points as CSV",
+                    stationary_csv(&section.points, var),
+                    actions,
+                );
             });
         }
     });
@@ -1323,16 +1584,16 @@ fn render_multivariable_card(
     ui: &mut egui::Ui,
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
-    _actions: &mut Vec<InspectAction>,
+    actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Multivariable analysis", |ui| {
-        let mut unsupported = Vec::new();
-        if render_unavailable_or_error(ui, &analysis.multivariable, &mut unsupported) {
+        if render_unavailable_or_error(ui, &analysis.multivariable) {
             return;
         }
         let Some(section) = section_ready(&analysis.multivariable) else {
             return;
         };
+        provenance_tag(ui, section.provenance);
         wrapped_label(ui, &format!("Variables: {}", section.variables.join(", ")));
         for (label, entries) in [
             ("Gradient", &section.gradient),
@@ -1347,6 +1608,23 @@ fn render_multivariable_card(
         if let Some(note) = &section.note {
             wrapped_label(ui, note);
         }
+        let mut text = String::new();
+        text.push_str(&format!("variables: {}\n", section.variables.join(", ")));
+        text.push_str(&format!("gradient: {}\n", section.gradient.join(", ")));
+        text.push_str(&format!("hessian: {}\n", section.hessian.join(", ")));
+        text.push_str(&format!(
+            "eigenvalues: {}\n",
+            section.eigenvalues.join(", ")
+        ));
+        text.push_str(&format!("classification: {}\n", section.classification));
+        copy_button(
+            ui,
+            "multivariable table",
+            "Copy table",
+            "Copy multivariable gradient/Hessian classification text",
+            text,
+            actions,
+        );
     });
 }
 
@@ -1357,13 +1635,14 @@ fn render_limits_card(
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Domain, limits & asymptotes", |ui| {
-        let mut unsupported = Vec::new();
-        if render_unavailable_or_error(ui, &analysis.limits, &mut unsupported) {
+        if render_unavailable_or_error(ui, &analysis.limits) {
             return;
         }
         let Some(section) = section_ready(&analysis.limits) else {
             return;
         };
+        provenance_tag(ui, section.provenance);
+        let var = &analysis.variable;
         if let Some(domain) = &section.domain {
             wrapped_label(ui, &format!("Domain: {domain}"));
         } else {
@@ -1371,12 +1650,18 @@ fn render_limits_card(
         }
         if let Some(continuity) = &section.continuity {
             wrapped_label(ui, &format!("Continuity: {continuity}"));
+        } else {
+            wrapped_label(ui, "Continuity: not computed by the backend.");
         }
         if let Some(differentiability) = &section.differentiability {
             wrapped_label(ui, &format!("Differentiability: {differentiability}"));
+        } else {
+            wrapped_label(ui, "Differentiability: not computed by the backend.");
         }
         if let Some(range_note) = &section.range_note {
             wrapped_label(ui, &format!("Range/finiteness: {range_note}"));
+        } else {
+            wrapped_label(ui, "Range/finiteness: not computed by the backend.");
         }
         if !section.limits.is_empty() {
             ui.separator();
@@ -1389,12 +1674,11 @@ fn render_limits_card(
                 };
                 wrapped_label(
                     ui,
-                    &format!(
-                        "{} -> {}: {} ({})",
-                        analysis.variable, target, limit.value, limit.kind
-                    ),
+                    &format!("{var} -> {target}: {} ({})", limit.value, limit.kind),
                 );
             }
+        } else {
+            wrapped_label(ui, "Limits: not returned by the backend.");
         }
         if !section.asymptotes.is_empty() {
             ui.separator();
@@ -1409,12 +1693,27 @@ fn render_limits_card(
                 );
             }
         }
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(
+                    "Only finite limits become horizontal asymptotes; non-convergent or unevaluated limits are reported as limits, not asymptotes. One-sided limits at denominator roots show endpoint/jump behavior.",
+                )
+                .small()
+                .weak(),
+            )
+            .wrap(),
+        );
+        render_gaps(ui, &section.gaps);
         let summary = section.text(&analysis.variable);
-        if !summary.is_empty() && ui.button("Copy limits").clicked() {
-            actions.push(InspectAction::Copy {
-                label: "limits and asymptotes".to_string(),
-                text: summary,
-            });
+        if !summary.is_empty() {
+            copy_button(
+                ui,
+                "limits and asymptotes",
+                "Copy limits",
+                "Copy limits and asymptotes",
+                summary,
+                actions,
+            );
         }
     });
 }
@@ -1422,10 +1721,13 @@ fn render_limits_card(
 impl crate::inspect::LimitsSection {
     fn text(&self, var: &str) -> String {
         let mut out = String::new();
+        if let Some(domain) = &self.domain {
+            out.push_str(&format!("domain: {domain}\n"));
+        }
         for limit in &self.limits {
             out.push_str(&format!(
-                "lim {} -> {}{} = {} ({})\n",
-                var, limit.target, limit.direction, limit.value, limit.kind
+                "lim {var} -> {}{} = {} ({})\n",
+                limit.target, limit.direction, limit.value, limit.kind
             ));
         }
         for asymptote in &self.asymptotes {
@@ -1442,16 +1744,18 @@ fn render_intervals_card(
     ui: &mut egui::Ui,
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
-    _actions: &mut Vec<InspectAction>,
+    actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Monotonicity, symmetry & periodicity", |ui| {
-        let mut unsupported = Vec::new();
-        if render_unavailable_or_error(ui, &analysis.intervals, &mut unsupported) {
+        if render_unavailable_or_error(ui, &analysis.intervals) {
             return;
         }
         let Some(section) = section_ready(&analysis.intervals) else {
             return;
         };
+        if section.monotonicity.is_empty() && section.concavity.is_empty() {
+            wrapped_label(ui, "Monotonicity/concavity: not returned by the backend.");
+        }
         for (label, entries) in [
             ("Monotonicity", &section.monotonicity),
             ("Concavity", &section.concavity),
@@ -1469,7 +1773,9 @@ fn render_intervals_card(
                 }
             }
         }
-        if !section.symmetry.is_empty() {
+        if section.symmetry.is_empty() {
+            wrapped_label(ui, "Symmetry/parity: not computed by the backend.");
+        } else {
             wrapped_label(
                 ui,
                 &format!("Symmetry/parity: {}", section.symmetry.join(", ")),
@@ -1477,7 +1783,37 @@ fn render_intervals_card(
         }
         if let Some(periodicity) = &section.periodicity {
             wrapped_label(ui, &format!("Periodicity: {periodicity}"));
+        } else {
+            wrapped_label(
+                ui,
+                "Periodicity: not detected or not returned by the backend.",
+            );
         }
+        provenance_tag(ui, section.provenance);
+        let mut text = String::new();
+        for (label, entries) in [
+            ("monotonicity", &section.monotonicity),
+            ("concavity", &section.concavity),
+        ] {
+            for interval in entries {
+                text.push_str(&format!(
+                    "{label} ({}, {}): {}\n",
+                    interval.lower, interval.upper, interval.behavior
+                ));
+            }
+        }
+        text.push_str(&format!("symmetry: {}\n", section.symmetry.join(", ")));
+        if let Some(periodicity) = &section.periodicity {
+            text.push_str(&format!("periodicity: {periodicity}\n"));
+        }
+        copy_button(
+            ui,
+            "interval summary",
+            "Copy intervals",
+            "Copy monotonicity, concavity, symmetry, and periodicity text",
+            text,
+            actions,
+        );
     });
 }
 
@@ -1488,8 +1824,7 @@ fn render_additional_card(
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Additional useful analysis", |ui| {
-        let mut unsupported = Vec::new();
-        if render_unavailable_or_error(ui, &analysis.additional, &mut unsupported) {
+        if render_unavailable_or_error(ui, &analysis.additional) {
             return;
         }
         let Some(section) = section_ready(&analysis.additional) else {
@@ -1497,6 +1832,7 @@ fn render_additional_card(
         };
         if let Some(poly) = &section.polynomial {
             ui.label(egui::RichText::new("Polynomial / rational anatomy").strong());
+            provenance_tag(ui, section.symbolic_provenance);
             wrapped_label(ui, &format!("Kind: {}", poly.kind));
             if let Some(degree) = poly.degree {
                 wrapped_label(ui, &format!("Degree: {degree}"));
@@ -1532,6 +1868,7 @@ fn render_additional_card(
         if !section.notable_values.is_empty() {
             ui.separator();
             ui.label(egui::RichText::new("Notable values table").strong());
+            provenance_tag(ui, section.notable_values_provenance);
             for row in &section.notable_values {
                 wrapped_label(
                     ui,
@@ -1541,26 +1878,52 @@ fn render_additional_card(
                     ),
                 );
             }
-            if ui
-                .button("Copy notable values CSV")
-                .on_hover_text("Copy notable-values table as CSV")
-                .clicked()
-            {
-                actions.push(InspectAction::Copy {
-                    label: "notable values CSV".to_string(),
-                    text: notable_values_csv(&section.notable_values, &analysis.variable),
-                });
-            }
+            copy_button(
+                ui,
+                "notable values CSV",
+                "Copy notable values CSV",
+                "Copy notable-values table as CSV",
+                notable_values_csv(&section.notable_values, &analysis.variable),
+                actions,
+            );
         }
-        for (label, value) in [
-            ("Antiderivative", &section.antiderivative),
-            ("Definite integral", &section.definite_integral),
-            ("Curvature", &section.curvature),
-            ("Arc length", &section.arc_length),
+        for (label, value, insertable) in [
+            ("Antiderivative", &section.antiderivative, true),
+            ("Definite integral", &section.definite_integral, false),
+            ("Curvature", &section.curvature, false),
+            ("Arc length", &section.arc_length, false),
         ] {
             if let Some(value) = value {
                 ui.separator();
-                wrapped_label(ui, &format!("{label}: {value}"));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(egui::RichText::new(label).strong());
+                    provenance_tag(
+                        ui,
+                        if matches!(label, "Antiderivative" | "Curvature") {
+                            section.symbolic_provenance
+                        } else {
+                            section.integral_provenance
+                        },
+                    );
+                });
+                wrapped_label(ui, value);
+                let plain = if value.starts_with("k(") {
+                    value
+                        .split_once(" = ")
+                        .map(|(_, expression)| expression)
+                        .unwrap_or(value.as_str())
+                } else {
+                    value.as_str()
+                };
+                let (friendly, valid) = friendly_insert(plain);
+                expression_actions(
+                    ui,
+                    label,
+                    value.clone(),
+                    friendly,
+                    insertable && valid,
+                    actions,
+                );
             }
         }
         if !section.fixed_points.is_empty() && section.polynomial.is_none() {
@@ -1575,6 +1938,7 @@ fn render_additional_card(
                 &format!("Removable holes: {}", section.removable_holes.join(", ")),
             );
         }
+        render_gaps(ui, &section.gaps);
     });
 }
 
@@ -1585,8 +1949,7 @@ fn render_provenance_card(
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "CAS provenance, assumptions & warnings", |ui| {
-        let mut unsupported = Vec::new();
-        if render_unavailable_or_error(ui, &analysis.provenance, &mut unsupported) {
+        if render_unavailable_or_error(ui, &analysis.provenance) {
             return;
         }
         let Some(section) = section_ready(&analysis.provenance) else {
@@ -1595,11 +1958,20 @@ fn render_provenance_card(
         wrapped_label(
             ui,
             &format!(
-                "Provenance: {} · Backend: {}",
-                provenance_label(section.exact),
+                "Overall provenance: {} · Backend: {}",
+                provenance_label(section.overall),
                 section.backend_name
             ),
         );
+        ui.separator();
+        ui.label(egui::RichText::new("Per-result provenance").strong());
+        for result in &section.results {
+            let mut line = format!("{}: {}", result.result, provenance_label(result.provenance));
+            if let Some(detail) = &result.detail {
+                line.push_str(&format!(" — {detail}"));
+            }
+            wrapped_label(ui, &line);
+        }
         for assumption in &section.assumptions {
             wrapped_label(ui, &format!("Assumption: {assumption}"));
         }
@@ -1609,32 +1981,44 @@ fn render_provenance_card(
         for (section_name, reason) in &section.unsupported {
             wrapped_label(ui, &format!("Unsupported ({section_name}): {reason}"));
         }
-        if ui
-            .button("Copy provenance")
-            .on_hover_text("Copy assumptions, warnings, and unsupported reasons")
-            .clicked()
-        {
-            let mut text = format!(
-                "backend: {}\nprovenance: {}\n",
-                section.backend_name,
-                provenance_label(section.exact)
-            );
-            for assumption in &section.assumptions {
-                text.push_str(&format!("assumption: {assumption}\n"));
-            }
-            for warning in &section.warnings {
-                text.push_str(&format!("warning: {warning}\n"));
-            }
-            for (section_name, reason) in &section.unsupported {
-                text.push_str(&format!("unsupported {section_name}: {reason}\n"));
-            }
-            actions.push(InspectAction::Copy {
-                label: "provenance".to_string(),
-                text,
-            });
-        }
-        let _ = analysis;
+        copy_button(
+            ui,
+            "provenance",
+            "Copy provenance",
+            "Copy assumptions, per-result provenance, warnings, and unsupported reasons",
+            provenance_text(section),
+            actions,
+        );
     });
+}
+
+fn provenance_text(section: &crate::inspect::ProvenanceSection) -> String {
+    let mut text = format!(
+        "backend: {}\noverall provenance: {}\n",
+        section.backend_name,
+        provenance_label(section.overall)
+    );
+    for result in &section.results {
+        text.push_str(&format!(
+            "result: {}: {}",
+            result.result,
+            provenance_label(result.provenance)
+        ));
+        if let Some(detail) = &result.detail {
+            text.push_str(&format!(" — {detail}"));
+        }
+        text.push('\n');
+    }
+    for assumption in &section.assumptions {
+        text.push_str(&format!("assumption: {assumption}\n"));
+    }
+    for warning in &section.warnings {
+        text.push_str(&format!("warning: {warning}\n"));
+    }
+    for (section_name, reason) in &section.unsupported {
+        text.push_str(&format!("unsupported {section_name}: {reason}\n"));
+    }
+    text
 }
 
 #[cfg(test)]

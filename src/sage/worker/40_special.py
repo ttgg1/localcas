@@ -977,20 +977,6 @@ def _lc_inspect_number(value):
         return None, None, None
 
 
-def _lc_inspect_fmt(value):
-    if value is None:
-        return "undefined"
-    try:
-        number = float(value)
-        if number == 0.0:
-            return "0"
-        if number.is_integer() and abs(number) < 1e15:
-            return str(int(number))
-        return "%.10g" % number
-    except Exception:
-        return str(value)
-
-
 def _lc_inspect_text(value):
     try:
         return str(value)
@@ -1043,14 +1029,6 @@ def _lc_inspect_real_numeric_roots(pairs):
     return values
 
 
-def _lc_inspect_bounds(roots):
-    bounds = [None]
-    for root in sorted(roots):
-        bounds.append(root)
-    bounds.append(None)
-    return bounds
-
-
 def _lc_inspect_interval_list(bounds, symbol, deriv, positive, negative):
     intervals = []
     for index in range(len(bounds) - 1):
@@ -1084,11 +1062,6 @@ def _lc_inspect_interval_list(bounds, symbol, deriv, positive, negative):
             }
         )
     return intervals
-
-
-def _lc_inspect_is_infinite_text(text):
-    lowered = text.lower()
-    return "infinity" in lowered or "oo" in lowered or "zoo" in lowered or "nan" in lowered
 
 
 def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=5):
@@ -1146,15 +1119,40 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
             "Equivalent forms are interchangeable only on their matching real domains; check denominators, logarithms, roots, and branch cuts.",
         ],
         "unsupported": [],
+        "gaps": [
+            "Plot overlays (trace, tangent, normal, secant, shaded-area, and discontinuity-jump) are not computed in Inspect.",
+            "Chosen-point evaluation is not implemented; notable values use fixed sample points plus detected roots and stationary points.",
+            "Complex poles/residues/branch-cut classification, series convergence radius/remainder estimates, and precision/error estimates beyond display rounding are not computed.",
+            "Extended geometry (surface area/volume of revolution, area between curves, inverse existence/expression, curve intersections) and amplitude/phase/vertex/axis/focus family properties are not computed.",
+        ],
     }
     unsupported = data["unsupported"]
     original_text = _lc_inspect_text(expr)
 
     try:
         simplified = expr.simplify()
-        data["simplified"] = _lc_inspect_text(simplified)
+        simplified_text = _lc_inspect_text(simplified)
+        if simplified_text.strip():
+            data["simplified"] = simplified_text
+        else:
+            data["forms"].append(
+                {
+                    "kind": "simplified",
+                    "label": "Simplified form",
+                    "status": "error",
+                    "reason": "Simplification returned an empty result.",
+                }
+            )
     except Exception as exc:
-        unsupported.append({"section": "forms", "reason": "Simplification failed: %s" % exc})
+        simplified = expr
+        data["forms"].append(
+            {
+                "kind": "simplified",
+                "label": "Simplified form",
+                "status": "error",
+                "reason": "Simplification failed: %s" % exc,
+            }
+        )
     seen_forms = {original_text, data.get("simplified", original_text)}
     candidates = [
         ("factored", "Factored form", lambda: expr.factor(), None),
@@ -1167,23 +1165,84 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
         ),
         ("trigonometric", "Trigonometric simplification", lambda: expr.trig_simplify(), None),
     ]
-    try:
-        if hasattr(expr, "canonicalize_radical"):
-            candidates.append(
-                ("rationalized", "Rationalized form", lambda: expr.canonicalize_radical(), None)
+    if hasattr(expr, "canonicalize_radical"):
+        candidates.append(
+            (
+                "rationalized",
+                "Rationalized form",
+                lambda: expr.canonicalize_radical(),
+                "Rationalization may assume a sign or branch for radicals; verify on the original domain.",
             )
-    except Exception:
-        pass
+        )
+    else:
+        data["forms"].append(
+            {
+                "kind": "rationalized",
+                "label": "Rationalized form",
+                "status": "unsupported",
+                "reason": "This SageMath expression does not provide canonicalize_radical().",
+            }
+        )
+    candidates.append(
+        (
+            "hyperbolic",
+            "Hyperbolic simplification",
+            lambda: expr.simplify_full().canonicalize_radical(),
+            "Hyperbolic form is produced through Sage simplify_full/canonicalize_radical; verify the original domain.",
+        )
+    )
     for kind, label, compute, caveat in candidates:
         try:
             value = compute()
-            text = _lc_inspect_text(value)
-        except Exception:
+            text = _lc_inspect_text(value).strip()
+        except Exception as exc:
+            data["forms"].append(
+                {
+                    "kind": kind,
+                    "label": label,
+                    "status": "error",
+                    "reason": "Failed: %s" % exc,
+                }
+            )
             continue
-        if not text or text in seen_forms or text == original_text:
+        if not text:
+            data["forms"].append(
+                {
+                    "kind": kind,
+                    "label": label,
+                    "status": "unsupported",
+                    "reason": "The backend returned an empty form.",
+                }
+            )
+            continue
+        if text == original_text:
+            data["forms"].append(
+                {
+                    "kind": kind,
+                    "label": label,
+                    "status": "unsupported",
+                    "reason": "The backend returned the original expression unchanged.",
+                }
+            )
+            continue
+        if text in seen_forms:
+            data["forms"].append(
+                {
+                    "kind": kind,
+                    "label": label,
+                    "status": "unsupported",
+                    "reason": "The backend returned a form identical to another form above.",
+                }
+            )
             continue
         seen_forms.add(text)
-        entry = {"kind": kind, "label": label, "expression": text, "preferred": False}
+        entry = {
+            "kind": kind,
+            "label": label,
+            "expression": text,
+            "preferred": False,
+            "status": "ok",
+        }
         if caveat:
             entry["caveat"] = caveat
         data["forms"].append(entry)
@@ -1236,6 +1295,8 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
         if len(root_pairs) > 64:
             root_pairs = root_pairs[:64]
             data["warnings"].append("Root list truncated to 64 entries.")
+        real_entries = []
+        complex_entries = []
         for root, multiplicity in root_pairs:
             expression_text = _lc_inspect_text(root)
             kind, text, numeric = _lc_inspect_number(root)
@@ -1244,7 +1305,7 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
             except Exception:
                 is_real = None
             if is_real is None:
-                is_real = kind if kind is not None else True
+                is_real = kind if kind is not None else False
             entry = {
                 "expression": expression_text,
                 "approximation": text,
@@ -1253,9 +1314,48 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
             if kind is True:
                 entry["numeric"] = numeric
             if is_real is False or kind is False:
-                data["complex_roots"].append(entry)
+                complex_entries.append(entry)
             else:
-                data["real_roots"].append(entry)
+                real_entries.append(entry)
+        real_numerics = sorted(
+            entry["numeric"]
+            for entry in real_entries
+            if entry.get("numeric") is not None
+        )
+        for entry in real_entries:
+            numeric = entry.get("numeric")
+            if numeric is not None:
+                bracket = _lc_inspect_root_bracket(numeric, real_numerics)
+                if bracket:
+                    entry["interval"] = bracket
+        data["real_roots"] = real_entries
+        data["complex_roots"] = complex_entries
+
+        def _lc_inspect_eval_real_side(point):
+            try:
+                value = complex(expr.subs({symbol: point}))
+                if abs(value.imag) > 1e-8 * max(1.0, abs(value.real)):
+                    return None
+                return value.real
+            except Exception:
+                return None
+
+        sign_entries = [
+            (
+                entry["numeric"],
+                "%s ≈ %s" % (symbol, _lc_inspect_fmt(entry["numeric"])),
+                entry.get("multiplicity"),
+            )
+            for entry in real_entries
+            if entry.get("numeric") is not None
+        ]
+        data["sign_changes"] = _lc_inspect_sign_changes(
+            _lc_inspect_eval_real_side, sign_entries, real_numerics
+        )
+        if real_numerics:
+            data["warnings"].append(
+                "Real-root intervals are approximate numeric brackets around computed approximations, not certified exact isolating intervals."
+            )
         if not root_pairs:
             data["root_note"] = "No roots returned by the backend solver."
     except Exception as exc:
@@ -1268,6 +1368,17 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
                 critical_pairs = critical_pairs[:64]
                 data["warnings"].append("Stationary-point list truncated to 64 entries.")
             for root, _multiplicity in critical_pairs:
+                root_kind, _root_text, _root_numeric = _lc_inspect_number(root)
+                try:
+                    root_is_real = bool(root.is_real())
+                except Exception:
+                    root_is_real = None
+                is_real_root = (
+                    root_is_real is True
+                    or (root_is_real is None and root_kind is True)
+                )
+                if root_kind is False or root_is_real is False or not is_real_root:
+                    continue
                 x_text = _lc_inspect_text(root)
                 _kind, _approx, x_numeric = _lc_inspect_number(root)
                 try:
@@ -1279,36 +1390,39 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
                 classification = "critical point (classification unavailable)"
                 second_text = None
                 note = None
-                if d2 is not None:
+                derivative_checks = []
+                for order in range(2, 9):
                     try:
-                        second_value = d2.subs({symbol: root})
-                        second_text = _lc_inspect_text(second_value)
-                        _s_kind, _s_text, second_numeric = _lc_inspect_number(second_value)
-                        if second_numeric is not None:
-                            tolerance = 1e-7
-                            if second_numeric > tolerance:
-                                classification = "local minimum"
-                            elif second_numeric < -tolerance:
-                                classification = "local maximum"
-                            elif d3 is not None:
-                                _t_kind, _t_text, third_numeric = _lc_inspect_number(
-                                    d3.subs({symbol: root})
-                                )
-                                if third_numeric is not None and abs(third_numeric) > tolerance:
-                                    classification = "stationary inflection"
-                                else:
-                                    classification = "higher-order stationary point"
-                            else:
-                                classification = "stationary inflection"
-                        else:
-                            try:
-                                is_zero = bool(second_value.simplify() == 0)
-                            except Exception:
-                                is_zero = False
-                            if not is_zero:
-                                classification = "second derivative sign undetermined"
+                        derivative_value = expr.diff(symbol, order).subs({symbol: root})
                     except Exception as exc:
-                        note = "Second derivative evaluation failed: %s" % exc
+                        note = "Derivative %(order)d evaluation failed: %(exc)s" % {
+                            "order": order,
+                            "exc": exc,
+                        }
+                        break
+                    if order == 2:
+                        second_text = _lc_inspect_text(derivative_value)
+                    try:
+                        is_zero = bool(derivative_value.simplify() == 0)
+                    except Exception:
+                        try:
+                            is_zero = bool(derivative_value == 0)
+                        except Exception:
+                            is_zero = False
+                    _vkind, _vtext, value_numeric = _lc_inspect_number(derivative_value)
+                    if value_numeric is None and not is_zero:
+                        try:
+                            if bool(derivative_value > 0):
+                                value_numeric = 1.0
+                            elif bool(derivative_value < 0):
+                                value_numeric = -1.0
+                        except Exception:
+                            pass
+                    derivative_checks.append((order, is_zero, value_numeric))
+                    if not is_zero:
+                        break
+                if derivative_checks:
+                    classification = _lc_inspect_classify_stationary(derivative_checks)
                 _y_kind, _y_text, y_numeric = (
                     _lc_inspect_number(y_value) if y_value is not None else (None, None, None)
                 )
@@ -1393,7 +1507,7 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
             try:
                 value = _NS["limit"](expr, symbol, target_value)
                 value_text = _lc_inspect_text(value)
-                kind = "infinite" if _lc_inspect_is_infinite_text(value_text) else "finite"
+                kind = _lc_inspect_limit_kind_text(value_text)
                 limits.append(
                     {
                         "target": target_name,
@@ -1411,6 +1525,11 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
                             "numeric": _lc_inspect_number(value)[2],
                         }
                     )
+                elif kind != "infinite":
+                    data["warnings"].append(
+                        "Limit as %s -> %s is %s (%s); no horizontal asymptote is reported."
+                        % (symbol, target_name, kind, value_text)
+                    )
             except Exception as exc:
                 data["warnings"].append("Limit at %s unavailable: %s" % (target_name, exc))
         try:
@@ -1425,59 +1544,79 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
                     if numeric is None:
                         continue
                     left_limit = right_limit = None
+                    left_error = right_error = None
                     try:
                         left_limit = _NS["limit"](expr, symbol, root, dir="-")
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        left_error = str(exc)
                     try:
                         right_limit = _NS["limit"](expr, symbol, root, dir="+")
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        right_error = str(exc)
                     left_text = (
-                        _lc_inspect_text(left_limit) if left_limit is not None else "unavailable"
+                        _lc_inspect_text(left_limit)
+                        if left_limit is not None
+                        else "unavailable (%s)" % (left_error or "limit failed")
                     )
                     right_text = (
-                        _lc_inspect_text(right_limit) if right_limit is not None else "unavailable"
+                        _lc_inspect_text(right_limit)
+                        if right_limit is not None
+                        else "unavailable (%s)" % (right_error or "limit failed")
                     )
+                    left_kind = (
+                        _lc_inspect_limit_kind_text(left_text)
+                        if left_limit is not None
+                        else "unevaluated"
+                    )
+                    right_kind = (
+                        _lc_inspect_limit_kind_text(right_text)
+                        if right_limit is not None
+                        else "unevaluated"
+                    )
+                    root_label = approx or _lc_inspect_fmt(numeric)
                     limits.append(
                         {
-                            "target": approx or _lc_inspect_fmt(numeric),
+                            "target": root_label,
                             "direction": "-",
                             "value": left_text,
-                            "kind": "infinite"
-                            if _lc_inspect_is_infinite_text(left_text)
-                            else "finite",
+                            "kind": left_kind,
                         }
                     )
                     limits.append(
                         {
-                            "target": approx or _lc_inspect_fmt(numeric),
+                            "target": root_label,
                             "direction": "+",
                             "value": right_text,
-                            "kind": "infinite"
-                            if _lc_inspect_is_infinite_text(right_text)
-                            else "finite",
+                            "kind": right_kind,
                         }
                     )
-                    if _lc_inspect_is_infinite_text(left_text) or _lc_inspect_is_infinite_text(
-                        right_text
-                    ):
+                    if left_kind == "infinite" or right_kind == "infinite":
                         data["asymptotes"].append(
                             {
                                 "kind": "vertical",
-                                "location": "x = %s" % (approx or _lc_inspect_fmt(numeric)),
+                                "location": "%s = %s" % (symbol, root_label),
                                 "detail": "One-sided limits: left %s, right %s."
                                 % (left_text, right_text),
                                 "numeric": numeric,
                             }
                         )
-                    elif left_limit is not None and right_limit is not None:
+                    elif left_kind == "finite" and right_kind == "finite":
                         data["asymptotes"].append(
                             {
                                 "kind": "removable",
-                                "location": "x = %s" % (approx or _lc_inspect_fmt(numeric)),
+                                "location": "%s = %s" % (symbol, root_label),
                                 "detail": "Both one-sided limits are finite (%s); removable discontinuity/hole."
                                 % left_text,
+                                "numeric": numeric,
+                            }
+                        )
+                    elif left_kind != "finite" or right_kind != "finite":
+                        data["asymptotes"].append(
+                            {
+                                "kind": "discontinuity",
+                                "location": "%s = %s" % (symbol, root_label),
+                                "detail": "One-sided limits are not both finite: left %s (%s), right %s (%s)."
+                                % (left_text, left_kind, right_text, right_kind),
                                 "numeric": numeric,
                             }
                         )
@@ -1493,18 +1632,41 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
                     data["asymptotes"].append(
                         {
                             "kind": "oblique",
-                            "location": "y = %s x + %s"
-                            % (_lc_inspect_fmt(m_num[2]), _lc_inspect_fmt(b_num[2])),
+                            "location": "y = %s %s + %s"
+                            % (
+                                _lc_inspect_fmt(m_num[2]),
+                                symbol,
+                                _lc_inspect_fmt(b_num[2]),
+                            ),
                             "detail": "Oblique asymptote as %s -> oo." % symbol,
                         }
                     )
         except Exception:
             pass
         data["limits"] = limits
+        at_infinity = [entry for entry in limits if entry.get("direction") == ""]
+        if at_infinity:
+            if any(entry.get("kind") == "infinite" for entry in at_infinity):
+                data["range_note"] = (
+                    "Unbounded: at least one limit as %s -> +/-oo is infinite (from computed limits)."
+                    % symbol
+                )
+            elif all(entry.get("kind") == "finite" for entry in at_infinity):
+                data["range_note"] = (
+                    "Finite limits as %s -> +/-oo; interior extrema may still be local (range not certified)."
+                    % symbol
+                )
+            else:
+                data["range_note"] = (
+                    "Limit at infinity is non-convergent or unevaluated; global range is not summarized."
+                )
         data["continuity"] = (
             "No finite discontinuities or vertical asymptotes detected."
-            if not any(a.get("kind") in ("vertical", "removable") for a in data["asymptotes"])
-            else "Discontinuities/singularities appear in the limits and asymptotes list."
+            if not any(
+                a.get("kind") in ("vertical", "removable", "discontinuity")
+                for a in data["asymptotes"]
+            )
+            else "Discontinuities/singularities appear in the limits and asymptotes list; endpoint behavior is shown by one-sided limits."
         )
         data["differentiability"] = (
             "Differentiable on its domain away from any listed singularities; verify absolute-value or piecewise corners separately."
@@ -1523,8 +1685,30 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
         domain_notes.append("logarithm arguments are positive")
     if "sqrt(" in expr_text:
         domain_notes.append("radicands are non-negative for real values")
-    if domain_notes:
+    domain_computed = False
+    try:
+        import sympy as _lc_domain_sympy
+
+        _domain_expr = (
+            expr._sympy_()
+            if hasattr(expr, "_sympy_")
+            else _lc_domain_sympy.sympify(expr_text)
+        )
+        from sympy.calculus.util import continuous_domain as _lc_continuous_domain
+
+        _domain = _lc_continuous_domain(
+            _domain_expr,
+            _lc_domain_sympy.Symbol(str(symbol)),
+            _lc_domain_sympy.S.Reals,
+        )
+        data["domain"] = _lc_inspect_text(_domain)
+        domain_computed = True
+    except Exception:
+        pass
+    if not domain_computed and domain_notes:
         data["domain"] = "Real domain caveats: " + ", ".join(domain_notes) + "."
+    elif domain_notes and domain_computed:
+        data["domain"] = "%s (caveats: %s)" % (data["domain"], ", ".join(domain_notes))
 
     try:
         mirrored = expr.subs({symbol: -symbol})
@@ -1534,6 +1718,22 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
             data["symmetry"].append("odd")
         else:
             data["symmetry"].append("neither even nor odd")
+    except Exception:
+        pass
+
+    try:
+        import sympy as _lc_period_sympy
+
+        _period_expr = (
+            expr._sympy_()
+            if hasattr(expr, "_sympy_")
+            else _lc_period_sympy.sympify(expr_text)
+        )
+        from sympy.calculus.util import periodicity as _lc_periodicity
+
+        _period = _lc_periodicity(_period_expr, _lc_period_sympy.Symbol(str(symbol)))
+        if _period is not None:
+            data["periodicity"] = _lc_inspect_text(_period)
     except Exception:
         pass
 
@@ -1617,7 +1817,7 @@ def _localcas_inspect(expr, var_name=None, point=None, order=3, lower=-5, upper=
     if d1 is not None and d2 is not None:
         try:
             curvature = abs(d2) / (1 + d1**2) ** (_NS["QQ"](3) / 2)
-            data["curvature"] = "k(x) = %s" % _lc_inspect_text(curvature.simplify())
+            data["curvature"] = "k(%s) = %s" % (symbol, _lc_inspect_text(curvature.simplify()))
         except Exception:
             pass
         try:

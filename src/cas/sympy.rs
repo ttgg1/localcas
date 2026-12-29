@@ -12,7 +12,10 @@ use crate::cas::BackendCapabilities;
 use crate::cas::BackendId;
 
 /// Embedded, self-contained SymPy JSON-lines worker script.
-pub const WORKER_SCRIPT: &str = include_str!("worker/sympy_worker.py");
+pub const WORKER_SCRIPT: &str = concat!(
+    include_str!("worker/inspect_common.py"),
+    include_str!("worker/sympy_worker.py"),
+);
 
 #[cfg(test)]
 const SYMPY_PROBE: &str = "import sympy";

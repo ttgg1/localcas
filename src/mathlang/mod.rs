@@ -31,6 +31,18 @@ pub fn expression_free_variables(expr: &Expr) -> Vec<(String, Span)> {
     parser::expression_free_variables(expr)
 }
 
+/// Format a finite numeric parameter compactly without a trailing `.0` for
+/// whole numbers. Shared by Inspect lowering, worker-call code, and UI drafts.
+pub fn format_number(value: f64) -> String {
+    if value == 0.0 {
+        "0".to_string()
+    } else if value.fract() == 0.0 && value.abs() < 1e15 {
+        format!("{value:.0}")
+    } else {
+        format!("{value}")
+    }
+}
+
 /// Wrap a supported top-level integral input as a `steps(...)` walkthrough.
 ///
 /// Returns `None` for anything other than a bare integral expression or when

@@ -16,6 +16,16 @@ use crate::mathlang::diagnostics::{Diagnostic, Span};
 use crate::mathlang::parse;
 use crate::plot::PlotData;
 
+/// Declarative table of built-in backends whose worker embeds the Inspect
+/// helper. This is the single capability source used by request routing and
+/// tests instead of ad-hoc backend-id checks scattered through the app.
+pub const INSPECT_CAPABLE_BACKENDS: &[BackendId] = &[BackendId::Sage, BackendId::SymPy];
+
+/// Whether `backend` supports Inspect without a fallback unsupported view.
+pub fn backend_supports_inspect(backend: BackendId) -> bool {
+    INSPECT_CAPABLE_BACKENDS.contains(&backend)
+}
+
 /// Default Taylor expansion point for Inspect (matches `taylor` semantics).
 pub const DEFAULT_SERIES_POINT: &str = "0";
 /// Default Taylor expansion order for Inspect.
@@ -38,6 +48,12 @@ pub struct InspectFormWire {
     pub preferred: bool,
     #[serde(default)]
     pub caveat: Option<String>,
+    /// Result status of this form candidate (`ok`, `unsupported`, `error`).
+    #[serde(default)]
+    pub status: String,
+    /// Explicit reason when the form is unsupported or failed.
+    #[serde(default)]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -221,6 +237,9 @@ pub struct InspectWire {
     pub complex_roots: Vec<InspectRootWire>,
     #[serde(default)]
     pub root_note: Option<String>,
+    /// Sign changes detected around real roots, e.g. `+ to - at x = 1`.
+    #[serde(default)]
+    pub sign_changes: Vec<String>,
     #[serde(default)]
     pub stationary: Vec<InspectStationaryWire>,
     #[serde(default)]
@@ -271,6 +290,9 @@ pub struct InspectWire {
     pub assumptions: Vec<String>,
     #[serde(default)]
     pub unsupported: Vec<InspectUnsupportedWire>,
+    /// Explicit diagnostics for extended analyses that are not computed.
+    #[serde(default)]
+    pub gaps: Vec<String>,
 }
 
 impl InspectWire {
@@ -353,6 +375,7 @@ fn target_from_expression_source(source: &str) -> Result<InspectTarget, String> 
     let variables: Vec<String> = crate::mathlang::expression_free_variables(expr)
         .into_iter()
         .map(|(name, _)| name)
+        .filter(|name| !crate::mathlang::names::is_imaginary_unit_name(name))
         .collect();
     if variables.len() != 1 {
         let detail = if variables.is_empty() {
@@ -375,9 +398,33 @@ fn target_from_expression_source(source: &str) -> Result<InspectTarget, String> 
 
 /// Extract a function Inspect target from a completed result-card input
 /// (either a bare expression or an assignment right-hand side).
+///
+/// This is the single canonical eligibility helper shared by the result-card
+/// action and `next_steps`; it uses the same scalar/control-form checks and
+/// the same imaginary-unit filtering as the `inspect(expr)` command.
 pub fn target_for_input(input: &str) -> Option<InspectTarget> {
-    let (source, variable) = crate::assist::next_steps::inspect_function_target(input)?;
-    Some(InspectTarget { source, variable })
+    let calculation = parse(input).ok()?;
+    let expr = match &calculation {
+        Calculation::Expression(expr) => expr,
+        Calculation::Assignment { value, .. } => value,
+        Calculation::ConstantDeclaration { .. } | Calculation::RawSage { .. } => return None,
+    };
+    if !is_scalar_function_expr(expr) {
+        return None;
+    }
+    let mut variables: Vec<String> = crate::mathlang::expression_free_variables(expr)
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| !crate::mathlang::names::is_imaginary_unit_name(name))
+        .collect();
+    if variables.len() != 1 {
+        return None;
+    }
+    let source = source_slice(input, expr.span())?.to_string();
+    Some(InspectTarget {
+        source,
+        variable: variables.remove(0),
+    })
 }
 
 fn source_slice(source: &str, span: Span) -> Option<&str> {
@@ -529,7 +576,10 @@ fn walk_expr(expr: &Expr, visit: &mut impl FnMut(&Expr) -> bool) -> bool {
 pub enum Provenance {
     Exact,
     Numeric,
+    Mixed,
     Structural,
+    Unsupported,
+    NotComputed,
 }
 
 impl Provenance {
@@ -537,7 +587,10 @@ impl Provenance {
         match self {
             Self::Exact => "exact / symbolic",
             Self::Numeric => "numeric",
+            Self::Mixed => "mixed (exact / symbolic + numeric)",
             Self::Structural => "structural (from parsed input)",
+            Self::Unsupported => "unsupported / not computed",
+            Self::NotComputed => "not computed",
         }
     }
 }
@@ -590,6 +643,13 @@ pub struct Overview {
     pub summary: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FormStatus {
+    Ready,
+    Unsupported,
+    Error,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormEntry {
     pub kind: String,
@@ -597,6 +657,9 @@ pub struct FormEntry {
     pub expression: String,
     pub preferred: bool,
     pub caveat: Option<String>,
+    pub status: FormStatus,
+    pub reason: Option<String>,
+    pub provenance: Provenance,
     /// Friendly-parser-compatible text when conversion succeeded.
     pub friendly_expression: String,
     pub friendly_valid: bool,
@@ -680,6 +743,7 @@ impl PlotMarker {
 pub struct PlotSection {
     pub data: PlotData,
     pub markers: Vec<PlotMarker>,
+    pub provenance: Provenance,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -689,6 +753,7 @@ pub struct DerivativeEntry {
     pub simplified: Option<String>,
     pub friendly_expression: String,
     pub friendly_valid: bool,
+    pub provenance: Provenance,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -705,6 +770,7 @@ pub struct PointEntry {
     pub numeric: Option<f64>,
     pub y: Option<f64>,
     pub classification: String,
+    pub provenance: Provenance,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -723,6 +789,7 @@ pub struct SeriesSection {
     pub friendly_polynomial: String,
     pub friendly_valid: bool,
     pub remainder_note: Option<String>,
+    pub provenance: Provenance,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -732,6 +799,7 @@ pub struct RootEntry {
     pub approximation: Option<String>,
     pub multiplicity: Option<u32>,
     pub interval: Option<String>,
+    pub provenance: Provenance,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -739,6 +807,7 @@ pub struct RootsSection {
     pub real: Vec<RootEntry>,
     pub complex: Vec<RootEntry>,
     pub note: Option<String>,
+    pub sign_changes: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -750,6 +819,7 @@ pub struct StationaryEntry {
     pub classification: String,
     pub second_derivative: Option<String>,
     pub note: Option<String>,
+    pub provenance: Provenance,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -760,6 +830,7 @@ pub struct MultivariableSection {
     pub eigenvalues: Vec<String>,
     pub classification: String,
     pub note: Option<String>,
+    pub provenance: Provenance,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -792,6 +863,8 @@ pub struct LimitsSection {
     pub continuity: Option<String>,
     pub differentiability: Option<String>,
     pub range_note: Option<String>,
+    pub gaps: Vec<String>,
+    pub provenance: Provenance,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -800,6 +873,7 @@ pub struct IntervalsSection {
     pub concavity: Vec<IntervalEntry>,
     pub symmetry: Vec<String>,
     pub periodicity: Option<String>,
+    pub provenance: Provenance,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -833,11 +907,23 @@ pub struct AdditionalSection {
     pub curvature: Option<String>,
     pub fixed_points: Vec<String>,
     pub removable_holes: Vec<String>,
+    pub notable_values_provenance: Provenance,
+    pub integral_provenance: Provenance,
+    pub symbolic_provenance: Provenance,
+    pub gaps: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResultProvenance {
+    pub result: String,
+    pub provenance: Provenance,
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProvenanceSection {
-    pub exact: bool,
+    pub overall: Provenance,
+    pub results: Vec<ResultProvenance>,
     pub backend_name: String,
     pub assumptions: Vec<String>,
     pub warnings: Vec<String>,
@@ -996,7 +1082,12 @@ pub fn unsupported_analysis(
         intervals: Section::Unsupported(reason.clone()),
         additional: Section::Unsupported(reason.clone()),
         provenance: Section::Ready(ProvenanceSection {
-            exact: false,
+            overall: Provenance::Unsupported,
+            results: vec![ResultProvenance {
+                result: "all analysis sections".to_string(),
+                provenance: Provenance::Unsupported,
+                detail: Some(reason.clone()),
+            }],
             backend_name: backend_name.to_string(),
             assumptions: default_assumptions(),
             warnings: vec![reason.clone()],
@@ -1027,10 +1118,17 @@ pub fn analysis_from_wire(
     };
     let (structural_family, structural_parity) =
         structural_summary(&target.source, &target.variable);
-    let provenance = if capabilities.supports(BackendFeature::SymbolicEvaluation) {
+    let symbolic_provenance = if capabilities.supports(BackendFeature::SymbolicEvaluation) {
         Provenance::Exact
     } else {
+        Provenance::Unsupported
+    };
+    let numeric_provenance = if capabilities.supports(BackendFeature::NumericEvaluation)
+        || capabilities.supports(BackendFeature::SymbolicEvaluation)
+    {
         Provenance::Numeric
+    } else {
+        Provenance::Unsupported
     };
 
     let symmetry = if wire.symmetry.is_empty() {
@@ -1069,17 +1167,22 @@ pub fn analysis_from_wire(
         ),
     };
 
-    let forms = build_forms(target, &simplified, &wire, capabilities);
-    let plot = build_plot(&wire, capabilities, backend_name);
-    let derivatives = build_derivatives(&wire);
-    let series = build_series(&wire, taylor_point, taylor_order);
-    let roots = build_roots(&wire);
-    let stationary = build_stationary(&wire, &wire.unsupported_reason("stationary"));
-    let multivariable = build_multivariable(&wire);
-    let limits = build_limits(&wire, &domain);
-    let intervals = build_intervals(&wire, &symmetry, wire.periodicity.as_deref());
-    let additional = build_additional(&wire);
-    let markers = build_markers(&wire);
+    let forms = build_forms(target, &simplified, &wire, symbolic_provenance);
+    let plot = build_plot(&wire, capabilities, backend_name, numeric_provenance);
+    let derivatives = build_derivatives(&wire, symbolic_provenance);
+    let series = build_series(&wire, taylor_point, taylor_order, symbolic_provenance);
+    let roots = build_roots(&wire, symbolic_provenance, numeric_provenance);
+    let stationary = build_stationary(&wire, numeric_provenance);
+    let multivariable = build_multivariable(&wire, symbolic_provenance);
+    let limits = build_limits(&wire, symbolic_provenance);
+    let intervals = build_intervals(
+        &wire,
+        &symmetry,
+        wire.periodicity.as_deref(),
+        numeric_provenance,
+    );
+    let additional = build_additional(&wire, symbolic_provenance, numeric_provenance);
+    let markers = build_markers(&wire, &var);
     let plot = match plot {
         Section::Ready(mut section) => {
             section.markers = markers;
@@ -1087,9 +1190,155 @@ pub fn analysis_from_wire(
         }
         other => other,
     };
-    let exact = matches!(provenance, Provenance::Exact);
+    let mut provenance_results = vec![ResultProvenance {
+        result: "Overview structure/family/parity".to_string(),
+        provenance: Provenance::Structural,
+        detail: Some("Read from the parsed input AST.".to_string()),
+    }];
+    let forms_ready = matches!(&forms, Section::Ready(section) if section.forms.iter().any(|form| form.status == FormStatus::Ready));
+    let derivatives_ready = matches!(&derivatives, Section::Ready(_));
+    if forms_ready || derivatives_ready {
+        provenance_results.push(ResultProvenance {
+            result: "Forms and derivatives (symbolic)".to_string(),
+            provenance: symbolic_provenance,
+            detail: if symbolic_provenance == Provenance::Exact {
+                Some(
+                    "Symbolic backend algebra; equivalent only on the original domain.".to_string(),
+                )
+            } else {
+                Some("Backend lacks symbolic evaluation.".to_string())
+            },
+        });
+    }
+    if matches!(&series, Section::Ready(_)) {
+        provenance_results.push(ResultProvenance {
+            result: "Taylor/Maclaurin series".to_string(),
+            provenance: symbolic_provenance,
+            detail: Some("Truncated polynomial from backend series expansion.".to_string()),
+        });
+    }
+    if let Section::Ready(roots_section) = &roots {
+        if roots_section
+            .real
+            .iter()
+            .chain(roots_section.complex.iter())
+            .any(|root| !root.expression.trim().is_empty())
+        {
+            provenance_results.push(ResultProvenance {
+                result: "Root symbolic expressions".to_string(),
+                provenance: symbolic_provenance,
+                detail: Some(
+                    "Symbolic root expressions come from the backend solver when available."
+                        .to_string(),
+                ),
+            });
+        }
+        if roots_section
+            .real
+            .iter()
+            .chain(roots_section.complex.iter())
+            .any(|root| {
+                root.approximation.is_some() || root.numeric.is_some() || root.interval.is_some()
+            })
+            || !roots_section.sign_changes.is_empty()
+        {
+            provenance_results.push(ResultProvenance {
+                result: "Root approximations, brackets, and sign changes".to_string(),
+                provenance: numeric_provenance,
+                detail: Some("Numeric approximations and sign samples; brackets are approximate, not certified exact isolating intervals.".to_string()),
+            });
+        }
+    }
+    if matches!(&stationary, Section::Ready(section) if !section.points.is_empty()) {
+        provenance_results.push(ResultProvenance {
+            result: "Stationary points and extrema classification".to_string(),
+            provenance: numeric_provenance,
+            detail: Some("Symbolic derivatives are evaluated with numeric tolerance; flat/higher-order points use the first nonzero derivative sign.".to_string()),
+        });
+    }
+    if matches!(&limits, Section::Ready(_)) {
+        provenance_results.push(ResultProvenance {
+            result: "Limits and asymptotes".to_string(),
+            provenance: symbolic_provenance,
+            detail: Some("Only finite limits become asymptotes; non-convergent or unevaluated limits are reported explicitly.".to_string()),
+        });
+    }
+    if matches!(&intervals, Section::Ready(_)) {
+        provenance_results.push(ResultProvenance {
+            result: "Intervals (monotonicity/concavity)".to_string(),
+            provenance: numeric_provenance,
+            detail: Some("Signs are determined from numeric interior samples.".to_string()),
+        });
+    }
+    if matches!(&plot, Section::Ready(_)) {
+        provenance_results.push(ResultProvenance {
+            result: "Plot curve samples".to_string(),
+            provenance: numeric_provenance,
+            detail: Some("Numerically sampled points from the backend plot routine.".to_string()),
+        });
+    }
+    if let Section::Ready(additional_section) = &additional {
+        if additional_section.polynomial.is_some()
+            || additional_section.antiderivative.is_some()
+            || additional_section.curvature.is_some()
+            || !additional_section.fixed_points.is_empty()
+            || !additional_section.removable_holes.is_empty()
+        {
+            provenance_results.push(ResultProvenance {
+                result: "Polynomial anatomy, antiderivative, curvature".to_string(),
+                provenance: symbolic_provenance,
+                detail: Some(
+                    "Symbolic backend results; antiderivatives omit integration constants."
+                        .to_string(),
+                ),
+            });
+        }
+        if !additional_section.notable_values.is_empty()
+            || additional_section.definite_integral.is_some()
+            || additional_section.arc_length.is_some()
+        {
+            provenance_results.push(ResultProvenance {
+                result: "Notable values, definite integral, arc length".to_string(),
+                provenance: numeric_provenance,
+                detail: Some(
+                    "Evaluated numerically; rounded display values are approximate.".to_string(),
+                ),
+            });
+        }
+    }
+    for (section_name, reason) in wire
+        .unsupported
+        .iter()
+        .map(|entry| (entry.section.clone(), entry.reason.clone()))
+    {
+        provenance_results.push(ResultProvenance {
+            result: section_name,
+            provenance: Provenance::Unsupported,
+            detail: Some(reason),
+        });
+    }
+    for gap in &wire.gaps {
+        provenance_results.push(ResultProvenance {
+            result: "Extended analysis gap".to_string(),
+            provenance: Provenance::NotComputed,
+            detail: Some(gap.clone()),
+        });
+    }
+    let has_exact = provenance_results
+        .iter()
+        .any(|entry| entry.provenance == Provenance::Exact);
+    let has_numeric = provenance_results
+        .iter()
+        .any(|entry| entry.provenance == Provenance::Numeric);
+    let overall = match (has_exact, has_numeric) {
+        (true, true) => Provenance::Mixed,
+        (true, false) => Provenance::Exact,
+        (false, true) => Provenance::Numeric,
+        (false, false) => Provenance::Unsupported,
+    };
     let provenance_section = ProvenanceSection {
-        exact,
+        overall,
+        results: provenance_results,
         backend_name: backend_name.to_string(),
         assumptions,
         warnings: wire.warnings.clone(),
@@ -1152,7 +1401,7 @@ fn build_forms(
     target: &InspectTarget,
     simplified: &Option<String>,
     wire: &InspectWire,
-    _capabilities: &BackendCapabilities,
+    symbolic_provenance: Provenance,
 ) -> Section<FormsSection> {
     if let Some(reason) = wire.unsupported_reason("forms") {
         return Section::Unsupported(reason);
@@ -1167,19 +1416,23 @@ fn build_forms(
             simplified.clone(),
             true,
             None,
+            FormStatus::Ready,
+            None,
+            symbolic_provenance,
         ));
         seen.insert(simplified.trim().to_string());
     }
+    let mut unavailable_forms = 0usize;
     for form in &wire.forms {
         let expression = form.expression.trim();
-        if expression.is_empty() {
-            continue;
-        }
         let kind = form.kind.trim();
-        if kind == "simplified" {
-            continue;
-        }
-        if !seen.insert(expression.to_string()) {
+        let status = match form.status.trim() {
+            "error" => FormStatus::Error,
+            "unsupported" | "not_computed" => FormStatus::Unsupported,
+            _ if expression.is_empty() => FormStatus::Unsupported,
+            _ => FormStatus::Ready,
+        };
+        if kind == "simplified" && status == FormStatus::Ready && simplified.is_some() {
             continue;
         }
         let label = if form.label.trim().is_empty() {
@@ -1187,13 +1440,53 @@ fn build_forms(
         } else {
             form.label.trim().to_string()
         };
-        forms.push(form_entry(
-            kind,
-            &label,
-            expression.to_string(),
-            form.preferred,
-            form.caveat.clone(),
-        ));
+        let reason = form
+            .reason
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                form.caveat
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_string)
+            })
+            .or_else(|| match status {
+                FormStatus::Ready => None,
+                FormStatus::Unsupported => {
+                    Some("The backend did not produce this equivalent form.".to_string())
+                }
+                FormStatus::Error => Some("The backend failed to compute this form.".to_string()),
+            });
+        if status == FormStatus::Ready {
+            if !seen.insert(expression.to_string()) {
+                continue;
+            }
+            forms.push(form_entry(
+                kind,
+                &label,
+                expression.to_string(),
+                form.preferred,
+                form.caveat.clone(),
+                status,
+                reason,
+                symbolic_provenance,
+            ));
+        } else {
+            unavailable_forms += 1;
+            forms.push(form_entry(
+                kind,
+                &label,
+                String::new(),
+                false,
+                form.caveat.clone(),
+                status,
+                reason,
+                Provenance::Unsupported,
+            ));
+        }
     }
     if let Some(taylor) = &wire.taylor {
         let polynomial = taylor.polynomial.trim();
@@ -1203,26 +1496,29 @@ fn build_forms(
                 "Series-equivalent form",
                 polynomial.to_string(),
                 false,
-                Some(
-                    "Equivalent only near the expansion point; finite truncation drops higher-order terms."
-                        .to_string(),
-                ),
+                Some(form_series_caveat()),
+                FormStatus::Ready,
+                None,
+                symbolic_provenance,
             ));
         }
     }
-    if simplified.is_none() && forms.is_empty() {
+    if simplified.is_none()
+        && forms.iter().all(|form| form.status != FormStatus::Ready)
+        && unavailable_forms == 0
+    {
         return Section::Unsupported(
             "The backend did not return a verified simplified or equivalent form for this expression."
                 .to_string(),
         );
     }
-    let caveat = if forms.is_empty() {
-        None
-    } else {
+    let caveat = if forms.iter().any(|form| form.status == FormStatus::Ready) {
         Some(
             "Equivalent forms assume matching domains; check denominators, logarithms, roots, and branch cuts before substituting."
                 .to_string(),
         )
+    } else {
+        None
     };
     Section::Ready(FormsSection {
         original: target.source.clone(),
@@ -1232,21 +1528,38 @@ fn build_forms(
     })
 }
 
+fn form_series_caveat() -> String {
+    "Equivalent only near the expansion point; finite truncation drops higher-order terms."
+        .to_string()
+}
+
+#[allow(clippy::too_many_arguments)]
 fn form_entry(
     kind: &str,
     label: &str,
     expression: String,
     preferred: bool,
     caveat: Option<String>,
+    status: FormStatus,
+    reason: Option<String>,
+    provenance: Provenance,
 ) -> FormEntry {
-    let friendly = friendly_expression(&expression);
-    let valid = matches!(parse(&friendly), Ok(Calculation::Expression(_)));
+    let friendly = if expression.trim().is_empty() {
+        String::new()
+    } else {
+        friendly_expression(&expression)
+    };
+    let valid =
+        status == FormStatus::Ready && matches!(parse(&friendly), Ok(Calculation::Expression(_)));
     FormEntry {
         kind: kind.to_string(),
         label: label.to_string(),
         expression,
         preferred,
         caveat,
+        status,
+        reason,
+        provenance,
         friendly_expression: friendly,
         friendly_valid: valid,
     }
@@ -1307,6 +1620,7 @@ fn build_plot(
     wire: &InspectWire,
     capabilities: &BackendCapabilities,
     backend_name: &str,
+    numeric_provenance: Provenance,
 ) -> Section<PlotSection> {
     if let Some(reason) = wire.unsupported_reason("plot") {
         return Section::Unsupported(reason);
@@ -1324,10 +1638,14 @@ fn build_plot(
     Section::Ready(PlotSection {
         data: plot,
         markers: Vec::new(),
+        provenance: numeric_provenance,
     })
 }
 
-fn build_derivatives(wire: &InspectWire) -> Section<DerivativesSection> {
+fn build_derivatives(
+    wire: &InspectWire,
+    symbolic_provenance: Provenance,
+) -> Section<DerivativesSection> {
     let mut derivatives = Vec::new();
     for (order, expression, simplified) in [
         (1, &wire.derivative1, &wire.derivative1_simplified),
@@ -1354,6 +1672,7 @@ fn build_derivatives(wire: &InspectWire) -> Section<DerivativesSection> {
             simplified,
             friendly_expression: friendly,
             friendly_valid: valid,
+            provenance: symbolic_provenance,
         });
     }
     if derivatives.is_empty() {
@@ -1382,7 +1701,11 @@ fn build_derivatives(wire: &InspectWire) -> Section<DerivativesSection> {
             note: interval.note.clone(),
         })
         .collect();
-    let inflection_points = wire.inflection_points.iter().map(point_entry).collect();
+    let inflection_points = wire
+        .inflection_points
+        .iter()
+        .map(|point| point_entry(point, Provenance::Numeric))
+        .collect();
     Section::Ready(DerivativesSection {
         derivatives,
         monotonicity,
@@ -1391,12 +1714,13 @@ fn build_derivatives(wire: &InspectWire) -> Section<DerivativesSection> {
     })
 }
 
-fn point_entry(point: &InspectPointWire) -> PointEntry {
+fn point_entry(point: &InspectPointWire, provenance: Provenance) -> PointEntry {
     PointEntry {
         expression: point.expression.clone(),
         numeric: point.numeric,
         y: point.y,
         classification: point.classification.clone(),
+        provenance,
     }
 }
 
@@ -1404,6 +1728,7 @@ fn build_series(
     wire: &InspectWire,
     taylor_point: &str,
     taylor_order: u32,
+    symbolic_provenance: Provenance,
 ) -> Section<SeriesSection> {
     if let Some(reason) = wire
         .unsupported_reason("taylor")
@@ -1439,29 +1764,50 @@ fn build_series(
         friendly_polynomial: friendly,
         friendly_valid: valid,
         remainder_note: taylor.remainder_note.clone(),
+        provenance: symbolic_provenance,
     })
 }
 
-fn root_entry(root: &InspectRootWire) -> RootEntry {
+fn root_entry(root: &InspectRootWire, provenance: Provenance) -> RootEntry {
     RootEntry {
         expression: root.expression.clone(),
         numeric: root.numeric,
         approximation: root.approximation.clone(),
         multiplicity: root.multiplicity,
         interval: root.interval.clone(),
+        provenance,
     }
 }
 
-fn build_roots(wire: &InspectWire) -> Section<RootsSection> {
+fn build_roots(
+    wire: &InspectWire,
+    symbolic_provenance: Provenance,
+    numeric_provenance: Provenance,
+) -> Section<RootsSection> {
     if let Some(reason) = wire.unsupported_reason("roots") {
         return Section::Unsupported(reason);
     }
-    if wire.real_roots.is_empty() && wire.complex_roots.is_empty() && wire.root_note.is_none() {
+    if wire.real_roots.is_empty()
+        && wire.complex_roots.is_empty()
+        && wire.root_note.is_none()
+        && wire.sign_changes.is_empty()
+    {
         return Section::Unsupported(
             "The backend returned no root information for this function.".to_string(),
         );
     }
-    let mut real: Vec<RootEntry> = wire.real_roots.iter().map(root_entry).collect();
+    let mut real: Vec<RootEntry> = wire
+        .real_roots
+        .iter()
+        .map(|root| {
+            let provenance = if root.expression.trim().is_empty() {
+                numeric_provenance
+            } else {
+                symbolic_provenance
+            };
+            root_entry(root, provenance)
+        })
+        .collect();
     real.sort_by(|left, right| match (left.numeric, right.numeric) {
         (Some(a), Some(b)) => a.total_cmp(&b),
         (Some(_), None) => std::cmp::Ordering::Less,
@@ -1470,18 +1816,21 @@ fn build_roots(wire: &InspectWire) -> Section<RootsSection> {
     });
     Section::Ready(RootsSection {
         real,
-        complex: wire.complex_roots.iter().map(root_entry).collect(),
+        complex: wire
+            .complex_roots
+            .iter()
+            .map(|root| root_entry(root, symbolic_provenance))
+            .collect(),
         note: wire.root_note.clone(),
+        sign_changes: wire.sign_changes.clone(),
     })
 }
 
 fn build_stationary(
     wire: &InspectWire,
-    unsupported: &Option<String>,
+    numeric_provenance: Provenance,
 ) -> Section<StationarySection> {
-    let section_unsupported = wire
-        .unsupported_reason("stationary")
-        .or_else(|| unsupported.clone());
+    let section_unsupported = wire.unsupported_reason("stationary");
     let points: Vec<StationaryEntry> = wire
         .stationary
         .iter()
@@ -1493,6 +1842,7 @@ fn build_stationary(
             classification: point.classification.clone(),
             second_derivative: point.second_derivative.clone(),
             note: point.note.clone(),
+            provenance: numeric_provenance,
         })
         .collect();
     let multivariable = wire.multivariable.as_ref().map(|mv| MultivariableSection {
@@ -1502,6 +1852,7 @@ fn build_stationary(
         eigenvalues: mv.eigenvalues.clone(),
         classification: mv.classification.clone(),
         note: mv.note.clone(),
+        provenance: numeric_provenance,
     });
     if points.is_empty() && multivariable.is_none() {
         if let Some(reason) = section_unsupported {
@@ -1527,7 +1878,10 @@ fn build_stationary(
     })
 }
 
-fn build_multivariable(wire: &InspectWire) -> Section<MultivariableSection> {
+fn build_multivariable(
+    wire: &InspectWire,
+    symbolic_provenance: Provenance,
+) -> Section<MultivariableSection> {
     if let Some(reason) = wire.unsupported_reason("multivariable") {
         return Section::Unsupported(reason);
     }
@@ -1539,15 +1893,17 @@ fn build_multivariable(wire: &InspectWire) -> Section<MultivariableSection> {
             eigenvalues: mv.eigenvalues.clone(),
             classification: mv.classification.clone(),
             note: mv.note.clone(),
+            provenance: symbolic_provenance,
         });
     }
     Section::Unsupported(
-        "Multivariable stationary-point/Hessian analysis is not implemented for single-variable inspection yet."
+        "Multivariable inspection (partial derivatives, gradient, Hessian, level curves, and constrained extrema) is not implemented; inspect(expr) currently accepts single-variable functions with exactly one free variable."
             .to_string(),
     )
 }
 
-fn build_limits(wire: &InspectWire, domain: &Option<String>) -> Section<LimitsSection> {
+fn build_limits(wire: &InspectWire, symbolic_provenance: Provenance) -> Section<LimitsSection> {
+    let domain = &wire.domain;
     if let Some(reason) = wire
         .unsupported_reason("limits")
         .or_else(|| wire.unsupported_reason("asymptotes"))
@@ -1583,6 +1939,8 @@ fn build_limits(wire: &InspectWire, domain: &Option<String>) -> Section<LimitsSe
         continuity: wire.continuity.clone(),
         differentiability: wire.differentiability.clone(),
         range_note: wire.range_note.clone(),
+        gaps: wire.gaps.clone(),
+        provenance: symbolic_provenance,
     })
 }
 
@@ -1590,6 +1948,7 @@ fn build_intervals(
     wire: &InspectWire,
     symmetry: &[String],
     periodicity: Option<&str>,
+    numeric_provenance: Provenance,
 ) -> Section<IntervalsSection> {
     if let Some(reason) = wire.unsupported_reason("intervals") {
         return Section::Unsupported(reason);
@@ -1627,10 +1986,15 @@ fn build_intervals(
             .collect(),
         symmetry: symmetry.to_vec(),
         periodicity: periodicity.map(str::to_string),
+        provenance: numeric_provenance,
     })
 }
 
-fn build_additional(wire: &InspectWire) -> Section<AdditionalSection> {
+fn build_additional(
+    wire: &InspectWire,
+    symbolic_provenance: Provenance,
+    numeric_provenance: Provenance,
+) -> Section<AdditionalSection> {
     if let Some(reason) = wire.unsupported_reason("additional") {
         return Section::Unsupported(reason);
     }
@@ -1677,16 +2041,20 @@ fn build_additional(wire: &InspectWire) -> Section<AdditionalSection> {
         curvature: wire.curvature.clone(),
         fixed_points: wire.fixed_points.clone(),
         removable_holes: wire.removable_holes.clone(),
+        notable_values_provenance: numeric_provenance,
+        integral_provenance: numeric_provenance,
+        symbolic_provenance,
+        gaps: wire.gaps.clone(),
     })
 }
 
-fn build_markers(wire: &InspectWire) -> Vec<PlotMarker> {
+fn build_markers(wire: &InspectWire, var: &str) -> Vec<PlotMarker> {
     let mut markers = Vec::new();
     for root in &wire.real_roots {
         if let Some(x) = root.numeric {
             let label = match root.multiplicity {
-                Some(m) if m > 1 => format!("x ≈ {:.6} (multiplicity {m})", round6(x)),
-                _ => format!("x ≈ {:.6}", round6(x)),
+                Some(m) if m > 1 => format!("{} ≈ {:.6} (multiplicity {m})", var, round6(x)),
+                _ => format!("{} ≈ {:.6}", var, round6(x)),
             };
             markers.push(PlotMarker {
                 kind: MarkerKind::Root,
@@ -1721,8 +2089,8 @@ fn build_markers(wire: &InspectWire) -> Vec<PlotMarker> {
             kind,
             x: Some(x),
             y: point.y_numeric,
-            label: format!("x ≈ {:.6}", round6(x)),
-            detail: format!("{} · f(x) = {}", point.classification, point.y),
+            label: format!("{} ≈ {:.6}", var, round6(x)),
+            detail: format!("{} · f({var}) = {}", point.classification, point.y),
         });
     }
     for point in &wire.inflection_points {
@@ -1738,7 +2106,7 @@ fn build_markers(wire: &InspectWire) -> Vec<PlotMarker> {
                 kind: MarkerKind::Inflection,
                 x: Some(x),
                 y: point.y,
-                label: format!("x ≈ {:.6}", round6(x)),
+                label: format!("{} ≈ {:.6}", var, round6(x)),
                 detail: point.classification.clone(),
             });
         }
@@ -1901,18 +2269,10 @@ fn polynomial_degree(expr: &Expr, variable: &str) -> Option<u32> {
         Expr::Ident { name, .. } => {
             if name == variable {
                 Some(1)
-            } else if crate::mathlang::names::is_reserved_constant_name(name)
-                || name.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
-            {
-                // Other symbolic names are treated as constants for the
-                // structural summary only when no other variable exists; the
-                // command already requires one free variable.
-                if name == variable {
-                    Some(1)
-                } else {
-                    Some(0)
-                }
             } else {
+                // Other symbolic/constant names are treated as constants for
+                // the structural summary only; the command already requires
+                // exactly one free variable.
                 Some(0)
             }
         }
@@ -1995,8 +2355,13 @@ fn compute_parity(expr: &Expr, variable: &str) -> Parity {
                     _ => Parity::Neither,
                 },
                 BinaryOp::Pow => match constant_u32(rhs) {
-                    Some(exponent) if exponent % 2 == 0 => Parity::Even,
-                    Some(_) => left,
+                    Some(0) => Parity::Even,
+                    Some(exponent) => match left {
+                        Parity::Even => Parity::Even,
+                        Parity::Odd if exponent % 2 == 0 => Parity::Even,
+                        Parity::Odd => Parity::Odd,
+                        Parity::Neither => Parity::Neither,
+                    },
                     None => Parity::Neither,
                 },
                 BinaryOp::Cross => Parity::Neither,
@@ -2064,7 +2429,11 @@ pub fn roots_csv(roots: &RootsSection, var: &str) -> String {
     let mut out = format!("{var},kind,expression,approximation,multiplicity,interval\n");
     for (kind, entries) in [("real", &roots.real), ("complex", &roots.complex)] {
         for root in entries {
-            out.push_str(&csv_field(&root.expression));
+            let numeric = root
+                .numeric
+                .map(|value| value.to_string())
+                .unwrap_or_default();
+            out.push_str(&csv_field(&numeric));
             out.push(',');
             out.push_str(kind);
             out.push(',');
@@ -2092,8 +2461,8 @@ fn csv_field(value: &str) -> String {
 }
 
 /// Deterministic plain-text summary for one stationary-point table.
-pub fn stationary_csv(points: &[StationaryEntry]) -> String {
-    let mut out = "x,y,classification,second_derivative\n".to_string();
+pub fn stationary_csv(points: &[StationaryEntry], var: &str) -> String {
+    let mut out = format!("{var},f({var}),classification,second_derivative\n");
     for point in points {
         out.push_str(&csv_field(&point.x));
         out.push(',');

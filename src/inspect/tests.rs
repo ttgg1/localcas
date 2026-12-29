@@ -259,7 +259,7 @@ fn analysis_from_wire_exposes_all_sections_markers_and_csv() {
         panic!("stationary ready");
     };
     assert_eq!(stationary.points[0].classification, "local maximum");
-    assert!(stationary_csv(&stationary.points).contains("local maximum"));
+    assert!(stationary_csv(&stationary.points, "x").contains("local maximum"));
 
     let Section::Ready(limits) = &analysis.limits else {
         panic!("limits ready");
@@ -280,7 +280,8 @@ fn analysis_from_wire_exposes_all_sections_markers_and_csv() {
     let Section::Ready(provenance) = &analysis.provenance else {
         panic!("provenance ready");
     };
-    assert!(provenance.exact);
+    assert_eq!(provenance.overall, Provenance::Mixed);
+    assert!(!provenance.results.is_empty());
     assert_eq!(provenance.warnings, vec!["sample warning".to_string()]);
     assert!(matches!(
         analysis.multivariable,
@@ -318,6 +319,20 @@ fn sympy_wire_reports_plot_unsupported_honestly() {
     assert!(analysis.series.is_ready());
     assert!(analysis.roots.is_ready());
     assert!(analysis.stationary.is_ready());
+    let Section::Ready(provenance) = &analysis.provenance else {
+        panic!("provenance ready");
+    };
+    assert!(
+        !provenance
+            .results
+            .iter()
+            .any(|result| result.result.contains("Plot curve samples")),
+        "unsupported plot must not be recorded as numeric plot samples"
+    );
+    assert!(provenance
+        .results
+        .iter()
+        .any(|result| { result.result == "plot" && result.provenance == Provenance::Unsupported }));
 }
 
 #[test]
@@ -344,8 +359,15 @@ fn unsupported_backend_shows_overview_and_explicit_unsupported_sections() {
     ));
     assert!(matches!(
         analysis.provenance,
-        Section::Ready(ref section) if !section.exact && !section.warnings.is_empty()
+        Section::Ready(ref section) if section.overall == Provenance::Unsupported && !section.warnings.is_empty()
     ));
+    let Section::Ready(provenance) = &analysis.provenance else {
+        panic!("provenance ready");
+    };
+    assert!(provenance
+        .results
+        .iter()
+        .all(|result| result.provenance == Provenance::Unsupported));
 }
 
 #[test]
@@ -373,4 +395,185 @@ fn wire_json_roundtrips_with_defaults() {
     assert_eq!(parsed, wire);
     let minimal: InspectWire = serde_json::from_str("{}").unwrap();
     assert_eq!(minimal, InspectWire::default());
+}
+
+#[test]
+fn parity_composition_handles_shifted_bases_and_forms() {
+    assert_eq!(structural_summary("(x + 1)^2", "x").1, None);
+    assert_eq!(
+        structural_summary("(x^2 + 1)^2", "x").1.as_deref(),
+        Some("even")
+    );
+    assert_eq!(
+        structural_summary("(sin(x))^2", "x").1.as_deref(),
+        Some("even")
+    );
+    assert_eq!(structural_summary("(x + 1)^3", "x").1, None);
+    assert_eq!(
+        structural_summary("(x^3 + x)^3", "x").1.as_deref(),
+        Some("odd")
+    );
+}
+
+#[test]
+fn target_eligibility_shared_between_command_card_and_next_steps() {
+    let command = parse_inspect_command("inspect(x + i)")
+        .expect("parse")
+        .expect("inspect target");
+    assert_eq!(command.variable, "x");
+    let card = target_for_input("x + i").expect("card target");
+    assert_eq!(card.variable, "x");
+    let next = crate::assist::next_steps::inspect_function_target("x + i").expect("next steps");
+    assert_eq!(next.1, "x");
+    assert!(parse_inspect_command("inspect(x + y)").is_err());
+    assert!(target_for_input("x + y").is_none());
+}
+
+#[test]
+fn roots_csv_header_columns_match_rows_and_include_numeric_value() {
+    let wire = base_wire();
+    let analysis = analysis_from_wire(
+        &target(),
+        BackendId::Sage,
+        "SageMath",
+        &BackendCapabilities::sage(),
+        [-5.0, 5.0],
+        "0",
+        3,
+        None,
+        1,
+        wire,
+    );
+    let Section::Ready(roots) = &analysis.roots else {
+        panic!("roots ready");
+    };
+    fn csv_columns(line: &str) -> Vec<String> {
+        let mut columns = Vec::new();
+        let mut current = String::new();
+        let mut quoted = false;
+        let mut chars = line.chars().peekable();
+        while let Some(ch) = chars.next() {
+            match ch {
+                '"' if quoted && chars.peek() == Some(&'"') => {
+                    current.push('"');
+                    chars.next();
+                }
+                '"' => quoted = !quoted,
+                ',' if !quoted => {
+                    columns.push(std::mem::take(&mut current));
+                }
+                _ => current.push(ch),
+            }
+        }
+        columns.push(current);
+        columns
+    }
+    let csv = roots_csv(roots, "x");
+    let header = csv_columns(csv.lines().next().unwrap());
+    assert_eq!(header.len(), 6);
+    for line in csv.lines().skip(1) {
+        let columns = csv_columns(line);
+        assert_eq!(columns.len(), header.len(), "line: {line}");
+    }
+    let first_real = csv_columns(csv.lines().nth(1).unwrap());
+    assert_eq!(first_real[0], "0");
+    assert_eq!(first_real[1], "real");
+    assert_eq!(first_real[2], "0");
+}
+
+#[test]
+fn per_result_provenance_and_explicit_gaps_are_honest() {
+    let mut wire = base_wire();
+    wire.gaps = vec!["Plot overlays are not computed in Inspect.".to_string()];
+    wire.forms = vec![InspectFormWire {
+        kind: "partial_fractions".to_string(),
+        label: "Partial fractions".to_string(),
+        expression: String::new(),
+        preferred: false,
+        caveat: None,
+        status: "error".to_string(),
+        reason: Some("Failed: unsupported input".to_string()),
+    }];
+    wire.simplified = None;
+    wire.taylor = None;
+    let analysis = analysis_from_wire(
+        &target(),
+        BackendId::Sage,
+        "SageMath",
+        &BackendCapabilities::sage(),
+        [-5.0, 5.0],
+        "0",
+        3,
+        None,
+        1,
+        wire,
+    );
+    let Section::Ready(forms) = &analysis.forms else {
+        panic!("forms should stay Ready with explicit failed form");
+    };
+    assert_eq!(forms.forms.len(), 1);
+    assert_eq!(forms.forms[0].status, FormStatus::Error);
+    assert_eq!(forms.forms[0].provenance, Provenance::Unsupported);
+    assert!(forms.forms[0]
+        .reason
+        .as_deref()
+        .is_some_and(|reason| reason.contains("Failed")));
+    let Section::Ready(limits) = &analysis.limits else {
+        panic!("limits ready");
+    };
+    assert_eq!(
+        limits.gaps,
+        vec!["Plot overlays are not computed in Inspect."]
+    );
+    let Section::Ready(provenance) = &analysis.provenance else {
+        panic!("provenance ready");
+    };
+    assert!(provenance.results.iter().any(|result| {
+        result.provenance == Provenance::Numeric
+            && (result.result.contains("Notable values")
+                || result.result.contains("Root approximations"))
+    }));
+    assert!(provenance.results.iter().any(|result| {
+        result.result == "Extended analysis gap" && result.provenance == Provenance::NotComputed
+    }));
+    assert!(provenance.results.iter().any(|result| {
+        result.provenance == Provenance::Structural && result.result.contains("Overview")
+    }));
+}
+
+#[test]
+fn markers_and_details_thread_the_inspection_variable() {
+    let target = InspectTarget {
+        source: "t^3 - t".to_string(),
+        variable: "t".to_string(),
+    };
+    let mut wire = base_wire();
+    wire.var = "t".to_string();
+    let analysis = analysis_from_wire(
+        &target,
+        BackendId::Sage,
+        "SageMath",
+        &BackendCapabilities::sage(),
+        [-5.0, 5.0],
+        "0",
+        3,
+        None,
+        1,
+        wire,
+    );
+    let Section::Ready(plot) = &analysis.plot else {
+        panic!("plot ready");
+    };
+    assert!(plot
+        .markers
+        .iter()
+        .any(|marker| marker.label.starts_with("t ≈")));
+    assert!(plot
+        .markers
+        .iter()
+        .all(|marker| !marker.label.starts_with("x ≈")));
+    let Section::Ready(stationary) = &analysis.stationary else {
+        panic!("stationary ready");
+    };
+    assert!(!stationary.points.is_empty());
 }

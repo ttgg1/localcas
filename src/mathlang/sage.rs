@@ -44,17 +44,9 @@ pub fn inspect_to_sage(
         sage_string_literal(var),
         point_code,
         order,
-        format_inspect_number(range[0]),
-        format_inspect_number(range[1])
+        crate::mathlang::format_number(range[0]),
+        crate::mathlang::format_number(range[1])
     ))
-}
-
-fn format_inspect_number(value: f64) -> String {
-    if value.fract() == 0.0 && value.abs() < 1e15 {
-        format!("{value:.1}")
-    } else {
-        format!("{value}")
-    }
 }
 
 pub fn expr_to_sage(expr: &Expr) -> String {

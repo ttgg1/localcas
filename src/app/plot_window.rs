@@ -3,7 +3,11 @@
 //! fallback UI. Window state lives in pure [`crate::plot::PlotWindows`]; this
 //! module only renders and applies UI actions.
 
-use egui_plot::{AxisHints, HLine, HoverPosition, Plot, PlotMemory, VLine};
+use egui_plot::{
+    AxisHints, HLine, HoverPosition, LineStyle, MarkerShape, Plot, PlotMemory, Points, Text, VLine,
+};
+
+use crate::inspect::{MarkerKind, PlotMarker};
 
 use crate::plot::{
     format_parameter_value, is_series_visible, nearest_plot_point, plot_data_to_csv_visible,
@@ -839,6 +843,290 @@ fn bounds_differ(left: Option<PlotBounds>, right: PlotBounds) -> bool {
         && close(left.y_max, right.y_max))
 }
 
+fn marker_shape(kind: MarkerKind) -> MarkerShape {
+    match kind {
+        MarkerKind::Root => MarkerShape::Diamond,
+        MarkerKind::Minimum => MarkerShape::Up,
+        MarkerKind::Maximum => MarkerShape::Down,
+        MarkerKind::StationaryInflection => MarkerShape::Cross,
+        MarkerKind::Inflection => MarkerShape::Square,
+        MarkerKind::Saddle => MarkerShape::Plus,
+        MarkerKind::CriticalPoint => MarkerShape::Circle,
+        MarkerKind::VerticalAsymptote => MarkerShape::Cross,
+        MarkerKind::HorizontalAsymptote => MarkerShape::Asterisk,
+        MarkerKind::Discontinuity => MarkerShape::Cross,
+    }
+}
+
+/// Shared plot-canvas description used by both the history interactive plot
+/// window and the Inspect plot card/window, so navigation, theme, range,
+/// visibility, hover, and marker behavior stay unified.
+pub(crate) struct SharedPlotCanvas<'a> {
+    pub widget_id: egui::Id,
+    pub height: f32,
+    pub var: &'a str,
+    pub data: Option<&'a crate::plot::PlotData>,
+    pub series_visibility: &'a [bool],
+    pub markers: &'a [PlotMarker],
+    pub selected_marker: Option<usize>,
+    pub view: PlotView,
+    pub hide_curves: bool,
+}
+
+pub(crate) struct SharedPlotOutcome {
+    pub hover_position: Option<[f64; 2]>,
+    pub hover_readout: String,
+    pub clicked_marker: Option<usize>,
+    pub double_clicked: bool,
+    pub contains_pointer: bool,
+    pub dragged: bool,
+    pub drag_stopped: bool,
+    pub bounds: Option<PlotBounds>,
+}
+
+pub(crate) fn draw_shared_plot_canvas(
+    ui: &mut egui::Ui,
+    scheme: &ColorScheme,
+    canvas: SharedPlotCanvas<'_>,
+) -> SharedPlotOutcome {
+    let widget_id = canvas.widget_id;
+    let height = canvas.height;
+    let axes_color = color32(scheme.plot.axes);
+    let axes_width = scheme.plot.axes_width.max(1) as f32;
+    let var = canvas.var.to_string();
+    let var_for_label = var.clone();
+    let data = canvas.data;
+    let visibility = canvas.series_visibility;
+    let markers = canvas.markers;
+    let selected_marker = canvas.selected_marker;
+    let view = canvas.view;
+    let hide_curves = canvas.hide_curves;
+    let apply_state_bounds = view.auto_fit || PlotMemory::load(ui.ctx(), widget_id).is_none();
+    let state_bounds = view.bounds;
+
+    let scope_response = ui.scope(|ui| {
+        let visuals = ui.visuals_mut();
+        visuals.extreme_bg_color = color32(scheme.plot.background);
+        visuals.override_text_color = Some(color32(scheme.plot.axes_label));
+        visuals.widgets.noninteractive.bg_stroke =
+            egui::Stroke::new(1.0, color32(scheme.plot.axes));
+
+        let x_axis = AxisHints::new_x()
+            .label(var.clone())
+            .tick_label_color(color32(scheme.plot.tick_label));
+        let y_axis = AxisHints::new_y()
+            .label("y")
+            .tick_label_color(color32(scheme.plot.tick_label));
+        let mut plot = Plot::new(widget_id)
+            .id(widget_id)
+            .height(height)
+            .auto_bounds(false)
+            .show_background(true)
+            .show_axes(true)
+            .show_grid(view.grid)
+            .grid_color(color32(scheme.plot.grid))
+            .cursor_color(axes_color)
+            .custom_x_axes(vec![x_axis])
+            .custom_y_axes(vec![y_axis])
+            .label_formatter(move |position| {
+                let point = match position {
+                    HoverPosition::NearDataPoint { position, .. }
+                    | HoverPosition::Elsewhere { position } => *position,
+                };
+                let target = [point.x, point.y];
+                let nearest = data.and_then(|data| nearest_plot_point(data, visibility, target));
+                let mut text = format_hover_readout(&var_for_label, target, nearest.as_ref());
+                if let Some(marker) = markers.iter().find(|marker| {
+                    marker.x.is_some_and(|x| (x - point.x).abs() < 0.05)
+                        && marker.y.is_none_or(|y| (y - point.y).abs() < 0.25)
+                }) {
+                    text.push_str(&format!(
+                        " · {} {}",
+                        marker.kind.glyph(),
+                        marker.kind.label()
+                    ));
+                }
+                Some(text)
+            });
+        if view.equal_aspect {
+            plot = plot.data_aspect(1.0);
+        }
+
+        plot.show(ui, |plot_ui| {
+            if apply_state_bounds {
+                if let Some(bounds) = state_bounds {
+                    plot_ui.set_plot_bounds(bounds_to_plot(bounds));
+                }
+            }
+            let vertical_axis = VLine::new("y-axis", 0.0)
+                .color(axes_color)
+                .width(axes_width);
+            let horizontal_axis = HLine::new("x-axis", 0.0)
+                .color(axes_color)
+                .width(axes_width);
+            plot_ui.add(vertical_axis);
+            plot_ui.add(horizontal_axis);
+
+            if !hide_curves {
+                if let Some(data) = data {
+                    for (index, series) in data.series.iter().enumerate() {
+                        if !is_series_visible(visibility, index) {
+                            continue;
+                        }
+                        let points: Vec<[f64; 2]> = series
+                            .points
+                            .iter()
+                            .map(|point| [point.x, point.y])
+                            .collect();
+                        plot_ui.line(
+                            egui_plot::Line::new(series_display_label(series, index), points)
+                                .color(curve_color(scheme, index))
+                                .width(CURVE_LINE_WIDTH)
+                                .id(("localcas_shared_plot_series", widget_id, index)),
+                        );
+                    }
+                }
+            }
+            for (index, marker) in markers.iter().enumerate() {
+                let color = curve_color(scheme, index + 1);
+                let highlight = selected_marker == Some(index);
+                match marker.kind {
+                    MarkerKind::VerticalAsymptote | MarkerKind::Discontinuity => {
+                        if let Some(x) = marker.x {
+                            let style = if marker.kind == MarkerKind::Discontinuity {
+                                LineStyle::dotted_dense()
+                            } else {
+                                LineStyle::dashed_dense()
+                            };
+                            plot_ui.add(
+                                VLine::new(
+                                    format!("{} {}", marker.kind.glyph(), marker.kind.label()),
+                                    x,
+                                )
+                                .color(color)
+                                .width(if highlight { 2.5 } else { 1.5 })
+                                .style(style)
+                                .allow_hover(true),
+                            );
+                        }
+                    }
+                    MarkerKind::HorizontalAsymptote => {
+                        if let Some(y) = marker.y {
+                            plot_ui.add(
+                                HLine::new(
+                                    format!("{} {}", marker.kind.glyph(), marker.kind.label()),
+                                    y,
+                                )
+                                .color(color)
+                                .width(if highlight { 2.5 } else { 1.5 })
+                                .style(LineStyle::dashed_dense())
+                                .allow_hover(true),
+                            );
+                        }
+                    }
+                    _ => {
+                        if let (Some(x), Some(y)) = (marker.x, marker.y) {
+                            plot_ui.add(
+                                Points::new(
+                                    format!("{} {}", marker.kind.glyph(), marker.kind.label()),
+                                    vec![[x, y]],
+                                )
+                                .shape(marker_shape(marker.kind))
+                                .radius(if highlight { 8.0 } else { 6.0 })
+                                .color(color)
+                                .filled(true)
+                                .highlight(highlight)
+                                .allow_hover(true)
+                                .id((
+                                    "localcas_shared_plot_marker",
+                                    widget_id,
+                                    index,
+                                )),
+                            );
+                            if highlight {
+                                plot_ui.text(
+                                    Text::new(
+                                        "selected marker",
+                                        egui_plot::PlotPoint::new(x, y),
+                                        marker.label.clone(),
+                                    )
+                                    .color(color32(scheme.plot.axes_label)),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        })
+    });
+    let plot_response = scope_response.inner;
+    let transform = plot_response.transform;
+    let response = plot_response.response;
+
+    let hover_position = response.hover_pos().map(|pointer| {
+        let point = transform.value_from_position(pointer);
+        [point.x, point.y]
+    });
+    let hover_readout = hover_position
+        .map(|target| {
+            let nearest = data.and_then(|data| nearest_plot_point(data, visibility, target));
+            format_hover_readout(&var, target, nearest.as_ref())
+        })
+        .unwrap_or_else(|| {
+            "Hover over the plot for coordinates and nearest series point".to_string()
+        });
+
+    let clicked_marker = if response.clicked() {
+        response.hover_pos().and_then(|pointer| {
+            let mut best: Option<(usize, f32)> = None;
+            for (index, marker) in markers.iter().enumerate() {
+                let distance = if let (Some(x), Some(y)) = (marker.x, marker.y) {
+                    let pos = transform.position_from_point(&egui_plot::PlotPoint::new(x, y));
+                    Some(pos.distance(pointer))
+                } else if matches!(
+                    marker.kind,
+                    MarkerKind::VerticalAsymptote | MarkerKind::Discontinuity
+                ) {
+                    marker.x.map(|x| {
+                        let bounds = *transform.bounds();
+                        let pos = transform
+                            .position_from_point(&egui_plot::PlotPoint::new(x, bounds.min()[1]));
+                        (pos.x - pointer.x).abs()
+                    })
+                } else if marker.kind == MarkerKind::HorizontalAsymptote {
+                    marker.y.map(|y| {
+                        let bounds = *transform.bounds();
+                        let pos = transform
+                            .position_from_point(&egui_plot::PlotPoint::new(bounds.min()[0], y));
+                        (pos.y - pointer.y).abs()
+                    })
+                } else {
+                    None
+                };
+                if let Some(distance) = distance {
+                    if distance <= 12.0 && best.is_none_or(|(_, existing)| distance < existing) {
+                        best = Some((index, distance));
+                    }
+                }
+            }
+            best.map(|(index, _)| index)
+        })
+    } else {
+        None
+    };
+
+    SharedPlotOutcome {
+        hover_position,
+        hover_readout,
+        clicked_marker,
+        double_clicked: response.double_clicked(),
+        contains_pointer: response.contains_pointer(),
+        dragged: response.dragged(),
+        drag_stopped: response.drag_stopped(),
+        bounds: plot_bounds_from_egui(transform.bounds()),
+    }
+}
+
 fn draw_plot_canvas(
     ui: &mut egui::Ui,
     windows: &mut PlotWindows,
@@ -847,117 +1135,31 @@ fn draw_plot_canvas(
 ) {
     let height = plot_canvas_height(ui.available_width(), ui.available_height());
     let widget_id = plot_widget_id(entry_id);
-    let axes_color = color32(scheme.plot.axes);
-    let axes_width = scheme.plot.axes_width.max(1) as f32;
-
-    let (plot_response, plot_transform, equal_aspect) = {
-        let Some(window) = windows.get(entry_id) else {
-            return;
-        };
-        let apply_state_bounds =
-            window.view.auto_fit || PlotMemory::load(ui.ctx(), widget_id).is_none();
-        let state_bounds = window.view.bounds;
-        let visibility = window.series_visibility.clone();
+    let Some(window) = windows.get(entry_id) else {
+        return;
+    };
+    let equal_aspect = window.view.equal_aspect;
+    let outcome = {
         let data = window.last_valid_data.as_ref();
         let hide_curves = window.backend_error.is_some();
-        let var = window.spec.var.clone();
-        let filter_data = data;
-        let filter_visibility = visibility.clone();
-        let var_for_label = var.clone();
-        let equal_aspect = window.view.equal_aspect;
-        let grid = window.view.grid;
-
-        let response = ui.scope(|ui| {
-            let visuals = ui.visuals_mut();
-            visuals.extreme_bg_color = color32(scheme.plot.background);
-            visuals.override_text_color = Some(color32(scheme.plot.axes_label));
-            visuals.widgets.noninteractive.bg_stroke =
-                egui::Stroke::new(1.0, color32(scheme.plot.axes));
-
-            let x_axis = AxisHints::new_x()
-                .label(var.clone())
-                .tick_label_color(color32(scheme.plot.tick_label));
-            let y_axis = AxisHints::new_y()
-                .label("y")
-                .tick_label_color(color32(scheme.plot.tick_label));
-            let mut plot = Plot::new(("localcas_plot", entry_id))
-                .id(widget_id)
-                .height(height)
-                .auto_bounds(false)
-                .show_background(true)
-                .show_axes(true)
-                .show_grid(grid)
-                .grid_color(color32(scheme.plot.grid))
-                .cursor_color(axes_color)
-                .custom_x_axes(vec![x_axis])
-                .custom_y_axes(vec![y_axis])
-                .label_formatter(move |position| {
-                    let point = match position {
-                        HoverPosition::NearDataPoint { position, .. }
-                        | HoverPosition::Elsewhere { position } => *position,
-                    };
-                    let target = [point.x, point.y];
-                    let nearest = filter_data
-                        .and_then(|data| nearest_plot_point(data, &filter_visibility, target));
-                    Some(format_hover_readout(
-                        &var_for_label,
-                        target,
-                        nearest.as_ref(),
-                    ))
-                });
-            if equal_aspect {
-                plot = plot.data_aspect(1.0);
-            }
-
-            plot.show(ui, |plot_ui| {
-                if apply_state_bounds {
-                    if let Some(bounds) = state_bounds {
-                        plot_ui.set_plot_bounds(bounds_to_plot(bounds));
-                    }
-                }
-                let vertical_axis = VLine::new("y-axis", 0.0)
-                    .color(axes_color)
-                    .width(axes_width);
-                let horizontal_axis = HLine::new("x-axis", 0.0)
-                    .color(axes_color)
-                    .width(axes_width);
-                plot_ui.add(vertical_axis);
-                plot_ui.add(horizontal_axis);
-
-                if !hide_curves {
-                    if let Some(data) = data {
-                        for (index, series) in data.series.iter().enumerate() {
-                            if !is_series_visible(&visibility, index) {
-                                continue;
-                            }
-                            let points: Vec<[f64; 2]> = series
-                                .points
-                                .iter()
-                                .map(|point| [point.x, point.y])
-                                .collect();
-                            let line =
-                                egui_plot::Line::new(series_display_label(series, index), points)
-                                    .color(curve_color(scheme, index))
-                                    .width(CURVE_LINE_WIDTH)
-                                    .id(("localcas_plot_series", entry_id, index));
-                            plot_ui.line(line);
-                        }
-                    }
-                }
-            })
-        });
-        (
-            response.inner.response,
-            response.inner.transform,
-            equal_aspect,
+        draw_shared_plot_canvas(
+            ui,
+            scheme,
+            SharedPlotCanvas {
+                widget_id,
+                height,
+                var: &window.spec.var,
+                data,
+                series_visibility: &window.series_visibility,
+                markers: &[],
+                selected_marker: None,
+                view: window.view,
+                hide_curves,
+            },
         )
     };
 
-    let hover_position = plot_response.hover_pos().map(|pointer| {
-        let point = plot_transform.value_from_position(pointer);
-        [point.x, point.y]
-    });
-    if let Some(target) = hover_position {
+    if let Some(target) = outcome.hover_position {
         let nearest = windows.get(entry_id).and_then(|window| {
             window
                 .last_valid_data
@@ -982,21 +1184,21 @@ fn draw_plot_canvas(
     let current_auto_fit = windows
         .get(entry_id)
         .is_some_and(|window| window.view.auto_fit);
-    if plot_response.double_clicked() {
+    if outcome.double_clicked {
         let _ = windows.reset_view(entry_id);
         return;
     }
 
-    let actual = plot_bounds_from_egui(plot_transform.bounds());
+    let actual = outcome.bounds;
     let state_bounds = windows.get(entry_id).and_then(|window| window.view.bounds);
     if let Some(actual) = actual {
-        let wheel_or_zoom = plot_response.contains_pointer()
+        let wheel_or_zoom = outcome.contains_pointer
             && ui.input(|input| {
                 input.zoom_delta() != 1.0 || input.smooth_scroll_delta() != egui::Vec2::ZERO
             });
-        let pointer_drag = plot_response.dragged() || plot_response.drag_stopped();
+        let pointer_drag = outcome.dragged || outcome.drag_stopped;
         let axis_or_pointer_change =
-            plot_response.contains_pointer() && ui.input(|input| input.pointer.any_down());
+            outcome.contains_pointer && ui.input(|input| input.pointer.any_down());
         let changed = bounds_differ(state_bounds, actual);
         if pointer_drag
             || wheel_or_zoom

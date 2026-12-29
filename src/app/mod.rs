@@ -982,6 +982,7 @@ impl LocalCasApp {
     pub(crate) fn invalidate_result_cache(&mut self) {
         self.result_cache.clear();
         self.pending_result_keys.clear();
+        self.inspect.cache.clear();
         self.session_revision = self.session_revision.wrapping_add(1);
     }
 

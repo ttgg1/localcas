@@ -1094,3 +1094,61 @@ fn inspect_helper_returns_structured_analysis_and_plot_data() {
         wire.forms
     );
 }
+
+#[test]
+fn inspect_helper_keeps_real_stationary_flat_extrema_and_nonconvergent_limits_honest() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+    let mut run = |id: u64, input: &str| {
+        let compiled = localcas::mathlang::compile(input).expect("compile inspect");
+        h.submit(eval_req(
+            id,
+            EvalKind::Expression,
+            &compiled.sage_code,
+            None,
+        ));
+        expect_started(&mut h, id);
+        *expect_completed(&mut h, id)
+            .expect("inspect completes")
+            .inspect_data
+            .expect("inspect payload")
+    };
+    let odd = run(902, "inspect(x^3 + x)");
+    assert!(
+        odd.stationary.is_empty(),
+        "complex critical roots must never become real stationary points: {:?}",
+        odd.stationary
+    );
+    let quartic = run(903, "inspect(x^4)");
+    assert_eq!(quartic.stationary.len(), 1);
+    assert_eq!(quartic.stationary[0].classification, "local minimum");
+    assert!(quartic.real_roots.iter().any(|root| root
+        .interval
+        .as_deref()
+        .is_some_and(|value| value.starts_with('['))));
+    assert!(!quartic.sign_changes.is_empty());
+    assert!(!quartic.gaps.is_empty());
+    let oscillatory = run(904, "inspect(sin(x))");
+    assert!(oscillatory
+        .limits
+        .iter()
+        .all(|limit| limit.kind == "nonconvergent"));
+    assert!(
+        oscillatory
+            .asymptotes
+            .iter()
+            .all(|asymptote| asymptote.kind != "horizontal"),
+        "oscillatory limits must not become horizontal asymptotes: {:?}",
+        oscillatory.asymptotes
+    );
+    let poly = run(905, "inspect(x^2 - 1)");
+    assert!(poly
+        .forms
+        .iter()
+        .any(|form| form.status == "unsupported" || form.status == "error"));
+    assert!(poly
+        .forms
+        .iter()
+        .filter(|form| form.status == "ok")
+        .all(|form| !form.expression.is_empty()));
+}

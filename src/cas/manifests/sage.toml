@@ -43,6 +43,7 @@ embedded_scripts = [
     "src/sage/worker/29_units_engine.py",
     "src/sage/worker/29_units_format.py",
     "src/sage/worker/30_helpers.py",
+    "src/cas/worker/inspect_common.py",
     "src/sage/worker/40_special.py",
     "src/sage/worker/45_integration_steps.py",
     "src/sage/worker/50_eval.py",

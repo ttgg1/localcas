@@ -36,6 +36,8 @@ fn default_inspect_wire(request: &BackendRequest) -> Option<Box<crate::inspect::
             expression: "x*x".to_string(),
             preferred: false,
             caveat: None,
+            status: "ok".to_string(),
+            reason: None,
         }],
         derivative1: Some("2*x".to_string()),
         derivative2: Some("2".to_string()),

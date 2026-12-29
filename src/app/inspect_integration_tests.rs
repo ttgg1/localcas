@@ -150,6 +150,8 @@ fn minimal_wire() -> InspectWire {
             expression: "x*x".to_string(),
             preferred: false,
             caveat: None,
+            status: "ok".to_string(),
+            reason: None,
         }],
         derivative1: Some("2*x".to_string()),
         derivative2: Some("2".to_string()),
@@ -785,8 +787,9 @@ fn inspect_controls_validate_inline_and_rerun_explicitly() {
     assert!(app
         .inspect
         .range_error
-        .as_deref()
+        .as_ref()
         .unwrap()
+        .message()
         .contains("finite number"));
     assert_eq!(
         app.bridge.submitted_count(),
@@ -858,4 +861,161 @@ fn inspect_escape_closes_restores_focus_and_backend_switch_clears_stale_view() {
     assert!(!app.inspect.open);
     assert!(app.inspect.analysis.is_none());
     assert!(app.inspect_routes.is_empty());
+}
+
+#[test]
+fn inspect_results_reuse_bounded_memory_cache_until_session_invalidation() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    let (handle, control) =
+        BackendHandle::fake(FakeConfig::sage().with_behavior(FakeBehavior::manual(
+            |_request: &BackendRequest| Ok(ok_inspect_result(Some(minimal_wire()))),
+        )));
+    app.bridge = handle;
+    app.status = crate::cas::BackendStatus::Ready {
+        version: "10.10".to_string(),
+    };
+    let target = InspectTarget {
+        source: "x^2".to_string(),
+        variable: "x".to_string(),
+    };
+    app.open_inspect_target(target.clone());
+    assert_eq!(app.bridge.submitted_count(), 1);
+    assert!(control.complete_running(Ok(ok_inspect_result(Some(minimal_wire())))));
+    app.poll_bridge_events();
+    assert_eq!(
+        app.inspect.analysis.as_ref().map(|a| &a.status),
+        Some(&InspectStatus::Ready)
+    );
+    app.close_inspect(&ctx);
+    let submitted = app.bridge.submitted_count();
+    app.open_inspect_target(target.clone());
+    assert_eq!(
+        app.bridge.submitted_count(),
+        submitted,
+        "identical completed Inspect target must reuse the memory cache"
+    );
+    assert_eq!(
+        app.inspect.analysis.as_ref().map(|a| &a.status),
+        Some(&InspectStatus::Ready)
+    );
+    app.invalidate_result_cache();
+    app.open_inspect_target(target);
+    assert_eq!(
+        app.bridge.submitted_count(),
+        submitted + 1,
+        "session invalidation must clear the Inspect cache"
+    );
+    assert_eq!(
+        app.inspect.analysis.as_ref().map(|a| &a.status),
+        Some(&InspectStatus::Pending)
+    );
+}
+
+#[test]
+fn inspect_ui_shows_per_result_provenance_and_explicit_not_computed_gaps() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    let target = InspectTarget {
+        source: "x^2".to_string(),
+        variable: "x".to_string(),
+    };
+    let mut wire = minimal_wire();
+    wire.gaps = vec!["Plot overlays are not computed in Inspect.".to_string()];
+    wire.definite_integral = Some("1.5 on [0, 1]".to_string());
+    let analysis = crate::inspect::analysis_from_wire(
+        &target,
+        BackendId::Sage,
+        "SageMath",
+        &crate::cas::BackendCapabilities::sage(),
+        [-5.0, 5.0],
+        "0",
+        3,
+        Some(1),
+        1,
+        wire,
+    );
+    app.inspect = InspectUiState::default();
+    app.inspect.open = true;
+    app.inspect.analysis = Some(analysis);
+    let warm = render_inspect(&ctx, &mut app, TALL_SIZE, vec![]);
+    warm.drop_without_applying_deltas();
+    let output = render_inspect(&ctx, &mut app, TALL_SIZE, vec![]);
+    let texts = rendered_texts(&output);
+    output.drop_without_applying_deltas();
+    let joined = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(joined.contains("Per-result provenance"), "texts: {joined}");
+    assert!(
+        joined.contains("Not computed: Plot overlays are not computed in Inspect."),
+        "texts: {joined}"
+    );
+    assert!(
+        joined.contains("Definite integral") && joined.contains("Provenance: numeric"),
+        "texts: {joined}"
+    );
+}
+
+#[test]
+fn inspect_plot_window_reuses_shared_controls_and_raises_existing_viewport() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    let target = InspectTarget {
+        source: "x^2".to_string(),
+        variable: "x".to_string(),
+    };
+    let analysis = crate::inspect::analysis_from_wire(
+        &target,
+        BackendId::Sage,
+        "SageMath",
+        &crate::cas::BackendCapabilities::sage(),
+        [-5.0, 5.0],
+        "0",
+        3,
+        Some(1),
+        1,
+        minimal_wire(),
+    );
+    app.inspect = InspectUiState::default();
+    app.inspect.open = true;
+    app.inspect.analysis = Some(analysis);
+    app.inspect.full_plot_open = true;
+    app.inspect.full_plot_raise = true;
+    let warm = render_inspect(&ctx, &mut app, SIZE, vec![]);
+    warm.drop_without_applying_deltas();
+    assert!(
+        !app.inspect.full_plot_raise,
+        "raising an already-open plot window is consumed on render"
+    );
+    let output = render_inspect(&ctx, &mut app, TALL_SIZE, vec![]);
+    let texts = rendered_texts(&output);
+    output.drop_without_applying_deltas();
+    let joined = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    for needle in [
+        "Plot variable: x",
+        "Reset range",
+        "Update range",
+        "Reset view",
+        "Auto-fit",
+        "Equal aspect",
+        "Grid",
+        "Copy CSV",
+        "Copy summary",
+    ] {
+        assert!(
+            joined.contains(needle),
+            "full Inspect plot window missing shared control `{needle}`; texts: {joined}"
+        );
+    }
+    app.inspect.full_plot_open = false;
 }

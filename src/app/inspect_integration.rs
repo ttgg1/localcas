@@ -3,13 +3,15 @@
 //! rejection, unsupported-backend fallback, copy confirmation, and editor
 //! insertion without auto-evaluation.
 
+use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
 use crate::cas::{BackendId, BackendRequest, BackendResult, EvalKind};
 use crate::inspect::{
-    analysis_from_wire, parse_inspect_command, unsupported_analysis, InspectAnalysis,
-    InspectStatus, InspectTarget,
+    analysis_from_wire, backend_supports_inspect, parse_inspect_command, unsupported_analysis,
+    InspectAnalysis, InspectStatus, InspectTarget, InspectWire,
 };
+use crate::plot::PlotView;
 
 use super::{input, LocalCasApp};
 
@@ -18,11 +20,96 @@ use super::{input, LocalCasApp};
 pub(crate) const INSPECT_REQUEST_ID_BASE: u64 = 1 << 61;
 
 const COPY_CONFIRMATION_TTL_SECS: f64 = 2.5;
+const INSPECT_CACHE_CAPACITY: usize = 16;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct InspectCacheKey {
+    pub backend: BackendId,
+    pub session_revision: u64,
+    pub source: String,
+    pub variable: String,
+    pub point: String,
+    pub order: u32,
+    pub range_bits: [u64; 2],
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct InspectCache {
+    entries: HashMap<InspectCacheKey, InspectWire>,
+    order: VecDeque<InspectCacheKey>,
+}
+
+impl InspectCache {
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+        self.order.clear();
+    }
+
+    pub(crate) fn get(&mut self, key: &InspectCacheKey) -> Option<InspectWire> {
+        if !self.entries.contains_key(key) {
+            return None;
+        }
+        self.order.retain(|existing| existing != key);
+        self.order.push_back(key.clone());
+        self.entries.get(key).cloned()
+    }
+
+    pub(crate) fn insert(&mut self, key: InspectCacheKey, wire: InspectWire) {
+        if self.entries.insert(key.clone(), wire).is_none() {
+            self.order.push_back(key);
+        } else {
+            self.order.retain(|existing| existing != &key);
+            self.order.push_back(key);
+        }
+        while self.entries.len() > INSPECT_CACHE_CAPACITY {
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            self.entries.remove(&oldest);
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InspectRangeField {
+    Lower,
+    Upper,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum InspectRangeError {
+    NotFinite(InspectRangeField),
+    Reversed,
+}
+
+impl InspectRangeError {
+    pub(crate) fn field(&self) -> Option<InspectRangeField> {
+        match self {
+            Self::NotFinite(field) => Some(*field),
+            Self::Reversed => None,
+        }
+    }
+
+    pub(crate) fn message(&self) -> String {
+        match self {
+            Self::NotFinite(InspectRangeField::Lower) => {
+                "Range lower bound must be a finite number (locale-independent, e.g. -5)."
+                    .to_string()
+            }
+            Self::NotFinite(InspectRangeField::Upper) => {
+                "Range upper bound must be a finite number (locale-independent, e.g. 5)."
+                    .to_string()
+            }
+            Self::Reversed => "Range lower bound must be less than the upper bound.".to_string(),
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct InspectRoute {
     pub request_id: u64,
     pub generation: u64,
+    pub cache_key: Option<InspectCacheKey>,
 }
 
 #[derive(Debug, Clone)]
@@ -42,12 +129,14 @@ pub(crate) struct InspectUiState {
     pub range_upper_text: String,
     pub taylor_point_text: String,
     pub taylor_order_text: String,
-    pub range_error: Option<String>,
+    pub range_error: Option<InspectRangeError>,
     pub series_error: Option<String>,
     pub selected_marker: Option<usize>,
     pub full_plot_open: bool,
-    /// Theme/scheme key used to keep the full plot viewport alive per session.
-    pub full_plot_error: Option<String>,
+    pub full_plot_raise: bool,
+    pub plot_view: PlotView,
+    pub plot_series_visible: Vec<bool>,
+    pub cache: InspectCache,
 }
 
 impl Default for InspectUiState {
@@ -66,12 +155,39 @@ impl Default for InspectUiState {
             series_error: None,
             selected_marker: None,
             full_plot_open: false,
-            full_plot_error: None,
+            full_plot_raise: false,
+            plot_view: PlotView::default(),
+            plot_series_visible: Vec::new(),
+            cache: InspectCache::default(),
         }
     }
 }
 
 impl InspectUiState {
+    pub(crate) fn sync_marker_selection(&mut self, analysis: &InspectAnalysis) {
+        let marker_len = match &analysis.plot {
+            crate::inspect::Section::Ready(plot) => plot.markers.len(),
+            _ => 0,
+        };
+        if self
+            .selected_marker
+            .is_some_and(|index| index >= marker_len)
+        {
+            self.selected_marker = None;
+        }
+        match &analysis.plot {
+            crate::inspect::Section::Ready(plot) => {
+                let series_count = plot.data.series.len();
+                self.plot_series_visible.resize(series_count, true);
+                self.plot_series_visible.truncate(series_count);
+                if self.plot_view.bounds.is_none() {
+                    self.plot_view.bounds = crate::plot::PlotBounds::from_data(&plot.data);
+                }
+            }
+            _ => self.plot_series_visible.clear(),
+        }
+    }
+
     pub(crate) fn close(&mut self) {
         self.open = false;
         self.analysis = None;
@@ -81,15 +197,10 @@ impl InspectUiState {
         self.series_error = None;
         self.selected_marker = None;
         self.full_plot_open = false;
+        self.full_plot_raise = false;
+        self.plot_view = PlotView::default();
+        self.plot_series_visible.clear();
         self.generation = self.generation.wrapping_add(1);
-    }
-}
-
-fn format_range_bound(value: f64) -> String {
-    if value.fract() == 0.0 && value.abs() < 1e15 {
-        format!("{value:.0}")
-    } else {
-        format!("{value}")
     }
 }
 
@@ -180,16 +291,18 @@ impl LocalCasApp {
         self.inspect.focus_pending = true;
         self.inspect.copy_confirmation = None;
         self.inspect.range_lower_text =
-            format_range_bound(crate::inspect::DEFAULT_INSPECT_RANGE[0]);
+            crate::mathlang::format_number(crate::inspect::DEFAULT_INSPECT_RANGE[0]);
         self.inspect.range_upper_text =
-            format_range_bound(crate::inspect::DEFAULT_INSPECT_RANGE[1]);
+            crate::mathlang::format_number(crate::inspect::DEFAULT_INSPECT_RANGE[1]);
         self.inspect.taylor_point_text = crate::inspect::DEFAULT_SERIES_POINT.to_string();
         self.inspect.taylor_order_text = crate::inspect::DEFAULT_SERIES_ORDER.to_string();
         self.inspect.range_error = None;
         self.inspect.series_error = None;
         self.inspect.selected_marker = None;
         self.inspect.full_plot_open = false;
-        self.inspect.full_plot_error = None;
+        self.inspect.full_plot_raise = false;
+        self.inspect.plot_view = PlotView::default();
+        self.inspect.plot_series_visible.clear();
         self.submit_inspect_target_with(
             target,
             crate::inspect::DEFAULT_INSPECT_RANGE,
@@ -217,8 +330,10 @@ impl LocalCasApp {
         self.inspect.selected_marker = None;
         self.inspect.range_error = None;
         self.inspect.series_error = None;
+        self.inspect.plot_view.bounds = None;
+        self.inspect.plot_view.auto_fit = true;
 
-        if !matches!(backend, BackendId::Sage | BackendId::SymPy) {
+        if !backend_supports_inspect(backend) {
             self.inspect.analysis = Some(unsupported_analysis(
                 &target,
                 backend,
@@ -229,6 +344,33 @@ impl LocalCasApp {
                 taylor_order,
                 generation,
             ));
+            self.sync_inspect_drafts_from_analysis();
+            return;
+        }
+        let cache_key = InspectCacheKey {
+            backend,
+            session_revision: self.session_revision,
+            source: target.source.clone(),
+            variable: target.variable.clone(),
+            point: taylor_point.to_string(),
+            order: taylor_order,
+            range_bits: [range[0].to_bits(), range[1].to_bits()],
+        };
+        if let Some(wire) = self.inspect.cache.get(&cache_key) {
+            let analysis = analysis_from_wire(
+                &target,
+                backend,
+                &backend_name,
+                &capabilities,
+                range,
+                taylor_point,
+                taylor_order,
+                None,
+                generation,
+                wire,
+            );
+            self.inspect.sync_marker_selection(&analysis);
+            self.inspect.analysis = Some(analysis);
             self.sync_inspect_drafts_from_analysis();
             return;
         }
@@ -270,6 +412,7 @@ impl LocalCasApp {
             InspectRoute {
                 request_id,
                 generation,
+                cache_key: Some(cache_key),
             },
         );
         self.bridge.submit(BackendRequest {
@@ -285,8 +428,8 @@ impl LocalCasApp {
 
     pub(crate) fn sync_inspect_drafts_from_analysis(&mut self) {
         if let Some(analysis) = &self.inspect.analysis {
-            self.inspect.range_lower_text = format_range_bound(analysis.range[0]);
-            self.inspect.range_upper_text = format_range_bound(analysis.range[1]);
+            self.inspect.range_lower_text = crate::mathlang::format_number(analysis.range[0]);
+            self.inspect.range_upper_text = crate::mathlang::format_number(analysis.range[1]);
             self.inspect.taylor_point_text = analysis.taylor_point.clone();
             self.inspect.taylor_order_text = analysis.taylor_order.to_string();
         }
@@ -300,35 +443,25 @@ impl LocalCasApp {
         };
         self.inspect.range_error = None;
         self.inspect.series_error = None;
-        let mut valid = true;
         let range = match (
             parse_finite_bound(&self.inspect.range_lower_text),
             parse_finite_bound(&self.inspect.range_upper_text),
         ) {
-            (Some(lower), Some(upper)) if lower < upper => [lower, upper],
-            (Some(lower), Some(upper)) => {
-                valid = false;
-                self.inspect.range_error =
-                    Some("Range lower bound must be less than the upper bound.".to_string());
-                let _ = (lower, upper);
-                [0.0, 0.0]
-            }
             (None, _) => {
-                valid = false;
-                self.inspect.range_error = Some(
-                    "Range lower bound must be a finite number (locale-independent, e.g. -5)."
-                        .to_string(),
-                );
-                [0.0, 0.0]
+                self.inspect.range_error =
+                    Some(InspectRangeError::NotFinite(InspectRangeField::Lower));
+                return;
             }
             (_, None) => {
-                valid = false;
-                self.inspect.range_error = Some(
-                    "Range upper bound must be a finite number (locale-independent, e.g. 5)."
-                        .to_string(),
-                );
-                [0.0, 0.0]
+                self.inspect.range_error =
+                    Some(InspectRangeError::NotFinite(InspectRangeField::Upper));
+                return;
             }
+            (Some(lower), Some(upper)) if lower >= upper => {
+                self.inspect.range_error = Some(InspectRangeError::Reversed);
+                return;
+            }
+            (Some(lower), Some(upper)) => [lower, upper],
         };
         let point_text = self.inspect.taylor_point_text.trim().to_string();
         let point_valid = !point_text.is_empty()
@@ -342,21 +475,22 @@ impl LocalCasApp {
             .parse::<u32>()
             .ok()
             .filter(|order| *order <= crate::inspect::MAX_SERIES_ORDER);
+        let mut series_valid = true;
         if !point_valid {
-            valid = false;
+            series_valid = false;
             self.inspect.series_error = Some(
                 "Expansion point must be a valid constant expression, e.g. 0, 1, or pi/2."
                     .to_string(),
             );
         }
         if order.is_none() {
-            valid = false;
+            series_valid = false;
             self.inspect.series_error = Some(format!(
                 "Series order must be an integer from 0 to {}.",
                 crate::inspect::MAX_SERIES_ORDER
             ));
         }
-        if !valid {
+        if !series_valid {
             return;
         }
         let order = order.expect("validated order");
@@ -374,7 +508,7 @@ impl LocalCasApp {
         route: InspectRoute,
         outcome: Result<BackendResult, String>,
     ) {
-        let Some(current) = self.inspect.analysis.as_mut() else {
+        let Some(current) = self.inspect.analysis.as_ref() else {
             return;
         };
         if !self.inspect.open
@@ -399,6 +533,11 @@ impl LocalCasApp {
         match outcome {
             Ok(result) if result.ok => {
                 if let Some(wire) = result.inspect_data {
+                    if let Some(key) = route.cache_key.clone() {
+                        if key.session_revision == self.session_revision {
+                            self.inspect.cache.insert(key, (*wire).clone());
+                        }
+                    }
                     let analysis = analysis_from_wire(
                         &target,
                         backend,
@@ -411,25 +550,17 @@ impl LocalCasApp {
                         route.generation,
                         *wire,
                     );
-                    let marker_len = match &analysis.plot {
-                        crate::inspect::Section::Ready(plot) => plot.markers.len(),
-                        _ => 0,
-                    };
+                    self.inspect.sync_marker_selection(&analysis);
                     self.inspect.analysis = Some(analysis);
-                    if self
-                        .inspect
-                        .selected_marker
-                        .is_some_and(|index| index >= marker_len)
-                    {
-                        self.inspect.selected_marker = None;
-                    }
                     self.sync_inspect_drafts_from_analysis();
                 } else {
                     let message = format!(
                         "Backend {} returned no inspection data for inspect(...). Select SageMath or SymPy in Settings or check the backend worker.",
                         backend_name
                     );
-                    mark_inspect_error(current, message);
+                    if let Some(current) = self.inspect.analysis.as_mut() {
+                        mark_inspect_error(current, message);
+                    }
                 }
             }
             Ok(result) => {
@@ -438,9 +569,15 @@ impl LocalCasApp {
                     .map(|error| error.message)
                     .filter(|message| !message.trim().is_empty())
                     .unwrap_or_else(|| format!("Inspect analysis failed on {backend_name}."));
-                mark_inspect_error(current, message);
+                if let Some(current) = self.inspect.analysis.as_mut() {
+                    mark_inspect_error(current, message);
+                }
             }
-            Err(message) => mark_inspect_error(current, message),
+            Err(message) => {
+                if let Some(current) = self.inspect.analysis.as_mut() {
+                    mark_inspect_error(current, message);
+                }
+            }
         }
     }
 
@@ -516,6 +653,7 @@ impl LocalCasApp {
             return;
         }
         ctx.copy_text(text);
+        ctx.request_repaint();
         let now = ctx.input(|input| input.time);
         self.inspect.copy_confirmation = Some(InspectCopyConfirmation {
             message: format!("Copied {label}."),
