@@ -942,6 +942,50 @@ fn rendered_quick_fix_input_card_meets_wcag_aa_across_all_schemes() {
 }
 
 #[test]
+fn input_footer_hint_documents_ctrl_space_open_popup_tab_and_closed_popup_focus() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        ctx.all_styles_mut(|style| style.animation_time = 0.0);
+        let mut app = app_with_assist_constants(&ctx);
+        app.settings.layout = layout;
+        app.help_open = false;
+        let size = egui::vec2(1100.0, 760.0);
+        let _ = render_rich_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let (texts, _fills) = render_rich_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let rendered = texts
+            .iter()
+            .map(|text| text.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        for needle in [
+            "Enter evaluate",
+            "Ctrl+Space assist",
+            "Tab accept when open",
+            "F1 help",
+            "Esc dismiss/clear",
+            "Tab/Shift+Tab move focus when assist closed",
+            "Up/Down select/history",
+        ] {
+            assert!(
+                rendered.contains(needle),
+                "{layout:?} input footer hint missing `{needle}`: {rendered}"
+            );
+        }
+        for stale in [
+            "Tab opens",
+            "Tab/click",
+            "Tab accept ·",
+            "Up/Down history when no popup",
+        ] {
+            assert!(
+                !rendered.contains(stale),
+                "{layout:?} input footer hint still contains stale wording `{stale}`: {rendered}"
+            );
+        }
+    }
+}
+
+#[test]
 fn rendered_error_result_card_meets_wcag_aa_across_all_schemes() {
     for scheme in crate::app::scheme::all_schemes() {
         let ctx = egui::Context::default();

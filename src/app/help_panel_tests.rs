@@ -2161,6 +2161,132 @@ fn compact_help_contract_and_scope_are_documented() {
 }
 
 #[test]
+fn editor_tab_focus_ctrl_space_and_custom_row_focus_contract_is_documented() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let agents = normalize(include_str!("../../AGENTS.md"));
+    for needle in [
+        "editor tab focus, ctrl+space assist, and custom-row focus (issue #84)",
+        "`tab: popup_open`",
+        "no one-frame trap",
+        "native egui traversal",
+        "`ctrl+space` opens the existing explicit ranked assist popup",
+        "escape routing is gated to the focused editor or an active popup",
+        "paint_row_focus",
+        "row_focus_stroke_width = 2.0",
+        "scheme accent for unselected focus",
+        "selection text color for selected focus",
+        "native widgets keep native egui focus visuals",
+    ] {
+        assert!(
+            agents.contains(needle),
+            "AGENTS.md missing editor Tab focus contract needle {needle:?}"
+        );
+    }
+
+    for (source, text) in [
+        ("README.md", normalize(include_str!("../../README.md"))),
+        (
+            "docs/guide/getting-started.md",
+            normalize(include_str!("../../docs/guide/getting-started.md")),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            normalize(include_str!("../../docs/guide/browser-settings-export.md")),
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            normalize(include_str!("../../docs/guide/constants-and-units.md")),
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            normalize(include_str!("../../docs/guide/raw-sage-and-diagnostics.md")),
+        ),
+        (
+            "docs/guide/syntax-and-operators.md",
+            normalize(include_str!("../../docs/guide/syntax-and-operators.md")),
+        ),
+    ] {
+        for needle in [
+            "ctrl+space",
+            "shift+tab",
+            "move keyboard focus",
+            "popup is open",
+            "focused editor or an active popup",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{source} missing editor Tab focus documentation needle {needle:?}"
+            );
+        }
+        for stale in [
+            "explicit `tab` at a unit",
+            "tab opens the completion",
+            "tab opens the unit",
+            "tab opens the popup",
+            "tab opens or accepts",
+            "tab to open completions",
+        ] {
+            assert!(
+                !text.contains(stale),
+                "{source} still contains stale Tab wording {stale:?}"
+            );
+        }
+    }
+
+    let browser = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
+    for needle in [
+        "focused custom desk history rows and custom browser rows",
+        "scheme-aware focus stroke",
+        "selected-row text contrast",
+        "native widgets use native egui focus visuals",
+    ] {
+        assert!(
+            browser.contains(needle),
+            "docs/guide/browser-settings-export.md missing custom-row focus needle {needle:?}"
+        );
+    }
+
+    let quick_start = crate::help::quick_start();
+    assert!(
+        quick_start.summary.contains("Ctrl+Space")
+            && quick_start.summary.contains("Tab")
+            && quick_start.summary.contains("move focus"),
+        "quick_start summary missing Ctrl+Space/Tab focus wording: {}",
+        quick_start.summary
+    );
+    let note = normalize(quick_start.note.expect("quick_start note"));
+    for needle in [
+        "`ctrl+space`",
+        "`shift+tab`",
+        "move keyboard focus",
+        "gated to the focused editor or an active popup",
+    ] {
+        assert!(
+            note.contains(needle),
+            "quick_start note missing editor Tab focus needle {needle:?}"
+        );
+    }
+    let functions_note = normalize(
+        crate::help::entry("functions")
+            .expect("functions help entry")
+            .note
+            .expect("functions note"),
+    );
+    for needle in ["scheme-aware focus stroke", "custom desk history rows"] {
+        assert!(
+            functions_note.contains(needle),
+            "functions note missing custom-row focus needle {needle:?}"
+        );
+    }
+}
+
+#[test]
 fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
     fn plain(text: &str) -> String {
         text.replace('`', "")

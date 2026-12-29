@@ -159,7 +159,11 @@ fn layout_steps_cover_required_topics_and_have_unique_ids() {
             "input card",
             "live typeset preview",
             "enter",
+            "ctrl+space",
             "tab",
+            "shift+tab",
+            "tab or a click accepts",
+            "move keyboard focus",
             "up/down",
             "escape",
             "completion popup",
@@ -194,6 +198,17 @@ fn layout_steps_cover_required_topics_and_have_unique_ids() {
             assert!(
                 text.contains(needle),
                 "{layout:?} tour steps must mention `{needle}`"
+            );
+        }
+        for stale in [
+            "tab opens the completion",
+            "tab opens the popup",
+            "tab opens or accepts",
+            "explicit tab",
+        ] {
+            assert!(
+                !text.contains(stale),
+                "{layout:?} tour steps still contain stale Tab wording `{stale}`"
             );
         }
     }

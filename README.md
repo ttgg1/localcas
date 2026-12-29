@@ -99,13 +99,17 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   diagnostics and on error result cards, rewriting the editor without
   evaluating or submitting; typing `#` opens a searchable constants picker;
   `unit(` and `to `/`-> ` open unit/conversion pickers with
-  dimension-compatible filtering for conversions, and explicit `Tab` at a
-  unit position opens the full searchable unit picker; enriched completions
-  show signature, description, and example details with contextual ranking,
-  local accepted-usage frequency/recency ranking (within the same context
-  tier), capability filtering, and insertion skeletons such as `int` ->
-  `int  dx` (cursor before `dx`); F1 or Help still opens the full contextual
-  Help panel.
+  dimension-compatible filtering for conversions, and `Ctrl+Space` opens the
+  ranked assist popup (`Ctrl+Space` at a unit position such as `9.81 ` opens
+  the full searchable unit picker). While a popup is open, `Tab` or a mouse
+  click accepts the highlighted suggestion and `Shift+Tab` selects the
+  previous row; with no popup open, `Tab`/`Shift+Tab` move keyboard focus out
+  of the editor through native controls. Enriched completions show signature,
+  description, and example details with contextual ranking, local
+  accepted-usage frequency/recency ranking (within the same context tier),
+  capability filtering, and insertion skeletons such as `int` -> `int  dx`
+  (cursor before `dx`); F1 or Help still opens the full contextual Help
+  panel.
 - **Interactive plot windows with parameters (SageMath)**: successful plot
   result cards with structured plot data show **Open interactive plot** to open
   or raise a separate per-entry `egui_plot` window (native OS window with an
@@ -2097,7 +2101,7 @@ Details worth knowing:
   rational output (`fractions exact`), for example `5 m to ft` renders
   `(6250/381) ft`.
 - **Unit and conversion picker**: unit suggestions open automatically after
-  `unit(` and after `to ` / `-> ` with trailing whitespace; explicit `Tab` at a
+  `unit(` and after `to ` / `-> ` with trailing whitespace; `Ctrl+Space` at a
   unit position such as `9.81 ` opens the full searchable unit picker grouped
   by category, and typing while it is open continues filtering. Conversion
   target pickers filter to dimension-compatible units when the left-hand
@@ -3206,8 +3210,9 @@ the Help button still opens this full contextual Help panel.
 
 - **Triggers**: typing `#` opens the searchable constants picker; `unit(`
   opens the unit picker; `to ` and `-> ` (with trailing whitespace) open a
-  conversion target picker; and explicit `Tab` at a unit position such as
-  `9.81 ` opens the full searchable unit picker grouped by category. Ordinary
+  conversion target picker; and `Ctrl+Space` while the editor is focused opens
+  the explicit assist popup (ranked completions, or the full searchable unit
+  picker grouped by category at a unit position such as `9.81 `). Ordinary
   typing never opens a popup by itself, and plain identifiers are never
   auto-completed.
 - **Filtering and closing**: typing while a popup is open filters its list;
@@ -3222,9 +3227,10 @@ the Help button still opens this full contextual Help panel.
   commands; functions come first in function contexts; units come first at
   unit positions and conversion targets; and constants come first in the
   dedicated `#` picker.
-- **Usage-ranked suggestions**: only accepted suggestions (`Tab` or click
-  acceptance, never highlighting or merely opening a popup) record local
-  usage counters keyed by suggestion kind and insertion text. Ranking is
+- **Usage-ranked suggestions**: only accepted suggestions (`Tab` while a
+  popup is open or click acceptance, never highlighting or merely opening a
+  popup) record local usage counters keyed by suggestion kind and insertion
+  text. Ranking is
   deterministic and local: bounded frequency plus recency buckets (within one
   minute, hour, day, week, month, or older) reorder rows only within the same
   context tier, and ties fall back to stable registry/catalog order. Usage
@@ -3287,14 +3293,19 @@ the Help button still opens this full contextual Help panel.
   simplify`, `Replace s with m`, `Solve for x`, and `Replace with #c`; valid
   assignments (`x = 4`, `phi = const`), explicit `solve(...)`, and raw `sage:`
   show no fixes.
-- **Unified keyboard model**: `Enter` always evaluates; `Up`/`Down` move the
-  highlighted suggestion while a popup is open (and recall history when no
-  popup is open); `Tab` or a mouse click accepts the highlighted suggestion
-  (Tab opens the popup when none is open); typing filters the open list; `Esc`
-  dismisses the result-card **Convert to…** picker first (if open, without
-  clearing editor input), otherwise dismisses the assist/completion popup
-  first and clears input on a second `Esc` (the guided tour still takes
-  precedence over the popup and result picker). Quick-fix buttons are ordinary
+- **Unified keyboard model**: `Enter` always evaluates (queued if busy);
+  `Ctrl+Space` opens the ranked assist popup when the editor is focused and no
+  popup is open; while a popup is open, `Tab` or a mouse click accepts the
+  highlighted suggestion, `Shift+Tab` selects the previous row, `Up`/`Down`
+  move the selection, and typing filters the open list. With no popup open,
+  `Tab` and `Shift+Tab` move keyboard focus out of the editor through the
+  native egui traversal order, and `Up`/`Down` recall history. `Esc` dismisses
+  the guided tour first, then an open result-card **Convert to…** picker
+  without clearing editor input or the assist/completion popup, then the
+  assist/completion popup, then clears editor input; Escape handling is gated
+  to the focused editor or an active popup so pressing it on another focused
+  control never clears or steals editor focus. Popups work in both layouts,
+  active color schemes, and narrow windows. Quick-fix buttons are ordinary
   clickable controls, not autocompletion rows or popups, so they never change
   this `Esc` precedence or keyboard selection behavior.
 - **Layout and display**: popups are non-blocking and work in both the REPL +
@@ -3326,7 +3337,8 @@ On a fresh install (or any launch where `tour_completed` is not `true` in
 settings), localcas automatically starts a short guided tour after the window
 opens. The tour has 8 steps in both layouts (REPL + help rail and Calculator
 desk), walking through the header/status/logo, the input card and live typeset
-preview, Enter evaluation with `#`/unit pickers and Tab-accepted suggestions,
+preview, Enter evaluation with `#`/unit pickers, `Ctrl+Space` assist opening,
+and Tab-accepted suggestions while the assist popup is open,
 results and copy actions (the guided-tour text currently lists **Copy Sage**;
 actual result-card copy labels follow each entry's backend: **Copy Sage**,
 **Copy SymPy**, **Copy Maxima**, **Copy Qalculate**, **Copy PARI/GP**,
@@ -3351,8 +3363,10 @@ The **Try it** button on the input step loads `int 1/(1+x^2) dx` into the
 editor and focuses it without auto-running the calculation. The dimmed backdrop
 and highlighted target are painted as non-interactable shapes, so underlying
 controls — including a running calculation's **Cancel** button — remain
-usable, and the callout never traps keyboard focus. Enter, Tab, and typing
-continue to work in the editor while the tour is open. When a step's target is
+usable, and the callout never traps keyboard focus. Enter, `Ctrl+Space`,
+typing, and `Tab` while an assist popup is open continue to work in the editor
+while the tour is open; with no popup open, `Tab`/`Shift+Tab` move keyboard
+focus through the window and tour controls. When a step's target is
 absent, off-screen, or hidden (for example the help panel when it is
 auto-collapsed), the callout falls back to a centered card with no highlight.
 On very narrow viewports (under 480 px) the callout is centered as well, though
@@ -3374,9 +3388,11 @@ and clamps the step index safely; changing color scheme re-themes the callout.
 | Key | Action |
 |---|---|
 | `Enter` | Evaluate input (queued if another calculation is running); always evaluates even while a popup is open; in the result-card **Convert to…** search (when its search field has focus), accepts the highlighted compatible unit |
-| `Esc` | Dismiss the guided tour if active (persists completion); otherwise dismiss the result-card **Convert to…** picker if open (without clearing editor input or the assist popup); otherwise dismiss the assist/completion popup if open; otherwise clear input |
+| `Esc` | Dismiss the guided tour if active (persists completion); otherwise dismiss the result-card **Convert to…** picker if open (without clearing editor input or the assist popup); otherwise dismiss the assist/completion popup if open; otherwise clear input when the editor is focused (Escape from other focused controls does not clear or steal editor focus) |
 | `Up` / `Down` | Move the highlighted suggestion while a popup is open; otherwise recall previous/next history input |
-| `Tab` | Open the completion/unit picker when no popup is open; accept the highlighted suggestion when a popup is open (clicking a row also accepts it) |
+| `Ctrl+Space` | Open the completion/unit assist popup when the editor is focused and no popup is open (at a unit position such as `9.81 ` opens the full searchable unit picker); does not duplicate an open popup |
+| `Tab` | When the assist/completion popup is open, accept the highlighted suggestion (clicking a row also accepts it); when no popup is open, move keyboard focus to the next native control |
+| `Shift+Tab` | When the assist/completion popup is open, select the previous suggestion row; when no popup is open, move keyboard focus to the previous native control |
 | `F1` or the **Help** button | Toggle the help panel (collapses automatically on narrow windows; still toggleable); opening starts with **Details** collapsed, and closing resets it |
 | `Enter` / `Space` on focused **Details** | Expand or collapse the Help panel's **Details** disclosure |
 | `Ctrl+,` or the **Settings** button | Open Settings |
@@ -3384,14 +3400,18 @@ and clamps the step index safely; changing color scheme re-themes the callout.
 
 Typing plain identifiers never opens or accepts the completion popup: automatic
 popups open only for `#`, `unit(`, and `to `/`-> ` with trailing whitespace,
-plus explicit `Tab` at a unit position such as `9.81 `. Typing while a popup is
-open filters it; moving away, deleting the trigger, or losing focus closes it.
-`Enter` always evaluates, `Up`/`Down` move the highlighted suggestion instead of
-recalling history while the popup is open, `Tab` or a mouse click accepts the
-highlighted suggestion, and `Esc` dismisses the guided tour first, then an open
-result-card **Convert to…** picker without clearing editor input or the assist/completion
-popup, then the assist/completion popup before clearing input on a second press. Popups work in both layouts, active color schemes, and narrow
-windows. The inline help strip described above follows the cursor while typing;
+and `Ctrl+Space` opens explicit assist at a unit position such as `9.81 `.
+Typing while a popup is open filters it; moving away, deleting the trigger, or
+losing focus closes it. `Enter` always evaluates, `Up`/`Down` move the
+highlighted suggestion instead of recalling history while the popup is open,
+`Tab` or a mouse click accepts the highlighted suggestion while a popup is open
+(`Shift+Tab` selects the previous row), and with no popup open `Tab`/`Shift+Tab`
+move keyboard focus out of the editor. `Esc` dismisses the guided tour first,
+then an open result-card **Convert to…** picker without clearing editor input
+or the assist/completion popup, then the assist/completion popup before
+clearing input on a second press (Escape handling is gated to the focused
+editor or an active popup). Popups work in both layouts, active color schemes,
+and narrow windows. The inline help strip described above follows the cursor while typing;
 it is read-only and non-blocking (hovering or clicking it never inserts text,
 steals focus, or submits), disappears when the cursor leaves the token,
 truncates with an ellipsis in narrow windows, works in both layouts and active
@@ -3432,7 +3452,12 @@ resting/hovered/active button fills. Selected rows in the Formulas, Constants,
 and Guide browser tabs use the scheme's selection text color on the selection
 fill so selected labels stay legible; unselected row colors,
 click/truncation/tooltip behavior, and selection-over-hover precedence are
-unchanged.
+unchanged. Focused custom Desk history rows and custom browser rows
+(Examples, Formulas, Constants, Guide) paint a shared scheme-aware focus
+stroke (scheme accent for unselected rows, selection text color on selected
+rows) that stays visible over hover and selection fills without altering
+selected-row text contrast or row layout; native controls keep native egui
+focus visuals.
 
 ### Copy Typst
 

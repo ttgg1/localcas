@@ -2701,8 +2701,10 @@ fn quick_start_help_documents_export_controls() {
 fn quick_start_and_functions_help_document_in_place_assist_and_keyboard_model() {
     let quick = quick_start();
     assert!(
-        quick.summary.contains("picker") && quick.summary.contains("Tab"),
-        "quick_start summary should mention pickers and Tab: {}",
+        quick.summary.contains("picker")
+            && quick.summary.contains("Tab")
+            && quick.summary.contains("Ctrl+Space"),
+        "quick_start summary should mention pickers, Ctrl+Space, and Tab: {}",
         quick.summary
     );
     let note = quick.note.expect("quick_start note");
@@ -2732,7 +2734,11 @@ fn quick_start_and_functions_help_document_in_place_assist_and_keyboard_model() 
         "`Enter` always evaluates",
         "`Up`/`Down`",
         "`Tab` or a mouse click",
+        "`Ctrl+Space`",
+        "`Shift+Tab`",
+        "move keyboard focus",
         "`Esc` dismisses",
+        "gated to the focused editor or an active popup",
         "ordinary typing never auto-opens",
         "Rail and Desk",
         "color schemes",
@@ -2763,10 +2769,16 @@ fn quick_start_and_functions_help_document_in_place_assist_and_keyboard_model() 
         "units first at unit positions",
         "constants after `#`",
         "Ordinary typing never opens",
+        "`Ctrl+Space`",
         "`Tab`",
+        "`Shift+Tab`",
+        "move keyboard focus",
         "`Up`/`Down`",
         "`Enter`",
         "`Esc`",
+        "gated to the focused editor or an active popup",
+        "scheme-aware focus stroke",
+        "Custom Desk history rows",
         "Rail and Desk",
         "color schemes",
         "narrow windows",
@@ -3685,7 +3697,13 @@ fn readme_and_guides_document_in_place_assist_and_keyboard_model() {
         "`enter` always evaluates",
         "up`/`down`",
         "`tab` or a mouse click",
+        "`ctrl+space`",
+        "`shift+tab`",
+        "move keyboard focus",
         "`esc` dismisses",
+        "escape handling is gated",
+        "scheme-aware focus stroke",
+        "focused custom desk history rows",
         "typing filters",
         "ordinary typing never",
         "rail",
@@ -3711,7 +3729,12 @@ fn readme_and_guides_document_in_place_assist_and_keyboard_model() {
                 "`enter` always evaluates",
                 "up`/`down`",
                 "`tab` or a mouse click",
+                "`ctrl+space`",
+                "`shift+tab`",
+                "move keyboard focus",
                 "`esc` dismisses",
+                "gated to the focused editor or an active popup",
+                "scheme-aware focus stroke",
                 "ordinary typing never opens",
                 "rail",
                 "desk",
@@ -3747,7 +3770,11 @@ fn readme_and_guides_document_in_place_assist_and_keyboard_model() {
                 "`enter` always evaluates",
                 "up`/`down`",
                 "`tab` or a mouse click",
+                "`ctrl+space`",
+                "`shift+tab`",
+                "move keyboard focus",
                 "`esc` dismisses",
+                "gated to the focused editor or an active popup",
                 "ordinary typing never opens",
                 "narrow windows",
             ][..],
@@ -3760,7 +3787,11 @@ fn readme_and_guides_document_in_place_assist_and_keyboard_model() {
                 "`enter` evaluates",
                 "`esc` dismisses the tour",
                 "up`/`down` move the highlighted suggestion",
-                "`tab` opens the completion/unit picker",
+                "`ctrl+space` opens the completion/unit assist",
+                "`shift+tab` selects the previous row",
+                "with no popup open, `tab`/`shift+tab` move keyboard focus",
+                "scheme-aware focus stroke",
+                "gated to the focused editor or an active popup",
                 "typing filters an open list",
                 "ordinary typing never auto-opens completion",
                 "constants picker on `#`",
@@ -3790,8 +3821,16 @@ fn readme_and_guides_document_in_place_assist_and_keyboard_model() {
         "tab cycles",
         "cycle the completion",
         "open/cycle",
-        "shift+tab",
         "tab-driven",
+        "tab opens the completion",
+        "tab opens the unit",
+        "tab opens the popup",
+        "tab opens or accepts",
+        "tab to open completions",
+        "tab when none is open",
+        "explicit `tab` at a unit",
+        "explicit `tab`",
+        "tab/click accepts",
         "sole candidate is accepted immediately",
         "completion popup is tab-only",
         "functions inside calls",
@@ -3828,6 +3867,137 @@ fn readme_and_guides_document_in_place_assist_and_keyboard_model() {
             assert!(
                 !text.contains(stale),
                 "help entry {key} still contains stale completion wording {stale:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn docs_and_agents_document_editor_tab_focus_ctrl_space_and_custom_row_focus() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let agents = normalize(include_str!("../../AGENTS.md"));
+    for needle in [
+        "editor_event_filter",
+        "tab: popup_open",
+        "no one-frame trap",
+        "native egui traversal",
+        "`ctrl+space` opens the existing explicit ranked assist popup",
+        "escape routing is gated to the focused editor or an active popup",
+        "paint_row_focus",
+        "row_focus_stroke_width = 2.0",
+        "scheme accent for unselected focus",
+        "selection text color for selected focus",
+        "native widgets keep native egui focus visuals",
+    ] {
+        assert!(
+            agents.contains(needle),
+            "AGENTS.md missing editor Tab focus/Ctrl+Space/custom-row focus needle {needle:?}"
+        );
+    }
+
+    for (path, doc) in [
+        ("README.md", include_str!("../../README.md")),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            include_str!("../../docs/guide/constants-and-units.md"),
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+        ),
+        (
+            "docs/guide/syntax-and-operators.md",
+            include_str!("../../docs/guide/syntax-and-operators.md"),
+        ),
+    ] {
+        let text = normalize(doc);
+        for needle in [
+            "ctrl+space",
+            "shift+tab",
+            "move keyboard focus",
+            "popup is open",
+            "focused editor or an active popup",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{path} missing editor Tab focus/Ctrl+Space needle {needle:?}"
+            );
+        }
+    }
+
+    let browser = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
+    for needle in [
+        "focused custom desk history rows and custom browser rows",
+        "scheme-aware focus stroke",
+        "selected-row text contrast",
+        "native widgets use native egui focus visuals",
+    ] {
+        assert!(
+            browser.contains(needle),
+            "docs/guide/browser-settings-export.md missing custom-row focus needle {needle:?}"
+        );
+    }
+    let readme = normalize(include_str!("../../README.md"));
+    for needle in [
+        "focused custom desk history rows and custom browser rows",
+        "scheme-aware focus stroke",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README.md missing custom-row focus needle {needle:?}"
+        );
+    }
+
+    for stale in [
+        "explicit `tab` at a unit",
+        "tab opens the completion",
+        "tab opens the unit",
+        "tab opens the popup",
+        "tab opens or accepts",
+        "tab to open completions",
+        "tab when none is open",
+    ] {
+        for (path, doc) in [
+            ("README.md", include_str!("../../README.md")),
+            ("AGENTS.md", include_str!("../../AGENTS.md")),
+            (
+                "docs/guide/getting-started.md",
+                include_str!("../../docs/guide/getting-started.md"),
+            ),
+            (
+                "docs/guide/browser-settings-export.md",
+                include_str!("../../docs/guide/browser-settings-export.md"),
+            ),
+            (
+                "docs/guide/constants-and-units.md",
+                include_str!("../../docs/guide/constants-and-units.md"),
+            ),
+            (
+                "docs/guide/raw-sage-and-diagnostics.md",
+                include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+            ),
+            (
+                "docs/guide/syntax-and-operators.md",
+                include_str!("../../docs/guide/syntax-and-operators.md"),
+            ),
+        ] {
+            assert!(
+                !normalize(doc).contains(stale),
+                "{path} still contains stale Tab wording {stale:?}"
             );
         }
     }
