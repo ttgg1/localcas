@@ -1,19 +1,20 @@
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use image::ImageEncoder;
 
 use super::state::{ExportFormat, HistoryEntry, Outcome, Session, Settings};
-use super::typst::{strip_typst_delimiters, typst_math_input, PANDOC_DEFAULT};
+use super::typst::{
+    convert_latex_to_typst_command, effective_pandoc, is_cancelled, run_command, CommandRequest,
+};
 use crate::cas::registry::builtin_registry;
 use crate::cas::{BackendId, BackendRegistry};
 use crate::mathlang::CalculationKind;
@@ -864,180 +865,6 @@ where
 }
 
 // ---------------------------------------------------------------------------
-// External command execution
-// ---------------------------------------------------------------------------
-
-struct CommandOutput {
-    stdout: Vec<u8>,
-}
-
-struct CommandRequest<'a> {
-    program: &'a str,
-    args: &'a [String],
-    stdin: Option<&'a [u8]>,
-    timeout: Duration,
-    cancel: Option<&'a AtomicBool>,
-    label: &'a str,
-    install_hint: &'a str,
-}
-
-fn summarize_stderr(bytes: &[u8]) -> String {
-    let text = String::from_utf8_lossy(bytes);
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    let mut summary: String = trimmed.chars().take(800).collect();
-    if trimmed.chars().count() > 800 {
-        summary.push('…');
-    }
-    summary
-}
-
-fn is_cancelled(cancel: Option<&AtomicBool>) -> bool {
-    cancel
-        .map(|flag| flag.load(Ordering::Relaxed))
-        .unwrap_or(false)
-}
-
-fn run_command(request: CommandRequest<'_>) -> Result<CommandOutput, String> {
-    if is_cancelled(request.cancel) {
-        return Err(format!("{} export cancelled", request.label));
-    }
-    let mut command = Command::new(request.program);
-    command
-        .args(request.args)
-        .stdin(if request.stdin.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|err| {
-        format!(
-            "failed to run {} executable `{}`: {err}; {}",
-            request.label, request.program, request.install_hint
-        )
-    })?;
-
-    let stdin_writer = if let Some(data) = request.stdin {
-        match child.stdin.take() {
-            Some(mut stdin) => {
-                let data = data.to_vec();
-                Some(thread::spawn(move || {
-                    let _ = stdin.write_all(&data);
-                }))
-            }
-            None => None,
-        }
-    } else {
-        None
-    };
-
-    let stdout_pipe = child.stdout.take();
-    let stderr_pipe = child.stderr.take();
-    let stdout_reader = thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(mut pipe) = stdout_pipe {
-            let _ = pipe.read_to_end(&mut buf);
-        }
-        buf
-    });
-    let stderr_reader = thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(mut pipe) = stderr_pipe {
-            let _ = pipe.read_to_end(&mut buf);
-        }
-        buf
-    });
-
-    let deadline = Instant::now() + request.timeout;
-    let status = loop {
-        if is_cancelled(request.cancel) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(format!("{} export cancelled", request.label));
-        }
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {
-                if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(format!(
-                        "{} executable `{}` timed out after {:?} and was stopped; {}",
-                        request.label, request.program, request.timeout, request.install_hint
-                    ));
-                }
-                thread::sleep(Duration::from_millis(10));
-            }
-            Err(err) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(format!(
-                    "failed to wait for {} executable `{}`: {err}",
-                    request.label, request.program
-                ));
-            }
-        }
-    };
-
-    let stdout = stdout_reader.join().unwrap_or_default();
-    let stderr = stderr_reader.join().unwrap_or_default();
-    if let Some(writer) = stdin_writer {
-        let _ = writer.join();
-    }
-
-    if !status.success() {
-        let stderr = summarize_stderr(&stderr);
-        if stderr.is_empty() {
-            return Err(format!("{} exited with {status}", request.label));
-        }
-        return Err(format!("{} failed: {stderr}", request.label));
-    }
-    Ok(CommandOutput { stdout })
-}
-
-fn effective_pandoc(pandoc: Option<&str>) -> &str {
-    pandoc
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or(PANDOC_DEFAULT)
-}
-
-fn convert_latex_to_typst(
-    pandoc: Option<&str>,
-    latex: &str,
-    timeout: Duration,
-    cancel: Option<&AtomicBool>,
-) -> Result<String, String> {
-    let program = effective_pandoc(pandoc);
-    let args = vec![
-        "-f".to_string(),
-        "latex".to_string(),
-        "-t".to_string(),
-        "typst".to_string(),
-    ];
-    let input = typst_math_input(latex);
-    let output = run_command(CommandRequest {
-        program,
-        args: &args,
-        stdin: Some(input.as_bytes()),
-        timeout,
-        cancel,
-        label: "pandoc",
-        install_hint: "install pandoc or set its path in Settings",
-    })?;
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let typst = strip_typst_delimiters(&stdout);
-    if typst.is_empty() {
-        return Err("pandoc produced no Typst output".to_string());
-    }
-    Ok(typst)
-}
-
-// ---------------------------------------------------------------------------
 // Output location and atomic writes
 // ---------------------------------------------------------------------------
 
@@ -1354,7 +1181,12 @@ fn export_typst(
         .unwrap_or_else(|| "assets".to_string());
     let plots = available_plot_images(&request.entries);
     let mut convert = |latex: &str| {
-        convert_latex_to_typst(request.pandoc.as_deref(), latex, request.timeout, cancel)
+        convert_latex_to_typst_command(
+            effective_pandoc(request.pandoc.as_deref()),
+            latex,
+            request.timeout,
+            cancel,
+        )
     };
     let content = if plots.is_empty() {
         render_typst_document_with_clean_images_prefixes(
@@ -1442,7 +1274,12 @@ fn export_pdf(
         }
     }
     let mut convert = |latex: &str| {
-        convert_latex_to_typst(request.pandoc.as_deref(), latex, request.timeout, cancel)
+        convert_latex_to_typst_command(
+            effective_pandoc(request.pandoc.as_deref()),
+            latex,
+            request.timeout,
+            cancel,
+        )
     };
     let content = render_typst_document_with_clean_images_prefixes(
         &request.entries,
