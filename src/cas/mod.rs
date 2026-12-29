@@ -27,6 +27,8 @@ pub mod worker;
 #[cfg(test)]
 pub mod fake;
 #[cfg(test)]
+mod julia_tests;
+#[cfg(test)]
 mod octave_tests;
 #[cfg(test)]
 mod tests;
