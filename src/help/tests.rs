@@ -6386,3 +6386,246 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         );
     }
 }
+
+#[test]
+fn docs_help_readme_and_adr_document_interactive_plot_window() {
+    fn plain(text: &str) -> String {
+        text.replace('`', "")
+            .replace("**", "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let readme = plain(include_str!("../../README.md"));
+    let plot_guide = plain(include_str!("../../docs/guide/plots-and-numerics.md"));
+    for (source, text) in [
+        ("README.md", &readme),
+        ("docs/guide/plots-and-numerics.md", &plot_guide),
+    ] {
+        for needle in [
+            "open interactive plot",
+            "egui_plot",
+            "plot — <input>",
+            "native os window",
+            "embedded",
+            "config_dir()/plot_data/<entry_id>.json",
+            "schema version 1",
+            "32 mib",
+            "data only",
+            "corrupt",
+            "wrong-version",
+            "oversized",
+            "pending — updating plot…",
+            "plot error: <message>",
+            "retry",
+            "legacy png fallback",
+            "copy summary",
+            "copy csv",
+            "copy png fallback",
+            "series,x,y",
+            "a = 2, b = 1",
+            "clipboard-only",
+            "180 ms",
+            "coalesced",
+            "generation/token",
+            "stale",
+            "debounce",
+            "slider",
+            "-5.0..=5.0",
+            "step 0.1",
+            "inline validation",
+            "last valid",
+            "reset all parameters",
+            "multi-series",
+            "plot([f(x), g(x)], x=-5..5)",
+            "shared parameters apply by name",
+            "session variable names",
+            "reserved math constants",
+            "bounds",
+            "primary-button drag",
+            "plain wheel/trackpad scroll pan",
+            "ctrl/cmd+wheel",
+            "pinch",
+            "secondary-button drag",
+            "box zoom",
+            "double-click",
+            "reset view",
+            "auto-fit",
+            "equal aspect",
+            "grid",
+            "nearest visible series point",
+            "on/off",
+            "focusable",
+            "plots = false",
+            "custom workers",
+            "raw sage: plots",
+            "stored png",
+            "selection",
+            "editor input",
+            "mutate history",
+            "20,000",
+            "16",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{source} missing interactive plot documentation needle {needle:?}"
+            );
+        }
+    }
+
+    let adr = plain(include_str!("../../docs/adr/0001-multiple-cas-backends.md"));
+    for needle in [
+        "issue #78",
+        "interactive plot window",
+        "egui_plot = \"0.39\"",
+        "outcome::plot",
+        "plot_params",
+        "plot_data",
+        "max_plot_series = 16",
+        "max_plot_points_per_series = 20_000",
+        "plot([f(x), g(x)], x=-5..5)",
+        "config_dir()/plot_data/<entry_id>.json",
+        "schema version",
+        "32 mib",
+        "schema version 1",
+        "180 ms",
+        "generation/token",
+        "pending — updating plot…",
+        "plot error: <message>",
+        "copy summary",
+        "copy csv",
+        "copy png fallback",
+        "series,x,y",
+        "a = 2, b = 1",
+        "show_viewport_immediate",
+        "plot — <input>",
+        "native os window",
+        "embedded egui window fallback",
+        "primary-button drag",
+        "ctrl/cmd+wheel",
+        "secondary-button drag",
+        "plots = false",
+        "raw sage:",
+        "missing, corrupt",
+        "tooltip",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "ADR missing interactive plot documentation needle {needle:?}"
+        );
+    }
+
+    let agents = plain(include_str!("../../AGENTS.md"));
+    for needle in [
+        "issue #78",
+        "egui_plot = \"0.39\"",
+        "cargo.lock",
+        "outcome::plot",
+        "plot_params",
+        "plot_data",
+        "plot([f(x), g(x)], x=...)",
+        "max_plot_series = 16",
+        "max_plot_points_per_series = 20_000",
+        "config_dir()/plot_data/<entry_id>.json",
+        "schema version 1",
+        "32 mib",
+        "data only",
+        "resample_debounce_ms = 180",
+        "generation/token",
+        "pending — updating plot…",
+        "plot error: <message>",
+        "copy summary",
+        "copy csv",
+        "copy png fallback",
+        "series,x,y",
+        "a = 2, b = 1",
+        "show_viewport_immediate",
+        "plot — <input>",
+        "embedded fallback",
+        "primary-drag/plain-scroll",
+        "ctrl/cmd+wheel or pinch zoom",
+        "secondary-drag box zoom",
+        "plots = false",
+        "raw sage:",
+        "non-sage",
+        "active scheme styling",
+        "clipboard-only",
+        "window params/view are session-local",
+        "no color-only state",
+    ] {
+        assert!(
+            agents.contains(needle),
+            "AGENTS.md missing interactive plot contract needle {needle:?}"
+        );
+    }
+
+    let plot_entry = entry("plot").expect("plot entry");
+    let plot_note = plain(plot_entry.note.expect("plot note"));
+    let quick_note = plain(quick_start().note.expect("quick_start note"));
+    for (source, text) in [
+        ("plot help note", &plot_note),
+        ("quick_start help note", &quick_note),
+    ] {
+        for needle in [
+            "open interactive plot",
+            "separate per-entry",
+            "egui_plot",
+            "plot — <input>",
+            "embedded",
+            "pan",
+            "zoom",
+            "box zoom",
+            "reset view",
+            "auto-fit",
+            "equal aspect",
+            "grid",
+            "nearest visible series point",
+            "free parameters",
+            "session variable",
+            "default to 1",
+            "slider",
+            "-5..=5",
+            "0.1",
+            "last valid",
+            "reset per parameter",
+            "shared parameters apply by name",
+            "multi-series",
+            "180 ms",
+            "coalesce",
+            "stale",
+            "pending — updating plot…",
+            "plot error: <message>",
+            "retry",
+            "copy summary",
+            "copy csv",
+            "copy png fallback",
+            "series,x,y",
+            "a = 2, b = 1",
+            "clipboard-only",
+            "config_dir()/plot_data/<entry_id>.json",
+            "schema version 1",
+            "data only",
+            "plots = false",
+            "raw sage: plots",
+            "legacy png",
+            "history",
+            "selection",
+            "editor input",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{source} missing interactive plot help needle {needle:?}"
+            );
+        }
+    }
+    assert!(
+        plot_note.contains("inline validation"),
+        "plot help note must document inline parameter validation"
+    );
+    assert!(
+        quick_note.contains("inline errors"),
+        "quick_start note must document inline parameter errors"
+    );
+}
