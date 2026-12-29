@@ -8,6 +8,7 @@ mod export;
 pub mod help_panel;
 pub mod input;
 mod paths;
+pub mod plot_window;
 mod preview;
 mod rail;
 mod result_card;
