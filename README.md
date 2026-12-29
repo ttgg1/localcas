@@ -21,6 +21,7 @@ SageMath is the default backend and supports the full localcas feature set. Opti
 - **Typeset results and contextual help**: RaTeX-rendered previews and results, compact cursor-aware Help with expandable **Details**, a guided first-run tour, backend provenance, result-card actions, and **Show steps** / **Next steps** where supported.
 - **In-place assist and pickers**: inline help strip, deterministic quick fixes, `#` constants picker, unit and conversion pickers, `Ctrl+Space` completion popup with local usage ranking, capability filtering, and insertion skeletons.
 - **Interactive plot windows**: per-entry `egui_plot` windows with pan/zoom, auto-fit, equal aspect, grid, series visibility, free-parameter sliders with debounced resampling, editable validated numeric range bounds with reset, live active-scheme theming, clipboard copy, and structured plot cache. Result-card plot pictures also have a drag-resize corner handle with session-local **Reset plot size** and keyboard/accessibility resizing.
+- **Function Inspect view**: visible **Inspect** on suitable scalar result cards and the explicit `inspect(expr)` command open a themed, accessible analysis window with an output-first overview, per-form status/caveats for simplified/equivalent forms, a shared interactive `egui_plot` canvas/window (view/series/range controls and shape-coded markers) with bidirectional marker/card selection, derivatives and sign/concavity intervals, Taylor series, real/complex roots with approximate brackets/sign changes, real stationary points/extrema classified by the first nonzero derivative, finite limits/asymptotes (non-convergent limits stay explicit), symmetry/periodicity where supported, polynomial anatomy, notable values, per-result exact/numeric/structural/unsupported/not-computed provenance, explicit Not computed gaps, copy/parse-validated insert actions, bounded in-memory caching, and honest per-backend support (SageMath richest, SymPy symbolic subset, other backends clear unsupported notes).
 - **Examples, Formulas, Constants, and Guide browser**: curated examples, 500+ standard formulas, per-backend constants catalogs, and an offline in-app Guide built from the canonical Markdown sources in [`docs/guide/`](docs/guide/).
 - **History export and desktop integration**: PDF (Typst), Typst, or LaTeX history export with optional templates/preambles and clean typeset-only mode; two layouts, 12 color schemes, keyboard shortcuts, persistent history/settings, desktop entry, and icon.
 
@@ -65,7 +66,7 @@ The offline **in-app Guide** and reference is compiled from canonical Markdown s
 - [Notation reference](docs/guide/notation-reference.md)
 - [Syntax and operators](docs/guide/syntax-and-operators.md)
 - [Constants and units](docs/guide/constants-and-units.md)
-- [Calculus and steps](docs/guide/calculus-and-steps.md)
+- [Calculus and steps](docs/guide/calculus-and-steps.md) (includes the function **Inspect** view)
 - [Algebra, solve, and systems](docs/guide/algebra-solve-systems.md)
 - [Vectors and matrices](docs/guide/vectors-matrices.md)
 - [Complex numbers](docs/guide/complex-numbers.md)

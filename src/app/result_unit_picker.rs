@@ -162,6 +162,10 @@ impl LocalCasApp {
             ResultCardRequest::OpenPlot { entry_id } => {
                 let _ = self.open_plot_entry_window(entry_id);
             }
+            ResultCardRequest::Inspect { target } => {
+                self.result_unit_picker = None;
+                self.open_inspect_target(target);
+            }
             ResultCardRequest::Convert {
                 entry_id,
                 source,

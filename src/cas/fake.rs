@@ -18,6 +18,107 @@ use crate::constants::ConstantsCatalog;
 
 type EvalFn = Arc<dyn Fn(&BackendRequest) -> Result<BackendResult, String> + Send + Sync>;
 
+fn default_inspect_wire(request: &BackendRequest) -> Option<Box<crate::inspect::InspectWire>> {
+    if !request.code.contains("__localcas_inspect__") {
+        return None;
+    }
+    use crate::cas::protocol::{PlotDataWire, PlotSeriesWire};
+    use crate::inspect::{
+        InspectFormWire, InspectNotableValueWire, InspectPolynomialWire, InspectRootWire,
+        InspectStationaryWire, InspectTaylorWire, InspectWire,
+    };
+    Some(Box::new(InspectWire {
+        var: "x".to_string(),
+        simplified: Some("x^2".to_string()),
+        forms: vec![InspectFormWire {
+            kind: "factored".to_string(),
+            label: "Factored form".to_string(),
+            expression: "x*x".to_string(),
+            preferred: false,
+            caveat: None,
+            status: "ok".to_string(),
+            reason: None,
+        }],
+        derivative1: Some("2*x".to_string()),
+        derivative2: Some("2".to_string()),
+        derivative3: Some("0".to_string()),
+        taylor: Some(InspectTaylorWire {
+            point: "0".to_string(),
+            order: 3,
+            polynomial: "x^2".to_string(),
+            remainder_note: Some("Truncated polynomial through degree n.".to_string()),
+        }),
+        real_roots: vec![InspectRootWire {
+            expression: "0".to_string(),
+            numeric: Some(0.0),
+            approximation: Some("0".to_string()),
+            multiplicity: Some(2),
+            interval: None,
+        }],
+        complex_roots: vec![],
+        root_note: None,
+        stationary: vec![InspectStationaryWire {
+            x: "0".to_string(),
+            x_numeric: Some(0.0),
+            y: "0".to_string(),
+            y_numeric: Some(0.0),
+            classification: "local minimum".to_string(),
+            second_derivative: Some("2".to_string()),
+            note: None,
+        }],
+        multivariable: None,
+        limits: vec![],
+        asymptotes: vec![],
+        monotonicity: vec![],
+        concavity: vec![],
+        inflection_points: vec![],
+        symmetry: vec!["even".to_string()],
+        periodicity: None,
+        domain: Some("Reals".to_string()),
+        continuity: Some("Continuous on its domain.".to_string()),
+        differentiability: Some("Differentiable on its domain.".to_string()),
+        range_note: None,
+        notable_values: vec![InspectNotableValueWire {
+            x: "0".to_string(),
+            f: "0".to_string(),
+            f1: "0".to_string(),
+            f2: "2".to_string(),
+        }],
+        polynomial: Some(InspectPolynomialWire {
+            kind: "polynomial".to_string(),
+            degree: Some(2),
+            leading: Some("1".to_string()),
+            numerator: None,
+            denominator: None,
+            factorization: Some("x^2".to_string()),
+            intercepts: vec!["f(0) = 0".to_string()],
+            fixed_points: vec!["0".to_string(), "1".to_string()],
+            removable_holes: vec![],
+        }),
+        antiderivative: Some("x^3/3".to_string()),
+        definite_integral: None,
+        arc_length: None,
+        curvature: None,
+        fixed_points: vec!["0".to_string(), "1".to_string()],
+        removable_holes: vec![],
+        plot: Some(PlotDataWire {
+            var: "x".to_string(),
+            x_range: Some([-5.0, 5.0]),
+            series: vec![PlotSeriesWire {
+                label: "x^2".to_string(),
+                expression: "x^2".to_string(),
+                points: vec![[-2.0, 4.0], [-1.0, 1.0], [0.0, 0.0], [1.0, 1.0], [2.0, 4.0]],
+            }],
+        }),
+        warnings: vec![],
+        assumptions: vec![
+            "Real-valued single-variable analysis unless complex roots are listed.".to_string(),
+        ],
+        unsupported: vec![],
+        ..Default::default()
+    }))
+}
+
 fn default_result(request: &BackendRequest) -> BackendResult {
     BackendResult {
         ok: true,
@@ -31,6 +132,7 @@ fn default_result(request: &BackendRequest) -> BackendResult {
             None
         },
         plot_data: None,
+        inspect_data: default_inspect_wire(request),
         error: None,
     }
 }

@@ -81,6 +81,7 @@ pub fn expect_result(response: Response) -> Outcome {
             stderr,
             image_path,
             plot_data,
+            inspect_data: _,
             error,
         } => Outcome {
             id,

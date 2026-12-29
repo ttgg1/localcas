@@ -4301,3 +4301,180 @@ fn tour_keyboard_controls_and_focus_restoration_contract_is_documented() {
         );
     }
 }
+
+#[test]
+fn docs_help_readme_and_agents_document_function_inspect_view() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+    let sources = [
+        (
+            "docs/guide/calculus-and-steps.md",
+            normalize(include_str!("../../docs/guide/calculus-and-steps.md")),
+        ),
+        (
+            "docs/guide/plots-and-numerics.md",
+            normalize(include_str!("../../docs/guide/plots-and-numerics.md")),
+        ),
+        (
+            "docs/guide/getting-started.md",
+            normalize(include_str!("../../docs/guide/getting-started.md")),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            normalize(include_str!("../../docs/guide/browser-settings-export.md")),
+        ),
+        (
+            "docs/guide/development.md",
+            normalize(include_str!("../../docs/guide/development.md")),
+        ),
+        ("README.md", normalize(include_str!("../../README.md"))),
+        ("AGENTS.md", normalize(include_str!("../../AGENTS.md"))),
+        (
+            "help inspect entry",
+            normalize(&format!(
+                "{} {} {}",
+                crate::help::entry("inspect")
+                    .expect("inspect help entry")
+                    .summary,
+                crate::help::entry("inspect")
+                    .expect("inspect help entry")
+                    .note
+                    .unwrap_or_default(),
+                crate::help::entry("inspect")
+                    .expect("inspect help entry")
+                    .examples
+                    .iter()
+                    .map(|example| example.input)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            )),
+        ),
+    ];
+    for (name, text) in &sources {
+        for needle in [
+            "inspect",
+            "sagemath",
+            "sympy",
+            "unsupported",
+            "inspect(expr)",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{name} missing Inspect documentation needle {needle:?}"
+            );
+        }
+    }
+    for (name, text) in [
+        (
+            "docs/guide/calculus-and-steps.md",
+            normalize(include_str!("../../docs/guide/calculus-and-steps.md")),
+        ),
+        (
+            "docs/guide/plots-and-numerics.md",
+            normalize(include_str!("../../docs/guide/plots-and-numerics.md")),
+        ),
+        (
+            "docs/guide/getting-started.md",
+            normalize(include_str!("../../docs/guide/getting-started.md")),
+        ),
+        (
+            "help inspect entry",
+            normalize(&format!(
+                "{} {}",
+                crate::help::entry("inspect").unwrap().summary,
+                crate::help::entry("inspect")
+                    .unwrap()
+                    .note
+                    .unwrap_or_default()
+            )),
+        ),
+    ] {
+        for needle in [
+            "simplified",
+            "plot",
+            "derivative",
+            "series",
+            "root",
+            "stationary",
+            "copy",
+            "insert",
+            "color",
+            "esc",
+            "history",
+            "stale",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{name} missing Inspect feature needle {needle:?}"
+            );
+        }
+    }
+    assert!(
+        crate::help::entry("inspect")
+            .expect("inspect help entry")
+            .examples
+            .iter()
+            .all(|example| crate::mathlang::compile(example.input).is_ok()),
+        "inspect help examples must compile"
+    );
+    assert!(
+        crate::inspect::parse_inspect_command("inspect(x^3 - 3*x)")
+            .expect("inspect command")
+            .is_some(),
+        "inspect command must parse"
+    );
+    // Truthful scoped-review contract: per-result provenance, explicit
+    // not-computed gaps, real-root stationary filtering, approximate brackets,
+    // shared plot controls, caching, and no "every card has Copy/Insert" claim.
+    for (name, text) in &sources {
+        for needle in ["provenance", "not computed", "approximate bracket", "cache"] {
+            assert!(
+                text.contains(needle),
+                "{name} missing Inspect truth needle {needle:?}"
+            );
+        }
+    }
+    for (name, text) in [
+        ("AGENTS.md", normalize(include_str!("../../AGENTS.md"))),
+        (
+            "help inspect entry",
+            normalize(&format!(
+                "{} {}",
+                crate::help::entry("inspect").unwrap().summary,
+                crate::help::entry("inspect")
+                    .unwrap()
+                    .note
+                    .unwrap_or_default()
+            )),
+        ),
+        (
+            "docs/guide/plots-and-numerics.md",
+            normalize(include_str!("../../docs/guide/plots-and-numerics.md")),
+        ),
+    ] {
+        for needle in ["shared", "reset view", "auto-fit", "equal aspect", "grid"] {
+            assert!(
+                text.contains(needle),
+                "{name} missing shared plot control needle {needle:?}"
+            );
+        }
+    }
+    let help_note = normalize(
+        crate::help::entry("inspect")
+            .expect("inspect help entry")
+            .note
+            .unwrap_or_default(),
+    );
+    assert!(
+        !help_note.contains("each section has **copy** and **insert**"),
+        "help inspect note must not overclaim Copy/Insert on every section"
+    );
+    let agents = normalize(include_str!("../../AGENTS.md"));
+    assert!(!agents.contains("every card has explicit copy/insert"));
+    assert!(agents.contains("real roots"));
+    assert!(agents.contains("nonconvergent") || agents.contains("non-convergent"));
+}

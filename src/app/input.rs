@@ -744,7 +744,7 @@ impl LocalCasApp {
         self.diagnostics = diagnostics;
     }
 
-    fn clear_input(&mut self) {
+    pub(super) fn clear_input(&mut self) {
         self.input.clear();
         self.diagnostics.clear();
         self.diagnostic_submitted = false;
@@ -760,6 +760,9 @@ impl LocalCasApp {
         if trimmed.is_empty() {
             self.diagnostics.clear();
             self.diagnostic_submitted = false;
+            return;
+        }
+        if self.try_submit_inspect_command(&trimmed) {
             return;
         }
         let lowered = self

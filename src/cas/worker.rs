@@ -1306,6 +1306,7 @@ impl Supervisor {
                 stderr,
                 image_path,
                 plot_data,
+                inspect_data,
                 error,
             } => {
                 if id != request.id {
@@ -1323,6 +1324,7 @@ impl Supervisor {
                     stderr,
                     image_path,
                     plot_data: plot_data.and_then(|data| data.into_model()),
+                    inspect_data,
                     error,
                 };
                 if result.ok {

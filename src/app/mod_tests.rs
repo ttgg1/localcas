@@ -11997,6 +11997,7 @@ fn custom_manifest_backend_settings_persistence_provenance_constants_and_layouts
                     stderr: String::new(),
                     image_path: None,
                     plot_data: None,
+                    inspect_data: None,
                     error: None,
                 })
             } else {
@@ -12008,6 +12009,7 @@ fn custom_manifest_backend_settings_persistence_provenance_constants_and_layouts
                     stderr: String::new(),
                     image_path: None,
                     plot_data: None,
+                    inspect_data: None,
                     error: None,
                 })
             }
@@ -12617,6 +12619,7 @@ fn custom_manifest_plot_production_path_submits_plot_and_maps_plot_outcome() {
             stderr: String::new(),
             image_path: request.plot_path.clone(),
             plot_data: None,
+            inspect_data: None,
             error: None,
         })
     });

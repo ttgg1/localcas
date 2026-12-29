@@ -1058,3 +1058,97 @@ fn constants_auto_load_coexists_with_eval_queue_cancel_and_replay() {
         .iter()
         .any(|event| matches!(event, BridgeEvent::ReplayWarning { .. })));
 }
+
+#[test]
+fn inspect_helper_returns_structured_analysis_and_plot_data() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+    let compiled = localcas::mathlang::compile("inspect(x^3 - 3*x)").expect("compile inspect");
+    assert!(
+        compiled.sage_code.contains("__localcas_inspect__"),
+        "unexpected inspect lowering: {}",
+        compiled.sage_code
+    );
+    h.submit(eval_req(
+        901,
+        EvalKind::Expression,
+        &compiled.sage_code,
+        None,
+    ));
+    expect_started(&mut h, 901);
+    let result = expect_completed(&mut h, 901).expect("inspect request completes");
+    assert!(result.ok, "inspect failed: {:?}", result.error);
+    let wire = *result.inspect_data.expect("inspect payload");
+    assert_eq!(wire.var, "x");
+    assert_eq!(wire.simplified.as_deref(), Some("x^3 - 3*x"));
+    assert_eq!(wire.derivative1.as_deref(), Some("3*x^2 - 3"));
+    assert!(wire.taylor.is_some());
+    assert_eq!(wire.real_roots.len(), 3);
+    assert_eq!(wire.stationary.len(), 2);
+    let plot = wire.plot.expect("Sage inspect plot data");
+    assert!(!plot.series.is_empty());
+    assert!(plot.series[0].points.len() > 2);
+    assert!(
+        wire.forms.iter().any(|form| form.kind == "factored"),
+        "forms: {:?}",
+        wire.forms
+    );
+}
+
+#[test]
+fn inspect_helper_keeps_real_stationary_flat_extrema_and_nonconvergent_limits_honest() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+    let mut run = |id: u64, input: &str| {
+        let compiled = localcas::mathlang::compile(input).expect("compile inspect");
+        h.submit(eval_req(
+            id,
+            EvalKind::Expression,
+            &compiled.sage_code,
+            None,
+        ));
+        expect_started(&mut h, id);
+        *expect_completed(&mut h, id)
+            .expect("inspect completes")
+            .inspect_data
+            .expect("inspect payload")
+    };
+    let odd = run(902, "inspect(x^3 + x)");
+    assert!(
+        odd.stationary.is_empty(),
+        "complex critical roots must never become real stationary points: {:?}",
+        odd.stationary
+    );
+    let quartic = run(903, "inspect(x^4)");
+    assert_eq!(quartic.stationary.len(), 1);
+    assert_eq!(quartic.stationary[0].classification, "local minimum");
+    assert!(quartic.real_roots.iter().any(|root| root
+        .interval
+        .as_deref()
+        .is_some_and(|value| value.starts_with('['))));
+    assert!(!quartic.sign_changes.is_empty());
+    assert!(!quartic.gaps.is_empty());
+    let oscillatory = run(904, "inspect(sin(x))");
+    assert!(oscillatory
+        .limits
+        .iter()
+        .all(|limit| limit.kind == "nonconvergent"));
+    assert!(
+        oscillatory
+            .asymptotes
+            .iter()
+            .all(|asymptote| asymptote.kind != "horizontal"),
+        "oscillatory limits must not become horizontal asymptotes: {:?}",
+        oscillatory.asymptotes
+    );
+    let poly = run(905, "inspect(x^2 - 1)");
+    assert!(poly
+        .forms
+        .iter()
+        .any(|form| form.status == "unsupported" || form.status == "error"));
+    assert!(poly
+        .forms
+        .iter()
+        .filter(|form| form.status == "ok")
+        .all(|form| !form.expression.is_empty()));
+}

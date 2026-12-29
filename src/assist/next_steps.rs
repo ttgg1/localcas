@@ -87,6 +87,18 @@ pub fn next_step_actions(input: &str) -> Vec<NextStepAction> {
     scalar_actions(input, expr, source)
 }
 
+/// Extract the source expression and single free variable for the Inspect
+/// view from an input expression or assignment right-hand side. Returns
+/// `None` for non-scalar values, control forms, units, physical constants, or
+/// inputs that do not have exactly one free variable.
+///
+/// Delegates to the canonical Inspect eligibility helper so result-card and
+/// command entry points cannot diverge.
+pub fn inspect_function_target(input: &str) -> Option<(String, String)> {
+    let target = crate::inspect::target_for_input(input)?;
+    Some((target.source, target.variable))
+}
+
 /// Build the input for converting `source` to `unit_id`.
 pub fn conversion_input(source: &str, unit_id: &str) -> String {
     format!("{source} to {unit_id}")

@@ -75,6 +75,7 @@ fn sympy_worker_script_exposes_every_lowering_helper_target() {
         "__localcas_solve_system__",
         "__localcas_gamma__",
         "__localcas_eq__",
+        "__localcas_inspect__",
         "__localcas_physical_constant__",
         "matrix",
         "vector",

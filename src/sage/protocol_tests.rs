@@ -158,6 +158,7 @@ fn optional_plot_data_response_roundtrip_and_legacy_compatibility() {
         stderr: String::new(),
         image_path: Some("/tmp/plot.png".into()),
         plot_data: Some(wire.clone()),
+        inspect_data: None,
         error: None,
     };
     let json = serde_json::to_string(&response).unwrap();

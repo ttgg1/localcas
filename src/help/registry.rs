@@ -5,7 +5,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "quick_start",
         title: "Quick Start",
         category: "Getting started",
-        summary: "Type math and press Enter; result cards show Show steps and Next steps with a Convert to… picker; #/unit( open pickers; Ctrl+Space opens usage-ranked assist and skeletons; Tab or click accepts while open, and Tab/Shift+Tab move focus when assist is closed; F1 opens help; successful plot cards offer Open interactive plot with parameters, range controls, and copy actions and a drag-resize plot picture handle with Reset plot size; CAS backends include SageMath, SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia.",
+        summary: "Type math and press Enter; result cards show Show steps and Next steps with a Convert to… picker; #/unit( open pickers; Ctrl+Space opens usage-ranked assist and skeletons; Tab or click accepts while open, and Tab/Shift+Tab move focus when assist is closed; F1 opens help; successful plot cards offer Open interactive plot with parameters, range controls, and copy actions and a drag-resize plot picture handle with Reset plot size; completed scalar cards offer Inspect (and the explicit `inspect(expr)` command opens the same analysis view); CAS backends include SageMath, SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia.",
         syntax: &[
             "<expression>",
             "name = <expression>",
@@ -189,6 +189,25 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         sage_equivalent: "f.taylor(x, a, n)",
         note: Some(
             "Defaults are a=0 (Maclaurin) and n=3, keeping terms through degree n as a truncated polynomial (no big-O remainder). With one argument, the expansion variable is inferred only when the expression has exactly one free symbol; otherwise pass it explicitly, e.g. `taylor(x*y, x=0)`. Maxima requires an explicit expansion variable and rejects `taylor(expr)` without one; use `taylor(expr, x=0)` or SageMath for inferred-variable Taylor input. Qalculate! rejects `taylor` with a Qalculate! diagnostic naming SageMath in Settings. PARI/GP has no Taylor/calculus support and rejects `taylor` before worker dispatch with a PARI/GP diagnostic naming SageMath in Settings. GNU Octave also has no Taylor/calculus support and rejects `taylor` before worker dispatch with a GNU Octave diagnostic naming SageMath in Settings. Julia also has no Taylor/calculus support and rejects `taylor` before worker dispatch with a Julia diagnostic naming SageMath in Settings.",
+        ),
+    },
+    HelpEntry {
+        key: "inspect",
+        title: "Function Inspect",
+        category: "Calculus",
+        summary: "Inspect a single-variable function in one explicit analysis: output-first overview, simplified/equivalent forms, shared interactive plot with shape-coded markers, derivatives and sign/concavity intervals, Taylor/Maclaurin series, roots, real stationary points/extrema, finite limits/asymptotes, symmetry, polynomial anatomy, notable values, per-result provenance, explicit not-computed gaps, copy/insert actions, and honest unsupported notes.",
+        syntax: &[
+            "inspect(expr)",
+            "Inspect button on a completed scalar result card",
+        ],
+        examples: &[
+            HelpExample { input: "inspect(x^3 - 3*x)" },
+            HelpExample { input: "inspect(sin(x)/x)" },
+            HelpExample { input: "inspect(1/(x^2 - 1))" },
+        ],
+        sage_equivalent: "__localcas_inspect__(x**3 - 3*x, 'x', 0, 3, -5, 5)",
+        note: Some(
+            "`inspect(expr)` is an explicit command entry point; it opens the same Inspect view as the visible **Inspect** button on suitable completed scalar result cards (unit-free single-variable expressions or assignment right-hand sides, with `i`/`I` treated as imaginary units). Pressing Enter or clicking Inspect submits one explicit analysis request through the normal lowering/worker path; typing or editing range/point/order controls never submits automatically. SageMath returns the richest analysis (including structured plot data on the shared `egui_plot` canvas/renderer with range controls, Reset view, Auto-fit, Equal aspect, Grid, series visibility, Reset range, shape/line-style-coded markers, and optional antiderivative/arc-length/curvature); SymPy returns the symbolic calculus subset (forms, derivatives, series, real/complex roots, real stationary points, finite limits, polynomial anatomy, notable values) and reports the plot as unsupported with a note naming SageMath. Maxima, Qalculate!, PARI/GP, GNU Octave, Julia, and custom backends show the overview plus clear per-section unsupported reasons rather than stale or guessed values. Stationary points include only real roots and classify flat/higher-order extrema by the first nonzero derivative (`x^4` is a local minimum); only finite limits become asymptotes (oscillatory/non-convergent limits such as `AccumBounds`/`ind` and unevaluated limits stay explicit limits). Provenance is per result (`exact / symbolic`, `numeric`, `structural (from parsed input)`, `unsupported / not computed`, or `not computed`); numeric approximations, sampled intervals/plots, notable values, definite integrals, and arc lengths are labelled numeric, and unsupported backends never render as numeric. Equivalent forms show per-form ok/unsupported/error status, explicit reasons, and domain caveats without silently dropping failed forms. Real-root intervals are approximate brackets (numeric) with sampled sign changes. Extended analyses that are not implemented are listed explicitly as Not computed gaps (plot overlays, chosen-point evaluation control, complex poles/residues/branch cuts, convergence radius/precision estimates, surface/volume/area-between-curves/inverse/intersection geometry, amplitude/phase/vertex/axis/focus family properties, and multivariable inspection). The Inspect view opens as a themed non-modal window in Rail and Desk layouts and narrow windows, exposes accessible names/status/errors, closes with Esc or **Close Inspect** and restores editor focus, and follows the active app color scheme live; expression cards/rows provide **Copy** and (when friendly-parseable) **Insert** actions (insert edits the input only, never auto-evaluates), table/section actions copy text/CSV, **Update range** / **Update series** rerun explicitly with the chosen range or Taylor point/order (defaults a=0, n=3), and plot **Open interactive plot window** opens or raises the shared plot window with **Copy CSV**, **Copy summary**, and copy confirmations in both windows without creating history entries. Inspect results cache in bounded in-memory storage keyed by backend/session state/expression/range/series controls and clear on session/backend changes; stale/cancelled responses after close or backend switch are ignored, and unsupported/error sections stay visible without being hidden.",
         ),
     },
     HelpEntry {
@@ -973,6 +992,10 @@ pub(super) static COMMANDS: &[(&str, &str)] = &[
     (
         "expand",
         "Command expand(expression) (expand products and powers)",
+    ),
+    (
+        "inspect",
+        "Command inspect(expr) (function inspection view: plot, derivatives, series, roots, extrema)",
     ),
     (
         "approx",

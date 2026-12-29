@@ -86,6 +86,7 @@ fn worker_error_and_cancel_invalidate_cached_results() {
                     stderr: String::new(),
                     image_path: None,
                     plot_data: None,
+                    inspect_data: None,
                     error: Some(ErrorInfo {
                         kind: "EvalError".to_string(),
                         message: "boom".to_string(),
@@ -100,6 +101,7 @@ fn worker_error_and_cancel_invalidate_cached_results() {
                     stderr: String::new(),
                     image_path: None,
                     plot_data: None,
+                    inspect_data: None,
                     error: None,
                 })
             }
@@ -141,6 +143,7 @@ fn worker_error_and_cancel_invalidate_cached_results() {
         stderr: String::new(),
         image_path: None,
         plot_data: None,
+        inspect_data: None,
         error: None,
     };
     app.submit_derived_input("4 + 4".to_string());

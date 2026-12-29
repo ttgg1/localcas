@@ -906,6 +906,7 @@ pub fn builtin_worker_script(path: &str) -> Option<&'static str> {
     match path {
         "src/cas/worker/julia_worker.py" => Some(include_str!("worker/julia_worker.py")),
         "src/cas/worker/maxima_worker.py" => Some(include_str!("worker/maxima_worker.py")),
+        "src/cas/worker/inspect_common.py" => Some(include_str!("worker/inspect_common.py")),
         "src/cas/worker/octave_worker.py" => Some(include_str!("worker/octave_worker.py")),
         "src/cas/worker/pari_gp_worker.py" => Some(include_str!("worker/pari_gp_worker.py")),
         "src/cas/worker/qalculate_worker.py" => Some(include_str!("worker/qalculate_worker.py")),

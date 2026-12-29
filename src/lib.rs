@@ -5,6 +5,7 @@ pub mod cli;
 pub mod constants;
 pub mod formulas;
 pub mod help;
+pub mod inspect;
 pub mod mathlang;
 pub mod plot;
 pub mod render;

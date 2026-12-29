@@ -613,6 +613,100 @@ replay, and capability metadata). `localcas --version`/`-V` remains exact
   `src/help/guide_tests.rs`, and `src/app/help_panel_tests.rs`; keep them in
   sync with CLI/protocol behavior.
 
+## Function Inspect view (issue #133)
+
+`src/inspect/model.rs` is the pure backend-neutral model and wire format
+(`InspectWire`, explicit `Section::Ready`/`Section::Unsupported`/`Section::Error`
+states, `InspectAnalysis`, marker kinds, CSV/text helpers, `parse_inspect_command`,
+canonical `target_for_input` eligibility shared with `src/assist/next_steps.rs`,
+and structural family/parity summaries including correct parity composition for
+`(x+1)^2`). `inspect(expr)` is an explicit input command handled before normal
+evaluation; it opens the same themed non-modal Inspect window as the visible
+**Inspect** button on suitable completed scalar result cards (unit-free
+single-variable expressions or assignment right-hand sides; `i`/`I` are filtered
+as imaginary units consistently). `INSPECT_CAPABLE_BACKENDS` is the declarative
+capability table (`SageMath`, `SymPy`); Inspect uses the existing shared
+parser/lowering/worker/session path, lowers to `__localcas_inspect__` through
+`src/mathlang/{sage,sympy}.rs`, returns an optional structured `inspect_data`
+protocol response (`src/cas/protocol.rs`), and is routed with synthetic request
+ids (`src/app/inspect_integration.rs`, `INSPECT_REQUEST_ID_BASE = 1 << 61`) so
+the Inspect action never creates or mutates history entries, selection, or
+editor input (except explicit **Insert**). Inspect results are cached in a
+bounded in-memory LRU (`INSPECT_CACHE_CAPACITY = 16`) keyed by backend, session
+revision, expression, variable, plot range, Taylor point, and Taylor order;
+session mutations, backend switches, errors, cancellations/restarts, replay
+warnings, and Settings override changes clear it, and it is never persisted.
+Worker payloads and `src/app/inspect_integration.rs` share the pure helper prelude
+`src/cas/worker/inspect_common.py` (limit classification, stationary
+classification, root brackets/sign changes) with backend-specific symbolic
+operations kept in each worker.
+
+Critical correctness: stationary points include only real roots (complex
+critical roots never become stationary points); classification checks
+successive derivatives to find the first exact nonzero value, so even-order
+points (`x^4`) are local minima/maxima, odd-order points are stationary
+inflections, and all-vanishing checks are explicitly flat rather than guessed.
+Only finite limits become horizontal asymptotes; `AccumBounds`, `ind`, `nan`, and
+unevaluated `limit(...)` outputs are reported as `nonconvergent`/`unevaluated`
+limits and never as asymptotes. One-sided limits at denominator roots show
+endpoint/jump behavior; infinite one-sided limits become vertical asymptotes,
+both-finite become removable discontinuities, and other non-finite pairs become
+explicit discontinuity entries. Real-root brackets are explicitly approximate
+numeric brackets; sign-change notes are sampled around real roots.
+
+Sections: overview (original/simplified forms, variable, backend,
+domain/assumptions, structural family/parity), alternative/simplified forms
+(preferred simplified form plus equivalent forms with per-form
+`ok`/`unsupported`/`error` status, explicit reasons and caveats, and failed
+forms kept visible rather than dropped), interactive plot (shared
+`draw_shared_plot_canvas` renderer with the same theme/navigation/hover
+behavior as history plot windows, range controls, series visibility, Reset
+view/Auto-fit/Equal aspect/Grid/Reset range toggles, shape/line-style-coded
+markers, bidirectional canvas-click/marker-list/card selection, and an
+**Open interactive plot window** that opens or raises/focuses the shared
+`Plot — inspect(...)` viewport with identical controls and accessible copy
+confirmation), derivatives (first three orders, simplified forms,
+monotonicity/concavity intervals from numeric sign samples, inflection points),
+Taylor/Maclaurin series (defaults a=0, n=3, point/order controls with inline
+validation and explicit update), real/complex roots (multiplicity/approximations/
+approximate brackets, sign-change notes, real first), stationary points/extrema
+(real roots only, min/max/stationary-inflection/flat classification,
+per-result numeric provenance, plus a multivariable architecture card that is
+explicitly unsupported for single-variable inspection), domain/limits/asymptotes,
+monotonicity/symmetry/periodicity (periodicity computed where the backend
+supports it and explicit otherwise), additional analysis (polynomial/rational
+anatomy, numeric notable-values table, antiderivative, numeric definite
+integral/arc length, curvature, fixed points/removable holes), and CAS
+provenance/assumptions/warnings/unsupported reasons. Provenance is per result
+(`exact / symbolic`, `numeric`, `structural`, `unsupported / not computed`, or
+`not computed`) with numeric forms/approximations/samples/integrals never
+labelled exact; unsupported backends show `unsupported / not computed` rather
+than `numeric`.
+
+Expression-bearing cards and rows expose **Copy** and, only when the text parses
+in friendly syntax, **Insert** (editor only, no auto-evaluation); tables and
+summaries expose Copy/CSV/text actions (roots, stationary, limits, intervals,
+notable values, multivariable, provenance). The plot window copy confirmation is
+shown in both the Inspect window and the separate plot window. Pending/cancel/
+retry/stale-response and backend-switch handling discard stale data, Esc/Close
+Inspect restore editor focus, and the window follows the active color scheme
+live across surfaces, plot styling, controls, statuses, focus, and
+confirmations. Extended issue #133 analyses that are not implemented are listed
+explicitly as `Not computed` gaps in worker payloads/UI and docs, never silently
+omitted: plot trace/tangent/normal/secant/shaded-area/discontinuity-jump
+overlays, chosen-point evaluation control, complex poles/residues/branch-cut
+classification, series convergence radius/remainder and precision estimates,
+surface area/volume of revolution, area between curves, inverse
+existence/expression, curve intersections, amplitude/phase/vertex/axis/focus
+family properties, and multivariable inspection. Fast tests live in
+`src/inspect/tests.rs` and `src/app/inspect_integration_tests.rs` (fake/headless
+only, never launch real CAS); gated real-backend coverage lives in
+`tests/sage_bridge.rs` and `tests/sympy_backend.rs`. Docs truth lives in
+`docs/guide/calculus-and-steps.md`, `docs/guide/plots-and-numerics.md`,
+`docs/guide/getting-started.md`, `docs/guide/browser-settings-export.md`,
+`docs/guide/backends.md`, `docs/guide/development.md`, `README.md`, and the Help
+`inspect` entry with drift tests in `src/help/guide_tests.rs`.
+
 ## Result cache and startup prewarm (issue #131)
 
 Completed pure expression evaluations are cached in bounded in-memory LRU

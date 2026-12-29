@@ -41,6 +41,7 @@ def _friendly_namespace():
         "__localcas_unit__": __localcas_unit__,
         "__localcas_convert__": __localcas_convert__,
         "__localcas_integration_steps__": _localcas_integration_steps,
+        "__localcas_inspect__": _localcas_inspect,
     }
     for dist_name, dist_helper in _LOCALCAS_DISTRIBUTION_HELPERS.items():
         ns["__localcas_dist_%s__" % dist_name] = dist_helper
@@ -719,7 +720,14 @@ def _handle_eval(request):
             ns = _friendly_namespace()
             value = _eval_replay(code, ns) if replay else _eval_with_autovar(code, ns)
             _sync_friendly_namespace(ns)
-            _set_formatted_result(response, value)
+            if isinstance(value, dict) and value.get("__localcas_inspect__") is True:
+                data = value.get("data")
+                if not isinstance(data, dict):
+                    raise ValueError("inspect helper returned malformed data")
+                response["inspect_data"] = data
+                response["text"] = "Inspect analysis ready for %s" % data.get("var", "x")
+            else:
+                _set_formatted_result(response, value)
         elif kind == "assignment":
             if not isinstance(name, str) or not name:
                 raise ValueError("assignment requires a non-empty 'name'")

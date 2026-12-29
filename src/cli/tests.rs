@@ -312,6 +312,7 @@ fn shared_diagnostic_formatting_and_result_fallback_are_clear() {
         stderr: String::new(),
         image_path: None,
         plot_data: None,
+        inspect_data: None,
         error: None,
     };
     assert_eq!(choose_result_text(&base), "two");

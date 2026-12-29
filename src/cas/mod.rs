@@ -654,6 +654,7 @@ pub struct BackendResult {
     pub stderr: String,
     pub image_path: Option<String>,
     pub plot_data: Option<crate::plot::PlotData>,
+    pub inspect_data: Option<Box<crate::inspect::InspectWire>>,
     pub error: Option<ErrorInfo>,
 }
 

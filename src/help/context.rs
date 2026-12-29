@@ -907,6 +907,7 @@ pub(super) fn construct_key(normalized: &str) -> Option<&'static str> {
         "expand" => Some("expand"),
         "approx" => Some("approx"),
         "plot" => Some("plot"),
+        "inspect" => Some("inspect"),
         "nint" | "find_root" | "nsolve" => Some("numerics"),
         "ode" => Some("ode"),
         "pde" => Some("pde"),

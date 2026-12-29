@@ -24,6 +24,31 @@ impl<'a> SageCtx<'a> {
     }
 }
 
+/// Lower an Inspect target expression into the worker's structured inspect
+/// helper call. The expression and point use the shared friendly parser and
+/// Sage expression lowering.
+pub fn inspect_to_sage(
+    expr_source: &str,
+    var: &str,
+    point_source: &str,
+    order: u32,
+    range: [f64; 2],
+) -> Result<String, Vec<crate::mathlang::diagnostics::Diagnostic>> {
+    let expr = crate::mathlang::parse_expression(expr_source)?;
+    let point = crate::mathlang::parse_expression(point_source)?;
+    let expr_code = expr_to_sage(&expr);
+    let point_code = expr_to_sage(&point);
+    Ok(format!(
+        "__localcas_inspect__(({}), {}, ({}), {}, {}, {})",
+        expr_code,
+        sage_string_literal(var),
+        point_code,
+        order,
+        crate::mathlang::format_number(range[0]),
+        crate::mathlang::format_number(range[1])
+    ))
+}
+
 pub fn expr_to_sage(expr: &Expr) -> String {
     expr_to_sage_ctx(expr, SageCtx::Plain)
 }
@@ -663,6 +688,7 @@ fn call_to_sage(name: &str, args: &[Expr], ctx: SageCtx<'_>) -> String {
         "rising_factorial" => format!("rising_factorial({})", join_args(args)),
         "multinomial" => format!("__localcas_multinomial__({})", join_args(args)),
         "gamma" => format!("__localcas_gamma__({})", join_args(args)),
+        "inspect" if args.len() == 1 => format!("__localcas_inspect__({})", join_args(args)),
         "steps" => {
             if let Some(Expr::Integral {
                 integrand,

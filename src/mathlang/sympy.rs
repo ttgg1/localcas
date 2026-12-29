@@ -52,6 +52,30 @@ fn unsupported_solve_form(span: Span) -> Diagnostic {
     }
 }
 
+/// Lower an Inspect target expression into the SymPy worker's structured
+/// inspect helper call.
+pub fn inspect_to_sympy(
+    expr_source: &str,
+    var: &str,
+    point_source: &str,
+    order: u32,
+    range: [f64; 2],
+) -> Result<String, Vec<crate::mathlang::diagnostics::Diagnostic>> {
+    let expr = crate::mathlang::parse_expression(expr_source)?;
+    let point = crate::mathlang::parse_expression(point_source)?;
+    let expr_code = expr_to_sympy(&expr).map_err(|diagnostic| vec![diagnostic])?;
+    let point_code = expr_to_sympy(&point).map_err(|diagnostic| vec![diagnostic])?;
+    Ok(format!(
+        "__localcas_inspect__(({}), {}, ({}), {}, {}, {})",
+        expr_code,
+        quoted(var),
+        point_code,
+        order,
+        crate::mathlang::format_number(range[0]),
+        crate::mathlang::format_number(range[1])
+    ))
+}
+
 /// Lower a friendly expression to explicit SymPy Python expression code.
 pub fn expr_to_sympy(expr: &Expr) -> Result<String, Diagnostic> {
     lower(expr)
@@ -406,6 +430,7 @@ fn call_to_sympy(name: &str, args: &[Expr], span: Span) -> Result<String, Diagno
                 Ok(format!("{name}({})", join_args(args)?))
             }
         }
+        "inspect" if args.len() == 1 => Ok(format!("__localcas_inspect__({})", lower(&args[0])?)),
         "steps" => Err(unsupported_diagnostic(
             BackendFeature::AdvancedHelpers,
             span,

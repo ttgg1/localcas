@@ -814,3 +814,75 @@ fn forced_startup_failure_with_override_reports_actionable_error() {
     handle.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn inspect_helper_returns_symbolic_subset_and_honest_plot_unsupported() {
+    if !sympy_available() {
+        return;
+    }
+    let mut h = Harness::spawn(None);
+    h.expect_startup_ready();
+    let result = h.expect_input_ok(920, "inspect(x^3 - 3x)");
+    let wire = *result.inspect_data.expect("SymPy inspect payload");
+    assert_eq!(wire.var, "x");
+    assert!(wire.simplified.is_some());
+    assert!(wire.derivative1.is_some());
+    assert!(wire.derivative2.is_some());
+    assert!(wire.taylor.is_some());
+    assert_eq!(wire.real_roots.len(), 3);
+    assert_eq!(wire.stationary.len(), 2);
+    assert!(wire.plot.is_none(), "SymPy must not fabricate plot data");
+    assert!(
+        wire.unsupported
+            .iter()
+            .any(|entry| entry.section == "plot" && entry.reason.contains("SageMath")),
+        "unsupported: {:?}",
+        wire.unsupported
+    );
+}
+
+#[test]
+fn inspect_helper_keeps_real_stationary_flat_extrema_and_nonconvergent_limits_honest() {
+    if !sympy_available() {
+        return;
+    }
+    let mut h = Harness::spawn(None);
+    h.expect_startup_ready();
+    let odd = *h
+        .expect_input_ok(921, "inspect(x^3 + x)")
+        .inspect_data
+        .expect("payload");
+    assert!(
+        odd.stationary.is_empty(),
+        "complex critical roots must never become real stationary points: {:?}",
+        odd.stationary
+    );
+    let quartic = *h
+        .expect_input_ok(922, "inspect(x^4)")
+        .inspect_data
+        .expect("payload");
+    assert_eq!(quartic.stationary.len(), 1);
+    assert_eq!(quartic.stationary[0].classification, "local minimum");
+    assert!(quartic.real_roots.iter().any(|root| root
+        .interval
+        .as_deref()
+        .is_some_and(|value| value.starts_with('['))));
+    assert!(!quartic.sign_changes.is_empty());
+    assert!(!quartic.gaps.is_empty());
+    let oscillatory = *h
+        .expect_input_ok(923, "inspect(sin(x))")
+        .inspect_data
+        .expect("payload");
+    assert!(oscillatory
+        .limits
+        .iter()
+        .all(|limit| limit.kind == "nonconvergent"));
+    assert!(
+        oscillatory
+            .asymptotes
+            .iter()
+            .all(|asymptote| asymptote.kind != "horizontal"),
+        "oscillatory limits must not become horizontal asymptotes: {:?}",
+        oscillatory.asymptotes
+    );
+}

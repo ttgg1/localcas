@@ -253,6 +253,7 @@ pub const FRIENDLY_COMMANDS: &[&str] = &[
     "eigenvalues",
     "eigenvectors",
     "charpoly",
+    "inspect",
 ];
 
 /// Sage/worker targets emitted by friendly lowering or injected by the worker.
