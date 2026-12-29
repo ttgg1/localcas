@@ -293,14 +293,20 @@ replay, and capability metadata). `localcas --version`/`-V` remains exact
 `localcas 0.1.0\n` on stdout, exit `0`, empty stderr, without a display.
 
 - **Commands and defaults**: `eval <EXPRESSION>` (`--backend` default `sage`,
-  `--python`/`--executable` mutually exclusive aliases for manifest
-  `override_exe`, `--timeout-ms` default `30000` minimum `1`, `--json`),
+  `--python`/`--executable` mutually exclusive argv-only aliases for manifest
+  `override_exe` (preferred first discovery candidate for built-in
+  Python-probe manifests with fallback to declared candidates, so an invalid
+  override path can still succeed; exit `3` only when all candidates fail),
+  `--timeout-ms` default `30000` minimum `1` (one-shot `eval` deadline covers
+  startup readiness plus evaluation), `--json`),
   `backends` (optional `--backend`, overrides, `--json`; bounded discovery
   probes only, never spawns workers; unavailable rows still exit `0`),
   `check <EXPRESSION>` (`--backend`, `--json`; parse/lower only, never probes
   or spawns a worker), and `serve --stdio` (`--stdio` required, `--backend`
   default `sage` restricted to built-in `sage|sympy`, overrides,
-  `--timeout-ms` default `30000` minimum `1`, `--max-output-bytes` default
+  `--timeout-ms` default `30000` minimum `1` bounding each evaluation, startup
+  readiness using manifest `worker.startup_timeout_secs` (`60` s built-ins)
+  separate from per-evaluation timeouts, `--max-output-bytes` default
   `1048576` minimum `1024` so the `ready`/`capabilities` envelope with the
   serialized capability set, about `613` bytes, always fits).
 - **Exit codes**: `0` success/clean EOF/shutdown; `1` eval/check operation
@@ -317,7 +323,9 @@ replay, and capability metadata). `localcas --version`/`-V` remains exact
   `{id, ok:true, result:{...}}`, error
   `{id:<id|null>, ok:false, error:{kind:<parse|unsupported|backend|timeout|oversized|cancelled|protocol>, message:<string>}}`.
   Request ids are unique among pending requests (internal remap avoids worker
-  `INTERNAL_ID`), each id gets one completion, and invalid/missing ids use
+  `INTERNAL_ID`); every accepted request gets exactly one completion. A
+  duplicate pending id is rejected with a `protocol` error using that id
+  while the original request still completes; invalid/missing ids use
   `id:null`. First valid method must be `hello {"protocol_version":1}` and
   returns `ready` with protocol version, localcas version, backend id/version,
   and capabilities; pre-ready malformed/oversized lines return bounded errors

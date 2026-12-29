@@ -1546,7 +1546,9 @@ localcas serve --stdio --backend sage --timeout-ms 30000
 - `localcas eval <EXPRESSION> [--backend <ID>] [--python <PATH> | --executable <PATH>] [--timeout-ms <MS>] [--json]`
   parses, lowers, and evaluates one expression in a temporary worker session.
   Defaults are `--backend sage` and `--timeout-ms 30000` (minimum `1`); the
-  positional expression accepts hyphen-leading values. Human mode prints
+  positional expression accepts hyphen-leading values. The `--timeout-ms`
+  deadline covers both worker startup readiness and the evaluation itself.
+  Human mode prints
   successful result text to stdout (non-empty `text`, else `latex`, else
   `stdout`) and failures to stderr as `<kind>: <message>`. `--json` prints one
   stable JSON envelope to stdout for both success and failure while preserving
@@ -1566,9 +1568,14 @@ localcas serve --stdio --backend sage --timeout-ms 30000
   `--json` prints `{"ok":true,"backend":"sage","valid":true,"result":{"input":"1 + 1","code":"1+1","display":"1+1","latex":"1 + 1","kind":"Expression"}}`
   or `{"ok":false,"backend":"sage","valid":false,"error":{"kind":"parse","message":"..."}}`.
 - `--python` and `--executable` are mutually exclusive aliases mapping to the
-  selected manifest's `override_exe` when the manifest uses an override;
-  invalid paths fail cleanly through manifest discovery rather than shell
-  interpolation.
+  selected manifest's `override_exe` when the manifest uses an override.
+  Overrides are always argv-only, never shell-interpolated. For built-in
+  Python-probe manifests the override is tried first as the preferred
+  discovery candidate, then the manifest's declared candidates are tried in
+  order; discovery can therefore fall back to a declared interpreter, so a
+  nonexistent or invalid override path can still succeed (exit `0`). The
+  command reports the backend unavailable and exits `3` only when all
+  discovery candidates (including the override) fail.
 
 ### Persistent stdio server (`serve --stdio`)
 
@@ -1581,6 +1588,10 @@ localcas serve --stdio [--backend sage|sympy] [--python <PATH> | --executable <P
   the built-in `sage` or `sympy` manifests; other built-ins and custom ids are
   rejected with exit `2` and a stderr diagnostic.
 - `--timeout-ms` defaults to `30000` (minimum `1`) and bounds each evaluation.
+  Server startup readiness is separate: it waits up to the manifest's
+  `worker.startup_timeout_secs` (`60` seconds for built-in manifests) before
+  failing with exit `3`. One-shot `eval` instead applies its single
+  `--timeout-ms` deadline across both startup readiness and evaluation.
 - `--max-output-bytes` defaults to `1048576` (1 MiB) with a minimum of `1024`;
   the minimum exists so the `ready`/`capabilities` envelope with the
   serialized capability set (about `613` bytes) always fits. Response lines
@@ -1624,10 +1635,11 @@ line on stdin and stdout. Request lines are strictly decoded and capped at
 - Request ids are integers in `0..18446744073709551615` (`u64::MAX` is
   excluded so ids never collide with the worker supervisor's internal id; the
   server remaps client ids internally). Ids must be unique among pending
-  requests; a duplicate pending id returns a `protocol` error without
-  disturbing the original request. Each request id receives exactly one
-  completion (success or correlated error). Errors that occur before a valid
-  id can be extracted use `"id":null`.
+  requests. Every accepted request receives exactly one completion (success
+  or correlated error). A duplicate pending id is rejected with a `protocol`
+  error using that duplicate id while the original pending request still
+  completes normally. Errors that occur before a valid id can be extracted
+  use `"id":null`.
 - Handshake: the first valid method must be `hello` with
   `params.protocol_version` equal to the number `1`. Malformed or oversized
   lines before `ready` return bounded errors and the server keeps waiting for a
@@ -3699,9 +3711,10 @@ cargo test --offline --test octave_backend --features octave-tests
 cargo test --offline --test julia_backend --features julia-tests
 ```
 
-The real-Sage integration tests require Sage: if no Sage-capable Python
-interpreter is found they fail with a clear message rather than being skipped.
-The `sympy_backend` integration tests skip gracefully (printing `skipping SymPy
+The real-Sage `worker_protocol` and `sage_bridge` integration tests require
+Sage: if no Sage-capable Python interpreter is found they fail with a clear
+message rather than being skipped (by contrast, the gated `cli_sage` target
+below skips with a discovery diagnostic). The `sympy_backend` integration tests skip gracefully (printing `skipping SymPy
 backend integration tests: ...` with the discovery error) when no Python
 interpreter can `import sympy`; when SymPy is present they run against the
 real local worker. The gated `cli_sage` and `cli_sympy` targets exercise
