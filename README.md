@@ -3738,11 +3738,13 @@ fallbacks):
 - `$XDG_CONFIG_HOME/localcas/settings.json` — layout, color scheme id
   (`color_scheme`, default `"dark_laboratory"`), selected CAS backend
   (`backend`, `"sage"` default, `"sympy"`, `"maxima"`, `"qalculate"`,
-  `"pari_gp"`, or a valid custom manifest slug; missing legacy values or
-  unrepresentable values fall back to `"sage"`, while unknown valid custom ids
-  stay persisted and show an unavailable error in the **CAS backend dropdown**),
-  `backend_overrides` keyed by
-  each manifest's `override_key` (legacy `sage_python`, `sympy_python`,
+  `"pari_gp"`, `"octave"` for the built-in GNU Octave manifest, `"julia"` for
+  the built-in Julia manifest, or a valid custom manifest slug; missing legacy
+  values or unrepresentable values fall back to `"sage"`, while unknown valid
+  custom ids stay persisted and show an unavailable error in the **CAS backend
+  dropdown**), `backend_overrides` keyed by
+  each manifest's `override_key` (including `octave_path` for GNU Octave and
+  `julia_path` for Julia; legacy `sage_python`, `sympy_python`,
   `maxima_path`, `qalc_path`, and `gp_path` fields are migrated and mirrored),
   optional pandoc executable override for Copy Typst (`pandoc`), guided-tour
   onboarding state (`tour_completed`, default `false`; missing in legacy files

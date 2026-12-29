@@ -169,8 +169,10 @@ re = "real({args})"
 imag_part = "imag({args})"
 im = "imag({args})"
 arg = "arg({args})"
-polar = "{0}*exp(I*({1}))"
-rect = "{0}*cos({1})+I*{0}*sin({1})"
+# Outer parentheses keep friendly calls atomic in `1/polar(...)` and
+# `polar(...)^2`; inner parentheses keep compound operands from misbinding.
+polar = "(({0})*exp(I*({1})))"
+rect = "(({0})*cos({1})+I*({0})*sin({1}))"
 binom = "binomial({0}, {1})"
 choose = "binomial({0}, {1})"
 factorial = "({0})!"
