@@ -269,6 +269,18 @@ impl FormulaEditor {
         validate_formula(&self.to_formula())
     }
 
+    /// Revalidate one edited field while preserving all other field errors and
+    /// any save I/O error.
+    pub fn revalidate_field(&mut self, field: &'static str) {
+        self.errors.retain(|error| error.field != field);
+        let fresh: Vec<ValidationError> = self
+            .validate()
+            .into_iter()
+            .filter(|error| error.field == field)
+            .collect();
+        self.errors.extend(fresh);
+    }
+
     pub fn refresh_latex_check(&mut self) {
         let stale = self
             .latex_check
@@ -308,6 +320,7 @@ pub struct BrowserState {
     pub favorites_only: bool,
     pub selected_formula_id: Option<String>,
     pub editor: Option<FormulaEditor>,
+    pub pending_delete_formula_id: Option<String>,
     pub store: FormulaStore,
     pub config_dir: PathBuf,
     pub typst: TypstManager,
@@ -355,6 +368,7 @@ impl BrowserState {
             favorites_only: false,
             selected_formula_id: None,
             editor: None,
+            pending_delete_formula_id: None,
             store,
             config_dir,
             typst: TypstManager::new(),
@@ -876,6 +890,7 @@ impl BrowserState {
             return false;
         }
         self.selected_formula_id = Some(id.to_string());
+        self.pending_delete_formula_id = None;
         self.status_message = None;
         if let Err(error) = self.store.record_recent_persist(&self.config_dir, id) {
             self.status_message = Some(error);
@@ -919,6 +934,7 @@ impl BrowserState {
             })
             .unwrap_or_default();
         self.editor = Some(FormulaEditor::new(subject, topic));
+        self.pending_delete_formula_id = None;
         self.status_message = None;
     }
 
@@ -930,6 +946,7 @@ impl BrowserState {
         }
         if let Some(formula) = self.lookup_formula(id).cloned() {
             self.editor = Some(FormulaEditor::from_formula(&formula));
+            self.pending_delete_formula_id = None;
             self.status_message = None;
         }
     }
@@ -979,7 +996,35 @@ impl BrowserState {
         }
     }
 
+    /// Ask for confirmation before deleting a custom formula. Built-in
+    /// formulas always return `false` and never become pending deletion.
+    pub fn request_delete_formula(&mut self, id: &str) -> bool {
+        if !self.store.is_custom(id) {
+            if self.lookup_formula(id).is_some() {
+                self.status_message =
+                    Some("Built-in formulas are read-only and cannot be deleted.".to_string());
+            }
+            return false;
+        }
+        self.pending_delete_formula_id = Some(id.to_string());
+        true
+    }
+
+    pub fn cancel_delete_formula(&mut self) {
+        self.pending_delete_formula_id = None;
+    }
+
+    pub fn confirm_delete_formula(&mut self) -> bool {
+        let Some(id) = self.pending_delete_formula_id.take() else {
+            return false;
+        };
+        self.delete_formula(&id)
+    }
+
     pub fn delete_formula(&mut self, id: &str) -> bool {
+        if self.pending_delete_formula_id.as_deref() == Some(id) {
+            self.pending_delete_formula_id = None;
+        }
         let title = self
             .lookup_formula(id)
             .map(|formula| formula.title.clone())

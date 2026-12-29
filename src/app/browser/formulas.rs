@@ -421,11 +421,41 @@ pub(super) fn formula_detail_ui(
             if ui.button("Edit").clicked() {
                 state.begin_edit_formula(&id);
             }
-            if ui.button("Delete").clicked() {
-                state.delete_formula(&id);
+            if state.pending_delete_formula_id.as_deref() != Some(id.as_str())
+                && ui.button("Delete").clicked()
+            {
+                state.request_delete_formula(&id);
             }
         }
     });
+    if is_custom && state.pending_delete_formula_id.as_deref() == Some(id.as_str()) {
+        ui.add_space(4.0);
+        egui::Frame::group(ui.style())
+            .fill(ui.visuals().faint_bg_color)
+            .inner_margin(egui::Margin::symmetric(8, 6))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.add(
+                    egui::Label::new(format!(
+                        "Delete custom formula \"{}\"? This also removes it from favorites and recent formulas.",
+                        formula.title
+                    ))
+                    .wrap(),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .button("Confirm delete")
+                        .on_hover_text(format!("Permanently delete \"{}\"", formula.title))
+                        .clicked()
+                    {
+                        state.confirm_delete_formula();
+                    }
+                    if ui.button("Cancel").clicked() {
+                        state.cancel_delete_formula();
+                    }
+                });
+            });
+    }
     if typst_request {
         state
             .typst
@@ -611,7 +641,7 @@ pub(super) fn editor_ui(
         save: false,
         cancel: false,
     };
-    let mut changed = false;
+    let mut changed_fields: Vec<&'static str> = Vec::new();
 
     ui.heading(if editor.editing_id.is_some() {
         "Edit formula"
@@ -636,7 +666,7 @@ pub(super) fn editor_ui(
                 .add(egui::TextEdit::singleline(&mut editor.title).desired_width(f32::INFINITY))
                 .changed()
             {
-                changed = true;
+                changed_fields.push("title");
             }
             field_errors(ui, &editor.errors, "title");
 
@@ -647,7 +677,7 @@ pub(super) fn editor_ui(
                     .add(egui::TextEdit::singleline(&mut editor.subject).desired_width(240.0))
                     .changed()
                 {
-                    changed = true;
+                    changed_fields.push("subject");
                 }
                 egui::ComboBox::from_id_salt("browser-editor-subject-pick")
                     .selected_text("Pick existing")
@@ -655,7 +685,7 @@ pub(super) fn editor_ui(
                         for subject in formulas::subjects() {
                             if ui.selectable_label(false, subject).clicked() {
                                 editor.subject = subject.to_string();
-                                changed = true;
+                                changed_fields.push("subject");
                             }
                         }
                     });
@@ -669,7 +699,7 @@ pub(super) fn editor_ui(
                     .add(egui::TextEdit::singleline(&mut editor.topic).desired_width(240.0))
                     .changed()
                 {
-                    changed = true;
+                    changed_fields.push("topic");
                 }
                 egui::ComboBox::from_id_salt("browser-editor-topic-pick")
                     .selected_text("Pick existing")
@@ -682,7 +712,7 @@ pub(super) fn editor_ui(
                         for topic in topics {
                             if ui.selectable_label(false, topic).clicked() {
                                 editor.topic = topic.to_string();
-                                changed = true;
+                                changed_fields.push("topic");
                             }
                         }
                     });
@@ -691,16 +721,11 @@ pub(super) fn editor_ui(
 
             ui.add_space(4.0);
             ui.label("Tags (comma-separated)");
-            if ui
-                .add(
-                    egui::TextEdit::singleline(&mut editor.tags)
-                        .hint_text("e.g. mechanics, energy")
-                        .desired_width(f32::INFINITY),
-                )
-                .changed()
-            {
-                changed = true;
-            }
+            let _ = ui.add(
+                egui::TextEdit::singleline(&mut editor.tags)
+                    .hint_text("e.g. mechanics, energy")
+                    .desired_width(f32::INFINITY),
+            );
 
             ui.add_space(4.0);
             ui.label("Level");
@@ -708,12 +733,7 @@ pub(super) fn editor_ui(
                 .selected_text(editor.level.as_str())
                 .show_ui(ui, |ui| {
                     for level in LEVELS {
-                        if ui
-                            .selectable_value(&mut editor.level, (*level).to_string(), *level)
-                            .clicked()
-                        {
-                            changed = true;
-                        }
+                        ui.selectable_value(&mut editor.level, (*level).to_string(), *level);
                     }
                 });
 
@@ -729,7 +749,7 @@ pub(super) fn editor_ui(
                 )
                 .changed()
             {
-                changed = true;
+                changed_fields.push("latex");
             }
             if let Some((_, Err(error))) = editor
                 .latex_check
@@ -765,7 +785,7 @@ pub(super) fn editor_ui(
                 )
                 .changed()
             {
-                changed = true;
+                changed_fields.push("description");
             }
             field_errors(ui, &editor.errors, "description");
 
@@ -782,7 +802,7 @@ pub(super) fn editor_ui(
                         )
                         .changed()
                     {
-                        changed = true;
+                        changed_fields.push("variables");
                     }
                     if ui
                         .add(
@@ -792,7 +812,7 @@ pub(super) fn editor_ui(
                         )
                         .changed()
                     {
-                        changed = true;
+                        changed_fields.push("variables");
                     }
                     if ui
                         .add(
@@ -802,7 +822,7 @@ pub(super) fn editor_ui(
                         )
                         .changed()
                     {
-                        changed = true;
+                        changed_fields.push("variables");
                     }
                     if ui.small_button("Remove").clicked() {
                         remove_index = Some(index);
@@ -811,83 +831,53 @@ pub(super) fn editor_ui(
             }
             if let Some(index) = remove_index {
                 editor.variables.remove(index);
-                changed = true;
+                changed_fields.push("variables");
             }
             if ui.button("Add variable").clicked() {
                 editor.variables.push(FormulaVariable::default());
-                changed = true;
+                changed_fields.push("variables");
             }
             field_errors(ui, &editor.errors, "variables");
 
             ui.add_space(8.0);
             ui.label("Assumptions & conditions (one per line)");
-            if ui
-                .add(
-                    egui::TextEdit::multiline(&mut editor.assumptions)
-                        .desired_rows(2)
-                        .desired_width(f32::INFINITY),
-                )
-                .changed()
-            {
-                changed = true;
-            }
+            ui.add(
+                egui::TextEdit::multiline(&mut editor.assumptions)
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY),
+            );
             ui.label("Notes (one per line)");
-            if ui
-                .add(
-                    egui::TextEdit::multiline(&mut editor.notes)
-                        .desired_rows(2)
-                        .desired_width(f32::INFINITY),
-                )
-                .changed()
-            {
-                changed = true;
-            }
+            ui.add(
+                egui::TextEdit::multiline(&mut editor.notes)
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY),
+            );
             ui.label("Alternate forms (one per line)");
-            if ui
-                .add(
-                    egui::TextEdit::multiline(&mut editor.alternate_forms)
-                        .desired_rows(2)
-                        .desired_width(f32::INFINITY)
-                        .font(egui::TextStyle::Monospace),
-                )
-                .changed()
-            {
-                changed = true;
-            }
+            ui.add(
+                egui::TextEdit::multiline(&mut editor.alternate_forms)
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY)
+                    .font(egui::TextStyle::Monospace),
+            );
             ui.label("Constants (one per line)");
-            if ui
-                .add(
-                    egui::TextEdit::multiline(&mut editor.constants)
-                        .desired_rows(2)
-                        .desired_width(f32::INFINITY)
-                        .font(egui::TextStyle::Monospace),
-                )
-                .changed()
-            {
-                changed = true;
-            }
+            ui.add(
+                egui::TextEdit::multiline(&mut editor.constants)
+                    .desired_rows(2)
+                    .desired_width(f32::INFINITY)
+                    .font(egui::TextStyle::Monospace),
+            );
             ui.label("Friendly example (optional, compiles as friendly input)");
-            if ui
-                .add(
-                    egui::TextEdit::singleline(&mut editor.friendly_example)
-                        .desired_width(f32::INFINITY)
-                        .font(egui::TextStyle::Monospace),
-                )
-                .changed()
-            {
-                changed = true;
-            }
+            ui.add(
+                egui::TextEdit::singleline(&mut editor.friendly_example)
+                    .desired_width(f32::INFINITY)
+                    .font(egui::TextStyle::Monospace),
+            );
             ui.label("Sage equivalent (optional)");
-            if ui
-                .add(
-                    egui::TextEdit::singleline(&mut editor.sage_equivalent)
-                        .desired_width(f32::INFINITY)
-                        .font(egui::TextStyle::Monospace),
-                )
-                .changed()
-            {
-                changed = true;
-            }
+            ui.add(
+                egui::TextEdit::singleline(&mut editor.sage_equivalent)
+                    .desired_width(f32::INFINITY)
+                    .font(egui::TextStyle::Monospace),
+            );
 
             ui.add_space(10.0);
             ui.horizontal(|ui| {
@@ -900,8 +890,8 @@ pub(super) fn editor_ui(
             });
         });
 
-    if changed {
-        editor.errors.clear();
+    for field in changed_fields {
+        editor.revalidate_field(field);
     }
     action
 }

@@ -4839,3 +4839,299 @@ fn examples_browser_load_action_stays_inside_window_at_standard_and_minimum_size
         assert!(!selecting, "size {size:?}: Load → must not select row text");
     }
 }
+
+fn fill_valid_custom_formula(state: &mut BrowserState, title: &str) {
+    let editor = state.editor.as_mut().expect("editor open");
+    editor.title = title.to_string();
+    editor.subject = "Mechanics".to_string();
+    editor.topic = "Kinematics".to_string();
+    editor.latex = r"K = \frac{1}{2} m v^{2}".to_string();
+    editor.description = "Custom kinetic energy definition.".to_string();
+}
+
+#[test]
+fn per_field_formula_errors_persist_and_save_io_error_survives_edits() {
+    let dir = TestDir::new("field-errors");
+    let config = dir.path();
+    let mut state = BrowserState::new(config.clone());
+    state.open_formulas();
+    state.begin_add_formula();
+    let editor = state.editor.as_mut().expect("editor open");
+    editor.latex = r"\frac{".into();
+    assert!(!state.save_editor());
+    let editor = state.editor.as_ref().expect("editor stays open");
+    let fields = |editor: &FormulaEditor| -> Vec<&'static str> {
+        editor.errors.iter().map(|error| error.field).collect()
+    };
+    for field in ["title", "latex", "description"] {
+        assert!(fields(editor).contains(&field), "missing {field}");
+    }
+
+    // Fixing one field clears only that field's error.
+    let editor = state.editor.as_mut().unwrap();
+    editor.title = "Kinetic energy".into();
+    editor.revalidate_field("title");
+    let fields_now = fields(editor);
+    assert!(!fields_now.contains(&"title"), "{fields_now:?}");
+    assert!(fields_now.contains(&"latex"), "{fields_now:?}");
+    assert!(fields_now.contains(&"description"), "{fields_now:?}");
+
+    let editor = state.editor.as_mut().unwrap();
+    editor.description = "Energy of motion.".into();
+    editor.revalidate_field("description");
+    let fields_now = fields(editor);
+    assert_eq!(fields_now, vec!["latex"]);
+
+    let editor = state.editor.as_mut().unwrap();
+    editor.latex = r"K = \frac{1}{2} m v^{2}".into();
+    editor.revalidate_field("latex");
+    assert!(editor.errors.is_empty());
+
+    // Save I/O failure persists across field edits until Save succeeds.
+    let bad_dir = config.join("not-a-directory");
+    fs::write(&bad_dir, b"file").unwrap();
+    state.config_dir = bad_dir;
+    assert!(!state.save_editor());
+    let editor = state.editor.as_ref().expect("editor stays open");
+    assert_eq!(editor.errors.len(), 1);
+    assert_eq!(editor.errors[0].field, "save");
+    assert!(editor.errors[0].message.contains("Could not save formula"));
+
+    let editor = state.editor.as_mut().unwrap();
+    editor.title = "Kinetic energy updated".into();
+    editor.revalidate_field("title");
+    assert_eq!(editor.errors.len(), 1);
+    assert_eq!(editor.errors[0].field, "save");
+
+    state.config_dir = config;
+    assert!(state.save_editor());
+    let id = state.selected_formula_id.clone().expect("saved selected");
+    assert_eq!(
+        state.lookup_formula(&id).unwrap().title,
+        "Kinetic energy updated"
+    );
+}
+
+#[test]
+fn custom_formula_delete_requires_confirmation_and_cancel_preserves_state() {
+    let dir = TestDir::new("delete-confirm");
+    let config = dir.path();
+    let mut state = BrowserState::new(config.clone());
+    state.open_formulas();
+    state.begin_add_formula();
+    fill_valid_custom_formula(&mut state, "Confirmed deletion formula");
+    assert!(state.save_editor());
+    let id = state.selected_formula_id.clone().unwrap();
+    assert!(state.toggle_favorite(&id));
+    assert!(state.select_formula(&id));
+    let custom_before = state.store.custom.clone();
+    let favorites_before = state.store.favorites.clone();
+    let recent_before = state.store.recent.clone();
+    let selection_before = state.selected_formula_id.clone();
+    let disk_before = fs::read_to_string(config.join("formulas.json")).unwrap();
+    let meta_before = fs::read_to_string(config.join("formula_meta.json")).unwrap();
+
+    assert!(state.request_delete_formula(&id));
+    assert_eq!(
+        state.pending_delete_formula_id.as_deref(),
+        Some(id.as_str())
+    );
+    assert_eq!(state.store.custom, custom_before);
+    assert_eq!(state.store.favorites, favorites_before);
+    assert_eq!(state.store.recent, recent_before);
+    assert_eq!(state.selected_formula_id, selection_before);
+    assert_eq!(
+        fs::read_to_string(config.join("formulas.json")).unwrap(),
+        disk_before
+    );
+    assert_eq!(
+        fs::read_to_string(config.join("formula_meta.json")).unwrap(),
+        meta_before
+    );
+
+    state.cancel_delete_formula();
+    assert_eq!(state.pending_delete_formula_id, None);
+    assert_eq!(state.store.custom, custom_before);
+    assert_eq!(state.store.favorites, favorites_before);
+    assert_eq!(state.store.recent, recent_before);
+    assert_eq!(state.selected_formula_id, selection_before);
+    assert_eq!(
+        fs::read_to_string(config.join("formulas.json")).unwrap(),
+        disk_before
+    );
+    assert_eq!(
+        fs::read_to_string(config.join("formula_meta.json")).unwrap(),
+        meta_before
+    );
+
+    // Built-ins remain read-only and never enter pending deletion.
+    let builtin = formulas::builtin_formulas()
+        .first()
+        .expect("builtin formula")
+        .id
+        .clone();
+    assert!(!state.request_delete_formula(&builtin));
+    assert_eq!(state.pending_delete_formula_id, None);
+    assert!(state.lookup_formula(&builtin).is_some());
+
+    assert!(state.request_delete_formula(&id));
+    assert!(state.confirm_delete_formula());
+    assert_eq!(state.pending_delete_formula_id, None);
+    assert!(state.lookup_formula(&id).is_none());
+    assert!(state.selected_formula_id.is_none());
+    assert!(!state.store.favorites.contains(&id));
+    assert!(!state.store.recent.contains(&id));
+    state.refresh_formula_cache();
+    assert!(!state.formula_entries.contains(&id));
+    let reloaded = BrowserState::new(config);
+    assert!(reloaded.lookup_formula(&id).is_none());
+    assert!(!reloaded.store.favorites.contains(&id));
+    assert!(!reloaded.store.recent.contains(&id));
+}
+
+#[test]
+fn formula_editor_errors_and_delete_confirmation_render_at_standard_and_narrow_sizes() {
+    let scheme = crate::app::scheme::scheme_by_id("dark_laboratory");
+    let style = crate::app::scheme::math_style(&scheme, 1.0);
+    for size in [egui::vec2(1280.0, 800.0), egui::vec2(720.0, 440.0)] {
+        let dir = TestDir::new("formula-errors-ui");
+        let config = dir.path();
+        let ctx = egui::Context::default();
+        crate::app::scheme::apply_visuals(&ctx, &scheme);
+        let mut renderer = MathRenderer::new(&ctx);
+        let mut state = BrowserState::new(config.clone());
+        state.open_formulas();
+        state.begin_add_formula();
+        let editor = state.editor.as_mut().unwrap();
+        editor.subject.clear();
+        editor.topic.clear();
+        editor.latex = r"\frac{".into();
+        assert!(!state.save_editor());
+        let editor = state.editor.as_mut().unwrap();
+        editor.title = "Visible title".into();
+        editor.revalidate_field("title");
+        let remaining: Vec<&str> = editor.errors.iter().map(|error| error.field).collect();
+        assert!(remaining.contains(&"description"), "{remaining:?}");
+
+        for step in 0..2 {
+            let _ = render_browser_rich(
+                &ctx,
+                &mut state,
+                &mut renderer,
+                &style,
+                size,
+                f64::from(step) * 0.25,
+                vec![],
+            );
+        }
+        let (texts, _, _) =
+            render_browser_rich(&ctx, &mut state, &mut renderer, &style, size, 0.5, vec![]);
+        let has = |needle: &str| texts.iter().any(|text| text.text.contains(needle));
+        assert!(has("Subject is required."), "size {size:?}: {texts:?}");
+        assert!(has("Topic is required."), "size {size:?}: {texts:?}");
+        assert!(!has("Title is required."), "size {size:?}");
+
+        // Save I/O error remains visible after editing another field.
+        fill_valid_custom_formula(&mut state, "Delete me carefully");
+        let bad_dir = config.join("not-a-directory");
+        fs::write(&bad_dir, b"file").unwrap();
+        state.config_dir = bad_dir;
+        assert!(!state.save_editor());
+        let editor = state.editor.as_mut().unwrap();
+        editor.description = "Updated description.".into();
+        editor.revalidate_field("description");
+        for step in 0..2 {
+            let _ = render_browser_rich(
+                &ctx,
+                &mut state,
+                &mut renderer,
+                &style,
+                size,
+                1.0 + f64::from(step) * 0.25,
+                vec![],
+            );
+        }
+        let (texts, _, _) =
+            render_browser_rich(&ctx, &mut state, &mut renderer, &style, size, 1.5, vec![]);
+        assert!(
+            texts
+                .iter()
+                .any(|text| text.text.contains("Could not save formula")),
+            "size {size:?}: {:?}",
+            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+        );
+
+        state.config_dir = config;
+        assert!(state.save_editor());
+        let id = state.selected_formula_id.clone().unwrap();
+        assert!(state.request_delete_formula(&id));
+        let scroll_detail = vec![
+            egui::Event::PointerMoved(egui::pos2(size.x - 80.0, 260.0)),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -800.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ];
+        for step in 0..4 {
+            let _ = render_browser_rich(
+                &ctx,
+                &mut state,
+                &mut renderer,
+                &style,
+                size,
+                2.0 + f64::from(step) * 0.25,
+                if step >= 1 {
+                    scroll_detail.clone()
+                } else {
+                    vec![]
+                },
+            );
+        }
+        let (texts, _, _) = render_browser_rich(
+            &ctx,
+            &mut state,
+            &mut renderer,
+            &style,
+            size,
+            3.0,
+            scroll_detail,
+        );
+        let has = |needle: &str| texts.iter().any(|text| text.text.contains(needle));
+        assert!(
+            has("Delete custom formula \"Delete me carefully\"?"),
+            "size {size:?}: {:?}",
+            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+        );
+        assert!(has("Confirm delete"), "size {size:?}");
+        assert!(has("Cancel"), "size {size:?}");
+
+        state.cancel_delete_formula();
+        assert!(state.lookup_formula(&id).is_some());
+        assert!(state.request_delete_formula(&id));
+        assert!(state.confirm_delete_formula());
+        assert!(state.lookup_formula(&id).is_none());
+        for step in 0..2 {
+            let _ = render_browser_rich(
+                &ctx,
+                &mut state,
+                &mut renderer,
+                &style,
+                size,
+                3.0 + f64::from(step) * 0.25,
+                vec![],
+            );
+        }
+        let (texts, _, _) =
+            render_browser_rich(&ctx, &mut state, &mut renderer, &style, size, 3.5, vec![]);
+        assert!(
+            texts
+                .iter()
+                .any(|text| text.text.contains("Select a formula from the list")),
+            "size {size:?}: {:?}",
+            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+        );
+    }
+}

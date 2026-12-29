@@ -28,7 +28,7 @@ This topic covers list statistics, statistical-mechanics distribution helpers, p
 - `maxwell_speed`, `mean_energy`, and `expectation` are deferred in v1.
 - The formula collection is embedded at compile time with no downloads or runtime asset files; built-in formulas are read-only and user formulas are stored locally.
 - Formula search is case-insensitive across title, subject, topic, tags, description, LaTeX, variable symbols/meanings/units, assumptions, notes, alternate forms, constants, example, and Sage equivalent; filters cover subject, topic, level (Introductory, Intermediate, Advanced, Graduate), and a Favorites only toggle.
-- Favorites and Recent lists persist; recent formula ids are capped at 12, deduplicated, and most-recent-first. Add/Edit validates required fields and live LaTeX, drops partial blank variable rows, and assigns collision-free `user-...` ids.
+- Favorites and Recent lists persist; recent formula ids are capped at 12, deduplicated, and most-recent-first. Add/Edit validates required fields and live LaTeX, drops partial blank variable rows, and assigns collision-free `user-...` ids. Editing one field preserves untouched validation errors and save I/O errors until retried or fixed. Deleting a custom formula asks for inline confirmation naming the formula (Confirm delete/Cancel); Cancel preserves the stored formula and favorites, recents, and selection.
 
 ## Sage equivalents
 
