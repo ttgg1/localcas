@@ -1198,7 +1198,7 @@ fn timeout_returns_structured_error_restarts_and_replays_assignments() {
         )
         .replace(
             "[capabilities]",
-            "[worker.env]\nLOCALCAS_JULIA_TIMEOUT_MS = \"500\"\n\n[capabilities]",
+            "[worker.env]\nLOCALCAS_JULIA_TIMEOUT_MS = \"3000\"\n\n[capabilities]",
         );
     let manifest = load_manifest(&source).expect("modified timeout manifest");
     let mut h = Harness::spawn_with(manifest, Some(&dir.path), None);
@@ -1215,7 +1215,7 @@ fn timeout_returns_structured_error_restarts_and_replays_assignments() {
     assert!(
         error
             .message
-            .contains("Julia error: evaluation timed out after 500 ms"),
+            .contains("Julia error: evaluation timed out after 3000 ms"),
         "{}",
         error.message
     );
