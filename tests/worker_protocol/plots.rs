@@ -73,6 +73,16 @@ fn send_plot_with_params(
     });
     let outcome = expect_result(response);
     assert!(outcome.ok, "plot {code:?} failed: {:?}", outcome.error);
+    assert_eq!(
+        outcome.image_path.as_deref(),
+        Some(plot_path.to_string_lossy().as_ref())
+    );
+    assert!(plot_path.is_file(), "structured plot image was not written");
+    let bytes = std::fs::read(plot_path).expect("structured plot file readable");
+    assert!(
+        bytes.starts_with(&[0x89, b'P', b'N', b'G']),
+        "structured plot file should start with PNG magic bytes"
+    );
     outcome
 }
 
@@ -94,14 +104,19 @@ fn structured_plot_data_single_multi_params_and_session_isolation() {
     );
     let single_data = single_out.plot_data.expect("single structured plot data");
     assert_eq!(single_data.var, "x");
+    assert!(single_data.series.len() <= localcas::plot::MAX_PLOT_SERIES);
     assert_eq!(single_data.series.len(), 1);
     assert_eq!(single_data.series[0].label, "sin(x)");
     assert!(single_data.series[0].points.len() > 10);
+    assert!(single_data.series[0].points.len() <= localcas::plot::MAX_PLOT_POINTS_PER_SERIES);
     assert!(single_data
         .series
         .iter()
         .flat_map(|series| &series.points)
         .all(|point| point.x.is_finite() && point.y.is_finite()));
+    let range = single_data.x_range.expect("single plot x_range");
+    assert!(range[0].is_finite() && range[1].is_finite() && range[0] <= range[1]);
+    assert!(range[0] <= -5.0 && range[1] >= 5.0);
 
     let squared = localcas::mathlang::compile("plot(x^2, x=-5..5)").unwrap();
     assert_eq!(
@@ -127,9 +142,35 @@ fn structured_plot_data_single_multi_params_and_session_isolation() {
         None,
     );
     let multi_data = multi_out.plot_data.expect("multi structured plot data");
+    assert_eq!(multi_data.var, "x");
     assert_eq!(multi_data.series.len(), 2);
+    assert!(multi_data.series.len() <= localcas::plot::MAX_PLOT_SERIES);
     assert_eq!(multi_data.series[0].label, "sin(x)");
     assert_eq!(multi_data.series[1].label, "cos(x)");
+    for series in &multi_data.series {
+        assert!(series.points.len() > 10);
+        assert!(series.points.len() <= localcas::plot::MAX_PLOT_POINTS_PER_SERIES);
+        assert!(series
+            .points
+            .iter()
+            .all(|point| point.x.is_finite() && point.y.is_finite()));
+    }
+    let near_zero = |series: &localcas::plot::PlotSeries| {
+        series
+            .points
+            .iter()
+            .min_by(|a, b| a.x.abs().total_cmp(&b.x.abs()))
+            .expect("series has points")
+            .y
+    };
+    assert!(
+        near_zero(&multi_data.series[0]).abs() < 0.25,
+        "sin(x) near x=0 should be near 0"
+    );
+    assert!(
+        (near_zero(&multi_data.series[1]) - 1.0).abs() < 0.25,
+        "cos(x) near x=0 should be near 1"
+    );
 
     // Session assignment remains visible to plots without overrides.
     let assignment = worker.send(&Request::Eval {
@@ -172,7 +213,28 @@ fn structured_plot_data_single_multi_params_and_session_isolation() {
         "override last y {override_last_y}"
     );
 
-    // Override did not mutate the session assignment.
+    // Resampling with a different parameter value updates only the curve data.
+    let mut resample_params = BTreeMap::new();
+    resample_params.insert("a".to_string(), -3.0);
+    let resample_out = send_plot_with_params(
+        &mut worker,
+        2109,
+        &scaled.sage_code,
+        &dir.join("resample.png"),
+        Some(resample_params),
+    );
+    let resample_data = resample_out.plot_data.expect("resample plot data");
+    let resample_last_y = resample_data.series[0].points.last().unwrap().y;
+    assert!(
+        (resample_last_y + 15.0).abs() < 0.5,
+        "resample last y {resample_last_y}"
+    );
+    assert_ne!(
+        default_data.series[0].points, resample_data.series[0].points,
+        "resample curve should differ from default curve"
+    );
+
+    // Overrides did not mutate the session assignment, including under replay.
     let after = worker.send(&Request::Eval {
         id: 2105,
         kind: EvalKind::Expression,
@@ -184,6 +246,17 @@ fn structured_plot_data_single_multi_params_and_session_isolation() {
         replay: false,
     });
     assert_eq!(expect_result(after).text.as_deref(), Some("5"));
+    let replayed = worker.send(&Request::Eval {
+        id: 2110,
+        kind: EvalKind::Expression,
+        code: "a".into(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+        plot_params: None,
+        replay: true,
+    });
+    assert_eq!(expect_result(replayed).text.as_deref(), Some("5"));
 
     // Overriding an unbound parameter does not create a session variable.
     let mut b_params = BTreeMap::new();
@@ -239,6 +312,14 @@ fn structured_plot_data_single_multi_params_and_session_isolation() {
         let response = send_raw_request(&mut worker, &line);
         let outcome = expect_result(response);
         assert!(!outcome.ok, "invalid plot_params {plot_params} should fail");
+        assert!(
+            outcome.plot_data.is_none(),
+            "invalid plot_params {plot_params} must not return plot_data"
+        );
+        assert!(
+            !dir.join("invalid.png").exists(),
+            "invalid plot_params {plot_params} must not write a PNG"
+        );
         let message = outcome
             .error
             .as_ref()

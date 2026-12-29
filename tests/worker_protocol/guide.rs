@@ -37,6 +37,14 @@ fn all_guide_examples_evaluate_sequentially_in_one_worker() {
             let _ = std::fs::remove_file(&path);
             path
         });
+        let plot_params = (kind == EvalKind::Plot)
+            .then(|| {
+                localcas::plot::plot_spec_from_input(&example.input, &[])
+                    .ok()
+                    .map(|spec| spec.parameter_defaults())
+            })
+            .flatten()
+            .filter(|params| !params.is_empty());
         let response = worker.send(&Request::Eval {
             id: 40000u64 + index as u64,
             kind,
@@ -46,7 +54,7 @@ fn all_guide_examples_evaluate_sequentially_in_one_worker() {
                 .as_ref()
                 .map(|path| path.to_string_lossy().into_owned()),
             plot_style: None,
-            plot_params: None,
+            plot_params,
             replay: false,
         });
         let outcome = expect_result(response);
