@@ -9,6 +9,7 @@ mod formula_integration;
 pub mod help_panel;
 pub mod input;
 mod paths;
+mod plot_image_resize;
 mod plot_integration;
 pub mod plot_window;
 mod preview;
@@ -63,6 +64,7 @@ pub use help_panel::{
 };
 pub use input::recall_history;
 pub use paths::{cache_dir, config_dir, data_dir};
+pub use plot_image_resize::{PlotImageResize, PlotImageResizes};
 pub use result_unit_picker::ResultUnitPickerState;
 use scheme::{all_schemes, apply_visuals, math_style, plot_style, scheme_by_id, ColorScheme};
 pub use state::ExportFormat;
@@ -296,6 +298,7 @@ pub struct LocalCasApp {
     pub typst: TypstManager,
     pub status: BackendStatus,
     pub plot_textures: PlotTextures,
+    pub plot_image_resizes: PlotImageResizes,
     pub plot_dir: PathBuf,
     pub pending_plot_backgrounds: HashMap<u64, [u8; 3]>,
     pub plot_windows: PlotWindows,
@@ -434,6 +437,7 @@ impl LocalCasApp {
             typst,
             status: BackendStatus::Starting,
             plot_textures: HashMap::new(),
+            plot_image_resizes: PlotImageResizes::new(),
             plot_dir,
             pending_plot_backgrounds: HashMap::new(),
             plot_windows: PlotWindows::new(),
@@ -583,6 +587,7 @@ impl LocalCasApp {
             typst: TypstManager::new(),
             status: BackendStatus::Starting,
             plot_textures: HashMap::new(),
+            plot_image_resizes: PlotImageResizes::new(),
             plot_dir: PathBuf::from("/nonexistent/localcas-test-plots"),
             pending_plot_backgrounds: HashMap::new(),
             plot_windows: PlotWindows::new(),

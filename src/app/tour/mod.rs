@@ -184,7 +184,7 @@ static RAIL_STEPS: [TourStep; 8] = [
         id: "rail-plots-raw-sage",
         target: TourTarget::RailHistory,
         title: "Plots and raw Sage",
-        body: "Plot commands such as plot(sin(x)) render scheme-styled plots in history. Successful plot cards offer Open interactive plot for a separate window with pan/zoom, parameter sliders, series visibility, and copy actions. For anything beyond friendly notation, start a line with sage: to send raw Sage to the shared session.",
+        body: "Plot commands such as plot(sin(x)) render scheme-styled plots in history. Drag a plot picture corner handle to resize it or use Reset plot size. Successful plot cards offer Open interactive plot for a separate window with pan/zoom, parameter sliders, series visibility, and copy actions. For anything beyond friendly notation, start a line with sage: to send raw Sage to the shared session.",
         demo_input: None,
     },
 ];
@@ -243,7 +243,7 @@ static DESK_STEPS: [TourStep; 8] = [
         id: "desk-plots-raw-sage",
         target: TourTarget::DeskResult,
         title: "Plots and raw Sage",
-        body: "Plot commands such as plot(sin(x)) render scheme-styled plots in the result card. Successful plot cards offer Open interactive plot for a separate window with pan/zoom, parameter sliders, series visibility, and copy actions. For anything beyond friendly notation, start a line with sage: to send raw Sage to the shared session.",
+        body: "Plot commands such as plot(sin(x)) render scheme-styled plots in the result card. Drag a plot picture corner handle to resize it or use Reset plot size. Successful plot cards offer Open interactive plot for a separate window with pan/zoom, parameter sliders, series visibility, and copy actions. For anything beyond friendly notation, start a line with sage: to send raw Sage to the shared session.",
         demo_input: None,
     },
 ];

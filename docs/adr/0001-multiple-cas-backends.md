@@ -408,7 +408,12 @@ populated. No other dependency is added and runtime remains offline.
   (loaded data stays in memory and a successful resample rewrites the cache);
   unavailable actions are disabled with a tooltip reason and the legacy PNG
   card remains. Opening/raising windows and all copy actions never submit a
-  bridge request or mutate history, selection, or editor input.
+  bridge request or mutate history, selection, or editor input. Result-card
+  plot pictures in Rail and Desk also have a bottom-right drag-resize handle
+  with aspect-locked clamped sizing, focused arrow-key resizing, and a
+  session-local **Reset plot size** action; resizing never mutates history,
+  selection, exports, stored PNGs, or worker state, and the separate
+  interactive window keeps native OS window resizing.
 - **Parameters**: `src/plot/spec.rs` discovers sorted unique free symbolic
   parameters from the plot expression and bounds as free variables minus the
   plot variable, reserved math constants (`pi`, `e`, `i`/`I`,

@@ -192,6 +192,8 @@ fn layout_steps_cover_required_topics_and_have_unique_ids() {
             "formula browser",
             "constants catalog",
             "plots",
+            "corner handle",
+            "reset plot size",
             "open interactive plot",
             "separate window",
             "pan/zoom",
