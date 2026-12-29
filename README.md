@@ -2886,6 +2886,33 @@ variable legend with meanings and units, assumptions/conditions, notes,
 alternate forms, constants, optional friendly example, and optional Sage
 equivalent.
 
+The detail pane also includes an inline **Formula workbench** for built-in
+formula records that carry optional backward-compatible metadata:
+`expression` (machine-readable friendly scalar expression),
+`output_symbol` (explicit output variable), or `workbench_unavailable` (an
+explicit reason numeric evaluation is not supported). Existing and custom
+formulas without this metadata remain valid and show a clear unavailable note
+instead of failing silently; recent built-ins are populated broadly with
+evaluable expressions while relation-only, differential, vector, tensor,
+multi-output, and non-catalog-unit entries are explicitly gated with a reason.
+The workbench shows an output-first **Substituted expression** preview and result
+strip, distinguishes output from inputs, renders one numeric field per input
+variable with symbol/meaning and canonical unit chip, and opens a searchable
+dimension-compatible unit picker that reuses the offline unit catalog for each
+input and output conversion (including affine `degC`/`degF` conversions where
+supported). **Calculate** (or Enter in a numeric field) validates finite values
+and compatible units inline while preserving all entered rows and errors, then
+evaluates once through the normal parser/lowering/worker path with a synthetic
+request id; it never evaluates per keystroke, never creates or mutates history
+or selection, and cancels stale responses/backend switches. Backends without
+`units_conversions` show a clear capability message pointing to Settings and
+disable unit-bearing workbench calculations rather than approximating.
+**Insert into input** loads the substituted expression with units into the
+editor without auto-running. Inputs, unit controls, buttons, and status/error
+messages expose persistent accessible names, keyboard focus, non-color-only
+`Error:`/`Result:`/`Pending:` text with AccessKit status announcements, and wrap
+at `1280x800` and `720x440` light/dark/High Contrast browser sizes.
+
 Detail actions:
 
 - **Copy LaTeX** copies the formula source.
@@ -2896,10 +2923,12 @@ Detail actions:
   copies the Typst math body; while converting the button shows **Converting…**,
   failures show an inline `Copy Typst failed: …` message with retry, and
   finished conversions are cached.
-- **Insert into input** loads the friendly example when present, otherwise
+- **Insert into input** (labeled **Insert example** when the evaluable Formula
+  workbench is present) loads the friendly example when present, otherwise
   `sage: <sage_equivalent>`, into the main input (focuses the input, closes the
   browser, and does not auto-run). If neither exists the button is disabled
-  with an explanatory tooltip.
+  with an explanatory tooltip; the workbench has its own **Insert into input**
+  action for substituted workbench expressions.
 - **Favorite/Unfavorite** toggles persistence.
 - **Add formula** opens the editor for a new custom formula. **Edit** and
   **Delete** appear only for user-added formulas; built-in formulas are
@@ -3035,7 +3064,9 @@ closing and reopening the browser.
 ### Persistence and coverage caveats
 
 - `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formulas as a
-  JSON array using the same formula schema. Written atomically (sibling temp
+  JSON array using the same formula schema (optional `expression`,
+  `output_symbol`, and `workbench_unavailable` metadata are backward-compatible
+  and omitted when absent). Written atomically (sibling temp
   file + rename; on failure the temp file is cleaned up and the existing file
   is left untouched).
 - `$XDG_CONFIG_HOME/localcas/formula_meta.json` — favorites and recent id

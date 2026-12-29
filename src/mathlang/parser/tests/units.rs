@@ -99,6 +99,8 @@ fn accepts_unit_quantities_units_and_conversions() {
         "1 Ω2",
         "d = 5 m to ft",
         "5 m to (kg m/s^2)",
+        "(30 deg to rad)",
+        "((5 m) to ft)",
         "to = 5",
         "to + 1",
         "to(2)",
