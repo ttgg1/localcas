@@ -248,12 +248,16 @@ fn history_row(
         )
     };
 
+    let description = format!(
+        "{tooltip}\nStatus: {}",
+        result_card::outcome_status_detail(&entry.outcome)
+    );
     accessible_row_info(
         ui,
         &response,
         egui::accesskit::Role::ListItem,
         row_text,
-        tooltip.clone(),
+        description,
         Some(active),
     );
     let mut child = accessible_row_child(

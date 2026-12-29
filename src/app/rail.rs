@@ -195,7 +195,7 @@ fn entry_card(
             if selected {
                 frame = frame.stroke(selected_card_stroke(ui.visuals()));
             }
-            frame.show(ui, |ui| {
+            let card = frame.show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.set_min_height((RAIL_HISTORY_ROW_HEIGHT - 20.0).max(0.0));
                 ui.horizontal(|ui| {
@@ -253,6 +253,7 @@ fn entry_card(
                     true,
                 );
             });
+            result_card::expose_outcome_status(ui, &card.response, &entry.outcome);
         },
     );
     result_request

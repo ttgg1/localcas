@@ -827,6 +827,149 @@ fn copy_actions_labels_and_copied_code_follow_entry_backend() {
     }
 }
 
+fn collect_status_texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Color32, bool)>) {
+    match shape {
+        egui::Shape::Text(text) => {
+            let section = text.galley.job.sections.first();
+            let section_color = section
+                .map(|section| section.format.color)
+                .filter(|color| *color != egui::Color32::PLACEHOLDER);
+            let color = text
+                .override_text_color
+                .or(section_color)
+                .unwrap_or(text.fallback_color);
+            out.push((text.galley.text().to_string(), color, text.galley.elided));
+        }
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_status_texts(shape, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn outcome_status_glyphs_are_distinct_supported_and_accessible_for_all_outcomes() {
+    let outcomes = [
+        (Outcome::Pending, "…", "Pending", "Pending"),
+        (
+            Outcome::Value {
+                latex: Some("7".to_string()),
+                text: "7".to_string(),
+                stdout: String::new(),
+            },
+            "●",
+            "Result",
+            "Result",
+        ),
+        (
+            Outcome::Plot {
+                image_path: "plot.png".into(),
+                background: [0, 0, 0],
+            },
+            "▲",
+            "Plot",
+            "Plot",
+        ),
+        (
+            Outcome::Error {
+                message: "incompatible units".to_string(),
+            },
+            "×",
+            "Error",
+            "Error: incompatible units",
+        ),
+        (Outcome::Cancelled, "○", "Cancelled", "Cancelled"),
+    ];
+    let glyphs: std::collections::BTreeSet<&str> = outcomes
+        .iter()
+        .map(|(outcome, ..)| outcome_status_glyph(outcome))
+        .collect();
+    assert_eq!(
+        glyphs.len(),
+        outcomes.len(),
+        "every outcome must have a distinct status glyph: {glyphs:?}"
+    );
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    for (outcome, glyph, label, _) in &outcomes {
+        assert_eq!(outcome_status_glyph(outcome), *glyph);
+        assert_eq!(outcome_status_label(outcome), *label);
+        let ch = glyph.chars().next().expect("glyph char");
+        assert!(
+            ctx.fonts_mut(|fonts| { fonts.has_glyph(&egui::FontId::monospace(13.0), ch) }),
+            "outcome glyph {glyph:?} is missing from the default monospace font"
+        );
+    }
+
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(240.0, 80.0));
+    for scheme in crate::app::scheme::all_schemes() {
+        crate::app::scheme::apply_visuals(&ctx, scheme);
+        let colors = crate::app::scheme::status_colors(scheme);
+        for (outcome, glyph, label, detail) in &outcomes {
+            let expected_color = match outcome {
+                Outcome::Pending => colors.pending,
+                Outcome::Value { .. } => colors.success,
+                Outcome::Plot { .. } => colors.plot,
+                Outcome::Error { .. } => colors.error,
+                Outcome::Cancelled => colors.cancelled,
+            };
+            let output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.set_width(200.0);
+                    let _ = status_dot(ui, outcome, scheme);
+                },
+            );
+            let mut rendered = Vec::new();
+            for clipped in &output.shapes {
+                collect_status_texts(&clipped.shape, &mut rendered);
+            }
+            assert!(
+                rendered.iter().any(|(text, color, elided)| {
+                    text == glyph && *color == expected_color && !*elided
+                }),
+                "scheme {}: status glyph {glyph:?} for {label} missing or wrong color {expected_color:?}; rendered {rendered:?}",
+                scheme.id
+            );
+            let update = output
+                .platform_output
+                .accesskit_update
+                .clone()
+                .expect("accesskit update");
+            let node = update
+                .nodes
+                .iter()
+                .find_map(|(_, node)| {
+                    (node.role() == egui::accesskit::Role::Status && node.label() == Some(*label))
+                        .then_some(node)
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "scheme {}: missing accessible status {label:?}; nodes: {:?}",
+                        scheme.id,
+                        update
+                            .nodes
+                            .iter()
+                            .map(|(_, node)| (node.role(), node.label()))
+                            .collect::<Vec<_>>()
+                    )
+                });
+            assert_eq!(
+                node.description(),
+                Some(*detail),
+                "scheme {}: status description for {label}",
+                scheme.id
+            );
+            output.drop_without_applying_deltas();
+        }
+    }
+}
+
 #[test]
 fn error_actions_labels_and_copied_code_follow_entry_backend() {
     use crate::cas::BackendId;

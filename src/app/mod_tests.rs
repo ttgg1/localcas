@@ -15453,8 +15453,16 @@ fn desk_history_rows_expose_accesskit_semantics_and_hide_visual_labels() {
     assert!(texts.iter().any(|text| text.text == "9 + 9"));
 
     for (label, selected, description) in [
-        ("2 + 5", true, "2 + 5\nBackend: SageMath\nSage: 2 + 5"),
-        ("9 + 9", false, "9 + 9\nBackend: SageMath\nSage: 9 + 9"),
+        (
+            "2 + 5",
+            true,
+            "2 + 5\nBackend: SageMath\nSage: 2 + 5\nStatus: Result",
+        ),
+        (
+            "9 + 9",
+            false,
+            "9 + 9\nBackend: SageMath\nSage: 9 + 9\nStatus: Result",
+        ),
     ] {
         let (_, node) = find_app_accesskit_node(&update, egui::accesskit::Role::ListItem, label);
         assert!(
@@ -15627,4 +15635,201 @@ fn desk_history_rows_activate_via_accesskit_focus_keys_click_and_text_click() {
         !selecting,
         "pointer click on history row text must not start label selection"
     );
+}
+
+fn outcome_status_entry(id: u64, input: &str, outcome: Outcome) -> HistoryEntry {
+    HistoryEntry {
+        input: input.to_string(),
+        sage_display: input.to_string(),
+        outcome,
+        ..terminal_entry(id)
+    }
+}
+
+fn outcome_status_entries() -> Vec<HistoryEntry> {
+    vec![
+        outcome_status_entry(90, "pending input", Outcome::Pending),
+        outcome_status_entry(
+            91,
+            "value input",
+            Outcome::Value {
+                latex: Some("7".to_string()),
+                text: "7".to_string(),
+                stdout: String::new(),
+            },
+        ),
+        outcome_status_entry(
+            92,
+            "plot input",
+            Outcome::Plot {
+                image_path: "missing-status-plot.png".into(),
+                background: [255, 255, 255],
+            },
+        ),
+        outcome_status_entry(
+            93,
+            "error input",
+            Outcome::Error {
+                message: "incompatible units".to_string(),
+            },
+        ),
+        outcome_status_entry(94, "cancelled input", Outcome::Cancelled),
+    ]
+}
+
+#[test]
+fn desk_history_rows_expose_accessible_outcome_status_for_every_outcome() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let size = egui::vec2(1200.0, 900.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    set_test_scheme(&ctx, &mut app, "high_contrast");
+    app.settings.layout = LayoutMode::Desk;
+    app.help_open = false;
+    app.session = Session::new(outcome_status_entries());
+    app.session.select(Some(94));
+    set_editor_input_at(&mut app, "cancelled input", "cancelled input".len());
+    for _ in 0..2 {
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    }
+    let (update, _, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    for (input, detail) in [
+        ("pending input", "Pending"),
+        ("value input", "Result"),
+        ("plot input", "Plot"),
+        ("error input", "Error: incompatible units"),
+        ("cancelled input", "Cancelled"),
+    ] {
+        let (_, node) = find_app_accesskit_node(&update, egui::accesskit::Role::ListItem, input);
+        let expected = format!("{input}\nBackend: SageMath\nSage: {input}\nStatus: {detail}");
+        assert_eq!(
+            node.description(),
+            Some(expected.as_str()),
+            "history row {input:?} must expose its outcome status"
+        );
+    }
+}
+
+#[test]
+fn rail_outcome_cards_expose_accessible_status_for_every_outcome() {
+    let cases = [
+        ("pending input", Outcome::Pending, "Pending", "Pending"),
+        (
+            "value input",
+            Outcome::Value {
+                latex: Some("7".to_string()),
+                text: "7".to_string(),
+                stdout: String::new(),
+            },
+            "Result",
+            "Result",
+        ),
+        (
+            "plot input",
+            Outcome::Plot {
+                image_path: "missing-status-plot.png".into(),
+                background: [255, 255, 255],
+            },
+            "Plot",
+            "Plot",
+        ),
+        (
+            "error input",
+            Outcome::Error {
+                message: "incompatible units".to_string(),
+            },
+            "Error",
+            "Error: incompatible units",
+        ),
+        (
+            "cancelled input",
+            Outcome::Cancelled,
+            "Cancelled",
+            "Cancelled",
+        ),
+    ];
+    for (index, (input, outcome, status, detail)) in cases.into_iter().enumerate() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let size = egui::vec2(1200.0, 900.0);
+        let mut app = LocalCasApp::test_app(&ctx);
+        set_test_scheme(&ctx, &mut app, "high_contrast");
+        app.settings.layout = LayoutMode::Rail;
+        app.help_open = false;
+        let id = 110 + index as u64;
+        app.session = Session::new(vec![outcome_status_entry(id, input, outcome)]);
+        app.session.select(Some(id));
+        set_editor_input_at(&mut app, input, input.len());
+        for _ in 0..2 {
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        }
+        let (update, _, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let (_, node) = find_app_accesskit_node(&update, egui::accesskit::Role::Status, status);
+        assert_eq!(
+            node.description(),
+            Some(detail),
+            "rail outcome card {input:?} must expose status detail"
+        );
+        assert!(
+            !node.is_hidden(),
+            "rail outcome card {input:?} status must not be hidden"
+        );
+    }
+}
+
+#[test]
+fn desk_history_and_result_header_render_distinct_status_glyphs_across_schemes_and_sizes() {
+    for scheme_id in ["high_contrast", "white_paper", "dark_laboratory"] {
+        let scheme = crate::app::scheme::scheme_by_id(scheme_id);
+        let colors = crate::app::scheme::status_colors(&scheme);
+        let expected = [
+            ("…", colors.pending),
+            ("●", colors.success),
+            ("▲", colors.plot),
+            ("×", colors.error),
+            ("○", colors.cancelled),
+        ];
+        for size in [egui::vec2(1100.0, 760.0), egui::vec2(720.0, 520.0)] {
+            let ctx = egui::Context::default();
+            let mut app = LocalCasApp::test_app(&ctx);
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.settings.layout = LayoutMode::Desk;
+            app.help_open = false;
+            app.session = Session::new(outcome_status_entries());
+            app.session.select(Some(94));
+            set_editor_input_at(&mut app, "cancelled input", "cancelled input".len());
+            for _ in 0..2 {
+                let _ = render_chrome_rich_focused(&ctx, &mut app, size, vec![]);
+            }
+            let (texts, _, _, _) = render_chrome_rich_focused(&ctx, &mut app, size, vec![]);
+            let rendered: std::collections::BTreeSet<&str> = expected
+                .iter()
+                .filter_map(|(glyph, _)| {
+                    texts
+                        .iter()
+                        .any(|text| text.text == *glyph)
+                        .then_some(*glyph)
+                })
+                .collect();
+            assert_eq!(
+                rendered.len(),
+                expected.len(),
+                "scheme {scheme_id} size {size:?}: every distinct outcome glyph must render; got {rendered:?}"
+            );
+            for (glyph, color) in expected {
+                let matching: Vec<&RenderedAppText> =
+                    texts.iter().filter(|text| text.text == glyph).collect();
+                assert!(
+                    matching.iter().any(|text| text.color == color),
+                    "scheme {scheme_id} size {size:?}: glyph {glyph:?} missing expected color {color:?}"
+                );
+                assert!(
+                    matching
+                        .iter()
+                        .all(|text| text.rect.height() <= 28.0 && text.rect.width() > 0.0),
+                    "scheme {scheme_id} size {size:?}: glyph {glyph:?} must fit the compact rows"
+                );
+            }
+        }
+    }
 }

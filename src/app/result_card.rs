@@ -57,6 +57,46 @@ pub(super) fn next_step_button_contains(ctx: &egui::Context, pos: egui::Pos2) ->
         .is_some_and(|buttons| buttons.iter().any(|rect| rect.contains(pos)))
 }
 
+/// Distinct glyph for each history outcome status, so status is not conveyed
+/// by color alone.
+pub(super) fn outcome_status_glyph(outcome: &Outcome) -> &'static str {
+    match outcome {
+        Outcome::Pending => "…",
+        Outcome::Value { .. } => "●",
+        Outcome::Plot { .. } => "▲",
+        Outcome::Error { .. } => "×",
+        Outcome::Cancelled => "○",
+    }
+}
+
+/// Accessible status detail for an outcome, including error text when present.
+pub(super) fn outcome_status_detail(outcome: &Outcome) -> String {
+    match outcome {
+        Outcome::Error { message } if !message.trim().is_empty() => {
+            format!("{}: {message}", outcome_status_label(outcome))
+        }
+        _ => outcome_status_label(outcome).to_string(),
+    }
+}
+
+/// Expose an outcome status on an existing widget response via AccessKit.
+pub(super) fn expose_outcome_status(ui: &egui::Ui, response: &egui::Response, outcome: &Outcome) {
+    let status = outcome_status_label(outcome);
+    let detail = outcome_status_detail(outcome);
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::accesskit::Role::Status,
+            response.enabled(),
+            status.to_string(),
+        )
+    });
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.clear_value();
+        node.set_label(status);
+        node.set_description(detail);
+    });
+}
+
 /// Small scheme-driven status dot for a history outcome (with a tooltip label).
 pub(super) fn status_dot(
     ui: &mut egui::Ui,
@@ -64,15 +104,19 @@ pub(super) fn status_dot(
     scheme: &ColorScheme,
 ) -> egui::Response {
     let colors = status_colors(scheme);
-    let (glyph, color) = match outcome {
-        Outcome::Pending => ("●", colors.pending),
-        Outcome::Value { .. } => ("●", colors.success),
-        Outcome::Plot { .. } => ("●", colors.plot),
-        Outcome::Error { .. } => ("●", colors.error),
-        Outcome::Cancelled => ("○", colors.cancelled),
+    let glyph = outcome_status_glyph(outcome);
+    let color = match outcome {
+        Outcome::Pending => colors.pending,
+        Outcome::Value { .. } => colors.success,
+        Outcome::Plot { .. } => colors.plot,
+        Outcome::Error { .. } => colors.error,
+        Outcome::Cancelled => colors.cancelled,
     };
-    ui.label(egui::RichText::new(glyph).color(color))
-        .on_hover_text(outcome_status_label(outcome))
+    let response = ui
+        .label(egui::RichText::new(glyph).monospace().color(color))
+        .on_hover_text(outcome_status_label(outcome));
+    expose_outcome_status(ui, &response, outcome);
+    response
 }
 
 /// Wrapped `steps(...)` source requested by the result-card `Show steps`
