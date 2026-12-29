@@ -30,8 +30,8 @@ Localcas draws plots with Sage on the SageMath backend, computes numerical integ
 
 ## Sage equivalents
 
-- `plot(sin(x), x=-5..5)` lowers to `plot(sin(x), (x, -5, 5))`.
-- Prefix `plot x^2 0 2` lowers to `plot(x**2, (x, 0, 2))`.
+- `plot(sin(x), x=-5..5)` lowers to `plot(sin(x), (x, -5, 5), legend_label="sin(x)")`.
+- Prefix `plot x^2 0 2` lowers to `plot(x**2, (x, 0, 2), legend_label="x^2")`.
 - `nint(sin(x), x=0..pi)` lowers to `__localcas_nint__(sin(x), 'x', 0, pi)` using Sage `numerical_integral`.
 - `find_root(x^2 == 4, x=0..3)` lowers to `__localcas_find_root__(x**2==4, 'x', 0, 3)` using Sage `find_root`.
 - `nsolve(cos(x) == x, x=0.7)` lowers to `__localcas_nsolve__(cos(x)==x, 'x', 0.7)` using `sympy.nsolve`; Maxima rejects `nsolve` before worker dispatch, and Qalculate! rejects `plot`, `nint`, `find_root`, `nsolve`, `approx`, and `taylor` before worker dispatch with Qalculate! diagnostics; PARI/GP rejects the same forms with PARI/GP diagnostics naming SageMath in Settings, GNU Octave rejects `plot`, `nint`, `find_root`, `nsolve`, `approx`, and `taylor` with GNU Octave diagnostics naming SageMath in Settings (unmapped `approx`), and Julia rejects the same forms with Julia diagnostics naming SageMath in Settings (`plot` as plots, `approx` as an unmapped function, `nint`/`taylor` as calculus, and `find_root`/`nsolve` as solving equations). On Maxima, `nint` lowers to `lc_nint`/quadrature helpers, `find_root` to Maxima `find_root`, and `approx(pi, 10)` to a localized `block([fpprec: 10], bfloat(%pi))`.

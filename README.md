@@ -1499,7 +1499,7 @@ constructs with a friendly diagnostic instead of claiming they work.
 | **Probability distributions** | `normal(0, 1, x)`, `gaussian(0, sigma, 0)`, `binomial(10, 1/2, 5)` → `63/256`, `poisson(2, 3)` → `4/3*e^(-2)`, `exponential(2, x)`, `uniform(0, 2, 1)`, `geometric(1/2, 3)`; companions `normal_cdf(0, 1, 0)` → `1/2`, `binomial_cdf(10, 1/2, 5)` → `319/512`, `<family>_mean`, `<family>_variance`, `<family>_stddev` | closed-form Sage SR expressions; e.g. `normal` PDF `exp(-((x-mu)^2)/(2*sigma^2))/(sqrt(2*pi)*sigma)` and binomial CDF `sum(binomial(n,j)*p^j*(1-p)^(n-j), j, 0, k)` |
 | **Statistics and statistical mechanics** | `mean([1, 2, 3, 4])` → `5/2`, `variance([1, 2, 3, 4])` → `5/4`, `stddev([1, 2, 3, 4])` → `sqrt(5)/2`; `boltzmann(E, T)`, `fermi_dirac(0, 0, T)` → `1/2`, `bose_einstein(E, mu, T)` (support `E > mu`), `maxwell_boltzmann(m, T, v)` (`T > 0`, `m > 0`), `partition([[0, 1], [1, 3]], T)` → `1 + 3*exp(-1/T)` | `sum_i v_i/n` (population variance `1/n`), `exp(-E/T)`, `1/(exp((E-mu)/T)+1)`, `1/(exp((E-mu)/T)-1)`, `sqrt(2/pi)*(m/T)^(3/2)*v^2*exp(-m*v^2/(2*T))`, `sum_i g_i*exp(-E_i/T)` with `k_B = 1` energy-scale convention |
 | **Numeric approximation** | `approx(pi)`, `approx(pi, 10)` | `N(pi, digits=10)` |
-| **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)`, `plot x^2 0 2`, `plot sin(t)^2 -pi pi` | `plot(sin(x), (x, -5, 5))`, `plot(x**2, (x, 0, 2))` |
+| **Plot** | `plot(sin(x))`, `plot(sin(x), x=-5..5)`, `plot x^2 0 2`, `plot sin(t)^2 -pi pi` | `plot(sin(x), (x, -5, 5), legend_label="sin(x)")`, `plot(x**2, (x, 0, 2), legend_label="x^2")` |
 | **Assignment** | `a = 5` then `a^2` | `a = 5` |
 | **Symbolic constant** | `phi = const`, then `d/dx (phi x^2)`, `int phi x dx` | `phi = var('phi')` |
 | **Built-in Sage constants** | `pi`/`π`, `e`, `golden_ratio` → `\phi`, `euler_gamma` → `\gamma_E`, `catalan` → `G`, `log2` → `\log(2)`, `khinchin` → `K_0`, `glaisher` → `A`, `twinprime` → `C_2`, `mertens` → `B_1`, `inf`/`oo`/`infinity`/`∞` → `\infty`; `approx(golden_ratio, 12)` → `1.61803398875` | `pi`, `e`, `golden_ratio`, `euler_gamma`, `catalan`, `log2`, `khinchin`, `glaisher`, `twinprime`, `mertens`, `oo`, `N(golden_ratio, digits=12)` |
@@ -1521,7 +1521,8 @@ Details worth knowing:
   `plot <expr> <lower> <upper>` and `plot <expr> <lower>..<upper>` plot the
   scalar expression over the inferred single free variable, e.g.
   `plot x^2 0 2`, `plot x^2 0..2`, and `plot sin(t)^2 -pi pi` lower to
-  `plot(x**2, (x, 0, 2))` style `plot(expr, (var, lower, upper))` calls.
+  `plot(x**2, (x, 0, 2), legend_label="x^2")` style
+  `plot(expr, (var, lower, upper), legend_label="...")` calls.
   Each bound is a bound atom: optional unary `+`/`-` on a number,
   identifier/constant (`inf`, `pi`, etc.), physical constant, or a
   parenthesized scalar expression such as `(2*pi)`. Bounds must be scalar and

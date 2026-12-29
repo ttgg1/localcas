@@ -47,16 +47,26 @@ fn sage_string_literal(text: &str) -> String {
 
 /// Render an expression back into friendly input syntax for plot labels.
 pub fn expr_to_friendly_source(expr: &Expr) -> String {
+    // Precedence levels match the friendly parser: `!` binds tighter than `^`,
+    // `^` is right-associative, unary binds looser than `^` but tighter than
+    // `*`/`/`, and multiplication/division are left-associative.
+    const PREC_ADD: u8 = 1;
+    const PREC_MUL: u8 = 2;
+    const PREC_UNARY: u8 = 3;
+    const PREC_POW: u8 = 4;
+    const PREC_FACTORIAL: u8 = 5;
+    const PREC_ATOM: u8 = 6;
+
     fn source_prec(expr: &Expr) -> u8 {
         match expr {
             Expr::Binary { op, .. } => match op {
-                BinaryOp::Add | BinaryOp::Sub => 1,
-                BinaryOp::Mul | BinaryOp::ImplicitMul | BinaryOp::Div | BinaryOp::Cross => 2,
-                BinaryOp::Pow => 4,
+                BinaryOp::Add | BinaryOp::Sub => PREC_ADD,
+                BinaryOp::Mul | BinaryOp::ImplicitMul | BinaryOp::Div | BinaryOp::Cross => PREC_MUL,
+                BinaryOp::Pow => PREC_POW,
             },
-            Expr::Unary { .. } => 3,
-            Expr::Factorial { .. } => 4,
-            _ => 5,
+            Expr::Unary { .. } => PREC_UNARY,
+            Expr::Factorial { .. } => PREC_FACTORIAL,
+            _ => PREC_ATOM,
         }
     }
 
@@ -67,7 +77,7 @@ pub fn expr_to_friendly_source(expr: &Expr) -> String {
             Expr::Ident { name, .. } => name.clone(),
             Expr::PhysicalConstant { name, .. } => format!("#{name}"),
             Expr::Unary { op, expr, .. } => {
-                let inner = render(expr, prec);
+                let inner = render(expr, prec + 1);
                 match op {
                     UnaryOp::Neg => format!("-{inner}"),
                     UnaryOp::Pos => format!("+{inner}"),
@@ -88,10 +98,10 @@ pub fn expr_to_friendly_source(expr: &Expr) -> String {
                 } else {
                     prec
                 };
-                let rhs_prec = if matches!(op, BinaryOp::Add | BinaryOp::Sub) {
-                    prec + 1
-                } else {
+                let rhs_prec = if matches!(op, BinaryOp::Pow) {
                     prec
+                } else {
+                    prec + 1
                 };
                 let left = render(lhs, lhs_prec);
                 let right = render(rhs, rhs_prec);
@@ -109,7 +119,7 @@ pub fn expr_to_friendly_source(expr: &Expr) -> String {
                     .join(", ");
                 format!("{name}({rendered})")
             }
-            Expr::Factorial { expr, .. } => format!("{}!", render(expr, prec)),
+            Expr::Factorial { expr, .. } => format!("{}!", render(expr, prec + 1)),
             Expr::Equation { lhs, rhs, .. } => {
                 format!("{} = {}", render(lhs, 0), render(rhs, 0))
             }
@@ -120,6 +130,26 @@ pub fn expr_to_friendly_source(expr: &Expr) -> String {
                     .collect::<Vec<_>>()
                     .join(", ");
                 format!("[{rendered}]")
+            }
+            Expr::Taylor {
+                expr,
+                var,
+                point,
+                order,
+                ..
+            } => {
+                let mut parts = vec![render(expr, 0)];
+                if let Some(var) = var {
+                    let point = point
+                        .as_deref()
+                        .map(|point| render(point, 0))
+                        .unwrap_or_else(|| "0".to_string());
+                    parts.push(format!("{var}={point}"));
+                    if let Some(order) = order {
+                        parts.push(order.to_string());
+                    }
+                }
+                format!("taylor({})", parts.join(", "))
             }
             other => expr_to_sage(other),
         };
@@ -255,11 +285,12 @@ fn expr_to_sage_ctx(expr: &Expr, ctx: SageCtx<'_>) -> String {
                 )
             } else {
                 format!(
-                    "plot({}, ({}, {}, {}))",
+                    "plot({}, ({}, {}, {}), legend_label={})",
                     expr_to_sage_ctx(expr, ctx),
                     ident_to_sage(var),
                     lower,
-                    upper
+                    upper,
+                    sage_string_literal(&expr_to_friendly_source(expr))
                 )
             }
         }

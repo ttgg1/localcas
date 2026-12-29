@@ -96,6 +96,28 @@ fn data_normalization_caps_series_and_range() {
 }
 
 #[test]
+fn data_normalization_discards_invalid_series_before_capping() {
+    let mut raw = vec![
+        series("empty", &[]),
+        series("nonfinite", &[(f64::NAN, 1.0)]),
+    ];
+    for index in 0..MAX_PLOT_SERIES {
+        raw.push(series(
+            &format!("s{index}"),
+            &[(0.0, index as f64), (1.0, index as f64)],
+        ));
+    }
+    let normalized = PlotData::new("x", None, raw).normalized().unwrap();
+    assert_eq!(normalized.series.len(), MAX_PLOT_SERIES);
+    assert_eq!(normalized.series[0].label, "s0");
+    assert_eq!(
+        normalized.series[MAX_PLOT_SERIES - 1].label,
+        format!("s{}", MAX_PLOT_SERIES - 1)
+    );
+    assert!(normalized.validate().is_ok());
+}
+
+#[test]
 fn data_validation_reports_shape_errors() {
     assert_eq!(
         PlotData::new("", None, vec![series("a", &[(0.0, 0.0)])]).validate(),
@@ -136,6 +158,25 @@ fn sage_worker_exposes_structured_plot_hooks() {
         "math.isfinite",
     ] {
         assert!(worker.contains(needle), "worker must contain {needle}");
+    }
+}
+
+#[test]
+fn sage_worker_validates_plot_params_payloads() {
+    let worker = include_str!("../sage/worker/50_eval.py");
+    for needle in [
+        "plot_params must be an object mapping names to numbers",
+        "not name.isidentifier()",
+        "name.startswith(\"__\")",
+        "name == \"plot\"",
+        "isinstance(value, bool)",
+        "not math.isfinite(float(value))",
+        "plot_params.%s must be a finite number",
+    ] {
+        assert!(
+            worker.contains(needle),
+            "worker must reject invalid params via {needle}"
+        );
     }
 }
 

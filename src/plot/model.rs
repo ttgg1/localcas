@@ -134,8 +134,8 @@ impl PlotData {
         self.series = self
             .series
             .into_iter()
-            .take(MAX_PLOT_SERIES)
             .filter_map(PlotSeries::normalized)
+            .take(MAX_PLOT_SERIES)
             .collect();
         (!self.series.is_empty()).then_some(self)
     }

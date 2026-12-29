@@ -2853,7 +2853,7 @@ fn prefix_plot_help_readme_context_and_completions() {
         "plot(expr, x=lower..upper)",
         "implicit multiplication",
         "top-level",
-        "plot(x**2, (x, 0, 2))",
+        "plot(x**2, (x, 0, 2), legend_label=\"x^2\")",
     ] {
         assert!(
             readme.contains(needle),

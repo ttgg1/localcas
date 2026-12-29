@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
+use std::io::{BufRead, Write};
 
 use crate::support::*;
 use localcas::app::scheme::{plot_style, scheme_by_id};
 use localcas::mathlang::CalculationKind;
-use localcas::sage::protocol::{EvalKind, Request};
+use localcas::sage::protocol::{EvalKind, Request, Response};
 
 fn send_plot(
     worker: &mut Worker,
@@ -37,6 +38,19 @@ fn send_plot(
         "plot file should start with PNG magic bytes"
     );
     outcome
+}
+
+fn send_raw_request(worker: &mut Worker, line: &str) -> Response {
+    writeln!(worker.stdin, "{line}").expect("write raw request");
+    worker.stdin.flush().expect("flush raw request");
+    let mut response_line = String::new();
+    let read = worker
+        .stdout
+        .read_line(&mut response_line)
+        .expect("read raw response");
+    assert!(read > 0, "worker closed stdout before responding");
+    serde_json::from_str(response_line.trim_end())
+        .unwrap_or_else(|err| panic!("invalid raw response line {response_line:?}: {err}"))
 }
 
 fn send_plot_with_params(
@@ -88,6 +102,21 @@ fn structured_plot_data_single_multi_params_and_session_isolation() {
         .iter()
         .flat_map(|series| &series.points)
         .all(|point| point.x.is_finite() && point.y.is_finite()));
+
+    let squared = localcas::mathlang::compile("plot(x^2, x=-5..5)").unwrap();
+    assert_eq!(
+        squared.sage_code,
+        r#"plot(x**2, (x, -5, 5), legend_label="x^2")"#
+    );
+    let squared_out = send_plot_with_params(
+        &mut worker,
+        2108,
+        &squared.sage_code,
+        &dir.join("squared.png"),
+        None,
+    );
+    let squared_data = squared_out.plot_data.expect("squared plot data");
+    assert_eq!(squared_data.series[0].label, "x^2");
 
     let multi = localcas::mathlang::compile("plot([sin(x), cos(x)], x=-5..5)").unwrap();
     let multi_out = send_plot_with_params(
@@ -187,6 +216,53 @@ fn structured_plot_data_single_multi_params_and_session_isolation() {
     assert!(leaked.ok, "raw leak check failed: {:?}", leaked.error);
     assert_eq!(leaked.text.as_deref(), Some("False"));
 
+    // Invalid plot_params payloads are rejected cleanly without killing the worker.
+    let invalid_plot_path = dir.join("invalid.png").to_string_lossy().into_owned();
+    for (index, plot_params) in [
+        r#"[]"#,
+        r#"{"bad-name": 1}"#,
+        r#"{"__secret": 1}"#,
+        r#"{"plot": 1}"#,
+        r#"{"1x": 1}"#,
+        r#"{"a": true}"#,
+        r#"{"a": "2"}"#,
+        r#"{"a": null}"#,
+        r#"{"a": 1e999}"#,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let line = format!(
+            r#"{{"type":"eval","id":{},"kind":"plot","code":"plot(x**2, (x, -5, 5))","plot_path":{invalid_plot_path:?},"plot_params":{plot_params}}}"#,
+            2200 + index
+        );
+        let response = send_raw_request(&mut worker, &line);
+        let outcome = expect_result(response);
+        assert!(!outcome.ok, "invalid plot_params {plot_params} should fail");
+        let message = outcome
+            .error
+            .as_ref()
+            .map(|error| error.message.as_str())
+            .unwrap_or("");
+        assert!(
+            message.contains("plot_params"),
+            "invalid plot_params {plot_params} error should mention plot_params: {message:?}"
+        );
+    }
+    let alive = worker.send(&Request::Eval {
+        id: 2299,
+        kind: EvalKind::Expression,
+        code: "1 + 1".into(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+        plot_params: None,
+        replay: false,
+    });
+    let alive = expect_result(alive);
+    assert!(alive.ok, "worker should survive invalid plot_params");
+    assert_eq!(alive.text.as_deref(), Some("2"));
+
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -198,13 +274,22 @@ fn prefix_plot_shorthand_renders_ranges_with_style_and_replays() {
     let _ = std::fs::create_dir_all(&dir);
 
     let space = localcas::mathlang::compile("plot x^2 0 2").unwrap();
-    assert_eq!(space.sage_code, "plot(x**2, (x, 0, 2))");
+    assert_eq!(
+        space.sage_code,
+        r#"plot(x**2, (x, 0, 2), legend_label="x^2")"#
+    );
     assert_eq!(space.kind, CalculationKind::Plot);
     let dotdot = localcas::mathlang::compile("plot x^2 0..2").unwrap();
-    assert_eq!(dotdot.sage_code, "plot(x**2, (x, 0, 2))");
+    assert_eq!(
+        dotdot.sage_code,
+        r#"plot(x**2, (x, 0, 2), legend_label="x^2")"#
+    );
     assert_eq!(dotdot.kind, CalculationKind::Plot);
     let inferred = localcas::mathlang::compile("plot sin(t)^2 -pi pi").unwrap();
-    assert_eq!(inferred.sage_code, "plot(sin(t)**2, (t, -pi, pi))");
+    assert_eq!(
+        inferred.sage_code,
+        r#"plot(sin(t)**2, (t, -pi, pi), legend_label="sin(t)^2")"#
+    );
     assert_eq!(inferred.kind, CalculationKind::Plot);
 
     let space_path = dir.join("prefix-space.png");

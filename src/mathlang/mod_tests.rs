@@ -40,24 +40,42 @@ fn plot_assignment_and_raw_shapes() {
     let p = code("plot(sin(x), x=-5..5)");
     assert_eq!(
         (p.sage_code.as_str(), p.kind),
-        ("plot(sin(x), (x, -5, 5))", CalculationKind::Plot)
+        (
+            r#"plot(sin(x), (x, -5, 5), legend_label="sin(x)")"#,
+            CalculationKind::Plot
+        )
     );
-    assert_eq!(code("plot(sin(x))").sage_code, "plot(sin(x), (x, -5, 5))");
+    assert_eq!(
+        code("plot(sin(x))").sage_code,
+        r#"plot(sin(x), (x, -5, 5), legend_label="sin(x)")"#
+    );
 
     let prefix = code("plot x^2 0 2");
     assert_eq!(prefix.input, "plot x^2 0 2");
-    assert_eq!(prefix.sage_code, "plot(x**2, (x, 0, 2))");
-    assert_eq!(prefix.sage_display, "plot(x**2, (x, 0, 2))");
+    assert_eq!(
+        prefix.sage_code,
+        r#"plot(x**2, (x, 0, 2), legend_label="x^2")"#
+    );
+    assert_eq!(
+        prefix.sage_display,
+        r#"plot(x**2, (x, 0, 2), legend_label="x^2")"#
+    );
     assert_eq!(
         prefix.latex.as_deref(),
         Some(r"\operatorname{plot}\left(x^{2},\ x = 0 \ldots 2\right)")
     );
     assert_eq!(prefix.kind, CalculationKind::Plot);
     let prefix_range = code("plot x^2 0..2");
-    assert_eq!(prefix_range.sage_code, "plot(x**2, (x, 0, 2))");
+    assert_eq!(
+        prefix_range.sage_code,
+        r#"plot(x**2, (x, 0, 2), legend_label="x^2")"#
+    );
     assert_eq!(prefix_range.kind, CalculationKind::Plot);
     let inferred = code("plot sin(t)^2 -pi pi");
-    assert_eq!(inferred.sage_code, "plot(sin(t)**2, (t, -pi, pi))");
+    assert_eq!(
+        inferred.sage_code,
+        r#"plot(sin(t)**2, (t, -pi, pi), legend_label="sin(t)^2")"#
+    );
     assert_eq!(inferred.kind, CalculationKind::Plot);
     assert!(compile("plot x*y 0 2").unwrap_err()[0]
         .hint
@@ -404,7 +422,7 @@ fn compiles_taylor_and_cross_command_interactions() {
     let p = code("plot(taylor(sin(x)))");
     assert_eq!(
         p.sage_code,
-        "plot(__localcas_taylor_auto__(sin(x)), (x, -5, 5))"
+        r#"plot(__localcas_taylor_auto__(sin(x)), (x, -5, 5), legend_label="taylor(sin(x))")"#
     );
     assert_eq!(p.kind, CalculationKind::Plot);
 
