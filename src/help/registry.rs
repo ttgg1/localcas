@@ -38,7 +38,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "int",
         title: "Integral",
         category: "Calculus",
-        summary: "Integrate an expression with respect to a variable, optionally over bounds, or walk through SymPy manualintegrate steps with steps(...); Qalculate! supports ordinary integrals with x/y/z/n bound variables, while PARI/GP and GNU Octave reject integrals and calculus.",
+        summary: "Integrate an expression with respect to a variable, optionally over bounds, or walk through SymPy manualintegrate steps with steps(...); Qalculate! supports ordinary integrals with x/y/z/n bound variables, while PARI/GP, GNU Octave, and Julia reject integrals and calculus.",
         syntax: &[
             "int <integrand> d<var>",
             "int <integrand> d<var>, <var>=<lower>..<upper>",
@@ -75,7 +75,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "derivative",
         title: "Derivative",
         category: "Calculus",
-        summary: "Differentiate an expression with respect to a variable; Qalculate! supports derivatives with x/y/z/n bound variables, while PARI/GP and GNU Octave reject derivatives.",
+        summary: "Differentiate an expression with respect to a variable; Qalculate! supports derivatives with x/y/z/n bound variables, while PARI/GP, GNU Octave, and Julia reject derivatives.",
         syntax: &["d/d<var> <expression>"],
         examples: &[
             HelpExample {
@@ -119,7 +119,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "sum",
         title: "Sum",
         category: "Calculus",
-        summary: "Sum a term over an integer range; `Σ` is accepted as an alias; Qalculate! supports sums with x/y/z/n bound variables, while PARI/GP and GNU Octave reject sums as calculus.",
+        summary: "Sum a term over an integer range; `Σ` is accepted as an alias; Qalculate! supports sums with x/y/z/n bound variables, while PARI/GP, GNU Octave, and Julia reject sums as calculus.",
         syntax: &[
             "sum <expr>, <var>=<lower>..<upper>",
             "Σ <expr>, <var>=<lower>..<upper>",
@@ -143,7 +143,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "prod",
         title: "Product",
         category: "Calculus",
-        summary: "Multiply a term over a range; `∏` is accepted as an alias; Qalculate! supports products with x/y/z/n bound variables, while PARI/GP and GNU Octave reject products as calculus.",
+        summary: "Multiply a term over a range; `∏` is accepted as an alias; Qalculate! supports products with x/y/z/n bound variables, while PARI/GP, GNU Octave, and Julia reject products as calculus.",
         syntax: &[
             "prod <expr>, <var>=<lower>..<upper>",
             "∏ <expr>, <var>=<lower>..<upper>",
@@ -169,7 +169,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "taylor",
         title: "Taylor expansions",
         category: "Calculus",
-        summary: "Expand an expression as a truncated Taylor polynomial about a point (Maclaurin by default); Qalculate!, PARI/GP, and GNU Octave reject Taylor expansions.",
+        summary: "Expand an expression as a truncated Taylor polynomial about a point (Maclaurin by default); Qalculate!, PARI/GP, GNU Octave, and Julia reject Taylor expansions.",
         syntax: &[
             "taylor(expr)",
             "taylor(expr, x=a)",
@@ -195,7 +195,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "numerics",
         title: "Numerical methods",
         category: "Calculus",
-        summary: "Numerically integrate a definite integral, find a bracketed root, or solve an equation from a starting guess; Qalculate!, PARI/GP, and GNU Octave reject these numerical methods.",
+        summary: "Numerically integrate a definite integral, find a bracketed root, or solve an equation from a starting guess; Qalculate!, PARI/GP, GNU Octave, and Julia reject these numerical methods.",
         syntax: &[
             "nint(expr, x=a..b)",
             "nint <integrand> <a>..<b>",
@@ -375,7 +375,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "matrices",
         title: "Matrices & linear systems",
         category: "Algebra",
-        summary: "Create matrices with semicolon rows or double brackets, compute determinants and matrix commands, and solve linear systems; Qalculate! rejects matrices and solve systems, while PARI/GP supports matrices except rref/eigenvectors and rejects solve systems, and GNU Octave supports numeric matrices and matrix commands except eigenvectors/charpoly and rejects solve systems.",
+        summary: "Create matrices with semicolon rows or double brackets, compute determinants and matrix commands, and solve linear systems; Qalculate! rejects matrices and solve systems, while PARI/GP supports matrices except rref/eigenvectors and rejects solve systems, GNU Octave supports numeric matrices and matrix commands except eigenvectors/charpoly and rejects solve systems, and Julia supports numeric/exact matrices and matrix commands except rref/eigenvectors/charpoly and rejects solve systems.",
         syntax: &[
             "[a, b; c, d] or [[a, b], [c, d]]",
             "det(M), transpose(M), inverse(M), rank(M), trace(M), rref(M)",
@@ -417,7 +417,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "combinatorics",
         title: "Combinatorics and factorials",
         category: "Algebra",
-        summary: "Compute binomial coefficients, factorials, multinomials, falling/rising factorials, and gamma values with friendly aliases; Qalculate! supports combinatorics helpers with x/y/z/n variables, PARI/GP supports the same helpers with normalized GP output, and GNU Octave rejects combinatorics/factorials (gamma remains available).",
+        summary: "Compute binomial coefficients, factorials, multinomials, falling/rising factorials, and gamma values with friendly aliases; Qalculate! supports combinatorics helpers with x/y/z/n variables, PARI/GP supports the same helpers with normalized GP output, GNU Octave rejects combinatorics/factorials (gamma remains available), and Julia supports arbitrary-precision factorial/binomial helpers while gamma is unmapped.",
         syntax: &[
             "binom(n, k), choose(n, k), (n; k)",
             "factorial(n), n!",
@@ -550,7 +550,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "complex",
         title: "Complex numbers & phasors",
         category: "Algebra",
-        summary: "Work with complex numbers using i or I, conjugate/real/imaginary parts, argument, and polar/rectangular phasor helpers; Qalculate!, PARI/GP, and GNU Octave support complex numbers and numeric phasors.",
+        summary: "Work with complex numbers using i or I, conjugate/real/imaginary parts, argument, and polar/rectangular phasor helpers; Qalculate!, PARI/GP, GNU Octave, and Julia support complex numbers and numeric phasors.",
         syntax: &[
             "i, I (imaginary unit); a + b i",
             "abs(z), arg(z), conjugate(z), conj(z), real_part(z), re(z), imag_part(z), im(z)",
@@ -788,7 +788,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "raw_sage",
         title: "Raw Sage",
         category: "Advanced",
-        summary: "Send Sage code directly by starting the input with `sage:`; Raw backend code requires SageMath and is rejected on SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave.",
+        summary: "Send Sage code directly by starting the input with `sage:`; Raw backend code requires SageMath and is rejected on SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia.",
         syntax: &["sage: <Sage code>"],
         examples: &[
             HelpExample {
@@ -831,7 +831,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "units",
         title: "Units and conversions",
         category: "Physics",
-        summary: "Evaluate physical quantities with units, convert with `to`/`->`, combine units with physical constants and symbolic expressions, discover units with dimension-aware in-place pickers, and preview the recognized unit with a read-only inline help strip; SageMath and Qalculate! support units and Qalculate! uses its curated constants catalog, while Maxima, PARI/GP, and GNU Octave reject units and physical constants.",
+        summary: "Evaluate physical quantities with units, convert with `to`/`->`, combine units with physical constants and symbolic expressions, discover units with dimension-aware in-place pickers, and preview the recognized unit with a read-only inline help strip; SageMath and Qalculate! support units and Qalculate! uses its curated constants catalog, while Maxima, PARI/GP, GNU Octave, and Julia reject units and physical constants.",
         syntax: &[
             "<number> <unit expression>  (e.g. `5 m`, `5 m/s^2`, `100 km/h`)",
             "expr to <unit>  or  expr -> <unit>  (`to base` for SI base units)",

@@ -5411,20 +5411,20 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "backend_overrides",
         "docs/adr/0001-multiple-cas-backends.md",
         "docs/superpowers/specs/2026-12-18-localcas-design.md",
-        "cargo test --features sympy-tests",
-        "cargo test --features maxima-tests",
-        "cargo test --features qalculate-tests",
-        "cargo test --features pari-tests",
-        "cargo test --features octave-tests",
-        "cargo test --features julia-tests",
-        "cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -D warnings",
-        "cargo test --test sympy_backend --features sympy-tests",
-        "cargo test --test maxima_backend --features maxima-tests",
-        "cargo test --test qalculate_backend --features qalculate-tests",
-        "cargo test --test pari_backend --features pari-tests",
-        "cargo test --test octave_backend --features octave-tests",
-        "cargo test --test julia_backend --features julia-tests",
+        "cargo test --offline --features sympy-tests",
+        "cargo test --offline --features maxima-tests",
+        "cargo test --offline --features qalculate-tests",
+        "cargo test --offline --features pari-tests",
+        "cargo test --offline --features octave-tests",
+        "cargo test --offline --features julia-tests",
+        "cargo test --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests",
+        "cargo clippy --all-targets --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -D warnings",
+        "cargo test --offline --test sympy_backend --features sympy-tests",
+        "cargo test --offline --test maxima_backend --features maxima-tests",
+        "cargo test --offline --test qalculate_backend --features qalculate-tests",
+        "cargo test --offline --test pari_backend --features pari-tests",
+        "cargo test --offline --test octave_backend --features octave-tests",
+        "cargo test --offline --test julia_backend --features julia-tests",
         "skipping SymPy backend integration tests",
         "skipping Maxima backend integration tests",
         "skipping Qalculate! backend integration tests",
@@ -5554,6 +5554,36 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         assert!(
             !corpus.contains(stale),
             "backend docs contain unsupported or stale claim {stale:?}"
+        );
+    }
+}
+
+#[test]
+fn readme_contributing_guidance_covers_seven_backend_commands() {
+    let readme = include_str!("../../README.md");
+    let start = readme
+        .find("## Contributing and reporting issues")
+        .expect("README must contain Contributing and reporting issues");
+    let section = test_support::normalize(&readme[start..].to_lowercase());
+    for needle in [
+        "reporting a bug",
+        "for julia `julia --version`",
+        "pull requests",
+        "cargo test --offline --features sage-tests",
+        "cargo test --offline --features sympy-tests",
+        "cargo test --offline --features maxima-tests",
+        "cargo test --offline --features qalculate-tests",
+        "cargo test --offline --features pari-tests",
+        "cargo test --offline --features octave-tests",
+        "cargo test --offline --features julia-tests",
+        "cargo test --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests",
+        "cargo clippy --all-targets --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -d warnings",
+        "cargo fmt --all -- --check",
+    ] {
+        let needle = test_support::normalize(needle);
+        assert!(
+            section.contains(&needle),
+            "README contributing section missing needle {needle:?}"
         );
     }
 }

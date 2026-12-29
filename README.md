@@ -834,8 +834,8 @@ select SageMath in Settings for units and conversions.`
   timeouts.
 - **Unsupported families**: GNU Octave does not support `symbolic evaluation`
   (`phi = const`), `exact rationals`, `calculus` (`int`, `d/dx`, limits,
-  sums/products, Taylor series, `nint`, `find_root`), `solving equations`
-  (`solve`, `nsolve`, top-level `==` auto-solve), `ODE solving`, `PDE solving`,
+  sums/products, Taylor series, `nint`), `solving equations`
+  (`solve`, `nsolve`, `find_root`, top-level `==` auto-solve), `ODE solving`, `PDE solving`,
   `combinatorics` (`5!`, `factorial`, `binom`), `probability distributions`,
   `statistics` (`mean`/`variance`/`stddev`), `integral transforms`, `units and
   conversions` (`5 m`, `unit(...)`, `to`), `physical constants catalog`
@@ -929,7 +929,7 @@ select SageMath in Settings for units and conversions.`
 - **Unsupported families**: Julia does not support `symbolic evaluation`
   (`phi = const` is rejected because constant declarations require symbolic
   evaluation), `calculus` (`int`, `d/dx`, limits, sums/products, Taylor
-  series, `nint`, `find_root`), `solving equations` (`solve`, `nsolve`,
+  series, `nint`), `solving equations` (`solve`, `nsolve`, `find_root`,
   top-level `==` auto-solve), `ODE solving`, `PDE solving`, `probability
   distributions`, `statistics` (`mean`/`variance`/`stddev`), `integral
   transforms`, `units and conversions` (`5 m`, `unit(...)`, `to`),
@@ -3106,10 +3106,10 @@ history; history persists.
 Fast routine development checks (do not launch real Sage, SymPy, Maxima, Qalculate!, PARI/GP `gp`, GNU Octave `octave-cli`, or Julia `julia`):
 
 ```sh
-cargo build
-cargo test
+cargo build --offline
+cargo test --offline
 cargo fmt --all -- --check
-cargo clippy --all-targets -- -D warnings
+cargo clippy --all-targets --offline -- -D warnings
 ```
 
 `cargo test` includes unit tests for the parser/LaTeX/Sage/SymPy/Maxima/Qalculate!/PARI/GP/GNU Octave/Julia
@@ -3135,29 +3135,29 @@ gated behind `julia-tests`.
 Full suite (required before commit/merge/PR):
 
 ```sh
-CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests
-CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests
-CARGO_BUILD_JOBS=$(nproc) cargo test --features maxima-tests
-CARGO_BUILD_JOBS=$(nproc) cargo test --features qalculate-tests
-CARGO_BUILD_JOBS=$(nproc) cargo test --features pari-tests
-CARGO_BUILD_JOBS=$(nproc) cargo test --features octave-tests
-CARGO_BUILD_JOBS=$(nproc) cargo test --features julia-tests
-CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features sage-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features sympy-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features maxima-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features qalculate-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features pari-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features octave-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features julia-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests
 cargo fmt --all -- --check
-cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -D warnings
+cargo clippy --all-targets --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -D warnings
 ```
 
 Targeted real-Sage, SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia runs:
 
 ```sh
-cargo test --test worker_protocol --features sage-tests
-cargo test --test sage_bridge --features sage-tests
-cargo test --test sympy_backend --features sympy-tests
-cargo test --test maxima_backend --features maxima-tests
-cargo test --test qalculate_backend --features qalculate-tests
-cargo test --test pari_backend --features pari-tests
-cargo test --test octave_backend --features octave-tests
-cargo test --test julia_backend --features julia-tests
+cargo test --offline --test worker_protocol --features sage-tests
+cargo test --offline --test sage_bridge --features sage-tests
+cargo test --offline --test sympy_backend --features sympy-tests
+cargo test --offline --test maxima_backend --features maxima-tests
+cargo test --offline --test qalculate_backend --features qalculate-tests
+cargo test --offline --test pari_backend --features pari-tests
+cargo test --offline --test octave_backend --features octave-tests
+cargo test --offline --test julia_backend --features julia-tests
 ```
 
 The real-Sage integration tests require Sage: if no Sage-capable Python
@@ -3215,8 +3215,9 @@ Issues and pull requests are welcome on GitHub:
   version (`localcas --version`), the active CAS backend, and its version
   (shown in the header status pill; for SageMath also `sage --version`, for
   Maxima `maxima --version`, for Qalculate! `qalc --version`, for PARI/GP also
-  `gp --version`, and for GNU Octave `octave-cli --version`). For UI issues,
-  mention the layout and color scheme when relevant.
+  `gp --version`, for GNU Octave `octave-cli --version`, and for Julia
+  `julia --version`). For UI issues, mention the layout and color scheme when
+  relevant.
 - **Feature requests**: describe the math or workflow you want and an example
   input if possible. On SageMath, check whether the raw `sage:` escape hatch
   already covers it; on SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, or Julia,
@@ -3225,16 +3226,19 @@ Issues and pull requests are welcome on GitHub:
 - **Pull requests**: keep changes focused, add or update tests where behavior
   changes, and follow the [Testing and development](#testing-and-development)
   workflow: run the fast routine checks while developing, then the full suite
-  before commit/merge/PR (`CARGO_BUILD_JOBS=$(nproc) cargo test --features
-  sage-tests`, `CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests`,
-  `CARGO_BUILD_JOBS=$(nproc) cargo test --features maxima-tests`,
-  `CARGO_BUILD_JOBS=$(nproc) cargo test --features qalculate-tests`,
-  `CARGO_BUILD_JOBS=$(nproc) cargo test --features pari-tests`,
-  `CARGO_BUILD_JOBS=$(nproc) cargo test --features octave-tests`,
-  `CARGO_BUILD_JOBS=$(nproc) cargo test --features
-  sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests`, `cargo fmt --all -- --check`,
-  `cargo clippy --all-targets --features
-  sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -D warnings`). Use the standalone shell checks as
+  before commit/merge/PR (`CARGO_BUILD_JOBS=$(nproc) cargo test --offline
+  --features sage-tests`, `CARGO_BUILD_JOBS=$(nproc) cargo test --offline
+  --features sympy-tests`, `CARGO_BUILD_JOBS=$(nproc) cargo test --offline
+  --features maxima-tests`, `CARGO_BUILD_JOBS=$(nproc) cargo test --offline
+  --features qalculate-tests`, `CARGO_BUILD_JOBS=$(nproc) cargo test --offline
+  --features pari-tests`, `CARGO_BUILD_JOBS=$(nproc) cargo test --offline
+  --features octave-tests`, `CARGO_BUILD_JOBS=$(nproc) cargo test --offline
+  --features julia-tests`, `CARGO_BUILD_JOBS=$(nproc) cargo test --offline
+  --features
+  sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests`,
+  `cargo fmt --all -- --check`, `cargo clippy --all-targets --offline --features
+  sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests --
+  -D warnings`). Use the standalone shell checks as
   targeted checks when changing the installer or packaging. Do not include
   secrets, credentials, or unrelated generated files.
 - Contributions are accepted under the project's GPL-3.0-or-later license; by
