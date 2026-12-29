@@ -20,7 +20,7 @@ SageMath is the default backend and supports the full localcas feature set. Opti
 - **Local CAS backends**: SageMath (default), optional SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia, plus user-defined TOML manifests under `$XDG_CONFIG_HOME/localcas/manifests`; Settings provides a discoverable **CAS backend dropdown** and per-backend overrides.
 - **Typeset results and contextual help**: RaTeX-rendered previews and results, compact cursor-aware Help with expandable **Details**, a guided first-run tour, backend provenance, result-card actions, and **Show steps** / **Next steps** where supported.
 - **In-place assist and pickers**: inline help strip, deterministic quick fixes, `#` constants picker, unit and conversion pickers, `Ctrl+Space` completion popup with local usage ranking, capability filtering, and insertion skeletons.
-- **Interactive plot windows**: per-entry `egui_plot` windows with pan/zoom, auto-fit, equal aspect, grid, series visibility, free-parameter sliders with debounced resampling, clipboard copy, and structured plot cache.
+- **Interactive plot windows**: per-entry `egui_plot` windows with pan/zoom, auto-fit, equal aspect, grid, series visibility, free-parameter sliders with debounced resampling, editable validated numeric range bounds with reset, live active-scheme theming, clipboard copy, and structured plot cache.
 - **Examples, Formulas, Constants, and Guide browser**: curated examples, 500+ standard formulas, per-backend constants catalogs, and an offline in-app Guide built from the canonical Markdown sources in [`docs/guide/`](docs/guide/).
 - **History export and desktop integration**: PDF (Typst), Typst, or LaTeX history export with optional templates/preambles and clean typeset-only mode; two layouts, 12 color schemes, keyboard shortcuts, persistent history/settings, desktop entry, and icon.
 
@@ -57,7 +57,7 @@ See [CLI and stdio protocol](docs/guide/cli-and-stdio-protocol.md) for commands,
 
 ## Guide and reference
 
-The offline **in-app Guide** and reference is compiled from canonical Markdown sources in [`docs/guide/`](docs/guide/) and opens from the **Guide** tab (the Guide tab in the Examples, Formulas, Constants & Guide browser) or the Help panel **Guide & reference** button. It has case-insensitive **Search**, a topic filter, and clickable `localcas` examples that load into the editor without auto-running. See [Guide and reference](#guide-and-reference) for the full topic index.
+The offline **in-app Guide** and reference is compiled from canonical Markdown sources in [`docs/guide/`](docs/guide/) and opens from the **Guide** tab (the Guide tab in the Examples, Formulas, Constants & Guide browser) or the Help panel **Guide & reference** button. It has case-insensitive **Search**, a topic filter, and clickable `localcas` examples that load into the editor without auto-running. The topic index below links each canonical guide source.
 
 - [Installation and prerequisites](docs/guide/installation.md)
 - [Getting started](docs/guide/getting-started.md)

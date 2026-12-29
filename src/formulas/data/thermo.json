@@ -1575,7 +1575,7 @@
   "description": "Change in internal energy equals heat added minus work done by the system.",
   "variables": [
    {
-    "symbol": "Delta U",
+    "symbol": "Delta_U",
     "meaning": "internal energy change",
     "units": "J"
    },
@@ -1601,7 +1601,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "Q - W",
-  "output_symbol": "Delta U"
+  "output_symbol": "Delta_U"
  },
  {
   "id": "thermo-first-law-chem",
@@ -1621,7 +1621,7 @@
   "description": "Alternative sign convention where W is work done on the system.",
   "variables": [
    {
-    "symbol": "Delta U",
+    "symbol": "Delta_U",
     "meaning": "internal energy change",
     "units": "J"
    },
@@ -1647,7 +1647,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "Q + W",
-  "output_symbol": "Delta U"
+  "output_symbol": "Delta_U"
  },
  {
   "id": "thermo-second-law-entropy",
@@ -2083,7 +2083,7 @@
   "description": "Entropy change during a reversible isothermal volume change.",
   "variables": [
    {
-    "symbol": "Delta S",
+    "symbol": "Delta_S",
     "meaning": "entropy change",
     "units": "J/K"
    },
@@ -2119,7 +2119,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "n*R*ln(V_2/V_1)",
-  "output_symbol": "Delta S"
+  "output_symbol": "Delta_S"
  },
  {
   "id": "thermo-boltzmann-entropy",

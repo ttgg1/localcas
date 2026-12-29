@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 use egui::Context;
 
+use crate::cas::manifest_runtime::spawn_child_with_retry;
+
 pub const PANDOC_DEFAULT: &str = "pandoc";
 /// Maximum time a pandoc conversion may run before it is killed.
 const PANDOC_TIMEOUT: Duration = Duration::from_secs(10);
@@ -101,7 +103,7 @@ pub(super) fn run_command(request: CommandRequest<'_>) -> Result<CommandOutput, 
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|err| {
+    let mut child = spawn_child_with_retry(&mut command).map_err(|err| {
         format!(
             "failed to run {} executable `{}`: {err}; {}",
             request.label, request.program, request.install_hint

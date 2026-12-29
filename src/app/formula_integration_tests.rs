@@ -1,7 +1,7 @@
 use crate::app::browser::FormulaCalculationRequest;
 use crate::app::state::{HistoryEntry, Outcome, Session};
 use crate::app::{BrowserAction, LocalCasApp};
-use crate::cas::BackendId;
+use crate::cas::{BackendHandle, BackendId};
 use crate::formulas::{
     formula_workbench, FormulaWorkbench, FormulaWorkbenchSession, FormulaWorkbenchState,
     WorkbenchStatus,
@@ -142,4 +142,74 @@ fn formula_workbench_lowering_failure_reports_inline_without_submitting() {
         }
         other => panic!("expected inline error, got {other:?}"),
     }
+}
+
+#[test]
+fn formula_workbench_manifest_backend_switch_cancels_pending_route_and_invalidates_state() {
+    use crate::cas::fake::{FakeBehavior, FakeConfig};
+
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.browser.open_formulas();
+    assert!(app.browser.select_formula("mech-kinetic-energy"));
+    let formula = app
+        .browser
+        .lookup_formula("mech-kinetic-energy")
+        .expect("builtin formula")
+        .clone();
+    let FormulaWorkbench::Available(spec) = formula_workbench(&formula) else {
+        panic!("kinetic energy must be evaluable");
+    };
+    app.browser
+        .start_formula_workbench_session("mech-kinetic-energy".to_string(), *spec);
+    let (token, input) = {
+        let session = app.browser.formula_workbench.as_mut().expect("session");
+        session.state.inputs[0].value = "2".into();
+        session.state.inputs[1].value = "3".into();
+        let input = session
+            .state
+            .validate_and_build(&session.spec)
+            .expect("expression built");
+        let token = session.state.next_token();
+        session.state.status = WorkbenchStatus::Pending;
+        (token, input)
+    };
+    app.apply_browser_action(BrowserAction {
+        formula_calculation: Some(FormulaCalculationRequest {
+            formula_id: "mech-kinetic-energy".to_string(),
+            token,
+            input,
+        }),
+        ..Default::default()
+    });
+    assert_eq!(app.formula_calculation_routes.len(), 1);
+
+    let (handle, _control) =
+        BackendHandle::fake(FakeConfig::sympy().with_behavior(FakeBehavior::ok()));
+    app.switch_backend(BackendId::SymPy, handle);
+
+    assert!(app.formula_calculation_routes.is_empty());
+    let session = app
+        .browser
+        .formula_workbench
+        .as_ref()
+        .expect("workbench session remains selected");
+    match &session.state.status {
+        WorkbenchStatus::Error(message) => {
+            assert!(
+                message.contains("backend changed") || message.contains("cancelled"),
+                "{message}"
+            );
+        }
+        other => panic!("expected cancelled workbench error, got {other:?}"),
+    }
+    assert!(
+        !app.browser.apply_formula_workbench_success(
+            "mech-kinetic-energy",
+            token,
+            "stale".into(),
+            None
+        ),
+        "stale in-flight result must be discarded after manifest backend switch"
+    );
 }

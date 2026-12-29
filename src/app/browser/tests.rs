@@ -5481,3 +5481,63 @@ fn formula_workbench_wraps_at_narrow_browser_sizes_across_schemes() {
         }
     }
 }
+
+#[test]
+fn formula_workbench_reselect_same_formula_rejects_old_in_flight_token() {
+    let dir = TestDir::new("workbench-reselect-token");
+    let ctx = egui::Context::default();
+    let scheme = crate::app::scheme::scheme_by_id("dark_laboratory");
+    crate::app::scheme::apply_visuals(&ctx, &scheme);
+    let style = crate::app::scheme::math_style(&scheme, 1.0);
+    let mut renderer = MathRenderer::new(&ctx);
+    let mut state = BrowserState::new(dir.path());
+    state.open_formulas();
+    state.select_formula("mech-kinetic-energy");
+    let size = egui::vec2(900.0, 1800.0);
+    let _ = render_formula_detail(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    {
+        let session = state.formula_workbench.as_mut().expect("session");
+        session.state.inputs[0].value = "2".into();
+        session.state.inputs[1].value = "3".into();
+    }
+    let action =
+        click_formula_detail_text(&ctx, &mut state, &mut renderer, &style, size, "Calculate");
+    let old = action
+        .formula_calculation
+        .expect("first calculate submits request");
+    assert!(state.formula_workbench.is_some());
+
+    assert!(state.select_formula("mech-kinetic-energy"));
+    assert!(state.formula_workbench.is_none());
+    let _ = render_formula_detail(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert!(
+        !state.apply_formula_workbench_success(
+            "mech-kinetic-energy",
+            old.token,
+            "stale".to_string(),
+            None
+        ),
+        "old success must be rejected after reselecting the same formula"
+    );
+    assert!(
+        !state.apply_formula_workbench_error("mech-kinetic-energy", old.token, "stale".to_string()),
+        "old error must be rejected after reselecting the same formula"
+    );
+
+    {
+        let session = state.formula_workbench.as_mut().expect("new session");
+        session.state.inputs[0].value = "2".into();
+        session.state.inputs[1].value = "3".into();
+    }
+    let new_action =
+        click_formula_detail_text(&ctx, &mut state, &mut renderer, &style, size, "Calculate");
+    let new = new_action
+        .formula_calculation
+        .expect("second calculate submits request");
+    assert!(
+        new.token > old.token,
+        "new token {} must exceed old token {}",
+        new.token,
+        old.token
+    );
+}

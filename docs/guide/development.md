@@ -9,6 +9,14 @@ Localcas uses a fast offline default test suite for routine development and gate
   lowering seam, TOML manifest schema, history provenance, and offline rules.
 - The original design is in
   [docs/superpowers/specs/2026-12-18-localcas-design.md](../superpowers/specs/2026-12-18-localcas-design.md).
+- `src/app/result_cache.rs` holds the bounded in-memory repeated-expression
+  result cache (backend + session revision + lowered code keys; assignments,
+  constants, raw Sage, backend switches, errors/cancels/restarts, replay
+  warnings, and override changes invalidate it). Startup spawns the active
+  backend worker before history/renderer/browser setup so startup work
+  overlaps, and a ready worker runs queued user requests before its automatic
+  constants catalog fetch; see `src/app/eval_cache_tests.rs` and
+  `src/app/result_cache_tests.rs`.
 - Interactive plots use the `egui_plot = "0.39"` crate (MIT/Apache-2.0,
   compatible with egui/eframe 0.38) in `Cargo.toml` with `Cargo.lock`
   committed. `src/plot/` holds pure plot model/spec/state/cache helpers,

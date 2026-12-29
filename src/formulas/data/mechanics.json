@@ -511,7 +511,7 @@
   "description": "Apparent normal force (scale reading) on a mass in a frame accelerating upward with acceleration a in a uniform downward gravitational field.",
   "variables": [
    {
-    "symbol": "N",
+    "symbol": "N_app",
     "meaning": "apparent normal force or scale reading",
     "units": "N"
    },
@@ -544,7 +544,7 @@
   "friendly_example": "5*(9.81 + 2)",
   "sage_equivalent": null,
   "expression": "m*(g + a)",
-  "output_symbol": "N"
+  "output_symbol": "N_app"
  },
  {
   "id": "mech-friction-kinetic",
@@ -697,7 +697,7 @@
   "description": "Normal reaction on a body resting on an incline.",
   "variables": [
    {
-    "symbol": "N",
+    "symbol": "N_incline",
     "meaning": "normal force",
     "units": "N"
    },
@@ -728,7 +728,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "m*g*cos(theta)",
-  "output_symbol": "N"
+  "output_symbol": "N_incline"
  },
  {
   "id": "mech-incline-accel",
@@ -1722,7 +1722,7 @@
   "description": "One-dimensional elastic collision final velocity for projectile mass 1.",
   "variables": [
    {
-    "symbol": "v_1'",
+    "symbol": "v_1_prime",
     "meaning": "final velocity of mass 1",
     "units": "m/s"
    },
@@ -1758,7 +1758,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "(m_1 - m_2)/(m_1 + m_2)*v_1 + 2*m_2/(m_1 + m_2)*v_2",
-  "output_symbol": "v_1'"
+  "output_symbol": "v_1_prime"
  },
  {
   "id": "mech-collision-elastic-v2",
@@ -1778,7 +1778,7 @@
   "description": "One-dimensional elastic collision final velocity for target mass 2.",
   "variables": [
    {
-    "symbol": "v_2'",
+    "symbol": "v_2_prime",
     "meaning": "final velocity of mass 2",
     "units": "m/s"
    },
@@ -1814,7 +1814,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "2*m_1/(m_1 + m_2)*v_1 + (m_2 - m_1)/(m_1 + m_2)*v_2",
-  "output_symbol": "v_2'"
+  "output_symbol": "v_2_prime"
  },
  {
   "id": "mech-collision-inelastic",
@@ -1942,7 +1942,7 @@
   "description": "Mechanical energy converted to internal energy in a perfectly inelastic collision.",
   "variables": [
    {
-    "symbol": "Delta K",
+    "symbol": "Delta_K",
     "meaning": "kinetic energy loss",
     "units": "J"
    },
@@ -1978,7 +1978,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "1/2*m_1*m_2/(m_1 + m_2)*(v_1 - v_2)^2",
-  "output_symbol": "Delta K"
+  "output_symbol": "Delta_K"
  },
  {
   "id": "mech-rot-omega",
@@ -2648,7 +2648,7 @@
   "description": "Moment of inertia of a point mass at perpendicular distance r from the axis.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_moment",
     "meaning": "moment of inertia",
     "units": "kg m^2"
    },
@@ -2674,7 +2674,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "m*r^2",
-  "output_symbol": "I"
+  "output_symbol": "I_moment"
  },
  {
   "id": "mech-inertia-hoop",
@@ -2694,7 +2694,7 @@
   "description": "Moment of inertia of a thin hoop or cylindrical shell about its symmetry axis.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_moment",
     "meaning": "moment of inertia",
     "units": "kg m^2"
    },
@@ -2720,7 +2720,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "m*R^2",
-  "output_symbol": "I"
+  "output_symbol": "I_moment"
  },
  {
   "id": "mech-inertia-disk",
@@ -2740,7 +2740,7 @@
   "description": "Moment of inertia of a uniform solid cylinder or disk about its symmetry axis.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_moment",
     "meaning": "moment of inertia",
     "units": "kg m^2"
    },
@@ -2766,7 +2766,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "1/2*m*R^2",
-  "output_symbol": "I"
+  "output_symbol": "I_moment"
  },
  {
   "id": "mech-inertia-sphere",
@@ -2785,7 +2785,7 @@
   "description": "Moment of inertia of a uniform solid sphere about an axis through its centre.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_moment",
     "meaning": "moment of inertia",
     "units": "kg m^2"
    },
@@ -2811,7 +2811,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "2/5*m*R^2",
-  "output_symbol": "I"
+  "output_symbol": "I_moment"
  },
  {
   "id": "mech-inertia-shell",
@@ -2831,7 +2831,7 @@
   "description": "Moment of inertia of a thin uniform spherical shell about a diameter.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_moment",
     "meaning": "moment of inertia",
     "units": "kg m^2"
    },
@@ -2857,7 +2857,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "2/3*m*R^2",
-  "output_symbol": "I"
+  "output_symbol": "I_moment"
  },
  {
   "id": "mech-inertia-rod-center",
@@ -2876,7 +2876,7 @@
   "description": "Moment of inertia of a uniform thin rod about an axis through its centre perpendicular to its length.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_moment",
     "meaning": "moment of inertia",
     "units": "kg m^2"
    },
@@ -2902,7 +2902,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "1/12*m*L^2",
-  "output_symbol": "I"
+  "output_symbol": "I_moment"
  },
  {
   "id": "mech-inertia-rod-end",
@@ -2922,7 +2922,7 @@
   "description": "Moment of inertia of a uniform thin rod about an axis at one end perpendicular to its length.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_moment",
     "meaning": "moment of inertia",
     "units": "kg m^2"
    },
@@ -2948,7 +2948,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "1/3*m*L^2",
-  "output_symbol": "I"
+  "output_symbol": "I_moment"
  },
  {
   "id": "mech-parallel-axis",
@@ -2966,7 +2966,7 @@
   "description": "Relates moments of inertia about parallel axes separated by distance d.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_parallel",
     "meaning": "moment of inertia about the new axis",
     "units": "kg m^2"
    },
@@ -2997,7 +2997,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "I_cm + m*d^2",
-  "output_symbol": "I"
+  "output_symbol": "I_parallel"
  },
  {
   "id": "mech-gravity-newton",
@@ -4497,7 +4497,7 @@
   "description": "Average intensity carried by a harmonic longitudinal or bulk elastic wave.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_wave",
     "meaning": "intensity",
     "units": "W/m^2"
    },
@@ -4533,7 +4533,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "1/2*rho*v*omega^2*A^2",
-  "output_symbol": "I"
+  "output_symbol": "I_wave"
  },
  {
   "id": "mech-fluid-pressure",
@@ -5139,7 +5139,7 @@
   "description": "Pressure jump across a curved liquid-gas interface; use 4 gamma / R for a soap bubble with two surfaces.",
   "variables": [
    {
-    "symbol": "Delta p",
+    "symbol": "Delta_p",
     "meaning": "pressure difference",
     "units": "Pa"
    },
@@ -5165,7 +5165,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "2*gamma/R",
-  "output_symbol": "Delta p"
+  "output_symbol": "Delta_p"
  },
  {
   "id": "mech-fluid-capillary-rise",

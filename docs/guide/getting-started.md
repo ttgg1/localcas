@@ -8,6 +8,7 @@ This quick start tour introduces the friendly calculator input, live typeset pre
 - Implicit multiplication is written by juxtaposition: `2x + 3`, `(x + 1)(x - 1)`, and `x sin(x)`.
 - Write integrals as `int x^2 dx`, derivatives as `d/dx (x^3 e^x)`, and equations with explicit `solve(...)` or the top-level `==` shorthand.
 - Assign a session value with `name = expression`, for example `ans = 5`; use `ans` later in the same session.
+- Repeating an identical pure expression reuses a bounded in-memory result cache as a new history entry without another worker request; assignments, symbolic constant declarations, raw `sage:` input, backend switches, errors, cancellations/restarts, replay warnings, and effective backend override changes clear the cache. The selected backend worker starts early during startup while history and browser state load, and once ready a queued evaluation runs before the automatic constants catalog fetch.
 - Declare a symbolic constant with `name = const`, such as `phi = const`; it stays symbolic through calculus.
 - Use parentheses freely to control operator precedence and implicit multiplication grouping.
 - Open the Examples, Formulas & Constants browser from the header **Examples** button, or use the in-app **Guide** tab for offline reference topics.

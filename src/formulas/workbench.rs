@@ -149,10 +149,6 @@ impl FormulaWorkbenchState {
         self.status = WorkbenchStatus::Error(message);
         true
     }
-
-    pub fn set_local_error(&mut self, token: u64, message: String) -> bool {
-        self.set_error(token, message)
-    }
 }
 
 /// Active workbench session cached by the browser for one selected formula.
@@ -184,14 +180,14 @@ pub fn workbench_backend_supported(
 
 /// Normalize display unit text from the formula JSON into a strict friendly
 /// unit expression.
-fn normalize_unit_source(raw: &str) -> Option<String> {
+fn normalize_unit_source(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Some(DIMENSIONLESS_UNIT.to_string());
+        return DIMENSIONLESS_UNIT.to_string();
     }
     let lower = trimmed.to_ascii_lowercase();
     if lower == DIMENSIONLESS_UNIT || lower.starts_with("dimensionless ") {
-        return Some(DIMENSIONLESS_UNIT.to_string());
+        return DIMENSIONLESS_UNIT.to_string();
     }
     let mut text = trimmed
         .replace("deg C", "degC")
@@ -206,14 +202,12 @@ fn normalize_unit_source(raw: &str) -> Option<String> {
     } else if let Some(denominator) = text.strip_prefix("1/") {
         text = format!("({denominator})^-1");
     }
-    Some(text)
+    text
 }
 
 /// Parse and resolve one formula unit label or picker token.
 pub fn resolve_unit(raw: &str) -> Result<WorkbenchUnit, String> {
-    let Some(source) = normalize_unit_source(raw) else {
-        return Err(format!("unit `{}` is not supported.", raw.trim()));
-    };
+    let source = normalize_unit_source(raw);
     if source == DIMENSIONLESS_UNIT {
         return Ok(WorkbenchUnit {
             label: DIMENSIONLESS_UNIT.to_string(),
@@ -289,6 +283,11 @@ pub fn formula_workbench(formula: &Formula) -> FormulaWorkbench {
     else {
         return unavailable("Machine-readable expression metadata has no explicit output symbol.");
     };
+    if !friendly_variable_symbol(output_symbol) {
+        return unavailable(format!(
+            "Output symbol `{output_symbol}` is not a plain friendly identifier; use the calculator directly."
+        ));
+    }
     let Some(output_variable) = formula
         .variables
         .iter()
@@ -353,17 +352,29 @@ pub fn formula_workbench(formula: &Formula) -> FormulaWorkbench {
             ));
         }
     };
+    if !expr_is_scalar(&parsed) {
+        return unavailable("Machine-readable expression must be a single scalar expression.");
+    }
+    let free_variables = expression_free_variables(&parsed);
     let input_symbols: Vec<&str> = inputs.iter().map(|input| input.symbol.as_str()).collect();
-    for (name, _) in expression_free_variables(&parsed) {
+    for (name, _) in &free_variables {
         if input_symbols.iter().any(|symbol| *symbol == name)
-            || is_reserved_constant_name(&name)
-            || is_imaginary_unit_name(&name)
+            || is_reserved_constant_name(name)
+            || is_imaginary_unit_name(name)
         {
             continue;
         }
         return unavailable(format!(
             "Machine-readable expression references unknown variable `{name}`."
         ));
+    }
+    for input in &inputs {
+        if !free_variables.iter().any(|(name, _)| name == &input.symbol) {
+            return unavailable(format!(
+                "Machine-readable expression does not use input variable `{}`.",
+                input.symbol
+            ));
+        }
     }
     if let Err(diagnostics) = crate::mathlang::compile(expression) {
         let detail = diagnostics
@@ -639,24 +650,41 @@ pub fn variable_units_supported(variable: &FormulaVariable) -> bool {
     resolve_unit(&variable.units).is_ok()
 }
 
+fn expr_is_scalar(expr: &Expr) -> bool {
+    match expr {
+        Expr::Number { .. }
+        | Expr::Ident { .. }
+        | Expr::PhysicalConstant { .. }
+        | Expr::UnitQuantity { .. }
+        | Expr::Taylor { .. }
+        | Expr::NInt { .. }
+        | Expr::FindRoot { .. }
+        | Expr::NSolve { .. } => true,
+        Expr::Unary { expr, .. } | Expr::Factorial { expr, .. } => expr_is_scalar(expr),
+        Expr::Prime { arg, .. } => arg.as_deref().is_none_or(expr_is_scalar),
+        Expr::Binary { lhs, rhs, .. } => expr_is_scalar(lhs) && expr_is_scalar(rhs),
+        Expr::Call { args, .. } => args.iter().all(expr_is_scalar),
+        Expr::Quantity { value, .. } => expr_is_scalar(value),
+        Expr::Conversion { expr, .. } => expr_is_scalar(expr),
+        Expr::Vector { .. }
+        | Expr::Matrix { .. }
+        | Expr::Equation { .. }
+        | Expr::EquationList { .. }
+        | Expr::Integral { .. }
+        | Expr::Derivative { .. }
+        | Expr::Limit { .. }
+        | Expr::SumProduct { .. }
+        | Expr::Plot { .. }
+        | Expr::Ode { .. }
+        | Expr::Pde { .. }
+        | Expr::Transform { .. } => false,
+    }
+}
+
 /// Validate an expression AST contains no non-scalar/material constructs.
 pub fn expression_is_scalar(expression: &str) -> bool {
     match parse(expression) {
-        Ok(Calculation::Expression(expr)) => !matches!(
-            expr,
-            Expr::Vector { .. }
-                | Expr::Matrix { .. }
-                | Expr::Equation { .. }
-                | Expr::EquationList { .. }
-                | Expr::Integral { .. }
-                | Expr::Derivative { .. }
-                | Expr::Limit { .. }
-                | Expr::SumProduct { .. }
-                | Expr::Plot { .. }
-                | Expr::Ode { .. }
-                | Expr::Pde { .. }
-                | Expr::Transform { .. }
-        ),
+        Ok(Calculation::Expression(expr)) => expr_is_scalar(&expr),
         _ => false,
     }
 }

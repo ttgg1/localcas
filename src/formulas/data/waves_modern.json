@@ -374,7 +374,7 @@
   "description": "Intensity of spherical acoustic waves from a point source in free space.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_wave",
     "meaning": "intensity",
     "units": "W/m^2"
    },
@@ -400,7 +400,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "P/(4*pi*r^2)",
-  "output_symbol": "I"
+  "output_symbol": "I_wave"
  },
  {
   "id": "wav-mach-angle",
@@ -1404,7 +1404,7 @@
   "description": "Interference intensity pattern for two identical slits of intensity I_0 each.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_wave",
     "meaning": "intensity",
     "units": "W/m^2"
    },
@@ -1440,7 +1440,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "4*I_0*cos(pi*d*sin(theta)/lambda)^2",
-  "output_symbol": "I"
+  "output_symbol": "I_wave"
  },
  {
   "id": "wav-single-slit-min",
@@ -1816,7 +1816,7 @@
   "description": "Transmitted intensity through a polarizer at angle theta to linearly polarized light.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_wave",
     "meaning": "transmitted intensity",
     "units": "W/m^2"
    },
@@ -1842,7 +1842,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "I_0*cos(theta)^2",
-  "output_symbol": "I"
+  "output_symbol": "I_wave"
  },
  {
   "id": "wav-unpolarized-half",
@@ -1861,7 +1861,7 @@
   "description": "Half the intensity of unpolarized light is transmitted by an ideal linear polarizer.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_wave",
     "meaning": "transmitted intensity",
     "units": "W/m^2"
    },
@@ -1882,7 +1882,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "1/2*I_0",
-  "output_symbol": "I"
+  "output_symbol": "I_wave"
  },
  {
   "id": "wav-brewster-polarization",
@@ -2192,7 +2192,7 @@
   "description": "Increase in photon wavelength after Compton scattering from an electron at rest.",
   "variables": [
    {
-    "symbol": "lambda'",
+    "symbol": "lambda_prime",
     "meaning": "scattered photon wavelength",
     "units": "m"
    },
@@ -2233,7 +2233,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "lambda + h/(m_e*c)*(1 - cos(theta))",
-  "output_symbol": "lambda'"
+  "output_symbol": "lambda_prime"
  },
  {
   "id": "wav-compton-wavelength",
@@ -2355,7 +2355,7 @@
   "description": "Energy of a photon after Compton scattering.",
   "variables": [
    {
-    "symbol": "E'",
+    "symbol": "E_prime",
     "meaning": "scattered photon energy",
     "units": "J"
    },
@@ -2391,7 +2391,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "E/(1 + E/(m_e*c^2)*(1 - cos(theta)))",
-  "output_symbol": "E'"
+  "output_symbol": "E_prime"
  },
  {
   "id": "wav-de-broglie",
@@ -3436,7 +3436,7 @@
   "description": "Energy splitting of atomic levels with magnetic quantum number m_l in a weak magnetic field.",
   "variables": [
    {
-    "symbol": "Delta E",
+    "symbol": "Delta_E",
     "meaning": "energy shift",
     "units": "J"
    },
@@ -3467,7 +3467,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "mu_B*B*m_l",
-  "output_symbol": "Delta E"
+  "output_symbol": "Delta_E"
  },
  {
   "id": "wav-zeeman-general",
@@ -3487,7 +3487,7 @@
   "description": "First-order Zeeman shift of a coupled atomic level.",
   "variables": [
    {
-    "symbol": "Delta E",
+    "symbol": "Delta_E",
     "meaning": "energy shift",
     "units": "J"
    },
@@ -3523,7 +3523,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "g_J*mu_B*B*m_J",
-  "output_symbol": "Delta E"
+  "output_symbol": "Delta_E"
  },
  {
   "id": "wav-radioactive-decay",
@@ -3541,7 +3541,7 @@
   "description": "Surviving number of nuclei in a single decay mode.",
   "variables": [
    {
-    "symbol": "N",
+    "symbol": "N_remaining",
     "meaning": "surviving nuclei at time t",
     "units": "dimensionless"
    },
@@ -3572,7 +3572,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "N_0*exp(-lambda*t)",
-  "output_symbol": "N"
+  "output_symbol": "N_remaining"
  },
  {
   "id": "wav-half-life",
@@ -3763,7 +3763,7 @@
   "description": "Mass difference between constituent nucleons and the bound nucleus.",
   "variables": [
    {
-    "symbol": "Delta m",
+    "symbol": "Delta_m",
     "meaning": "mass defect",
     "units": "u"
    },
@@ -3804,7 +3804,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "Z*m_p + (A - Z)*m_n - m_nuc",
-  "output_symbol": "Delta m"
+  "output_symbol": "Delta_m"
  },
  {
   "id": "wav-binding-energy",

@@ -1729,7 +1729,7 @@
   "description": "Current during charging of a series RC circuit.",
   "variables": [
    {
-    "symbol": "i",
+    "symbol": "i_current",
     "meaning": "current",
     "units": "A"
    },
@@ -1765,7 +1765,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "E/R*exp(-t/(R*C))",
-  "output_symbol": "i"
+  "output_symbol": "i_current"
  },
  {
   "id": "em-biot-savart",
@@ -3033,7 +3033,7 @@
   "description": "Current rising in a series resistor-inductor circuit connected to a DC emf.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_current",
     "meaning": "current",
     "units": "A"
    },
@@ -3069,7 +3069,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "E/R*(1 - exp(-t*R/L))",
-  "output_symbol": "I"
+  "output_symbol": "I_current"
  },
  {
   "id": "em-rl-tau",
@@ -3950,7 +3950,7 @@
   "description": "Time-averaged energy flux of a sinusoidal plane wave in vacuum.",
   "variables": [
    {
-    "symbol": "I",
+    "symbol": "I_wave",
     "meaning": "average intensity",
     "units": "W/m^2"
    },
@@ -3981,7 +3981,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "1/2*c*epsilon_0*E_0^2",
-  "output_symbol": "I"
+  "output_symbol": "I_wave"
  },
  {
   "id": "em-radiation-pressure",
