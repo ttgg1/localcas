@@ -54,10 +54,6 @@ pub fn parse_serve_backend(raw: &str) -> Result<BackendId, String> {
 
 /// Run `localcas serve --stdio` and return its process exit code.
 pub fn run_serve(args: ServeArgs) -> i32 {
-    if !args.stdio {
-        eprintln!("error: serve requires --stdio");
-        return EXIT_USAGE;
-    }
     let backend = match parse_serve_backend(&args.backend) {
         Ok(backend) => backend,
         Err(message) => {
@@ -96,7 +92,7 @@ pub fn run_serve(args: ServeArgs) -> i32 {
         Ok(plot_dir) => plot_dir,
         Err(failure) => {
             eprintln!("error: {}", failure.error);
-            return failure.exit_code;
+            return EXIT_BACKEND_UNAVAILABLE;
         }
     };
     let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
@@ -116,7 +112,8 @@ pub fn run_serve(args: ServeArgs) -> i32 {
             return EXIT_BACKEND_UNAVAILABLE;
         }
     };
-    let backend_version = match wait_for_ready(&handle, backend, args.timeout_ms) {
+    let startup_timeout = Duration::from_secs(manifest.worker.startup_timeout_secs);
+    let backend_version = match wait_for_ready(&handle, backend, startup_timeout) {
         Ok(version) => version,
         Err(message) => {
             eprintln!("error: {message}");
@@ -147,11 +144,11 @@ pub fn run_serve(args: ServeArgs) -> i32 {
 fn wait_for_ready(
     handle: &BackendHandle,
     backend: BackendId,
-    timeout_ms: u64,
+    timeout: Duration,
 ) -> Result<String, String> {
     let now = Instant::now();
     let deadline = now
-        .checked_add(Duration::from_millis(timeout_ms))
+        .checked_add(timeout)
         .unwrap_or_else(|| now + Duration::from_secs(86_400));
     loop {
         while let Ok(event) = handle.events().try_recv() {
@@ -169,8 +166,9 @@ fn wait_for_ready(
         let now = Instant::now();
         if now >= deadline {
             return Err(format!(
-                "backend `{}` timed out after {timeout_ms} ms waiting to become ready",
-                backend.as_str()
+                "backend `{}` timed out after {} ms waiting to become ready",
+                backend.as_str(),
+                timeout.as_millis()
             ));
         }
         match handle
@@ -417,7 +415,7 @@ impl<W: Write> Controller<W> {
             "type": "ready",
             "protocol_version": PROTOCOL_VERSION,
             "localcas_version": env!("CARGO_PKG_VERSION"),
-            "backend": self.runtime.backend.as_str(),
+            "backend_id": self.runtime.backend.as_str(),
             "backend_version": self.runtime.backend_version,
             "capabilities": self.runtime.capabilities,
         });
@@ -990,7 +988,7 @@ mod tests {
             ready["result"]["localcas_version"],
             env!("CARGO_PKG_VERSION")
         );
-        assert_eq!(ready["result"]["backend"], "sage");
+        assert_eq!(ready["result"]["backend_id"], "sage");
         assert_eq!(ready["result"]["backend_version"], "10.10");
         assert!(ready["result"]["capabilities"].is_object());
         assert!(!harness.controller.shutdown_requested);

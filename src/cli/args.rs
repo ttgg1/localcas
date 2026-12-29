@@ -110,7 +110,7 @@ pub struct BackendsArgs {
 #[derive(Debug, Clone, PartialEq, Eq, Args)]
 pub struct ServeArgs {
     /// Explicitly select the stdio protocol transport (required)
-    #[arg(long)]
+    #[arg(long, required = true)]
     pub stdio: bool,
     /// Built-in backend manifest id (sage or sympy)
     #[arg(long, value_name = "ID", default_value = DEFAULT_BACKEND)]

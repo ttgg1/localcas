@@ -186,6 +186,10 @@ fn clap_parses_serve_stdio_defaults_and_validates_limits() {
     let err = Cli::try_parse_from(["localcas", "serve", "--stdio", "--timeout-ms", "0"])
         .expect_err("invalid serve timeout rejected");
     assert_eq!(err.exit_code(), 2);
+
+    let err = Cli::try_parse_from(["localcas", "serve"]).expect_err("--stdio is required");
+    assert_eq!(err.exit_code(), 2);
+    assert!(err.to_string().contains("--stdio"), "{err}");
 }
 
 #[test]
