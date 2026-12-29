@@ -17,6 +17,7 @@ const REQUIRED_TOPICS: &[&str] = &[
     "ode-pde-transforms",
     "raw-sage-and-diagnostics",
     "browser-settings-export",
+    "cli-and-stdio-protocol",
 ];
 
 #[test]
@@ -3603,5 +3604,134 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
                 "{path} still contains stale interactive plot wording {needle:?}"
             );
         }
+    }
+}
+
+#[test]
+fn guide_documents_cli_and_stdio_protocol_contract() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let guide = normalize(include_str!("../../docs/guide/cli-and-stdio-protocol.md"));
+    for needle in [
+        "localcas eval",
+        "localcas backends",
+        "localcas check",
+        "localcas serve --stdio",
+        "--backend",
+        "--python",
+        "--executable",
+        "--timeout-ms",
+        "--max-output-bytes",
+        "--json",
+        "`--python` and `--executable` are mutually exclusive aliases",
+        "exit codes",
+        "`0` success",
+        "`1` evaluation",
+        "`2` usage",
+        "`3` backend unavailable",
+        "defaults to `30000`",
+        "minimum `1`",
+        "defaults to `1048576`",
+        "minimum of `1024`",
+        "about `613` bytes",
+        "`1048576` bytes",
+        "protocol v1",
+        "hello",
+        "ready",
+        "protocol_version",
+        "eval",
+        "cancel",
+        "capabilities",
+        "shutdown",
+        "eof",
+        "extensible",
+        "duplicate pending id",
+        "one completion",
+        "accepted request receives exactly one completion",
+        "duplicate pending id is rejected with a `protocol` error using that duplicate id",
+        "original pending request still completes normally",
+        "preferred discovery candidate",
+        "fall back to a declared interpreter",
+        "nonexistent or invalid override path can still succeed",
+        "built-in target-bearing manifests (`maxima`, `qalculate`, `pari_gp`, `octave`, `julia`) validate an explicit override immediately and fail without falling back to declared candidates",
+        "`eval` and `serve` exit `3` when the backend is unavailable",
+        "`backends` still exits `0` when rows are unavailable",
+        "`3` backend unavailable for `eval` and `serve`",
+        "falls back to declared candidates only for the built-in python-probe manifests",
+        "an unavailable row (exit `0`) in `backends` and exit `3` in `eval`",
+        "argv-only and never shell-interpolated",
+        "worker.startup_timeout_secs",
+        "`60` seconds for built-in manifests",
+        "across both startup readiness and evaluation",
+        "u64::max",
+        "parse",
+        "unsupported",
+        "backend",
+        "timeout",
+        "oversized",
+        "cancelled",
+        "protocol",
+        "strict stdout framing",
+        "protocol output only",
+        "stderr",
+        "no banners, prompts, progress indicators, ansi escapes, or log lines",
+        "never initialize the gui",
+        "settings.json",
+        "history.json",
+        "usage.json",
+        "plot_data",
+        "network",
+        "temporary plot directory",
+        "cleaned up on exit",
+        "built-in `sage` and `sympy`",
+        "--stdio` is required",
+        "clap argument errors",
+        "human-readable stderr",
+        "even when `--json` is present",
+        "echoes the requested `--backend` value verbatim",
+        "one-shot",
+        "cli_stdio",
+        "cli_serve",
+        "cli_version",
+        "install_script",
+        "cli_sage",
+        "cli_sympy",
+        "sage-tests",
+        "sympy-tests",
+        "fake worker",
+        "max-output-bytes` below `1024`",
+        "timeout-ms` below `1`",
+    ] {
+        assert!(
+            guide.contains(needle),
+            "CLI guide missing documentation needle {needle:?}"
+        );
+    }
+
+    for stale in [
+        "minimum `256`",
+        "minimum 256",
+        "serve accepts custom manifests",
+        "serve allows custom backends",
+        "clap argument errors print json",
+        "clap errors emit json",
+        "failure envelope uses the resolved backend id",
+        "invalid paths fail cleanly",
+        "each request id receives exactly one completion",
+        "every request id receives exactly one completion",
+        "only failure of all candidates makes the backend unavailable",
+        "all discovery candidates (including the override) fail",
+        "only when all candidates fail",
+        "`3` backend unavailable (discovery probe, spawn, or startup ready failure).",
+    ] {
+        assert!(
+            !guide.contains(stale),
+            "CLI guide contains stale or overclaimed wording {stale:?}"
+        );
     }
 }

@@ -6726,3 +6726,218 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
         "quick_start note must document inline parameter errors"
     );
 }
+
+#[test]
+fn readme_help_and_agents_document_cli_and_stdio_protocol() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let quick = normalize(quick_start().note.expect("quick_start note"));
+    for needle in [
+        "headless cli",
+        "localcas eval",
+        "backends",
+        "check",
+        "serve --stdio",
+        "protocol v1",
+        "cli and stdio protocol guide",
+    ] {
+        assert!(
+            quick.contains(needle),
+            "quick_start note missing CLI documentation needle {needle:?}"
+        );
+    }
+
+    let readme = normalize(include_str!("../../README.md"));
+    for needle in [
+        "clap = \"=4.6.7\"",
+        "default-features = false",
+        "error-context",
+        "suggestions",
+        "running `localcas` with no arguments launches the gui",
+        "localcas --version",
+        "localcas 0.1.0",
+        "localcas eval",
+        "localcas backends",
+        "localcas check",
+        "localcas serve --stdio",
+        "--backend",
+        "--python",
+        "--executable",
+        "--timeout-ms",
+        "--max-output-bytes",
+        "--json",
+        "`--stdio` is required",
+        "built-in `sage` and `sympy`",
+        "defaults to `1048576`",
+        "minimum of `1024`",
+        "about `613` bytes",
+        "`1048576` bytes",
+        "exit codes",
+        "`0`: success",
+        "`1`: evaluation",
+        "`2`: usage",
+        "`3`: backend unavailable",
+        "clap argument errors print human-readable stderr",
+        "even when `--json` is present",
+        "echoes the requested `--backend` value verbatim",
+        "protocol v1",
+        "hello",
+        "ready",
+        "protocol_version",
+        "eval",
+        "cancel",
+        "capabilities",
+        "shutdown",
+        "eof",
+        "extensible",
+        "unique among pending",
+        "one completion",
+        "accepted request receives exactly one completion",
+        "duplicate pending id is rejected with a `protocol` error using that duplicate id",
+        "while the original pending request still completes normally",
+        "preferred discovery candidate",
+        "fall back to a declared interpreter",
+        "nonexistent or invalid override path can still succeed",
+        "built-in python-probe manifests (`sage`, `sympy`) try the override first as the preferred discovery candidate",
+        "built-in target-bearing manifests (`maxima`, `qalculate`, `pari_gp`, `octave`, `julia`) validate an explicit override immediately",
+        "fail without falling back to declared candidates",
+        "`eval` and `serve`, an unavailable backend exits `3`",
+        "`backends` still lists unavailable rows and exits `0`",
+        "`3`: backend unavailable for `eval` and `serve`",
+        "argv-only, never shell-interpolated",
+        "worker.startup_timeout_secs",
+        "`60` seconds for built-in manifests",
+        "across both startup readiness and evaluation",
+        "real-sage `worker_protocol` and `sage_bridge` integration tests require sage",
+        "fail with a clear message rather than being skipped",
+        "18446744073709551615",
+        "error kinds",
+        "parse",
+        "unsupported",
+        "backend",
+        "timeout",
+        "oversized",
+        "cancelled",
+        "protocol",
+        "protocol output only",
+        "strict stdout framing",
+        "no banners, prompts, progress indicators, ansi escapes, or log lines",
+        "never initialize the gui",
+        "settings.json",
+        "history.json",
+        "usage.json",
+        "plot_data",
+        "network",
+        "temporary plot directory",
+        "cleaned up on exit",
+        "fake worker",
+        "cli_stdio",
+        "cli_serve",
+        "cli_version",
+        "install_script",
+        "cli_sage",
+        "cli_sympy",
+        "sage-tests",
+        "sympy-tests",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README missing CLI/protocol documentation needle {needle:?}"
+        );
+    }
+
+    let agents = normalize(include_str!("../../AGENTS.md"));
+    for needle in [
+        "cli and stdio protocol (issue #100)",
+        "src/cli/",
+        "clap = \"=4.6.7\"",
+        "default-features = false",
+        "[\"std\", \"derive\", \"help\", \"usage\", \"error-context\", \"suggestions\"]",
+        "localcas --version",
+        "exit codes",
+        "protocol v1",
+        "hello",
+        "ready",
+        "eval",
+        "cancel",
+        "capabilities",
+        "shutdown",
+        "1048576",
+        "1024",
+        "613",
+        "max-output-bytes",
+        "preferred first discovery candidate",
+        "fallback to declared candidates",
+        "invalid override path can still succeed",
+        "target-bearing built-ins `maxima`/`qalculate`/`pari_gp`/`octave`/`julia` validate an explicit override immediately",
+        "fail without fallback",
+        "`eval` and `serve` exit `3` when the backend is unavailable",
+        "`backends` exits `0` with unavailable rows",
+        "worker.startup_timeout_secs",
+        "startup readiness",
+        "accepted request gets exactly one completion",
+        "duplicate pending id is rejected with a `protocol` error using that id",
+        "sage|sympy",
+        "never initialize the gui",
+        "no network access",
+        "temporary plot directories",
+        "cli_stdio",
+        "cli_serve",
+        "cli_version",
+        "cli_sage",
+        "cli_sympy",
+        "sage-tests",
+        "sympy-tests",
+        "cargo test --offline --test cli_version",
+        "cargo test --offline --test cli_stdio",
+        "cargo test --offline --test cli_serve",
+        "cargo test --offline --test cli_sage --features sage-tests",
+        "cargo test --offline --test cli_sympy --features sympy-tests",
+        "docs/guide/cli-and-stdio-protocol.md",
+        "src/help/tests.rs",
+        "src/help/guide_tests.rs",
+        "src/app/help_panel_tests.rs",
+    ] {
+        assert!(
+            agents.contains(needle),
+            "AGENTS.md missing CLI/protocol documentation needle {needle:?}"
+        );
+    }
+
+    for (source, text) in [("README.md", &readme), ("quick_start note", &quick)] {
+        for stale in [
+            "minimum of `256`",
+            "minimum `256`",
+            "serve accepts custom manifests",
+            "clap argument errors emit json",
+            "clap errors emit json",
+            "failure envelope uses the resolved backend id",
+            "invalid paths fail cleanly",
+            "each request id receives exactly one completion",
+            "all discovery candidates (including the override) fail",
+            "exit `3` only when all candidates fail",
+            "only when all candidates fail",
+        ] {
+            assert!(
+                !text.contains(stale),
+                "{source} contains stale or overclaimed CLI wording {stale:?}"
+            );
+        }
+    }
+    for stale in [
+        "exit `3` only when all candidates fail",
+        "only when all candidates fail",
+        "all discovery candidates (including the override) fail",
+        "`3` backend unavailable (discovery probe",
+    ] {
+        assert!(
+            !agents.contains(stale),
+            "AGENTS.md contains stale or overclaimed CLI wording {stale:?}"
+        );
+    }
+}

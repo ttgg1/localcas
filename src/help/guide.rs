@@ -97,6 +97,12 @@ pub const GUIDE_SOURCES: &[GuideSource] = &[
         path: "docs/guide/browser-settings-export.md",
         markdown: include_str!("../../docs/guide/browser-settings-export.md"),
     },
+    GuideSource {
+        id: "cli-and-stdio-protocol",
+        topic: "CLI and stdio protocol",
+        path: "docs/guide/cli-and-stdio-protocol.md",
+        markdown: include_str!("../../docs/guide/cli-and-stdio-protocol.md"),
+    },
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

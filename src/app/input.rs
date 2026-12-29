@@ -3,10 +3,10 @@ use crate::assist::{
     route_assist_keys, update_popup_ranked, AssistKeyAction, AssistKeys, AssistKind, AssistPopup,
     AssistRow, PopupMode, QuickFixKind,
 };
-use crate::cas::BackendFeature;
+use crate::cas::{eval_target, request_from_compiled, BackendFeature};
 use crate::help::Template;
 use crate::mathlang::CalculationKind;
-use crate::sage::{EvalKind, EvalRequest};
+use crate::sage::EvalKind;
 
 use super::assist_popup;
 use super::help_panel::{
@@ -760,7 +760,7 @@ impl LocalCasApp {
         } else {
             None
         };
-        let (kind, name) = eval_target(&compiled.kind);
+        let (kind, _) = eval_target(&compiled.kind);
 
         let style = plot_style(&self.active_scheme());
         let plot_style_field = if kind == EvalKind::Plot {
@@ -777,17 +777,11 @@ impl LocalCasApp {
         } else {
             None
         };
+        let request =
+            request_from_compiled(id, &compiled, plot_path, plot_style_field, plot_params);
         self.session
             .push_pending_for_backend(id, trimmed, &compiled, backend);
-        self.bridge.submit(EvalRequest {
-            id,
-            kind,
-            code: compiled.sage_code,
-            name,
-            plot_path,
-            plot_style: plot_style_field,
-            plot_params,
-        });
+        self.bridge.submit(request);
     }
 }
 
@@ -797,17 +791,6 @@ fn unsupported_constant_token(input: &str, cursor: usize) -> Option<String> {
         return None;
     }
     input[..start].ends_with('#').then(|| format!("#{word}"))
-}
-
-fn eval_target(kind: &CalculationKind) -> (EvalKind, Option<String>) {
-    match kind {
-        CalculationKind::Expression => (EvalKind::Expression, None),
-        CalculationKind::Assignment { name } | CalculationKind::Constant { name } => {
-            (EvalKind::Assignment, Some(name.clone()))
-        }
-        CalculationKind::Plot => (EvalKind::Plot, None),
-        CalculationKind::RawSage => (EvalKind::Raw, None),
-    }
 }
 
 /// Visual treatment for inline diagnostics: live typing hints stay muted,

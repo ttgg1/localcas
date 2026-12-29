@@ -4,12 +4,14 @@
 //! Each backend lowering converts the parsed calculation into that backend's
 //! execution code while keeping the neutral preview metadata.
 
+use std::collections::BTreeMap;
+
 use crate::mathlang::ast::Calculation;
 use crate::mathlang::diagnostics::Diagnostic;
 use crate::mathlang::latex::calculation_to_latex;
 use crate::mathlang::{CalculationKind, CompiledCalculation};
 
-use super::BackendId;
+use super::{BackendId, BackendRequest, EvalKind, PlotStyle};
 
 /// Backend-neutral result of parsing and lowering one friendly input.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -254,6 +256,151 @@ pub fn lower_with_manifest(
             lower_with_adapter(adapter, input)
         }
     }
+}
+
+/// Lower friendly input for one backend using its loaded manifest, or the
+/// matching built-in lowering adapter when no manifest is available.
+///
+/// Shared by the GUI submission path and the CLI one-shot commands so both
+/// use the same parser, capability classification, and lowering rules.
+pub fn lower_input_for_backend(
+    backend: BackendId,
+    manifest: Option<&super::manifest::BackendManifest>,
+    input: &str,
+) -> Result<LoweredCalculation, Vec<Diagnostic>> {
+    if let Some(manifest) = manifest {
+        return lower_with_manifest(manifest, input);
+    }
+    let adapter = match backend {
+        BackendId::Sage => super::manifest::BuiltinAdapter::Sage,
+        BackendId::SymPy => super::manifest::BuiltinAdapter::SymPy,
+        BackendId::Maxima => super::manifest::BuiltinAdapter::Maxima,
+        BackendId::Qalculate => super::manifest::BuiltinAdapter::Qalculate,
+        BackendId::PariGp => super::manifest::BuiltinAdapter::PariGp,
+        BackendId::Custom(_) => {
+            return Err(vec![Diagnostic {
+                span: crate::mathlang::diagnostics::Span::new(0, input.len()),
+                message: format!(
+                    "backend manifest lowering error for {}: no manifest is loaded for this backend",
+                    backend.display_name()
+                ),
+                hint: Some(
+                    "load or reinstall the backend manifest in Settings and try again".to_string(),
+                ),
+            }]);
+        }
+    };
+    lower_with_adapter(adapter, input)
+}
+
+/// Convert a backend-neutral lowered calculation into the shared preview
+/// representation used by GUI history/session entries.
+pub fn compiled_from_lowered(lowered: LoweredCalculation) -> CompiledCalculation {
+    CompiledCalculation {
+        input: lowered.input,
+        latex: lowered.latex,
+        sage_display: lowered.display,
+        sage_code: lowered.code,
+        kind: lowered.kind,
+    }
+}
+
+/// Reason a friendly input failed lowering before any worker dispatch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoweringFailureKind {
+    Parse,
+    Unsupported,
+}
+
+impl LoweringFailureKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Parse => "parse",
+            Self::Unsupported => "unsupported",
+        }
+    }
+}
+
+/// Classify a lowering failure as a parser error or an unsupported-input
+/// error using the shared friendly parser. Input that parses but fails
+/// lowering is unsupported by the selected backend; input that does not parse
+/// is a parse error.
+pub fn classify_lowering_failure(input: &str) -> LoweringFailureKind {
+    if crate::mathlang::parse(input).is_err() {
+        LoweringFailureKind::Parse
+    } else {
+        LoweringFailureKind::Unsupported
+    }
+}
+
+/// Map a lowered calculation kind to the worker request target kind/name.
+pub fn eval_target(kind: &CalculationKind) -> (EvalKind, Option<String>) {
+    match kind {
+        CalculationKind::Expression => (EvalKind::Expression, None),
+        CalculationKind::Assignment { name } | CalculationKind::Constant { name } => {
+            (EvalKind::Assignment, Some(name.clone()))
+        }
+        CalculationKind::Plot => (EvalKind::Plot, None),
+        CalculationKind::RawSage => (EvalKind::Raw, None),
+    }
+}
+
+fn request_from_parts(
+    id: u64,
+    kind: &CalculationKind,
+    code: String,
+    plot_path: Option<String>,
+    plot_style: Option<PlotStyle>,
+    plot_params: Option<BTreeMap<String, f64>>,
+) -> BackendRequest {
+    let (kind, name) = eval_target(kind);
+    BackendRequest {
+        id,
+        kind,
+        code,
+        name,
+        plot_path,
+        plot_style,
+        plot_params,
+    }
+}
+
+/// Build a worker request from a lowered calculation without duplicating the
+/// kind/name and plot-field mapping.
+pub fn request_from_lowered(
+    id: u64,
+    lowered: &LoweredCalculation,
+    plot_path: Option<String>,
+    plot_style: Option<PlotStyle>,
+    plot_params: Option<BTreeMap<String, f64>>,
+) -> BackendRequest {
+    request_from_parts(
+        id,
+        &lowered.kind,
+        lowered.code.clone(),
+        plot_path,
+        plot_style,
+        plot_params,
+    )
+}
+
+/// Build a worker request from a compiled calculation without duplicating the
+/// kind/name and plot-field mapping.
+pub fn request_from_compiled(
+    id: u64,
+    compiled: &CompiledCalculation,
+    plot_path: Option<String>,
+    plot_style: Option<PlotStyle>,
+    plot_params: Option<BTreeMap<String, f64>>,
+) -> BackendRequest {
+    request_from_parts(
+        id,
+        &compiled.kind,
+        compiled.sage_code.clone(),
+        plot_path,
+        plot_style,
+        plot_params,
+    )
 }
 
 fn lowering_manifest_error(display_name: &str, input: &str, detail: &str) -> Diagnostic {

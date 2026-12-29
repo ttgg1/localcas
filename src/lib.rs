@@ -1,6 +1,7 @@
 pub mod app;
 pub mod assist;
 pub mod cas;
+pub mod cli;
 pub mod constants;
 pub mod formulas;
 pub mod help;

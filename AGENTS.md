@@ -279,9 +279,102 @@ dependencies.
   `src/app/plot_integration_tests.rs`) never launch real CAS; gated
   `sage-tests` `worker_protocol` tests cover real Sage structured plot data.
 
+## CLI and stdio protocol (issue #100)
+
+Headless CLI lives in `src/cli/` (`mod.rs`, `args.rs`, `backend.rs`, `error.rs`,
+`one_shot.rs`, `protocol.rs`, `serve.rs`, `tests.rs`) and is dispatched from
+`src/main.rs` only when at least one argument is present; zero arguments still
+launch the GUI. Dependency: pinned `clap = "=4.6.7"` with
+`default-features = false` and features
+`["std", "derive", "help", "usage", "error-context", "suggestions"]`; no
+second parser, lowering engine, or solver (reuse `mathlang`/`cas` lowering,
+manifest registry/discovery, worker supervisor, cancellation/kill/restart/
+replay, and capability metadata). `localcas --version`/`-V` remains exact
+`localcas 0.1.0\n` on stdout, exit `0`, empty stderr, without a display.
+
+- **Commands and defaults**: `eval <EXPRESSION>` (`--backend` default `sage`,
+  `--python`/`--executable` mutually exclusive argv-only aliases for manifest
+  `override_exe`: built-in Python-probe manifests `sage`/`sympy` try the
+  override as preferred first discovery candidate with fallback to declared
+  candidates, so an invalid override path can still succeed; target-bearing
+  built-ins `maxima`/`qalculate`/`pari_gp`/`octave`/`julia` validate an
+  explicit override immediately and fail without fallback; `eval` and `serve`
+  exit `3` when the backend is unavailable, while `backends` exits `0` with
+  unavailable rows),
+  `--timeout-ms` default `30000` minimum `1` (one-shot `eval` deadline covers
+  startup readiness plus evaluation), `--json`),
+  `backends` (optional `--backend`, overrides, `--json`; bounded discovery
+  probes only, never spawns workers; unavailable rows still exit `0`),
+  `check <EXPRESSION>` (`--backend`, `--json`; parse/lower only, never probes
+  or spawns a worker), and `serve --stdio` (`--stdio` required, `--backend`
+  default `sage` restricted to built-in `sage|sympy`, overrides,
+  `--timeout-ms` default `30000` minimum `1` bounding each evaluation, startup
+  readiness using manifest `worker.startup_timeout_secs` (`60` s built-ins)
+  separate from per-evaluation timeouts, `--max-output-bytes` default
+  `1048576` minimum `1024` so the `ready`/`capabilities` envelope with the
+  serialized capability set, about `613` bytes, always fits).
+- **Exit codes**: `0` success/clean EOF/shutdown; `1` eval/check operation
+  failure (parse, unsupported, backend worker error, timeout, cancelled); `2`
+  usage/invalid arguments/unknown backend/protocol startup failure; `3` backend
+  unavailable for `eval` and `serve` (discovery probe, invalid target
+  override, spawn, or startup Ready failure; `backends` exits `0` with
+  unavailable rows). Clap argument errors print human-readable stderr and exit
+  `2` even with `--json`;
+  one-shot `eval`/`check` failure `--json` echoes the requested `--backend`
+  verbatim while success uses the resolved backend id.
+- **Protocol v1 (`protocol.rs`/`serve.rs`)**: newline-delimited UTF-8 JSON, one
+  object per line; stdout carries protocol output only and is flushed per line,
+  diagnostics go to stderr only. Request
+  `{id:<u64 < u64::MAX>, method:<string>, params:<object optional>}`, success
+  `{id, ok:true, result:{...}}`, error
+  `{id:<id|null>, ok:false, error:{kind:<parse|unsupported|backend|timeout|oversized|cancelled|protocol>, message:<string>}}`.
+  Request ids are unique among pending requests (internal remap avoids worker
+  `INTERNAL_ID`); every accepted request gets exactly one completion. A
+  duplicate pending id is rejected with a `protocol` error using that id
+  while the original request still completes; invalid/missing ids use
+  `id:null`. First valid method must be `hello {"protocol_version":1}` and
+  returns `ready` with protocol version, localcas version, backend id/version,
+  and capabilities; pre-ready malformed/oversized lines return bounded errors
+  and keep waiting, unsupported/missing versions return a `protocol` error
+  naming version `1` and exit `2`, and backend unavailable before ready writes
+  stderr and exits `3`. Methods after ready: `eval {input}` (parse,
+  unsupported, backend, timeout errors; timeout cancels worker and ignores late
+  events), `cancel {target_id}`, `capabilities`, `shutdown`; unknown methods,
+  duplicate pending ids, and `hello` after ready return `protocol` errors; the
+  method namespace is extensible. `cancel` sends the target `cancelled`
+  completion before the cancel result (`cancelled:true`); unknown/completed
+  targets return `cancelled:false` with no extra target completion. `shutdown`
+  finalizes pending evals with `cancelled`, sends `shutdown`, and exits `0`;
+  EOF cancels pending evals and exits `0`. Request line cap is fixed
+  `1048576` bytes (over-cap lines return `id:null` `oversized`, discard bytes
+  through the newline, and keep serving); response lines include the trailing
+  newline in `--max-output-bytes`, and oversized responses become correlated
+  bounded `oversized` errors while overlong error messages are truncated
+  preserving their kind.
+- **Security/no-state**: CLI paths never initialize the GUI or read/write GUI
+  history, settings, usage, or plot cache, and use no network access; temporary
+  plot directories under the system temp directory are cleaned on exit;
+  manifest loading, discovery, and worker spawn stay bounded, argv-only,
+  offline; one-shot commands may load user manifests read-only from
+  `$XDG_CONFIG_HOME/localcas/manifests`, while `serve --stdio` uses built-in manifests
+  only (`sage|sympy`).
+- **Tests/docs**: fast default targets `cli_version`, `cli_stdio`, `cli_serve`
+  (deterministic fake worker via `--python`, no real CAS); gated `cli_sage`
+  behind `sage-tests` and `cli_sympy` behind `sympy-tests` cover real SageMath
+  and SymPy one-shot/serve/cancel/replay/shutdown. Targeted commands:
+  `cargo test --offline --test cli_version`,
+  `cargo test --offline --test cli_stdio`,
+  `cargo test --offline --test cli_serve`,
+  `cargo test --offline --test cli_sage --features sage-tests`,
+  `cargo test --offline --test cli_sympy --features sympy-tests`. Docs truth
+  lives in `README.md`, `docs/guide/cli-and-stdio-protocol.md`, Help
+  quick_start notes, and drift tests in `src/help/tests.rs`,
+  `src/help/guide_tests.rs`, and `src/app/help_panel_tests.rs`; keep them in
+  sync with CLI/protocol behavior.
+
 ## Build and test
 
-Fast default suite (routine development; does not launch real Sage, SymPy, Maxima, Qalculate!, PARI/GP `gp`, GNU Octave `octave-cli`, or Julia `julia`):
+Fast default suite (routine development; does not launch real Sage, SymPy, Maxima, Qalculate!, PARI/GP `gp`, GNU Octave `octave-cli`, or Julia `julia`; includes `cli_version`, `cli_stdio`, and `cli_serve`):
 
 - `cargo build`
 - `cargo test`
@@ -290,8 +383,8 @@ Fast default suite (routine development; does not launch real Sage, SymPy, Maxim
 
 Full suite (real Sage, SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia integration tests; required before commit/merge/PR —
 interpreter startup dominates test time, so the default `cargo test` gates the
-`worker_protocol` and `sage_bridge` targets behind `sage-tests`,
-`sympy_backend` behind `sympy-tests`, `maxima_backend` behind
+`worker_protocol`, `sage_bridge`, and `cli_sage` targets behind `sage-tests`,
+`sympy_backend` and `cli_sympy` behind `sympy-tests`, `maxima_backend` behind
 `maxima-tests`, `qalculate_backend` behind `qalculate-tests`,
 `pari_backend` behind `pari-tests`, `octave_backend` behind
 `octave-tests`, and `julia_backend` behind `julia-tests`; the default fast
@@ -310,9 +403,13 @@ suite never launches `qalc`, `gp`, `octave-cli`, or `julia`):
 
 Targeted real-Sage, SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia runs:
 
+- `cargo test --offline --test cli_stdio`
+- `cargo test --offline --test cli_serve`
 - `cargo test --offline --test worker_protocol --features sage-tests`
 - `cargo test --offline --test sage_bridge --features sage-tests`
+- `cargo test --offline --test cli_sage --features sage-tests`
 - `cargo test --offline --test sympy_backend --features sympy-tests`
+- `cargo test --offline --test cli_sympy --features sympy-tests`
 - `cargo test --offline --test maxima_backend --features maxima-tests`
 - `cargo test --offline --test qalculate_backend --features qalculate-tests`
 - `cargo test --offline --test pari_backend --features pari-tests`
