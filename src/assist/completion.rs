@@ -91,16 +91,34 @@ pub fn completion_site(input: &str, cursor_byte: usize) -> CompletionSite {
     if prefix.trim().is_empty() {
         return CompletionSite::Empty;
     }
-    if inside_call_arguments(prefix) {
+    // Ignore the partial query word when classifying the surrounding context
+    // so typing inside an open popup does not change the site mid-word.
+    let context = &prefix[..current_word_start(prefix)];
+    if context.trim().is_empty() {
+        return CompletionSite::TopLevel;
+    }
+    if inside_call_arguments(context) {
         return CompletionSite::CallArgument;
     }
-    if ends_with_operator(prefix) {
+    if ends_with_operator(context) {
         return CompletionSite::AfterOperator;
     }
-    if prefix.chars().last().is_some_and(char::is_whitespace) {
+    if context.chars().last().is_some_and(char::is_whitespace) {
         return CompletionSite::AfterOperand;
     }
     CompletionSite::TopLevel
+}
+
+fn current_word_start(prefix: &str) -> usize {
+    let mut start = prefix.len();
+    for (index, ch) in prefix.char_indices().rev() {
+        if ch.is_alphanumeric() || ch == '_' {
+            start = index;
+        } else {
+            break;
+        }
+    }
+    start
 }
 
 fn clamp_cursor_down(input: &str, cursor_byte: usize) -> usize {
@@ -598,6 +616,28 @@ mod tests {
             CompletionSite::detect("(x + ", 5),
             CompletionSite::AfterOperator
         );
+        // A partial query word does not discard surrounding context.
+        assert_eq!(
+            CompletionSite::detect("x + s", 5),
+            CompletionSite::AfterOperator
+        );
+        assert_eq!(
+            CompletionSite::detect("x + sin", 7),
+            CompletionSite::AfterOperator
+        );
+        assert_eq!(
+            CompletionSite::detect("int s", 5),
+            CompletionSite::AfterOperand
+        );
+        assert_eq!(
+            CompletionSite::detect("x", 1),
+            CompletionSite::TopLevel,
+            "a lone top-level word stays TopLevel"
+        );
+        assert_eq!(
+            CompletionSite::detect("sin(s", 5),
+            CompletionSite::CallArgument
+        );
 
         // Existing unit/conversion triggers win before call/operator detection.
         assert_eq!(
@@ -875,6 +915,123 @@ mod tests {
         // Unsupported entries remain absent in their dedicated site too.
         let call = ranked("", &[], CompletionSite::CallArgument, &octave, &usage, now);
         assert!(!call.iter().any(|row| row.insert_text == "m"));
+    }
+
+    #[test]
+    fn ranked_rows_filter_syntax_unmapped_constants_and_helpers() {
+        let usage = UsageStore::new();
+        let qalculate = BackendCapabilities::qalculate();
+        let q_rows = ranked("", &[], CompletionSite::Empty, &qalculate, &usage, 1_000);
+        for hidden in [
+            "euler_gamma",
+            "log2",
+            "khinchin",
+            "glaisher",
+            "twinprime",
+            "mertens",
+            "factor",
+            "approx",
+            "lim",
+            "taylor",
+            "nint",
+            "find_root",
+            "nsolve",
+        ] {
+            assert!(
+                !q_rows.iter().any(|row| row.insert_text == hidden),
+                "Qalculate! must not suggest `{hidden}`"
+            );
+        }
+        for visible in [
+            "pi",
+            "e",
+            "golden_ratio",
+            "catalan",
+            "int",
+            "d/dx",
+            "sum",
+            "prod",
+            "simplify",
+            "expand",
+            "solve",
+            "unit",
+        ] {
+            assert!(
+                q_rows.iter().any(|row| row.insert_text == visible),
+                "Qalculate! should suggest `{visible}`"
+            );
+        }
+
+        let maxima = BackendCapabilities::maxima();
+        let m_rows = ranked("", &[], CompletionSite::Empty, &maxima, &usage, 1_000);
+        for hidden in [
+            "golden_ratio",
+            "euler_gamma",
+            "catalan",
+            "log2",
+            "khinchin",
+            "glaisher",
+            "twinprime",
+            "mertens",
+        ] {
+            assert!(
+                !m_rows.iter().any(|row| row.insert_text == hidden),
+                "Maxima must not suggest `{hidden}`"
+            );
+        }
+        for visible in [
+            "pi", "e", "i", "inf", "simplify", "factor", "approx", "taylor",
+        ] {
+            assert!(
+                m_rows.iter().any(|row| row.insert_text == visible),
+                "Maxima should suggest `{visible}`"
+            );
+        }
+
+        let pari = BackendCapabilities::pari_gp();
+        let p_rows = ranked("", &[], CompletionSite::Empty, &pari, &usage, 1_000);
+        for hidden in [
+            "golden_ratio",
+            "euler_gamma",
+            "catalan",
+            "log2",
+            "khinchin",
+            "glaisher",
+            "twinprime",
+            "mertens",
+            "approx",
+            "cot",
+            "sec",
+            "csc",
+            "rref",
+            "eigenvectors",
+        ] {
+            assert!(
+                !p_rows.iter().any(|row| row.insert_text == hidden),
+                "PARI/GP must not suggest `{hidden}`"
+            );
+        }
+        for visible in [
+            "pi",
+            "e",
+            "i",
+            "inf",
+            "factor",
+            "simplify",
+            "det",
+            "transpose",
+            "inverse",
+            "rank",
+            "trace",
+            "eigenvalues",
+            "charpoly",
+            "gamma",
+        ] {
+            assert!(
+                p_rows.iter().any(|row| row.insert_text == visible),
+                "PARI/GP should suggest `{visible}`"
+            );
+        }
     }
 
     #[test]

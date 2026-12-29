@@ -2,12 +2,19 @@
 //!
 //! Completion entries are classified into existing [`BackendFeature`] families
 //! using the same loose classifier as lowering plus a small explicit table for
-//! commands/constants the call classifier does not cover. Unknown entries stay
-//! visible; only confidently unsupported entries are filtered.
+//! commands/constants the call classifier does not cover. Built-in manifests
+//! additionally supply the concrete `[syntax.constants]` and
+//! `[syntax.functions]` declarations so lowering-unmapped names (named Sage
+//! constants on Maxima/PARI/Qalculate, Qalculate `factor`/`approx`, PARI
+//! `cot`/`sec`/`csc`, and unmapped matrix/vector helpers) are filtered without
+//! backend-specific UI branches. Unknown entries stay visible; only confidently
+//! unsupported entries are filtered.
+
+use std::sync::OnceLock;
 
 use crate::assist::AssistKind;
 use crate::cas::features::{call_feature_family_for_capabilities, missing_features};
-use crate::cas::{BackendCapabilities, BackendFeature};
+use crate::cas::{BackendCapabilities, BackendFeature, BackendId, BackendManifest};
 
 /// Symbolic-only algebraic commands whose call classifier is generic.
 const SYMBOLIC_COMMANDS: &[&str] = &["simplify", "factor", "expand"];
@@ -22,6 +29,40 @@ const SYMBOLIC_CONSTANTS: &[&str] = &[
     "glaisher",
     "twinprime",
     "mertens",
+];
+
+/// Mathematical constants exposed as function-kind completion rows.
+const MATH_CONSTANTS: &[&str] = &[
+    "pi",
+    "e",
+    "inf",
+    "oo",
+    "infinity",
+    "i",
+    "I",
+    "golden_ratio",
+    "euler_gamma",
+    "catalan",
+    "log2",
+    "khinchin",
+    "glaisher",
+    "twinprime",
+    "mertens",
+];
+
+/// Feature families whose support is delivered through workers/adapters rather
+/// than literal entries in the manifest `[syntax.functions]` table. For these
+/// the capability table stays authoritative.
+const CAPABILITY_GATED_FAMILIES: &[BackendFeature] = &[
+    BackendFeature::Odes,
+    BackendFeature::Pdes,
+    BackendFeature::Distributions,
+    BackendFeature::Statistics,
+    BackendFeature::Transforms,
+    BackendFeature::UnitsConversions,
+    BackendFeature::Plots,
+    BackendFeature::RawCode,
+    BackendFeature::AdvancedHelpers,
 ];
 
 /// Explicit feature requirements for a completion entry, or `None` when the
@@ -53,6 +94,46 @@ pub fn completion_missing_features(
         .unwrap_or_default()
 }
 
+/// True when built-in manifest syntax metadata declares this completion entry
+/// for `capabilities`' backend. Unknown entries, capability-gated worker
+/// families, and custom backends without built-in manifest metadata return
+/// `true` so only confidently unmapped entries are filtered.
+pub fn completion_syntax_supported(
+    kind: AssistKind,
+    text: &str,
+    capabilities: &BackendCapabilities,
+) -> bool {
+    let Some(manifest) = builtin_manifest_for(capabilities.backend) else {
+        return true;
+    };
+    let name = text.trim();
+    let required = completion_required_features(kind, name, capabilities);
+    match kind {
+        AssistKind::Variable | AssistKind::Unit | AssistKind::Constant => true,
+        AssistKind::Function if MATH_CONSTANTS.contains(&name) => {
+            manifest.syntax.constants.contains_key(name)
+        }
+        AssistKind::Function | AssistKind::Command => {
+            let Some(required) = required.as_ref() else {
+                // Unknown entries stay visible.
+                return true;
+            };
+            if required
+                .iter()
+                .any(|feature| CAPABILITY_GATED_FAMILIES.contains(feature))
+            {
+                return true;
+            }
+            let syntax_name = if kind == AssistKind::Command {
+                command_syntax_name(name)
+            } else {
+                name
+            };
+            manifest.syntax.functions.contains_key(syntax_name)
+        }
+    }
+}
+
 /// True when `capabilities` can support the completion entry, or when the
 /// entry is unknown and must not be hidden.
 pub fn completion_is_supported(
@@ -61,6 +142,27 @@ pub fn completion_is_supported(
     capabilities: &BackendCapabilities,
 ) -> bool {
     completion_missing_features(kind, text, capabilities).is_empty()
+        && completion_syntax_supported(kind, text, capabilities)
+}
+
+fn builtin_manifest_for(backend: BackendId) -> Option<&'static BackendManifest> {
+    static BUILTIN_MANIFESTS: OnceLock<Vec<BackendManifest>> = OnceLock::new();
+    BUILTIN_MANIFESTS
+        .get_or_init(|| {
+            crate::cas::builtin_manifests().expect("canonical built-in manifests must remain valid")
+        })
+        .iter()
+        .find(|manifest| manifest.backend_id() == Some(backend))
+}
+
+fn command_syntax_name(name: &str) -> &str {
+    match name {
+        "int" => "integrate",
+        "d/dx" => "diff",
+        "lim" => "limit",
+        "prod" => "product",
+        other => other,
+    }
 }
 
 fn command_required_features(
@@ -101,6 +203,52 @@ mod tests {
     use super::*;
     use crate::assist::AssistKind;
     use crate::cas::{BackendCapabilities, BackendFeature, BackendId};
+    use crate::help::{self, CompletionKind};
+
+    fn manifest_caps(id: BackendId) -> BackendCapabilities {
+        let manifest = crate::cas::builtin_manifests()
+            .expect("builtin manifests")
+            .into_iter()
+            .find(|manifest| manifest.backend_id() == Some(id))
+            .unwrap_or_else(|| panic!("missing builtin manifest for {id:?}"));
+        manifest.capabilities.to_backend_capabilities(id)
+    }
+
+    fn octave_caps() -> BackendCapabilities {
+        manifest_caps(BackendId::custom("octave").expect("octave id"))
+    }
+
+    fn julia_caps() -> BackendCapabilities {
+        manifest_caps(BackendId::custom("julia").expect("julia id"))
+    }
+
+    fn catalog_entries() -> Vec<(AssistKind, String)> {
+        help::completions("", &[])
+            .into_iter()
+            .map(|completion| {
+                let kind = match completion.kind {
+                    CompletionKind::Command => AssistKind::Command,
+                    CompletionKind::Function => AssistKind::Function,
+                    CompletionKind::Unit => AssistKind::Unit,
+                    CompletionKind::Variable => AssistKind::Variable,
+                };
+                (kind, completion.text)
+            })
+            .collect()
+    }
+
+    fn assert_syntax_unavailable(kind: AssistKind, text: &str, caps: &BackendCapabilities) {
+        assert!(
+            !completion_syntax_supported(kind, text, caps),
+            "{text} should be absent from {:?} syntax metadata",
+            caps.backend
+        );
+        assert!(
+            !completion_is_supported(kind, text, caps),
+            "{text} should be filtered for {:?}",
+            caps.backend
+        );
+    }
 
     fn assert_missing(
         kind: AssistKind,
@@ -223,13 +371,25 @@ mod tests {
 
     #[test]
     fn sage_supports_every_builtin_completion() {
-        let sage = BackendCapabilities::sage();
+        let sage = manifest_caps(BackendId::Sage);
+        assert_eq!(sage, BackendCapabilities::sage());
+        for (kind, text) in catalog_entries() {
+            assert_supported(kind, &text, &sage);
+            assert!(
+                completion_missing_features(kind, &text, &sage).is_empty(),
+                "{text}"
+            );
+        }
+        // Hand-check representative entries too, including constants and
+        // capability-gated families not listed in [syntax.functions].
         for (kind, text) in [
             (AssistKind::Command, "int"),
             (AssistKind::Command, "solve"),
             (AssistKind::Command, "simplify"),
             (AssistKind::Command, "plot"),
             (AssistKind::Command, "sage:"),
+            (AssistKind::Command, "taylor"),
+            (AssistKind::Command, "nsolve"),
             (AssistKind::Function, "normal"),
             (AssistKind::Function, "mean"),
             (AssistKind::Function, "laplace"),
@@ -237,13 +397,11 @@ mod tests {
             (AssistKind::Function, "unit"),
             (AssistKind::Function, "sin"),
             (AssistKind::Function, "pi"),
+            (AssistKind::Function, "golden_ratio"),
+            (AssistKind::Function, "mertens"),
             (AssistKind::Unit, "m"),
         ] {
             assert_supported(kind, text, &sage);
-            assert!(
-                completion_missing_features(kind, text, &sage).is_empty(),
-                "{text}"
-            );
         }
     }
 
@@ -300,16 +458,35 @@ mod tests {
 
     #[test]
     fn maxima_capabilities_filter_vectors_units_and_plots() {
-        let maxima = BackendCapabilities::maxima();
+        let maxima = manifest_caps(BackendId::Maxima);
+        assert_eq!(maxima, BackendCapabilities::maxima());
         for (kind, text) in [
             (AssistKind::Command, "int"),
             (AssistKind::Command, "solve"),
             (AssistKind::Command, "simplify"),
+            (AssistKind::Command, "factor"),
+            (AssistKind::Command, "approx"),
+            (AssistKind::Command, "taylor"),
             (AssistKind::Function, "det"),
             (AssistKind::Function, "sin"),
             (AssistKind::Function, "pi"),
+            (AssistKind::Function, "e"),
+            (AssistKind::Function, "i"),
+            (AssistKind::Function, "inf"),
         ] {
             assert_supported(kind, text, &maxima);
+        }
+        for named_constant in [
+            "golden_ratio",
+            "euler_gamma",
+            "catalan",
+            "log2",
+            "khinchin",
+            "glaisher",
+            "twinprime",
+            "mertens",
+        ] {
+            assert_syntax_unavailable(AssistKind::Function, named_constant, &maxima);
         }
         assert_missing(AssistKind::Command, "plot", &maxima, BackendFeature::Plots);
         assert_missing(AssistKind::Command, "dot", &maxima, BackendFeature::Vectors);
@@ -324,18 +501,57 @@ mod tests {
 
     #[test]
     fn qalculate_capabilities_keep_calculus_units_and_filter_matrices() {
-        let qalculate = BackendCapabilities::qalculate();
+        let qalculate = manifest_caps(BackendId::Qalculate);
+        assert_eq!(qalculate, BackendCapabilities::qalculate());
         for (kind, text) in [
             (AssistKind::Command, "int"),
             (AssistKind::Command, "d/dx"),
+            (AssistKind::Command, "sum"),
+            (AssistKind::Command, "prod"),
             (AssistKind::Command, "solve"),
             (AssistKind::Command, "simplify"),
+            (AssistKind::Command, "expand"),
             (AssistKind::Function, "sin"),
+            (AssistKind::Function, "cot"),
             (AssistKind::Function, "conjugate"),
+            (AssistKind::Function, "gamma"),
+            (AssistKind::Function, "unit"),
+            (AssistKind::Function, "pi"),
+            (AssistKind::Function, "e"),
+            (AssistKind::Function, "i"),
+            (AssistKind::Function, "inf"),
+            (AssistKind::Function, "golden_ratio"),
+            (AssistKind::Function, "catalan"),
             (AssistKind::Unit, "m"),
         ] {
             assert_supported(kind, text, &qalculate);
         }
+        for named_constant in [
+            "euler_gamma",
+            "log2",
+            "khinchin",
+            "glaisher",
+            "twinprime",
+            "mertens",
+        ] {
+            assert_syntax_unavailable(AssistKind::Function, named_constant, &qalculate);
+        }
+        for unsupported in [
+            (AssistKind::Command, "factor"),
+            (AssistKind::Command, "approx"),
+            (AssistKind::Command, "lim"),
+            (AssistKind::Command, "taylor"),
+            (AssistKind::Command, "nint"),
+            (AssistKind::Command, "find_root"),
+        ] {
+            assert_syntax_unavailable(unsupported.0, unsupported.1, &qalculate);
+        }
+        assert_missing(
+            AssistKind::Command,
+            "nsolve",
+            &qalculate,
+            BackendFeature::AdvancedHelpers,
+        );
         assert_missing(
             AssistKind::Command,
             "det",
@@ -370,16 +586,51 @@ mod tests {
 
     #[test]
     fn pari_gp_capabilities_keep_algebra_matrices_complex_and_filter_calculus() {
-        let pari = BackendCapabilities::pari_gp();
+        let pari = manifest_caps(BackendId::PariGp);
+        assert_eq!(pari, BackendCapabilities::pari_gp());
         for (kind, text) in [
             (AssistKind::Command, "simplify"),
+            (AssistKind::Command, "factor"),
+            (AssistKind::Command, "expand"),
             (AssistKind::Command, "det"),
+            (AssistKind::Command, "transpose"),
+            (AssistKind::Command, "inverse"),
+            (AssistKind::Command, "rank"),
+            (AssistKind::Command, "trace"),
+            (AssistKind::Command, "eigenvalues"),
+            (AssistKind::Command, "charpoly"),
             (AssistKind::Function, "sin"),
             (AssistKind::Function, "conjugate"),
             (AssistKind::Function, "factorial"),
+            (AssistKind::Function, "gamma"),
             (AssistKind::Function, "pi"),
+            (AssistKind::Function, "e"),
+            (AssistKind::Function, "i"),
+            (AssistKind::Function, "inf"),
         ] {
             assert_supported(kind, text, &pari);
+        }
+        for named_constant in [
+            "golden_ratio",
+            "euler_gamma",
+            "catalan",
+            "log2",
+            "khinchin",
+            "glaisher",
+            "twinprime",
+            "mertens",
+        ] {
+            assert_syntax_unavailable(AssistKind::Function, named_constant, &pari);
+        }
+        for unsupported in [
+            (AssistKind::Command, "approx"),
+            (AssistKind::Command, "rref"),
+            (AssistKind::Command, "eigenvectors"),
+            (AssistKind::Function, "cot"),
+            (AssistKind::Function, "sec"),
+            (AssistKind::Function, "csc"),
+        ] {
+            assert_syntax_unavailable(unsupported.0, unsupported.1, &pari);
         }
         assert_missing(AssistKind::Command, "int", &pari, BackendFeature::Calculus);
         assert_missing(AssistKind::Command, "d/dx", &pari, BackendFeature::Calculus);
@@ -397,25 +648,39 @@ mod tests {
 
     #[test]
     fn octave_capabilities_keep_numeric_matrices_vectors_and_filter_symbolic_commands() {
-        let octave = BackendCapabilities::custom(BackendId::custom("octave").unwrap());
-        let octave = BackendCapabilities {
-            numeric_evaluation: true,
-            matrices: true,
-            vectors: true,
-            complex: true,
-            session_assignments: true,
-            replay: true,
-            ..octave
-        };
+        let octave = octave_caps();
         for (kind, text) in [
             (AssistKind::Command, "det"),
+            (AssistKind::Command, "transpose"),
+            (AssistKind::Command, "inverse"),
+            (AssistKind::Command, "rank"),
+            (AssistKind::Command, "trace"),
+            (AssistKind::Command, "rref"),
+            (AssistKind::Command, "eigenvalues"),
             (AssistKind::Command, "dot"),
+            (AssistKind::Command, "cross"),
+            (AssistKind::Command, "norm"),
             (AssistKind::Function, "sin"),
             (AssistKind::Function, "conjugate"),
             (AssistKind::Function, "pi"),
+            (AssistKind::Function, "e"),
+            (AssistKind::Function, "i"),
+            (AssistKind::Function, "inf"),
             (AssistKind::Variable, "alpha"),
         ] {
             assert_supported(kind, text, &octave);
+        }
+        // Manifest syntax metadata catches helpers the capability table alone
+        // cannot distinguish on numeric/matrix backends.
+        for unsupported in [
+            (AssistKind::Command, "charpoly"),
+            (AssistKind::Command, "eigenvectors"),
+            (AssistKind::Command, "grad"),
+            (AssistKind::Command, "div"),
+            (AssistKind::Command, "curl"),
+            (AssistKind::Command, "laplacian"),
+        ] {
+            assert_syntax_unavailable(unsupported.0, unsupported.1, &octave);
         }
         assert_missing(
             AssistKind::Command,
@@ -471,27 +736,42 @@ mod tests {
 
     #[test]
     fn julia_capabilities_keep_numeric_matrices_vectors_complex_combinatorics() {
-        let julia = BackendCapabilities::custom(BackendId::custom("julia").unwrap());
-        let julia = BackendCapabilities {
-            numeric_evaluation: true,
-            exact_rationals: true,
-            matrices: true,
-            vectors: true,
-            complex: true,
-            combinatorics: true,
-            session_assignments: true,
-            replay: true,
-            ..julia
-        };
+        let julia = julia_caps();
         for (kind, text) in [
             (AssistKind::Command, "det"),
+            (AssistKind::Command, "transpose"),
+            (AssistKind::Command, "inverse"),
+            (AssistKind::Command, "rank"),
+            (AssistKind::Command, "trace"),
+            (AssistKind::Command, "eigenvalues"),
             (AssistKind::Command, "dot"),
+            (AssistKind::Command, "cross"),
+            (AssistKind::Command, "norm"),
             (AssistKind::Function, "sin"),
             (AssistKind::Function, "conjugate"),
             (AssistKind::Function, "factorial"),
             (AssistKind::Function, "binom"),
+            (AssistKind::Function, "choose"),
+            (AssistKind::Function, "pi"),
+            (AssistKind::Function, "e"),
+            (AssistKind::Function, "i"),
+            (AssistKind::Function, "inf"),
         ] {
             assert_supported(kind, text, &julia);
+        }
+        for unsupported in [
+            (AssistKind::Command, "rref"),
+            (AssistKind::Command, "eigenvectors"),
+            (AssistKind::Command, "charpoly"),
+            (AssistKind::Command, "grad"),
+            (AssistKind::Command, "div"),
+            (AssistKind::Command, "curl"),
+            (AssistKind::Command, "laplacian"),
+            (AssistKind::Function, "gamma"),
+            (AssistKind::Function, "multinomial"),
+            (AssistKind::Function, "perm"),
+        ] {
+            assert_syntax_unavailable(unsupported.0, unsupported.1, &julia);
         }
         assert_missing(AssistKind::Command, "int", &julia, BackendFeature::Calculus);
         assert_missing(AssistKind::Command, "solve", &julia, BackendFeature::Solve);
@@ -532,6 +812,41 @@ mod tests {
             &julia,
             BackendFeature::RawCode,
         );
+    }
+
+    #[test]
+    fn manifest_capabilities_cover_full_completion_catalog_consistently() {
+        let ids = [
+            BackendId::Sage,
+            BackendId::SymPy,
+            BackendId::Maxima,
+            BackendId::Qalculate,
+            BackendId::PariGp,
+            BackendId::custom("octave").expect("octave id"),
+            BackendId::custom("julia").expect("julia id"),
+        ];
+        let entries = catalog_entries();
+        for id in ids {
+            let caps = manifest_caps(id);
+            let mut supported_count = 0usize;
+            for (kind, text) in &entries {
+                let missing = completion_missing_features(*kind, text, &caps);
+                let syntax = completion_syntax_supported(*kind, text, &caps);
+                let supported = completion_is_supported(*kind, text, &caps);
+                assert_eq!(
+                    supported,
+                    missing.is_empty() && syntax,
+                    "{id:?} `{text}` support mismatch"
+                );
+                if supported {
+                    supported_count += 1;
+                }
+            }
+            assert!(
+                supported_count > 0,
+                "{id:?} should keep at least some completions visible"
+            );
+        }
     }
 
     #[test]

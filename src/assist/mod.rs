@@ -13,6 +13,7 @@ pub mod usage;
 
 pub use capability::{
     completion_is_supported, completion_missing_features, completion_required_features,
+    completion_syntax_supported,
 };
 pub use completion::{
     completion_context, completion_popup, completion_rows, completion_site, ranked_completion_rows,
