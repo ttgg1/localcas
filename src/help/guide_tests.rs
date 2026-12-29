@@ -4,7 +4,9 @@ use std::collections::HashSet;
 
 const REQUIRED_TOPICS: &[&str] = &[
     "getting-started",
+    "installation",
     "backends",
+    "notation-reference",
     "syntax-and-operators",
     "constants-and-units",
     "calculus-and-steps",
@@ -18,6 +20,7 @@ const REQUIRED_TOPICS: &[&str] = &[
     "raw-sage-and-diagnostics",
     "browser-settings-export",
     "cli-and-stdio-protocol",
+    "development",
 ];
 
 #[test]
@@ -982,7 +985,10 @@ fn guide_documents_result_card_next_steps_and_conversion_picker() {
         "dismisses the picker before clearing input",
     ];
     for (path, doc) in [
-        ("README.md", include_str!("../../README.md")),
+        (
+            "canonical docs",
+            crate::help::test_support::canonical_docs().leak() as &str,
+        ),
         (
             "docs/guide/getting-started.md",
             include_str!("../../docs/guide/getting-started.md"),
@@ -1036,7 +1042,7 @@ fn guide_documents_result_card_next_steps_and_conversion_picker() {
     // Keep the documented action labels and derived examples honest against
     // the pure derivation API for representative inputs.
     let mut all_docs = String::new();
-    all_docs.push_str(include_str!("../../README.md"));
+    all_docs.push_str(&crate::help::test_support::canonical_docs());
     for doc in documents() {
         all_docs.push_str(&doc.plain_text());
         all_docs.push('\n');
@@ -1820,7 +1826,7 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         }
     }
 
-    let mut backend_docs = String::from(include_str!("../../README.md"));
+    let mut backend_docs = crate::help::test_support::canonical_docs();
     backend_docs.push_str(include_str!("../../docs/guide/backends.md"));
     for source in GUIDE_SOURCES {
         backend_docs.push_str(source.markdown);
@@ -1931,7 +1937,8 @@ fn guide_documents_qalculate_limits_and_test_commands() {
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    let readme = normalize(&include_str!("../../README.md").to_lowercase());
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = normalize(&canonical.to_lowercase());
     let backends = normalize(&include_str!("../../docs/guide/backends.md").to_lowercase());
     for needle in [
         "qalculate! limitations",
@@ -2033,7 +2040,7 @@ fn guide_documents_qalculate_limits_and_test_commands() {
         "pari/gp is the only backend",
     ] {
         for (path, text) in [
-            ("README.md", &readme),
+            ("canonical docs", &readme),
             ("docs/guide/backends.md", &backends),
         ] {
             assert!(
@@ -2050,7 +2057,8 @@ fn guide_documents_pari_gp_limits_and_test_commands() {
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    let readme_raw = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme_raw = canonical.as_str();
     let readme = normalize(&readme_raw.to_lowercase());
     let backends = normalize(&include_str!("../../docs/guide/backends.md").to_lowercase());
     for needle in [
@@ -2131,7 +2139,7 @@ fn guide_documents_pari_gp_limits_and_test_commands() {
         );
     }
 
-    let mut all_docs = String::from(include_str!("../../README.md"));
+    let mut all_docs = crate::help::test_support::canonical_docs();
     for source in GUIDE_SOURCES {
         all_docs.push_str(source.markdown);
     }
@@ -2245,7 +2253,8 @@ fn guide_documents_gnu_octave_limits_and_test_commands() {
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    let readme_raw = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme_raw = canonical.as_str();
     let readme = normalize(&readme_raw.to_lowercase());
     let backends = normalize(&include_str!("../../docs/guide/backends.md").to_lowercase());
     for needle in [
@@ -2444,7 +2453,8 @@ fn guide_documents_julia_limits_and_test_commands() {
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    let readme_raw = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme_raw = canonical.as_str();
     let readme = normalize(&readme_raw.to_lowercase());
     let backends = normalize(&include_str!("../../docs/guide/backends.md").to_lowercase());
     for needle in [
@@ -2660,7 +2670,10 @@ fn docs_document_usage_ranked_completions_skeletons_and_reset() {
     }
 
     let skeleton_docs: [(&str, &str); 6] = [
-        ("README.md", include_str!("../../README.md")),
+        (
+            "canonical docs",
+            crate::help::test_support::canonical_docs().leak() as &str,
+        ),
         (
             "docs/guide/getting-started.md",
             include_str!("../../docs/guide/getting-started.md"),
@@ -2705,7 +2718,10 @@ fn docs_document_usage_ranked_completions_skeletons_and_reset() {
     }
 
     let feature_docs: [(&str, &str); 5] = [
-        ("README.md", include_str!("../../README.md")),
+        (
+            "canonical docs",
+            crate::help::test_support::canonical_docs().leak() as &str,
+        ),
         (
             "docs/guide/getting-started.md",
             include_str!("../../docs/guide/getting-started.md"),
@@ -2792,7 +2808,10 @@ fn docs_document_usage_ranked_completions_skeletons_and_reset() {
         "browser guide must describe call-argument ordering as session variables/constants first"
     );
     for (path, raw) in [
-        ("README.md", include_str!("../../README.md")),
+        (
+            "canonical docs",
+            crate::help::test_support::canonical_docs().leak() as &str,
+        ),
         (
             "docs/guide/getting-started.md",
             include_str!("../../docs/guide/getting-started.md"),
@@ -2850,7 +2869,7 @@ fn docs_document_manifest_v2_runtime_and_reject_stale_v1_claims() {
             .to_lowercase()
     }
 
-    let mut corpus = String::from(include_str!("../../README.md"));
+    let mut corpus = crate::help::test_support::canonical_docs();
     corpus.push_str(include_str!("../../docs/guide/backends.md"));
     corpus.push_str(include_str!("../../docs/guide/getting-started.md"));
     corpus.push_str(include_str!("../../docs/guide/browser-settings-export.md"));
@@ -2924,7 +2943,8 @@ fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    let readme = normalize(include_str!("../../README.md"));
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = normalize(&canonical);
     let adr = normalize(include_str!("../../docs/adr/0001-multiple-cas-backends.md"));
     let backends = normalize(include_str!("../../docs/guide/backends.md"));
     let constants = normalize(include_str!("../../docs/guide/constants-and-units.md"));
@@ -2933,7 +2953,7 @@ fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
     // Issue #94 dropdown/discovery behavior is documented in README, ADR,
     // and guides, including dynamic custom ids staying readable.
     for (path, doc) in [
-        ("README.md", &readme),
+        ("canonical docs", &readme),
         ("docs/adr/0001-multiple-cas-backends.md", &adr),
         ("docs/guide/backends.md", &backends),
         ("docs/guide/browser-settings-export.md", &browser),
@@ -2956,7 +2976,7 @@ fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
         }
     }
     for (path, doc) in [
-        ("README.md", &readme),
+        ("canonical docs", &readme),
         ("docs/adr/0001-multiple-cas-backends.md", &adr),
         ("docs/guide/backends.md", &backends),
     ] {
@@ -2983,7 +3003,7 @@ fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
     // provenance are optional (matching parse_catalog_constants).
     let catalog_fact = "(`slug`, `token`, `title`, `description`, `value`, `aliases`, and optional `units`, `physical`, `latex`, `provenance`)";
     for (path, doc) in [
-        ("README.md", &readme),
+        ("canonical docs", &readme),
         ("docs/adr/0001-multiple-cas-backends.md", &adr),
         ("docs/guide/backends.md", &backends),
         ("docs/guide/constants-and-units.md", &constants),
@@ -3015,7 +3035,7 @@ fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
         "required `program_candidates`, `version_args`, `missing_error` and optional `version_marker`, `version_source` (default `\"both\"`), `program_env`, `version_env`, `override_error`, `command_label`"
     )));
     for (path, doc) in [
-        ("README.md", &readme),
+        ("canonical docs", &readme),
         ("docs/adr/0001-multiple-cas-backends.md", &adr),
         ("docs/guide/backends.md", &backends),
     ] {
@@ -3032,7 +3052,7 @@ fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
     // Task 6 schema additions (steps/targets/external/oneshot) are documented
     // across README/ADR/guides with accurate validation constraints.
     for (path, doc) in [
-        ("README.md", &readme),
+        ("canonical docs", &readme),
         ("docs/adr/0001-multiple-cas-backends.md", &adr),
         ("docs/guide/backends.md", &backends),
     ] {
@@ -3056,7 +3076,7 @@ fn docs_verify_manifest_schema_required_optional_fields_and_custom_surfaces() {
         }
     }
     for (path, doc) in [
-        ("README.md", &readme),
+        ("canonical docs", &readme),
         ("docs/guide/backends.md", &backends),
         ("docs/guide/constants-and-units.md", &constants),
         ("docs/guide/browser-settings-export.md", &browser),
@@ -3140,7 +3160,8 @@ fn docs_document_backend_dropdown_discovery_and_reject_radio_wording() {
             .to_lowercase()
     }
 
-    let readme = normalize(include_str!("../../README.md"));
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = normalize(&canonical);
     let backends = normalize(include_str!("../../docs/guide/backends.md"));
     let browser = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
     let getting_started = normalize(include_str!("../../docs/guide/getting-started.md"));
@@ -3151,7 +3172,7 @@ fn docs_document_backend_dropdown_discovery_and_reject_radio_wording() {
 
     let checks: [(&str, &str, &[&str]); 8] = [
         (
-            "README.md",
+            "canonical docs",
             &readme,
             &[
                 "CAS backend dropdown",
@@ -4117,7 +4138,10 @@ fn settings_modal_focus_trap_and_editor_return_contract_is_documented() {
             "docs/guide/browser-settings-export.md",
             include_str!("../../docs/guide/browser-settings-export.md"),
         ),
-        ("README.md", include_str!("../../README.md")),
+        (
+            "canonical docs",
+            crate::help::test_support::canonical_docs().leak() as &str,
+        ),
     ] {
         let text = normalize(doc);
         for needle in [
@@ -4187,8 +4211,8 @@ fn tour_keyboard_controls_and_focus_restoration_contract_is_documented() {
     let quick = normalize(crate::help::quick_start().note.expect("quick_start note"));
     let cases = [
         (
-            "README.md",
-            normalize(include_str!("../../README.md")),
+            "canonical docs",
+            normalize(&crate::help::test_support::canonical_docs()),
             "visible focus ring",
             "status role",
         ),

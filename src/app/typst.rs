@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -49,29 +50,77 @@ pub fn convert_latex_to_typst(pandoc: &str, latex: &str) -> Result<String, Strin
     convert_latex_to_typst_with_timeout(pandoc, latex, PANDOC_TIMEOUT)
 }
 
-fn convert_latex_to_typst_with_timeout(
-    pandoc: &str,
-    latex: &str,
-    timeout: Duration,
-) -> Result<String, String> {
-    let mut child = Command::new(pandoc)
-        .args(["-f", "latex", "-t", "typst"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|err| {
-            format!(
-                "failed to run pandoc executable `{pandoc}`: {err}; \
-                 install pandoc or set its path in Settings"
-            )
-        })?;
+// ---------------------------------------------------------------------------
+// External command execution (shared by Copy Typst and history export)
+// ---------------------------------------------------------------------------
 
-    if let Some(mut stdin) = child.stdin.take() {
-        // Ignore write errors (e.g. a process that exits without reading
-        // stdin); the exit status/empty-output checks report the failure.
-        let _ = stdin.write_all(typst_math_input(latex).as_bytes());
+pub(super) struct CommandOutput {
+    pub(super) stdout: Vec<u8>,
+}
+
+pub(super) struct CommandRequest<'a> {
+    pub(super) program: &'a str,
+    pub(super) args: &'a [String],
+    pub(super) stdin: Option<&'a [u8]>,
+    pub(super) timeout: Duration,
+    pub(super) cancel: Option<&'a AtomicBool>,
+    pub(super) label: &'a str,
+    pub(super) install_hint: &'a str,
+}
+
+pub(super) fn summarize_stderr(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return String::new();
     }
+    let mut summary: String = trimmed.chars().take(800).collect();
+    if trimmed.chars().count() > 800 {
+        summary.push('…');
+    }
+    summary
+}
+
+pub(super) fn is_cancelled(cancel: Option<&AtomicBool>) -> bool {
+    cancel
+        .map(|flag| flag.load(Ordering::Relaxed))
+        .unwrap_or(false)
+}
+
+pub(super) fn run_command(request: CommandRequest<'_>) -> Result<CommandOutput, String> {
+    if is_cancelled(request.cancel) {
+        return Err(format!("{} export cancelled", request.label));
+    }
+    let mut command = Command::new(request.program);
+    command
+        .args(request.args)
+        .stdin(if request.stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(|err| {
+        format!(
+            "failed to run {} executable `{}`: {err}; {}",
+            request.label, request.program, request.install_hint
+        )
+    })?;
+
+    let stdin_writer = if let Some(data) = request.stdin {
+        match child.stdin.take() {
+            Some(mut stdin) => {
+                let data = data.to_vec();
+                Some(thread::spawn(move || {
+                    let _ = stdin.write_all(&data);
+                }))
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
 
     // Drain stdout/stderr on helper threads so a chatty or hung child cannot
     // fill the pipes while we wait, and so a timed-out child can be killed
@@ -93,8 +142,13 @@ fn convert_latex_to_typst_with_timeout(
         buf
     });
 
-    let deadline = Instant::now() + timeout;
+    let deadline = Instant::now() + request.timeout;
     let status = loop {
+        if is_cancelled(request.cancel) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("{} export cancelled", request.label));
+        }
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => {
@@ -102,8 +156,8 @@ fn convert_latex_to_typst_with_timeout(
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(format!(
-                        "pandoc executable `{pandoc}` timed out after {timeout:?} and was stopped; \
-                         install pandoc or set its path in Settings"
+                        "{} executable `{}` timed out after {:?} and was stopped; {}",
+                        request.label, request.program, request.timeout, request.install_hint
                     ));
                 }
                 thread::sleep(Duration::from_millis(10));
@@ -112,7 +166,8 @@ fn convert_latex_to_typst_with_timeout(
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(format!(
-                    "failed to wait for pandoc executable `{pandoc}`: {err}"
+                    "failed to wait for {} executable `{}`: {err}",
+                    request.label, request.program
                 ));
             }
         }
@@ -120,17 +175,58 @@ fn convert_latex_to_typst_with_timeout(
 
     let stdout = stdout_reader.join().unwrap_or_default();
     let stderr = stderr_reader.join().unwrap_or_default();
-
-    if !status.success() {
-        let stderr = String::from_utf8_lossy(&stderr);
-        let stderr = stderr.trim();
-        if stderr.is_empty() {
-            return Err(format!("pandoc exited with {status}"));
-        }
-        return Err(format!("pandoc failed: {stderr}"));
+    if let Some(writer) = stdin_writer {
+        let _ = writer.join();
     }
 
-    let stdout = String::from_utf8_lossy(&stdout);
+    if !status.success() {
+        let stderr = summarize_stderr(&stderr);
+        if stderr.is_empty() {
+            return Err(format!("{} exited with {status}", request.label));
+        }
+        return Err(format!("{} failed: {stderr}", request.label));
+    }
+    Ok(CommandOutput { stdout })
+}
+
+pub(super) fn effective_pandoc(pandoc: Option<&str>) -> &str {
+    pandoc
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(PANDOC_DEFAULT)
+}
+
+fn convert_latex_to_typst_with_timeout(
+    pandoc: &str,
+    latex: &str,
+    timeout: Duration,
+) -> Result<String, String> {
+    convert_latex_to_typst_command(pandoc, latex, timeout, None)
+}
+
+pub(super) fn convert_latex_to_typst_command(
+    program: &str,
+    latex: &str,
+    timeout: Duration,
+    cancel: Option<&AtomicBool>,
+) -> Result<String, String> {
+    let args = vec![
+        "-f".to_string(),
+        "latex".to_string(),
+        "-t".to_string(),
+        "typst".to_string(),
+    ];
+    let input = typst_math_input(latex);
+    let output = run_command(CommandRequest {
+        program,
+        args: &args,
+        stdin: Some(input.as_bytes()),
+        timeout,
+        cancel,
+        label: "pandoc",
+        install_hint: "install pandoc or set its path in Settings",
+    })?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
     let typst = strip_typst_delimiters(&stdout);
     if typst.is_empty() {
         return Err("pandoc produced no Typst output".to_string());
@@ -239,13 +335,6 @@ impl Default for TypstManager {
     fn default() -> Self {
         Self::new()
     }
-}
-
-fn effective_pandoc(pandoc: Option<&str>) -> &str {
-    pandoc
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or(PANDOC_DEFAULT)
 }
 
 impl TypstManager {

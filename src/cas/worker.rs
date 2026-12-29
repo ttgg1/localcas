@@ -17,7 +17,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::cas::manifest_runtime::{
-    kill_child_tree, run_probe_command, OneshotRunOutcome, OneshotRuntime,
+    kill_child_tree, run_probe_command, spawn_child_with_retry, OneshotRunOutcome, OneshotRuntime,
 };
 use crate::cas::protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
 use crate::cas::{
@@ -401,7 +401,7 @@ fn spawn_python_worker_command_detailed(
             command.env(key, value);
         }
     }
-    command.spawn().map_err(|err| PythonSpawnFailure {
+    spawn_child_with_retry(&mut command).map_err(|err| PythonSpawnFailure {
         program: interp.program.clone(),
         message: err.to_string(),
     })

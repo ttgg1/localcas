@@ -5,18 +5,13 @@
 //! interpreter, and spawns an embedded stdlib-only Python proxy worker that
 //! owns one persistent Maxima child process.
 
-use std::path::PathBuf;
-use std::sync::mpsc::Receiver;
-use std::sync::Arc;
-
 use crate::cas::manifest_runtime;
-use crate::cas::worker::{Interpreter, WorkerBackend};
-use crate::cas::{
-    BackendCapabilities, BackendDescriptor, BackendEvent, BackendId, BackendRequest, CasBackend,
-};
-
+use crate::cas::worker::Interpreter;
 #[cfg(test)]
 use crate::cas::worker::{self, InterpreterCandidate, WorkerSpec};
+#[cfg(test)]
+use crate::cas::BackendCapabilities;
+use crate::cas::BackendId;
 #[cfg(test)]
 use std::process::Child;
 
@@ -97,67 +92,6 @@ pub(crate) static MAXIMA_WORKER_SPEC: WorkerSpec = WorkerSpec {
     thread_prefix: "maxima",
     raw_code_label: "raw Maxima code",
 };
-
-/// Process-backed Maxima backend handle using the generic worker runtime.
-pub struct MaximaHandle {
-    worker: WorkerBackend,
-}
-
-impl MaximaHandle {
-    pub fn spawn(
-        maxima_path: Option<String>,
-        plot_dir: PathBuf,
-        notify: Arc<dyn Fn() + Send + Sync>,
-    ) -> MaximaHandle {
-        let spec = manifest_runtime::builtin_runtime_spec(BackendId::Maxima)
-            .expect("canonical Maxima manifest must compile");
-        MaximaHandle {
-            worker: WorkerBackend::spawn_runtime(spec, maxima_path, plot_dir, notify),
-        }
-    }
-
-    pub fn discover_interpreter(override_exe: Option<&str>) -> Result<Interpreter, String> {
-        discover_maxima_interpreter(override_exe)
-    }
-}
-
-impl CasBackend for MaximaHandle {
-    fn id(&self) -> BackendId {
-        BackendId::Maxima
-    }
-
-    fn descriptor(&self) -> BackendDescriptor {
-        BackendDescriptor::maxima()
-    }
-
-    fn capabilities(&self) -> BackendCapabilities {
-        BackendCapabilities::maxima()
-    }
-
-    fn submit(&self, request: BackendRequest) {
-        self.worker.submit(request);
-    }
-
-    fn cancel(&self, id: u64) {
-        self.worker.cancel(id);
-    }
-
-    fn refresh_constants(&self) {
-        self.worker.refresh_constants();
-    }
-
-    fn shutdown(&self) {
-        self.worker.shutdown();
-    }
-
-    fn events(&self) -> &Receiver<BackendEvent> {
-        self.worker.events()
-    }
-
-    fn submitted_count(&self) -> usize {
-        self.worker.submitted_count()
-    }
-}
 
 /// The exact friendly constants-unavailable message returned by the Maxima
 /// proxy worker.

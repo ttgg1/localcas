@@ -165,3 +165,142 @@ Expand a Taylor series through degree 4:
 ```localcas
 taylor(exp(x), x=0, 4)
 ```
+
+### Interactive plot window
+
+Successful plot result cards on the SageMath backend carry
+structured plot data and show **Open interactive plot** next to **Copy Sage**.
+The action is enabled only for a completed friendly plot with structured data
+or a valid cached file; pending, cancelled, error, raw `sage:` plot,
+custom/legacy worker without `plot_data`, and missing/corrupt cache entries
+(after restart or when not already loaded in memory) never open an empty
+interactive window and keep the legacy PNG result card (disabled action shows
+a tooltip reason). Opening or raising a window never
+submits a bridge request or mutates history, selection, or editor input.
+
+Each open plot has its own immediate viewport (`Context::show_viewport_immediate`)
+with a unique stable viewport id per history entry and title `Plot — <input>`;
+on desktop backends this is a native OS window, with an embedded egui window
+fallback in headless contexts. Multiple plot windows keep independent state,
+and reopening an already-open entry focuses/raises it. Closing a window leaves
+history, selection, and editor untouched. Window styling follows the active
+color scheme live for curve colors (scheme curve ramp with a deterministic
+high-contrast fallback palette), background, grid, axes, labels, text, and
+hover readout; the stored history PNG, its background, **Copy Sage**, and
+history export remain unchanged.
+
+Navigation and accessibility: primary-button drag and plain wheel/trackpad
+scroll pan; Ctrl/Cmd+wheel or pinch zooms; secondary-button drag box-zooms;
+double-click and **Reset view** restore data bounds and re-enable auto-fit;
+**Auto-fit**, **Equal aspect**, and **Grid** toggle plotting behavior with
+explicit `On`/`Off` text so state is not color-only. Axes label the plot
+variable and `y`; hovering reads out coordinates and the nearest visible
+series point. Controls wrap in narrow windows and are native focusable
+controls with labels/tooltips; sliders step `0.1` with arrow keys, numeric
+parameter fields are focusable text inputs with accessible names, and series
+checkboxes toggle with Space and expose their checked state.
+
+Parameter discovery and validation: free symbolic parameters come from the plot
+expression and bounds as free variables minus the plot variable, reserved math
+constants (`pi`, `e`, `i`/`I`, `inf`/`oo`/`infinity`), known functions/commands,
+and current session variable names (session variables assigned before the
+entry are excluded); raw `sage:` plots have no discovery and stay raster-only.
+Parameters default to `1.0`, show a labeled slider in `-5.0..=5.0` with step
+`0.1` that expands outward to include finite values outside that range, and
+accept any finite locale-independent decimal/scientific text. Blank, invalid,
+`NaN`, or infinite text shows inline validation and preserves the last valid
+parameter value and curve until corrected. **Reset <name>** resets one
+parameter and **Reset all parameters** restores every parameter to `1.0`.
+Multi-series syntax `plot([f(x), g(x)], x=-5..5)` (including nested vectors)
+derives labels from each series expression/worker `legend_label`; shared
+parameters apply by name across series, and per-series checkboxes toggle
+visibility without resampling. Structured data is capped at 16 series and
+20,000 points per series, sorts points by x, and filters non-finite points.
+
+Resampling and errors: valid parameter edits update window-local display state
+and schedule a debounced resample after about `180 ms`. Edits are coalesced so
+only the latest request is sent after any in-flight one; each edit bumps a
+generation/token and stale or older responses are discarded. Routine edits
+never use worker kill/replay cancellation and never create history entries,
+move selection, or mutate editor input. The window shows `Pending — updating
+plot…` while debouncing/in flight. A backend error, cancellation, or response
+without usable data keeps the window and current parameters open, shows
+`Plot error: <message>`, hides the failed/stale curve geometry so no
+misleading old curve remains, and offers **Retry** and **Reset**; **Reset**
+reschedules only when it changes a parameter value. Closing a window ignores
+late responses and cleans up pending route state, but a resample whose worker
+finishes after close is ignored and may leave its temporary PNG behind;
+switching backends cancels pending resamples, hides the pending window's stale
+curve geometry with `Plot error: plot evaluation cancelled`, and preserves open
+windows and parameters.
+Successful resamples update window data and the structured cache only; the
+original history PNG/export stays intact, and window parameter/view state is
+session-local (not persisted), so reopening a historical entry uses default
+parameter widgets with the cached curve. Parameter overrides evaluate in an
+isolated worker scope that never leaks into session assignments or replay
+(`a = 5; plot(a*x)` keeps `a = 5`, and overriding `plot(b*x)` creates no
+session `b`).
+
+Copy and fallback: the header shows a read-only summary with sorted,
+locale-independent substitutions such as `plot(a*x + b, x=-5..5) (a = 2, b = 1)`.
+**Copy summary** copies that expression plus substitutions; **Copy CSV**
+copies visible finite sampled series with a `series,x,y` header and
+CSV-escaped labels (hidden series omitted; disabled when there is no usable
+data or a backend error is showing); **Copy PNG fallback** copies the legacy
+PNG file path when available (disabled otherwise). The `Legacy PNG fallback`
+status line shows the stored PNG path or unavailable reason. Copy actions are
+clipboard-only and never evaluate, submit, or mutate history, selection, or
+editor state. Existing PNG rendering, history `Outcome::Plot`, **Copy Sage**,
+and PDF/Typst/LaTeX/PNG export remain unchanged.
+
+Cache and limits: structured plot data is stored atomically per history entry
+at `config_dir()/plot_data/<entry_id>.json` (standard
+`$XDG_CONFIG_HOME/localcas/plot_data/<entry_id>.json`) using JSON schema
+version `1`, with a 32 MiB size cap and data-only contents (plot variable,
+optional x range, series labels/expressions/finite points; no window params).
+Missing, corrupt, wrong-version, or oversized cache files are ignored. On disk
+load (after restart or when that entry's data is not already loaded in
+memory), a cache miss or corruption disables **Open interactive plot** with a
+tooltip and degrades that entry to the legacy PNG result card; structured data
+already loaded in memory stays usable, and a successful resample rewrites the
+cache. Among built-in backends, only the SageMath worker emits structured plot
+data for friendly plot requests; built-in non-Sage backends have `plots =
+false` and reject plot input before dispatch, while custom JSON-lines workers
+with `plots = true` may optionally emit `plot_data` (custom workers that omit
+`plot_data` fall back to legacy PNG result cards), and raw `sage:` plots stay
+legacy PNG-only. The optional protocol fields are backward-compatible:
+`plot_params` on eval requests and `plot_data` on result responses.
+
+Animation, play/pause, parameter sweep playback, and save/restore of parameter sets or presets are optional non-goals and are not implemented.
+
+The help panel shows the construct currently under the cursor (or Quick Start
+when the input is empty) in the same shared renderer for the REPL + help rail
+and Calculator desk. It opens compact: the entry title, one concise
+`Category · Backend` meta line (for example `Calculus · SageMath` or
+`Getting started · SymPy`), a wrapped summary (normal readable text, never
+truncated), primary actions (**Guided tour** plus up to two contextual example
+buttons, wrapping at narrow widths; examples load into the input without
+running), and one native **Details** disclosure collapsed by default. Expanding
+**Details** (click, or focus its header with Tab and press Enter/Space; the
+focused header has a visible focus ring/stroke and accessible expanded state)
+reveals the full syntax forms, the Sage equivalent, any remaining
+example buttons (each example appears exactly once), the entry note,
+**Browse examples**, **Formula collection**, **Constants catalog**, and
+**Guide & reference** buttons that open the Examples & Formulas browser (the
+Constants catalog button opens the Constants tab, and Guide & reference opens
+the Guide tab), template chips that insert a snippet with the cursor in the
+first blank, and the full readable backend capability limits plus manifest
+notes. The expanded support text names SageMath as supporting all localcas
+features, or lists unavailable feature families for SymPy, Maxima,
+Qalculate!, PARI/GP, GNU Octave, Julia, and custom manifests and points to
+SageMath in Settings; there is no duplicate capability paragraph outside
+**Details**.
+**Details** starts collapsed on first open, resets collapsed whenever the
+contextual entry key changes and whenever Help closes and reopens, and stays
+expanded for the same entry across frames and Rail/Desk layout switches. F1
+entry selection, example/template actions, **Guided tour**, and Esc behavior
+are unchanged. Existing Sage-oriented help content stays available on all
+seven backends, text wraps in narrow windows and follows active light/dark/
+editor color schemes; narrow Help opens as a drawer with a Close Help button below 900 px, keeping a 360 px minimum Desk center column, while wide Help stays docked. A quiet read-only inline help strip in the input card previews
+recognized command/function/constant/unit metadata while you type, while F1 or
+the Help button still opens this full contextual Help panel.

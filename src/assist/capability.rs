@@ -10,8 +10,6 @@
 //! backend-specific UI branches. Unknown entries stay visible; only confidently
 //! unsupported entries are filtered.
 
-use std::sync::OnceLock;
-
 use crate::assist::AssistKind;
 use crate::cas::features::{call_feature_family_for_capabilities, missing_features};
 use crate::cas::{BackendCapabilities, BackendFeature, BackendId, BackendManifest};
@@ -146,13 +144,7 @@ pub fn completion_is_supported(
 }
 
 fn builtin_manifest_for(backend: BackendId) -> Option<&'static BackendManifest> {
-    static BUILTIN_MANIFESTS: OnceLock<Vec<BackendManifest>> = OnceLock::new();
-    BUILTIN_MANIFESTS
-        .get_or_init(|| {
-            crate::cas::builtin_manifests().expect("canonical built-in manifests must remain valid")
-        })
-        .iter()
-        .find(|manifest| manifest.backend_id() == Some(backend))
+    crate::cas::manifest_runtime::builtin_manifest(backend)
 }
 
 fn command_syntax_name(name: &str) -> &str {

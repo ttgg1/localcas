@@ -61,6 +61,29 @@ pub(crate) fn configure_child_process_group(command: &mut Command) {
     }
 }
 
+const SPAWN_RETRY_ATTEMPTS: u32 = 20;
+const SPAWN_RETRY_DELAY: Duration = Duration::from_millis(5);
+
+/// Spawn a configured child, retrying only the transient `ETXTBSY` error
+/// (for example while a concurrently forked child still holds the script
+/// open). Other spawn errors are returned immediately, and the final error
+/// after bounded retries is unchanged.
+pub(crate) fn spawn_child_with_retry(command: &mut Command) -> std::io::Result<Child> {
+    let mut attempt = 0;
+    loop {
+        match command.spawn() {
+            Err(err)
+                if err.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && attempt + 1 < SPAWN_RETRY_ATTEMPTS =>
+            {
+                attempt += 1;
+                std::thread::sleep(SPAWN_RETRY_DELAY);
+            }
+            result => return result,
+        }
+    }
+}
+
 /// Kill a spawned child and, on Unix, its whole process group so wrappers that
 /// spawn helpers do not leak descendants on cancellation or timeout.
 pub(crate) fn kill_child_tree(child: &mut Child) {
@@ -292,7 +315,7 @@ impl OneshotRuntime {
         if stop.load(Ordering::SeqCst) {
             return OneshotRunOutcome::Cancelled;
         }
-        let mut child = match command.spawn() {
+        let mut child = match spawn_child_with_retry(&mut command) {
             Ok(child) => child,
             Err(err) => {
                 let err_text = err.to_string();
@@ -746,7 +769,7 @@ pub(crate) fn run_probe_command(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     configure_child_process_group(&mut command);
-    let mut child = command.spawn().map_err(|err| err.to_string())?;
+    let mut child = spawn_child_with_retry(&mut command).map_err(|err| err.to_string())?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let (stdout_tx, stdout_rx) = mpsc::channel();
@@ -1520,7 +1543,7 @@ pub fn manifest_runtime_spec(
                     .stdin(Stdio::piped())
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped());
-                command.spawn().map_err(|err| {
+                spawn_child_with_retry(&mut command).map_err(|err| {
                     if spawn_error_template.is_some() {
                         format_spawn_error(
                             spawn_error_template.as_ref(),
@@ -1543,7 +1566,7 @@ pub fn manifest_runtime_spec(
                     .stdin(Stdio::piped())
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped());
-                command.spawn().map_err(|err| {
+                spawn_child_with_retry(&mut command).map_err(|err| {
                     if spawn_error_template.is_some() {
                         format_spawn_error(
                             spawn_error_template.as_ref(),
@@ -1588,12 +1611,6 @@ pub fn spawn_worker_from_manifest(
         plot_dir,
         notify,
     ))))
-}
-
-pub(crate) fn builtin_runtime_spec(id: BackendId) -> Result<Arc<RuntimeWorkerSpec>, String> {
-    let manifest = builtin_manifest(id)
-        .ok_or_else(|| format!("built-in backend `{}` has no manifest", id.as_str()))?;
-    manifest_runtime_spec(manifest, None)
 }
 
 pub(crate) fn spawn_builtin_manifest(

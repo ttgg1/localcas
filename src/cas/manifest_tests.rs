@@ -1034,11 +1034,11 @@ fn builtin_manifests_are_canonical_syntax_examples_for_lowering() {
     assert_eq!(qalculate.lower("log(x)").expect("log").code, "ln(x)");
     assert_eq!(
         qalculate.lower("polar(2, pi/3)").expect("polar").code,
-        "2*exp(i*pi/3)"
+        "((2)*exp(i*(pi/3)))"
     );
     assert_eq!(
         qalculate.lower("rect(2, pi/3)").expect("rect").code,
-        "2*cos(pi/3)+i*2*sin(pi/3)"
+        "((2)*cos(pi/3)+i*(2)*sin(pi/3))"
     );
     assert_eq!(
         qalculate.lower("binom(5, 2)").expect("binom").code,
