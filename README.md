@@ -3101,7 +3101,8 @@ pending work, and help state.
   code copy label follows the entry's backend), **Show steps**
   and the wrapped **Next steps** row (with **Convert to…** compatible-unit
   picker) when applicable and supported by the active backend, and a
-  collapsible help drawer. The same result-card action rows and backend
+  help panel (docked when wide, a non-modal overlay drawer below 900 px when
+  explicitly opened, with a focusable Close Help control). The same result-card action rows and backend
   provenance badges render in the REPL + help rail history cards. Successful
   plot result cards add **Open interactive plot** beside **Copy Sage** when
   structured data or a valid cache entry is available.
@@ -3241,8 +3242,7 @@ expanded for the same entry across frames and Rail/Desk layout switches. F1
 entry selection, example/template actions, **Guided tour**, and Esc behavior
 are unchanged. Existing Sage-oriented help content stays available on all
 seven backends, text wraps in narrow windows and follows active light/dark/
-editor color schemes, and compacting Help does not change narrow Desk panel
-widths (#89). A quiet read-only inline help strip in the input card previews
+editor color schemes; narrow Help opens as a drawer with a Close Help button below 900 px, keeping a 360 px minimum Desk center column, while wide Help stays docked. A quiet read-only inline help strip in the input card previews
 recognized command/function/constant/unit metadata while you type, while F1 or
 the Help button still opens this full contextual Help panel.
 
@@ -3453,7 +3453,7 @@ and clamps the step index safely; changing color scheme re-themes the callout.
 | `Ctrl+Space` | Open the completion/unit assist popup when the editor is focused and no popup is open (at a unit position such as `9.81 ` opens the full searchable unit picker); does not duplicate an open popup |
 | `Tab` | When Settings is open, move focus to the next dialog control (wrapping within the dialog); when the assist/completion popup is open, accept the highlighted suggestion (clicking a row also accepts it); when no popup is open, move keyboard focus to the next native control |
 | `Shift+Tab` | When Settings is open, move focus to the previous dialog control (wrapping within the dialog); when the assist/completion popup is open, select the previous suggestion row; when no popup is open, move keyboard focus to the previous native control |
-| `F1` or the **Help** button | Toggle the help panel (collapses automatically on narrow windows; still toggleable); opening starts with **Details** collapsed, and closing resets it |
+| `F1` or the **Help** button | Toggle the help panel (collapses automatically below 900 px; explicit narrow opens use a non-modal overlay drawer with a focusable Close Help control); opening starts with **Details** collapsed, and closing resets it |
 | `Enter` / `Space` on focused **Details** | Expand or collapse the Help panel's **Details** disclosure |
 | `Ctrl+,` or the **Settings** button | Open Settings |
 | `Ctrl+Shift+L` | Switch layout (REPL + help rail / Calculator desk) |

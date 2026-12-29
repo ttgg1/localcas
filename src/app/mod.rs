@@ -156,9 +156,30 @@ pub(super) use crate::cas::{compiled_from_lowered, lower_input_for_backend};
 
 pub type PlotTextures = HashMap<(PathBuf, [u8; 3]), Result<egui::TextureHandle, String>>;
 
-/// Below this content width the help rail/drawer auto-collapses unless the
-/// user explicitly toggles it open (it remains toggleable at any width).
+/// Below this content width Help auto-collapses unless the user explicitly
+/// toggles it open; an explicit narrow open presents Help as an overlay drawer.
 pub const HELP_AUTO_COLLAPSE_WIDTH: f32 = 900.0;
+
+/// Maximum outer width of the narrow Help overlay drawer, and its margin from
+/// the content edges.
+pub const HELP_DRAWER_MAX_WIDTH: f32 = 340.0;
+pub const HELP_DRAWER_MARGIN: f32 = 8.0;
+
+/// Minimum width reserved for the Calculator desk center column while Help or
+/// History panels are visible.
+pub const DESK_CENTER_MIN_WIDTH: f32 = 360.0;
+pub const DESK_HISTORY_MIN_WIDTH: f32 = 180.0;
+pub const DESK_HELP_MIN_WIDTH: f32 = 220.0;
+
+/// How the visible Help panel is presented at the current content width.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HelpPresentation {
+    Hidden,
+    Docked,
+    /// Non-modal overlay drawer used below `HELP_AUTO_COLLAPSE_WIDTH` so Help
+    /// never squeezes the center column in narrow Rail or Desk layouts.
+    Drawer,
+}
 
 pub fn help_panel_visible(
     help_open: bool,
@@ -166,6 +187,29 @@ pub fn help_panel_visible(
     explicit_narrow_open: bool,
 ) -> bool {
     help_open && (explicit_narrow_open || available_width >= HELP_AUTO_COLLAPSE_WIDTH)
+}
+
+/// Resolve whether Help is hidden, docked as a side panel, or shown as the
+/// narrow overlay drawer. The drawer only appears when Help is actually
+/// visible (an explicit narrow open or a narrow window with `help_open`).
+pub fn help_presentation(
+    help_open: bool,
+    available_width: f32,
+    explicit_narrow_open: bool,
+) -> HelpPresentation {
+    if !help_panel_visible(help_open, available_width, explicit_narrow_open) {
+        HelpPresentation::Hidden
+    } else if available_width < HELP_AUTO_COLLAPSE_WIDTH {
+        HelpPresentation::Drawer
+    } else {
+        HelpPresentation::Docked
+    }
+}
+
+/// Outer width of the narrow Help drawer, bounded to the available width.
+pub fn help_drawer_width(available_width: f32) -> f32 {
+    let usable = (available_width - 2.0 * HELP_DRAWER_MARGIN).max(1.0);
+    usable.min(HELP_DRAWER_MAX_WIDTH)
 }
 
 pub fn toggle_help_state(

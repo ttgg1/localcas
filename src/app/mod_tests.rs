@@ -82,6 +82,31 @@ fn help_panel_auto_collapses_when_narrow_but_stays_toggleable() {
     assert_eq!(toggle_help_state(true, false, 1100.0), (false, false));
     // Wide + closed: toggle opens.
     assert_eq!(toggle_help_state(false, false, 1100.0), (true, false));
+
+    // Narrow explicit opens use the overlay drawer; wide opens stay docked.
+    assert_eq!(
+        help_presentation(true, 720.0, true),
+        HelpPresentation::Drawer
+    );
+    assert_eq!(
+        help_presentation(true, 899.0, true),
+        HelpPresentation::Drawer
+    );
+    assert_eq!(
+        help_presentation(true, 720.0, false),
+        HelpPresentation::Hidden
+    );
+    assert_eq!(
+        help_presentation(true, 900.0, false),
+        HelpPresentation::Docked
+    );
+    assert_eq!(
+        help_presentation(true, 1100.0, false),
+        HelpPresentation::Docked
+    );
+    assert_eq!(help_drawer_width(720.0), HELP_DRAWER_MAX_WIDTH);
+    assert_eq!(help_drawer_width(360.0), HELP_DRAWER_MAX_WIDTH);
+    assert!(help_drawer_width(200.0) < 200.0);
 }
 
 fn raw_input(size: egui::Vec2, events: Vec<egui::Event>) -> egui::RawInput {
@@ -7662,7 +7687,7 @@ fn help_details_resets_after_narrow_auto_hide_then_wide_or_f1_reopen() {
     assert!(app.help_details.expanded());
     let _ = render_chrome_frame(&ctx, &mut app, narrow, vec![]);
     assert!(!app.help_details.expanded());
-    let reopened_narrow = render_chrome_with_shortcuts(
+    let _ = render_chrome_with_shortcuts(
         &ctx,
         &mut app,
         narrow,
@@ -7678,10 +7703,17 @@ fn help_details_resets_after_narrow_auto_hide_then_wide_or_f1_reopen() {
         narrow.x,
         app.help_explicit_narrow
     ));
+    // The overlay drawer sizes on its first visible pass; its contents paint
+    // on the following frame.
+    let reopened_narrow = render_chrome_frame(&ctx, &mut app, narrow, vec![]);
     assert!(
         !app.help_details.expanded(),
         "narrow F1 reopen after auto-hide must keep Details collapsed"
     );
+    assert!(reopened_narrow
+        .iter()
+        .any(|(text, _)| text == "Help drawer"));
+    assert!(reopened_narrow.iter().any(|(text, _)| text == "Close Help"));
     assert!(reopened_narrow.iter().any(|(text, _)| text == "Details"));
     assert!(reopened_narrow
         .iter()
@@ -7949,11 +7981,8 @@ fn help_panel_narrow_layouts_and_schemes_keep_primary_content_readable_and_uncli
                 }
                 output.drop_without_applying_deltas();
                 let meta = compact_meta_line(entry.category, &app.active_display_name());
-                // Known #89 narrow Desk panel squeeze: at 360 px the left history
-                // and right Help panel minimums exceed the viewport, so the pane
-                // extends off-screen. Keep vertical clipping/readability checks
-                // here and enforce horizontal non-clipping everywhere else.
-                let known_narrow_desk_squeeze = layout == LayoutMode::Desk && size.x < 400.0;
+                // Narrow Help uses an overlay drawer in both layouts, so its
+                // controls must fit horizontally even at 360 px.
                 for label in [
                     entry.title,
                     meta.as_str(),
@@ -7963,11 +7992,6 @@ fn help_panel_narrow_layouts_and_schemes_keep_primary_content_readable_and_uncli
                     entry.examples[1].input,
                     "Details",
                 ] {
-                    if known_narrow_desk_squeeze
-                        && (label == entry.examples[0].input || label == entry.examples[1].input)
-                    {
-                        continue;
-                    }
                     let matches: Vec<_> = clipped_texts
                         .iter()
                         .filter(|(text, _, _)| text == label)
@@ -7986,7 +8010,7 @@ fn help_panel_narrow_layouts_and_schemes_keep_primary_content_readable_and_uncli
                         let inside_x =
                             rect.min.x >= clip.min.x - 0.5 && rect.max.x <= clip.max.x + 0.5;
                         assert!(
-                            inside_y && (known_narrow_desk_squeeze || inside_x),
+                            inside_y && inside_x,
                             "{scheme_id} {layout:?} {size_label}: `{text}` clipped: rect {rect:?} vs clip {clip:?}"
                         );
                     }
@@ -8005,6 +8029,233 @@ fn help_panel_narrow_layouts_and_schemes_keep_primary_content_readable_and_uncli
                         .all(|(text, _, _)| !text.contains("Active backend:")),
                     "{scheme_id} {layout:?} {size_label}: capability note must stay in Details"
                 );
+            }
+        }
+    }
+}
+
+#[test]
+fn narrow_explicit_help_drawer_keeps_rail_desk_and_center_readable_and_toggleable() {
+    let sizes = [
+        ("720x520", egui::vec2(720.0, 520.0)),
+        ("899x760", egui::vec2(899.0, 760.0)),
+        ("900x760", egui::vec2(900.0, 760.0)),
+        ("1100x760", egui::vec2(1100.0, 760.0)),
+    ];
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            for (size_label, size) in sizes {
+                let ctx = egui::Context::default();
+                ctx.all_styles_mut(|style| style.animation_time = 0.0);
+                let mut app = LocalCasApp::test_app(&ctx);
+                set_test_scheme(&ctx, &mut app, scheme_id);
+                app.settings.layout = layout;
+                app.help_open = true;
+                app.help_explicit_narrow = false;
+                app.session = Session::new(vec![integral_value_entry(89, "int x^2 dx")]);
+                app.session.select(Some(89));
+                set_editor_input_at(&mut app, "int x^2 dx", "int x^2 dx".len());
+                let narrow = size.x < HELP_AUTO_COLLAPSE_WIDTH;
+                let context = format!("{scheme_id} {layout:?} {size_label}");
+
+                let initial = render_chrome_frame(&ctx, &mut app, size, vec![]);
+                if narrow {
+                    assert!(app.help_open && !app.help_explicit_narrow);
+                    assert!(
+                        !initial.iter().any(|(text, _)| text == "Details"),
+                        "{context}: narrow Help must auto-collapse before explicit open"
+                    );
+                    let _ = render_chrome_with_shortcuts(
+                        &ctx,
+                        &mut app,
+                        size,
+                        vec![assist_key(egui::Key::F1, egui::Modifiers::NONE)],
+                    );
+                    assert!(
+                        app.help_open && app.help_explicit_narrow,
+                        "{context}: F1 must explicitly open narrow Help"
+                    );
+                    // Overlay areas size on their first visible pass and paint on the next.
+                    let opened = render_chrome_frame(&ctx, &mut app, size, vec![]);
+                    assert!(
+                        opened.iter().any(|(text, _)| text == "Help drawer"),
+                        "{context}: narrow Help drawer affordance missing; texts: {:?}",
+                        opened.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                    );
+                    assert!(
+                        opened.iter().any(|(text, _)| text == "Close Help"),
+                        "{context}: narrow Help Close Help control missing"
+                    );
+                    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+                } else {
+                    assert!(
+                        initial.iter().any(|(text, _)| text == "Details"),
+                        "{context}: wide Help must stay docked and visible"
+                    );
+                    assert!(
+                        !initial.iter().any(|(text, _)| text == "Help drawer")
+                            && !initial.iter().any(|(text, _)| text == "Close Help"),
+                        "{context}: wide Help must not render the narrow drawer"
+                    );
+                }
+
+                let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
+                    let available_width = ui.ctx().content_rect().width();
+                    app.chrome_ui(ui, available_width);
+                });
+                let mut clipped = Vec::new();
+                for clipped_shape in &output.shapes {
+                    collect_clipped_texts(
+                        &clipped_shape.shape,
+                        clipped_shape.clip_rect,
+                        &mut clipped,
+                    );
+                }
+                output.drop_without_applying_deltas();
+
+                let mut required = vec![
+                    "int x^2 dx",
+                    "Copy Sage",
+                    "Show steps",
+                    "Details",
+                    "Guided tour",
+                ];
+                if layout == LayoutMode::Desk {
+                    required.push("Result");
+                }
+                if narrow {
+                    required.extend(["Help drawer", "Close Help"]);
+                }
+                for label in required {
+                    let matches: Vec<_> = clipped
+                        .iter()
+                        .filter(|(text, _, _)| text == label)
+                        .collect();
+                    assert!(
+                        !matches.is_empty(),
+                        "{context}: missing `{label}`; texts: {:?}",
+                        clipped.iter().map(|(text, _, _)| text).collect::<Vec<_>>()
+                    );
+                    for (text, rect, clip) in matches {
+                        let inside_x =
+                            rect.min.x >= clip.min.x - 0.5 && rect.max.x <= clip.max.x + 0.5;
+                        let inside_y =
+                            rect.min.y >= clip.min.y - 0.5 && rect.max.y <= clip.max.y + 0.5;
+                        assert!(
+                            inside_x && inside_y,
+                            "{context}: `{text}` clipped: rect {rect:?} vs clip {clip:?}"
+                        );
+                        assert!(
+                            rect.min.x >= -0.5
+                                && rect.max.x <= size.x + 0.5
+                                && rect.min.y >= -0.5
+                                && rect.max.y <= size.y + 0.5,
+                            "{context}: `{text}` escaped window: rect {rect:?}"
+                        );
+                    }
+                }
+
+                if layout == LayoutMode::Desk {
+                    let history = *app
+                        .tour_targets
+                        .get(&tour::TourTarget::DeskHistory)
+                        .expect("Desk history target");
+                    let input = *app
+                        .tour_targets
+                        .get(&tour::TourTarget::InputCard)
+                        .expect("Desk input target");
+                    let result = *app
+                        .tour_targets
+                        .get(&tour::TourTarget::DeskResult)
+                        .expect("Desk result target");
+                    let help = *app
+                        .tour_targets
+                        .get(&tour::TourTarget::HelpPanel)
+                        .expect("Help panel target");
+                    let center_left = history.max.x;
+                    let center_right = if narrow { size.x } else { help.min.x };
+                    let center_width = center_right - center_left;
+                    assert!(
+                        center_width >= DESK_CENTER_MIN_WIDTH - 1.0,
+                        "{context}: Desk center width {center_width} < {DESK_CENTER_MIN_WIDTH}                          (history {history:?}, help {help:?})"
+                    );
+                    for (name, rect) in [("input", input), ("result", result)] {
+                        assert!(
+                            rect.min.x >= center_left - 1.0 && rect.max.x <= center_right + 1.0,
+                            "{context}: Desk {name} {rect:?} escaped center                              [{center_left}, {center_right}]"
+                        );
+                    }
+                }
+                if narrow {
+                    let help = *app
+                        .tour_targets
+                        .get(&tour::TourTarget::HelpPanel)
+                        .expect("narrow Help panel target");
+                    assert!(
+                        help.min.x >= -0.5 && help.max.x <= size.x + 0.5,
+                        "{context}: narrow Help drawer {help:?} escaped window width {}",
+                        size.x
+                    );
+                }
+
+                if narrow {
+                    let frame = render_chrome_frame(&ctx, &mut app, size, vec![]);
+                    let close_pos = button_center(&frame, "Close Help");
+                    for events in click_positions(egui::PointerButton::Primary, close_pos) {
+                        let _ = render_chrome_frame(&ctx, &mut app, size, events);
+                    }
+                    assert!(
+                        !app.help_open && !app.help_explicit_narrow,
+                        "{context}: Close Help must close the narrow drawer"
+                    );
+                    assert!(!help_panel_visible(
+                        app.help_open,
+                        size.x,
+                        app.help_explicit_narrow
+                    ));
+                    let closed = render_chrome_frame(&ctx, &mut app, size, vec![]);
+                    assert!(!closed.iter().any(|(text, _)| text == "Close Help"));
+                    assert!(!closed.iter().any(|(text, _)| text == "Details"));
+
+                    let help_pos = button_center(&frame, "Help");
+                    for events in click_positions(egui::PointerButton::Primary, help_pos) {
+                        let _ = render_chrome_frame(&ctx, &mut app, size, events);
+                    }
+                    assert!(
+                        app.help_open && app.help_explicit_narrow,
+                        "{context}: header Help must reopen the narrow drawer"
+                    );
+                    let reopened = render_chrome_frame(&ctx, &mut app, size, vec![]);
+                    assert!(reopened.iter().any(|(text, _)| text == "Close Help"));
+                    assert!(reopened.iter().any(|(text, _)| text == "Details"));
+
+                    let _ = render_chrome_with_shortcuts(
+                        &ctx,
+                        &mut app,
+                        size,
+                        vec![assist_key(egui::Key::F1, egui::Modifiers::NONE)],
+                    );
+                    assert!(
+                        !app.help_open,
+                        "{context}: F1 must close the narrow Help drawer"
+                    );
+                } else {
+                    let frame = render_chrome_frame(&ctx, &mut app, size, vec![]);
+                    let help_pos = button_center(&frame, "Help");
+                    for events in click_positions(egui::PointerButton::Primary, help_pos) {
+                        let _ = render_chrome_frame(&ctx, &mut app, size, events);
+                    }
+                    assert!(!app.help_open, "{context}: Help button must close Help");
+                    let closed = render_chrome_frame(&ctx, &mut app, size, vec![]);
+                    assert!(!closed.iter().any(|(text, _)| text == "Details"));
+                    for events in click_positions(egui::PointerButton::Primary, help_pos) {
+                        let _ = render_chrome_frame(&ctx, &mut app, size, events);
+                    }
+                    assert!(app.help_open, "{context}: Help button must reopen Help");
+                    let reopened = render_chrome_frame(&ctx, &mut app, size, vec![]);
+                    assert!(reopened.iter().any(|(text, _)| text == "Details"));
+                    assert!(!reopened.iter().any(|(text, _)| text == "Close Help"));
+                }
             }
         }
     }

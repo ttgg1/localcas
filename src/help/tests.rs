@@ -3477,7 +3477,7 @@ fn docs_and_help_document_compact_help_details_state_and_scope() {
         "narrow windows",
         "f1 entry selection",
         "unchanged",
-        "does not change narrow desk panel widths (#89)",
+        "narrow help opens as a drawer with a close help button",
     ];
     let docs: [(&str, String); 3] = [
         ("README.md", normalize(include_str!("../../README.md"))),

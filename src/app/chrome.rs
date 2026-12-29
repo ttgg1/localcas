@@ -1,6 +1,8 @@
 use super::{
-    all_schemes, apply_visuals, has_exportable_history, help_panel_visible, scheme_by_id, tour,
-    BackendAvailability, ExportFormat, LayoutMode, LocalCasApp,
+    all_schemes, apply_visuals, has_exportable_history, help_drawer_width, help_presentation,
+    scheme_by_id, tour, BackendAvailability, ExportFormat, HelpPresentation, LayoutMode,
+    LocalCasApp, DESK_CENTER_MIN_WIDTH, DESK_HELP_MIN_WIDTH, DESK_HISTORY_MIN_WIDTH,
+    HELP_DRAWER_MARGIN,
 };
 use crate::app::scheme::{accessible_row_info, paint_row_focus};
 use crate::cas::{BackendCapabilities, BackendFeature, BackendId, BackendStatus};
@@ -36,8 +38,9 @@ impl LocalCasApp {
             egui::Panel::top("export_notice").show(ui, |ui| self.export_notice_ui(ui));
         }
 
-        let show_help =
-            help_panel_visible(self.help_open, available_width, self.help_explicit_narrow);
+        let presentation =
+            help_presentation(self.help_open, available_width, self.help_explicit_narrow);
+        let show_help = presentation != HelpPresentation::Hidden;
         if show_help {
             let context = self.current_help_context(ui.ctx());
             let entry_key = crate::help::entry(context.key)
@@ -47,9 +50,10 @@ impl LocalCasApp {
         } else {
             self.help_details.sync(false, "");
         }
+        let content_rect = ui.available_rect_before_wrap();
         match self.settings.layout {
             LayoutMode::Rail => {
-                if show_help {
+                if show_help && presentation == HelpPresentation::Docked {
                     egui::Panel::right("help_rail")
                         .default_size(300.0)
                         .min_size(220.0)
@@ -59,21 +63,91 @@ impl LocalCasApp {
                 egui::CentralPanel::default().show(ui, |ui| self.rail_view(ui));
             }
             LayoutMode::Desk => {
-                egui::Panel::left("desk_history")
+                let history_max = if show_help && presentation == HelpPresentation::Docked {
+                    (available_width - DESK_HELP_MIN_WIDTH - DESK_CENTER_MIN_WIDTH)
+                        .max(DESK_HISTORY_MIN_WIDTH)
+                } else {
+                    (available_width - DESK_CENTER_MIN_WIDTH).max(DESK_HISTORY_MIN_WIDTH)
+                };
+                let history_response = egui::Panel::left("desk_history")
                     .default_size(260.0)
-                    .min_size(180.0)
+                    .min_size(DESK_HISTORY_MIN_WIDTH)
+                    .max_size(history_max)
                     .resizable(true)
                     .show(ui, |ui| self.desk_history_ui(ui));
-                if show_help {
+                if show_help && presentation == HelpPresentation::Docked {
+                    let history_width = history_response.response.rect.width();
+                    let help_max = (available_width - history_width - DESK_CENTER_MIN_WIDTH)
+                        .max(DESK_HELP_MIN_WIDTH);
                     egui::Panel::right("desk_help")
                         .default_size(320.0)
-                        .min_size(220.0)
+                        .min_size(DESK_HELP_MIN_WIDTH)
+                        .max_size(help_max)
                         .resizable(true)
                         .show(ui, |ui| self.help_rail_ui(ui));
                 }
                 egui::CentralPanel::default().show(ui, |ui| self.desk_view(ui));
             }
         }
+        if presentation == HelpPresentation::Drawer
+            && self.help_drawer_ui(ui.ctx(), content_rect, available_width)
+        {
+            self.toggle_help(available_width);
+        }
+    }
+
+    /// Render Help as a bounded non-modal right-side overlay drawer so narrow
+    /// windows keep the center column readable. Returns true when the visible
+    /// Close Help button was activated.
+    fn help_drawer_ui(
+        &mut self,
+        ctx: &egui::Context,
+        content_rect: egui::Rect,
+        available_width: f32,
+    ) -> bool {
+        let width = help_drawer_width(available_width);
+        let max_height = (content_rect.height() - 2.0 * HELP_DRAWER_MARGIN).max(120.0);
+        let pos = egui::pos2(
+            content_rect.max.x - width - HELP_DRAWER_MARGIN,
+            content_rect.min.y + HELP_DRAWER_MARGIN,
+        );
+        let mut close_requested = false;
+        egui::Area::new(egui::Id::unique("localcas_help_drawer"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(pos)
+            .movable(false)
+            .role(egui::accesskit::Role::Region)
+            .accessible_name("Help drawer")
+            .constrain_to(content_rect)
+            .default_size(egui::vec2(width, max_height))
+            .show(ctx, |ui| {
+                ui.set_width(width);
+                ui.set_max_height(max_height);
+                egui::Frame::popup(ui.style())
+                    .inner_margin(egui::Margin::symmetric(10, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(width - 20.0);
+                        ui.set_max_height(max_height - 16.0);
+                        ui.horizontal(|ui| {
+                            ui.weak("Help drawer");
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .button("Close Help")
+                                        .on_hover_text("Close the Help drawer (F1)")
+                                        .clicked()
+                                    {
+                                        close_requested = true;
+                                    }
+                                },
+                            );
+                        });
+                        ui.separator();
+                        self.help_rail_ui(ui);
+                    });
+            });
+        close_requested
     }
 
     pub(super) fn header_ui(&mut self, ui: &mut egui::Ui) {
