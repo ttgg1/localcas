@@ -683,7 +683,7 @@ fn guide_documents_compact_help_details_state_and_scope() {
         "narrow windows",
         "f1 entry selection",
         "unchanged",
-        "does not change narrow desk panel widths (#89)",
+        "narrow help opens as a drawer with a close help button",
     ];
     for (source, text) in [
         ("docs/guide/getting-started.md", &getting_started),
@@ -732,7 +732,7 @@ fn guide_documents_compact_help_details_state_and_scope() {
             "narrow windows",
             "f1 entry selection",
             "unchanged",
-            "does not change narrow desk panel widths (#89)",
+            "narrow help opens as a drawer with a close help button",
         ] {
             assert!(
                 plain_text.contains(needle),

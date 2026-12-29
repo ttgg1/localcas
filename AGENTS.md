@@ -338,14 +338,41 @@ notes; there is no duplicate capability paragraph outside **Details**.
 change, and close/reopen (including F1 narrow reopen), and preserves expanded
 state for the same entry across frames and Rail/Desk layout switches. F1 entry
 selection, focus, click, example/template, and Guided tour behavior stay
-unchanged. Scope is Help presentation only: it does not fix narrow Desk panel
-widths (#89), generic Desk accessibility beyond the #90 truncation/disclosure
-work (#92), or browser empty/loading states (#91). Behavior truth and drift tests live in
+unchanged. Scope is Help presentation; narrow Help drawer and Desk center
+minimum behavior (#89) is documented below. Scope does not include generic Desk
+accessibility beyond the #90 truncation/disclosure work (#92), or browser
+empty/loading states (#91). Behavior truth and drift tests live in
 `src/help/tests.rs`, `src/help/guide_tests.rs`, and
 `src/app/help_panel_tests.rs`; keep `README.md`, Help quick_start/notes,
 `docs/guide/getting-started.md`, `docs/guide/browser-settings-export.md`, and
 `docs/adr/0001-multiple-cas-backends.md` in sync when compact Help behavior or
 labels change.
+
+## Narrow Help drawer and Desk center minimum (issue #89)
+
+Below `HELP_AUTO_COLLAPSE_WIDTH = 900.0`, Help still auto-collapses unless
+explicitly toggled open, but an explicit narrow open (F1 or the header Help
+button) renders the shared Help panel as a non-modal `egui::Area` overlay
+drawer in both Rail and Desk layouts (`src/app/chrome.rs` `help_drawer_ui`).
+The drawer is right-aligned, bounded to `HELP_DRAWER_MAX_WIDTH = 340.0` with
+`HELP_DRAWER_MARGIN = 8.0`, scrolls vertically, exposes an accessible `Region`
+named `Help drawer`, and shows a visible focusable `Close Help` button
+(tooltip `Close the Help drawer (F1)`) beside the `Help drawer` label; F1 and
+the header Help button still toggle it. At or above 900 px Help stays docked in
+the right side panel. Docked and narrow Desk side panels are capped so the
+center column keeps `DESK_CENTER_MIN_WIDTH = 360.0` (`DESK_HISTORY_MIN_WIDTH =
+180.0`, `DESK_HELP_MIN_WIDTH = 220.0`); input card, result header/actions, and
+Help controls render without horizontal clipping in Rail and Desk across
+schemes. Pure helpers `help_presentation`, `help_drawer_width`,
+`help_panel_visible`, and `toggle_help_state` live in `src/app/mod.rs`.
+Behavior truth lives in `src/app/mod_tests.rs`
+(`narrow_explicit_help_drawer_keeps_rail_desk_and_center_readable_and_toggleable`,
+`help_panel_narrow_layouts_and_schemes_keep_primary_content_readable_and_unclipped`,
+`help_panel_auto_collapses_when_narrow_but_stays_toggleable`); docs truth lives
+in `README.md`, `docs/guide/getting-started.md`,
+`docs/guide/browser-settings-export.md`, and the quick_start Help note, with
+drift tests in `src/help/tests.rs`, `src/help/guide_tests.rs`, and
+`src/app/help_panel_tests.rs`.
 
 ## Color scheme contrast and selected browser rows (issue #82)
 

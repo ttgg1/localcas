@@ -2113,7 +2113,7 @@ fn compact_help_contract_and_scope_are_documented() {
         "f1 entry selection, focus, click, example/template, and guided tour behavior stay unchanged",
         "readable backend capability limits",
         "no duplicate capability paragraph",
-        "does not fix narrow desk panel widths (#89)",
+        "narrow help drawer and desk center minimum behavior (#89)",
     ] {
         assert!(
             agents.contains(needle),
@@ -2133,7 +2133,7 @@ fn compact_help_contract_and_scope_are_documented() {
             "one native **details** disclosure collapsed by default",
             "f1 entry selection",
             "unchanged",
-            "does not change narrow desk panel widths (#89)",
+            "narrow help opens as a drawer with a close help button",
         ] {
             assert!(
                 text.contains(needle),
@@ -2151,7 +2151,7 @@ fn compact_help_contract_and_scope_are_documented() {
         "preserves expanded state for the same entry",
         "f1 entry selection",
         "unchanged",
-        "does not change narrow desk panel widths (#89)",
+        "narrow help opens as a drawer with a close help button",
     ] {
         assert!(
             quick.contains(needle),
