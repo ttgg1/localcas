@@ -1359,6 +1359,215 @@ fn export_busy_state_blocks_second_export_and_cancel_recovers() {
 }
 
 #[test]
+fn export_running_notice_cancel_is_visible_accessible_and_reports_cancel_at_narrow_sizes() {
+    let hanging = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/hanging-pandoc")
+        .to_string_lossy()
+        .into_owned();
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut app = LocalCasApp::test_app(&ctx);
+        let dir = test_output_dir("cancel-ui");
+        app.export_output = ExportOutputConfig {
+            downloads_dir: Some(dir.join("downloads")),
+            fallback_dir: dir.join("data"),
+            timestamp_override: Some(4245),
+        };
+        app.settings.export_format = ExportFormat::Typst;
+        app.settings.pandoc = Some(hanging.clone());
+        app.session = Session::new(vec![terminal_entry(301)]);
+        app.session.select(Some(301));
+        app.input = "keep me".to_string();
+        app.help_open = false;
+        app.settings.layout = layout;
+        let size = egui::vec2(720.0, 520.0);
+        for _ in 0..2 {
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        }
+        let session_before = app.session.clone();
+        let input_before = app.input.clone();
+        let (_, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let pos = texts
+            .iter()
+            .find(|text| text.text == "Export")
+            .map(|text| text.rect.center())
+            .unwrap_or_else(|| panic!("{layout:?}: Export button missing"));
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, events);
+        }
+        assert!(app.export.is_running(), "{layout:?}: export did not start");
+
+        let (update, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        let cancel_text = find_app_text(&texts, "Cancel");
+        assert!(
+            screen.contains_rect(cancel_text.rect),
+            "{layout:?}: Cancel outside narrow window: {:?}",
+            cancel_text.rect
+        );
+        let (cancel_id, cancel_node) =
+            find_app_accesskit_node(&update, egui::accesskit::Role::Button, "Cancel");
+        assert!(
+            cancel_node.supports_action(egui::accesskit::Action::Focus)
+                && cancel_node.supports_action(egui::accesskit::Action::Click),
+            "{layout:?}: Cancel must be keyboard/accessibly actionable"
+        );
+
+        let _ = render_chrome_accesskit_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![accesskit_action_event(
+                egui::accesskit::Action::Click,
+                cancel_id,
+            )],
+        );
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            app.export.poll();
+            if !app.export.is_running() {
+                break;
+            }
+            assert!(Instant::now() < deadline, "cancel did not stop export");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(app.export.last_was_cancelled());
+
+        let (update, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let cancelled = find_app_text(&texts, "Export cancelled.");
+        assert!(
+            screen.contains_rect(cancelled.rect),
+            "{layout:?}: cancellation notice outside narrow window: {:?}",
+            cancelled.rect
+        );
+        assert!(
+            texts
+                .iter()
+                .all(|text| text.text != "Export failed: Export cancelled."),
+            "{layout:?}: cancellation reported as failure"
+        );
+        let (_, export_node) =
+            find_app_accesskit_node(&update, egui::accesskit::Role::Button, "Export");
+        assert!(
+            !export_node.is_disabled(),
+            "{layout:?}: Export must be re-enabled after cancellation"
+        );
+        assert_eq!(app.session.entries, session_before.entries);
+        assert_eq!(app.session.selected, session_before.selected);
+        assert_eq!(app.input, input_before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn result_error_and_plot_copy_actions_confirm_visibly_and_accessible_without_side_effects() {
+    let size = egui::vec2(1100.0, 760.0);
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        for card in ["result", "error", "plot"] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let mut app = LocalCasApp::test_app(&ctx);
+            set_test_scheme(&ctx, &mut app, "high_contrast");
+            app.help_open = false;
+            app.settings.layout = layout;
+            let id = 411;
+            let entry = match card {
+                "result" => {
+                    let mut entry = terminal_entry(id);
+                    entry.input = "x^2".to_string();
+                    entry.latex = Some("x^2".to_string());
+                    entry.sage_display = "sage: x^2".to_string();
+                    entry.outcome = Outcome::Value {
+                        latex: Some("x^2".to_string()),
+                        text: "x^2".to_string(),
+                        stdout: String::new(),
+                    };
+                    entry
+                }
+                "error" => HistoryEntry {
+                    input: "x + 1".to_string(),
+                    latex: None,
+                    sage_display: "sage: x + 1".to_string(),
+                    outcome: Outcome::Error {
+                        message: "runtime failure".to_string(),
+                    },
+                    ..terminal_entry(id)
+                },
+                _ => HistoryEntry {
+                    input: "plot(x^2)".to_string(),
+                    latex: None,
+                    sage_display: "sage: plot(x^2)".to_string(),
+                    outcome: Outcome::Plot {
+                        image_path: "missing-confirm-plot.png".into(),
+                        background: [0, 0, 0],
+                    },
+                    ..terminal_entry(id)
+                },
+            };
+            app.session = Session::new(vec![entry]);
+            app.session.select(Some(id));
+            app.typst.set_ready_for_test(id, "x^2", "x^2");
+            set_editor_input_at(&mut app, "keep me", "keep me".len());
+            for _ in 0..4 {
+                let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            }
+            let session_before = app.session.clone();
+            let input_before = app.input.clone();
+            let focus_before = ctx.memory(|memory| memory.focused());
+
+            let actions: &[(&str, &str)] = match card {
+                "result" => &[
+                    ("Copy LaTeX", "Copied LaTeX."),
+                    ("Copy Typst", "Copied Typst."),
+                    ("Copy Sage", "Copied Sage."),
+                    ("Copy text", "Copied text."),
+                ],
+                _ => &[("Copy Sage", "Copied Sage.")],
+            };
+            for (label, expected) in actions {
+                let (_, texts, _, _, _) =
+                    render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+                let pos = texts
+                    .iter()
+                    .find(|text| text.text == *label)
+                    .map(|text| text.rect.center())
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{layout:?} {card}: missing `{label}`; texts: {:?}",
+                            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+                        )
+                    });
+                for events in click_positions(egui::PointerButton::Primary, pos) {
+                    let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, events);
+                }
+                let (update, texts, _, _, _) =
+                    render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+                let confirmation = find_app_text(&texts, expected);
+                assert!(
+                    confirmation.rect.width() > 0.0 && confirmation.rect.height() > 0.0,
+                    "{layout:?} {card}: `{expected}` not visible"
+                );
+                let (_, node) =
+                    find_app_accesskit_node(&update, egui::accesskit::Role::Status, expected);
+                assert!(
+                    !node.is_hidden(),
+                    "{layout:?} {card}: `{expected}` hidden from accessibility"
+                );
+                assert_eq!(app.session.entries, session_before.entries);
+                assert_eq!(app.session.selected, session_before.selected);
+                assert_eq!(app.input, input_before);
+                assert_eq!(
+                    ctx.memory(|memory| memory.focused()),
+                    focus_before,
+                    "{layout:?} {card}: copy `{label}` moved focus"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn export_failure_is_reported_inline_in_shared_header() {
     let ctx = egui::Context::default();
     let mut app = LocalCasApp::test_app(&ctx);
@@ -1890,7 +2099,7 @@ fn help_constants_catalog_button_opens_constants_tab_in_rail_and_desk() {
         app.settings.layout = layout;
         app.help_open = true;
         app.help_explicit_narrow = false;
-        let size = egui::vec2(1280.0, 7600.0);
+        let size = egui::vec2(1280.0, 9000.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let texts = expand_help_details_in_chrome(&ctx, &mut app, size);
         let pos = texts
@@ -1926,7 +2135,7 @@ fn guide_reference_help_button_opens_guide_tab_in_rail_and_desk() {
         app.settings.layout = layout;
         app.help_open = true;
         app.help_explicit_narrow = false;
-        let size = egui::vec2(1280.0, 7600.0);
+        let size = egui::vec2(1280.0, 9000.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let texts = expand_help_details_in_chrome(&ctx, &mut app, size);
         let pos = texts

@@ -1512,6 +1512,8 @@ pub struct ExportManager {
     running: bool,
     last_result: Option<Result<PathBuf, String>>,
     cancel: Option<Arc<AtomicBool>>,
+    cancel_requested: bool,
+    last_was_cancelled: bool,
 }
 
 impl Default for ExportManager {
@@ -1529,6 +1531,8 @@ impl ExportManager {
             running: false,
             last_result: None,
             cancel: None,
+            cancel_requested: false,
+            last_was_cancelled: false,
         }
     }
 
@@ -1536,17 +1540,27 @@ impl ExportManager {
         self.running
     }
 
+    pub fn is_cancelling(&self) -> bool {
+        self.running && self.cancel_requested
+    }
+
     pub fn last_result(&self) -> Option<&Result<PathBuf, String>> {
         self.last_result.as_ref()
     }
 
+    pub fn last_was_cancelled(&self) -> bool {
+        self.last_was_cancelled
+    }
+
     pub fn dismiss(&mut self) {
         self.last_result = None;
+        self.last_was_cancelled = false;
     }
 
     pub fn cancel(&mut self) {
         if let Some(flag) = &self.cancel {
             flag.store(true, Ordering::Relaxed);
+            self.cancel_requested = true;
         }
     }
 
@@ -1576,6 +1590,8 @@ impl ExportManager {
         }
         self.running = true;
         self.last_result = None;
+        self.cancel_requested = false;
+        self.last_was_cancelled = false;
         let cancel = Arc::new(AtomicBool::new(false));
         self.cancel = Some(cancel.clone());
         let tx = self.tx.clone();
@@ -1597,6 +1613,7 @@ impl ExportManager {
         if let Err(err) = spawn_result {
             self.running = false;
             self.cancel = None;
+            self.cancel_requested = false;
             self.last_result = Some(Err(format!("Could not start export thread: {err}")));
             return false;
         }
@@ -1604,9 +1621,16 @@ impl ExportManager {
     }
 
     pub fn poll(&mut self) {
-        while let Ok(result) = self.rx.try_recv() {
+        while let Ok(mut result) = self.rx.try_recv() {
+            let cancelled = self.cancel_requested
+                && matches!(&result, Err(message) if message.contains("export cancelled"));
+            if cancelled {
+                result = Err("Export cancelled.".to_string());
+            }
             self.running = false;
             self.cancel = None;
+            self.cancel_requested = false;
+            self.last_was_cancelled = cancelled;
             self.last_result = Some(result);
         }
     }

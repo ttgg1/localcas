@@ -3587,7 +3587,12 @@ the backend copy action (**Copy Sage**, **Copy SymPy**, **Copy Maxima**,
 **Copy Qalculate**, **Copy PARI/GP**, **Copy Octave**, or **Copy Julia**, matching the entry's
 backend), and
 **Copy text** continue to work
-independently. To use a
+independently. Every result-card copy action (Copy LaTeX, Copy Typst, Copy
+text, and the backend copy action on result/error/plot cards) shows a brief
+inline confirmation such as `Copied LaTeX.` beside the action row, exposed as
+an accessible `Role::Status`, replacing the previous confirmation, clearing
+automatically after about 2.5 seconds, and leaving focus, history, and
+selection unchanged. To use a
 different pandoc executable, set **Pandoc executable (Copy Typst)** in
 **Settings**; leave it blank to use `pandoc` on `PATH`.
 
@@ -3598,11 +3603,15 @@ and Calculator desk layouts. It exports the current session history in the
 format selected in **Settings** — **PDF** (default), **Typst**, or **LaTeX**.
 The button is disabled when there are no completed (terminal) calculations or
 while an export is running; during export it shows **Exporting…** and only one
-export can run at a time. Export work runs in a background thread so the UI
-stays responsive, and exporting never changes history, selection, or input.
-When it finishes, the header shows either the full saved output path
-(`Exported to …`) or a clear inline error (`Export failed: …`) with a
-**Dismiss** button.
+export can run at a time. While an export runs, the shared header export notice
+shows background progress and a keyboard-accessible **Cancel** button that
+cancels the background export, reports **Export cancelled.** cleanly (not as a
+failure), re-enables **Export**, and leaves history, selection, and input
+unchanged. Export work runs in a background thread so the UI stays responsive,
+and exporting never changes history, selection, or input. When it finishes, the
+header shows either the full saved output path (`Exported to …`) or a clear
+inline error (`Export failed: …`) with a **Dismiss** button. Header and export
+notice states wrap and remain reachable at 720x520 in both layouts.
 
 **Settings** holds the export fields (saved in `settings.json` with defaults
 for legacy configs):

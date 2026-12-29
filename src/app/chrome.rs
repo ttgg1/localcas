@@ -32,9 +32,10 @@ impl LocalCasApp {
 
     /// Render the shared header and the active layout (Rail or Desk) chrome.
     pub(super) fn chrome_ui(&mut self, ui: &mut egui::Ui, available_width: f32) {
+        super::result_card::snapshot_focus_for_copy(ui.ctx());
         self.tour_targets.clear();
         egui::Panel::top("header").show(ui, |ui| self.header_ui(ui));
-        if self.export.last_result().is_some() {
+        if self.export.is_running() || self.export.last_result().is_some() {
             egui::Panel::top("export_notice").show(ui, |ui| self.export_notice_ui(ui));
         }
 
@@ -234,7 +235,9 @@ impl LocalCasApp {
     fn header_export_button_ui(&mut self, ui: &mut egui::Ui) {
         let export_busy = self.export.is_running();
         let export_enabled = has_exportable_history(&self.session.entries) && !export_busy;
-        let export_label = if export_busy {
+        let export_label = if self.export.is_cancelling() {
+            "Cancelling…"
+        } else if export_busy {
             "Exporting…"
         } else {
             "Export"
@@ -329,15 +332,40 @@ impl LocalCasApp {
 
     pub(super) fn export_notice_ui(&mut self, ui: &mut egui::Ui) {
         self.export.poll();
-        if let Some(result) = self.export.last_result().cloned() {
-            let mut dismiss = false;
-            ui.horizontal_wrapped(|ui| {
+        let running = self.export.is_running();
+        let cancelling = self.export.is_cancelling();
+        let result = self.export.last_result().cloned();
+        let was_cancelled = self.export.last_was_cancelled();
+        if !running && result.is_none() {
+            return;
+        }
+        let mut cancel_export = false;
+        let mut dismiss = false;
+        ui.horizontal_wrapped(|ui| {
+            if running {
+                ui.spinner();
+                if cancelling {
+                    ui.add(egui::Label::new("Cancelling export…").wrap());
+                } else {
+                    ui.add(egui::Label::new("Exporting history in background…").wrap());
+                    if ui
+                        .button("Cancel")
+                        .on_hover_text("Cancel the running export")
+                        .clicked()
+                    {
+                        cancel_export = true;
+                    }
+                }
+            } else if let Some(result) = result {
                 match result {
                     Ok(path) => {
                         ui.colored_label(
                             ui.visuals().hyperlink_color,
                             format!("Exported to {}", path.display()),
                         );
+                    }
+                    Err(_) if was_cancelled => {
+                        ui.add(egui::Label::new("Export cancelled.").wrap());
                     }
                     Err(message) => {
                         ui.add(
@@ -352,10 +380,13 @@ impl LocalCasApp {
                 if ui.small_button("Dismiss").clicked() {
                     dismiss = true;
                 }
-            });
-            if dismiss {
-                self.export.dismiss();
             }
+        });
+        if cancel_export {
+            self.export.cancel();
+        }
+        if dismiss {
+            self.export.dismiss();
         }
     }
 

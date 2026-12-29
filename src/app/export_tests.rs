@@ -729,12 +729,14 @@ fn export_manager_blocks_concurrent_exports_and_honors_cancel() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(!manager.is_running());
+    assert!(manager.last_was_cancelled());
     match manager.last_result() {
         Some(Err(message)) => assert!(message.contains("cancelled"), "message: {message}"),
         other => panic!("expected cancellation error, got {other:?}"),
     }
     manager.dismiss();
     assert!(manager.last_result().is_none());
+    assert!(!manager.last_was_cancelled());
 }
 
 #[test]
