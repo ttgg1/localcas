@@ -319,6 +319,86 @@ impl Drop for Harness {
     }
 }
 
+struct TempDir {
+    path: PathBuf,
+}
+
+impl TempDir {
+    fn new(label: &str) -> Self {
+        let n = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("localcas-julia-{label}-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("create Julia test temp dir");
+        Self { path }
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+fn external_cas_or_shell_marker(source: &str) -> Option<&'static str> {
+    let lower = source.to_ascii_lowercase();
+    const MARKERS: &[(&str, &str)] = &[
+        ("sympy", "SymPy"),
+        ("from sage", "Sage import"),
+        ("import sage", "Sage import"),
+        ("subprocess sage", "Sage subprocess"),
+        ("\"sage\"", "Sage command"),
+        ("'sage'", "Sage command"),
+        ("/sage", "Sage path"),
+        ("sage -", "Sage CLI"),
+        ("sage:", "Sage CLI"),
+        ("sage.all", "Sage module"),
+        ("sage_eval", "Sage evaluation"),
+        ("sage.math", "Sage module"),
+        ("sagecell", "Sage cell"),
+        ("shell=true", "shell=True"),
+        ("shell = true", "shell=True"),
+        ("os.system", "os.system"),
+        ("os.popen", "os.popen"),
+        ("subprocess.getoutput", "subprocess.getoutput"),
+        ("subprocess.check_output", "subprocess.check_output"),
+        ("subprocess.call", "subprocess.call"),
+    ];
+    for (marker, label) in MARKERS {
+        if lower.contains(marker) {
+            return Some(label);
+        }
+    }
+    None
+}
+
+fn assert_no_external_cas_shelling(source: &str) {
+    if let Some(label) = external_cas_or_shell_marker(source) {
+        panic!("Julia worker must not use external CAS or shell execution ({label})");
+    }
+    let mut commands = Vec::new();
+    let mut lines = source.lines();
+    while let Some(line) = lines.next() {
+        if line.contains("subprocess.run(") || line.contains("subprocess.Popen(") {
+            commands.push(
+                lines
+                    .next()
+                    .expect("subprocess call has an argv line")
+                    .trim()
+                    .to_string(),
+            );
+        }
+    }
+    assert_eq!(
+        commands,
+        vec![
+            "[executable, \"--version\"],".to_string(),
+            "[self.executable] + _JULIA_FLAGS + [self.driver_path],".to_string(),
+        ],
+        "Julia worker may only launch the Julia executable"
+    );
+}
+
 fn eval_req(id: u64, kind: EvalKind, code: &str, name: Option<&str>) -> BackendRequest {
     BackendRequest {
         id,
@@ -328,6 +408,30 @@ fn eval_req(id: u64, kind: EvalKind, code: &str, name: Option<&str>) -> BackendR
         plot_path: None,
         plot_style: None,
     }
+}
+
+#[test]
+fn embedded_worker_denies_external_cas_shelling() {
+    let script = builtin_worker_script("src/cas/worker/julia_worker.py")
+        .expect("Julia embedded worker script");
+    assert_no_external_cas_shelling(script);
+    assert_eq!(external_cas_or_shell_marker("x = 1"), None);
+    assert_eq!(
+        external_cas_or_shell_marker("import sage.all\n"),
+        Some("Sage import")
+    );
+    assert_eq!(
+        external_cas_or_shell_marker("subprocess.run([\"sage\", \"-c\", \"1\"])\n"),
+        Some("Sage command")
+    );
+    assert_eq!(
+        external_cas_or_shell_marker("subprocess.run([\"sympy\"])\n"),
+        Some("SymPy")
+    );
+    assert_eq!(
+        external_cas_or_shell_marker("subprocess.run([\"x\"], shell=True)\n"),
+        Some("shell=True")
+    );
 }
 
 #[test]
@@ -661,6 +765,48 @@ fn evaluates_matrices_vectors_linear_algebra_and_complex_with_latex() {
     let complex = h.expect_input_ok(44, "conjugate(3 + 4i)");
     assert_eq!(complex.text.as_deref(), Some("3 - 4i"));
     assert_eq!(complex.latex.as_deref(), Some("3 - 4i"));
+
+    for (id, input, text, latex) in [
+        (
+            50,
+            "transpose([1, 2, 3])",
+            "[1, 2, 3]",
+            "\\begin{pmatrix} 1 & 2 & 3 \\end{pmatrix}",
+        ),
+        (
+            51,
+            "transpose([[1, 2], [3, 4]])",
+            "[1, 3; 2, 4]",
+            "\\begin{pmatrix} 1 & 3 \\\\ 2 & 4 \\end{pmatrix}",
+        ),
+        (52, "det([[1, 2], [3, 4]])", "-2", "-2"),
+        (53, "rank([[1, 2], [3, 4]])", "2", "2"),
+        (54, "trace([[1, 2], [3, 4]])", "5", "5"),
+        (55, "dot([1, 2, 3], [4, 5, 6])", "32", "32"),
+        (
+            56,
+            "cross([1, 2, 3], [4, 5, 6])",
+            "[-3, 6, -3]",
+            "\\begin{pmatrix} -3 \\\\ 6 \\\\ -3 \\end{pmatrix}",
+        ),
+        (57, "norm([3, 4])", "5", "5"),
+        (
+            58,
+            "polar(2, pi/3)",
+            "1.0000000000000002 + 1.7320508075688772i",
+            "1.0000000000000002 + 1.7320508075688772i",
+        ),
+        (
+            59,
+            "rect(2, pi/3)",
+            "1.0000000000000002 + 1.7320508075688772i",
+            "1.0000000000000002 + 1.7320508075688772i",
+        ),
+    ] {
+        let result = h.expect_input_ok(id, input);
+        assert_eq!(result.text.as_deref(), Some(text), "{input}");
+        assert_eq!(result.latex.as_deref(), Some(latex), "{input}");
+    }
 }
 
 #[test]
@@ -669,13 +815,8 @@ fn protocol_rejections_preserve_session_and_deny_sympy_fallback() {
         return;
     }
     let script = builtin_worker_script("src/cas/worker/julia_worker.py")
-        .expect("Julia embedded worker script")
-        .to_ascii_lowercase();
-    assert!(!script.contains("sympy"), "Julia worker must not use SymPy");
-    assert!(
-        !script.contains("from sage"),
-        "Julia worker must not shell to Sage"
-    );
+        .expect("Julia embedded worker script");
+    assert_no_external_cas_shelling(script);
 
     let mut h = Harness::spawn();
     assert_eq!(h.expect_ready_with_constants(), JULIA_VERSION);
@@ -930,15 +1071,12 @@ fn timeout_returns_structured_error_restarts_and_replays_assignments() {
     if !julia_available() {
         return;
     }
-    let n = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
-    let dir =
-        std::env::temp_dir().join(format!("localcas-julia-timeout-{}-{n}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create timeout temp dir");
+    let dir = TempDir::new("timeout");
     let worker_script = builtin_worker_script("src/cas/worker/julia_worker.py")
         .expect("Julia embedded script")
         .to_string();
-    std::fs::write(dir.join("julia_worker.py"), worker_script).expect("write embedded worker copy");
+    std::fs::write(dir.path.join("julia_worker.py"), worker_script)
+        .expect("write embedded worker copy");
     let source = JULIA_MANIFEST_TOML
         .replace(
             "embedded_script = \"src/cas/worker/julia_worker.py\"",
@@ -949,7 +1087,7 @@ fn timeout_returns_structured_error_restarts_and_replays_assignments() {
             "[worker.env]\nLOCALCAS_JULIA_TIMEOUT_MS = \"500\"\n\n[capabilities]",
         );
     let manifest = load_manifest(&source).expect("modified timeout manifest");
-    let mut h = Harness::spawn_with(manifest, Some(&dir), None);
+    let mut h = Harness::spawn_with(manifest, Some(&dir.path), None);
     assert_eq!(h.expect_ready_with_constants(), JULIA_VERSION);
     assert_eq!(h.expect_input_text(1, "a = 5"), "a = 5");
 
@@ -984,7 +1122,6 @@ fn timeout_returns_structured_error_restarts_and_replays_assignments() {
     assert_eq!(h.expect_input_text(4, "a"), "5");
     assert_eq!(h.expect_input_text(5, "1 + 1"), "2");
     h.bridge.shutdown();
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1046,28 +1183,41 @@ fn cancellation_of_slow_computation_restarts_and_replays_queued_work() {
 
 #[test]
 fn hostile_base_env_is_sanitized_and_discovery_override_and_missing_errors_work() {
-    // Discovery override/missing executable paths work without launching Julia.
     let manifest = julia_manifest();
-    let probe = probe_manifest(&manifest, None).expect("Julia discovery probe");
-    assert_eq!(probe.version.as_deref(), Some(JULIA_VERSION));
-    let detail = probe.detail.expect("probe detail");
-    let target = detail
-        .split_once("Julia target `")
-        .expect("Julia probe detail names target path")
-        .1;
-    let executable = target
-        .split_once('`')
-        .expect("Julia probe target path is backtick-delimited")
-        .0
-        .to_string();
-    let override_probe =
-        probe_manifest(&manifest, Some(&executable)).expect("explicit Julia override probes");
-    assert_eq!(override_probe.version.as_deref(), Some(JULIA_VERSION));
+    let available = julia_available();
+    if available {
+        // Positive discovery/override probes launch Julia, so guard them.
+        let probe = probe_manifest(&manifest, None).expect("Julia discovery probe");
+        assert_eq!(probe.version.as_deref(), Some(JULIA_VERSION));
+        let detail = probe.detail.expect("probe detail");
+        let target = detail
+            .split_once("Julia target `")
+            .expect("Julia probe detail names target path")
+            .1;
+        let executable = target
+            .split_once('`')
+            .expect("Julia probe target path is backtick-delimited")
+            .0
+            .to_string();
+        let override_probe =
+            probe_manifest(&manifest, Some(&executable)).expect("explicit Julia override probes");
+        assert_eq!(override_probe.version.as_deref(), Some(JULIA_VERSION));
+    }
 
-    let missing_source = JULIA_MANIFEST_TOML.replace(
-        "program_candidates = [\"julia\", \"/usr/bin/julia\"]",
-        "program_candidates = [\"/nonexistent/localcas-julia-bin\"]",
-    );
+    // Negative missing/invalid override checks never require Julia to exist.
+    let missing_source = JULIA_MANIFEST_TOML
+        .replace(
+            "override_env = \"LOCALCAS_JULIA_PATH\"",
+            "override_env = \"LOCALCAS_JULIA_MISSING_TEST_PATH\"",
+        )
+        .replace(
+            "program_env = \"LOCALCAS_JULIA_PATH\"",
+            "program_env = \"LOCALCAS_JULIA_MISSING_TEST_PATH\"",
+        )
+        .replace(
+            "program_candidates = [\"julia\", \"/usr/bin/julia\"]",
+            "program_candidates = [\"/nonexistent/localcas-julia-bin\"]",
+        );
     assert_ne!(missing_source, JULIA_MANIFEST_TOML);
     let missing_manifest =
         load_manifest(&missing_source).expect("missing-target manifest validates");
@@ -1087,18 +1237,12 @@ fn hostile_base_env_is_sanitized_and_discovery_override_and_missing_errors_work(
     );
 
     // An invalid override reports an actionable startup error.
-    let n = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "localcas-julia-invalid-override-{}-{n}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::create_dir_all(&dir);
+    let dir = TempDir::new("invalid-override");
     let handle = BackendHandle::spawn_manifest(
         &manifest,
         None,
         Some("/nonexistent/localcas-julia-override".to_string()),
-        dir.clone(),
+        dir.path.clone(),
         Arc::new(|| {}),
     )
     .expect("spawn handle for invalid override");
@@ -1136,25 +1280,18 @@ fn hostile_base_env_is_sanitized_and_discovery_override_and_missing_errors_work(
         "expected actionable startup Error status; events: {log:#?}"
     );
     handle.shutdown();
-    let _ = std::fs::remove_dir_all(&dir);
 
-    if !julia_available() {
+    if !available {
         return;
     }
 
     // Hostile inherited Julia settings are overridden by the worker's
     // stdlib-only base environment; HOME/PATH stay inherited.
-    let n = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
-    let hostile_dir = std::env::temp_dir().join(format!(
-        "localcas-julia-hostile-env-{}-{n}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&hostile_dir);
-    std::fs::create_dir_all(&hostile_dir).expect("create hostile-env temp dir");
+    let hostile_dir = TempDir::new("hostile-env");
     let worker_script = builtin_worker_script("src/cas/worker/julia_worker.py")
         .expect("Julia embedded script")
         .to_string();
-    std::fs::write(hostile_dir.join("julia_worker.py"), worker_script)
+    std::fs::write(hostile_dir.path.join("julia_worker.py"), worker_script)
         .expect("write embedded worker copy");
     let hostile_source = JULIA_MANIFEST_TOML
         .replace(
@@ -1167,12 +1304,11 @@ fn hostile_base_env_is_sanitized_and_discovery_override_and_missing_errors_work(
         );
     assert_ne!(hostile_source, JULIA_MANIFEST_TOML);
     let hostile_manifest = load_manifest(&hostile_source).expect("hostile-env manifest validates");
-    let mut h = Harness::spawn_with(hostile_manifest, Some(&hostile_dir), None);
+    let mut h = Harness::spawn_with(hostile_manifest, Some(&hostile_dir.path), None);
     assert_eq!(h.expect_ready_with_constants(), JULIA_VERSION);
     assert_eq!(h.expect_input_text(1, "1 + 1"), "2");
     assert_eq!(h.expect_input_text(2, "sin(pi/2)"), "1");
     h.bridge.shutdown();
-    let _ = std::fs::remove_dir_all(&hostile_dir);
 }
 
 #[test]
