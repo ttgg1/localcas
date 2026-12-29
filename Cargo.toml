@@ -45,8 +45,18 @@ path = "tests/sage_bridge.rs"
 required-features = ["sage-tests"]
 
 [[test]]
+name = "cli_sage"
+path = "tests/cli_sage.rs"
+required-features = ["sage-tests"]
+
+[[test]]
 name = "sympy_backend"
 path = "tests/sympy_backend.rs"
+required-features = ["sympy-tests"]
+
+[[test]]
+name = "cli_sympy"
+path = "tests/cli_sympy.rs"
 required-features = ["sympy-tests"]
 
 [[test]]
