@@ -790,8 +790,10 @@ select SageMath in Settings for units and conversions.`
   `[[1, 2], [3, 4]]` and `[1, 2; 3, 4]` both lower to `[1, 2; 3, 4]`,
   `det([1, 2; 3, 4])` lowers to `det([1, 2; 3, 4])`, `inverse(...)` to
   `inv(...)`, `eigenvalues(...)` to `eig(...)`, `polar(2, pi/3)` to
-  `(2*exp(1i*(pi/3)))`, and `rect(2, pi/3)` to
-  `(2*cos(pi/3)+1i*2*sin(pi/3))`. Matrix result
+  `((2)*exp(1i*(pi/3)))`, and `rect(2, pi/3)` to
+  `((2)*cos(pi/3)+1i*(2)*sin(pi/3))`. Compound operands stay grouped, e.g.
+  `polar(1 + 2, pi/3)` and `rect(1 + 1, 0)` render as
+  `((1+2)*exp(1i*(pi/3)))` and `((1+1)*cos(0)+1i*(1+1)*sin(0))`. Matrix result
   cards keep `det`/`inverse`/`eigenvalues`/`transpose` **Next steps**; all
   scalar next steps (Plot, Differentiate, Integrate, Solve = 0) and **Convert
   to…** are hidden. `eigenvectors`, `charpoly`, and vector calculus commands
@@ -2148,8 +2150,8 @@ Details worth knowing:
   named Sage constants are rejected. GNU Octave also supports complex numbers
   and phasors: `i`/`I` lower to `1i`, `conjugate`/`conj` to `conj`,
   `real_part`/`re` to `real`, `imag_part`/`im` to `imag`, `arg` to `arg`,
-  `polar(r, theta)` to `(r*exp(1i*(theta)))`, and `rect(r, theta)` to
-  `(r*cos(theta)+1i*r*sin(theta))`.
+  `polar(r, theta)` to `((r)*exp(1i*(theta)))`, and `rect(r, theta)` to
+  `((r)*cos(theta)+1i*(r)*sin(theta))` with compound operands parenthesized.
 - **Raw Sage**: raw backend code requires the SageMath backend; the SymPy,
   Maxima, Qalculate!, PARI/GP, and GNU Octave backends reject `sage:` input
   with

@@ -2169,8 +2169,8 @@ fn guide_gnu_octave_lowering_examples_match_actual_lowering() {
                 ("det([1,2;3,4])", "det([1, 2; 3, 4])"),
                 ("inverse([1,2;3,4])", "inv([1, 2; 3, 4])"),
                 ("eigenvalues([1,2;3,4])", "eig([1, 2; 3, 4])"),
-                ("polar(2, pi/3)", "(2*exp(1i*(pi/3)))"),
-                ("rect(2, pi/3)", "(2*cos(pi/3)+1i*2*sin(pi/3))"),
+                ("polar(2, pi/3)", "((2)*exp(1i*(pi/3)))"),
+                ("rect(2, pi/3)", "((2)*cos(pi/3)+1i*(2)*sin(pi/3))"),
             ],
         ),
         (

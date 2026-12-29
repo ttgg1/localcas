@@ -145,10 +145,10 @@ re = "real({args})"
 imag_part = "imag({args})"
 im = "imag({args})"
 arg = "arg({args})"
-# Parenthesized because friendly calls are AST atoms; without the outer
-# parentheses `1/polar(...)` or `polar(...)^2` would misbind in Octave.
-polar = "({0}*exp(1i*({1})))"
-rect = "({0}*cos({1})+1i*{0}*sin({1}))"
+# Outer parentheses keep friendly calls atomic in `1/polar(...)` and
+# `polar(...)^2`; inner parentheses keep compound operands from misbinding.
+polar = "(({0})*exp(1i*({1})))"
+rect = "(({0})*cos({1})+1i*({0})*sin({1}))"
 det = "det({args})"
 transpose = "transpose({args})"
 inverse = "inv({args})"

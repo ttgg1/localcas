@@ -3071,8 +3071,8 @@ fn octave_worker_timeout_death_and_replay_restart_without_real_octave() {
             "embedded_script = \"worker.py\"",
         )
         .replace(
-            "args = []",
-            "args = []\n\n[worker.env]\nLOCALCAS_OCTAVE_TIMEOUT_MS = \"150\"",
+            "[capabilities]",
+            "[worker.env]\nLOCALCAS_OCTAVE_TIMEOUT_MS = \"150\"\n\n[capabilities]",
         );
     let manifest = load_manifest(&source).expect("modified octave manifest validates");
     let handle = BackendHandle::spawn_manifest(

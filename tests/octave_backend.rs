@@ -553,6 +553,10 @@ fn evaluates_matrices_vectors_linear_algebra_and_complex() {
         (28, "abs(3 + 4i)", "5"),
         (29, "polar(2, pi/3)", "1 + 1.73205080756888i"),
         (30, "rect(2, pi/3)", "1 + 1.73205080756888i"),
+        (31, "polar(1 + 2, pi/3)", "1.5 + 2.59807621135332i"),
+        (32, "rect(1 + 1, 0)", "2"),
+        (33, "polar(1 + 1, pi/6 + pi/6)", "1 + 1.73205080756888i"),
+        (34, "rect(1 + 1, pi/6 + pi/6)", "1 + 1.73205080756888i"),
     ] {
         let result = h.expect_input_ok(id, input);
         assert_eq!(result.text.as_deref(), Some(expected), "{input}");
@@ -661,8 +665,8 @@ fn timeout_returns_structured_error_restarts_and_replays_assignments() {
             "embedded_script = \"octave_worker.py\"",
         )
         .replace(
-            "args = []",
-            "args = []\n\n[worker.env]\nLOCALCAS_OCTAVE_TIMEOUT_MS = \"50\"",
+            "[capabilities]",
+            "[worker.env]\nLOCALCAS_OCTAVE_TIMEOUT_MS = \"50\"\n\n[capabilities]",
         );
     let manifest = load_manifest(&source).expect("modified timeout manifest");
     let mut h = Harness::spawn_with(manifest, Some(&dir), None);
@@ -763,9 +767,6 @@ fn cancellation_of_slow_computation_restarts_and_replays_queued_work() {
 
 #[test]
 fn invalid_override_reports_actionable_startup_error() {
-    if !octave_available() {
-        return;
-    }
     let manifest = octave_manifest();
     let n = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!(

@@ -251,11 +251,11 @@ assert format_value("[true false]") == (
 )
 assert format_value("[]") == ("[]", "\\begin{pmatrix} \\end{pmatrix}")
 
-clean_error = ns["_clean_octave_error"]
-assert clean_error("syntax error\n\n>>> 1+\n     ^") == "GNU Octave error: syntax error: 1+"
-assert clean_error("index: S must be a string") == "GNU Octave error: index: S must be a string"
-assert clean_error("") == "GNU Octave error: evaluation failed"
-assert clean_error("", "error: singular matrix") == "GNU Octave error: singular matrix"
+friendly_error = ns["_friendly_error_detail"]
+assert friendly_error("syntax error\n\n>>> 1+\n     ^") == "syntax error: 1+"
+assert friendly_error("index: S must be a string") == "index: S must be a string"
+assert friendly_error("") == "evaluation failed"
+assert friendly_error("", "error: singular matrix") == "singular matrix"
 
 validate_code = ns["_validate_code"]
 for good in (

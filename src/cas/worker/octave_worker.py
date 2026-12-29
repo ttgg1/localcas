@@ -662,12 +662,6 @@ def _friendly_error_detail(message, stderr_text=""):
     return "evaluation failed"
 
 
-def _clean_octave_error(message, stderr_text=""):
-    return "GNU Octave error: %s" % (
-        _friendly_error_detail(message, stderr_text),
-    )
-
-
 def _is_number(text):
     return bool(_NUMBER_RE.fullmatch(text))
 
