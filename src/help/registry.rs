@@ -618,7 +618,7 @@ pub(super) static ENTRIES: &[HelpEntry] = &[
         key: "constants",
         title: "Constants",
         category: "Algebra",
-        summary: "Use built-in math constants, declare symbolic constants with name = const, evaluate physical constants with #name (SciPy on SageMath/SymPy, the built-in Qalculate! catalog on Qalculate!), discover them with the # constants picker, and preview recognized constants with a read-only inline help strip; Maxima, PARI/GP, and GNU Octave have no physical constants catalog.",
+        summary: "Use built-in math constants, declare symbolic constants with name = const, evaluate physical constants with #name (SciPy on SageMath/SymPy, the built-in Qalculate! catalog on Qalculate!), discover them with the # constants picker, and preview recognized constants with a read-only inline help strip; Maxima, PARI/GP, GNU Octave, and Julia have no physical constants catalog.",
         syntax: &[
             "<name> = const",
             "<built-in constant>",
