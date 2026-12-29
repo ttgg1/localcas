@@ -48,9 +48,10 @@ pub use export::{
     DEFAULT_LATEX_PREAMBLE, DEFAULT_TYPST_PROGRAM, TYPST_TEMPLATE_MARKER,
 };
 pub use help_panel::{
-    backend_support_note, backend_support_note_with, context_key_for, context_key_for_with_prefix,
-    current_word, help_panel_with_backend_metadata, help_panel_with_backend_metadata_and_note,
-    insert_template, replace_completion, session_var_names, HelpActions, HelpContext,
+    backend_support_note, backend_support_note_with, compact_meta_line, context_key_for,
+    context_key_for_with_prefix, current_word, help_panel_with_backend_metadata,
+    help_panel_with_backend_metadata_and_note, insert_template, replace_completion,
+    session_var_names, split_primary_examples, HelpActions, HelpContext, HelpDetailsState,
 };
 pub use input::recall_history;
 pub use paths::{cache_dir, config_dir, data_dir};
@@ -286,6 +287,7 @@ pub struct LocalCasApp {
     pub history_cursor: Option<usize>,
     pub help_open: bool,
     pub help_explicit_narrow: bool,
+    pub help_details: HelpDetailsState,
     pub focus_input: bool,
     pub replay_warning: Option<String>,
     pub browser: BrowserState,
@@ -406,6 +408,7 @@ impl LocalCasApp {
             history_cursor: None,
             help_open: true,
             help_explicit_narrow: false,
+            help_details: HelpDetailsState::default(),
             focus_input: true,
             replay_warning: None,
             browser,
@@ -542,6 +545,7 @@ impl LocalCasApp {
             history_cursor: None,
             help_open: true,
             help_explicit_narrow: false,
+            help_details: HelpDetailsState::default(),
             focus_input: true,
             replay_warning: None,
             browser,

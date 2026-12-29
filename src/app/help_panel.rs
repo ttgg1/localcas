@@ -23,6 +23,57 @@ impl Default for HelpContext {
     }
 }
 
+/// Synchronized state for the Help panel's collapsed Details disclosure.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HelpDetailsState {
+    visible: bool,
+    entry_key: String,
+    expanded: bool,
+}
+
+impl HelpDetailsState {
+    /// Synchronize with the current Help visibility and active entry key.
+    ///
+    /// Details starts collapsed on first open, whenever the entry key changes,
+    /// and whenever Help closes. The expanded state is preserved for the same
+    /// entry while Help stays visible.
+    pub fn sync(&mut self, visible: bool, entry_key: &str) {
+        if !visible {
+            self.visible = false;
+            self.expanded = false;
+            return;
+        }
+        if !self.visible || self.entry_key != entry_key {
+            self.expanded = false;
+            self.entry_key.clear();
+            self.entry_key.push_str(entry_key);
+        }
+        self.visible = true;
+    }
+
+    pub fn expanded(&self) -> bool {
+        self.expanded
+    }
+
+    pub fn set_expanded(&mut self, expanded: bool) {
+        self.expanded = expanded;
+    }
+}
+
+/// Number of example buttons shown in the compact Help panel before Details.
+pub const PRIMARY_EXAMPLE_LIMIT: usize = 2;
+
+/// One concise meta line for the compact Help panel header.
+pub fn compact_meta_line(category: &str, backend_label: &str) -> String {
+    format!("{category} · {backend_label}")
+}
+
+/// Split examples into the compact primary set and the remaining Details set.
+pub fn split_primary_examples<T>(examples: &[T]) -> (&[T], &[T]) {
+    let split = examples.len().min(PRIMARY_EXAMPLE_LIMIT);
+    examples.split_at(split)
+}
+
 /// Actions collected while rendering the shared help panel.
 ///
 /// The caller applies them after the panel has been drawn (for example in the
@@ -47,8 +98,9 @@ pub fn help_panel(
     ui: &mut egui::Ui,
     context: &HelpContext,
     actions: &mut HelpActions,
+    details: &mut HelpDetailsState,
 ) -> egui::Rect {
-    help_panel_with_backend(ui, context, actions, BackendId::Sage)
+    help_panel_with_backend(ui, context, actions, details, BackendId::Sage)
 }
 
 /// Render the shared contextual help panel with a short active-backend
@@ -57,6 +109,7 @@ pub fn help_panel_with_backend(
     ui: &mut egui::Ui,
     context: &HelpContext,
     actions: &mut HelpActions,
+    details: &mut HelpDetailsState,
     backend: BackendId,
 ) -> egui::Rect {
     let registry = builtin_registry();
@@ -64,7 +117,15 @@ pub fn help_panel_with_backend(
     let capabilities = registry
         .capabilities(backend)
         .unwrap_or_else(|| BackendCapabilities::for_backend(backend));
-    help_panel_with_backend_metadata(ui, context, actions, backend, &display_name, &capabilities)
+    help_panel_with_backend_metadata(
+        ui,
+        context,
+        actions,
+        details,
+        backend,
+        &display_name,
+        &capabilities,
+    )
 }
 
 /// Render the shared contextual help panel using manifest-provided display
@@ -73,6 +134,7 @@ pub fn help_panel_with_backend_metadata(
     ui: &mut egui::Ui,
     context: &HelpContext,
     actions: &mut HelpActions,
+    details: &mut HelpDetailsState,
     backend: BackendId,
     display_name: &str,
     capabilities: &BackendCapabilities,
@@ -81,6 +143,7 @@ pub fn help_panel_with_backend_metadata(
         ui,
         context,
         actions,
+        details,
         backend,
         display_name,
         capabilities,
@@ -90,126 +153,167 @@ pub fn help_panel_with_backend_metadata(
 
 /// Render the shared contextual help panel with an optional manifest-specific
 /// note (for example a manifest-defined constants catalog).
+#[allow(clippy::too_many_arguments)]
 pub fn help_panel_with_backend_metadata_and_note(
     ui: &mut egui::Ui,
     context: &HelpContext,
     actions: &mut HelpActions,
-    backend: BackendId,
+    details: &mut HelpDetailsState,
+    _backend: BackendId,
     display_name: &str,
     capabilities: &BackendCapabilities,
     manifest_note: Option<&str>,
 ) -> egui::Rect {
     let entry = help::entry(context.key).unwrap_or_else(help::quick_start);
     let support_note = backend_support_note_with(display_name, capabilities);
+    let (primary_examples, remaining_examples) = split_primary_examples(entry.examples);
 
     let output = egui::ScrollArea::vertical()
         .id_salt("localcas_help_panel")
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.heading(entry.title);
-            ui.weak(format!(
-                "{} · backend: {}",
-                entry.category, display_name
-            ));
-            if backend != BackendId::Sage {
-                ui.add(egui::Label::new(egui::RichText::new(&support_note).small().weak()).wrap());
-            }
-            if let Some(note) = manifest_note {
-                ui.add(egui::Label::new(egui::RichText::new(note).small().weak()).wrap());
-            }
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(compact_meta_line(entry.category, display_name)).weak(),
+                )
+                .wrap(),
+            );
             ui.add_space(2.0);
             ui.add(egui::Label::new(entry.summary).wrap());
 
             ui.add_space(6.0);
-            if ui
-                .button("Guided tour")
-                .on_hover_text("Replay the guided tour from the beginning")
-                .clicked()
-            {
-                actions.start_tour = true;
-            }
-
-            ui.add_space(8.0);
-            ui.strong("Syntax");
-            for form in entry.syntax {
-                ui.add(egui::Label::new(egui::RichText::new(*form).monospace()).wrap());
-            }
-
-            ui.add_space(8.0);
-            ui.strong("Sage:");
-            ui.add(egui::Label::new(egui::RichText::new(entry.sage_equivalent).monospace()).wrap());
-
-            if !entry.examples.is_empty() {
-                ui.add_space(8.0);
-                ui.strong("Examples");
-                for example in entry.examples {
-                    let button = egui::Button::new(egui::RichText::new(example.input).monospace());
-                    if ui.add(button).clicked() {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .button("Guided tour")
+                    .on_hover_text("Replay the guided tour from the beginning")
+                    .clicked()
+                {
+                    actions.start_tour = true;
+                }
+                for example in primary_examples {
+                    let button =
+                        egui::Button::new(egui::RichText::new(example.input).monospace()).wrap();
+                    if ui
+                        .add(button)
+                        .on_hover_text("Try it: load this example into the editor")
+                        .clicked()
+                    {
                         actions.load_example = Some(example.input.to_string());
                     }
                 }
-            }
-
-            if let Some(note) = entry.note {
-                ui.add_space(8.0);
-                ui.add(egui::Label::new(egui::RichText::new(note).weak()).wrap());
-            }
-
-            ui.add_space(8.0);
-            ui.separator();
-            ui.strong("Collections");
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .button("Browse examples")
-                    .on_hover_text("Open the curated examples catalog")
-                    .clicked()
-                {
-                    actions.open_examples = true;
-                }
-                if ui
-                    .button("Formula collection")
-                    .on_hover_text("Browse the physics & math formula collection")
-                    .clicked()
-                {
-                    actions.open_formulas = true;
-                }
-                if ui
-                    .button("Constants catalog")
-                    .on_hover_text(
-                        "Browse Sage mathematical constants, SciPy physical constants, Qalculate! constants, and manifest-defined constants catalogs",
-                    )
-                    .clicked()
-                {
-                    actions.open_constants = true;
-                }
-                if ui
-                    .button("Guide & reference")
-                    .on_hover_text("Browse the offline in-app Guide and reference topics")
-                    .clicked()
-                {
-                    actions.open_guide = true;
-                }
             });
 
-            ui.add_space(8.0);
-            ui.strong("Templates");
-            ui.horizontal_wrapped(|ui| {
-                for template in help::templates() {
-                    let button = egui::Button::new(template.label);
-                    let response = ui.add(button).on_hover_text(format!(
-                        "Insert `{}` … `{}`",
-                        template.before, template.after
-                    ));
-                    if response.clicked() {
-                        actions.insert_template = Some(template);
-                    }
-                }
-            });
+            ui.add_space(6.0);
+            let was_expanded = details.expanded();
+            let response = ui.scope(|ui| {
+                ui.visuals_mut().collapsing_header_frame = true;
+                egui::CollapsingHeader::new("Details")
+                    .id_salt("localcas_help_details")
+                    .open(Some(was_expanded))
+                    .show_background(true)
+                    .wrap_mode(egui::TextWrapMode::Wrap)
+                    .show(ui, |ui| {
+                        ui.add_space(4.0);
+                        ui.strong("Syntax");
+                        for form in entry.syntax {
+                            ui.add(
+                                egui::Label::new(egui::RichText::new(*form).monospace()).wrap(),
+                            );
+                        }
 
-            if backend == BackendId::Sage {
-                ui.add_space(8.0);
-                ui.separator();
-                ui.add(egui::Label::new(egui::RichText::new(support_note).small().weak()).wrap());
+                        ui.add_space(8.0);
+                        ui.strong("Sage:");
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(entry.sage_equivalent).monospace(),
+                            )
+                            .wrap(),
+                        );
+
+                        if !remaining_examples.is_empty() {
+                            ui.add_space(8.0);
+                            ui.strong("Examples");
+                            for example in remaining_examples {
+                                let button = egui::Button::new(
+                                    egui::RichText::new(example.input).monospace(),
+                                )
+                                .wrap();
+                                if ui.add(button).clicked() {
+                                    actions.load_example = Some(example.input.to_string());
+                                }
+                            }
+                        }
+
+                        if let Some(note) = entry.note {
+                            ui.add_space(8.0);
+                            ui.add(egui::Label::new(egui::RichText::new(note).weak()).wrap());
+                        }
+
+                        ui.add_space(8.0);
+                        ui.separator();
+                        ui.strong("Collections");
+                        ui.horizontal_wrapped(|ui| {
+                            if ui
+                                .button("Browse examples")
+                                .on_hover_text("Open the curated examples catalog")
+                                .clicked()
+                            {
+                                actions.open_examples = true;
+                            }
+                            if ui
+                                .button("Formula collection")
+                                .on_hover_text("Browse the physics & math formula collection")
+                                .clicked()
+                            {
+                                actions.open_formulas = true;
+                            }
+                            if ui
+                                .button("Constants catalog")
+                                .on_hover_text(
+                                    "Browse Sage mathematical constants, SciPy physical constants, Qalculate! constants, and manifest-defined constants catalogs",
+                                )
+                                .clicked()
+                            {
+                                actions.open_constants = true;
+                            }
+                            if ui
+                                .button("Guide & reference")
+                                .on_hover_text("Browse the offline in-app Guide and reference topics")
+                                .clicked()
+                            {
+                                actions.open_guide = true;
+                            }
+                        });
+
+                        ui.add_space(8.0);
+                        ui.strong("Templates");
+                        ui.horizontal_wrapped(|ui| {
+                            for template in help::templates() {
+                                let button = egui::Button::new(template.label);
+                                let response = ui.add(button).on_hover_text(format!(
+                                    "Insert `{}` … `{}`",
+                                    template.before, template.after
+                                ));
+                                if response.clicked() {
+                                    actions.insert_template = Some(template);
+                                }
+                            }
+                        });
+
+                        ui.add_space(8.0);
+                        ui.separator();
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(support_note).weak()).wrap(),
+                        );
+                        if let Some(note) = manifest_note {
+                            ui.add(egui::Label::new(egui::RichText::new(note).weak()).wrap());
+                        }
+                    })
+            });
+            if response.inner.header_response.clicked() {
+                details.set_expanded(!was_expanded);
+                ui.ctx().request_repaint();
             }
         });
     output.inner_rect
@@ -232,7 +336,7 @@ pub fn backend_support_note_with(display_name: &str, capabilities: &BackendCapab
     }
 }
 
-/// Short capability note shown at the top of the shared help panel.
+/// Short capability note shown inside the Details disclosure of the shared help panel.
 pub fn backend_support_note(backend: BackendId) -> String {
     let registry = builtin_registry();
     let display_name = registry.display_name(backend);

@@ -632,6 +632,122 @@ fn guide_covers_all_help_registry_entries() {
 }
 
 #[test]
+fn guide_documents_compact_help_details_state_and_scope() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let mut guide_text = String::new();
+    for doc in documents() {
+        guide_text.push_str(&doc.plain_text());
+        guide_text.push('\n');
+    }
+    let guide_text = normalize(&guide_text);
+    let getting_started = normalize(include_str!("../../docs/guide/getting-started.md"));
+    let browser_settings = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
+    let quick_start_note = normalize(crate::help::quick_start().note.expect("quick_start note"));
+
+    let raw_needles = [
+        "compact",
+        "category · backend",
+        "wrapped summary",
+        "primary actions",
+        "guided tour",
+        "up to two",
+        "one native **details** disclosure collapsed by default",
+        "enter/space",
+        "visible focus",
+        "accessible expanded state",
+        "full syntax",
+        "sage equivalent",
+        "remaining examples",
+        "template chips",
+        "readable",
+        "capability limits",
+        "no duplicate capability",
+        "resets collapsed",
+        "same entry",
+        "layout switches",
+        "rail",
+        "desk",
+        "color schemes",
+        "narrow windows",
+        "f1 entry selection",
+        "unchanged",
+        "does not change narrow desk panel widths (#89)",
+    ];
+    for (source, text) in [
+        ("docs/guide/getting-started.md", &getting_started),
+        ("docs/guide/browser-settings-export.md", &browser_settings),
+        ("quick_start note", &quick_start_note),
+    ] {
+        for needle in raw_needles {
+            assert!(
+                text.contains(needle),
+                "{source} missing compact Help needle {needle:?}"
+            );
+        }
+    }
+
+    for (source, text) in [
+        ("guide content", &guide_text),
+        ("docs/guide/getting-started.md", &getting_started),
+        ("docs/guide/browser-settings-export.md", &browser_settings),
+        ("quick_start note", &quick_start_note),
+    ] {
+        let plain_text = text.replace("**", "").replace('`', "");
+        for needle in [
+            "compact",
+            "category · backend",
+            "wrapped summary",
+            "primary actions",
+            "guided tour",
+            "up to two",
+            "native details disclosure collapsed by default",
+            "enter/space",
+            "visible focus",
+            "accessible expanded state",
+            "full syntax",
+            "sage equivalent",
+            "remaining examples",
+            "template chips",
+            "readable",
+            "capability limits",
+            "no duplicate capability",
+            "resets collapsed",
+            "same entry",
+            "layout switches",
+            "rail",
+            "desk",
+            "color schemes",
+            "narrow windows",
+            "f1 entry selection",
+            "unchanged",
+            "does not change narrow desk panel widths (#89)",
+        ] {
+            assert!(
+                plain_text.contains(needle),
+                "{source} missing compact Help needle {needle:?}"
+            );
+        }
+        for stale in [
+            "all help sections expanded",
+            "expanded by default",
+            "backend: sagemath",
+            "no details disclosure",
+        ] {
+            assert!(
+                !plain_text.contains(stale),
+                "{source} still contains stale compact Help wording {stale:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn guide_documents_result_card_next_steps_and_conversion_picker() {
     fn normalize(text: &str) -> String {
         text.split_whitespace().collect::<Vec<_>>().join(" ")

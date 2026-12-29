@@ -58,6 +58,7 @@ impl LocalCasApp {
             ui,
             &context,
             &mut actions,
+            &mut self.help_details,
             self.active_backend,
             &display_name,
             &capabilities,

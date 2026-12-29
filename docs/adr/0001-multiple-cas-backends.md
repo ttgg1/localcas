@@ -293,7 +293,10 @@ checks disable unsupported families before any worker call:
 
 The UI derives capability behavior from the active capability table instead
 of maintaining a separate hardcoded backend list: Settings shows a capability
-summary, the Help panel shows an active-backend support note, unit picker and
+summary, the compact Help panel names the active backend in its concise
+`Category · Backend` meta line and places the full readable support note and
+capability limits inside its one native **Details** disclosure collapsed by default (no
+duplicate capability paragraph outside **Details**), unit picker and
 Convert-to surfaces show capability notes, next-step actions are filtered,
 quick fixes that need unavailable features are filtered, and result-card copy
 labels follow the entry's producing backend (`Copy Sage`, `Copy SymPy`,
@@ -310,9 +313,10 @@ built-in catalog as Ready. PARI/GP's physical-constants capability is `false`;
 constants catalogs and pickers stay empty with the friendly
 `Physical constants are unavailable in the PARI/GP backend; select SageMath in
 Settings for physical constants.` note and no stale Sage, SciPy, or Qalculate!
-rows. The Help panel shows PARI/GP's unavailable feature families and points to
-SageMath in Settings. GNU Octave's manifest capability table drives the same
-capability summary, Help active-backend note, capability gating, picker notes,
+rows. The Help panel's expanded **Details** shows PARI/GP's unavailable feature
+families and points to SageMath in Settings. GNU Octave's manifest capability
+table drives the same capability summary, Help **Details** capability limits,
+capability gating, picker notes,
 next-step filtering, and copy labels (`Copy Octave`); its unavailable features
 list covers symbolic evaluation, exact rationals, calculus, solving equations,
 ODE/PDE solving, combinatorics, probability distributions, statistics, integral
@@ -320,8 +324,8 @@ transforms, units and conversions, physical constants catalog, plots, raw
 backend code, and advanced Sage-only helpers, while its supported families
 (numeric evaluation, matrices, vectors, complex numbers, session assignments,
 replay) remain available. Julia's manifest capability table drives the same
-capability summary, Help active-backend note, capability gating, picker notes,
-next-step filtering, and copy labels (`Copy Julia`); its unavailable features
+capability summary, Help **Details** capability limits, capability gating,
+picker notes, next-step filtering, and copy labels (`Copy Julia`); its unavailable features
 list covers symbolic evaluation, calculus, solving equations, ODE/PDE solving,
 probability distributions, statistics, integral transforms, units and
 conversions, physical constants catalog, plots, raw backend code, and advanced

@@ -171,6 +171,31 @@ truth/drift tests live in `src/help/tests.rs`, `src/help/guide_tests.rs`, and
 `docs/guide/`, and `docs/adr/0001-multiple-cas-backends.md` in sync when this
 behavior or its UI labels/commands change.
 
+## Compact Help panel and collapsed Details (issue #107)
+
+The shared Help renderer (`src/app/help_panel.rs`) used by Rail and Desk opens
+compact: entry title, one concise `Category · Backend` meta line, wrapped
+normal-size summary, primary actions (**Guided tour** plus up to
+`PRIMARY_EXAMPLE_LIMIT = 2` contextual example buttons in a wrapping row), and
+one native `egui::CollapsingHeader` **Details** disclosure (collapsed by
+default, background/focus treatment, accessible expanded state, Enter/Space
+toggle). Expanded **Details** contains full syntax, Sage equivalent, remaining
+examples (every example reachable exactly once), entry note, Collections
+buttons, template chips, readable backend capability limits, and manifest
+notes; there is no duplicate capability paragraph outside **Details**.
+`HelpDetailsState` resets collapsed on first open, contextual entry/context-key
+change, and close/reopen (including F1 narrow reopen), and preserves expanded
+state for the same entry across frames and Rail/Desk layout switches. F1 entry
+selection, focus, click, example/template, and Guided tour behavior stay
+unchanged. Scope is Help presentation only: it does not fix narrow Desk panel
+widths (#89), generic Desk truncation/accessibility (#90/#92), or browser
+empty/loading states (#91). Behavior truth and drift tests live in
+`src/help/tests.rs`, `src/help/guide_tests.rs`, and
+`src/app/help_panel_tests.rs`; keep `README.md`, Help quick_start/notes,
+`docs/guide/getting-started.md`, `docs/guide/browser-settings-export.md`, and
+`docs/adr/0001-multiple-cas-backends.md` in sync when compact Help behavior or
+labels change.
+
 ## Build and test
 
 Fast default suite (routine development; does not launch real Sage, SymPy, Maxima, Qalculate!, PARI/GP `gp`, GNU Octave `octave-cli`, or Julia `julia`):
