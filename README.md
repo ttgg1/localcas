@@ -443,7 +443,13 @@ network access.
   capability summary, and `Save switches the active backend to <backend>.` when
   the draft backend differs from the active one. User-manifest load errors are
   summarized in the header, Settings, and Help without blocking built-ins or
-  valid user manifests.
+  valid user manifests. Opening Settings moves focus to the **CAS backend dropdown**
+  and traps `Tab`/`Shift+Tab` within the dialog controls (wrapping at both ends)
+  so obscured background controls cannot receive focus; `Esc`, backdrop click,
+  **Save**, **Cancel**, or **Guided tour** closes Settings and returns focus to
+  the editor. The dialog exposes the accessible name `Settings` and native
+  labels on its controls, including the visible `CAS backend` label for the
+  dropdown.
 - The **CAS backend dropdown** lists all registered backends in registry order:
   the seven built-ins first (`sage`, `sympy`, `maxima`, `qalculate`, `pari_gp`,
   `octave`, `julia`), then user manifests sorted by file name. Each option
@@ -3418,11 +3424,11 @@ and clamps the step index safely; changing color scheme re-themes the callout.
 | Key | Action |
 |---|---|
 | `Enter` | Evaluate input (queued if another calculation is running); always evaluates even while a popup is open; in the result-card **Convert to…** search (when its search field has focus), accepts the highlighted compatible unit |
-| `Esc` | Dismiss the guided tour if active (persists completion); otherwise dismiss the result-card **Convert to…** picker if open (without clearing editor input or the assist popup); otherwise dismiss the assist/completion popup if open; otherwise clear input when the editor is focused (Escape from other focused controls does not clear or steal editor focus) |
+| `Esc` | Close Settings (also via backdrop click) and return focus to the editor if Settings is open; otherwise dismiss the guided tour if active (persists completion); otherwise dismiss the result-card **Convert to…** picker if open (without clearing editor input or the assist popup); otherwise dismiss the assist/completion popup if open; otherwise clear input when the editor is focused (Escape from other focused controls does not clear or steal editor focus) |
 | `Up` / `Down` | Move the highlighted suggestion while a popup is open; otherwise recall previous/next history input |
 | `Ctrl+Space` | Open the completion/unit assist popup when the editor is focused and no popup is open (at a unit position such as `9.81 ` opens the full searchable unit picker); does not duplicate an open popup |
-| `Tab` | When the assist/completion popup is open, accept the highlighted suggestion (clicking a row also accepts it); when no popup is open, move keyboard focus to the next native control |
-| `Shift+Tab` | When the assist/completion popup is open, select the previous suggestion row; when no popup is open, move keyboard focus to the previous native control |
+| `Tab` | When Settings is open, move focus to the next dialog control (wrapping within the dialog); when the assist/completion popup is open, accept the highlighted suggestion (clicking a row also accepts it); when no popup is open, move keyboard focus to the next native control |
+| `Shift+Tab` | When Settings is open, move focus to the previous dialog control (wrapping within the dialog); when the assist/completion popup is open, select the previous suggestion row; when no popup is open, move keyboard focus to the previous native control |
 | `F1` or the **Help** button | Toggle the help panel (collapses automatically on narrow windows; still toggleable); opening starts with **Details** collapsed, and closing resets it |
 | `Enter` / `Space` on focused **Details** | Expand or collapse the Help panel's **Details** disclosure |
 | `Ctrl+,` or the **Settings** button | Open Settings |

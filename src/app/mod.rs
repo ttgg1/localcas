@@ -204,6 +204,8 @@ pub fn run() -> eframe::Result<()> {
 pub struct LocalCasApp {
     pub settings: Settings,
     pub settings_open: bool,
+    settings_focus_pending: bool,
+    settings_modal_was_open: bool,
     pub settings_layout: LayoutMode,
     pub settings_scheme: String,
     pub settings_backend: BackendId,
@@ -330,6 +332,8 @@ impl LocalCasApp {
         Self {
             settings,
             settings_open: false,
+            settings_focus_pending: false,
+            settings_modal_was_open: false,
             settings_layout,
             settings_scheme,
             settings_backend,
@@ -465,6 +469,8 @@ impl LocalCasApp {
         let mut app = Self {
             settings,
             settings_open: false,
+            settings_focus_pending: false,
+            settings_modal_was_open: false,
             settings_layout: LayoutMode::Rail,
             settings_scheme: initial_scheme.id.to_string(),
             settings_backend: BackendId::Sage,
@@ -604,6 +610,9 @@ impl LocalCasApp {
             })
         {
             self.toggle_layout();
+        }
+        if self.settings_open {
+            ctx.memory_mut(|memory| memory.set_modal_layer(chrome::settings_modal_layer()));
         }
         available_width
     }
@@ -951,6 +960,8 @@ impl LocalCasApp {
 
     fn open_settings(&mut self, ctx: &egui::Context) {
         ctx.memory_mut(|memory| memory.surrender_focus(input::input_id()));
+        self.settings_focus_pending = true;
+        self.settings_modal_was_open = true;
         self.settings_layout = self.settings.layout;
         self.settings_scheme = self.settings.color_scheme.clone();
         self.settings_backend = self.settings.backend;
@@ -973,8 +984,10 @@ impl LocalCasApp {
         self.refresh_discovery();
     }
 
-    fn close_settings(&mut self) {
+    fn close_settings(&mut self, ctx: &egui::Context) {
         self.settings_open = false;
+        self.settings_focus_pending = false;
+        self.settings_modal_was_open = false;
         self.settings_usage_status = None;
         self.settings_layout = self.settings.layout;
         self.settings_scheme = self.settings.color_scheme.clone();
@@ -994,6 +1007,7 @@ impl LocalCasApp {
             .unwrap_or_default();
         self.settings_export_clean = self.settings.export_clean;
         self.focus_input = true;
+        ctx.memory_mut(|memory| memory.request_focus(input::input_id()));
     }
 
     fn toggle_layout(&mut self) {

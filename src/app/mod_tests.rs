@@ -1473,6 +1473,163 @@ fn settings_dialog_renders_export_fields_and_cancel_restores_drafts() {
 }
 
 #[test]
+fn settings_keyboard_open_focuses_dialog_control_and_traps_tab_cycle() {
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1100.0, 760.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = true;
+    app.help_explicit_narrow = false;
+    for _ in 0..2 {
+        let _ = full_app_frame(&ctx, &mut app, size, vec![]);
+    }
+    assert!(input_has_focus(&ctx), "editor should start focused");
+
+    let (_, focused) = full_app_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::Comma, egui::Modifiers::COMMAND)],
+    );
+    assert!(app.settings_open, "Ctrl+, should open Settings");
+    let initial = focused.expect("Settings should focus a dialog control immediately");
+    assert_ne!(initial, input::input_id());
+    let modal_layer = egui::Modal::default_area(egui::Id::unique("localcas_settings")).layer();
+    let initial_response = focused_response(&ctx, Some(initial)).expect("focused dialog response");
+    assert_eq!(
+        initial_response.layer_id, modal_layer,
+        "initial focus {initial_response:?} must be in dialog layer"
+    );
+
+    // Tab cycles only through dialog-layer controls (wrapping back to the start).
+    let mut cycle = vec![initial];
+    let mut current = initial;
+    for _ in 0..80 {
+        let (_, focused) = full_app_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        let Some(id) = focused else {
+            continue;
+        };
+        assert_ne!(id, input::input_id());
+        let response = focused_response(&ctx, Some(id)).expect("focused response");
+        assert_eq!(
+            response.layer_id, modal_layer,
+            "Tab focus {response:?} must stay in dialog, not obscured background"
+        );
+        if id != current {
+            current = id;
+            if id == initial {
+                break;
+            }
+            cycle.push(id);
+        }
+    }
+    assert!(
+        cycle.len() >= 3,
+        "Tab did not cycle through dialog controls: {cycle:?}"
+    );
+    assert_eq!(
+        current, initial,
+        "Tab should wrap around to the initial dialog control; cycle {cycle:?}"
+    );
+
+    // Shift+Tab from the initial control wraps to another dialog control.
+    let (_, focused) = full_app_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::SHIFT)],
+    );
+    let previous = focused.unwrap_or_else(|| {
+        full_app_frame(&ctx, &mut app, size, vec![])
+            .1
+            .expect("Shift+Tab should focus a dialog control")
+    });
+    assert_ne!(previous, input::input_id());
+    let response = focused_response(&ctx, Some(previous)).expect("focused response");
+    assert_eq!(
+        response.layer_id, modal_layer,
+        "Shift+Tab focus {response:?} must stay in dialog, not obscured background"
+    );
+}
+
+#[test]
+fn settings_escape_closes_and_returns_focus_to_editor() {
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1100.0, 760.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    set_editor_input_at(&mut app, "2 + 5", 5);
+    for _ in 0..2 {
+        let _ = full_app_frame(&ctx, &mut app, size, vec![]);
+    }
+    assert!(input_has_focus(&ctx), "editor should start focused");
+
+    let _ = full_app_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::Comma, egui::Modifiers::COMMAND)],
+    );
+    assert!(app.settings_open);
+    assert!(!input_has_focus(&ctx), "editor focus should move to dialog");
+
+    let _ = full_app_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(!app.settings_open, "Esc should close Settings");
+    assert_eq!(app.input, "2 + 5", "Esc must not clear editor input");
+    assert!(
+        input_has_focus(&ctx),
+        "closing Settings should return focus to the editor"
+    );
+    let (_, focused) = full_app_frame(&ctx, &mut app, size, vec![]);
+    assert_eq!(focused, Some(input::input_id()));
+    assert!(input_has_focus(&ctx));
+    assert_eq!(app.input, "2 + 5");
+}
+
+#[test]
+fn settings_modal_exposes_dialog_name_and_labelled_backend_control() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let size = egui::vec2(1100.0, 760.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.open_settings(&ctx);
+    let mut update = None;
+    for _ in 0..2 {
+        let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        });
+        update = output.platform_output.accesskit_update.clone();
+        output.drop_without_applying_deltas();
+    }
+    let update = update.expect("accesskit update");
+    let (_, dialog) = find_app_accesskit_node(&update, egui::accesskit::Role::Dialog, "Settings");
+    assert_eq!(dialog.role(), egui::accesskit::Role::Dialog);
+    let (_, combo) = update
+        .nodes
+        .iter()
+        .find(|(_, node)| {
+            node.role() == egui::accesskit::Role::ComboBox && !node.labelled_by().is_empty()
+        })
+        .expect("CAS backend combo should be labelled by its visible label");
+    assert!(
+        combo
+            .labelled_by()
+            .iter()
+            .all(|id| update.nodes.iter().any(|(node_id, _)| node_id == id)),
+        "combo labelled_by must reference existing nodes"
+    );
+}
+
+#[test]
 fn settings_modal_keeps_save_cancel_reachable_and_save_persists_export_fields() {
     for size in [egui::vec2(1100.0, 760.0), egui::vec2(720.0, 520.0)] {
         let ctx = egui::Context::default();
@@ -11385,7 +11542,7 @@ fn user_manifest_load_errors_surface_in_header_settings_and_help_without_blockin
             .any(|text| text.contains("backend.id") || text.contains("missing")),
         "{all:?}"
     );
-    app.close_settings();
+    app.close_settings(&ctx);
 
     app.help_open = true;
     let help = render_help_rail(&ctx, &mut app, egui::vec2(360.0, 900.0), vec![]);
