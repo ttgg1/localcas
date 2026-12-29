@@ -23,6 +23,57 @@ impl Default for HelpContext {
     }
 }
 
+/// Synchronized state for the Help panel's collapsed Details disclosure.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HelpDetailsState {
+    visible: bool,
+    entry_key: String,
+    expanded: bool,
+}
+
+impl HelpDetailsState {
+    /// Synchronize with the current Help visibility and active entry key.
+    ///
+    /// Details starts collapsed on first open, whenever the entry key changes,
+    /// and whenever Help closes. The expanded state is preserved for the same
+    /// entry while Help stays visible.
+    pub fn sync(&mut self, visible: bool, entry_key: &str) {
+        if !visible {
+            self.visible = false;
+            self.expanded = false;
+            return;
+        }
+        if !self.visible || self.entry_key != entry_key {
+            self.expanded = false;
+            self.entry_key.clear();
+            self.entry_key.push_str(entry_key);
+        }
+        self.visible = true;
+    }
+
+    pub fn expanded(&self) -> bool {
+        self.expanded
+    }
+
+    pub fn set_expanded(&mut self, expanded: bool) {
+        self.expanded = expanded;
+    }
+}
+
+/// Number of example buttons shown in the compact Help panel before Details.
+pub const PRIMARY_EXAMPLE_LIMIT: usize = 2;
+
+/// One concise meta line for the compact Help panel header.
+pub fn compact_meta_line(category: &str, backend_label: &str) -> String {
+    format!("{category} · {backend_label}")
+}
+
+/// Split examples into the compact primary set and the remaining Details set.
+pub fn split_primary_examples<T>(examples: &[T]) -> (&[T], &[T]) {
+    let split = examples.len().min(PRIMARY_EXAMPLE_LIMIT);
+    examples.split_at(split)
+}
+
 /// Actions collected while rendering the shared help panel.
 ///
 /// The caller applies them after the panel has been drawn (for example in the

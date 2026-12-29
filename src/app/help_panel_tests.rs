@@ -200,6 +200,97 @@ fn julia_backend_support_note_lists_limits_and_keeps_supported_features() {
     assert!(note.contains("advanced Sage-only helpers"), "{note}");
 }
 
+#[test]
+fn help_details_state_starts_collapsed_on_first_open() {
+    let mut state = HelpDetailsState::default();
+    assert!(!state.expanded());
+    state.sync(true, "quick_start");
+    assert!(!state.expanded());
+
+    state.set_expanded(true);
+    assert!(state.expanded());
+    state.set_expanded(false);
+    assert!(!state.expanded());
+}
+
+#[test]
+fn help_details_state_preserves_expanded_for_same_entry() {
+    let mut state = HelpDetailsState::default();
+    state.sync(true, "int");
+    state.set_expanded(true);
+    for _ in 0..5 {
+        state.sync(true, "int");
+        assert!(state.expanded());
+    }
+}
+
+#[test]
+fn help_details_state_resets_on_entry_key_change() {
+    let mut state = HelpDetailsState::default();
+    state.sync(true, "int");
+    state.set_expanded(true);
+    state.sync(true, "derivative");
+    assert!(!state.expanded());
+
+    state.set_expanded(true);
+    state.sync(true, "derivative");
+    assert!(state.expanded());
+    state.sync(true, "int");
+    assert!(!state.expanded());
+}
+
+#[test]
+fn help_details_state_resets_when_hidden_then_reopened() {
+    let mut state = HelpDetailsState::default();
+    state.sync(true, "int");
+    state.set_expanded(true);
+    state.sync(false, "int");
+    assert!(!state.expanded());
+    state.sync(true, "int");
+    assert!(!state.expanded());
+}
+
+#[test]
+fn help_details_state_stable_across_frames_and_layout_switches() {
+    let mut state = HelpDetailsState::default();
+    state.sync(true, "int");
+    state.set_expanded(true);
+    // Re-rendering through Rail and Desk frames must not reset the same entry.
+    for layout_switch in 0..6 {
+        let key = "int";
+        state.sync(true, key);
+        assert!(state.expanded(), "reset at layout frame {layout_switch}");
+    }
+    // Closed Help stays collapsed across repeated hidden frames.
+    for _ in 0..3 {
+        state.sync(false, "int");
+        assert!(!state.expanded());
+    }
+    state.sync(true, "int");
+    assert!(!state.expanded());
+}
+
+#[test]
+fn compact_meta_line_and_primary_examples_helpers() {
+    assert_eq!(
+        compact_meta_line("Calculus", "SageMath"),
+        "Calculus · SageMath"
+    );
+    assert_eq!(
+        compact_meta_line("Getting started", "Qalculate!"),
+        "Getting started · Qalculate!"
+    );
+
+    let empty: &[&str] = &[];
+    assert_eq!(split_primary_examples(empty), (&[][..], &[][..]));
+    let one = ["a"];
+    assert_eq!(split_primary_examples(&one), (&one[..], &[][..]));
+    let two = ["a", "b"];
+    assert_eq!(split_primary_examples(&two), (&two[..], &[][..]));
+    let many = ["a", "b", "c", "d"];
+    assert_eq!(split_primary_examples(&many), (&many[..2], &many[2..]));
+}
+
 fn features_list_contains_unavailable(note: &str, label: &str) -> bool {
     let Some(list) = note
         .split("unavailable features: ")
