@@ -5,6 +5,7 @@ mod chrome;
 mod desk;
 pub mod discovery;
 mod export;
+mod formula_integration;
 pub mod help_panel;
 pub mod input;
 mod paths;
@@ -36,6 +37,7 @@ use crate::render::MathRenderer;
 use crate::sage::{BridgeEvent, BridgeHandle, BridgeStatus};
 use discovery::normalize_override_exe;
 pub use discovery::{BackendAvailability, DiscoveryManager, DiscoveryProbe, DiscoveryRequest};
+use formula_integration::{FormulaCalculationRoute, FORMULA_REQUEST_ID_BASE};
 use plot_integration::{ResampleRoute, RESAMPLE_REQUEST_ID_BASE};
 use typst::TypstManager;
 
@@ -296,6 +298,8 @@ pub struct LocalCasApp {
     pub(crate) plot_resample_routes: HashMap<u64, ResampleRoute>,
     pub(crate) next_plot_resample_id: u64,
     pub(crate) plot_clock_ms: Option<u64>,
+    pub(crate) formula_calculation_routes: HashMap<u64, FormulaCalculationRoute>,
+    pub(crate) next_formula_request_id: u64,
     pub history_cursor: Option<usize>,
     pub help_open: bool,
     pub help_explicit_narrow: bool,
@@ -424,6 +428,8 @@ impl LocalCasApp {
             plot_resample_routes: HashMap::new(),
             next_plot_resample_id: RESAMPLE_REQUEST_ID_BASE,
             plot_clock_ms: None,
+            formula_calculation_routes: HashMap::new(),
+            next_formula_request_id: FORMULA_REQUEST_ID_BASE,
             history_cursor: None,
             help_open: true,
             help_explicit_narrow: false,
@@ -568,6 +574,8 @@ impl LocalCasApp {
             plot_resample_routes: HashMap::new(),
             next_plot_resample_id: RESAMPLE_REQUEST_ID_BASE,
             plot_clock_ms: None,
+            formula_calculation_routes: HashMap::new(),
+            next_formula_request_id: FORMULA_REQUEST_ID_BASE,
             history_cursor: None,
             help_open: true,
             help_explicit_narrow: false,
@@ -766,6 +774,10 @@ impl LocalCasApp {
                 // until a Completed/Cancelled event arrives.
                 BackendEvent::Started { .. } => {}
                 BackendEvent::Completed { id, outcome } => {
+                    if let Some(route) = self.formula_calculation_routes.remove(&id) {
+                        self.apply_formula_calculation_outcome(route, outcome);
+                        continue;
+                    }
                     if let Some(route) = self.plot_resample_routes.remove(&id) {
                         self.apply_plot_resample_outcome(route, outcome);
                         continue;
@@ -820,6 +832,10 @@ impl LocalCasApp {
                     }
                 }
                 BackendEvent::Cancelled { id } => {
+                    if let Some(route) = self.formula_calculation_routes.remove(&id) {
+                        self.apply_formula_calculation_cancelled(route);
+                        continue;
+                    }
                     if let Some(route) = self.plot_resample_routes.remove(&id) {
                         self.apply_plot_resample_cancelled(route);
                         continue;
@@ -905,6 +921,7 @@ impl LocalCasApp {
         let cancelled = self.session.cancel_pending();
         self.pending_plot_backgrounds.clear();
         self.cancel_plot_resamples_on_backend_switch();
+        self.cancel_formula_calculations_on_backend_switch();
         self.replay_warning = None;
         let manifest = self.registry.get(backend).cloned();
         if let Some(manifest) = manifest {
@@ -1015,6 +1032,9 @@ impl LocalCasApp {
     pub(super) fn apply_browser_action(&mut self, action: BrowserAction) {
         if action.refresh_constants {
             self.bridge.refresh_constants();
+        }
+        if let Some(request) = action.formula_calculation {
+            self.submit_formula_calculation(request);
         }
         if let Some(input) = action.load_input {
             self.apply_example(&input);

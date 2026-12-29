@@ -514,4 +514,3 @@ Inline and error-card quick-fix buttons are ordinary buttons (not popups or
 autocompletion rows), so `Enter`, `Up`/`Down`, `Tab`, and `Esc` precedence
 above stay unchanged; see **Inline and error-card quick fixes** above for
 click, rewrite, and focus behavior.
-

@@ -2280,6 +2280,7 @@ fn applying_browser_insert_action_loads_constant_without_running_or_auto_focus_l
         load_input: Some("#c".into()),
         close: true,
         refresh_constants: false,
+        formula_calculation: None,
     });
     assert_eq!(app.input, "#c");
     assert!(!app.browser.open);
@@ -2295,6 +2296,7 @@ fn applying_browser_insert_action_loads_constant_without_running_or_auto_focus_l
         load_input: Some("golden_ratio".into()),
         close: true,
         refresh_constants: false,
+        formula_calculation: None,
     });
     assert_eq!(app.input, "golden_ratio");
     assert!(!app.browser.open);

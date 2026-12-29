@@ -1,9 +1,12 @@
-use super::state::{BrowserAction, BrowserState, FormulaEditor};
+use super::state::{BrowserAction, BrowserState, FormulaCalculationRequest, FormulaEditor};
 use super::{insert_formula_action, FORMULA_ROW_HEIGHT, FORMULA_TYPST_ID, TYPST_CONVERTING_STATUS};
 use crate::app::scheme::{accessible_row_child, accessible_row_info, paint_row_focus};
 use crate::app::typst::{TypstOutcome, TypstStatus};
+use crate::cas::BackendFeature;
 use crate::formulas::{
-    self, formula_insert_input, Formula, FormulaVariable, ValidationError, LEVELS,
+    self, formula_insert_input, formula_workbench, workbench_unit_rows, Formula, FormulaVariable,
+    FormulaWorkbench, FormulaWorkbenchSession, FormulaWorkbenchState, ValidationError,
+    WorkbenchStatus, WorkbenchUnit, LEVELS,
 };
 use crate::render::{display_size, MathRenderer, MathStyle, MathTextureState};
 
@@ -255,6 +258,428 @@ fn status_error(status: &str) -> bool {
     lower.contains("could not") || lower.contains("read-only") || lower.contains("failed")
 }
 
+fn expose_workbench_status(ui: &egui::Ui, response: &egui::Response, text: &str) {
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::accesskit::Role::Status, true, text.to_string())
+    });
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.clear_value();
+        node.set_label(text);
+        node.set_description(text);
+    });
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WorkbenchStatusTone {
+    Normal,
+    Pending,
+    Error,
+}
+
+fn workbench_status_text(state: &FormulaWorkbenchState) -> (String, WorkbenchStatusTone) {
+    match &state.status {
+        WorkbenchStatus::Idle => (
+            "Ready: enter values and press Calculate.".to_string(),
+            WorkbenchStatusTone::Normal,
+        ),
+        WorkbenchStatus::Pending => (
+            "Pending: calculating…".to_string(),
+            WorkbenchStatusTone::Pending,
+        ),
+        WorkbenchStatus::Success { text, latex } => {
+            let text = if !text.trim().is_empty() {
+                text.trim().to_string()
+            } else {
+                latex
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or("(empty result)")
+                    .to_string()
+            };
+            (format!("Result: {text}"), WorkbenchStatusTone::Normal)
+        }
+        WorkbenchStatus::Error(message) => {
+            (format!("Error: {message}"), WorkbenchStatusTone::Error)
+        }
+    }
+}
+
+fn unit_combo_ui(
+    ui: &mut egui::Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    accessible_label: &str,
+    selected: &mut String,
+    query: &mut String,
+    expected: &WorkbenchUnit,
+    disabled_message: Option<&str>,
+) -> bool {
+    if expected.is_dimensionless() {
+        let response = ui
+            .add(egui::Label::new(
+                egui::RichText::new(&expected.label).monospace(),
+            ))
+            .on_hover_text("This variable is dimensionless.");
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::accesskit::Role::Label,
+                true,
+                format!("{accessible_label}: {}", expected.label),
+            )
+        });
+        return false;
+    }
+    if let Some(disabled_message) = disabled_message {
+        let response = ui
+            .add(egui::Label::new(
+                egui::RichText::new(selected.as_str()).monospace(),
+            ))
+            .on_hover_text(disabled_message);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::accesskit::Role::ComboBox,
+                false,
+                accessible_label.to_string(),
+            )
+        });
+        ui.ctx().accesskit_node_builder(response.id, |node| {
+            node.set_description(format!(
+                "Current unit {selected}; unit conversion is unavailable for the active backend. {disabled_message}"
+            ));
+        });
+        return false;
+    }
+    let mut changed = false;
+    let combo = egui::ComboBox::from_id_salt(&id_salt)
+        .selected_text(selected.as_str())
+        .width(110.0)
+        .show_ui(ui, |ui| {
+            let search = ui
+                .add(
+                    egui::TextEdit::singleline(query)
+                        .id_salt(("formula-workbench-unit-search", &id_salt))
+                        .hint_text("Search units…")
+                        .desired_width(220.0),
+                )
+                .accessible_name(format!("Search units for {accessible_label}"));
+            search.on_hover_text("Type to filter compatible units; select a unit");
+            let rows = workbench_unit_rows(expected, query);
+            ui.separator();
+            if rows.is_empty() {
+                ui.weak("No compatible units");
+            }
+            for row in rows {
+                let label = if row.detail.is_empty() {
+                    row.display.clone()
+                } else {
+                    format!("{} — {}", row.display, row.detail)
+                };
+                let response = ui
+                    .selectable_label(*selected == row.insert_text, label)
+                    .on_hover_text(format!(
+                        "{} · insert `{}`",
+                        row.description, row.insert_text
+                    ));
+                if response.clicked() {
+                    if *selected != row.insert_text {
+                        *selected = row.insert_text.clone();
+                        changed = true;
+                    }
+                    query.clear();
+                    ui.close();
+                }
+            }
+        });
+    let response = combo.response;
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::accesskit::Role::ComboBox,
+            response.enabled(),
+            accessible_label.to_string(),
+        )
+    });
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_label(accessible_label);
+        node.set_description(format!(
+            "Current unit {}; canonical unit {}. Open to search compatible units.",
+            selected, expected.label
+        ));
+    });
+    changed
+}
+
+fn formula_workbench_ui(
+    ui: &mut egui::Ui,
+    state: &mut BrowserState,
+    formula: &Formula,
+    action: &mut BrowserAction,
+) {
+    let workbench = formula_workbench(formula);
+    let capabilities = state.active_capabilities();
+    let display_name = state.active_display_name().to_string();
+    let units_message = capabilities
+        .unsupported_message_with_backend_name(BackendFeature::UnitsConversions, &display_name);
+    egui::Frame::group(ui.style())
+        .fill(ui.visuals().faint_bg_color)
+        .inner_margin(egui::Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.strong("Formula workbench");
+            });
+            let spec = match workbench {
+                FormulaWorkbench::Available(spec) => *spec,
+                FormulaWorkbench::Unavailable(reason) => {
+                    state.formula_workbench = None;
+                    let text = format!("Workbench unavailable: {reason}");
+                    let response = ui.add(egui::Label::new(text.as_str()).wrap());
+                    response.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::accesskit::Role::Status,
+                            true,
+                            text.clone(),
+                        )
+                    });
+                    return;
+                }
+            };
+        let needs_session = state
+            .formula_workbench
+            .as_ref()
+            .is_none_or(|session| session.formula_id != formula.id || session.spec != spec);
+        if needs_session {
+            state.formula_workbench =
+                Some(FormulaWorkbenchSession::new(formula.id.clone(), spec));
+        }
+        let session = state
+            .formula_workbench
+            .as_mut()
+            .expect("workbench session initialized");
+        let FormulaWorkbenchSession {
+            formula_id,
+            spec,
+            state: wb,
+        } = session;
+        let blocked = !formulas::workbench_backend_supported(spec, &capabilities);
+        ui.weak(format!("Output: {} [{}]", spec.output_symbol, spec.output_unit.label));
+        let preview = wb.preview_expression(spec);
+        ui.label("Substituted expression:");
+        ui.add(egui::Label::new(egui::RichText::new(preview).monospace()).wrap());
+        ui.add_space(4.0);
+        let (status_text, status_tone) = workbench_status_text(wb);
+        let status_color = match status_tone {
+            WorkbenchStatusTone::Normal => None,
+            WorkbenchStatusTone::Pending => Some(ui.visuals().weak_text_color()),
+            WorkbenchStatusTone::Error => Some(ui.visuals().error_fg_color),
+        };
+        let mut rich = egui::RichText::new(status_text.as_str()).strong();
+        if let Some(color) = status_color {
+            rich = rich.color(color);
+        }
+        let status_response = ui.add(egui::Label::new(rich).wrap());
+        expose_workbench_status(ui, &status_response, &status_text);
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Output");
+            ui.monospace(egui::RichText::new(spec.output_symbol.as_str()).strong());
+            if let Some(meaning) = spec.output_meaning.as_deref() {
+                let meaning = meaning.trim();
+                if !meaning.is_empty() {
+                    ui.add(egui::Label::new(format!("— {meaning}")).wrap());
+                }
+            }
+            ui.label("Unit");
+            let output_label = format!(
+                "Output unit for {} ({})",
+                spec.output_symbol,
+                spec.output_meaning.as_deref().unwrap_or("formula output")
+            );
+            if unit_combo_ui(
+                ui,
+                ("formula-workbench-output-unit", formula_id.as_str()),
+                &output_label,
+                &mut wb.output_unit,
+                &mut wb.output_unit_query,
+                &spec.output_unit,
+                blocked.then_some(units_message.as_str()),
+            ) {
+                wb.output_error = None;
+                wb.invalidate();
+            }
+        });
+        if let Some(error) = wb.output_error.clone() {
+            let text = format!("Error: {error}");
+            let response = ui.add(
+                egui::Label::new(egui::RichText::new(text.as_str()).color(ui.visuals().error_fg_color))
+                    .wrap(),
+            );
+            expose_workbench_status(ui, &response, &text);
+        }
+        if blocked {
+            let message = format!(
+                "Unit conversion unavailable in {display_name}: {units_message} Open Settings to select a backend that supports units and conversions."
+            );
+            let response = ui.add(
+                egui::Label::new(egui::RichText::new(message.as_str()).color(ui.visuals().warn_fg_color))
+                    .wrap(),
+            );
+            expose_workbench_status(ui, &response, &message);
+        }
+        ui.add_space(4.0);
+        ui.strong("Inputs");
+        let mut enter_calculate = false;
+        for (index, input_spec) in spec.inputs.iter().enumerate() {
+            let Some(input_state) = wb.inputs.get_mut(index) else {
+                continue;
+            };
+            let current_unit = if blocked {
+                input_spec.unit.label.clone()
+            } else {
+                input_state.unit.clone()
+            };
+            let field_label = format!(
+                "{} ({}) value in {}",
+                input_spec.symbol, input_spec.meaning, current_unit
+            );
+            let unit_label = format!(
+                "Unit for {} ({})",
+                input_spec.symbol, input_spec.meaning
+            );
+            let mut input_changed = false;
+            ui.push_id(("formula-workbench-input", formula_id.as_str(), index), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.monospace(egui::RichText::new(input_spec.symbol.as_str()).strong());
+                    ui.label("—");
+                    ui.add(egui::Label::new(input_spec.meaning.as_str()).wrap());
+                    ui.weak(format!("[{}]", input_spec.unit.label));
+                });
+                ui.horizontal_wrapped(|ui| {
+                    let edit = ui
+                        .add(
+                            egui::TextEdit::singleline(&mut input_state.value)
+                                .id_salt((
+                                    "formula-workbench-input-value",
+                                    formula_id.as_str(),
+                                    input_spec.symbol.as_str(),
+                                ))
+                                .desired_width(120.0)
+                                .hint_text("number"),
+                        )
+                        .accessible_name(field_label.clone());
+                    let response = if let Some(error) = input_state.error.as_deref() {
+                        edit.on_hover_text(error)
+                    } else {
+                        edit
+                    };
+                    if response.changed() {
+                        input_state.error = None;
+                        input_changed = true;
+                    }
+                    let enter_pressed =
+                        ui.input(|input| input.key_pressed(egui::Key::Enter));
+                    if enter_pressed && (response.has_focus() || response.lost_focus()) {
+                        enter_calculate = true;
+                    }
+                    ui.label("Unit");
+                    if unit_combo_ui(
+                        ui,
+                        (
+                            "formula-workbench-input-unit",
+                            formula_id.as_str(),
+                            input_spec.symbol.as_str(),
+                        ),
+                        &unit_label,
+                        &mut input_state.unit,
+                        &mut input_state.unit_query,
+                        &input_spec.unit,
+                        blocked.then_some(units_message.as_str()),
+                    ) {
+                        input_state.error = None;
+                        input_changed = true;
+                    }
+                });
+                if let Some(error) = input_state.error.clone() {
+                    let text = format!("Error: {error}");
+                    let response = ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(text.as_str())
+                                .small()
+                                .color(ui.visuals().error_fg_color),
+                        )
+                        .wrap(),
+                    );
+                    expose_workbench_status(ui, &response, &text);
+                }
+            });
+            if input_changed {
+                wb.invalidate();
+            }
+        }
+        ui.add_space(4.0);
+        let calculate_tooltip = if blocked {
+            units_message.clone()
+        } else {
+            "Evaluate once through the active backend; Enter in a numeric field also calculates"
+                .to_string()
+        };
+        let insert_tooltip = if blocked {
+            units_message.clone()
+        } else {
+            "Load the substituted expression into the main input; does not run or change history"
+                .to_string()
+        };
+        let mut calculate = false;
+        let mut insert = false;
+        ui.horizontal_wrapped(|ui| {
+            let calc_response = ui
+                .add_enabled(!blocked, egui::Button::new("Calculate"))
+                .on_hover_text(calculate_tooltip)
+                .on_disabled_hover_text(units_message.as_str());
+            calculate = calc_response.clicked() || (enter_calculate && !blocked);
+            let insert_response = ui
+                .add_enabled(!blocked, egui::Button::new("Insert into input"))
+                .on_hover_text(insert_tooltip)
+                .on_disabled_hover_text(units_message.as_str());
+            insert = insert_response.clicked();
+        });
+        if calculate || insert {
+            let built = wb.validate_and_build(spec);
+            if calculate {
+                match built {
+                    Ok(input) => {
+                        let token = wb.next_token();
+                        wb.status = WorkbenchStatus::Pending;
+                        action.formula_calculation = Some(FormulaCalculationRequest {
+                            formula_id: formula_id.clone(),
+                            token,
+                            input,
+                        });
+                    }
+                    Err(message) => {
+                        wb.invalidate();
+                        wb.status = WorkbenchStatus::Error(format!(
+                            "Fix the highlighted inputs before calculating: {message}"
+                        ));
+                    }
+                }
+            } else if insert {
+                match built {
+                    Ok(input) => {
+                        action.load_input = Some(input);
+                        action.close = true;
+                    }
+                    Err(message) => {
+                        wb.invalidate();
+                        wb.status = WorkbenchStatus::Error(format!(
+                            "Fix the highlighted inputs before inserting: {message}"
+                        ));
+                    }
+                }
+            }
+        }
+    });
+}
+
 pub(super) fn formula_detail_ui(
     ui: &mut egui::Ui,
     state: &mut BrowserState,
@@ -389,7 +814,14 @@ pub(super) fn formula_detail_ui(
         }
 
         let insert = formula_insert_input(&formula);
-        let insert_resp = ui.add_enabled(insert.is_some(), egui::Button::new("Insert into input"));
+        let workbench_available =
+            matches!(formula_workbench(&formula), FormulaWorkbench::Available(_));
+        let insert_label = if workbench_available {
+            "Insert example"
+        } else {
+            "Insert into input"
+        };
+        let insert_resp = ui.add_enabled(insert.is_some(), egui::Button::new(insert_label));
         let insert_resp = if insert.is_some() {
             insert_resp.on_hover_text(
                 "Load the friendly example (or sage: equivalent) into the input; does not run",
@@ -469,6 +901,8 @@ pub(super) fn formula_detail_ui(
         );
     }
 
+    ui.add_space(8.0);
+    formula_workbench_ui(ui, state, &formula, action);
     ui.add_space(8.0);
     if !formula.variables.is_empty() {
         ui.strong("Variables");

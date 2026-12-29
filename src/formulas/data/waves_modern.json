@@ -44,7 +44,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "wav-dalembert",
@@ -101,7 +102,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "wav-dispersion-relation",
@@ -145,7 +147,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "v*k",
+  "output_symbol": "omega"
  },
  {
   "id": "wav-sound-fluid-speed",
@@ -187,7 +191,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(B/rho)",
+  "output_symbol": "v"
  },
  {
   "id": "wav-sound-gas-speed",
@@ -250,7 +256,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "sqrt(1.4*8.314*300/0.0289)",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "wav-doppler",
@@ -302,7 +309,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-sound-level",
@@ -346,7 +354,8 @@
    "I_0 = 1.0e-12 W/m^2"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "wav-spherical-intensity",
@@ -389,7 +398,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "P/(4*pi*r^2)",
+  "output_symbol": "I"
  },
  {
   "id": "wav-mach-angle",
@@ -437,7 +448,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "wav-superposition-two",
@@ -486,7 +498,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "wav-standing",
@@ -543,7 +556,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-beats",
@@ -584,7 +598,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "abs(f_1 - f_2)",
+  "output_symbol": "f_beat"
  },
  {
   "id": "wav-string-harmonics",
@@ -633,7 +649,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "n*v/(2*L)",
+  "output_symbol": "f_n"
  },
  {
   "id": "wav-open-pipe-harmonics",
@@ -680,7 +698,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "n*v/(2*L)",
+  "output_symbol": "f_n"
  },
  {
   "id": "wav-closed-pipe-harmonics",
@@ -729,7 +749,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "n*v/(4*L)",
+  "output_symbol": "f_n"
  },
  {
   "id": "wav-law-reflection",
@@ -765,7 +787,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "theta_i",
+  "output_symbol": "theta_r"
  },
  {
   "id": "wav-snell",
@@ -811,7 +835,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "asin(n_1*sin(theta_1)/n_2)",
+  "output_symbol": "theta_2"
  },
  {
   "id": "wav-refractive-index",
@@ -852,7 +878,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "c/v",
+  "output_symbol": "n"
  },
  {
   "id": "wav-critical-angle",
@@ -896,7 +924,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "asin(n_2/n_1)",
+  "output_symbol": "theta_c"
  },
  {
   "id": "wav-brewster",
@@ -937,7 +967,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "atan(n_2/n_1)",
+  "output_symbol": "theta_B"
  },
  {
   "id": "wav-mirror-equation",
@@ -979,7 +1011,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/(1/d_o + 1/d_i)",
+  "output_symbol": "f"
  },
  {
   "id": "wav-mirror-magnification",
@@ -1030,7 +1064,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "wav-mirror-focal",
@@ -1068,7 +1103,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "R/2",
+  "output_symbol": "f"
  },
  {
   "id": "wav-thin-lens",
@@ -1110,7 +1147,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/(1/d_o + 1/d_i)",
+  "output_symbol": "f"
  },
  {
   "id": "wav-lensmaker",
@@ -1156,7 +1195,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/((n - 1)*(1/R_1 - 1/R_2))",
+  "output_symbol": "f"
  },
  {
   "id": "wav-lens-magnification",
@@ -1207,7 +1248,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "wav-lens-power",
@@ -1243,7 +1285,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/f",
+  "output_symbol": "P"
  },
  {
   "id": "wav-double-slit-max",
@@ -1291,7 +1335,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-double-slit-min",
@@ -1339,7 +1384,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-double-slit-intensity",
@@ -1392,7 +1438,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "4*I_0*cos(pi*d*sin(theta)/lambda)^2",
+  "output_symbol": "I"
  },
  {
   "id": "wav-single-slit-min",
@@ -1440,7 +1488,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-diffraction-intensity",
@@ -1498,7 +1547,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-thin-film",
@@ -1549,7 +1599,8 @@
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-grating-max",
@@ -1596,7 +1647,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "wav-grating-resolving",
@@ -1648,7 +1700,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "wav-rayleigh-criterion",
@@ -1691,7 +1744,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1.22*lambda/D",
+  "output_symbol": "theta_min"
  },
  {
   "id": "wav-grating-dispersion",
@@ -1743,7 +1798,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "wav-malus-law",
@@ -1784,7 +1840,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "I_0*cos(theta)^2",
+  "output_symbol": "I"
  },
  {
   "id": "wav-unpolarized-half",
@@ -1822,7 +1880,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/2*I_0",
+  "output_symbol": "I"
  },
  {
   "id": "wav-brewster-polarization",
@@ -1869,7 +1929,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-polarization-angle",
@@ -1911,7 +1972,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "atan(E_y/E_x)",
+  "output_symbol": "alpha"
  },
  {
   "id": "wav-photon-energy",
@@ -1964,7 +2027,8 @@
    "h = 6.62607015e-34 J s"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "wav-photoelectric-energy",
@@ -2012,7 +2076,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "h*f - phi",
+  "output_symbol": "K_max"
  },
  {
   "id": "wav-photoelectric-stopping",
@@ -2063,7 +2129,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "wav-photoelectric-threshold",
@@ -2105,7 +2172,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "phi/h",
+  "output_symbol": "f_c"
  },
  {
   "id": "wav-compton-shift",
@@ -2162,7 +2231,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "lambda + h/(m_e*c)*(1 - cos(theta))",
+  "output_symbol": "lambda'"
  },
  {
   "id": "wav-compton-wavelength",
@@ -2211,7 +2282,9 @@
    "lambda_C = 2.42631023867e-12 m"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "h/(m_e*c)",
+  "output_symbol": "lambda_C"
  },
  {
   "id": "wav-photon-momentum",
@@ -2262,7 +2335,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "wav-compton-recoil-energy",
@@ -2315,7 +2389,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "E/(1 + E/(m_e*c^2)*(1 - cos(theta)))",
+  "output_symbol": "E'"
  },
  {
   "id": "wav-de-broglie",
@@ -2356,7 +2432,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "6.62607015e-34/(9.1093837e-31*1e6)",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "h/p",
+  "output_symbol": "lambda"
  },
  {
   "id": "wav-matter-wave-frequency",
@@ -2408,7 +2486,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-de-broglie-momentum",
@@ -2459,7 +2538,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "wav-de-broglie-nonrel",
@@ -2507,7 +2587,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "h/sqrt(2*m*K)",
+  "output_symbol": "lambda"
  },
  {
   "id": "wav-bohr-radius",
@@ -2572,7 +2654,8 @@
    "a_0 = 5.29177210903e-11 m"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-bohr-energy",
@@ -2629,7 +2712,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "wav-rydberg",
@@ -2678,7 +2762,9 @@
    "R_H = 1.09677583e7 1/m"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/(R_H*(1/n_f^2 - 1/n_i^2))",
+  "output_symbol": "lambda"
  },
  {
   "id": "wav-bohr-photon",
@@ -2726,7 +2812,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "(E_ni - E_nf)/h",
+  "output_symbol": "f"
  },
  {
   "id": "wav-bohr-angular-momentum",
@@ -2768,7 +2856,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "n*hbar",
+  "output_symbol": "L"
  },
  {
   "id": "wav-particle-box-energy",
@@ -2822,7 +2912,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "n^2*pi^2*hbar^2/(2*m*L^2)",
+  "output_symbol": "E_n"
  },
  {
   "id": "wav-particle-box-wavefunction",
@@ -2869,7 +2961,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(2/L)*sin(n*pi*x/L)",
+  "output_symbol": "psi_n"
  },
  {
   "id": "wav-harmonic-oscillator-energy",
@@ -2917,7 +3011,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "(n + 1/2)*hbar*omega",
+  "output_symbol": "E_n"
  },
  {
   "id": "wav-harmonic-oscillator-ground",
@@ -2971,7 +3067,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "(m*omega/(pi*hbar))^(1/4)*exp(-m*omega*x^2/(2*hbar))",
+  "output_symbol": "psi_0"
  },
  {
   "id": "wav-tunneling-transmission",
@@ -3034,7 +3132,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-uncertainty-xp",
@@ -3077,7 +3176,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-uncertainty-et",
@@ -3120,7 +3220,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-hydrogen-quantum-numbers",
@@ -3168,7 +3269,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-pauli-exclusion",
@@ -3220,7 +3322,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "wav-spin-magnitude",
@@ -3263,7 +3366,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "hbar*sqrt(s*(s+1))",
+  "output_symbol": "S"
  },
  {
   "id": "wav-bohr-magneton",
@@ -3311,7 +3416,8 @@
    "mu_B = 9.2740100783e-24 J/T"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "wav-zeeman-normal",
@@ -3359,7 +3465,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "mu_B*B*m_l",
+  "output_symbol": "Delta E"
  },
  {
   "id": "wav-zeeman-general",
@@ -3413,7 +3521,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "g_J*mu_B*B*m_J",
+  "output_symbol": "Delta E"
  },
  {
   "id": "wav-radioactive-decay",
@@ -3460,7 +3570,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "N_0*exp(-lambda*t)",
+  "output_symbol": "N"
  },
  {
   "id": "wav-half-life",
@@ -3498,7 +3610,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "ln(2)/lambda",
+  "output_symbol": "T_half"
  },
  {
   "id": "wav-activity",
@@ -3544,7 +3658,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "0.693/(10)*100",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "wav-mean-life",
@@ -3585,7 +3700,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "wav-mass-energy",
@@ -3627,7 +3743,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "1e-3*299792458^2",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "m*c^2",
+  "output_symbol": "E"
  },
  {
   "id": "wav-mass-defect",
@@ -3684,7 +3802,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "Z*m_p + (A - Z)*m_n - m_nuc",
+  "output_symbol": "Delta m"
  },
  {
   "id": "wav-binding-energy",
@@ -3746,7 +3866,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "(Z*m_p + (A - Z)*m_n - m_nuc)*c^2",
+  "output_symbol": "B"
  },
  {
   "id": "wav-binding-per-nucleon",
@@ -3793,7 +3915,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "wav-nuclear-q-value",
@@ -3840,6 +3963,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "(m_reactants - m_products)*c^2",
+  "output_symbol": "Q"
  }
 ]

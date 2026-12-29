@@ -455,4 +455,3 @@ Handshake and evaluation examples:
 Fast fake-worker-backed CLI tests are `cli_stdio`, `cli_serve`, and
 `cli_version`; real-backend CLI tests are gated as `cli_sage` (behind
 `sage-tests`) and `cli_sympy` (behind `sympy-tests`).
-

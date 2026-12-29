@@ -1086,4 +1086,3 @@ directory. User manifests are trusted local configuration because selecting
 one can execute its declared local script/command; only install manifests you
 trust. See `docs/guide/backends.md` for the full schema, protocol, workflow,
 and security details.
-

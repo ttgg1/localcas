@@ -1941,6 +1941,13 @@ fn readme_documents_examples_and_formulas_browser() {
         "read-only",
         "cannot be edited or deleted",
         "RaTeX",
+        "Formula workbench",
+        "output_symbol",
+        "workbench_unavailable",
+        "Substituted expression",
+        "Calculate",
+        "Insert into input",
+        "units_conversions",
     ] {
         assert!(
             readme.contains(needle),

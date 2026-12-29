@@ -43,7 +43,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "rel-lorentz-x",
@@ -104,7 +105,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "rel-lorentz-inverse",
@@ -166,7 +168,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "rel-velocity-addition",
@@ -213,7 +216,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "rel-spacetime-interval",
@@ -269,7 +273,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "rel-time-dilation",
@@ -310,7 +315,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "rel-length-contraction",
@@ -351,7 +357,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "L_0/gamma",
+  "output_symbol": "L"
  },
  {
   "id": "rel-proper-relation",
@@ -404,7 +412,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "rel-momentum",
@@ -450,7 +459,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "gamma*m*v",
+  "output_symbol": "p"
  },
  {
   "id": "rel-energy",
@@ -497,7 +508,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "2*9.1093837e-31*299792458^2",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "gamma*m*c^2",
+  "output_symbol": "E"
  },
  {
   "id": "rel-energy-momentum",
@@ -545,7 +558,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(p^2*c^2 + m^2*c^4)",
+  "output_symbol": "E"
  },
  {
   "id": "rel-kinetic-energy",
@@ -592,7 +607,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "(gamma - 1)*m*c^2",
+  "output_symbol": "K"
  },
  {
   "id": "rel-beta-from-momentum",
@@ -639,7 +656,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "p*c/E",
+  "output_symbol": "beta"
  },
  {
   "id": "rel-doppler-light",
@@ -682,7 +701,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "f_src*sqrt((1 + beta)/(1 - beta))",
+  "output_symbol": "f_obs"
  },
  {
   "id": "rel-redshift",
@@ -720,7 +741,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt((1 + beta)/(1 - beta)) - 1",
+  "output_symbol": "z"
  },
  {
   "id": "rel-doppler-transverse",
@@ -763,7 +786,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "f_src/gamma",
+  "output_symbol": "f_obs"
  },
  {
   "id": "rel-astro-luminosity",
@@ -811,7 +836,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "4*pi*R^2*sigma*T^4",
+  "output_symbol": "L"
  },
  {
   "id": "rel-astro-flux",
@@ -853,7 +880,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "L/(4*pi*d^2)",
+  "output_symbol": "F"
  },
  {
   "id": "rel-astro-distance-modulus",
@@ -894,7 +923,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "rel-astro-magnitude-flux",
@@ -942,7 +972,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "rel-astro-schwarzschild-radius",
@@ -988,7 +1019,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "2*G*M/c^2",
+  "output_symbol": "r_s"
  },
  {
   "id": "rel-astro-hawking-temperature",
@@ -1044,7 +1077,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "hbar*c^3/(8*pi*G*M*k_B)",
+  "output_symbol": "T_H"
  },
  {
   "id": "rel-const-fine-structure",
@@ -1096,7 +1131,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "rel-const-electron-energy",
@@ -1133,7 +1169,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "rel-const-amu-energy",
@@ -1172,7 +1209,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "rel-const-gas-constant",
@@ -1215,7 +1253,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "N_A*k_B",
+  "output_symbol": "R"
  },
  {
   "id": "rel-unit-ev-joule",
@@ -1252,7 +1292,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "rel-unit-angle",
@@ -1288,7 +1329,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "pi/180*30",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "rel-unit-pressure",
@@ -1324,7 +1366,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "rel-trig-pythagorean",
@@ -1356,7 +1399,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "rel-trig-sin-sum",
@@ -1393,7 +1437,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "rel-trig-cos-sum",
@@ -1430,7 +1475,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "rel-trig-double-angle",
@@ -1462,7 +1508,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "rel-trig-euler",
@@ -1498,7 +1545,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "rel-trig-law-cosines",
@@ -1544,7 +1592,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(a^2 + b^2 - 2*a*b*cos(gamma))",
+  "output_symbol": "c"
  },
  {
   "id": "rel-trig-small-angle",
@@ -1576,7 +1626,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "rel-deriv-power",
@@ -1612,7 +1663,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "rel-deriv-product",
@@ -1653,7 +1705,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "rel-deriv-quotient",
@@ -1694,7 +1747,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "rel-deriv-chain",
@@ -1735,7 +1789,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "rel-deriv-elementary",
@@ -1766,7 +1821,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "rel-deriv-second",
@@ -1803,7 +1859,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "rel-int-power",
@@ -1844,7 +1901,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "rel-int-by-parts",
@@ -1880,7 +1938,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "rel-int-exponential",
@@ -1921,7 +1980,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "rel-int-gaussian",
@@ -1957,7 +2017,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  },
  {
   "id": "rel-int-sine",
@@ -1993,7 +2054,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "rel-approx-binomial",
@@ -2029,7 +2091,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "rel-approx-taylor-exp",
@@ -2061,7 +2124,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "rel-approx-stirling",
@@ -2092,7 +2156,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "rel-approx-gamma-low-speed",
@@ -2136,7 +2201,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1 + v^2/(2*c^2)",
+  "output_symbol": "gamma"
  },
  {
   "id": "rel-approx-differential",
@@ -2182,6 +2249,7 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Value units depend on the problem or field, or are outside the offline unit catalog; use the calculator directly with explicit units."
  }
 ]

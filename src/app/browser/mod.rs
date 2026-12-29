@@ -13,7 +13,7 @@ use crate::render::{MathRenderer, MathStyle};
 pub use state::{
     constant_copy_payloads, insert_constant_action, insert_formula_action, load_example_action,
     load_guide_example_action, BrowserAction, BrowserState, BrowserTab, ConstantCopyPayloads,
-    ConstantsLoadState, FormulaEditor, GuideSectionSelection,
+    ConstantsLoadState, FormulaCalculationRequest, FormulaEditor, GuideSectionSelection,
 };
 
 #[cfg(test)]

@@ -304,4 +304,3 @@ seven backends, text wraps in narrow windows and follows active light/dark/
 editor color schemes; narrow Help opens as a drawer with a Close Help button below 900 px, keeping a 360 px minimum Desk center column, while wide Help stays docked. A quiet read-only inline help strip in the input card previews
 recognized command/function/constant/unit metadata while you type, while F1 or
 the Help button still opens this full contextual Help panel.
-

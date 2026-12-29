@@ -2,6 +2,7 @@ use crate::mathlang::ast::{Calculation, Expr};
 use crate::mathlang::diagnostics::{Diagnostic, Span};
 use crate::mathlang::latex::calculation_to_latex;
 pub use crate::mathlang::parser::parse;
+pub use crate::mathlang::parser::parse_unit;
 
 pub mod ast;
 pub mod diagnostics;

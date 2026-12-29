@@ -573,6 +573,44 @@ replay, and capability metadata). `localcas --version`/`-V` remains exact
   `src/help/guide_tests.rs`, and `src/app/help_panel_tests.rs`; keep them in
   sync with CLI/protocol behavior.
 
+## Formula workbench (issue #127)
+
+Built-in formula JSON records in `src/formulas/data/*.json` may carry optional
+backward-compatible `expression` (friendly machine-readable scalar
+expression), `output_symbol` (explicit output variable), and
+`workbench_unavailable` (explicit reason numeric workbench evaluation is
+unavailable) metadata; missing fields keep old/custom formula files valid and
+show a clear unavailable note instead of failing silently. Formulas
+(`src/formulas/workbench.rs`) resolves canonical units with the existing
+offline unit catalog, builds substituted expressions with per-input conversions
+to canonical units and optional output conversion (including affine
+`degC`/`degF`), validates finite locale-independent numbers and compatible
+units inline while preserving entered rows/errors, and gates relation-only,
+differential, vector/tensor, multi-output, reserved-symbol, and non-catalog-unit
+entries with explicit reasons. The Formulas tab detail (`src/app/browser/formulas.rs`)
+renders an inline **Formula workbench** with an output-first substituted
+expression preview/result strip, one numeric field per non-output variable with
+persistent symbol/meaning/unit labels, searchable dimension-compatible unit
+pickers, explicit **Calculate** (or Enter in a field), and **Insert into input**
+(substituted expression through the existing swap/close insertion path).
+Calculations use the normal parser/lowering/worker path once per explicit
+request via synthetic request ids in `src/app/formula_integration.rs`
+(`FORMULA_REQUEST_ID_BASE = 1 << 62`), never create/mutate history, selection,
+or editor state, discard stale/backend-switch responses, and report
+pending/result/error states with AccessKit `Role::Status` nodes and
+non-color-only `Pending:`/`Result:`/`Error:` text. Backends without
+`units_conversions` (SymPy, Maxima, PARI/GP, GNU Octave, Julia) show an
+actionable Settings capability message and disable unit-bearing workbench
+calculation; SageMath and Qalculate! support it. Controls are keyboard
+reachable with visible focus, persistent accessible labels, and wrap without
+clipping at `1280x800` and `720x440` across schemes. Parenthesized expressions
+may contain conversions (`src/mathlang/parser/core.rs` `parse_group`) so
+substituted input conversions compose inside one expression. Behavior truth;
+docs live in `README.md`, `docs/guide/statmechanics-and-formulas.md`,
+`docs/guide/browser-settings-export.md`, and `docs/guide/constants-and-units.md`.
+Fast tests never launch real CAS and live in `src/formulas/tests.rs`,
+`src/app/browser/tests.rs`, and `src/app/formula_integration_tests.rs`.
+
 ## Build and test
 
 Fast default suite (routine development; does not launch real Sage, SymPy, Maxima, Qalculate!, PARI/GP `gp`, GNU Octave `octave-cli`, or Julia `julia`; includes `cli_version`, `cli_stdio`, and `cli_serve`):
