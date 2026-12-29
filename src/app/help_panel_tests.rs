@@ -629,11 +629,29 @@ fn help_panel_quick_start_documents_backend_dropdown_and_discovery() {
     let ctx = egui::Context::default();
     let context = HelpContext::new("quick_start");
     let mut actions = HelpActions::default();
+    let mut details = HelpDetailsState::default();
     let texts = help_panel_texts_sized(
         &ctx,
         &context,
         &mut actions,
-        egui::vec2(360.0, 9000.0),
+        &mut details,
+        egui::vec2(360.0, 20000.0),
+        vec![],
+    );
+    let _ = open_details(
+        &ctx,
+        &context,
+        &mut actions,
+        &mut details,
+        egui::vec2(360.0, 20000.0),
+        texts,
+    );
+    let texts = help_panel_texts_sized(
+        &ctx,
+        &context,
+        &mut actions,
+        &mut details,
+        egui::vec2(360.0, 20000.0),
         vec![],
     );
     let all = texts
@@ -691,11 +709,29 @@ fn help_panel_quick_start_documents_usage_ranked_completions_skeletons_and_reset
     let ctx = egui::Context::default();
     let context = HelpContext::new("quick_start");
     let mut actions = HelpActions::default();
+    let mut details = HelpDetailsState::default();
     let texts = help_panel_texts_sized(
         &ctx,
         &context,
         &mut actions,
-        egui::vec2(4000.0, 12000.0),
+        &mut details,
+        egui::vec2(4000.0, 20000.0),
+        vec![],
+    );
+    let _ = open_details(
+        &ctx,
+        &context,
+        &mut actions,
+        &mut details,
+        egui::vec2(4000.0, 20000.0),
+        texts,
+    );
+    let texts = help_panel_texts_sized(
+        &ctx,
+        &context,
+        &mut actions,
+        &mut details,
+        egui::vec2(4000.0, 20000.0),
         vec![],
     );
     let all = texts
@@ -725,11 +761,29 @@ fn help_panel_quick_start_documents_usage_ranked_completions_skeletons_and_reset
 
     let functions = HelpContext::new("functions");
     let mut actions = HelpActions::default();
+    let mut details = HelpDetailsState::default();
     let texts = help_panel_texts_sized(
         &ctx,
         &functions,
         &mut actions,
-        egui::vec2(4000.0, 12000.0),
+        &mut details,
+        egui::vec2(4000.0, 20000.0),
+        vec![],
+    );
+    let _ = open_details(
+        &ctx,
+        &functions,
+        &mut actions,
+        &mut details,
+        egui::vec2(4000.0, 20000.0),
+        texts,
+    );
+    let texts = help_panel_texts_sized(
+        &ctx,
+        &functions,
+        &mut actions,
+        &mut details,
+        egui::vec2(4000.0, 20000.0),
         vec![],
     );
     let all = texts
@@ -757,7 +811,8 @@ fn help_panel_renders_every_registry_entry_without_actions() {
     for entry in all_entries() {
         egui::__run_test_ui(|ui| {
             let mut actions = HelpActions::default();
-            help_panel(ui, &HelpContext::new(entry.key), &mut actions);
+            let mut details = HelpDetailsState::default();
+            help_panel(ui, &HelpContext::new(entry.key), &mut actions, &mut details);
             assert!(actions.load_example.is_none());
             assert!(actions.insert_template.is_none());
             assert!(!actions.open_examples);
@@ -769,7 +824,13 @@ fn help_panel_renders_every_registry_entry_without_actions() {
     }
     egui::__run_test_ui(|ui| {
         let mut actions = HelpActions::default();
-        help_panel(ui, &HelpContext::new("missing_key"), &mut actions);
+        let mut details = HelpDetailsState::default();
+        help_panel(
+            ui,
+            &HelpContext::new("missing_key"),
+            &mut actions,
+            &mut details,
+        );
         assert!(actions.load_example.is_none());
         assert!(actions.insert_template.is_none());
         assert!(!actions.open_examples);
@@ -797,15 +858,24 @@ fn help_panel_texts(
     ctx: &egui::Context,
     context: &HelpContext,
     actions: &mut HelpActions,
+    details: &mut HelpDetailsState,
     events: Vec<egui::Event>,
 ) -> Vec<(String, egui::Rect)> {
-    help_panel_texts_sized(ctx, context, actions, egui::vec2(320.0, 700.0), events)
+    help_panel_texts_sized(
+        ctx,
+        context,
+        actions,
+        details,
+        egui::vec2(320.0, 700.0),
+        events,
+    )
 }
 
 fn help_panel_texts_sized(
     ctx: &egui::Context,
     context: &HelpContext,
     actions: &mut HelpActions,
+    details: &mut HelpDetailsState,
     size: egui::Vec2,
     events: Vec<egui::Event>,
 ) -> Vec<(String, egui::Rect)> {
@@ -818,7 +888,7 @@ fn help_panel_texts_sized(
         |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("test_help_scroll")
-                .show(ui, |ui| help_panel(ui, context, actions));
+                .show(ui, |ui| help_panel(ui, context, actions, details));
         },
     );
     let mut texts = Vec::new();
@@ -829,21 +899,8 @@ fn help_panel_texts_sized(
     texts
 }
 
-#[test]
-fn help_panel_offers_guided_tour_action_in_shared_panel() {
-    let ctx = egui::Context::default();
-    let context = HelpContext::new("quick_start");
-    let mut actions = HelpActions::default();
-    let texts = help_panel_texts(&ctx, &context, &mut actions, vec![]);
-    assert!(!actions.start_tour);
-    let (_, tour_rect) = texts
-        .iter()
-        .find(|(text, _)| text == "Guided tour")
-        .expect("Guided tour button must be rendered in the shared help panel");
-
-    // Clicking the Guided tour button sets the replay action.
-    let pos = tour_rect.center();
-    for events in [
+fn primary_click_events(pos: egui::Pos2) -> [Vec<egui::Event>; 4] {
+    [
         vec![egui::Event::PointerMoved(pos)],
         vec![egui::Event::PointerButton {
             pos,
@@ -858,9 +915,193 @@ fn help_panel_offers_guided_tour_action_in_shared_panel() {
             modifiers: egui::Modifiers::NONE,
         }],
         vec![],
+    ]
+}
+
+fn open_details(
+    ctx: &egui::Context,
+    context: &HelpContext,
+    actions: &mut HelpActions,
+    details: &mut HelpDetailsState,
+    size: egui::Vec2,
+    initial_texts: Vec<(String, egui::Rect)>,
+) -> Vec<(String, egui::Rect)> {
+    ctx.all_styles_mut(|style| style.animation_time = 0.0);
+    assert!(!details.expanded());
+    let pos = initial_texts
+        .iter()
+        .find(|(text, _)| text == "Details")
+        .expect("Details disclosure must be rendered")
+        .1
+        .center();
+    let mut texts = initial_texts;
+    for events in primary_click_events(pos) {
+        texts = help_panel_texts_sized(ctx, context, actions, details, size, events);
+    }
+    assert!(
+        details.expanded(),
+        "clicking Details must expand the disclosure state"
+    );
+    texts
+}
+
+fn joined_texts(texts: &[(String, egui::Rect)]) -> String {
+    texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn help_panel_compact_default_shows_primary_content_and_hides_verbose_details() {
+    let ctx = egui::Context::default();
+    let context = HelpContext::new("quick_start");
+    let entry = crate::help::entry("quick_start").expect("quick_start entry");
+    let mut actions = HelpActions::default();
+    let mut details = HelpDetailsState::default();
+    let texts = help_panel_texts_sized(
+        &ctx,
+        &context,
+        &mut actions,
+        &mut details,
+        egui::vec2(360.0, 1400.0),
+        vec![],
+    );
+    let all = joined_texts(&texts);
+    assert!(!details.expanded(), "Details must start collapsed");
+    assert!(all.contains(entry.title), "missing title: {all}");
+    assert!(
+        all.contains("Getting started · SageMath"),
+        "missing concise meta line: {all}"
+    );
+    assert!(all.contains(entry.summary), "missing summary: {all}");
+    assert!(all.contains("Guided tour"), "missing Guided tour: {all}");
+    assert!(all.contains("Details"), "missing Details header: {all}");
+    assert!(
+        all.contains(entry.examples[0].input) && all.contains(entry.examples[1].input),
+        "missing primary examples: {all}"
+    );
+    for verbosity in [
+        "Syntax",
+        "Sage:",
+        "Collections",
+        "Templates",
+        "Active backend:",
+        "Implicit multiplication has the same precedence",
+        entry.examples[2].input,
     ] {
+        assert!(
+            !all.contains(verbosity),
+            "collapsed Help leaked verbose content {verbosity:?}: {all}"
+        );
+    }
+}
+
+#[test]
+fn help_panel_details_click_reveals_verbose_content_and_exposes_action_buttons() {
+    let ctx = egui::Context::default();
+    let context = HelpContext::new("quick_start");
+    let entry = crate::help::entry("quick_start").expect("quick_start entry");
+    let size = egui::vec2(360.0, 20000.0);
+    let mut actions = HelpActions::default();
+    let mut details = HelpDetailsState::default();
+    let initial = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, vec![]);
+    let _ = open_details(&ctx, &context, &mut actions, &mut details, size, initial);
+    let texts = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, vec![]);
+    let all = joined_texts(&texts);
+    for expected in [
+        "Syntax",
+        "Sage:",
+        "Collections",
+        "Templates",
+        entry.syntax[0],
+        entry.sage_equivalent,
+        entry.examples[2].input,
+        entry.note.expect("quick_start note"),
+        "Browse examples",
+        "Guide & reference",
+        "Active backend: SageMath — all localcas features are supported.",
+    ] {
+        assert!(
+            all.contains(expected),
+            "expanded Help missing {expected:?}: {all}"
+        );
+    }
+    let primary_count = texts
+        .iter()
+        .filter(|(text, _)| text == entry.examples[0].input)
+        .count();
+    let remaining_count = texts
+        .iter()
+        .filter(|(text, _)| text == entry.examples[2].input)
+        .count();
+    assert_eq!(primary_count, 1, "primary example rendered more than once");
+    assert_eq!(
+        remaining_count, 1,
+        "remaining example rendered more than once"
+    );
+}
+
+#[test]
+fn help_panel_offers_example_actions_outside_and_inside_details() {
+    let ctx = egui::Context::default();
+    let context = HelpContext::new("quick_start");
+    let entry = crate::help::entry("quick_start").expect("quick_start entry");
+    let size = egui::vec2(360.0, 12000.0);
+    let mut actions = HelpActions::default();
+    let mut details = HelpDetailsState::default();
+    let texts = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, vec![]);
+    let primary_pos = texts
+        .iter()
+        .find(|(text, _)| text == entry.examples[0].input)
+        .expect("primary example button")
+        .1
+        .center();
+    for events in primary_click_events(primary_pos) {
+        let _ = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, events);
+    }
+    assert_eq!(
+        actions.load_example.as_deref(),
+        Some(entry.examples[0].input)
+    );
+
+    actions.load_example = None;
+    let initial = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, vec![]);
+    let expanded = open_details(&ctx, &context, &mut actions, &mut details, size, initial);
+    let remaining_pos = expanded
+        .iter()
+        .find(|(text, _)| text == entry.examples[2].input)
+        .expect("remaining example button")
+        .1
+        .center();
+    for events in primary_click_events(remaining_pos) {
+        let _ = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, events);
+    }
+    assert_eq!(
+        actions.load_example.as_deref(),
+        Some(entry.examples[2].input)
+    );
+}
+
+#[test]
+fn help_panel_offers_guided_tour_action_in_shared_panel() {
+    let ctx = egui::Context::default();
+    let context = HelpContext::new("quick_start");
+    let mut actions = HelpActions::default();
+    let mut details = HelpDetailsState::default();
+    let texts = help_panel_texts(&ctx, &context, &mut actions, &mut details, vec![]);
+    assert!(!actions.start_tour);
+    let (_, tour_rect) = texts
+        .iter()
+        .find(|(text, _)| text == "Guided tour")
+        .expect("Guided tour button must be rendered in the shared help panel");
+
+    // Clicking the Guided tour button sets the replay action.
+    let pos = tour_rect.center();
+    for events in primary_click_events(pos) {
         let mut frame_actions = HelpActions::default();
-        let _ = help_panel_texts(&ctx, &context, &mut frame_actions, events);
+        let _ = help_panel_texts(&ctx, &context, &mut frame_actions, &mut details, events);
         actions.start_tour |= frame_actions.start_tour;
     }
     assert!(
@@ -874,8 +1115,10 @@ fn help_panel_offers_constants_catalog_action_next_to_collections() {
     let ctx = egui::Context::default();
     let context = HelpContext::new("quick_start");
     let mut actions = HelpActions::default();
-    let size = egui::vec2(320.0, 6400.0);
-    let texts = help_panel_texts_sized(&ctx, &context, &mut actions, size, vec![]);
+    let mut details = HelpDetailsState::default();
+    let size = egui::vec2(320.0, 20000.0);
+    let initial = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, vec![]);
+    let texts = open_details(&ctx, &context, &mut actions, &mut details, size, initial);
     for label in ["Browse examples", "Formula collection", "Constants catalog"] {
         assert!(
             texts.iter().any(|(text, _)| text == label),
@@ -888,24 +1131,16 @@ fn help_panel_offers_constants_catalog_action_next_to_collections() {
         .find(|(text, _)| text == "Constants catalog")
         .expect("Constants catalog button");
     let pos = constants_rect.center();
-    for events in [
-        vec![egui::Event::PointerMoved(pos)],
-        vec![egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: egui::Modifiers::NONE,
-        }],
-        vec![egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed: false,
-            modifiers: egui::Modifiers::NONE,
-        }],
-        vec![],
-    ] {
+    for events in primary_click_events(pos) {
         let mut frame_actions = HelpActions::default();
-        let _ = help_panel_texts_sized(&ctx, &context, &mut frame_actions, size, events);
+        let _ = help_panel_texts_sized(
+            &ctx,
+            &context,
+            &mut frame_actions,
+            &mut details,
+            size,
+            events,
+        );
         actions.open_constants |= frame_actions.open_constants;
     }
     assert!(
@@ -919,8 +1154,10 @@ fn help_panel_offers_guide_reference_action() {
     let ctx = egui::Context::default();
     let context = HelpContext::new("quick_start");
     let mut actions = HelpActions::default();
-    let size = egui::vec2(320.0, 6400.0);
-    let texts = help_panel_texts_sized(&ctx, &context, &mut actions, size, vec![]);
+    let mut details = HelpDetailsState::default();
+    let size = egui::vec2(320.0, 20000.0);
+    let initial = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, vec![]);
+    let texts = open_details(&ctx, &context, &mut actions, &mut details, size, initial);
     for label in [
         "Browse examples",
         "Formula collection",
@@ -938,28 +1175,117 @@ fn help_panel_offers_guide_reference_action() {
         .find(|(text, _)| text == "Guide & reference")
         .expect("Guide & reference button");
     let pos = guide_rect.center();
-    for events in [
-        vec![egui::Event::PointerMoved(pos)],
-        vec![egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: egui::Modifiers::NONE,
-        }],
-        vec![egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed: false,
-            modifiers: egui::Modifiers::NONE,
-        }],
-        vec![],
-    ] {
+    for events in primary_click_events(pos) {
         let mut frame_actions = HelpActions::default();
-        let _ = help_panel_texts_sized(&ctx, &context, &mut frame_actions, size, events);
+        let _ = help_panel_texts_sized(
+            &ctx,
+            &context,
+            &mut frame_actions,
+            &mut details,
+            size,
+            events,
+        );
         actions.open_guide |= frame_actions.open_guide;
     }
     assert!(
         actions.open_guide,
         "clicking Guide & reference must report the open_guide action"
+    );
+}
+
+fn key_event(key: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+#[test]
+fn help_panel_details_keyboard_toggles_with_enter_and_space() {
+    let ctx = egui::Context::default();
+    let context = HelpContext::new("quick_start");
+    let size = egui::vec2(360.0, 6000.0);
+    let mut actions = HelpActions::default();
+    let mut details = HelpDetailsState::default();
+    let _ = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, vec![]);
+    ctx.all_styles_mut(|style| style.animation_time = 0.0);
+    for _ in 0..12 {
+        let _ = help_panel_texts_sized(
+            &ctx,
+            &context,
+            &mut actions,
+            &mut details,
+            size,
+            vec![key_event(egui::Key::Tab)],
+        );
+        let _ = help_panel_texts_sized(
+            &ctx,
+            &context,
+            &mut actions,
+            &mut details,
+            size,
+            vec![key_event(egui::Key::Enter)],
+        );
+        if details.expanded() {
+            break;
+        }
+    }
+    assert!(
+        details.expanded(),
+        "Tab to Details and Enter must expand it"
+    );
+    let texts = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, vec![]);
+    assert!(
+        joined_texts(&texts).contains("Syntax"),
+        "keyboard-expanded Details must reveal verbose content"
+    );
+    let _ = help_panel_texts_sized(
+        &ctx,
+        &context,
+        &mut actions,
+        &mut details,
+        size,
+        vec![key_event(egui::Key::Space)],
+    );
+    let _ = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, vec![]);
+    assert!(
+        !details.expanded(),
+        "Space on focused Details must collapse it"
+    );
+}
+
+#[test]
+fn help_panel_details_resets_when_context_entry_changes() {
+    let ctx = egui::Context::default();
+    let quick_start = HelpContext::new("quick_start");
+    let integral = HelpContext::new("int");
+    let entry = crate::help::entry("int").expect("int entry");
+    let size = egui::vec2(360.0, 6000.0);
+    let mut actions = HelpActions::default();
+    let mut details = HelpDetailsState::default();
+    let initial =
+        help_panel_texts_sized(&ctx, &quick_start, &mut actions, &mut details, size, vec![]);
+    let _ = open_details(
+        &ctx,
+        &quick_start,
+        &mut actions,
+        &mut details,
+        size,
+        initial,
+    );
+    assert!(details.expanded());
+    let texts = help_panel_texts_sized(&ctx, &integral, &mut actions, &mut details, size, vec![]);
+    assert!(
+        !details.expanded(),
+        "changing contextual Help entry must collapse Details"
+    );
+    let all = joined_texts(&texts);
+    assert!(all.contains(entry.title), "new entry title missing: {all}");
+    assert!(
+        !all.contains(entry.syntax[0]),
+        "changed entry must start collapsed: {all}"
     );
 }

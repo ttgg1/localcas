@@ -172,6 +172,62 @@ fn render_help_rail(
     texts
 }
 
+fn expand_help_details_in_rail(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+) -> Vec<(String, egui::Rect)> {
+    ctx.all_styles_mut(|style| style.animation_time = 0.0);
+    let texts = render_help_rail(ctx, app, size, vec![]);
+    assert!(
+        !texts
+            .iter()
+            .any(|(text, _)| text.starts_with("Active backend:")),
+        "capability note must stay inside Details until expanded: {:?}",
+        texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+    let context = app.current_help_context(ctx);
+    let entry = crate::help::entry(context.key).unwrap_or_else(crate::help::quick_start);
+    let meta = super::compact_meta_line(entry.category, &app.active_display_name());
+    assert!(
+        texts.iter().any(|(text, _)| text == &meta),
+        "compact Help meta line {meta:?} missing; texts: {:?}",
+        texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+    if !app.help_details.expanded() {
+        let pos = texts
+            .iter()
+            .find(|(text, _)| text == "Details")
+            .unwrap_or_else(|| {
+                panic!(
+                    "Details disclosure missing in help rail; texts: {:?}",
+                    texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                )
+            })
+            .1
+            .center();
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_help_rail(ctx, app, size, events);
+        }
+        assert!(
+            app.help_details.expanded(),
+            "clicking Details must expand the help rail disclosure"
+        );
+    }
+    let expanded = render_help_rail(ctx, app, size, vec![]);
+    let note_count = expanded
+        .iter()
+        .filter(|(text, _)| text.starts_with("Active backend:"))
+        .count();
+    assert_eq!(
+        note_count,
+        1,
+        "expanded Help must contain exactly one capability note; texts: {:?}",
+        expanded.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+    expanded
+}
+
 fn click_positions(press: egui::PointerButton, pos: egui::Pos2) -> [Vec<egui::Event>; 4] {
     [
         vec![egui::Event::PointerMoved(pos)],
@@ -918,6 +974,36 @@ fn render_chrome_frame(
     texts
 }
 
+fn expand_help_details_in_chrome(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+) -> Vec<(String, egui::Rect)> {
+    ctx.all_styles_mut(|style| style.animation_time = 0.0);
+    let texts = render_chrome_frame(ctx, app, size, vec![]);
+    if !app.help_details.expanded() {
+        let pos = texts
+            .iter()
+            .find(|(text, _)| text == "Details")
+            .unwrap_or_else(|| {
+                panic!(
+                    "Details disclosure missing in chrome; texts: {:?}",
+                    texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                )
+            })
+            .1
+            .center();
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_chrome_frame(ctx, app, size, events);
+        }
+        assert!(
+            app.help_details.expanded(),
+            "clicking Details must expand the help panel disclosure"
+        );
+    }
+    render_chrome_frame(ctx, app, size, vec![])
+}
+
 #[test]
 fn header_examples_tooltip_mentions_constants_and_opens_examples_tab() {
     let ctx = egui::Context::default();
@@ -966,8 +1052,7 @@ fn help_constants_catalog_button_opens_constants_tab_in_rail_and_desk() {
         app.help_explicit_narrow = false;
         let size = egui::vec2(1280.0, 6800.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
-        let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
-        let texts = render_chrome_frame(&ctx, &mut app, size, vec![]);
+        let texts = expand_help_details_in_chrome(&ctx, &mut app, size);
         let pos = texts
             .iter()
             .find(|(text, _)| text == "Constants catalog")
@@ -1003,8 +1088,7 @@ fn guide_reference_help_button_opens_guide_tab_in_rail_and_desk() {
         app.help_explicit_narrow = false;
         let size = egui::vec2(1280.0, 6800.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
-        let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
-        let texts = render_chrome_frame(&ctx, &mut app, size, vec![]);
+        let texts = expand_help_details_in_chrome(&ctx, &mut app, size);
         let pos = texts
             .iter()
             .find(|(text, _)| text == "Guide & reference")
@@ -4261,7 +4345,8 @@ fn inline_help_strip_keeps_f1_and_contextual_help_intact() {
         HelpContext::new(context_key_for("mean([1, 2, 3, 4])", Some(2)))
     );
     let entry = crate::help::entry(context.key).expect("contextual help entry");
-    let help_texts = render_help_rail(&ctx, &mut app, egui::vec2(1100.0, 1400.0), vec![]);
+    let help_size = egui::vec2(1100.0, 12000.0);
+    let help_texts = render_help_rail(&ctx, &mut app, help_size, vec![]);
     assert!(
         help_texts.iter().any(|(text, _)| text == entry.title),
         "Help panel title missing: {:?}",
@@ -4273,15 +4358,22 @@ fn inline_help_strip_keeps_f1_and_contextual_help_intact() {
         entry.key
     );
     assert!(
-        help_texts.iter().any(|(text, _)| text == entry.syntax[0]),
-        "Help panel syntax missing for {}",
-        entry.key
-    );
-    assert!(
         help_texts
             .iter()
             .any(|(text, _)| text == entry.examples[0].input),
-        "Help panel example missing for {}",
+        "Help panel primary example missing for {}",
+        entry.key
+    );
+    assert!(
+        !help_texts.iter().any(|(text, _)| text == entry.syntax[0]),
+        "Help panel syntax should be collapsed by default for {}",
+        entry.key
+    );
+
+    let help_texts = expand_help_details_in_rail(&ctx, &mut app, help_size);
+    assert!(
+        help_texts.iter().any(|(text, _)| text == entry.syntax[0]),
+        "Help panel syntax missing for {} after expanding Details",
         entry.key
     );
 
@@ -4303,6 +4395,10 @@ fn inline_help_strip_keeps_f1_and_contextual_help_intact() {
             "strip should remain visible after F1 toggle"
         );
     }
+    assert!(
+        !app.help_details.expanded(),
+        "closing and reopening Help must reset Details collapsed"
+    );
 }
 
 fn set_test_scheme(ctx: &egui::Context, app: &mut LocalCasApp, scheme_id: &str) {
@@ -6179,33 +6275,113 @@ fn help_panel_shows_active_backend_limitations_and_keeps_sage_help() {
     use crate::cas::fake::FakeConfig;
 
     let ctx = egui::Context::default();
-    let size = egui::vec2(360.0, 6400.0);
+    let size = egui::vec2(360.0, 12000.0);
     let mut sage_app = LocalCasApp::test_app(&ctx);
-    let texts = render_help_rail(&ctx, &mut sage_app, size, vec![]);
-    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    let collapsed = render_help_rail(&ctx, &mut sage_app, size, vec![]);
+    let collapsed_all: Vec<&str> = collapsed.iter().map(|(text, _)| text.as_str()).collect();
     assert!(
-        all.iter()
-            .any(|text| text.contains("Active backend: SageMath")
-                && text.contains("all localcas features")),
-        "Sage help note missing: {all:?}"
+        collapsed_all.contains(&"Getting started · SageMath"),
+        "concise Sage meta line missing: {collapsed_all:?}"
+    );
+    assert!(
+        !collapsed_all
+            .iter()
+            .any(|text| text.contains("Active backend:")),
+        "capability note must live inside Details: {collapsed_all:?}"
+    );
+    assert!(
+        !collapsed_all.contains(&"Sage:"),
+        "verbose Sage equivalent must live inside Details: {collapsed_all:?}"
+    );
+    let texts = expand_help_details_in_rail(&ctx, &mut sage_app, size);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    let sage_notes: Vec<_> = all
+        .iter()
+        .filter(|text| {
+            text.contains("Active backend: SageMath") && text.contains("all localcas features")
+        })
+        .collect();
+    assert_eq!(
+        sage_notes.len(),
+        1,
+        "Sage help note missing or duplicated: {all:?}"
     );
     assert!(all.contains(&"Sage:"), "Sage help content removed: {all:?}");
 
     let mut sympy_app = LocalCasApp::test_app(&ctx);
     let handle = BackendHandle::fake(FakeConfig::sympy()).0;
     sympy_app.switch_backend(BackendId::SymPy, handle);
-    let texts = render_help_rail(&ctx, &mut sympy_app, size, vec![]);
+    let collapsed = render_help_rail(&ctx, &mut sympy_app, size, vec![]);
+    let collapsed_all: Vec<&str> = collapsed.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        collapsed_all.contains(&"Getting started · SymPy"),
+        "concise SymPy meta line missing: {collapsed_all:?}"
+    );
+    assert!(
+        !collapsed_all
+            .iter()
+            .any(|text| text.contains("Active backend: SymPy")),
+        "capability note must live inside Details: {collapsed_all:?}"
+    );
+    let texts = expand_help_details_in_rail(&ctx, &mut sympy_app, size);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
-    let note = all
+    let notes: Vec<_> = all
         .iter()
-        .find(|text| text.contains("Active backend: SymPy"))
-        .unwrap_or_else(|| panic!("SymPy help note missing: {all:?}"));
+        .filter(|text| text.contains("Active backend: SymPy"))
+        .collect();
+    assert_eq!(
+        notes.len(),
+        1,
+        "SymPy help note missing or duplicated: {all:?}"
+    );
+    let note = notes[0];
     assert!(note.contains("units and conversions"), "{note}");
     assert!(note.contains("plots"), "{note}");
     assert!(note.contains("SageMath in Settings"), "{note}");
     assert!(
         all.contains(&"Sage:"),
         "Sage help content must remain: {all:?}"
+    );
+}
+
+#[test]
+fn help_details_state_persists_across_layouts_and_resets_on_entry_change() {
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1280.0, 1200.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = true;
+    app.help_explicit_narrow = false;
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    assert!(!app.help_details.expanded(), "first open starts collapsed");
+
+    let _ = expand_help_details_in_chrome(&ctx, &mut app, size);
+    assert!(app.help_details.expanded());
+
+    app.settings.layout = LayoutMode::Desk;
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    assert!(
+        app.help_details.expanded(),
+        "expanded Details must survive a Rail-to-Desk layout switch"
+    );
+    app.settings.layout = LayoutMode::Rail;
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    assert!(
+        app.help_details.expanded(),
+        "expanded Details must persist across frames for the same entry"
+    );
+
+    set_editor_input_at(&mut app, "int x^2 dx", 2);
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    assert_eq!(
+        app.current_help_context(&ctx),
+        HelpContext::new("int"),
+        "contextual entry should change to the integral entry"
+    );
+    assert!(
+        !app.help_details.expanded(),
+        "changing contextual Help entry must reset Details collapsed"
     );
 }
 
@@ -6596,8 +6772,8 @@ fn maxima_capability_notes_in_constants_units_pickers_next_steps_and_help() {
     let mut app = LocalCasApp::test_app(&ctx);
     let handle = BackendHandle::fake(FakeConfig::maxima()).0;
     app.switch_backend(BackendId::Maxima, handle);
-    let size = egui::vec2(360.0, 6400.0);
-    let texts = render_help_rail(&ctx, &mut app, size, vec![]);
+    let size = egui::vec2(360.0, 12000.0);
+    let texts = expand_help_details_in_rail(&ctx, &mut app, size);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
     let note = all
         .iter()
@@ -7762,8 +7938,8 @@ fn pari_gp_capability_pickers_next_steps_inline_help_and_quick_fixes() {
     let mut app = LocalCasApp::test_app(&ctx);
     let handle = BackendHandle::fake(FakeConfig::pari_gp()).0;
     app.switch_backend(BackendId::PariGp, handle);
-    let size = egui::vec2(360.0, 6400.0);
-    let texts = render_help_rail(&ctx, &mut app, size, vec![]);
+    let size = egui::vec2(360.0, 12000.0);
+    let texts = expand_help_details_in_rail(&ctx, &mut app, size);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
     let note = all
         .iter()
@@ -8486,8 +8662,8 @@ fn octave_manifest_capability_diagnostics_pickers_quick_fixes_and_layouts() {
     )
     .0;
     app.switch_backend(octave, handle);
-    let size = egui::vec2(360.0, 6400.0);
-    let texts = render_help_rail(&ctx, &mut app, size, vec![]);
+    let size = egui::vec2(360.0, 12000.0);
+    let texts = expand_help_details_in_rail(&ctx, &mut app, size);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
     let note = all
         .iter()
@@ -9325,8 +9501,8 @@ fn julia_manifest_capability_diagnostics_pickers_quick_fixes_and_layouts() {
     )
     .0;
     app.switch_backend(julia, handle);
-    let size = egui::vec2(360.0, 6400.0);
-    let texts = render_help_rail(&ctx, &mut app, size, vec![]);
+    let size = egui::vec2(360.0, 12000.0);
+    let texts = expand_help_details_in_rail(&ctx, &mut app, size);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
     let note = all
         .iter()
@@ -9932,7 +10108,7 @@ fn custom_manifest_backend_settings_persistence_provenance_constants_and_layouts
 
     // Help rail note uses manifest metadata and mentions the manifest catalog.
     app.help_open = true;
-    let texts = render_help_rail(&ctx, &mut app, egui::vec2(360.0, 6400.0), vec![]);
+    let texts = expand_help_details_in_rail(&ctx, &mut app, egui::vec2(360.0, 12000.0));
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
     assert!(
         all.iter()

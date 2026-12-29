@@ -35,6 +35,10 @@ const RAIL_PLOT_MAX_HEIGHT: f32 = 100.0;
 impl LocalCasApp {
     pub(super) fn help_rail_ui(&mut self, ui: &mut egui::Ui) {
         let context = self.current_help_context(ui.ctx());
+        let entry_key = crate::help::entry(context.key)
+            .unwrap_or_else(crate::help::quick_start)
+            .key;
+        self.help_details.sync(self.help_open, entry_key);
         let mut actions = HelpActions::default();
         let registry = self.registry.clone();
         for error in registry.user_errors() {
@@ -58,6 +62,7 @@ impl LocalCasApp {
             ui,
             &context,
             &mut actions,
+            &mut self.help_details,
             self.active_backend,
             &display_name,
             &capabilities,
