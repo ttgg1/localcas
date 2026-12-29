@@ -1250,7 +1250,7 @@ mod tests {
     fn runtime_malformed_lines_and_oversized_output_keep_serving() {
         let behavior = FakeBehavior::immediate(|request| {
             let text = if request.id == 1 {
-                "z".repeat(500)
+                "z".repeat(2000)
             } else {
                 "ok".to_string()
             };
@@ -1265,7 +1265,7 @@ mod tests {
                 error: None,
             })
         });
-        let mut harness = Harness::new(behavior, 30_000, 256);
+        let mut harness = Harness::new(behavior, 30_000, 1024);
         harness.send(hello_line(1));
         harness.send(ReadEvent::Line(b"{broken".to_vec()));
         harness.send(ReadEvent::Oversized);
@@ -1274,6 +1274,12 @@ mod tests {
         harness.send_request(json!({"id": 3, "method": "eval", "params": {"input": "1"}}));
         harness.poll();
         let lines = harness.lines();
+        let ready = lines
+            .iter()
+            .find(|v| v["id"] == 1)
+            .expect("ready within min cap");
+        assert_eq!(ready["ok"], true);
+        assert_eq!(ready["result"]["type"], "ready");
         let broken = lines
             .iter()
             .find(|v| v["id"].is_null() && v["error"]["kind"] == "protocol");

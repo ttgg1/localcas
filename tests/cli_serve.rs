@@ -423,6 +423,10 @@ while IFS= read -r line; do
         *'"code":"fail()"'*)
           printf '%s\n' "{\"type\":\"result\",\"id\":$id,\"ok\":false,\"error\":{\"kind\":\"Error\",\"message\":\"boom\"}}"
           ;;
+        *'"code":"block_late()"'*)
+          late_id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+          setsid sh -c 'sleep 0.8; printf "{\"type\":\"result\",\"id\":%s,\"ok\":true,\"latex\":\"late\",\"text\":\"LATE\",\"stdout\":\"\",\"stderr\":\"\"}\n" "$1" && printf "%s\n" "late-result-sent" >> "$2"' sh "$late_id" '__LOG__' &
+          ;;
         *'"code":"block()"'*)
           ;;
         *'"code":"large()"'*)
@@ -893,8 +897,8 @@ fn serve_cancel_pending_eval_reports_cancelled_orders_reply_replays_and_ignores_
     assert_eq!(assign["id"], 2);
     assert_eq!(assign["ok"], true);
 
-    session.send_json(&eval_request(3, "sage: block()"));
-    worker.wait_log_contains("\"code\":\"block()\"");
+    session.send_json(&eval_request(3, "sage: block_late()"));
+    worker.wait_log_contains("\"code\":\"block_late()\"");
 
     session.send_json(&cancel_request(4, 3));
     let target_cancelled = session.read_json();
@@ -907,6 +911,11 @@ fn serve_cancel_pending_eval_reports_cancelled_orders_reply_replays_and_ignores_
     assert_eq!(cancel["result"]["type"], "cancel");
     assert_eq!(cancel["result"]["target_id"], 3);
     assert_eq!(cancel["result"]["cancelled"], true);
+
+    // Wait until the detached old worker actually emits a stale result for the
+    // cancelled request's internal id; the server must suppress it rather than
+    // emitting a second completion or disrupting the next eval.
+    worker.wait_log_contains("late-result-sent");
 
     // The next response must belong to the new eval, not a late cancelled
     // worker event; replaying `a = 5` restores the session after restart.
@@ -951,8 +960,8 @@ fn serve_eval_timeout_cancels_worker_ignores_late_result_and_stays_usable() {
         sandbox.spawn_serve(&["serve", "--stdio", "--timeout-ms", "300", "--python", &py]);
     handshake(&mut session, 1);
 
-    session.send_json(&eval_request(2, "sage: block()"));
-    worker.wait_log_contains("\"code\":\"block()\"");
+    session.send_json(&eval_request(2, "sage: block_late()"));
+    worker.wait_log_contains("\"code\":\"block_late()\"");
     let timeout = session.read_json_timeout(Duration::from_secs(10));
     assert_eq!(timeout["id"], 2);
     assert_eq!(timeout["ok"], false);
@@ -961,6 +970,11 @@ fn serve_eval_timeout_cancels_worker_ignores_late_result_and_stays_usable() {
         .as_str()
         .expect("timeout message")
         .contains("timed out after 300 ms"));
+
+    // Wait for the detached old worker to emit its stale result after the
+    // timeout/cancel; it must be suppressed and not complete id 2 or corrupt
+    // the next eval.
+    worker.wait_log_contains("late-result-sent");
 
     session.send_json(&eval_request(3, "1 + 2"));
     let next_eval = session.read_json();
@@ -1031,6 +1045,53 @@ fn serve_oversized_output_returns_bounded_error_without_crashing_and_next_reques
     assert_eq!(next["result"]["text"], "2");
 
     session.send_json(&shutdown_request(4));
+    let shutdown = session.read_json();
+    assert_eq!(shutdown["result"]["type"], "shutdown");
+    assert_eq!(session.wait_exit(EXIT_TIMEOUT).code(), Some(0));
+    assert_clean_exit(&session);
+    assert!(session.stderr_text().is_empty());
+    sandbox.assert_no_state_files();
+}
+
+#[test]
+fn serve_handshake_succeeds_at_minimum_max_output_bytes() {
+    let sandbox = Sandbox::new("serve-min-output");
+    let worker = FakeWorker::new();
+    let py = worker.path();
+    let mut session = sandbox.spawn_serve(&[
+        "serve",
+        "--stdio",
+        "--max-output-bytes",
+        "1024",
+        "--python",
+        &py,
+    ]);
+
+    session.send_json(&hello_request(1));
+    let ready_line = session.read_line(READ_TIMEOUT);
+    assert!(
+        ready_line.len() < 1024,
+        "ready line at minimum cap was {} bytes",
+        ready_line.len() + 1
+    );
+    let ready: Value = serde_json::from_str(&ready_line).expect("ready JSON");
+    assert_eq!(ready["id"], 1);
+    assert_eq!(ready["ok"], true);
+    assert_eq!(ready["result"]["type"], "ready");
+
+    session.send_json(&json!({"id": 2, "method": "capabilities"}));
+    let caps_line = session.read_line(READ_TIMEOUT);
+    assert!(
+        caps_line.len() < 1024,
+        "capabilities line at minimum cap was {} bytes",
+        caps_line.len() + 1
+    );
+    let caps: Value = serde_json::from_str(&caps_line).expect("capabilities JSON");
+    assert_eq!(caps["id"], 2);
+    assert_eq!(caps["ok"], true);
+    assert_eq!(caps["result"]["type"], "capabilities");
+
+    session.send_json(&shutdown_request(3));
     let shutdown = session.read_json();
     assert_eq!(shutdown["result"]["type"], "shutdown");
     assert_eq!(session.wait_exit(EXIT_TIMEOUT).code(), Some(0));
@@ -1164,7 +1225,7 @@ fn serve_bad_args_and_missing_stdio_exit_2() {
         &["serve", "--stdio", "--backend", "maxima"],
         &["serve", "--stdio", "--backend", "nope"],
         &["serve", "--stdio", "--timeout-ms", "0"],
-        &["serve", "--stdio", "--max-output-bytes", "255"],
+        &["serve", "--stdio", "--max-output-bytes", "1023"],
         &["serve", "--stdio", "--max-output-bytes", "not-a-number"],
         &[
             "serve",

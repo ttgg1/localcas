@@ -22,8 +22,10 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const REQUEST_LINE_CAP_BYTES: usize = 1_048_576;
 /// Default maximum response line length in bytes (including the newline).
 pub const DEFAULT_MAX_OUTPUT_BYTES: usize = 1_048_576;
-/// Minimum allowed `--max-output-bytes` value.
-pub const MIN_MAX_OUTPUT_BYTES: usize = 256;
+/// Minimum allowed `--max-output-bytes` value. Must be large enough for the
+/// handshake `ready` response (and identical `capabilities` response) with the
+/// serialized capability set; 256 bytes is too small for that envelope.
+pub const MIN_MAX_OUTPUT_BYTES: usize = 1024;
 /// Request ids must be strictly less than this value so they never collide
 /// with the worker supervisor's internal id (`u64::MAX`).
 pub const MAX_REQUEST_ID_EXCLUSIVE: u64 = u64::MAX;
@@ -160,7 +162,7 @@ fn oversized_line(id: Option<u64>, cap: usize) -> Vec<u8> {
     if short.len() <= cap {
         return short;
     }
-    // The documented minimum cap is 256 bytes, well above this envelope, but
+    // The documented minimum cap is 1024 bytes, well above this envelope, but
     // keep the helper bounded even if called with an unusually small cap.
     serialize_error_line(id, CliErrorKind::Oversized, "oversized")
 }

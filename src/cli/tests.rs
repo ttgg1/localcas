@@ -166,7 +166,7 @@ fn clap_parses_serve_stdio_defaults_and_validates_limits() {
         "--timeout-ms",
         "250",
         "--max-output-bytes",
-        "512",
+        "1024",
     ])
     .expect("serve flags parse");
     let Some(Command::Serve(args)) = cli.command else {
@@ -176,9 +176,9 @@ fn clap_parses_serve_stdio_defaults_and_validates_limits() {
     assert_eq!(args.backend, "sympy");
     assert_eq!(args.overrides.override_exe(), Some("/tmp/py"));
     assert_eq!(args.timeout_ms, 250);
-    assert_eq!(args.max_output_bytes, 512);
+    assert_eq!(args.max_output_bytes, 1024);
 
-    for bad in ["0", "100", "255", "nope"] {
+    for bad in ["0", "100", "255", "1023", "nope"] {
         let err = Cli::try_parse_from(["localcas", "serve", "--stdio", "--max-output-bytes", bad])
             .expect_err("invalid max output bytes rejected");
         assert_eq!(err.exit_code(), 2);
