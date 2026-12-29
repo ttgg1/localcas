@@ -27,6 +27,27 @@ mod units;
 #[cfg(test)]
 mod tests;
 
+/// Parse one strict friendly unit expression (for example `m/s^2` or
+/// `J/(kg K)`) into its canonical factor representation.
+pub fn parse_unit(input: &str) -> Result<crate::mathlang::units::UnitExpr, Vec<Diagnostic>> {
+    let tokens = lex(input)?;
+    if tokens.is_empty() {
+        return Err(vec![Diagnostic {
+            span: Span::new(0, input.len()),
+            message: "empty unit expression".to_string(),
+            hint: Some("write a unit such as `m` or `kg m/s^2`".to_string()),
+        }]);
+    }
+    let mut parser = Parser::for_slice(tokens, input.len());
+    let (unit, _span) = parser
+        .parse_unit_expression(units::UnitParseMode::Strict)
+        .map_err(|diagnostic| vec![diagnostic])?;
+    if let Some(token) = parser.peek() {
+        return Err(vec![leftover_diagnostic(token)]);
+    }
+    Ok(unit)
+}
+
 pub fn parse(input: &str) -> Result<Calculation, Vec<Diagnostic>> {
     let trimmed_start = input.trim_start();
     if let Some(rest) = trimmed_start.strip_prefix("sage:") {

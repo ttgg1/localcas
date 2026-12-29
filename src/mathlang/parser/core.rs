@@ -909,7 +909,7 @@ impl Parser {
 
         let previous_guard = self.stop_adjacent_numbers;
         self.stop_adjacent_numbers = false;
-        let inner_result = self.parse_expr();
+        let inner_result = self.parse_expr_with_conversion();
         self.stop_adjacent_numbers = previous_guard;
         let mut inner = inner_result?;
 
@@ -927,7 +927,7 @@ impl Parser {
                 }
 
                 self.stop_adjacent_numbers = false;
-                let rhs_result = self.parse_expr();
+                let rhs_result = self.parse_expr_with_conversion();
                 self.stop_adjacent_numbers = previous_guard;
                 let rhs = rhs_result?;
 

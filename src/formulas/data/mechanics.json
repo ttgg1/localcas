@@ -40,7 +40,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "2*t",
-  "sage_equivalent": "diff(x, t)"
+  "sage_equivalent": "diff(x, t)",
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-kinematics-accel",
@@ -88,7 +89,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-kinematics-const-v",
@@ -135,7 +137,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "3 + 4*2",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "x_0 + v*t",
+  "output_symbol": "x"
  },
  {
   "id": "mech-kinematics-const-a-vel",
@@ -183,7 +187,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "2 + 9.81*3",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "v_0 + a*t",
+  "output_symbol": "v"
  },
  {
   "id": "mech-kinematics-const-a-pos",
@@ -236,7 +242,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "1/2*9.81*3^2",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "x_0 + v_0*t + 1/2*a*t^2",
+  "output_symbol": "x"
  },
  {
   "id": "mech-kinematics-const-a-vx",
@@ -290,7 +298,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(v_0^2 + 2*a*(x - x_0))",
+  "output_symbol": "v"
  },
  {
   "id": "mech-kinematics-avg-v",
@@ -343,7 +353,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-newton-second",
@@ -397,7 +408,8 @@
   ],
   "constants": [],
   "friendly_example": "m*a",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-newton-weight",
@@ -440,7 +452,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "5*9.81",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "m*g",
+  "output_symbol": "W"
  },
  {
   "id": "mech-newton-third",
@@ -477,7 +491,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "mech-newton-apparent-weight",
@@ -527,7 +542,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "5*(9.81 + 2)",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "m*(g + a)",
+  "output_symbol": "N"
  },
  {
   "id": "mech-friction-kinetic",
@@ -568,7 +585,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols collide with reserved calculator names; use the calculator directly."
  },
  {
   "id": "mech-friction-static",
@@ -610,7 +628,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "mech-incline-parallel",
@@ -658,7 +677,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "5*9.81*sin(pi/6)",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "m*g*sin(theta)",
+  "output_symbol": "F_parallel"
  },
  {
   "id": "mech-incline-normal",
@@ -705,7 +726,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "m*g*cos(theta)",
+  "output_symbol": "N"
  },
  {
   "id": "mech-incline-accel",
@@ -753,7 +776,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "g*(sin(theta) - mu_k*cos(theta))",
+  "output_symbol": "a"
  },
  {
   "id": "mech-incline-critical-angle",
@@ -789,7 +814,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "atan(mu_s)",
+  "output_symbol": "theta_c"
  },
  {
   "id": "mech-circular-accel",
@@ -835,7 +862,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "mech-circular-force",
@@ -886,7 +914,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "2*4^2/2",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "mech-circular-period-speed",
@@ -933,7 +962,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "mech-circular-banked-angle",
@@ -981,7 +1011,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "atan(v^2/(r*g))",
+  "output_symbol": "theta"
  },
  {
   "id": "mech-circular-conical-period",
@@ -1028,7 +1060,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "2*pi*sqrt(L*cos(theta)/g)",
+  "output_symbol": "T"
  },
  {
   "id": "mech-work-constant",
@@ -1075,7 +1109,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "F*d*cos(theta)",
+  "output_symbol": "W"
  },
  {
   "id": "mech-work-integral",
@@ -1117,7 +1153,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-work-energy-theorem",
@@ -1164,7 +1201,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/2*m*v_f^2 - 1/2*m*v_i^2",
+  "output_symbol": "W_net"
  },
  {
   "id": "mech-kinetic-energy",
@@ -1206,7 +1245,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "1/2*2*3^2",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/2*m*v^2",
+  "output_symbol": "K"
  },
  {
   "id": "mech-potential-gravity",
@@ -1255,7 +1296,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "2*9.81*5",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "m*g*h",
+  "output_symbol": "U"
  },
  {
   "id": "mech-potential-spring",
@@ -1297,7 +1340,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/2*k*x^2",
+  "output_symbol": "U"
  },
  {
   "id": "mech-power",
@@ -1348,7 +1393,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-mechanical-energy",
@@ -1390,7 +1436,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "K + U",
+  "output_symbol": "E"
  },
  {
   "id": "mech-momentum",
@@ -1431,7 +1479,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "m*v",
+  "output_symbol": "p"
  },
  {
   "id": "mech-impulse-integral",
@@ -1478,7 +1528,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-impulse-average-force",
@@ -1520,7 +1571,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "mech-momentum-conservation",
@@ -1554,7 +1606,8 @@
   ],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "mech-center-of-mass",
@@ -1600,7 +1653,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "mech-rocket-equation",
@@ -1647,7 +1701,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "mech-collision-elastic-v1",
@@ -1701,7 +1756,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "(m_1 - m_2)/(m_1 + m_2)*v_1 + 2*m_2/(m_1 + m_2)*v_2",
+  "output_symbol": "v_1'"
  },
  {
   "id": "mech-collision-elastic-v2",
@@ -1755,7 +1812,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "2*m_1/(m_1 + m_2)*v_1 + (m_2 - m_1)/(m_1 + m_2)*v_2",
+  "output_symbol": "v_2'"
  },
  {
   "id": "mech-collision-inelastic",
@@ -1809,7 +1868,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "(2*3 + 1*0)/(2 + 1)",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "(m_1*v_1 + m_2*v_2)/(m_1 + m_2)",
+  "output_symbol": "v_f"
  },
  {
   "id": "mech-collision-restitution",
@@ -1860,7 +1921,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "mech-collision-energy-loss",
@@ -1914,7 +1976,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/2*m_1*m_2/(m_1 + m_2)*(v_1 - v_2)^2",
+  "output_symbol": "Delta K"
  },
  {
   "id": "mech-rot-omega",
@@ -1955,7 +2019,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-rot-alpha",
@@ -2001,7 +2066,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-rot-const-alpha-omega",
@@ -2050,7 +2116,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "omega_0 + alpha*t",
+  "output_symbol": "omega"
  },
  {
   "id": "mech-rot-const-alpha-theta",
@@ -2104,7 +2172,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "theta_0 + omega_0*t + 1/2*alpha*t^2",
+  "output_symbol": "theta"
  },
  {
   "id": "mech-rot-const-alpha-omega-sq",
@@ -2157,7 +2227,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(omega_0^2 + 2*alpha*(theta - theta_0))",
+  "output_symbol": "omega"
  },
  {
   "id": "mech-rot-kinetic-energy",
@@ -2199,7 +2271,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols collide with reserved calculator names; use the calculator directly."
  },
  {
   "id": "mech-rot-work",
@@ -2240,7 +2313,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "mech-torque-vector",
@@ -2282,7 +2356,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "mech-torque-magnitude",
@@ -2328,7 +2403,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "r*F*sin(theta)",
+  "output_symbol": "tau"
  },
  {
   "id": "mech-torque-newton",
@@ -2382,7 +2459,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-angular-momentum-particle",
@@ -2424,7 +2502,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "mech-angular-momentum-rigid",
@@ -2467,7 +2546,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols collide with reserved calculator names; use the calculator directly."
  },
  {
   "id": "mech-angular-impulse",
@@ -2510,7 +2590,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-angular-momentum-conservation",
@@ -2547,7 +2628,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "mech-inertia-point",
@@ -2590,7 +2672,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "m*r^2",
+  "output_symbol": "I"
  },
  {
   "id": "mech-inertia-hoop",
@@ -2634,7 +2718,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "m*R^2",
+  "output_symbol": "I"
  },
  {
   "id": "mech-inertia-disk",
@@ -2678,7 +2764,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/2*m*R^2",
+  "output_symbol": "I"
  },
  {
   "id": "mech-inertia-sphere",
@@ -2721,7 +2809,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "2/5*m*R^2",
+  "output_symbol": "I"
  },
  {
   "id": "mech-inertia-shell",
@@ -2765,7 +2855,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "2/3*m*R^2",
+  "output_symbol": "I"
  },
  {
   "id": "mech-inertia-rod-center",
@@ -2808,7 +2900,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/12*m*L^2",
+  "output_symbol": "I"
  },
  {
   "id": "mech-inertia-rod-end",
@@ -2852,7 +2946,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/3*m*L^2",
+  "output_symbol": "I"
  },
  {
   "id": "mech-parallel-axis",
@@ -2899,7 +2995,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "I_cm + m*d^2",
+  "output_symbol": "I"
  },
  {
   "id": "mech-gravity-newton",
@@ -2954,7 +3052,9 @@
    "G = 6.67430e-11 m^3/(kg s^2)"
   ],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "G*m_1*m_2/r^2",
+  "output_symbol": "F"
  },
  {
   "id": "mech-gravity-field",
@@ -3003,7 +3103,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "G*M/r^2",
+  "output_symbol": "g"
  },
  {
   "id": "mech-gravity-potential-energy",
@@ -3055,7 +3157,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "-G*M*m/r",
+  "output_symbol": "U"
  },
  {
   "id": "mech-gravity-potential",
@@ -3101,7 +3205,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "-G*M/r",
+  "output_symbol": "Phi"
  },
  {
   "id": "mech-escape-velocity",
@@ -3147,7 +3253,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(2*G*M/R)",
+  "output_symbol": "v_esc"
  },
  {
   "id": "mech-orbital-speed",
@@ -3194,7 +3302,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(G*M/r)",
+  "output_symbol": "v"
  },
  {
   "id": "mech-kepler-third",
@@ -3242,7 +3352,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "sqrt(4*pi^2*(4.2164*10^7)^3/(3.986*10^14))",
-  "sage_equivalent": "4*pi^2*a^3/(G*M)"
+  "sage_equivalent": "4*pi^2*a^3/(G*M)",
+  "expression": "sqrt(4*pi^2/(G*M)*a^3)",
+  "output_symbol": "T"
  },
  {
   "id": "mech-kepler-second",
@@ -3289,7 +3401,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-orbital-energy",
@@ -3342,7 +3455,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "-G*M*m/(2*a)",
+  "output_symbol": "E"
  },
  {
   "id": "mech-shm-x",
@@ -3395,7 +3510,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "A*cos(omega*t + phi)",
+  "output_symbol": "x"
  },
  {
   "id": "mech-shm-omega-spring",
@@ -3439,7 +3556,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "sqrt(100/2)",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(k/m)",
+  "output_symbol": "omega"
  },
  {
   "id": "mech-shm-period-spring",
@@ -3482,7 +3601,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "2*pi*sqrt(2/100)",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "2*pi*sqrt(m/k)",
+  "output_symbol": "T"
  },
  {
   "id": "mech-shm-period-pendulum",
@@ -3524,7 +3645,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "2*pi*sqrt(2/9.81)",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "2*pi*sqrt(L/g)",
+  "output_symbol": "T"
  },
  {
   "id": "mech-shm-energy",
@@ -3568,7 +3691,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/2*k*A^2",
+  "output_symbol": "E"
  },
  {
   "id": "mech-shm-vmax",
@@ -3610,7 +3735,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "A*omega",
+  "output_symbol": "v_max"
  },
  {
   "id": "mech-shm-accel",
@@ -3653,7 +3780,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "-omega^2*x",
+  "output_symbol": "a"
  },
  {
   "id": "mech-damped-eom",
@@ -3706,7 +3835,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-damped-omega",
@@ -3753,7 +3883,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(omega_0^2 - (b/(2*m))^2)",
+  "output_symbol": "omega_d"
  },
  {
   "id": "mech-damped-amplitude",
@@ -3806,7 +3938,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "A_0*exp(-b/(2*m)*t)",
+  "output_symbol": "A"
  },
  {
   "id": "mech-damped-quality-factor",
@@ -3859,7 +3993,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "mech-driven-eom",
@@ -3917,7 +4052,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-driven-amplitude",
@@ -3976,7 +4112,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "F_0/sqrt(m^2*(omega_0^2 - omega^2)^2 + b^2*omega^2)",
+  "output_symbol": "A"
  },
  {
   "id": "mech-resonance-omega",
@@ -4023,7 +4161,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(omega_0^2 - b^2/(2*m^2))",
+  "output_symbol": "omega_r"
  },
  {
   "id": "mech-wave-equation",
@@ -4071,7 +4211,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-wave-speed",
@@ -4124,7 +4265,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "mech-wave-number",
@@ -4171,7 +4313,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
  },
  {
   "id": "mech-wave-harmonic",
@@ -4233,7 +4376,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "A*sin(k*x - omega*t + phi)",
+  "output_symbol": "y"
  },
  {
   "id": "mech-string-wave-speed",
@@ -4276,7 +4421,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(T/mu)",
+  "output_symbol": "v"
  },
  {
   "id": "mech-string-power",
@@ -4330,7 +4477,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/2*mu*v*omega^2*A^2",
+  "output_symbol": "P"
  },
  {
   "id": "mech-wave-intensity-elastic",
@@ -4382,7 +4531,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "1/2*rho*v*omega^2*A^2",
+  "output_symbol": "I"
  },
  {
   "id": "mech-fluid-pressure",
@@ -4423,7 +4574,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "100/2",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "F/A",
+  "output_symbol": "p"
  },
  {
   "id": "mech-fluid-hydrostatic",
@@ -4475,7 +4628,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "p_0 + rho*g*h",
+  "output_symbol": "p"
  },
  {
   "id": "mech-fluid-buoyancy",
@@ -4521,7 +4676,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "rho_f*g*V_sub",
+  "output_symbol": "F_b"
  },
  {
   "id": "mech-fluid-pascal",
@@ -4569,7 +4726,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "mech-fluid-gauge",
@@ -4610,7 +4768,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "p_abs - p_atm",
+  "output_symbol": "p_gauge"
  },
  {
   "id": "mech-fluid-continuity",
@@ -4658,7 +4818,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "mech-fluid-bernoulli",
@@ -4709,7 +4870,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Relation-only or multi-output formula; no single numeric scalar output is defined."
  },
  {
   "id": "mech-fluid-torricelli",
@@ -4751,7 +4913,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": "sqrt(2*9.81*5)",
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "sqrt(2*g*h)",
+  "output_symbol": "v"
  },
  {
   "id": "mech-fluid-reynolds",
@@ -4802,7 +4966,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "rho*v*L/mu",
+  "output_symbol": "Re"
  },
  {
   "id": "mech-fluid-newton-viscosity",
@@ -4849,7 +5015,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "Differential, integral, field, or operator relation; no single numeric scalar output is defined."
  },
  {
   "id": "mech-fluid-poiseuille",
@@ -4902,7 +5069,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "workbench_unavailable": "One or more variable symbols are not plain friendly identifiers; use the calculator directly."
  },
  {
   "id": "mech-fluid-stokes-drag",
@@ -4949,7 +5117,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "6*pi*mu*R*v",
+  "output_symbol": "F_d"
  },
  {
   "id": "mech-fluid-laplace-pressure",
@@ -4993,7 +5163,9 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "2*gamma/R",
+  "output_symbol": "Delta p"
  },
  {
   "id": "mech-fluid-capillary-rise",
@@ -5051,6 +5223,8 @@
   "alternate_forms": [],
   "constants": [],
   "friendly_example": null,
-  "sage_equivalent": null
+  "sage_equivalent": null,
+  "expression": "2*gamma*cos(theta)/(rho*g*r)",
+  "output_symbol": "h"
  }
 ]

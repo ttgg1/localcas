@@ -10,7 +10,7 @@ const UNIT_EXPONENT_HINT: &str =
     "write an integer, signed integer, or rational exponent such as `m^2`, `s^-1`, or `m^(1/2)`";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum UnitParseMode {
+pub(super) enum UnitParseMode {
     QuantitySuffix,
     Strict,
 }
@@ -206,7 +206,10 @@ impl Parser {
         count
     }
 
-    fn parse_unit_expression(&mut self, mode: UnitParseMode) -> ParseResult<(UnitExpr, Span)> {
+    pub(super) fn parse_unit_expression(
+        &mut self,
+        mode: UnitParseMode,
+    ) -> ParseResult<(UnitExpr, Span)> {
         let (mut lhs, first_span) = self.parse_unit_factor()?;
         let start = first_span.start;
         let mut end = first_span.end;

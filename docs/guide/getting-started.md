@@ -108,3 +108,409 @@ Evaluate a scalar expression whose result card offers Plot, Differentiate, Integ
 ```localcas
 x^2 - 1
 ```
+
+## Features
+
+- **Friendly math input with live preview**: integrals, derivatives, limits,
+  Taylor series, numerical methods, ODEs and first-order PDEs, Laplace/Fourier
+  transforms, top-level `==` equation auto-solve shorthand, sums/products,
+  solve, algebra, combinatorics and factorials,
+  probability distributions, statistics and statistical mechanics, units and
+  conversions, vectors and vector calculus, matrices and linear systems,
+  complex numbers and phasors, plots, assignments, symbolic constants,
+  and a raw `sage:` escape hatch.
+- **Local CAS engines (SageMath default, optional SymPy, optional Maxima, optional Qalculate!, optional PARI/GP, optional GNU Octave, optional Julia)**:
+  SageMath is the default backend and supports every localcas feature; SymPy
+  is a second local backend with a documented capability subset (common
+  symbolic/numeric calculus, solve, matrices, vectors, complex numbers,
+  combinatorics, physical constants, and replay); Maxima is a third local
+  backend with a smaller documented subset (symbolic/numeric evaluation, exact
+  rationals, calculus, matrices, solve, complex numbers, combinatorics,
+  session assignments, and replay); Qalculate! is a fourth local backend with a
+  calculator-focused subset (symbolic/numeric evaluation, exact rationals,
+  calculus, single-equation solve, complex numbers, combinatorics, units and
+  conversions, a curated built-in physical-constants catalog, session
+  assignments, and replay); PARI/GP is a fifth local backend with an
+  exact-arithmetic and algebraic subset (symbolic polynomial/rational
+  evaluation, numeric evaluation, exact rationals, factor and number theory,
+  matrices, complex numbers, combinatorics, assignments, and replay); GNU
+  Octave is a sixth local backend declared by the built-in manifest engine with
+  a numeric/matrix/vector/complex subset (numeric evaluation, matrices, column
+  vectors, complex numbers, assignments, and replay) and rejects unavailable
+  families before worker dispatch; Julia is a seventh local backend declared
+  by the built-in manifest engine with a numeric/exact-rational/matrix/vector/
+  complex/combinatorics subset (numeric evaluation, exact rationals, matrices,
+  vectors, complex numbers, combinatorics, assignments, and replay) and rejects
+  unavailable families before worker dispatch. Julia uses only base Julia
+  stdlib with no package installs and no network access.
+  Local backends can also be defined by TOML manifests (`schema_version = 2`)
+  in `$XDG_CONFIG_HOME/localcas/manifests` plus an optional JSON-lines adapter
+  script or command; registry loading, Settings selection, lowering,
+  capabilities, catalogs, provenance, and runtime launch all read the loaded
+  manifest.
+  Calculations run in the active backend's
+  installed local process in a persistent session, with cancellation and
+  worker recovery that replay prior assignments. Selecting a backend or editing
+  an interpreter, Maxima executable, Qalculate! executable, PARI/GP executable,
+  GNU Octave executable, or Julia executable override happens in Settings through the **CAS backend dropdown**,
+  which auto-detects availability and discovered versions for loaded backend
+  manifests. localcas
+  itself uses no network connection at runtime (optional export tools such as
+  Typst may consult their own package caches if you supply a custom template
+  that imports packages). See [CAS backends](backends.md).
+- **Typeset results and contextual help**: RaTeX-rendered LaTeX previews and
+  results, diagnostics, a compact cursor-aware help panel (entry title,
+  concise `Category · Backend` meta line, wrapped summary, **Guided tour**,
+  and up to two contextual example buttons) with one native **Details**
+  disclosure collapsed by default for full syntax, Sage equivalent, remaining examples,
+  notes, collections, template chips, and readable backend capability limits,
+  a guided first-run tour, backend provenance badges, and shared result-card
+  actions (**Show steps** and a wrapped **Next steps** row with derived actions
+  and a compatible-unit **Convert to…** picker).
+- **Accessible rows, outcome status, and deliberate truncation**: Desk history
+  rows and browser Examples/Formulas/Constants/Guide rows expose actionable
+  AccessKit roles with full untruncated labels and descriptions, explicit
+  selected state for selectable rows, visual child labels under a hidden
+  accessibility subtree, Space/Enter, pointer, and AccessKit Click activation,
+  text-click non-selection, and the shared scheme-aware focus stroke. Desk
+  result header and Desk history rows use distinct non-color-only monospace
+  glyphs (`…` Pending, `●` Result, `▲` Plot, `×` Error, `○` Cancelled) with
+  scheme colors, and Desk and Rail expose AccessKit `Role::Status`
+  status/detail (`Error: <message>`). Long content wraps or truncates deliberately
+  with full tooltip and accessibility text: Desk result header input and
+  custom badge, raw Sage previews, Rail history input/raw display, the inert
+  one-row inline help strip, fixed-height Examples rows with `Load →` kept
+  in-row, and one-row compact Rail `Copy Typst failed: <message>` (Desk
+  wraps). Header settings/manifest/replay notices wrap in a notice area below
+  the top row, replay warnings show `⚠ Warning:` severity and a focusable
+  `Dismiss` button, and error status pills are focusable/clickable and open
+  Settings with full detail in tooltip/accessibility description.
+- **In-place assist and pickers**: a quiet read-only inline help strip shows
+  the recognized command, function, constant, or unit under the cursor (for
+  example `mean(list) — arithmetic mean · example: mean([1, 2, 3, 4])`,
+  `#c — speed of light in vacuum · 299792458 m s^-1`, or
+  `m — length (metre) · prefixable unit`) without inserting text or stealing
+  focus; deterministic quick-fix buttons appear inline with input
+  diagnostics and on error result cards, rewriting the editor without
+  evaluating or submitting; typing `#` opens a searchable constants picker;
+  `unit(` and `to `/`-> ` open unit/conversion pickers with
+  dimension-compatible filtering for conversions, and `Ctrl+Space` opens the
+  ranked assist popup (`Ctrl+Space` at a unit position such as `9.81 ` opens
+  the full searchable unit picker). While a popup is open, `Tab` or a mouse
+  click accepts the highlighted suggestion and `Shift+Tab` selects the
+  previous row; with no popup open, `Tab`/`Shift+Tab` move keyboard focus out
+  of the editor through native controls. Enriched completions show signature,
+  description, and example details with contextual ranking, local
+  accepted-usage frequency/recency ranking (within the same context tier),
+  capability filtering, and insertion skeletons such as `int` -> `int  dx`
+  (cursor before `dx`); F1 or Help still opens the full contextual Help
+  panel.
+- **Interactive plot windows with parameters (SageMath)**: successful plot
+  result cards with structured plot data show **Open interactive plot** to open
+  or raise a separate per-entry `egui_plot` window (native OS window with an
+  embedded fallback in headless contexts) without touching history, selection,
+  editor input, or stored PNG/export snapshots. Windows offer pan (primary drag
+  or plain scroll), zoom (Ctrl/Cmd+wheel or pinch), box zoom (secondary drag),
+  double-click/**Reset view**, **Auto-fit**, **Equal aspect**, **Grid**, hover
+  coordinate/nearest-series readouts, series visibility toggles, and a
+  parameter panel for discovered free parameters (expression and bounds
+  defaults `1`, expanding `-5..=5` step `0.1` slider plus validated finite
+  numeric text, per-parameter/all reset, shared across multi-series
+  `plot([f(x), g(x)], ...)` plots). Valid edits debounce about `180 ms`,
+  coalesce to one latest resample, discard stale responses, hide stale
+  geometry on backend error, and never add history entries; **Copy summary**,
+  **Copy CSV**, and **Copy PNG fallback** are clipboard-only. Windows follow
+  the active color scheme live; structured data is cached atomically at
+  `config_dir()/plot_data/<entry_id>.json`. Missing/corrupt cache entries after
+  restart (or before their data is loaded into memory), legacy/custom workers
+  without `plot_data`, and raw `sage:` plots keep the legacy PNG-only result
+  card.
+- **Examples & Formulas browser**: curated friendly examples (including units
+  and conversions on SageMath), 500+ independently written standard physics and
+  math formulas, and a Constants catalog: SageMath and SymPy list 12 static
+  Sage mathematical constants plus runtime SciPy physical constants loaded from
+  the active backend's Python, Qalculate! lists its built-in `Qalculate!`
+  catalog of 5 mathematical plus 19 physical constants with no Sage or SciPy
+  rows, Maxima, PARI/GP, GNU Octave, and Julia show a friendly unavailable
+  note with no rows, and custom manifests with `[catalog] kind = "inline"`
+  provide their own static
+  manifest catalog; search, filters, favorites, recent items, and user-added
+  custom formulas are included.
+- **Calculation history export**: one shared-header **Export** button in both
+  layouts for the current session history — as PDF (default, rendered through
+  Typst), Typst, or LaTeX — with Settings-controlled format, optional Typst
+  template/LaTeX preamble overrides, a bundled grape-suite-inspired template,
+  and a **Clean export (typeset only)** option.
+- **Two layouts and polished desktop integration**: REPL + help rail and
+  Calculator desk layouts, curated color schemes, copy as LaTeX/Typst/backend
+  code (`Copy Sage`, `Copy SymPy`, `Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, `Copy Octave`, or `Copy Julia`), keyboard shortcuts,
+  persistent history/settings with per-entry backend provenance, desktop
+  entry, and SVG icon.
+
+
+## Layouts, help, and shortcuts
+
+Two layouts share the same session; switch them in **Settings** or with
+`Ctrl+Shift+L`. Switching keeps the input buffer, preview, history, selection,
+pending work, and help state.
+
+- **REPL + help rail** (default): scrollback of calculations with the input
+  card and live preview at the bottom, plus a contextual help rail on the
+  right.
+- **Calculator desk**: selectable history sidebar on the left, large live
+  preview and input line in the center, template buttons
+  (`∫`, `d/dx`, `lim`, `Σ`, `solve`, `simplify`, `factor`, `expand`, `approx`,
+  `plot`), a result card with **Copy LaTeX** / **Copy Typst** / **Copy Sage**
+  or **Copy SymPy** or **Copy Maxima** or **Copy Qalculate** or **Copy PARI/GP**
+  **Copy Octave** / **Copy Julia** / **Copy text** buttons (Copy Typst appears when the result has LaTeX; the
+  code copy label follows the entry's backend), **Show steps**
+  and the wrapped **Next steps** row (with **Convert to…** compatible-unit
+  picker) when applicable and supported by the active backend, and a
+  help panel (docked when wide, a non-modal overlay drawer below 900 px when
+  explicitly opened, with a focusable Close Help control). The same result-card action rows and backend
+  provenance badges render in the REPL + help rail history cards. Successful
+  plot result cards add **Open interactive plot** beside **Copy Sage** when
+  structured data or a valid cache entry is available.
+
+
+### In-place assist and completion
+
+- **Triggers**: typing `#` opens the searchable constants picker; `unit(`
+  opens the unit picker; `to ` and `-> ` (with trailing whitespace) open a
+  conversion target picker; and `Ctrl+Space` while the editor is focused opens
+  the explicit assist popup (ranked completions, or the full searchable unit
+  picker grouped by category at a unit position such as `9.81 `). Ordinary
+  typing never opens a popup by itself, and plain identifiers are never
+  auto-completed.
+- **Filtering and closing**: typing while a popup is open filters its list;
+  deleting the trigger, moving the cursor away, or losing focus closes it.
+- **Enriched completions**: suggestion rows show signature, description, and
+  example details and rank by context first. At empty/top-level positions,
+  common supported commands (`int`, `d/dx`, `solve`, `simplify`, `plot`) come
+  first, then other commands, functions, session variables, units, and
+  constants; inside call arguments, session variables and constants come
+  before functions, units, and commands; after an operator or operand,
+  functions and mathematical constants come before variables, units, and
+  commands; functions come first in function contexts; units come first at
+  unit positions and conversion targets; and constants come first in the
+  dedicated `#` picker.
+- **Usage-ranked suggestions**: only accepted suggestions (`Tab` while a
+  popup is open or click acceptance, never highlighting or merely opening a
+  popup) record local usage counters keyed by suggestion kind and insertion
+  text. Ranking is
+  deterministic and local: bounded frequency plus recency buckets (within one
+  minute, hour, day, week, month, or older) reorder rows only within the same
+  context tier, and ties fall back to stable registry/catalog order. Usage
+  never overrides context tiers or capability filtering, and scoring makes no
+  worker, result-text, or network calls.
+- **Capability filtering**: suggestion rows follow the active backend's
+  capability table and built-in manifest syntax metadata, so unsupported
+  commands, functions, constants, and units are withheld (for example
+  calculus rows on PARI/GP, GNU Octave, and Julia, or plots on non-SageMath
+  backends). Unknown/unclassified entries stay visible, dedicated `#` and
+  unit/conversion pickers keep their capability-aware stale-free rows, and
+  learned usage never restores an unsupported row. Switching backends
+  refreshes suggestions for the new backend.
+- **Insertion skeletons**: accepting a supported command row applies its Help
+  template skeleton. `int` inserts `int  dx` with the cursor between the two
+  spaces (offset 4), so typing `x^2` produces `int x^2 dx`; when the suffix
+  after the replacement already supplies a standalone `dx` token (with or
+  without leading whitespace), the duplicate `dx` guard inserts `int ` with
+  the cursor after the space and preserves the existing suffix. `d/dx`
+  inserts `d/dx `, `solve` inserts `solve(, x)`, and `plot` inserts
+  `plot(, x=-5..5)` with the cursor inside the arguments. Acceptance replaces
+  only the active trigger span, preserves text after the cursor, falls back
+  to plain insertion for rows without a template, and only edits input,
+  cursor, and focus. It never auto-evaluates, submits to the worker, changes
+  history, or calls the network.
+- **Usage storage and reset**: accepted usage persists atomically in
+  `$XDG_CONFIG_HOME/localcas/usage.json` (respecting XDG fallback); missing,
+  corrupt, or version-mismatched files load as an empty store without error.
+  Settings has a keyboard-accessible **Reset completion usage** button
+  (tooltip `Clear learned completion usage counters and remove usage.json`)
+  that clears in-memory usage, removes `usage.json`, shows `Completion usage
+  reset.`, and refreshes any open completion popup while leaving editor input,
+  history, selection, Settings drafts, and saved settings untouched.
+- **Inline help strip**: when the cursor is on or immediately adjacent to a
+  recognized command, function, constant, or unit in friendly input, the shared
+  input card renders a quiet read-only single-line strip with a weak label. It
+  shows the canonical name/token plus the signature, concise description, and
+  compile-checked example for commands and functions; the canonical token,
+  description, value, and units for constants; or the description and
+  prefixable/unit marker for units. It is inert: hovering or clicking never
+  inserts or replaces input, opens a popup, steals focus, or submits. Moving
+  the cursor off the token (onto whitespace, operators, an unrelated token, raw
+  `sage:`, an assignment target, or an ordinary variable) hides it, and
+  recognized names match exactly (`meanings` does not trigger `mean`). It never
+  replaces the full Help panel: F1 or the Help button still opens the full
+  contextual Help panel, with syntax, examples, and templates in its
+  **Details** disclosure. The strip stays
+  on one line and truncates with an ellipsis in narrow windows while the full
+  help text remains available through its hover tooltip and accessibility
+  description, and works in both the REPL + help rail and Calculator desk
+  layouts and active light/dark/editor color schemes.
+- **Quick fixes**: deterministic quick-fix buttons appear inline with input
+  diagnostics and on error result cards next to the backend copy action
+  (**Copy Sage** on SageMath entries, **Copy SymPy** on SymPy entries,
+  **Copy Maxima** on Maxima entries, **Copy Qalculate** on Qalculate! entries,
+  **Copy PARI/GP** on PARI/GP entries, **Copy Octave** on GNU Octave entries, **Copy Julia** on Julia entries);
+  see
+  **Inline and error-card quick fixes** above for rule details, exact labels,
+  click behavior, and suppression cases. Examples include `Replace fot with ft`,
+  `Replace kgg with kg`, `Add )`, `Use == to solve`, `Replace simplfy with
+  simplify`, `Replace s with m`, `Solve for x`, and `Replace with #c`; valid
+  assignments (`x = 4`, `phi = const`), explicit `solve(...)`, and raw `sage:`
+  show no fixes.
+- **Unified keyboard model**: `Enter` always evaluates (queued if busy);
+  `Ctrl+Space` opens the ranked assist popup when the editor is focused and no
+  popup is open; while a popup is open, `Tab` or a mouse click accepts the
+  highlighted suggestion, `Shift+Tab` selects the previous row, `Up`/`Down`
+  move the selection and scroll the highlighted row into view, and typing
+  filters the open list. Selected-row metadata renders outside the scrolling
+  rows so it stays visible in long lists and narrow windows. With no popup
+  open, `Tab` and `Shift+Tab` move keyboard focus out of the editor through the
+  native egui traversal order, and `Up`/`Down` recall history. `Esc` dismisses
+  the guided tour first, then an open result-card **Convert to…** picker
+  without clearing editor input or the assist/completion popup, then the
+  assist/completion popup, then clears editor input; Escape handling is gated
+  to the focused editor or an active popup so pressing it on another focused
+  control never clears or steals editor focus. The result-card **Convert to…**
+  picker is separate: opening focuses its search field (persistent accessible
+  name and description), typing filters, `Up`/`Down` move and scroll the
+  highlighted compatible row into view, `Enter` accepts it, `Esc` closes it
+  without clearing editor input or disturbing the assist popup and restores
+  editor focus, and outside click or toggling closes it. Popups work in both
+  layouts, active color schemes, and narrow windows. Quick-fix buttons are
+  ordinary clickable controls, not autocompletion rows or popups, so they
+  never change this `Esc` precedence or keyboard selection behavior.
+- **Layout and display**: popups are non-blocking and work in both the REPL +
+  help rail and Calculator desk layouts, active light/dark/editor color
+  schemes, and narrow windows (clamped horizontally inside the window so rows
+  stay reachable). Result-card **Next steps** rows wrap onto multiple lines in
+  narrow Rail and Desk cards and remain clickable without clipping; the
+  **Convert to…** picker is anchored to its button, clamped inside the window,
+  uses the shared compatible-unit rows, and closes on Escape, outside click,
+  toggling, new submission, selection change, or entry invalidation. In both
+  editor popups and the **Convert to…** picker, keyboard selection keeps the
+  highlighted row scrolled into view and its metadata remains visible outside
+  the scrolling list; the Convert picker search accepts keyboard input on open
+  with a persistent accessible name and description. Clicking next-step actions
+  or selecting a conversion unit preserves editor input, diagnostics, inline
+  help, and assist popups, and restores editor focus on close; derived entries
+  submit through the normal bridge path and display worker errors in the new
+  history entry while the worker survives.
+
+When the cursor is on or immediately adjacent to a recognized token, the inline
+help strip reads, for example:
+
+```text
+mean(list) — arithmetic mean · example: mean([1, 2, 3, 4])
+normal(mu, sigma, x) — normal probability density · example: normal(0, 1, x)
+#c — speed of light in vacuum · 299792458 m s^-1
+m — length (metre) · prefixable unit
+```
+
+### Guided tour (first-run onboarding)
+
+On a fresh install (or any launch where `tour_completed` is not `true` in
+settings), localcas automatically starts a short guided tour after the window
+opens. The tour has 8 steps in both layouts (REPL + help rail and Calculator
+desk), walking through the header/status/logo, the input card and live typeset
+preview, Enter evaluation with `#`/unit pickers, `Ctrl+Space` assist opening,
+and Tab-accepted suggestions while the assist popup is open,
+results and copy actions (the guided-tour text currently lists **Copy Sage**;
+actual result-card copy labels follow each entry's backend: **Copy Sage**,
+**Copy SymPy**, **Copy Maxima**, **Copy Qalculate**, **Copy PARI/GP**,
+**Copy Octave**, or **Copy Julia**, while
+**Copy LaTeX** and **Copy Typst** stay available), contextual help
+and clickable
+examples and templates, session variables and symbolic constants (`a = 5`,
+`phi = const`), Settings (layout switch, color schemes, **CAS backend dropdown**
+with availability discovery/Refresh, and
+Sage/SymPy/Maxima/Qalculate!/PARI/GP/GNU Octave/Julia/Pandoc interpreter and tool overrides) and the
+Examples/formulas/constants browser, and plots/raw Sage (the plots step notes
+that plot commands render scheme-styled plots in history or the result card
+and successful plot cards offer **Open interactive plot** for a separate
+window with pan/zoom navigation, parameter sliders, series visibility, and
+copy actions before mentioning raw `sage:` input). The callout shows
+progress (for example `2 / 8`) and **Back** / **Next** / **Skip** / **Finish**
+controls; **Finish** appears on the last step, and **Esc** dismisses the tour
+first (before the result-card **Convert to…** picker, the assist/completion popup,
+or clearing input). The callout is an accessible region whose progress is
+exposed as `Step <n> of 8: <title>` with a status role, and its native buttons
+are keyboard-focusable with a visible focus ring. While the tour is active,
+`Alt+Left` goes back, `Alt+Right` advances (and finishes on the last step),
+`Alt+T` activates **Try it** on the demo step, and `Esc` skips; these
+shortcuts do not intercept ordinary typing or `Enter`.
+
+The **Try it** button on the input step loads `int 1/(1+x^2) dx` into the
+editor and focuses it without auto-running the calculation. The dimmed backdrop
+and highlighted target are painted as non-interactable shapes, so underlying
+controls — including a running calculation's **Cancel** button — remain
+usable, and the callout never traps keyboard focus. Enter, `Ctrl+Space`,
+typing, and `Tab` while an assist popup is open continue to work in the editor
+while the tour is open; with no popup open, `Tab`/`Shift+Tab` move keyboard
+focus through the window and tour controls. Navigating, finishing, skipping,
+or pressing Esc on the tour restores editor focus (unless Settings is open).
+When a step's target is absent, off-screen, or hidden (for example the
+help panel when it is auto-collapsed), the callout falls back to a centered
+card with no highlight. On very narrow viewports (under 480 px) the callout is
+centered as well, though visible targets can still be highlighted; callout
+positions are always clamped inside the window.
+
+Finishing, skipping, or pressing Esc on the tour sets `tour_completed: true`
+and persists settings best-effort; save errors surface through the existing
+settings error message. Closing, skipping, or replaying the tour preserves
+session history, the input buffer, history selection, pending calculations, the
+open browser window, and help state. **Try it** intentionally replaces the
+editor text with `int 1/(1+x^2) dx` and focuses the editor without running it. You can replay it at any time from **Guided tour** in the help
+panel or in **Settings**; replay starts at step 1 without resetting session
+state. Changing layout mid-tour switches to that layout's steps and targets
+and clamps the step index safely; changing color scheme re-themes the callout.
+
+### Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| `Enter` | Evaluate input (queued if another calculation is running); always evaluates even while a popup is open; while the result-card **Convert to…** picker is open (its search field takes focus on open), accepts the highlighted compatible unit |
+| `Esc` | Close Settings (also via backdrop click) and return focus to the editor if Settings is open; otherwise dismiss the guided tour if active (persists completion and restores editor focus); otherwise dismiss the result-card **Convert to…** picker if open (without clearing editor input or the assist popup, restoring editor focus); otherwise dismiss the assist/completion popup if open; otherwise clear input when the editor is focused (Escape from other focused controls does not clear or steal editor focus) |
+| `Alt+Left` / `Alt+Right` | While the guided tour is active, go to the previous / next step; `Alt+Right` finishes on the last step |
+| `Alt+T` | While the guided tour is active on the **Try it** step, load the demo input without running it |
+| `Up` / `Down` | Move the highlighted suggestion (scrolling it into view) while a popup is open; in the focused result-card **Convert to…** search move and scroll the highlighted compatible row; otherwise recall previous/next history input |
+| `Ctrl+Space` | Open the completion/unit assist popup when the editor is focused and no popup is open (at a unit position such as `9.81 ` opens the full searchable unit picker); does not duplicate an open popup |
+| `Tab` | When Settings is open, move focus to the next dialog control (wrapping within the dialog); when the assist/completion popup is open, accept the highlighted suggestion (clicking a row also accepts it); when no popup is open, move keyboard focus to the next native control |
+| `Shift+Tab` | When Settings is open, move focus to the previous dialog control (wrapping within the dialog); when the assist/completion popup is open, select the previous suggestion row; when no popup is open, move keyboard focus to the previous native control |
+| `F1` or the **Help** button | Toggle the help panel (collapses automatically below 900 px; explicit narrow opens use a non-modal overlay drawer with a focusable Close Help control); opening starts with **Details** collapsed, and closing resets it |
+| `Enter` / `Space` on focused **Details** | Expand or collapse the Help panel's **Details** disclosure |
+| `Ctrl+,` or the **Settings** button | Open Settings |
+| `Ctrl+Shift+L` | Switch layout (REPL + help rail / Calculator desk) |
+
+Typing plain identifiers never opens or accepts the completion popup: automatic
+popups open only for `#`, `unit(`, and `to `/`-> ` with trailing whitespace,
+and `Ctrl+Space` opens explicit assist at a unit position such as `9.81 `.
+Typing while a popup is open filters it; moving away, deleting the trigger, or
+losing focus closes it. `Enter` always evaluates, `Up`/`Down` move the
+highlighted suggestion instead of recalling history while the popup is open,
+`Tab` or a mouse click accepts the highlighted suggestion while a popup is open
+(`Shift+Tab` selects the previous row), and with no popup open `Tab`/`Shift+Tab`
+move keyboard focus out of the editor. `Esc` dismisses the guided tour first,
+then an open result-card **Convert to…** picker without clearing editor input
+or the assist/completion popup, then the assist/completion popup before
+clearing input on a second press (Escape handling is gated to the focused
+editor or an active popup). Popups work in both layouts, active color schemes,
+and narrow windows. The inline help strip described above follows the cursor while typing;
+it is read-only and non-blocking (hovering or clicking it never inserts text,
+steals focus, or submits), disappears when the cursor leaves the token,
+truncates with an ellipsis in narrow windows, works in both layouts and active
+color schemes, and never replaces the full contextual Help panel opened by
+`F1` or the Help button. Result-card **Next steps** buttons are ordinary
+clickable actions (not editor completions): clicking one submits its derived
+expression as a new pending selected history entry without changing the editor
+input, diagnostics, assist popup, or focus, and its hover tooltip shows the
+derived input. **Convert to…** opens the result-card compatible-unit picker
+(searchable, grouped, dimension-filtered, narrow-safe, Rail/Desk and scheme
+aware), whose selected row submits `<source> to <unit>` the same way.
+Inline and error-card quick-fix buttons are ordinary buttons (not popups or
+autocompletion rows), so `Enter`, `Up`/`Down`, `Tab`, and `Esc` precedence
+above stay unchanged; see **Inline and error-card quick fixes** above for
+click, rewrite, and focus behavior.

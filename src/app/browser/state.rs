@@ -10,7 +10,7 @@ use crate::constants::{
 };
 use crate::formulas::{
     self, formula_insert_input, search_formulas, validate_formula, Formula, FormulaFilter,
-    FormulaStore, FormulaVariable, ValidationError,
+    FormulaStore, FormulaVariable, FormulaWorkbenchSession, ValidationError,
 };
 use crate::help::examples::{self, ExampleCategory, ExampleEntry};
 use crate::help::guide::{self, GuideDocument, GuideExample, GuideSearchHit, GuideSection};
@@ -31,11 +31,21 @@ pub struct GuideSectionSelection {
     pub section_id: String,
 }
 
+/// One formula-workbench calculation request submitted through the normal
+/// lowering/worker path without touching editor or history state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormulaCalculationRequest {
+    pub formula_id: String,
+    pub token: u64,
+    pub input: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BrowserAction {
     pub load_input: Option<String>,
     pub close: bool,
     pub refresh_constants: bool,
+    pub formula_calculation: Option<FormulaCalculationRequest>,
 }
 
 /// Action produced by clicking an example row: load its input and close.
@@ -44,6 +54,7 @@ pub fn load_example_action(entry: &ExampleEntry) -> BrowserAction {
         load_input: Some(entry.input.to_string()),
         close: true,
         refresh_constants: false,
+        formula_calculation: None,
     }
 }
 
@@ -54,6 +65,7 @@ pub fn load_guide_example_action(example: &GuideExample) -> BrowserAction {
         load_input: Some(example.input.clone()),
         close: true,
         refresh_constants: false,
+        formula_calculation: None,
     }
 }
 
@@ -65,6 +77,7 @@ pub fn insert_formula_action(formula: &Formula) -> BrowserAction {
             load_input: Some(input),
             close: true,
             refresh_constants: false,
+            formula_calculation: None,
         },
         None => BrowserAction::default(),
     }
@@ -81,6 +94,7 @@ pub fn insert_constant_action(constant: &CatalogConstant) -> BrowserAction {
             load_input: Some(insert.to_string()),
             close: true,
             refresh_constants: false,
+            formula_calculation: None,
         }
     }
 }
@@ -156,6 +170,9 @@ pub struct FormulaEditor {
     pub constants: String,
     pub friendly_example: String,
     pub sage_equivalent: String,
+    pub expression: Option<String>,
+    pub output_symbol: Option<String>,
+    pub workbench_unavailable: Option<String>,
     pub errors: Vec<ValidationError>,
     pub latex_check: Option<(String, Result<(), String>)>,
 }
@@ -194,6 +211,9 @@ impl FormulaEditor {
             constants: String::new(),
             friendly_example: String::new(),
             sage_equivalent: String::new(),
+            expression: None,
+            output_symbol: None,
+            workbench_unavailable: None,
             errors: Vec::new(),
             latex_check: None,
         }
@@ -220,6 +240,9 @@ impl FormulaEditor {
             constants: formula.constants.join("\n"),
             friendly_example: formula.friendly_example.clone().unwrap_or_default(),
             sage_equivalent: formula.sage_equivalent.clone().unwrap_or_default(),
+            expression: formula.expression.clone(),
+            output_symbol: formula.output_symbol.clone(),
+            workbench_unavailable: formula.workbench_unavailable.clone(),
             errors: Vec::new(),
             latex_check: None,
         }
@@ -262,6 +285,9 @@ impl FormulaEditor {
             constants: split_lines(&self.constants),
             friendly_example: (!friendly_example.is_empty()).then(|| friendly_example.to_string()),
             sage_equivalent: (!sage_equivalent.is_empty()).then(|| sage_equivalent.to_string()),
+            expression: self.expression.clone(),
+            output_symbol: self.output_symbol.clone(),
+            workbench_unavailable: self.workbench_unavailable.clone(),
         }
     }
 
@@ -320,6 +346,7 @@ pub struct BrowserState {
     pub favorites_only: bool,
     pub selected_formula_id: Option<String>,
     pub editor: Option<FormulaEditor>,
+    pub(crate) formula_workbench: Option<FormulaWorkbenchSession>,
     pub pending_delete_formula_id: Option<String>,
     pub store: FormulaStore,
     pub config_dir: PathBuf,
@@ -368,6 +395,7 @@ impl BrowserState {
             favorites_only: false,
             selected_formula_id: None,
             editor: None,
+            formula_workbench: None,
             pending_delete_formula_id: None,
             store,
             config_dir,
@@ -605,6 +633,7 @@ impl BrowserState {
             self.active_catalog_kind = CatalogKind::None;
             self.inline_catalog = None;
         }
+        self.invalidate_formula_workbench_for_backend_switch();
         self.reset_constants_for_backend_switch();
     }
 
@@ -613,6 +642,56 @@ impl BrowserState {
     pub fn set_active_manifest(&mut self, manifest: &BackendManifest) {
         self.apply_active_manifest(manifest);
         self.reset_constants_for_backend_switch();
+    }
+
+    fn invalidate_formula_workbench_for_backend_switch(&mut self) {
+        if let Some(session) = self.formula_workbench.as_mut() {
+            let was_pending = matches!(
+                session.state.status,
+                crate::formulas::WorkbenchStatus::Pending
+            );
+            session.state.invalidate();
+            session.state.status = if was_pending {
+                crate::formulas::WorkbenchStatus::Error(
+                    "Formula calculation cancelled: backend changed; select a supported backend and try again."
+                        .to_string(),
+                )
+            } else {
+                crate::formulas::WorkbenchStatus::Idle
+            };
+        }
+    }
+
+    /// Apply one completed or failed synthetic workbench calculation.
+    pub fn apply_formula_workbench_success(
+        &mut self,
+        formula_id: &str,
+        token: u64,
+        text: String,
+        latex: Option<String>,
+    ) -> bool {
+        let Some(session) = self.formula_workbench.as_mut() else {
+            return false;
+        };
+        if session.formula_id != formula_id {
+            return false;
+        }
+        session.state.set_success(token, text, latex)
+    }
+
+    pub fn apply_formula_workbench_error(
+        &mut self,
+        formula_id: &str,
+        token: u64,
+        message: String,
+    ) -> bool {
+        let Some(session) = self.formula_workbench.as_mut() else {
+            return false;
+        };
+        if session.formula_id != formula_id {
+            return false;
+        }
+        session.state.set_error(token, message)
     }
 
     fn apply_active_manifest(&mut self, manifest: &BackendManifest) {
@@ -890,6 +969,7 @@ impl BrowserState {
             return false;
         }
         self.selected_formula_id = Some(id.to_string());
+        self.formula_workbench = None;
         self.pending_delete_formula_id = None;
         self.status_message = None;
         if let Err(error) = self.store.record_recent_persist(&self.config_dir, id) {
@@ -946,6 +1026,7 @@ impl BrowserState {
         }
         if let Some(formula) = self.lookup_formula(id).cloned() {
             self.editor = Some(FormulaEditor::from_formula(&formula));
+            self.formula_workbench = None;
             self.pending_delete_formula_id = None;
             self.status_message = None;
         }
@@ -975,6 +1056,7 @@ impl BrowserState {
         match result {
             Ok(saved) => {
                 self.selected_formula_id = Some(saved.id.clone());
+                self.formula_workbench = None;
                 self.status_message = Some(if is_edit {
                     format!("Updated formula \"{}\".", saved.title)
                 } else {
@@ -1033,6 +1115,7 @@ impl BrowserState {
             Ok(()) => {
                 if self.selected_formula_id.as_deref() == Some(id) {
                     self.selected_formula_id = None;
+                    self.formula_workbench = None;
                 }
                 self.status_message = Some(format!("Deleted formula \"{title}\"."));
                 self.store_revision = self.store_revision.wrapping_add(1);
