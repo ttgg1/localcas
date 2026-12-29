@@ -410,6 +410,19 @@ pub(super) fn unavailable_catalog() -> ConstantsCatalog {
     ConstantsCatalog::from_response(response).expect("unavailable fixture catalog")
 }
 
+/// Concatenation of the project README and every canonical guide source.
+///
+/// Doc needle tests use this so behavior truth can live in the topical
+/// `docs/guide/` reference files while the README stays a concise overview.
+pub(super) fn canonical_docs() -> String {
+    let mut docs = String::from(include_str!("../../README.md"));
+    for source in GUIDE_SOURCES {
+        docs.push('\n');
+        docs.push_str(source.markdown);
+    }
+    docs
+}
+
 pub(super) fn documented_corpus() -> String {
     let mut all_docs = String::new();
     all_docs.push_str(include_str!("../../README.md"));

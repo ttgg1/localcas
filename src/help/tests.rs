@@ -1872,7 +1872,8 @@ fn combinatorics_help_entry_context_and_completions() {
 
 #[test]
 fn readme_documents_combinatorics_and_factorials() {
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     for needle in [
         "Combinatorics and factorials",
         "binom(5, 2)",
@@ -1904,7 +1905,8 @@ fn readme_documents_combinatorics_and_factorials() {
 
 #[test]
 fn readme_documents_examples_and_formulas_browser() {
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     for needle in [
         "Examples & Formulas browser",
         "Examples tab",
@@ -1949,7 +1951,8 @@ fn readme_documents_examples_and_formulas_browser() {
 
 #[test]
 fn readme_documents_transform_conventions_and_caveats() {
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     for needle in [
         "Laplace and Fourier transforms",
         "laplace(1, t, s)",
@@ -1981,7 +1984,8 @@ fn readme_documents_transform_conventions_and_caveats() {
 
 #[test]
 fn readme_documents_pde_shortcut_and_first_order_limit() {
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     for needle in [
         "Partial differential equations",
         "u_t + c*u_x == 0",
@@ -2210,7 +2214,8 @@ fn distributions_help_entry_context_and_completions() {
 
 #[test]
 fn readme_documents_probability_distributions() {
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     for needle in [
         "Probability distributions",
         "Statistics",
@@ -2454,7 +2459,8 @@ fn statmech_help_entry_context_and_completions() {
 
 #[test]
 fn readme_documents_statistics_and_statmech() {
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     for needle in [
         "Statistics and statistical mechanics",
         "Statistics",
@@ -2525,7 +2531,8 @@ fn readme_documents_public_release_license_and_install_paths() {
 
 #[test]
 fn readme_documents_history_export() {
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     for needle in [
         "Export",
         "calculation history",
@@ -2620,7 +2627,8 @@ fn solve_help_and_quick_start_document_top_level_equation_autosolve() {
 
 #[test]
 fn readme_documents_semicolon_matrices_and_column_vectors() {
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     for needle in [
         "semicolon",
         "[1, 2; 3, 4]",
@@ -2645,7 +2653,8 @@ fn readme_documents_semicolon_matrices_and_column_vectors() {
 
 #[test]
 fn readme_documents_top_level_equation_autosolve_shorthand() {
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     for needle in [
         "top-level",
         "auto-solve",
@@ -2850,7 +2859,7 @@ fn prefix_plot_help_readme_context_and_completions() {
         && item.detail.contains("prefix")
         && item.detail.contains("plot(")));
 
-    let readme = include_str!("../../README.md");
+    let readme = include_str!("../../docs/guide/notation-reference.md");
     for needle in [
         "plot x^2 0 2",
         "plot x^2 0..2",
@@ -2876,7 +2885,8 @@ fn prefix_plot_help_readme_context_and_completions() {
 
 #[test]
 fn readme_documents_builtin_and_physical_constants() {
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     for needle in [
         "Built-in Sage constants",
         "golden_ratio",
@@ -2925,7 +2935,8 @@ fn readme_documents_builtin_and_physical_constants() {
 
 #[test]
 fn readme_documents_constants_catalog_tab_and_browser_actions() {
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     for needle in [
         "Constants tab",
         "Constants catalog",
@@ -3479,8 +3490,14 @@ fn docs_and_help_document_compact_help_details_state_and_scope() {
         "unchanged",
         "narrow help opens as a drawer with a close help button",
     ];
+    let ui_docs = format!(
+        "{}\n{}\n{}",
+        include_str!("../../README.md"),
+        include_str!("../../docs/guide/getting-started.md"),
+        include_str!("../../docs/guide/browser-settings-export.md")
+    );
     let docs: [(&str, String); 3] = [
-        ("README.md", normalize(include_str!("../../README.md"))),
+        ("canonical UI docs", normalize(&ui_docs)),
         (
             "docs/guide/getting-started.md",
             normalize(include_str!("../../docs/guide/getting-started.md")),
@@ -3550,7 +3567,8 @@ fn docs_and_help_document_compact_help_details_state_and_scope() {
 
 #[test]
 fn readme_documents_integration_steps_walkthrough() {
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     for needle in [
         "Step-by-step integration",
         "steps(int x^2 dx)",
@@ -3577,7 +3595,8 @@ fn readme_documents_integration_steps_walkthrough() {
 
 #[test]
 fn readme_documents_units_and_conversions() {
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     for needle in [
         "Units & conversions",
         "Units and conversions",
@@ -3665,7 +3684,8 @@ fn readme_and_guides_document_in_place_assist_and_keyboard_model() {
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    let readme = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = canonical.as_str();
     let readme_lower = normalize(&readme.to_lowercase());
     for needle in [
         "in-place assist and completion",
@@ -3837,7 +3857,7 @@ fn readme_and_guides_document_in_place_assist_and_keyboard_model() {
         "functions first inside call arguments",
         "functions first in call arguments",
     ];
-    let mut docs: Vec<(&str, &str)> = vec![("README.md", readme)];
+    let mut docs: Vec<(&str, &str)> = vec![("canonical docs", readme)];
     docs.extend(
         GUIDE_SOURCES
             .iter()
@@ -3902,7 +3922,10 @@ fn docs_and_agents_document_editor_tab_focus_ctrl_space_and_custom_row_focus() {
     }
 
     for (path, doc) in [
-        ("README.md", include_str!("../../README.md")),
+        (
+            "canonical docs",
+            crate::help::test_support::canonical_docs().leak() as &str,
+        ),
         (
             "docs/guide/getting-started.md",
             include_str!("../../docs/guide/getting-started.md"),
@@ -3951,14 +3974,15 @@ fn docs_and_agents_document_editor_tab_focus_ctrl_space_and_custom_row_focus() {
             "docs/guide/browser-settings-export.md missing custom-row focus needle {needle:?}"
         );
     }
-    let readme = normalize(include_str!("../../README.md"));
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = normalize(&canonical);
     for needle in [
         "focused custom desk history rows and custom browser rows",
         "scheme-aware focus stroke",
     ] {
         assert!(
             readme.contains(needle),
-            "README.md missing custom-row focus needle {needle:?}"
+            "canonical docs missing custom-row focus needle {needle:?}"
         );
     }
 
@@ -3972,7 +3996,10 @@ fn docs_and_agents_document_editor_tab_focus_ctrl_space_and_custom_row_focus() {
         "tab when none is open",
     ] {
         for (path, doc) in [
-            ("README.md", include_str!("../../README.md")),
+            (
+                "canonical docs",
+                crate::help::test_support::canonical_docs().leak() as &str,
+            ),
             ("AGENTS.md", include_str!("../../AGENTS.md")),
             (
                 "docs/guide/getting-started.md",
@@ -4016,7 +4043,10 @@ fn docs_and_help_document_accessible_rows_status_truncation_and_header_notices()
     }
 
     let core_docs: [(&str, &str); 6] = [
-        ("README.md", include_str!("../../README.md")),
+        (
+            "canonical docs",
+            crate::help::test_support::canonical_docs().leak() as &str,
+        ),
         ("AGENTS.md", include_str!("../../AGENTS.md")),
         (
             "docs/adr/0001-multiple-cas-backends.md",
@@ -4087,7 +4117,10 @@ fn docs_and_help_document_accessible_rows_status_truncation_and_header_notices()
     }
 
     for (path, raw) in [
-        ("README.md", include_str!("../../README.md")),
+        (
+            "canonical docs",
+            crate::help::test_support::canonical_docs().leak() as &str,
+        ),
         ("AGENTS.md", include_str!("../../AGENTS.md")),
         (
             "docs/adr/0001-multiple-cas-backends.md",
@@ -4284,7 +4317,10 @@ fn docs_and_help_document_usage_ranked_completions_skeletons_and_reset() {
     }
 
     let skeleton_docs: [(&str, &str); 6] = [
-        ("README.md", include_str!("../../README.md")),
+        (
+            "canonical docs",
+            crate::help::test_support::canonical_docs().leak() as &str,
+        ),
         (
             "docs/guide/getting-started.md",
             include_str!("../../docs/guide/getting-started.md"),
@@ -4329,7 +4365,10 @@ fn docs_and_help_document_usage_ranked_completions_skeletons_and_reset() {
     }
 
     let feature_docs: [(&str, &str); 5] = [
-        ("README.md", include_str!("../../README.md")),
+        (
+            "canonical docs",
+            crate::help::test_support::canonical_docs().leak() as &str,
+        ),
         (
             "docs/guide/getting-started.md",
             include_str!("../../docs/guide/getting-started.md"),
@@ -4554,7 +4593,8 @@ fn docs_and_help_document_inline_help_strip() {
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    let readme_raw = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme_raw = canonical.as_str();
     let readme = normalize(&readme_raw.to_lowercase());
     for needle in [
         "inline help strip",
@@ -4827,7 +4867,7 @@ fn docs_and_help_document_inline_help_strip() {
         "inline help steals focus",
     ];
     let mut docs: Vec<(&str, String)> = vec![
-        ("README.md", readme_raw.to_string()),
+        ("canonical docs", readme_raw.to_string()),
         (
             "docs/guide/getting-started.md",
             include_str!("../../docs/guide/getting-started.md").to_string(),
@@ -4880,7 +4920,8 @@ fn docs_and_help_document_result_card_next_steps_and_conversion_picker() {
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    let readme_raw = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme_raw = canonical.as_str();
     let readme = normalize(&readme_raw.to_lowercase());
     for needle in [
         "result-card next steps",
@@ -5288,7 +5329,7 @@ fn docs_and_help_document_result_card_next_steps_and_conversion_picker() {
         "dismisses the picker before clearing input",
     ];
     for (path, text) in [
-        ("README.md", readme_raw.to_string()),
+        ("canonical docs", readme_raw.to_string()),
         (
             "docs/guide/getting-started.md",
             include_str!("../../docs/guide/getting-started.md").to_string(),
@@ -5409,7 +5450,8 @@ fn documented_quick_fix_labels_and_examples_match_pure_helpers_and_compile() {
 fn docs_and_help_document_quick_fixes_and_reject_stale_wording() {
     use super::test_support;
 
-    let readme_raw = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme_raw = canonical.as_str();
     let readme = test_support::normalize(&readme_raw.to_lowercase());
     for needle in test_support::README_QUICK_FIX_NEEDLES {
         assert!(
@@ -5688,7 +5730,7 @@ fn backend_feature_labels(capabilities: &crate::cas::BackendCapabilities) -> Vec
 fn documented_capability_table_matches_backend_capabilities() {
     use crate::cas::{BackendCapabilities, BackendFeature};
 
-    let readme = include_str!("../../README.md");
+    let readme = include_str!("../../docs/guide/backends.md");
     let heading = "### Capability table\n";
     let start = readme
         .find(heading)
@@ -6002,7 +6044,8 @@ fn documented_capability_table_matches_backend_capabilities() {
 
 #[test]
 fn readme_documents_backends_switching_manifests_and_architecture() {
-    let readme_raw = include_str!("../../README.md");
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme_raw = canonical.as_str();
     let readme = test_support::normalize(readme_raw);
     for needle in [
         "## CAS backends",
@@ -6336,7 +6379,7 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
 
 #[test]
 fn readme_contributing_guidance_covers_seven_backend_commands() {
-    let readme = include_str!("../../README.md");
+    let readme = include_str!("../../docs/guide/development.md");
     let start = readme
         .find("## Contributing and reporting issues")
         .expect("README must contain Contributing and reporting issues");
@@ -6839,10 +6882,11 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
             .to_lowercase()
     }
 
-    let readme = plain(include_str!("../../README.md"));
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = plain(&canonical);
     let plot_guide = plain(include_str!("../../docs/guide/plots-and-numerics.md"));
     for (source, text) in [
-        ("README.md", &readme),
+        ("canonical docs", &readme),
         ("docs/guide/plots-and-numerics.md", &plot_guide),
     ] {
         for needle in [
@@ -6938,7 +6982,7 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
     ] {
         assert!(
             readme.contains(needle),
-            "README.md missing structured plot data backend needle {needle:?}"
+            "canonical docs missing structured plot data backend needle {needle:?}"
         );
     }
     assert!(
@@ -7193,7 +7237,8 @@ fn readme_help_and_agents_document_cli_and_stdio_protocol() {
         );
     }
 
-    let readme = normalize(include_str!("../../README.md"));
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = normalize(&canonical);
     for needle in [
         "clap = \"=4.6.7\"",
         "default-features = false",
@@ -7350,7 +7395,7 @@ fn readme_help_and_agents_document_cli_and_stdio_protocol() {
         );
     }
 
-    for (source, text) in [("README.md", &readme), ("quick_start note", &quick)] {
+    for (source, text) in [("canonical docs", &readme), ("quick_start note", &quick)] {
         for stale in [
             "minimum of `256`",
             "minimum `256`",
@@ -7394,9 +7439,10 @@ fn readme_and_agents_document_wcag_aa_contrast_and_selected_browser_rows() {
             .to_lowercase()
     }
 
-    let readme = normalize(include_str!("../../README.md"));
+    let canonical = crate::help::test_support::canonical_docs();
+    let readme = normalize(&canonical);
     let agents = normalize(include_str!("../../AGENTS.md"));
-    for (source, text) in [("README.md", &readme), ("AGENTS.md", &agents)] {
+    for (source, text) in [("canonical docs", &readme), ("AGENTS.md", &agents)] {
         for needle in [
             "wcag aa",
             "at least 4.5:1",

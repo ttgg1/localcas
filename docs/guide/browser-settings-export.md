@@ -89,3 +89,608 @@ Load a canonical unit conversion; the Guide and Examples browser can insert inpu
 ```localcas
 5 m to ft
 ```
+
+## Examples & Formulas browser
+
+Open the non-modal, resizable **Examples & Formulas** window (titled
+**Examples, Formulas, Constants & Guide**, also documented as the
+**Examples, Formulas & Constants** browser) from the header
+**Examples** button (available in both the REPL + help rail and Calculator desk
+layouts) or from the Help panel **Details** disclosure buttons **Browse
+examples**, **Formula collection**, **Constants catalog**, and **Guide &
+reference**. The window is color-scheme aware,
+does not block calculations or the active backend worker, and its filters/selection
+survive closing the window, layout switches, and scheme changes while the app
+runs.
+
+### Examples tab
+
+The Examples tab is a curated catalog covering every implemented friendly
+feature of the full SageMath backend: arithmetic and implicit multiplication,
+functions/constants,
+assignment, symbolic constants, units and conversions (length, speed, force,
+energy, affine temperature, physical-constant composition, area square roots,
+angles, and the `unit(...)` escape), integrals, derivatives, limits, sums and
+products, Taylor expansions, `nint`/`find_root`/`nsolve`, ODEs, PDEs, Laplace
+and Fourier transforms, vectors/vector calculus, matrices/eigen/systems,
+complex numbers/phasors, combinatorics and factorials, probability
+distributions, statistics and statistical mechanics, plots, raw `sage:`
+input, plus graduate particle and
+high-energy physics worked examples (relativistic kinematics, invariant mass,
+two-body decay momentum/width, Mandelstam relations, luminosity/event-rate,
+Higgs vev, QCD running coupling, Pauli trace identities, Compton shift,
+Rydberg transitions, relativistic Doppler).
+Curated physics Examples use built-in physical constants (`#g`, `#h`,
+`#m_e`, `#c`, and runtime SciPy slugs such as `#fermi_coupling_constant` and
+`#rydberg_constant_times_hc_in_ev`) rather than hardcoded numerical values.
+Use the search box (case-insensitive, all tokens must match title,
+description, tags, or input) and the category filter (Getting started,
+Calculus, Algebra, Physics, Plotting, Advanced). The list is virtualized for
+fast scrolling. When no examples match, the list shows an explicit no-results
+message with a **Clear filters** action that resets the search and category
+filter. Clicking a row loads its friendly input into the main editor,
+clears diagnostics, focuses the input, and closes the browser. This is a
+simple **swap**: it replaces the current input text (which is not saved), and
+it does **not** auto-run the calculation — press Enter to evaluate.
+
+Help entries also include richer clickable example sets (Quick Start has
+varied arithmetic, integral, solve, symbolic-constant, plot, assignment, and
+raw-Sage examples): the compact panel shows **Guided tour** plus up to two
+contextual example buttons, and **Details** contains any remaining examples
+(each example is reachable exactly once), full syntax, Sage equivalents, and
+notes. The Help panel remains the contextual quick reference while typing.
+
+### Formulas tab
+
+The embedded formula collection is compiled into the binary (no network and
+no runtime asset files) and contains **500+ independently written standard
+formulas** grouped under six subjects:
+
+- **Mechanics** — kinematics, Newton's laws, friction/inclined planes, circular
+  motion, work/energy, momentum/impulse, collisions, rotational dynamics,
+  torque/angular momentum, moments of inertia, gravitation/orbits/Kepler, SHM,
+  damped/driven oscillations, wave mechanics, fluid statics and dynamics
+  (pressure, buoyancy, continuity, Bernoulli, viscosity, Poiseuille, surface
+  tension, capillarity).
+- **Thermodynamics & Statistical Mechanics** — temperature scales, thermal
+  expansion, calorimetry/latent heat, conduction/convection/radiation and
+  Stefan-Boltzmann/Wien laws, ideal gas laws, kinetic theory, processes,
+  first/second laws, heat engines/Carnot/refrigerators, entropy,
+  thermodynamic potentials, Maxwell-Boltzmann/Bose-Einstein/Fermi-Dirac
+  distributions, partition functions.
+- **Electromagnetism & Circuits** — Coulomb's law, field/potential, Gauss's
+  law, dipoles, capacitance/dielectrics, DC/RC circuits, Biot-Savart/Ampere,
+  Lorentz force, charged-particle motion, induction/Faraday/Lenz, inductance
+  and RL, AC circuits/phasors, resonance, Maxwell's equations, EM waves and
+  Poynting vector.
+- **Waves, Optics & Modern Physics** — wave equation, sound/Doppler,
+  superposition/standing waves, reflection/refraction/Snell, mirrors/lenses,
+  interference/diffraction, gratings/Rayleigh, polarization, photoelectric
+  effect, Compton scattering, de Broglie matter waves, Bohr/Rydberg/hydrogen,
+  quantum bound states (box, harmonic oscillator, tunnelling), uncertainty
+  and quantum numbers/Pauli exclusion, spin/Zeeman, radioactivity/decay,
+  nuclear binding/mass-energy.
+- **Relativity, Astrophysics & Mathematical Toolbox** — Lorentz
+  transformations, time dilation/length contraction, relativistic
+  momentum-energy, relativistic Doppler, astrophysics, constants/unit
+  conversions, trigonometric identities, derivatives, integrals, and common
+  approximations.
+- **Graduate Particle & High-Energy Physics** — 120+ graduate-level entries.
+  Topics: Standard Model, QED, QCD, QFT, Accelerator Physics, Collider & HEP Phenomenology.
+  The **Standard Model** entries cover the gauge group/Lagrangian, covariant
+  derivatives, field strengths, hypercharge relation, Higgs potential/SSB/vev,
+  W/Z masses and couplings, weak mixing, Fermi constant, Yukawa couplings, CKM
+  unitarity and Wolfenstein parameterisation. **QED** (Lagrangian, propagators, vertex, Noether current, Klein-Nishina,
+  Thomson, R ratio, running alpha, anomalous magnetic moment), QCD (Lagrangian,
+  colour factors, beta_0/asymptotic freedom, Lambda_QCD, running alpha_s,
+  Cornell potential, DIS/Bjorken x/Callan-Gross, structure function cross
+  section, PDF sum rules/DGLAP/parton luminosities, partonic 2->2, R-ratio
+  corrections, fragmentation, quarkonium, chiral condensate), QFT (free
+  scalar/Dirac Lagrangians, canonical (anti)commutators, propagators, Noether
+  stress tensor, phi^4/Yukawa interactions, S-matrix/LSZ, two-body phase space
+  and decay width, Mandelstam variables, Dirac trace/gamma identities, optical
+  theorem, Fermi golden rule, RG/dimensional regularisation), Accelerator
+  Physics (cyclotron/synchrotron/betatron relations, magnetic rigidity
+  `Bρ = p/q`, RF synchronous phase/harmonic/slip factor/synchrotron tune,
+  betatron tune/Twiss/Courant-Snyder/dispersion/chromaticity, admittance,
+  emittance/beam size, synchrotron radiation power/energy loss/critical
+  energy/damping partition and times, adiabatic damping), and Collider & HEP
+  Phenomenology (luminosity and event rate, Gaussian luminosity, beam size,
+  pileup, rapidity/pseudorapidity/transverse momentum/invariant mass,
+  parton momentum fractions, Breit-Wigner/Z lineshape and peak cross section,
+  forward-backward asymmetry, Drell-Yan convolution, crossing-angle geometric
+  reduction).
+
+The Formulas tab provides full-text search (case-insensitive tokens across
+title, subject, topic, tags, description, LaTeX, variable symbols/meanings/
+units, assumptions, notes, alternate forms, constants, example, and Sage
+equivalent), subject/topic/level filters (Introductory, Intermediate,
+Advanced, Graduate), a **Favorites only** toggle, and clickable **Favorites**
+and **Recent** lists (recent formula ids are capped at 12, deduplicated, and
+most-recent-first). The result list is virtualized. When no formulas match,
+the list shows an explicit no-results message with a **Clear filters** action
+that resets the search, subject/topic/level filters, and Favorites only.
+Selecting a formula opens
+a detail pane with a large live RaTeX-typeset preview (rendered
+asynchronously off the UI thread, with a source fallback on failure), the
+variable legend with meanings and units, assumptions/conditions, notes,
+alternate forms, constants, optional friendly example, and optional Sage
+equivalent.
+
+Detail actions:
+
+- **Copy LaTeX** copies the formula source.
+- **Copy Sage** copies `sage_equivalent` when present (disabled with a tooltip
+  otherwise).
+- **Copy Typst** converts the formula LaTeX with local `pandoc -f latex -t
+  typst` off the UI thread using the same Settings override as result cards and
+  copies the Typst math body; while converting the button shows **Converting…**,
+  failures show an inline `Copy Typst failed: …` message with retry, and
+  finished conversions are cached.
+- **Insert into input** loads the friendly example when present, otherwise
+  `sage: <sage_equivalent>`, into the main input (focuses the input, closes the
+  browser, and does not auto-run). If neither exists the button is disabled
+  with an explanatory tooltip.
+- **Favorite/Unfavorite** toggles persistence.
+- **Add formula** opens the editor for a new custom formula. **Edit** and
+  **Delete** appear only for user-added formulas; built-in formulas are
+  read-only and cannot be edited or deleted. **Delete** first shows an inline
+  confirmation naming the custom formula with **Confirm delete** and
+  **Cancel**; Cancel leaves the stored formula, favorites, recents, and
+  selection unchanged, while confirming removes it and updates the UI.
+
+The Add/Edit formula editor includes title, subject/topic (with pickers for
+existing values), comma-separated tags, level, multiline LaTeX with live RaTeX
+preview and live LaTeX validation, description, variable legend rows
+(symbol/meaning/units, with add/remove), assumptions, notes, alternate forms,
+constants, optional friendly example, and optional Sage equivalent. Required
+fields (title, subject, topic, LaTeX formula, description) and invalid LaTeX
+are validated with friendly inline errors; editing a field revalidates only
+that field so untouched field errors remain visible, and save I/O errors
+persist until the next Save attempt or success. Partial/blank variable rows
+are dropped when saving. Saving assigns a collision-free `user-...` id for new
+formulas, preserves the id on edits, persists, and selects the saved formula;
+Cancel discards edits. Custom formulas merge read-only with the built-ins in
+browse/search/detail.
+
+### Constants tab
+
+The third **Constants** tab is the **Constants catalog** — reachable as the third tab in the Examples, Formulas & Constants browser opened by the header Examples button, and opened directly from the Help panel **Constants catalog** button inside **Details** in both Rail and Desk layouts. On SageMath and SymPy it lists the 12 **static Sage** mathematical constants
+(`pi`, `e`, imaginary unit `i`, `golden_ratio`, `euler_gamma`, `catalan`,
+`log2`, `khinchin`, `glaisher`, `twinprime`, `mertens`, and `inf` with
+`oo`/`infinity` aliases) with canonical insert name, title, LaTeX symbol,
+description/caveat, exact symbolic definition and approximation/value,
+aliases, and notes. When loaded, it adds the **SciPy** physical constants from
+the runtime catalog: title, `#slug` insert name, aliases, runtime value, units
+(or dimensionless), uncertainty and relative precision, CODATA provenance,
+SciPy key, and Python equivalent. **No SciPy numeric values or
+physical-constant tables are hardcoded in Rust/JSON** and the app makes
+**no network** access: the active SageMath or SymPy backend's worker builds the
+catalog at runtime from the `scipy.constants` installed in its Python (see the Physical
+constants (`#name`) notes above and [CAS backends](backends.md)). Exact
+mathematical constants stay the 12 static Sage values for browsing and
+insertion on SageMath and SymPy; physical constants are approximate runtime
+floats from the active Python. On the SymPy backend, runtime physical constants
+are scalar values without unit metadata. On Qalculate! the tab lists the
+built-in `Qalculate!` catalog (5 mathematical plus 19 physical constants)
+derived from the Qalculate! lowering metadata table, with provenance
+`Qalculate! built-in catalog`; it has no Sage or SciPy rows, is Ready
+immediately, and needs no worker call at display time. On Maxima the tab shows
+a friendly unavailable note (`Physical constants are unavailable in the Maxima
+backend; select SageMath in Settings for physical constants.`) with no rows:
+no static Sage constants or SciPy entries are injected. On PARI/GP the tab
+shows its friendly unavailable note (`Physical constants are unavailable in
+the PARI/GP backend; select SageMath in Settings for physical constants.`)
+with no rows and no stale Sage, SciPy, or Qalculate! entries. On GNU Octave the
+tab shows `Physical constants are unavailable in the GNU Octave backend; select
+SageMath in Settings for physical constants.` with no rows and no stale Sage,
+SciPy, or Qalculate! entries; its `#` picker stays empty with the capability
+note. On Julia the tab shows `Physical constants are unavailable in the Julia
+backend; select SageMath in Settings for physical constants.` with no rows and
+no stale Sage, SciPy, or Qalculate! entries; its `#` picker stays empty with
+the capability note.
+
+The tab provides **search** (matching name/alias/title/description/units/value
+and related fields), a source filter with **All**, **Sage**, and **SciPy**
+(plus **Qalculate!** when the Qalculate! catalog is loaded), a
+**category** filter (`Mathematical`/`Physical`), and a unit text filter, plus a
+**Refresh** button. The list is **virtualized** for fast scrolling; each row
+shows the insert expression, title, source, category, and units/dimensionless
+status. Selecting a row opens the detail pane with all fields, aliases,
+provenance/caveats, and a live non-blocking async **RaTeX** preview of the
+typeset value (with units when present) that is scheme-aware and
+**stale-generation** safe (switching selection or color scheme never applies an
+old preview); the symbolic LaTeX field and Copy LaTeX remain unchanged. Long
+names, titles, units, and aliases wrap or truncate without panicking in narrow
+windows. Detail action buttons are **Copy name**, **Copy value**, **Copy units**,
+**Copy LaTeX**, **Copy Sage**, **Copy Python**, and **Insert into input**;
+Qalculate! entries label the token action **Copy insertion**, label the token
+field `Qalculate! token` and provenance `Catalog provenance`, and omit
+Sage/SciPy-only actions and fields.
+The copy buttons copy the canonical insert name (`golden_ratio` for Sage
+entries and the canonical `#slug` such as `#speed_of_light_in_vacuum` for
+SciPy entries; `#c` remains a supported input/search alias), value/expression,
+units (disabled when dimensionless), LaTeX, Sage, and Python equivalent
+(`scipy.constants.<attr>` or a `scipy.constants.physical_constants['<key>']`
+lookup) using the clipboard. **Insert into input** loads the expression
+(`golden_ratio`, `inf`, `#c`, `#speed_of_light_in_vacuum`, etc.) into the input
+editor, focuses it, closes the browser, and **does not auto-run** — press Enter
+to evaluate; like the Examples tab this replaces the current input text.
+Infinity inserts bare `inf` (not a `#` physical constant); `#name` is only for
+physical constants (SciPy on SageMath/SymPy, curated Qalculate! names on
+Qalculate!).
+
+Status states cover **Loading** physical constants (static Sage entries are
+usable immediately on SageMath and SymPy; loading/refreshing shows a visible
+progress spinner and **Refresh** is disabled while a load is in flight), a
+missing SciPy **unavailable** warning with the friendly reason and a **Retry**
+action while Sage entries remain usable (the message names the active Python,
+for example `SciPy is not available in the configured SymPy Python; physical
+constants are unavailable.`), transport or protocol **errors** with a friendly
+message and **Retry**, and an explicit **Refresh** action for manual reload.
+No-results filtering shows an explicit message with a **Clear filters** action
+that resets the search, source, category, and unit filters. On Maxima, PARI/GP,
+and GNU Octave the unavailable note names the backend limitation and points to
+SageMath.
+Qalculate! keeps
+its built-in catalog entries retained across switches, restarts, and bridge
+errors: switches and restarts install the catalog as Ready, while bridge errors
+surface an Error status and retain the Qalculate! entries (no Sage/SciPy rows
+and no stale entries). SciPy catalog cache
+lifetime follows the **worker generation**: on worker restart, backend switch,
+or recovery the runtime SciPy entries are cleared and re-requested automatically
+from the active backend when the new worker becomes ready, while the **static
+Sage** constants remain listed and usable offline on SageMath and SymPy.
+A Retry/Refresh after an unavailable/error state re-attempts loading when the
+bridge recovers.
+
+### Guide tab
+
+The fourth **Guide** tab exposes the offline **in-app Guide** compiled into
+the binary from canonical Markdown sources under [`docs/guide/`](./):
+no network access, no webview, and no runtime documentation file lookup. It is
+always available from the browser and opens directly from the Help panel
+**Guide & reference** button inside **Details** in both the REPL + help rail
+and Calculator desk layouts. The tab has a case-insensitive **Search** field (all tokens must
+match titles, topics, sections, body text, and example inputs), a **Topic**
+filter with **All topics**, a **virtualized** section sidebar, and a
+scheme-aware detail pane rendering headings, paragraphs, bullets, inline code
+and **bold** emphasis, fenced read-only code blocks, and clickable `localcas`
+examples. Clicking **Load** on a Guide example loads its input into the editor,
+focuses the input, closes the browser, and does **not** auto-run; it replaces
+the current input draft like other browser inserts. Empty/no-results states are
+shown when no section matches, with a **Clear filters** action that resets the
+search and topic filter. Search, topic filter, and selected section survive
+closing and reopening the browser.
+
+### Persistence and coverage caveats
+
+- `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formulas as a
+  JSON array using the same formula schema. Written atomically (sibling temp
+  file + rename; on failure the temp file is cleaned up and the existing file
+  is left untouched).
+- `$XDG_CONFIG_HOME/localcas/formula_meta.json` — favorites and recent id
+  lists as JSON, also written atomically. Missing or corrupt files load empty
+  defaults without panicking; partial writes never replace a valid file.
+- Built-in formulas and recipes are embedded at compile time from JSON data
+  under `src/formulas/data/`; there is no runtime download or external file
+  dependency.
+- Formulas are independently written textbook/lecture-style relations with
+  explicit variable legends, units, assumptions, and notes. Unit systems,
+  metrics, and sign conventions are documented per entry in its assumptions
+  and notes: SI units for most undergraduate formulas and for accelerator
+  beam quantities where stated; natural units (`ℏ = c = 1`, energies,
+  momenta, and masses in GeV, mostly-minus metric where relevant) for
+  Standard Model, QED, QCD, QFT, and GeV-based collider-kinematics entries;
+  explicit SI or mixed-unit statements for luminosity, beam-size, and
+  magnetic-rigidity conversions (`GeV/c` labels and the `3.33564` T·m
+  conversion are called out). Every graduate particle/HEP entry states its
+  convention explicitly; angular quantities carry `rad` units in variable
+  legends or state the radian convention. Selected entries include alternate
+  forms (for example Feynman gauge, equivalent propagator forms, an explicit
+  SI conversion, or the thin-film two-phase-flip condition), but not every
+  formula has an alternate form. Formulas are intended as a study/reference
+  aid, not as a peer-reviewed data compilation or a substitute for checking
+  conventions against a primary source; the embedded catalog's tests verify
+  uniqueness, field completeness, coverage minimums, per-graduate-entry
+  convention documentation, friendly-example compilation, alternate-form
+  LaTeX validity, and RaTeX rasterization of every formula and alternate
+  form.
+
+
+### Color schemes
+
+Open **Settings** (gear button or `Ctrl+,`) to choose a named color scheme.
+The picker includes the default **Dark Laboratory**, **White Paper**, **High
+Contrast**, and curated editor themes (Tokyo Night, Catppuccin Mocha/Latte,
+Nord, Gruvbox Dark, Solarized Light, Dracula, One Dark, Monokai). Selecting a
+scheme applies it immediately to the whole app while the dialog is open — UI
+chrome, typeset math preview/result foreground, and plot styling — and
+**Save** persists the scheme id; **Cancel** reverts to the saved scheme. A
+missing or unknown scheme id in settings falls back to Dark Laboratory without
+failing startup. New plots use the active scheme's palette; already-rendered
+history plots keep the background/style they were generated with. Open
+interactive plot windows follow the active scheme live (curve palette,
+background, grid, axes, text, and hover readout) while stored history PNGs and
+exports stay unchanged.
+
+All 12 color schemes keep their existing scheme ids, names, and plot palettes.
+Semantic UI text — weak/hint text, error messages, warnings, and accent
+hyperlink/quick-fix button labels — meets WCAG AA contrast (at least 4.5:1)
+over its actual backing `background`, `surface`, `input_bg`, and
+resting/hovered/active button fills. Selected rows in the Formulas, Constants,
+and Guide browser tabs use the scheme's selection text color on the selection
+fill so selected labels stay legible; unselected row colors,
+click/truncation/tooltip behavior, and selection-over-hover precedence are
+unchanged. Focused custom Desk history rows and custom browser rows
+(Examples, Formulas, Constants, Guide) paint a shared scheme-aware focus
+stroke (scheme accent for unselected rows, selection text color on selected
+rows) that stays visible over hover and selection fills without altering
+selected-row text contrast or row layout; native controls keep native egui
+focus visuals.
+
+Desk history rows and browser Examples/Formulas/Constants/Guide rows expose
+actionable AccessKit semantics through `accessible_row_info` and
+`accessible_row_child`: full untruncated labels and descriptions, explicit
+AccessKit `selected` state on selectable rows, visual child labels under a
+hidden accessibility subtree to avoid duplicate announcements, Focus/Click
+actions, Space/Enter and pointer activation, text-click non-selection, and the
+preserved scheme-aware focus stroke. Browser Examples rows are actionable
+`Role::Button` load controls with full metadata/description/input/load-hint
+descriptions; Desk history and Formulas/Constants/Guide rows use
+`Role::ListItem`. Desk result header and Desk history rows show distinct
+non-color-only monospace glyphs — `…` Pending, `●` Result, `▲` Plot, `×`
+Error, `○` Cancelled — with scheme colors and existing status labels, while
+Desk and Rail expose AccessKit `Role::Status` label/detail (`Error:
+<message>` when present); Desk history descriptions include `Status:
+<detail>` and Rail cards expose outcome status/detail only. Long content is deliberately wrapped or truncated with
+full tooltip and accessibility disclosure: Desk result header input (one line
+with backend badge kept visible) and long custom badges, raw Sage previews and
+code/no-LaTeX fallbacks, Rail history input and raw Sage display, the inert
+read-only single-row (at most 24 px) inline help strip, fixed-height Examples
+rows that reserve `Load →` and truncate title/metadata, and one-row compact
+Rail `Copy Typst failed: <message>` (Desk wraps). Existing tooltip strings
+stay unchanged. Header settings errors, `Manifest errors (N)` summaries with
+wrapped per-file details, and replay warnings render in a wrap-capable notice
+area below the top row; replay warnings show visible `⚠ Warning:` severity,
+wrapped detail, and a focusable **Dismiss** button, while error status pills
+are focusable/clickable `Role::Button` controls that open Settings on
+click/Enter/Space with full detail in tooltip and accessibility description
+and non-error pills stay non-actionable `Role::Status` text. Rail compact
+height reservations and Help compactness stay unchanged.
+
+
+### Copy Typst
+
+When a result has LaTeX, a **Copy Typst** button appears immediately next to
+**Copy LaTeX** in both the REPL rail history cards and the Calculator desk
+result card. It converts the result LaTeX locally with
+`pandoc -f latex -t typst` (tested with pandoc 3.11) and copies the Typst
+**math body without the outer `$` delimiters** — wrap it in `$…$` in your Typst
+document. Conversion runs off the UI thread so the app stays responsive; while
+it runs the button is disabled and shows **Converting…**, and the Typst body is
+copied automatically when conversion finishes. Later clicks use the cached
+result.
+
+If `pandoc` is missing or the command fails, an inline
+`Copy Typst failed: …` message appears below the action row and the button
+stays available so you can retry after fixing the issue. In compact Rail cards
+the failure line stays one truncated row and the full `Copy Typst failed:
+<message>` line is available through its hover tooltip and accessibility
+description; Desk cards wrap the full line. A hung `pandoc`
+process is stopped after 10 seconds and reported as a failure. Changing the
+pandoc executable invalidates cached finished conversions. **Copy LaTeX**,
+the backend copy action (**Copy Sage**, **Copy SymPy**, **Copy Maxima**,
+**Copy Qalculate**, **Copy PARI/GP**, **Copy Octave**, or **Copy Julia**, matching the entry's
+backend), and
+**Copy text** continue to work
+independently. Every result-card copy action (Copy LaTeX, Copy Typst, Copy
+text, and the backend copy action on result/error/plot cards) shows a brief
+inline confirmation such as `Copied LaTeX.` beside the action row, exposed as
+an accessible `Role::Status`, replacing the previous confirmation, clearing
+automatically after about 2.5 seconds, and leaving focus, history, and
+selection unchanged. To use a
+different pandoc executable, set **Pandoc executable (Copy Typst)** in
+**Settings**; leave it blank to use `pandoc` on `PATH`.
+
+
+### Export calculation history
+
+The shared header has a single **Export** button in both the REPL + help rail
+and Calculator desk layouts. It exports the current session history in the
+format selected in **Settings** — **PDF** (default), **Typst**, or **LaTeX**.
+The button is disabled when there are no completed (terminal) calculations or
+while an export is running; during export it shows **Exporting…** and only one
+export can run at a time. While an export runs, the shared header export notice
+shows background progress and a keyboard-accessible **Cancel** button that
+cancels the background export, reports **Export cancelled.** cleanly (not as a
+failure), re-enables **Export**, and leaves history, selection, and input
+unchanged. Export work runs in a background thread so the UI stays responsive,
+and exporting never changes history, selection, or input. When it finishes, the
+header shows either the full saved output path (`Exported to …`) or a clear
+inline error (`Export failed: …`) with a **Dismiss** button. Header and export
+notice states wrap and remain reachable at 720x520 in both layouts.
+
+**Settings** holds the export fields (saved in `settings.json` with defaults
+for legacy configs):
+
+- **Export format** — `PDF`, `Typst`, or `LaTeX` (`export_format`, default
+  `Pdf`).
+- **Typst template (PDF and Typst export)** — optional path to a readable
+  Typst template file or inline template text (`export_typst_template`). Leave
+  blank for the bundled template. Custom templates must contain the
+  interpolation marker line `// LOCALCAS_HISTORY_BODY`; the generated
+  calculation lines are inserted there, and a missing marker is a clear
+  template error.
+- **LaTeX preamble (LaTeX export)** — optional path to a readable LaTeX
+  preamble file or inline preamble prefix (`export_latex_preamble`). Leave
+  blank for the built-in standalone preamble (`amsmath`, `amssymb`,
+  `geometry`, `graphicx`, `lmodern`, title metadata). The generator appends
+  `\begin{document}` ... `\end{document}` around the generated body lines.
+- **Clean export (typeset only)** — checkbox (`export_clean`, default
+  `false`); see below.
+
+How the formats are produced (local tools only; localcas itself performs no
+network access):
+
+- **PDF** is rendered through the Typst backend: localcas converts the stored
+  LaTeX math to Typst with `pandoc -f latex -t typst` and runs `typst compile`
+  on the document produced from the bundled or custom Typst template. It
+  therefore needs `pandoc` and `typst` (with `pandoc` using the same
+  **Pandoc executable** setting as Copy Typst).
+- **Typst** (`.typ`) uses the same `pandoc` math conversion and the bundled or
+  custom Typst template. Plot images are composited over their stored plot
+  background, written as PNGs into a sibling
+  `localcas-history-<UTC epoch seconds>-assets/` directory, and referenced
+  relatively so the generated `.typ` is self-contained and compiles offline
+  with the bundled template. A custom template that imports Typst packages
+  may cause `typst` to use or download its own package cache when compiled.
+- **LaTeX** (`.tex`) writes a standalone document using the built-in or custom
+  preamble prefix; it needs no external tool to write the `.tex`. Plot images
+  are composited over their stored plot background and written into a sibling
+  `localcas-history-<UTC epoch seconds>-assets/` directory, then referenced
+  with `\includegraphics` by absolute path. LaTeX export does not invoke a TeX
+  compiler, so a syntactically invalid custom preamble is not detected at
+  export time; compile the `.tex` locally with `pdflatex` (or another TeX
+  engine) to validate it and see TeX errors.
+
+Missing `pandoc`/`typst`, invalid Typst templates (including a missing
+`// LOCALCAS_HISTORY_BODY` marker), pandoc conversion failures, or Typst
+compiler errors produce friendly errors (including a summary of the tool's
+stderr) and leave no partial output file. An invalid custom LaTeX preamble is
+instead reported by your TeX compiler when you compile the generated `.tex`.
+External commands are bounded by timeouts and are killed/reaped on timeout or
+cancellation.
+
+**Bundled Typst template:** `packaging/export/localcas-history.typ` is
+embedded into the binary (`include_str!`). It is inspired by
+[grape-suite](https://github.com/piepert/grape-suite) (MIT License) and works
+offline with a stock Typst install (no external `#import "@preview/..."`
+packages): purple primary/accent header and footer rules, Atkinson
+Hyperlegible/Libertinus text font fallbacks with STIX Two Math, clean margins,
+the title `localcas — Calculation history`, and per-calculation lines. Custom
+templates replace it and must include `// LOCALCAS_HISTORY_BODY`; if a custom
+template imports packages such as `@preview/...`, `typst` may consult or
+download its own package cache even though localcas itself makes no network
+requests.
+
+**Document content and relation rule:** each export includes terminal history
+entries in chronological order (oldest → newest), one calculation block per
+entry, skipping `Pending` entries. Typeset input and result come from the
+stored LaTeX (falling back to raw Sage display or readable text/stdout where
+relevant). Direct evaluation, assignments, and declarations use `=` (for
+example `2 + 5 = 7`); solve, equation, system, ODE, PDE, and transform
+outcomes — or results containing a relational `=` — use `\Rightarrow` (for
+example `x^2 = -1 \Rightarrow x = i`). Errors and cancelled calculations are
+readable: `<input> => error: <message>` and `<input> => cancelled`. Raw
+`sage:` input is escaped/verbatim safely in both LaTeX and Typst (no injection
+through `#`, `$`, `\`, `%`, or braces). Plot entries composite the stored PNG
+over its stored plot background (the background recorded with the plot outcome:
+transparent pixels take the background color, opaque pixels are preserved) and
+stage the resulting composited PNG as `plot-<id>.png` in the sibling
+`…-assets/` directory; LaTeX embeds it with `\includegraphics` and Typst with
+`#image` (PDF reuses the same composited PNG in its temporary build root). If
+the plot image is missing, non-clean export writes a labelled placeholder
+containing the entry text (`Plot unavailable: …`). Empty history never writes
+an output file (the Export button is disabled and the renderer returns a
+friendly error).
+
+**Clean export (`Clean export (typeset only)` / `export_clean: true`):** when
+enabled, PDF, Typst, and LaTeX export only typeset input/result mathematics
+and available plot images (composited over their stored background in the same
+way as full export), keeping the same chronological order, relation rule,
+escaping, template, and preamble mechanics. It omits all raw Sage code,
+raw/plain input text, plain-text result fallbacks, stdout, Sage equivalents,
+labels/descriptions, error/cancelled text, and pending entries. Entries with no
+typeset content or available plot image — raw `sage:` inputs, text-only
+results, failed/cancelled calculations, and plots whose image file is missing
+— are omitted completely. A plot entry with an available image keeps its
+typeset input (when present) and includes the image; a missing-image plot is
+omitted rather than showing a placeholder. If clean mode leaves zero
+exportable blocks, export returns a friendly error and writes no output file,
+consistent with empty history. With the default (`export_clean: false`),
+the full export behavior above is unchanged.
+
+**Output location:** exports are saved atomically per file (temp file + rename)
+to
+`${XDG_DOWNLOAD_DIR:-$HOME/Downloads}/localcas-history-<UTC epoch seconds>.<ext>`
+(`.pdf`, `.typ`, or `.tex`), creating the directory if needed. Same-second
+collisions within a running instance get a `-1`, `-2`, … suffix to avoid
+overwriting unrelated files. The collision check followed by rename is
+check-then-rename rather than a cross-process lock, so concurrent localcas
+instances exporting in the same second to the same directory can race; avoid
+running simultaneous exports to the same destination if that matters. If the
+downloads directory cannot be used, localcas falls back to its data directory
+(`$XDG_DATA_HOME/localcas`). The full saved path is shown in the header on
+success. To choose another output directory, set `XDG_DOWNLOAD_DIR`
+before launching localcas (for example
+`XDG_DOWNLOAD_DIR="$HOME/Documents/localcas-exports" localcas`). Exported
+documents remain after uninstalling localcas, as noted in **Uninstall**.
+
+
+### Settings and persisted data
+
+Settings and history are stored as JSON under the standard XDG directories
+(respecting `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, with `~`
+fallbacks):
+
+- `$XDG_CONFIG_HOME/localcas/settings.json` — layout, color scheme id
+  (`color_scheme`, default `"dark_laboratory"`), selected CAS backend
+  (`backend`, `"sage"` default, `"sympy"`, `"maxima"`, `"qalculate"`,
+  `"pari_gp"`, or a valid custom manifest slug; missing legacy values or
+  unrepresentable values fall back to `"sage"`, while unknown valid custom ids
+  stay persisted and show an unavailable error in the **CAS backend dropdown**),
+  `backend_overrides` keyed by
+  each manifest's `override_key` (legacy `sage_python`, `sympy_python`,
+  `maxima_path`, `qalc_path`, and `gp_path` fields are migrated and mirrored),
+  optional pandoc executable override for Copy Typst (`pandoc`), guided-tour
+  onboarding state (`tour_completed`, default `false`; missing in legacy files
+  means `false`, so the tour auto-starts), and history export settings:
+  `export_format` (`Pdf` default, `Typst`, `Latex`), `export_typst_template`
+  (optional path or inline text), `export_latex_preamble` (optional path or
+  inline text), and `export_clean` (default `false`). Missing export fields in
+  legacy files use these defaults.
+- `$XDG_CONFIG_HOME/localcas/manifests/*.toml` — optional user backend
+  manifests (`schema_version = 2`) loaded sorted by file name at startup;
+  newly added or edited manifests require restart. The Settings **CAS backend
+  dropdown** auto-detects availability at startup and whenever Settings opens,
+  and **Refresh** re-probes existing loaded entries with current overrides.
+  Invalid files and reserved/duplicate ids or override-key collisions are
+  reported per file without blocking built-ins. Referenced embedded/external
+  scripts resolve inside this directory.
+- `$XDG_DATA_HOME/localcas/history.json` — session history (capped at the last
+  200 entries; pending calculations are not saved). Each entry persists its
+  producing backend (`backend`: a built-in id or valid custom slug; legacy
+  entries default to SageMath; unknown/removed custom ids stay readable with
+  their raw id) for provenance badges and `Copy Sage`/`Copy SymPy`/`Copy
+  Maxima`/`Copy Qalculate`/`Copy PARI/GP`/`Copy Octave`/`Copy Julia`/custom
+  `Copy <code_label>` labels.
+- `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formula
+  definitions (same schema as built-ins; built-ins themselves are embedded
+  read-only in the binary). Written atomically via a temp file and rename.
+- `$XDG_CONFIG_HOME/localcas/formula_meta.json` — favorite formula ids and
+  recent formula ids (recent capped at 12, deduplicated, most recent first).
+  Written atomically.
+- `$XDG_CONFIG_HOME/localcas/usage.json` — local accepted-completion usage
+  counters keyed by suggestion kind and insertion text (`version` schema 1).
+  Written atomically when a suggestion is accepted; missing, corrupt, or
+  version-mismatched files load as an empty store. **Reset completion usage**
+  in Settings clears memory and removes the file.
+- `$XDG_CONFIG_HOME/localcas/plot_data/<entry_id>.json` — structured plot data
+  cache for completed SageMath friendly plots (plot variable, optional x range,
+  finite series labels/expressions/points; schema version `1`, atomic writes,
+  32 MiB cap, data only with no window parameters). For entries not already
+  loaded in memory (for example after restart), missing, corrupt,
+  wrong-version, or oversized files are ignored and disable **Open interactive
+  plot** with a tooltip while leaving the legacy PNG result card usable;
+  loaded data stays in memory and a successful resample rewrites the cache.
+- `$XDG_CACHE_HOME/localcas/` — cache/plot PNG artifacts (including temporary
+  resample PNGs, best-effort cleanup on completion/error/backend switch; a
+  resample whose worker finishes after window close is ignored but may leave
+  its temporary PNG behind).
+
+Missing or corrupt JSON files fall back to defaults without failing startup.
+The active backend's variable namespace starts fresh on each launch; switching
+backends starts a fresh namespace for the new backend and does not replay old
+history; history persists.
+

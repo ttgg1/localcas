@@ -365,15 +365,18 @@ fn final_review_data_cleanup_invariants_hold() {
         }
     }
 
-    // README claim matches the catalog: radian units/convention are noted
+    // Browser/formula docs match the catalog: radian units/convention are noted
     // in legends or prose rather than claimed for every angular formula.
-    let readme = include_str!("../../README.md");
-    let readme_normalized = readme.split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(readme_normalized.contains(
+    let formulas_doc = include_str!("../../docs/guide/browser-settings-export.md");
+    let formulas_normalized = formulas_doc
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(formulas_normalized.contains(
         "angular quantities carry `rad` units in variable legends or state the radian convention"
     ));
     assert!(
-        !readme_normalized.contains("dimensionless angular formulas state the radian convention")
+        !formulas_normalized.contains("dimensionless angular formulas state the radian convention")
     );
 }
 

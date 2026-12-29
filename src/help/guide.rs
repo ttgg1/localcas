@@ -20,10 +20,22 @@ pub const GUIDE_SOURCES: &[GuideSource] = &[
         markdown: include_str!("../../docs/guide/getting-started.md"),
     },
     GuideSource {
+        id: "installation",
+        topic: "Installation and prerequisites",
+        path: "docs/guide/installation.md",
+        markdown: include_str!("../../docs/guide/installation.md"),
+    },
+    GuideSource {
         id: "backends",
         topic: "CAS backends",
         path: "docs/guide/backends.md",
         markdown: include_str!("../../docs/guide/backends.md"),
+    },
+    GuideSource {
+        id: "notation-reference",
+        topic: "Notation reference",
+        path: "docs/guide/notation-reference.md",
+        markdown: include_str!("../../docs/guide/notation-reference.md"),
     },
     GuideSource {
         id: "syntax-and-operators",
@@ -102,6 +114,12 @@ pub const GUIDE_SOURCES: &[GuideSource] = &[
         topic: "CLI and stdio protocol",
         path: "docs/guide/cli-and-stdio-protocol.md",
         markdown: include_str!("../../docs/guide/cli-and-stdio-protocol.md"),
+    },
+    GuideSource {
+        id: "development",
+        topic: "Testing and development",
+        path: "docs/guide/development.md",
+        markdown: include_str!("../../docs/guide/development.md"),
     },
 ];
 
