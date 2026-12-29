@@ -3058,8 +3058,8 @@ fn result_unit_picker_lists_compatible_units_and_click_submits_conversion() {
             assert_eq!(app.diagnostics, diagnostics_before, "{context}");
             assert_eq!(app.assist_popup, popup_before, "{context}");
             assert!(
-                input_has_focus(&ctx),
-                "{context}: opening picker lost focus"
+                super::result_unit_picker::search_has_focus(&ctx),
+                "{context}: opening picker must focus its search field"
             );
 
             let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
@@ -3174,6 +3174,10 @@ fn result_unit_picker_search_filters_ranks_and_keyboard_selects() {
     let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
     open_unit_picker_for_layout(&ctx, &mut app, LayoutMode::Rail, size);
     assert_eq!(app.bridge.submitted_count(), 0);
+    assert!(
+        super::result_unit_picker::search_has_focus(&ctx),
+        "opening picker must focus search without a pointer click"
+    );
 
     // Pure filtered ordering for the picker rows.
     let feet = crate::assist::unit_picker_rows(
@@ -3183,21 +3187,7 @@ fn result_unit_picker_search_filters_ranks_and_keyboard_selects() {
     assert_eq!(feet.first().map(|row| row.insert_text.as_str()), Some("ft"));
     assert!(feet.iter().all(|row| row.insert_text == "ft"));
 
-    // Click the search field, type a query, and verify only matching rows remain.
-    let texts = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, vec![]);
-    let search_pos = texts
-        .iter()
-        .find(|(text, _)| text.contains("Search compatible units"))
-        .map(|(_, rect)| rect.center())
-        .unwrap_or_else(|| {
-            panic!(
-                "missing search hint; texts: {:?}",
-                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
-            )
-        });
-    for events in click_positions(egui::PointerButton::Primary, search_pos) {
-        let _ = render_for_layout(&ctx, &mut app, LayoutMode::Rail, size, events);
-    }
+    // Type a query without clicking the search field and verify only matching rows remain.
     let _ = render_for_layout(
         &ctx,
         &mut app,
@@ -3233,6 +3223,10 @@ fn result_unit_picker_search_filters_ranks_and_keyboard_selects() {
     assert_eq!(app.session.entries[1].input, "5 m to ft");
     assert_eq!(app.session.entries[1].outcome, Outcome::Pending);
     assert_eq!(app.bridge.submitted_count(), 1);
+    assert!(
+        input_has_focus(&ctx),
+        "accepting a unit must restore editor focus"
+    );
 }
 
 #[test]
@@ -3325,6 +3319,10 @@ fn result_unit_picker_escape_closes_picker_only_without_clearing_input() {
         vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
     );
     assert!(app.result_unit_picker.is_none());
+    assert!(
+        input_has_focus(&ctx),
+        "Esc closing the picker must restore editor focus"
+    );
     assert_eq!(app.input, "5 m to ", "Esc must not clear editor input");
     assert_eq!(
         app.assist_popup,
@@ -3456,7 +3454,9 @@ fn result_unit_picker_closes_when_new_input_submits_or_selected_card_changes() {
         let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
         let stale_ft_pos = find_row_rect(&texts, "ft  —").center();
 
-        // Press Enter in the editor to submit new input while the picker is open.
+        // Focus the editor and press Enter to submit new input while the picker
+        // is open (the picker normally focuses its own search field on open).
+        ctx.memory_mut(|memory| memory.request_focus(super::input::input_id()));
         let _ = render_for_layout(
             &ctx,
             &mut app,
@@ -3647,6 +3647,390 @@ fn result_unit_picker_persists_across_rail_desk_and_constrained_in_narrow_window
                 && popup_rect.max.y <= screen.max.y + 0.5,
             "{layout:?}: synthetic popup {popup_rect:?} outside {screen:?}"
         );
+    }
+}
+
+#[test]
+fn result_unit_picker_keyboard_workflow_from_open_filters_and_accepts_without_pointer() {
+    let size = egui::vec2(1100.0, 760.0);
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        app.session = Session::new(vec![next_steps_entry(200, "5 m")]);
+        app.session.select(Some(200));
+        app.input = "5 m".to_string();
+        app.pending_cursor = Some(app.input.len());
+        app.refresh_diagnostics();
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            input_has_focus(&ctx),
+            "{layout:?}: editor should start focused"
+        );
+
+        // Open the picker without a pointer click, as keyboard activation of
+        // Convert to… does.
+        app.apply_result_card_request(super::result_card::ResultCardRequest::Convert {
+            entry_id: 200,
+            source: "5 m".to_string(),
+            dimension: crate::mathlang::units::UnitDimension::LENGTH,
+            anchor: egui::Rect::from_min_size(egui::pos2(60.0, 120.0), egui::vec2(80.0, 24.0)),
+        });
+        assert!(app.result_unit_picker.is_some(), "{layout:?}");
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            super::result_unit_picker::search_has_focus(&ctx),
+            "{layout:?}: search must receive focus on open"
+        );
+
+        // Type to filter, move selection, and accept entirely from keyboard.
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("feet")]);
+        assert_eq!(
+            app.result_unit_picker
+                .as_ref()
+                .map(|picker| picker.query.as_str()),
+            Some("feet"),
+            "{layout:?}"
+        );
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::ArrowDown, egui::Modifiers::NONE)],
+        );
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+        );
+        assert!(
+            app.result_unit_picker.is_none(),
+            "{layout:?}: picker should close after accept"
+        );
+        assert_eq!(app.session.entries.len(), 2, "{layout:?}");
+        assert_eq!(app.session.entries[1].input, "5 m to ft", "{layout:?}");
+        assert_eq!(
+            app.session.entries[1].outcome,
+            Outcome::Pending,
+            "{layout:?}"
+        );
+        assert_eq!(app.bridge.submitted_count(), 1, "{layout:?}");
+        assert_eq!(app.input, "5 m", "{layout:?}: editor input changed");
+        assert!(
+            input_has_focus(&ctx),
+            "{layout:?}: editor focus must be restored after accept"
+        );
+    }
+}
+
+#[test]
+fn result_unit_picker_keyboard_selection_scrolls_long_list_into_view_with_metadata_visible() {
+    let rows =
+        crate::assist::unit_picker_rows("", Some(crate::mathlang::units::UnitDimension::LENGTH));
+    assert!(
+        rows.len() > 8,
+        "expected a long length-unit list: {}",
+        rows.len()
+    );
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        for size in [egui::vec2(720.0, 520.0), egui::vec2(360.0, 520.0)] {
+            let ctx = egui::Context::default();
+            let mut app = LocalCasApp::test_app(&ctx);
+            app.help_open = false;
+            app.settings.layout = layout;
+            app.session = Session::new(vec![next_steps_entry(201, "5 m")]);
+            app.session.select(Some(201));
+            app.input = "5 m".to_string();
+            app.pending_cursor = Some(app.input.len());
+            app.refresh_diagnostics();
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            app.apply_result_card_request(super::result_card::ResultCardRequest::Convert {
+                entry_id: 201,
+                source: "5 m".to_string(),
+                dimension: crate::mathlang::units::UnitDimension::LENGTH,
+                anchor: egui::Rect::from_min_size(egui::pos2(40.0, 60.0), egui::vec2(80.0, 24.0)),
+            });
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            let context = format!("{layout:?} {size:?}");
+            assert!(
+                super::result_unit_picker::search_has_focus(&ctx),
+                "{context}: search not focused"
+            );
+
+            for (step, row) in rows.iter().enumerate().skip(1) {
+                let _ = render_for_layout(
+                    &ctx,
+                    &mut app,
+                    layout,
+                    size,
+                    vec![assist_key(egui::Key::ArrowDown, egui::Modifiers::NONE)],
+                );
+                let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                assert_eq!(
+                    app.result_unit_picker
+                        .as_ref()
+                        .map(|picker| picker.selected),
+                    Some(step),
+                    "{context}: selection did not move to {step}"
+                );
+                let label = unit_row_label(row);
+                let row_rect = texts
+                    .iter()
+                    .find(|(text, _)| text == &label)
+                    .map(|(_, rect)| *rect)
+                    .unwrap_or_else(|| panic!("{context}: missing selected row {label:?}"));
+                let popup_rect = super::result_unit_picker::stored_picker_rect(&ctx)
+                    .unwrap_or_else(|| panic!("{context}: missing picker rect"));
+                assert!(
+                    row_rect.min.y >= popup_rect.min.y - 0.5
+                        && row_rect.max.y <= popup_rect.max.y + 0.5
+                        && row_rect.min.x >= screen.min.x - 0.5
+                        && row_rect.max.x <= screen.max.x + 0.5,
+                    "{context}: selected row {label:?} at {row_rect:?} outside popup {popup_rect:?}/screen {screen:?}"
+                );
+            }
+
+            // Selected-row metadata stays visible outside the scrolling list.
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let popup_rect = super::result_unit_picker::stored_picker_rect(&ctx)
+                .unwrap_or_else(|| panic!("{context}: missing picker rect"));
+            let metadata_rect = texts
+                .iter()
+                .find(|(text, _)| text.starts_with("Signature: "))
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("{context}: missing selected metadata"));
+            assert!(
+                metadata_rect.min.y >= popup_rect.min.y - 0.5
+                    && metadata_rect.max.y <= popup_rect.max.y + 0.5
+                    && metadata_rect.min.x >= screen.min.x - 0.5
+                    && metadata_rect.max.x <= screen.max.x + 0.5,
+                "{context}: metadata {metadata_rect:?} outside popup {popup_rect:?}/screen {screen:?}"
+            );
+
+            // The scrolled highlighted row remains clickable and submits its unit.
+            let last = rows.last().expect("rows");
+            let last_label = unit_row_label(last);
+            let row_rect = texts
+                .iter()
+                .find(|(text, _)| text == &last_label)
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("{context}: missing last row"));
+            for events in click_positions(egui::PointerButton::Primary, row_rect.center()) {
+                let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+            }
+            assert!(
+                app.result_unit_picker.is_none(),
+                "{context}: click did not close"
+            );
+            assert_eq!(app.session.entries.len(), 2, "{context}");
+            assert_eq!(
+                app.session.entries[1].input,
+                format!("5 m to {}", last.insert_text),
+                "{context}"
+            );
+            assert_eq!(app.input, "5 m", "{context}: editor input changed");
+        }
+    }
+}
+
+#[test]
+fn result_unit_picker_search_exposes_persistent_accessible_name_and_description() {
+    let size = egui::vec2(720.0, 520.0);
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        app.session = Session::new(vec![next_steps_entry(202, "5 m")]);
+        app.session.select(Some(202));
+        let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
+            let output = ctx.run_ui(raw_input(size, events), |ui| {
+                egui::CentralPanel::default().show(ui, |ui| match layout {
+                    LayoutMode::Rail => app.rail_view(ui),
+                    LayoutMode::Desk => app.desk_view(ui),
+                });
+            });
+            let update = output
+                .platform_output
+                .accesskit_update
+                .clone()
+                .expect("accesskit update");
+            output.drop_without_applying_deltas();
+            update
+        };
+        let _ = render(&mut app, vec![]);
+        let _ = render(&mut app, vec![]);
+        app.apply_result_card_request(super::result_card::ResultCardRequest::Convert {
+            entry_id: 202,
+            source: "5 m".to_string(),
+            dimension: crate::mathlang::units::UnitDimension::LENGTH,
+            anchor: egui::Rect::from_min_size(egui::pos2(40.0, 60.0), egui::vec2(80.0, 24.0)),
+        });
+        let _ = render(&mut app, vec![]);
+        let update = render(&mut app, vec![]);
+        let search = update
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.role() == egui::accesskit::Role::TextInput
+                    && node.label() == Some("Search compatible units")
+            })
+            .map(|(_, node)| node)
+            .unwrap_or_else(|| {
+                let nodes: Vec<(egui::accesskit::Role, Option<String>)> = update
+                    .nodes
+                    .iter()
+                    .map(|(_, node)| (node.role(), node.label().map(str::to_string)))
+                    .collect();
+                panic!("{layout:?}: missing named search node; nodes: {nodes:?}")
+            });
+        assert!(
+            search
+                .description()
+                .is_some_and(|description| description.contains("Up/Down")
+                    && description.contains("Enter")
+                    && description.contains("Esc")),
+            "{layout:?}: missing search description: {:?}",
+            search.description()
+        );
+        assert_eq!(
+            search.placeholder(),
+            Some("Search compatible units…"),
+            "{layout:?}"
+        );
+
+        // Typing filters the query while the accessible name/description persist.
+        let _ = render(&mut app, vec![assist_text("feet")]);
+        let update = render(&mut app, vec![]);
+        let search = update
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.role() == egui::accesskit::Role::TextInput
+                    && node.label() == Some("Search compatible units")
+            })
+            .map(|(_, node)| node)
+            .unwrap_or_else(|| panic!("{layout:?}: search lost name after typing"));
+        assert!(
+            search
+                .description()
+                .is_some_and(|description| description.contains("Up/Down")),
+            "{layout:?}: search lost description after typing"
+        );
+        assert_eq!(search.value(), Some("feet"), "{layout:?}");
+    }
+}
+
+#[test]
+fn assist_popup_keyboard_selection_scrolls_long_list_into_view_with_metadata_visible() {
+    let expected_rows = crate::assist::unit_picker_rows("", None);
+    assert!(
+        expected_rows.len() > 15,
+        "expected a long unit list: {}",
+        expected_rows.len()
+    );
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        for size in [egui::vec2(720.0, 520.0), egui::vec2(360.0, 520.0)] {
+            let ctx = egui::Context::default();
+            let mut app = LocalCasApp::test_app(&ctx);
+            app.help_open = false;
+            app.settings.layout = layout;
+            warm_assist_input(&ctx, &mut app, layout, size);
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("unit(")]);
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let rows = app.assist_popup.as_ref().expect("unit( popup").rows.clone();
+            assert!(rows.len() > 15, "{layout:?} {size:?}: short list");
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            let context = format!("{layout:?} {size:?}");
+
+            for (step, expected_row) in rows.iter().enumerate().skip(1) {
+                let _ = render_for_layout(
+                    &ctx,
+                    &mut app,
+                    layout,
+                    size,
+                    vec![assist_key(egui::Key::ArrowDown, egui::Modifiers::NONE)],
+                );
+                let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                let state = app.assist_popup.as_ref().expect("popup stays open");
+                assert_eq!(state.selected, step, "{context}: selection step {step}");
+                let row = &state.rows[step];
+                assert_eq!(row, expected_row, "{context}: row mismatch");
+                let label = if row.detail.is_empty() {
+                    row.display.clone()
+                } else {
+                    format!("{}  —  {}", row.display, row.detail)
+                };
+                let row_rect = texts
+                    .iter()
+                    .find(|(text, _)| text == &label)
+                    .map(|(_, rect)| *rect)
+                    .unwrap_or_else(|| panic!("{context}: missing selected row {label:?}"));
+                let popup_rect = super::assist_popup::stored_popup_rect(&ctx)
+                    .unwrap_or_else(|| panic!("{context}: missing popup rect"));
+                assert!(
+                    row_rect.min.y >= popup_rect.min.y - 0.5
+                        && row_rect.max.y <= popup_rect.max.y + 0.5
+                        && row_rect.min.x >= screen.min.x - 0.5
+                        && row_rect.max.x <= screen.max.x + 0.5,
+                    "{context}: selected row {label:?} at {row_rect:?} outside popup {popup_rect:?}/screen {screen:?}"
+                );
+            }
+
+            // Selected-row metadata stays visible outside the scrolling list.
+            let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let popup_rect = super::assist_popup::stored_popup_rect(&ctx)
+                .unwrap_or_else(|| panic!("{context}: missing popup rect"));
+            let metadata_rect = texts
+                .iter()
+                .find(|(text, _)| text.starts_with("Signature: "))
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("{context}: missing selected metadata"));
+            assert!(
+                metadata_rect.min.y >= popup_rect.min.y - 0.5
+                    && metadata_rect.max.y <= popup_rect.max.y + 0.5
+                    && metadata_rect.min.x >= screen.min.x - 0.5
+                    && metadata_rect.max.x <= screen.max.x + 0.5,
+                "{context}: metadata {metadata_rect:?} outside popup {popup_rect:?}/screen {screen:?}"
+            );
+
+            // The scrolled highlighted row remains clickable and accepts without
+            // auto-evaluating.
+            let state = app.assist_popup.as_ref().expect("popup stays open");
+            let row = &state.rows[state.selected];
+            let label = if row.detail.is_empty() {
+                row.display.clone()
+            } else {
+                format!("{}  —  {}", row.display, row.detail)
+            };
+            let row_rect = texts
+                .iter()
+                .find(|(text, _)| text == &label)
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("{context}: missing selected row"));
+            for events in click_positions(egui::PointerButton::Primary, row_rect.center()) {
+                let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+            }
+            assert!(
+                app.assist_popup.is_none(),
+                "{context}: click did not accept"
+            );
+            assert_ne!(app.input, "unit(", "{context}: click did not insert a unit");
+            assert!(
+                app.session.entries.is_empty(),
+                "{context}: accepting must not auto-evaluate"
+            );
+        }
     }
 }
 

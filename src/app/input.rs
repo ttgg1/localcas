@@ -287,11 +287,13 @@ impl LocalCasApp {
                             now_secs,
                         );
                         self.assist_popup = self.capability_filtered_popup(updated);
-                    } else if !picker_escape {
+                    } else if !picker_escape && self.result_unit_picker.is_none() {
                         // Clicking a popup row or pressing Esc can surrender
                         // TextEdit focus on the same frame while still
                         // interacting with the popup. Close for focus loss
-                        // after popup click/key routing below.
+                        // after popup click/key routing below. Keep the
+                        // assist popup while the result-card picker owns
+                        // keyboard focus.
                         focus_lost = true;
                     }
                 }
@@ -597,12 +599,19 @@ impl LocalCasApp {
                 });
 
                 self.assist_popup = popup;
+                if self.assist_popup.is_none() {
+                    assist_popup::clear_popup_rect(ui.ctx());
+                    assist_popup::clear_assist_scroll(ui.ctx());
+                }
                 self.last_cursor_byte = cursor.min(self.input.len());
 
                 if picker_escape {
                     refocus = true;
                 }
-                if !self.settings_open && (refocus || self.focus_input) {
+                if !self.settings_open
+                    && (self.result_unit_picker.is_none() || picker_escape)
+                    && (refocus || self.focus_input)
+                {
                     if !response.has_focus() {
                         response.request_focus();
                     }
