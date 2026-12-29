@@ -8,6 +8,7 @@ pub mod insertion;
 pub mod next_steps;
 pub mod quick_fixes;
 pub mod units;
+pub mod usage;
 
 pub use completion::{completion_context, completion_popup, completion_rows, CompletionContext};
 pub use constants::{constant_for_token, constant_note, constant_picker_rows, ConstantDetails};
@@ -22,6 +23,10 @@ pub use quick_fixes::{
     quick_fixes_for_error_with_prefix, replace_span, AppliedEdit, QuickFix, QuickFixKind,
 };
 pub use units::{expr_dimension, unit_for_token, unit_picker_rows, UnitTokenMetadata};
+pub use usage::{
+    score_entry, usage_key, usage_path, usage_path_in, UsageEntry, UsageStore, MAX_USAGE_ENTRIES,
+    USAGE_FILE, USAGE_VERSION,
+};
 
 /// Kind of suggestion represented by an [`AssistRow`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
