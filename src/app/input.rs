@@ -120,6 +120,23 @@ impl LocalCasApp {
 
                 let input_focused = ui.memory(|memory| memory.has_focus(input_id()));
                 let keys_enabled = !self.settings_open;
+                let popup_open_before = self.assist_popup.is_some();
+                // egui resolves Tab/Shift+Tab traversal at the start of the
+                // pass from the event filter stored for the focused widget.
+                // Reconcile here with the current popup state so a popup that
+                // just opened still captures its Tab and a popup that just
+                // closed never leaves a stale focus trap for one frame.
+                if keys_enabled && input_focused {
+                    if let Some(direction) = ui.input(raw_tab_direction) {
+                        ui.memory_mut(|memory| {
+                            memory.move_focus(if popup_open_before {
+                                egui::FocusDirection::None
+                            } else {
+                                direction
+                            });
+                        });
+                    }
+                }
                 let (up_pressed, down_pressed) =
                     if keys_enabled && (input_focused || self.focus_input) {
                         let pressed = ui.input(|input| {
@@ -179,12 +196,7 @@ impl LocalCasApp {
 
                 let output = egui::TextEdit::singleline(&mut self.input)
                     .id(input_id())
-                    .event_filter(egui::EventFilter {
-                        tab: true,
-                        horizontal_arrows: true,
-                        vertical_arrows: true,
-                        escape: false,
-                    })
+                    .event_filter(editor_event_filter(popup_open_before))
                     .font(egui::TextStyle::Monospace)
                     .hint_text("Type a calculation…")
                     .desired_width(f32::INFINITY)
@@ -289,8 +301,14 @@ impl LocalCasApp {
                 let mut accepted_row: Option<AssistRow> = None;
                 let mut refocus = false;
                 let had_popup = popup.is_some();
+                let open_assist = keys_enabled
+                    && focused
+                    && popup.is_none()
+                    && ui.input_mut(|input| {
+                        input.consume_key(egui::Modifiers::CTRL, egui::Key::Space)
+                    });
 
-                if focused && (tab_pressed || backtab_pressed) {
+                if focused && had_popup && (tab_pressed || backtab_pressed) {
                     ui.input_mut(|input| {
                         input.consume_key(egui::Modifiers::NONE, egui::Key::Tab);
                         input.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab);
@@ -300,10 +318,10 @@ impl LocalCasApp {
                 let keys = AssistKeys {
                     up: focused && up_pressed && !down_pressed,
                     down: focused && down_pressed && !up_pressed,
-                    backtab: focused && backtab_pressed && !tab_pressed,
-                    tab: focused && tab_pressed && !backtab_pressed,
+                    backtab: focused && had_popup && backtab_pressed && !tab_pressed,
+                    tab: focused && had_popup && tab_pressed && !backtab_pressed,
                     enter: enter_pressed && (focused || response.lost_focus()),
-                    escape: escape_pressed,
+                    escape: escape_pressed && (focused || had_popup),
                     click_row: None,
                 };
                 let route_key = keys.enter
@@ -340,25 +358,21 @@ impl LocalCasApp {
                             refocus = true;
                         }
                         AssistKeyAction::None => {
-                            // Explicit Tab with no open popup opens the
-                            // completion/unit picker without cycling or
-                            // auto-accepting. Shift+Tab with no popup is
-                            // intentionally ignored.
-                            if keys.tab && !had_popup && popup.is_none() {
-                                popup = self.capability_filtered_popup(popup_for_input_ranked(
-                                    &self.input,
-                                    cursor,
-                                    &self.browser.constants_catalog,
-                                    &vars,
-                                    true,
-                                    &capabilities,
-                                    &self.usage,
-                                    now_secs,
-                                ));
-                            }
                             refocus = true;
                         }
                     }
+                } else if open_assist {
+                    popup = self.capability_filtered_popup(popup_for_input_ranked(
+                        &self.input,
+                        cursor,
+                        &self.browser.constants_catalog,
+                        &vars,
+                        true,
+                        &capabilities,
+                        &self.usage,
+                        now_secs,
+                    ));
+                    refocus = true;
                 } else if focused && (up_pressed || down_pressed) {
                     // Popup closed: retain history recall on Up/Down.
                     let up = up_pressed && !down_pressed;
@@ -563,8 +577,20 @@ impl LocalCasApp {
 
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
-                    ui.weak("Enter evaluate · Up/Down select · Tab accept · F1 help · Esc dismiss/clear");
-                    ui.weak("Up/Down history when no popup");
+                    ui.add(egui::Label::new(
+                        egui::RichText::new(
+                            "Enter evaluate · Ctrl+Space assist · Tab accept when open · F1 help · Esc dismiss/clear",
+                        )
+                        .weak()
+                        .small(),
+                    ));
+                    ui.add(egui::Label::new(
+                        egui::RichText::new(
+                            "Tab/Shift+Tab move focus when assist closed · Up/Down select/history",
+                        )
+                        .weak()
+                        .small(),
+                    ));
                 });
 
                 self.assist_popup = popup;
@@ -579,6 +605,12 @@ impl LocalCasApp {
                     }
                     self.focus_input = false;
                 }
+                // Persist the focus-lock filter for the next pass's Tab
+                // resolution, matching the settled popup state.
+                let popup_open = self.assist_popup.is_some();
+                ui.memory_mut(|memory| {
+                    memory.set_focus_lock_filter(input_id(), editor_event_filter(popup_open));
+                });
             });
         self.tour_targets.insert(
             super::tour::TourTarget::InputCard,
@@ -782,6 +814,40 @@ impl LocalCasApp {
         self.session
             .push_pending_for_backend(id, trimmed, &compiled, backend);
         self.bridge.submit(request);
+    }
+}
+
+fn editor_event_filter(popup_open: bool) -> egui::EventFilter {
+    egui::EventFilter {
+        tab: popup_open,
+        horizontal_arrows: true,
+        vertical_arrows: true,
+        escape: true,
+    }
+}
+
+fn raw_tab_direction(input: &egui::InputState) -> Option<egui::FocusDirection> {
+    let mut tab = false;
+    let mut backtab = false;
+    for event in &input.events {
+        if let egui::Event::Key {
+            key: egui::Key::Tab,
+            pressed: true,
+            modifiers,
+            ..
+        } = event
+        {
+            if modifiers.shift {
+                backtab = true;
+            } else {
+                tab = true;
+            }
+        }
+    }
+    match (tab, backtab) {
+        (true, false) => Some(egui::FocusDirection::Next),
+        (false, true) => Some(egui::FocusDirection::Previous),
+        _ => None,
     }
 }
 

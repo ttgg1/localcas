@@ -154,24 +154,28 @@ fn assist_keys_enter_always_submits_and_closes_popup() {
 fn assist_keys_tab_accepts_open_popup_and_escape_dismisses_then_clears() {
     let catalog = assist_catalog();
 
-    // Tab with no popup is handled by the caller (opens explicitly); the pure
-    // routing never auto-accepts a sole candidate or cycles candidates.
+    // Tab/Shift+Tab with no popup route as no-ops; the caller never opens a
+    // popup from Tab when none is active, and the pure routing never
+    // auto-accepts a sole candidate or cycles candidates.
     let mut closed = None;
-    assert_eq!(
-        route_assist_keys(
-            "s",
-            1,
-            &mut closed,
-            AssistKeys {
-                tab: true,
-                ..Default::default()
-            }
-        ),
-        AssistKeyAction::None
-    );
-    assert!(closed.is_none());
+    for keys in [
+        AssistKeys {
+            tab: true,
+            ..Default::default()
+        },
+        AssistKeys {
+            backtab: true,
+            ..Default::default()
+        },
+    ] {
+        assert_eq!(
+            route_assist_keys("s", 1, &mut closed, keys),
+            AssistKeyAction::None
+        );
+        assert!(closed.is_none());
+    }
 
-    let popup = ranked_popup("s", 1, &catalog, &[], true).expect("explicit Tab opens popup");
+    let popup = ranked_popup("s", 1, &catalog, &[], true).expect("explicit popup");
     assert_eq!(popup.mode, PopupMode::Completion);
     assert!(popup.rows.len() > 1);
     let mut state = Some(popup);
@@ -262,7 +266,7 @@ fn assist_keys_tab_accepts_open_popup_and_escape_dismisses_then_clears() {
         }
     );
 
-    // Session variable `a` opens via explicit Tab and Enter submits.
+    // Session variable `a` opens explicitly and Enter submits.
     let vars = vec!["a".to_string()];
     let popup = ranked_popup("a", 1, &catalog, &vars, true).expect("session variable popup");
     assert!(popup.rows.iter().any(|row| row.insert_text == "a"));
@@ -332,8 +336,8 @@ fn ordinary_typing_never_opens_popup_while_triggers_do() {
             .unwrap_or_else(|| panic!("`{input}` should open a popup"));
         assert_eq!(popup.mode, expected, "`{input}` popup mode");
     }
-    let popup = ranked_popup("9.81 ", 5, &catalog, &[], true).expect("Tab opens units");
+    let popup = ranked_popup("9.81 ", 5, &catalog, &[], true).expect("explicit open units");
     assert_eq!(popup.mode, PopupMode::Units);
-    let popup = ranked_popup("5 m", 3, &catalog, &[], true).expect("Tab opens completion");
+    let popup = ranked_popup("5 m", 3, &catalog, &[], true).expect("explicit open completion");
     assert_eq!(popup.mode, PopupMode::Completion);
 }
