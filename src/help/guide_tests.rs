@@ -3735,3 +3735,42 @@ fn guide_documents_cli_and_stdio_protocol_contract() {
         );
     }
 }
+
+#[test]
+fn guide_documents_wcag_aa_contrast_and_selected_browser_rows() {
+    fn normalize(text: &str) -> String {
+        text.replace('`', "")
+            .replace("**", "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let browser = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
+    for needle in [
+        "wcag aa",
+        "at least 4.5:1",
+        "weak/hint text",
+        "error messages",
+        "warnings",
+        "accent hyperlink/quick-fix button labels",
+        "actual backing",
+        "background",
+        "surface",
+        "input_bg",
+        "resting/hovered/active button fills",
+        "scheme ids, names, and plot palettes",
+        "selected rows in the formulas, constants, and guide browser tabs",
+        "selection text color",
+        "selection fill",
+        "unselected row colors",
+        "click/truncation/tooltip behavior",
+        "selection-over-hover precedence",
+    ] {
+        assert!(
+            browser.contains(needle),
+            "docs/guide/browser-settings-export.md missing WCAG AA contrast/selected-row needle {needle:?}"
+        );
+    }
+}

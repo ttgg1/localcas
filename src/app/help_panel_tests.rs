@@ -2384,3 +2384,40 @@ fn help_panel_quick_start_documents_cli_and_stdio_protocol() {
         );
     }
 }
+
+#[test]
+fn wcag_contrast_and_selected_browser_row_contract_is_documented() {
+    fn normalize(text: &str) -> String {
+        text.replace('`', "")
+            .replace("**", "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let readme = normalize(include_str!("../../README.md"));
+    let browser = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
+    let agents = normalize(include_str!("../../AGENTS.md"));
+    for (source, text) in [
+        ("README.md", &readme),
+        ("docs/guide/browser-settings-export.md", &browser),
+        ("AGENTS.md", &agents),
+    ] {
+        for needle in [
+            "wcag aa",
+            "4.5:1",
+            "scheme ids, names, and plot palettes",
+            "selected rows in the formulas, constants, and guide browser tabs",
+            "selection text color",
+            "selection fill",
+            "unselected row colors",
+            "selection-over-hover precedence",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{source} missing WCAG AA contrast/selected-row contract needle {needle:?}"
+            );
+        }
+    }
+}
