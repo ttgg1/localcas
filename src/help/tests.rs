@@ -4929,6 +4929,10 @@ fn documented_capability_table_matches_backend_capabilities() {
     let maxima = BackendCapabilities::maxima();
     let qalculate = BackendCapabilities::qalculate();
     let pari_gp = BackendCapabilities::pari_gp();
+    let octave = crate::cas::load_manifest(crate::cas::OCTAVE_MANIFEST_TOML)
+        .expect("GNU Octave manifest validates")
+        .capabilities
+        .to_backend_capabilities(crate::cas::BackendId::custom("octave").expect("octave id"));
     let mut seen = HashSet::new();
     for line in body.lines() {
         let line = line.trim();
@@ -4939,7 +4943,7 @@ fn documented_capability_table_matches_backend_capabilities() {
             continue;
         }
         let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
-        assert_eq!(cells.len(), 6, "capability row must have 6 columns: {line}");
+        assert_eq!(cells.len(), 7, "capability row must have 7 columns: {line}");
         let feature = BackendFeature::ALL
             .iter()
             .copied()
@@ -4971,12 +4975,18 @@ fn documented_capability_table_matches_backend_capabilities() {
             pari_gp.supports(feature),
             "PARI/GP support drifts from BackendCapabilities::pari_gp() for {feature:?}"
         );
+        assert_eq!(
+            cells[6] == "yes",
+            octave.supports(feature),
+            "GNU Octave support drifts from the built-in Octave manifest for {feature:?}"
+        );
         assert!(
             matches!(cells[1], "yes" | "no")
                 && matches!(cells[2], "yes" | "no")
                 && matches!(cells[3], "yes" | "no")
                 && matches!(cells[4], "yes" | "no")
-                && matches!(cells[5], "yes" | "no"),
+                && matches!(cells[5], "yes" | "no")
+                && matches!(cells[6], "yes" | "no"),
             "support cells must be yes/no: {line}"
         );
     }
@@ -5042,6 +5052,24 @@ fn documented_capability_table_matches_backend_capabilities() {
         );
     }
 
+    let octave_start = readme
+        .find("### GNU Octave limitations")
+        .expect("README must document GNU Octave limitations");
+    let octave_body = &readme[octave_start..];
+    let octave_end = octave_body.find("\n### ").unwrap_or(octave_body.len());
+    let octave_limitations = test_support::normalize(&octave_body[..octave_end]);
+    for feature in BackendFeature::ALL
+        .iter()
+        .filter(|feature| !octave.supports(**feature))
+    {
+        let label = test_support::normalize(feature.label());
+        assert!(
+            octave_limitations.contains(&label),
+            "README GNU Octave limitations missing unavailable feature label {:?}",
+            feature.label()
+        );
+    }
+
     let guide = include_str!("../../docs/guide/backends.md");
     let parse_list = |prefix: &str| -> Vec<&str> {
         guide
@@ -5061,6 +5089,8 @@ fn documented_capability_table_matches_backend_capabilities() {
     let documented_qalculate_unsupported = parse_list("- Qalculate does not support: ");
     let documented_pari = parse_list("- PARI/GP supports: ");
     let documented_pari_unsupported = parse_list("- PARI/GP does not support: ");
+    let documented_octave = parse_list("- GNU Octave supports: ");
+    let documented_octave_unsupported = parse_list("- GNU Octave does not support: ");
     assert_eq!(
         documented_sage,
         backend_feature_labels(&sage),
@@ -5121,6 +5151,20 @@ fn documented_capability_table_matches_backend_capabilities() {
     assert_eq!(
         documented_pari_unsupported, expected_pari_unsupported,
         "backends guide PARI/GP unavailable list drifts from BackendCapabilities::pari_gp()"
+    );
+    assert_eq!(
+        documented_octave,
+        backend_feature_labels(&octave),
+        "backends guide GNU Octave capability list drifts from the built-in Octave manifest"
+    );
+    let expected_octave_unsupported: Vec<&str> = BackendFeature::ALL
+        .iter()
+        .filter(|feature| !octave.supports(**feature))
+        .map(|feature| feature.label())
+        .collect();
+    assert_eq!(
+        documented_octave_unsupported, expected_octave_unsupported,
+        "backends guide GNU Octave unavailable list drifts from the built-in Octave manifest"
     );
     assert!(
         documented_sage.len() > documented_sympy.len(),
@@ -5187,6 +5231,15 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "`LOCALCAS_GP_VERSION`",
         "`LOCALCAS_GP_TIMEOUT_MS`",
         "default `5000` ms",
+        "GNU Octave executable",
+        "`octave_path`",
+        "\"octave\"",
+        "`octave-cli --version`",
+        "`octave-cli` and `/usr/bin/octave-cli`",
+        "`LOCALCAS_OCTAVE_PATH`",
+        "`LOCALCAS_OCTAVE_VERSION`",
+        "`LOCALCAS_OCTAVE_TIMEOUT_MS`",
+        "`GNU Octave 11.3.0`",
         "Qalculate! built-in catalog",
         "5 mathematical",
         "19 physical constants",
@@ -5196,6 +5249,8 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "● Qalculate!",
         "● PARI/GP",
         "● PARI/GP 2.19.1",
+        "● GNU Octave",
+        "● GNU Octave 11.3.0",
         "Starting…",
         "Restarting…",
         "SageMath not found — check Settings",
@@ -5209,8 +5264,12 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "Qalculate! error — check Settings",
         "PARI/GP error — check Settings",
         "PARI/GP spawn failures report `PARI/GP error — check Settings`",
+        "GNU Octave not found — check Settings",
+        "GNU Octave error — check Settings",
+        "GNU Octave spawn failures report `GNU Octave error — check Settings`",
         "failed to find a Qalculate! interpreter",
         "failed to find a PARI/GP interpreter",
+        "failed to find a GNU Octave interpreter",
         "Active:",
         "Save switches the active backend to",
         "Save",
@@ -5242,11 +5301,13 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "Copy Maxima",
         "Copy Qalculate",
         "Copy PARI/GP",
+        "Copy Octave",
         "SymPy code:",
         "Sage:",
         "Maxima code:",
         "Qalculate! code:",
         "PARI/GP code:",
+        "Octave code:",
         "Maxima limitations",
         "What works on Maxima",
         "Maxima supports basic `pi`",
@@ -5260,6 +5321,12 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "What works on PARI/GP",
         "PARI/GP supports `pi`",
         "Physical constants are unavailable in the PARI/GP backend; select SageMath in Settings for physical constants.",
+        "GNU Octave limitations",
+        "What works on GNU Octave",
+        "GNU Octave supports `pi`",
+        "Physical constants are unavailable in the GNU Octave backend; select SageMath in Settings for physical constants.",
+        "GNU Octave not found — check Settings",
+        "GNU Octave error — check Settings",
         "Symbolic transcendentals",
         "factor(12)",
         "no stale Sage, SciPy, or Qalculate! rows",
@@ -5283,6 +5350,8 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "src/cas/manifests/maxima.toml",
         "src/cas/manifests/qalculate.toml",
         "src/cas/manifests/pari_gp.toml",
+        "src/cas/manifests/octave.toml",
+        "src/cas/worker/octave_worker.py",
         "control characters in template/command/args/env fields",
         "`./`/`..` script paths",
         "built-in manifest's `[discovery.target]` metadata",
@@ -5302,17 +5371,20 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "cargo test --features maxima-tests",
         "cargo test --features qalculate-tests",
         "cargo test --features pari-tests",
-        "cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -D warnings",
+        "cargo test --features octave-tests",
+        "cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -D warnings",
         "cargo test --test sympy_backend --features sympy-tests",
         "cargo test --test maxima_backend --features maxima-tests",
         "cargo test --test qalculate_backend --features qalculate-tests",
         "cargo test --test pari_backend --features pari-tests",
+        "cargo test --test octave_backend --features octave-tests",
         "skipping SymPy backend integration tests",
         "skipping Maxima backend integration tests",
         "skipping Qalculate! backend integration tests",
         "skipping PARI/GP backend integration tests",
-        "never launches `qalc`, `gp`",
+        "skipping GNU Octave backend integration tests",
+        "never launches `qalc`, `gp`, `octave-cli`",
     ] {
         assert!(
             readme.contains(&test_support::normalize(needle)),
@@ -5388,6 +5460,30 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "pari/gp supports named sage constants",
         "pari/gp is the default backend",
         "pari/gp is the only backend",
+        "gnu octave supports symbolic",
+        "gnu octave supports exact rationals",
+        "gnu octave supports calculus",
+        "gnu octave supports solving equations",
+        "gnu octave supports ode",
+        "gnu octave supports pde",
+        "gnu octave supports combinatorics",
+        "gnu octave supports distributions",
+        "gnu octave supports statistics",
+        "gnu octave supports transforms",
+        "gnu octave supports units",
+        "gnu octave supports physical constants",
+        "gnu octave supports plots",
+        "gnu octave supports raw",
+        "gnu octave supports advanced",
+        "gnu octave supports steps",
+        "octave supports symbolic",
+        "octave supports calculus",
+        "octave supports units",
+        "octave supports physical constants",
+        "octave supports plots",
+        "octave supports raw code",
+        "gnu octave is the default backend",
+        "gnu octave is the only backend",
         "sympy is the default backend",
         "maxima is the default backend",
         "sagemath is the only backend",
@@ -5422,13 +5518,19 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         "Maxima executable",
         "Qalculate! executable",
         "PARI/GP executable",
+        "GNU Octave",
+        "GNU Octave executable",
         "LOCALCAS_QALC_PATH",
         "LOCALCAS_QALC_VERSION",
         "LOCALCAS_GP_PATH",
         "LOCALCAS_GP_VERSION",
         "LOCALCAS_GP_TIMEOUT_MS",
+        "LOCALCAS_OCTAVE_PATH",
+        "LOCALCAS_OCTAVE_VERSION",
+        "LOCALCAS_OCTAVE_TIMEOUT_MS",
         "qalc_path",
         "gp_path",
+        "octave_path",
         "capability",
         "unavailable",
         "Settings",
@@ -5436,11 +5538,21 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         "PARI/GP has no physical constants",
         "built-in catalog",
         "Qalculate! built-in catalog",
+        "GNU Octave supports a numeric/matrix/vector/complex subset",
+        "rejects symbolic evaluation, exact rationals, calculus, solve/equations, ODE/PDE, combinatorics, distributions, statistics, transforms, units/constants, plots, raw code, and advanced helpers",
         "Physical constants are unavailable in the PARI/GP backend; select SageMath in Settings for physical constants.",
+        "GNU Octave has no physical constants",
+        "Physical constants are unavailable in the GNU Octave backend; select SageMath in Settings for physical constants.",
+        "GNU Octave — GNU Octave 11.3.0",
+        "GNU Octave not found — check Settings",
+        "GNU Octave error — check Settings",
+        "octave-cli --version",
+        "src/cas/worker/octave_worker.py",
         "x`, `y`, `z`, and `n",
         "symbolic transcendentals",
         "normalized output",
         "src/cas/manifests/pari_gp.toml",
+        "src/cas/manifests/octave.toml",
         "schema v2",
         "Switching preserves completed history",
         "replay warnings",
@@ -5451,6 +5563,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         "Copy Maxima",
         "Copy Qalculate",
         "Copy PARI/GP",
+        "Copy Octave",
         "TOML backend manifests",
         "`$XDG_CONFIG_HOME/localcas/manifests`",
         "generic `manifest` lowering",
@@ -5485,8 +5598,11 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "unsupported by Maxima backend",
                 "unsupported by Qalculate! backend",
                 "unsupported by PARI/GP backend",
+                "unsupported by GNU Octave backend",
                 "PARI/GP has no raw input escape hatch",
                 "LOCALCAS_GP_TIMEOUT_MS",
+                "LOCALCAS_OCTAVE_TIMEOUT_MS",
+                "octave-cli",
                 "raw backend code",
             ],
         ),
@@ -5497,6 +5613,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Copy Maxima` on Maxima entries",
                 "Copy Qalculate` on Qalculate! entries",
                 "Copy PARI/GP` on PARI/GP entries",
+                "Copy Octave` on GNU Octave entries",
                 "unsupported diagnostic",
                 "SymPy",
                 "SageMath in Settings",
@@ -5509,6 +5626,9 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "gauss",
                 "5 m to ft",
                 "Qalculate! built-in catalog",
+                "GNU Octave rejects",
+                "Physical constants are unavailable in the GNU Octave backend",
+                "no stale Sage/SciPy/Qalculate! rows",
             ],
         ),
         (
@@ -5521,6 +5641,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "SageMath in Settings",
                 "Qalculate!",
                 "PARI/GP rejects plot input",
+                "GNU Octave rejects plot input",
                 "all scalar next steps",
             ],
         ),
@@ -5533,6 +5654,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "SageMath in Settings",
                 "Qalculate!",
                 "PARI/GP also rejects",
+                "GNU Octave also rejects",
             ],
         ),
         (
@@ -5544,6 +5666,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "SageMath in Settings",
                 "Qalculate!",
                 "PARI/GP rejects PDE suffix shorthand",
+                "GNU Octave also rejects PDE suffix shorthand",
             ],
         ),
         (
@@ -5555,6 +5678,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "SageMath in Settings",
                 "Qalculate!",
                 "PARI/GP rejects all four transforms",
+                "GNU Octave rejects all four transforms",
             ],
         ),
         (
@@ -5566,6 +5690,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "SageMath in Settings",
                 "Qalculate!",
                 "PARI/GP also rejects distribution helpers",
+                "GNU Octave rejects distribution helpers",
             ],
         ),
         (
@@ -5577,6 +5702,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "advanced Sage-only helpers",
                 "Qalculate!",
                 "PARI/GP rejects list statistics",
+                "GNU Octave rejects list statistics",
             ],
         ),
         (
@@ -5588,6 +5714,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "available on SymPy and Maxima",
                 "Qalculate!",
                 "PARI/GP has no calculus support",
+                "GNU Octave also has no calculus support",
                 "integrate(x^2, 0, 1, x)",
                 "x`, `y`, `z`, and `n",
             ],
@@ -5601,6 +5728,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "require the SageMath backend",
                 "Qalculate!",
                 "PARI/GP rejects `nint`",
+                "GNU Octave rejects `nint`",
             ],
         ),
         (
@@ -5622,6 +5750,8 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "5 mathematical plus 19 physical constants",
                 "no Sage or SciPy rows",
                 "rejects symbolic constant declarations",
+                "GNU Octave has no physical constants",
+                "Physical constants are unavailable in the GNU Octave backend; select SageMath in Settings for physical constants.",
             ],
         ),
         (
@@ -5631,6 +5761,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Maxima rejects vector literals",
                 "Qalculate!",
                 "PARI/GP likewise rejects vector literals",
+                "GNU Octave supports vector literals",
             ],
         ),
         (
@@ -5643,6 +5774,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "PARI/GP supports matrix literals",
                 "rref",
                 "eigenvectors",
+                "GNU Octave supports numeric matrix literals",
             ],
         ),
         (
@@ -5652,6 +5784,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Maxima, `i`/`I` lowers to `%i`",
                 "Qalculate!",
                 "PARI/GP supports complex numbers",
+                "GNU Octave supports complex numbers and numeric phasors",
                 "r*exp(i*theta)",
             ],
         ),
@@ -5663,6 +5796,8 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "PARI/GP supports combinatorics",
                 "comb",
                 "factorial(n)/factorial(n-k)",
+                "GNU Octave rejects combinatorics",
+                "`gamma(x)` remains available",
             ],
         ),
         (
@@ -5673,6 +5808,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "PARI/GP supports `simplify`",
                 "single-equation",
                 "systems/equation lists/variable lists",
+                "GNU Octave is numeric/matrix/vector/complex only and rejects",
             ],
         ),
         (
@@ -5682,6 +5818,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "rejects `taylor(expr)` without one",
                 "Qalculate! rejects `taylor`",
                 "PARI/GP has no Taylor",
+                "GNU Octave also has no Taylor",
             ],
         ),
         (
@@ -5690,6 +5827,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Maxima supports both `approx(expr)` and `approx(expr, digits)`",
                 "Qalculate! rejects `approx(...)`",
                 "PARI/GP also rejects `approx(...)`",
+                "GNU Octave rejects `approx(...)`",
             ],
         ),
         (
@@ -5699,6 +5837,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate!",
                 "PARI/GP free identifiers",
                 "global namespace",
+                "GNU Octave kills/restarts its `octave-cli` child",
             ],
         ),
         (
@@ -5710,6 +5849,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "PARI/GP supports the shared function set",
                 "Copy PARI/GP` on PARI/GP entries",
                 "normalizes GP output",
+                "GNU Octave supports the shared numeric/constant function set",
             ],
         ),
     ];
@@ -5758,6 +5898,10 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         assert!(
             text.contains("PARI/GP"),
             "help entry {key} must mention PARI/GP availability or limitations"
+        );
+        assert!(
+            text.contains("GNU Octave"),
+            "help entry {key} must mention GNU Octave availability or limitations"
         );
     }
 }

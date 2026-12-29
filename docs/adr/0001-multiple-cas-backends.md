@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-27
-- Scope: issue #77, multiple CAS backends (updated for Maxima in issue #95, Qalculate! in issue #96, PARI/GP in issue #97, manifest-driven generic backends in issue #104, and the Settings backend dropdown/discovery UI)
+- Scope: issue #77, multiple CAS backends (updated for Maxima in issue #95, Qalculate! in issue #96, PARI/GP in issue #97, GNU Octave in issue #98 via the manifest engine, manifest-driven generic backends in issue #104, and the Settings backend dropdown/discovery UI)
 
 ## Context
 
@@ -12,7 +12,10 @@ without installing SageMath. Adding a second backend must not weaken the
 existing SageMath behavior, must keep the app offline, and must not pretend
 that a partial backend supports features it cannot evaluate. A third backend
 (Maxima), a fourth (Qalculate!), and a fifth (PARI/GP) follow the same contract
-and honest-subset rules.
+and honest-subset rules. A sixth backend (GNU Octave) proves the same honest
+subset contract can be delivered entirely through the manifest engine and a
+proxy script without a hardcoded `BackendId` variant or per-backend Rust
+lowering module.
 
 Issue #104 turns the TOML manifest from a metadata seam into the runtime
 backend-definition engine while preserving every built-in backend's existing
@@ -32,7 +35,11 @@ changes, and built-in manifests remain canonical examples.
   label `Qalculate`, worker thread prefix `qalculate`, raw code label
   `raw Qalculate! code`; `PariGp` with persisted id `pari_gp`, display name
   `PARI/GP`, code label `PARI/GP`, worker thread prefix `pari_gp`, raw code
-  label `raw PARI/GP code`). `Sage` is the default.
+  label `raw PARI/GP code`; and `Custom(&'static str)` for manifest-defined
+  ids, including the built-in GNU Octave manifest id `octave` with display name
+  `GNU Octave`, code label `Octave`, error label `GNU Octave error`, raw code
+  label `raw Octave code`, thread prefix `octave`, and override key
+  `octave_path`). `Sage` is the default.
 - `BackendDescriptor` pairs an id with its display name and capability table.
 - `BackendCapabilities` is the declarative source of truth for feature support
   and cancellation strategy.
@@ -109,15 +116,53 @@ The built-in backends are:
   `Mod(...)` displays as `a mod m`, 38-digit reals are shortened, and errors
   are structured `PARI/GP error (...)` or `PARI/GP syntax error: ...`
   messages without raw `***` stderr or GP syntax leaks.
+- **GNU Octave**: sixth local backend declared by the built-in schema v2
+  manifest `src/cas/manifests/octave.toml` (`octave`, loaded as
+  `BackendId::Custom("octave")`, with no new `BackendId` enum variant,
+  hardcoded Settings/status/UI branches, or per-backend Rust lowering module).
+  It uses generic `lowering = "manifest"` and an embedded stdlib Python 3 proxy
+  worker, `src/cas/worker/octave_worker.py`, over a persistent `octave-cli`
+  process (`--quiet`, `--no-init-all`, `--no-history`, `--no-line-editing`)
+  and never shells out to SymPy. It supports numeric evaluation, matrices,
+  column vectors (`[1, 2, 3]` lowers to `transpose([1, 2, 3])`, with
+  `dot(u, v)`, `cross`, and `norm` because Octave's `u * v` differs in
+  semantics), complex numbers and phasors (`i`/`I` lower to `1i`, with
+  `conj`, `real`, `imag`, `arg`, `polar`, `rect`), session assignments, and
+  replay after cancel/restart (`kill_and_replay`). It is an honest subset:
+  symbolic evaluation, exact rationals, calculus, solving equations, ODE/PDE
+  solving, combinatorics, probability distributions, statistics, integral
+  transforms, units and conversions, physical constants catalog, plots, raw
+  backend code, and advanced Sage-only helpers are disabled and rejected before
+  worker dispatch with positioned GNU Octave diagnostics naming SageMath in
+  Settings (examples: `unsupported by GNU Octave backend: calculus; select
+  SageMath in Settings for calculus.` and `unsupported by GNU Octave backend:
+  plots; select SageMath in Settings for plots.`). Unmapped functions
+  (`eigenvectors`, `charpoly`, `approx`, `simplify`, `factor`, `expand`, and
+  unknown names) fail in lowering as `function ... is not mapped`; binary
+  `log`/`ln` are rejected because Octave `log` is unary. Matrix and vector
+  result cards keep `det`/`inverse`/`eigenvalues`/`transpose` next
+  steps while scalar next steps and **Convert to…** are hidden. Only basic
+  constants `pi`, `e` (`exp(1)`), `i`/`I` (`1i`), and `inf`/`oo`/`infinity`
+  (`Inf`) are mapped; named Sage constants are not mapped. `[catalog] kind =
+  "none"` returns an unavailable constants response with the message `Physical
+  constants are unavailable in the GNU Octave backend; select SageMath in
+  Settings for physical constants.` and shows no stale Sage, SciPy, or
+  Qalculate! rows. Output is normalized to friendly text/LaTeX without Octave
+  syntax leaks, and errors are structured `GNU Octave error: ...` messages
+  while the worker survives.
 
 ### Capability metadata and gating
 
 `BackendCapabilities::sage()`, `BackendCapabilities::sympy()`,
 `BackendCapabilities::maxima()`, `BackendCapabilities::qalculate()`, and
 `BackendCapabilities::pari_gp()` define
-the feature booleans and cancellation strategy. `BackendFeature::ALL` and
+the feature booleans and cancellation strategy for the five core built-ins;
+the built-in GNU Octave manifest declares its capability booleans (numeric
+evaluation, matrices, vectors, complex numbers, session assignments, replay;
+no symbolic/calculus/solve/ODE/PDE/units/constants/plots/raw/advanced), which
+the registry converts into `BackendCapabilities`. `BackendFeature::ALL` and
 `BackendFeature::label()` provide stable ordering and user-facing feature names.
-All five built-in backends use `CancellationStrategy::KillAndReplay`.
+All six built-in backends use `CancellationStrategy::KillAndReplay`.
 
 `src/cas/features.rs` classifies parsed friendly input into required feature
 families and computes missing features against a capability table.
@@ -160,6 +205,23 @@ checks disable unsupported families before any worker call:
   number-theory/polynomial calls as exact arithmetic and classifies `nsolve`
   on PARI/GP with Maxima/Qalculate! as advanced helpers (while lowering rejects
   it as solving equations).
+- GNU Octave uses the generic `ManifestLowering` engine (`lowering =
+  "manifest"`) driven by `src/cas/manifests/octave.toml`. The capability
+  extension allows expression/assignment when `SymbolicEvaluation` OR
+  `NumericEvaluation` is supported and integer/division literals when
+  `ExactRationals` OR `NumericEvaluation` is supported, while constant
+  declarations still require `SymbolicEvaluation`; existing builtin adapters
+  and tests remain unchanged. Templates lower constants (`pi` -> `pi`, `e` ->
+  `exp(1)`, `i`/`I` -> `1i`, `inf`/`oo`/`infinity` -> `Inf`), operators,
+  vectors (`transpose([...])`), matrices (`[row; row]`), complex helpers,
+  `polar`/`rect` with parentheses, and `det`/`transpose`/`inv`/`rank`/`trace`/
+  `rref`/`eig`/`dot`/`cross`/`norm`; capability checks reject unsupported
+  families before emission with positioned GNU Octave diagnostics naming
+  SageMath in Settings; unmapped functions fail in lowering with
+  `unsupported by GNU Octave backend: function ... is not mapped in the
+  backend manifest`, while wrong-arity calls produce
+  `backend manifest error for GNU Octave` diagnostics. The generic engine
+  emits no Octave syntax leaks, and the proxy owns result normalization.
 
 The UI derives capability behavior from the active capability table instead
 of maintaining a separate hardcoded backend list: Settings shows a capability
@@ -167,8 +229,8 @@ summary, the Help panel shows an active-backend support note, unit picker and
 Convert-to surfaces show capability notes, next-step actions are filtered,
 quick fixes that need unavailable features are filtered, and result-card copy
 labels follow the entry's producing backend (`Copy Sage`, `Copy SymPy`,
-`Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, or `Copy <custom code_label>`
-with raw custom id fallback when unavailable). Maxima's physical-constants capability is
+`Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, `Copy Octave`, or
+`Copy <custom code_label>` with raw custom id fallback when unavailable). Maxima's physical-constants capability is
 `false`; constants catalogs and pickers stay empty with a friendly Maxima
 unavailable note instead of leaking static Sage rows. Qalculate!'s physical
 constants use its built-in `Qalculate!` catalog (5 mathematical plus 19
@@ -181,7 +243,15 @@ constants catalogs and pickers stay empty with the friendly
 `Physical constants are unavailable in the PARI/GP backend; select SageMath in
 Settings for physical constants.` note and no stale Sage, SciPy, or Qalculate!
 rows. The Help panel shows PARI/GP's unavailable feature families and points to
-SageMath in Settings.
+SageMath in Settings. GNU Octave's manifest capability table drives the same
+capability summary, Help active-backend note, capability gating, picker notes,
+next-step filtering, and copy labels (`Copy Octave`); its unavailable features
+list covers symbolic evaluation, exact rationals, calculus, solving equations,
+ODE/PDE solving, combinatorics, probability distributions, statistics, integral
+transforms, units and conversions, physical constants catalog, plots, raw
+backend code, and advanced Sage-only helpers, while its supported families
+(numeric evaluation, matrices, vectors, complex numbers, session assignments,
+replay) remain available.
 
 ### Worker runtime and lifecycle
 
@@ -196,7 +266,8 @@ adapt the SymPy backend; `src/cas/maxima.rs` and
 `src/cas/worker/maxima_worker.py` adapt the Maxima backend; `src/cas/qalculate.rs`
 and `src/cas/worker/qalculate_worker.py` adapt the Qalculate! backend;
 `src/cas/pari_gp.rs` and `src/cas/worker/pari_gp_worker.py` adapt the PARI/GP
-backend.
+backend; and the generic manifest runtime launch path spawns the GNU Octave
+manifest's embedded `src/cas/worker/octave_worker.py` proxy.
 
 - Interpreter discovery probes the optional Settings override first, then the
   backend's ordered candidates. Sage probes
@@ -221,15 +292,27 @@ backend.
   Python 3 proxy. `LOCALCAS_GP_PATH` and `LOCALCAS_GP_VERSION` pass the
   validated executable and `PARI/GP <version>` label to the proxy;
   `LOCALCAS_GP_TIMEOUT_MS` overrides the per-evaluation timeout (default
-  `5000` ms).
+  `5000` ms). GNU Octave validates **GNU Octave executable** (`octave_path`
+  override or `LOCALCAS_OCTAVE_PATH`, else `octave-cli` and
+  `/usr/bin/octave-cli`) with `octave-cli --version` and the `GNU Octave`
+  marker, reporting `GNU Octave <version>` (for example `GNU Octave 11.3.0`),
+  then probes `python3`, `python`, and `/usr/bin/python` for the stdlib Python
+  3 proxy; `LOCALCAS_OCTAVE_PATH` and `LOCALCAS_OCTAVE_VERSION` pass the
+  validated executable/version to the proxy and `LOCALCAS_OCTAVE_TIMEOUT_MS`
+  overrides the per-evaluation timeout (default `5000` ms). Executable
+  validation is declared in manifest `[discovery.target]` metadata; missing or
+  invalid discovery reports `failed to find a GNU Octave interpreter` and
+  `GNU Octave not found — check Settings`.
 - Startup reports `Starting`, then `Ready` with a version or `Error` with
   details. The header status pill shows `Starting…`, `Restarting…`,
   `● SageMath <version>` / `● SymPy <version>` / `● Maxima <version>` /
-  `● Qalculate! <version>` / `● PARI/GP <version>` (for example
-  `● PARI/GP 2.19.1`),
+  `● Qalculate! <version>` / `● PARI/GP <version>` / `● GNU Octave <version>`
+  (for example `● PARI/GP 2.19.1` or `● GNU Octave 11.3.0`),
   `<backend> not found — check Settings` for discovery/missing-interpreter
-  failures (including `failed to find a PARI/GP interpreter`; PARI/GP spawn
-  failures surface as `PARI/GP error — check Settings`), or
+  failures (including `failed to find a PARI/GP interpreter` and `failed to
+  find a GNU Octave interpreter`; PARI/GP and GNU Octave spawn failures
+  surface as `PARI/GP error — check Settings` and `GNU Octave error — check
+  Settings`), or
   `<backend> error — check Settings` for other errors; full details appear in
   the tooltip and Settings dialog.
 - Cancellation kills the worker and restarts it, replaying recorded
@@ -286,6 +369,25 @@ backend.
   response with `ok:true, available:false`, empty entries, and the friendly
   PARI/GP physical-constants unavailable message. `PR_SET_PDEATHSIG` ensures
   the child is cleaned up with the proxy.
+- The GNU Octave worker is a stdlib-only Python 3 proxy that owns one
+  persistent `octave-cli` child process (`--quiet`, `--no-init-all`,
+  `--no-history`, `--no-line-editing`) with `PR_SET_PDEATHSIG` cleanup. Each
+  evaluation frames unique markers, guards code in `try`/`catch` so runtime and
+  syntax errors become structured `GNU Octave error: ...` results while the
+  session survives, and transports values through a `mat2str` JSON string
+  envelope so matrices, vectors, complex values, `Inf`, and `NaN` preserve
+  their shapes and values. It normalizes output to friendly text and LaTeX
+  (matrix row separators, complex formatting, no Octave syntax leaks),
+  validates assignment names/tokens, and rejects raw/plot/unknown requests with
+  structured `UnsupportedCapability` diagnostics naming GNU Octave and
+  SageMath in Settings. On timeout (`LOCALCAS_OCTAVE_TIMEOUT_MS`, default
+  `5000` ms) or unexpected child exit it kills the process group, starts a
+  fresh child, replays recorded successful assignments in order, and returns a
+  structured `Timeout` or `GNU Octave error` message; replay failures are
+  reported and do not wedge the session. Its constants response is
+  `ok:true, available:false` with empty entries and the friendly `Physical
+  constants are unavailable in the GNU Octave backend; select SageMath in
+  Settings for physical constants.` message.
 
 ### Lowering seam
 
@@ -301,13 +403,15 @@ Issue #104 replaces the metadata-only schema v1 seam with schema version 2 and
 promotes it to the production backend-definition and runtime path.
 `src/cas/manifest.rs` defines the pure offline schema, validation, directory
 loader, and generic `ManifestLowering` engine. `src/cas/registry.rs` loads the
-five built-ins plus user manifests from `<config_dir>/manifests` (standard
+six built-ins plus user manifests from `<config_dir>/manifests` (standard
 `$XDG_CONFIG_HOME/localcas/manifests` when using the XDG config directory).
-Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
+Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples,
+including `octave.toml` for GNU Octave.
 
 - **Dynamic identity and metadata**: `BackendId` remains `Copy` and keeps the
-  five built-in variants; `BackendId::Custom(&'static str)` stores an interned
-  validated lowercase `[a-z0-9_]+` slug (1-48 characters). Built-in ids are
+  five core built-in variants; `BackendId::Custom(&'static str)` stores an
+  interned validated lowercase `[a-z0-9_]+` slug (1-48 characters), including
+  the built-in manifest id `octave` for GNU Octave. Built-in ids are
   reserved. `[backend]` declares `id`, `display_name`, `code_label`,
   `error_label`, `raw_code_label`, `thread_prefix`, `override_key`, and
   optional `override_env`. `override_env` is the Python interpreter env
@@ -329,9 +433,11 @@ Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
   `override_error`, and `command_label`, plus bounded `version_regex`,
   `startup_error`, and `probe_timeout_secs` (default `5`). Generic version
   extraction and env binding drive Maxima (`maxima --version`), Qalculate!
-  (`qalc --version`), and PARI/GP (`gp --version`) target validation instead of
-  per-backend Rust discovery hooks; the generic runtime still preserves the
-  legacy error/status messages. Direct manifests may declare target validation
+  (`qalc --version`), PARI/GP (`gp --version`), and GNU Octave (`octave-cli
+  --version`, `GNU Octave` marker, `LOCALCAS_OCTAVE_PATH`/
+  `LOCALCAS_OCTAVE_VERSION`) target validation instead of per-backend Rust
+  discovery hooks; the generic runtime still preserves the legacy error/status
+  messages. Direct manifests may declare target validation
   and env bindings, and otherwise launch a declared script or command without
   interpreter probing; direct discovery rejects embedded Python scripts and
   has no override field without a target. The override field targets the
@@ -400,18 +506,22 @@ Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
   metadata remains built-in with no manifest units catalog or external units
   file. Manifest dispatch reads `lowering`:
   - `lowering = "manifest"` (default) is the generic production lowering
-    engine for custom manifests. It lowers the full supported AST through
-    templates with capability checks before emission, positioned diagnostics,
-    unknown-function/unit diagnostics, and missing-template diagnostics naming
-    the manifest/construct.
+    engine for custom manifests and the built-in GNU Octave manifest. It lowers
+    the full supported AST through templates with capability checks before
+    emission, positioned diagnostics, unknown-function/unit diagnostics, and
+    missing-template diagnostics naming the manifest/construct. Numeric-only
+    manifests may support `numeric_evaluation` without `symbolic_evaluation` or
+    `exact_rationals`: expression/assignment and integer/division literals are
+    allowed, while constant declarations still require `symbolic_evaluation`.
   - `lowering = "builtin_adapter"` plus `adapter = "sage" | "sympy" | "maxima"
     | "qalculate" | "pari_gp"` is the documented transitional escape hatch
-    used only by the five built-in manifests. Validation restricts it to a
+    used only by the five core built-in manifests. Validation restricts it to a
     built-in id whose adapter matches; runtime dispatch routes it to the
     existing Rust adapter (`SageLowering`, `SymPyLowering`, `MaximaLowering`,
     `QalculateLowering`, `PariGpLowering`), preserving complex quirks such as
     arity-dependent rewrites, `block([var], ...)` localization, and
-    Qalculate!/PARI/GP identifier/unit/transcendental validation. Built-in
+    Qalculate!/PARI/GP identifier/unit/transcendental validation. GNU Octave
+    does not use this escape hatch (it runs `lowering = "manifest"`). Built-in
     manifests still declare capability metadata and syntax templates as
     canonical examples; custom manifests cannot use this escape hatch.
 - **Validation, loading, and security**: unknown keys at every level are
@@ -446,9 +556,10 @@ Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples.
 
 `LocalCasApp` owns a `BackendRegistry` loaded from built-ins plus the user
 manifest directory. `Settings` (`src/app/state.rs`) persists `backend` (a
-built-in id such as `"sage"`/`"sympy"`/`"maxima"`/`"qalculate"`/`"pari_gp"` or
-a valid custom slug such as `"toy_fixture"`) and `backend_overrides`, a
-`BTreeMap<String, String>` keyed by manifest `override_key`. Legacy
+built-in id such as `"sage"`/`"sympy"`/`"maxima"`/`"qalculate"`/`"pari_gp"`/
+`"octave"` or a valid custom slug such as `"toy_fixture"`) and
+`backend_overrides`, a `BTreeMap<String, String>` keyed by manifest
+`override_key` (for example `octave_path`). Legacy
 `sage_python`, `sympy_python`, `maxima_path`, `qalc_path`, and `gp_path`
 fields remain serde/default for migration and are mirrored to/from the map;
 blank overrides normalize to absent. Missing `backend` or an unrepresentable
@@ -487,7 +598,8 @@ drafts. Loading errors from user manifests are surfaced in the header,
 Settings, and Help without blocking built-ins.
 
 `HistoryEntry` persists `backend` per entry. Built-in provenance labels remain
-`Sage`, `SymPy`, `Maxima`, `Qalculate`, and `PARI/GP`; custom entries use
+`Sage`, `SymPy`, `Maxima`, `Qalculate`, `PARI/GP`, and `GNU Octave` (copy label
+`Copy Octave`, Desk tooltip `Octave code:`); custom entries use
 manifest metadata (`display_name`, `code_label`, `error_label`) and fall back
 to the raw custom id when the manifest is unavailable. Unknown/removed custom
 ids deserialize permissively and remain readable, selectable, and copyable
@@ -527,9 +639,10 @@ require restart. Runtime physical constants are read from the active SageMath/Sy
 interpreter's installed `scipy.constants` database when available; no SciPy
 values are fetched or hardcoded. Qalculate! uses its curated built-in catalog
 metadata in Rust (no network, no runtime SciPy load, no Sage/SciPy rows).
-Maxima and PARI/GP have no physical-constants database or catalog entries;
-PARI/GP's worker returns an unavailable empty constants response and the app
-shows its friendly unavailable note with no stale rows. Missing SciPy
+Maxima, PARI/GP, and GNU Octave have no physical-constants database or catalog
+entries; PARI/GP's and GNU Octave's workers return unavailable empty constants
+responses and the app shows their friendly unavailable notes with no stale
+rows. Missing SciPy
 gives a friendly unavailable message naming the active backend's Python and
 keeps static mathematical constants usable on SageMath/SymPy. The only existing caveats remain optional external export
 tools (`pandoc`/`typst`, including custom templates that import packages) and
@@ -554,9 +667,15 @@ installation scripts.
   lowering/capability/manifest/UI behavior without launching `gp`, and covered
   by gated `pari-tests` integration tests when `gp` and a Python 3 proxy are
   available. The default fast suite never launches `gp`.
-- Unsupported SymPy, Maxima, Qalculate!, or PARI/GP input fails before worker
-  dispatch with a clear diagnostic naming the feature and the SageMath
-  remediation.
+- GNU Octave support is delivered through the generic manifest engine and
+  embedded proxy script, testable in the default suite for
+  lowering/capability/manifest/UI behavior without launching `octave-cli`, and
+  covered by gated `octave-tests` integration tests when `octave-cli` and a
+  Python 3 proxy are available. The default fast suite never launches
+  `octave-cli`.
+- Unsupported SymPy, Maxima, Qalculate!, PARI/GP, or GNU Octave input fails
+  before worker dispatch with a clear diagnostic naming the feature and the
+  SageMath remediation.
 - Backend definitions, capabilities, runtime launch metadata, catalogs, and
   manifest-mode lowering are dynamically driven by loaded TOML manifests.
   Custom backends can be added from `$XDG_CONFIG_HOME/localcas/manifests`
@@ -570,9 +689,14 @@ installation scripts.
   matrix `rref`/`eigenvectors` are not implemented and rejected; GP output
   requires normalization to avoid leaking `Mat(...)`, `~`, `Mod(...)`, or
   `O(...)` syntax; constants and units are unavailable and must not show stale
-  rows. Built-in manifests still use the transitional `builtin_adapter`
-  lowering path and proxy/Rust normalization for complex quirks; schema v2
+  rows. Built-in core manifests still use the transitional `builtin_adapter`
+  lowering path and proxy/Rust normalization for complex quirks; GNU Octave
+  uses generic `manifest` lowering and an embedded proxy script. Schema v2
   JSON-lines workers have no manifest result-normalization rules, so external
   adapter scripts own their output shaping (declarative `oneshot_cli` workers
   use optional output rules). Selecting a user manifest executes its declared
-  local script/command, so users must only install manifests they trust.
+  local script/command, so users must only install manifests they trust. GNU
+  Octave numeric-only lowering has no symbolic/calculus/SymPy fallback; its
+  proxy enforces single-line code, token/identifier allow-lists, unary `log`,
+  column-vector semantics (`transpose([...])`, explicit `dot(u, v)`), and
+  timeout/restart/replay behavior.

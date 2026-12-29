@@ -1011,6 +1011,7 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "third local backend",
         "fourth local backend",
         "fifth local backend",
+        "sixth local backend",
         "CAS backend",
         "CAS backend dropdown",
         "`label — status`",
@@ -1047,8 +1048,17 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "`LOCALCAS_GP_VERSION`",
         "`LOCALCAS_GP_TIMEOUT_MS`",
         "default `5000` ms",
+        "GNU Octave executable",
+        "`octave_path`",
+        "`octave-cli --version`",
+        "`octave-cli` and `/usr/bin/octave-cli`",
+        "`LOCALCAS_OCTAVE_PATH`",
+        "`LOCALCAS_OCTAVE_VERSION`",
+        "`LOCALCAS_OCTAVE_TIMEOUT_MS`",
+        "`GNU Octave 11.3.0`",
         "failed to find a Qalculate! interpreter",
         "failed to find a PARI/GP interpreter",
+        "failed to find a GNU Octave interpreter",
         "Qalculate! built-in catalog",
         "5 mathematical plus 19 physical constants",
         "Starting…",
@@ -1059,6 +1069,8 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "● Qalculate!",
         "● PARI/GP",
         "● PARI/GP 2.19.1",
+        "● GNU Octave",
+        "● GNU Octave 11.3.0",
         "SageMath not found — check Settings",
         "SymPy not found — check Settings",
         "Maxima not found — check Settings",
@@ -1070,6 +1082,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "Qalculate! error — check Settings",
         "PARI/GP error — check Settings",
         "PARI/GP spawn failures report `PARI/GP error — check Settings`",
+        "GNU Octave not found — check Settings",
+        "GNU Octave error — check Settings",
+        "GNU Octave spawn failures report `GNU Octave error — check Settings`",
         "Active:",
         "Save switches the active backend to",
         "cancels pending entries",
@@ -1082,11 +1097,13 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "Copy Maxima",
         "Copy Qalculate",
         "Copy PARI/GP",
+        "Copy Octave",
         "SymPy code:",
         "Sage:",
         "Maxima code:",
         "Qalculate! code:",
         "PARI/GP code:",
+        "Octave code:",
         "maxima_path",
         "gp_path",
         "Maxima supports:",
@@ -1095,12 +1112,16 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "Qalculate does not support:",
         "PARI/GP supports:",
         "PARI/GP does not support:",
+        "GNU Octave supports:",
+        "GNU Octave does not support:",
         "Maxima supports basic `pi`",
         "Maxima limitations",
         "Qalculate! limitations",
         "PARI/GP limitations",
         "Physical constants are unavailable in the Maxima backend; select SageMath in Settings for physical constants.",
         "Physical constants are unavailable in the PARI/GP backend; select SageMath in Settings for physical constants.",
+        "GNU Octave limitations",
+        "Physical constants are unavailable in the GNU Octave backend; select SageMath in Settings for physical constants.",
         "no stale Sage, SciPy, or Qalculate! rows",
         "symbolic transcendentals",
         "normalized",
@@ -1113,6 +1134,8 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "src/cas/manifests/maxima.toml",
         "src/cas/manifests/qalculate.toml",
         "src/cas/manifests/pari_gp.toml",
+        "src/cas/manifests/octave.toml",
+        "src/cas/worker/octave_worker.py",
         "control characters in template sources",
         "`./`/`..` script paths",
         "executable validation",
@@ -1129,11 +1152,14 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "no manifest result-normalization rules",
         "no network",
         "cargo test --features pari-tests",
-        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -D warnings",
+        "cargo test --features octave-tests",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -D warnings",
         "cargo test --test pari_backend --features pari-tests",
+        "cargo test --test octave_backend --features octave-tests",
         "skipping PARI/GP backend integration tests",
-        "never launches `qalc`, `gp`",
+        "skipping GNU Octave backend integration tests",
+        "never launches `qalc`, `gp`, `octave-cli`",
     ] {
         assert!(
             backends_normalized.contains(needle),
@@ -1176,6 +1202,18 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "PARI/GP executable",
                 "gp_path",
                 "Copy PARI/GP",
+                "GNU Octave",
+                "GNU Octave executable",
+                "octave_path",
+                "Copy Octave",
+                "LOCALCAS_OCTAVE_PATH",
+                "LOCALCAS_OCTAVE_VERSION",
+                "LOCALCAS_OCTAVE_TIMEOUT_MS",
+                "octave-cli --version",
+                "GNU Octave 11.3.0",
+                "src/cas/manifests/octave.toml",
+                "src/cas/worker/octave_worker.py",
+                "Physical constants are unavailable in the GNU Octave backend",
             ],
         ),
         (
@@ -1226,6 +1264,19 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Copy PARI/GP",
                 "Physical constants are unavailable in the PARI/GP backend",
                 "PARI/GP spawn failures report `PARI/GP error — check Settings`",
+                "GNU Octave",
+                "GNU Octave executable",
+                "octave_path",
+                "Copy Octave",
+                "Octave code:",
+                "Physical constants are unavailable in the GNU Octave backend",
+                "GNU Octave spawn failures report `GNU Octave error — check Settings`",
+                "LOCALCAS_OCTAVE_PATH",
+                "LOCALCAS_OCTAVE_VERSION",
+                "LOCALCAS_OCTAVE_TIMEOUT_MS",
+                "GNU Octave 11.3.0",
+                "src/cas/manifests/octave.toml",
+                "src/cas/worker/octave_worker.py",
             ],
         ),
         (
@@ -1261,6 +1312,17 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "PARI/GP not found — check Settings",
                 "PARI/GP spawn failures surface as `PARI/GP error — check Settings`",
                 "failed to find a PARI/GP interpreter",
+                "GNU Octave",
+                "GNU Octave executable",
+                "octave_path",
+                "Copy Octave",
+                "unsupported by GNU Octave backend",
+                "GNU Octave not found — check Settings",
+                "spawn failures surface as `GNU Octave error — check Settings`",
+                "failed to find a GNU Octave interpreter",
+                "src/cas/manifests/octave.toml",
+                "src/cas/worker/octave_worker.py",
+                "LOCALCAS_OCTAVE_TIMEOUT_MS",
             ],
         ),
         (
@@ -1299,6 +1361,16 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "no stale Sage, SciPy, or Qalculate! rows",
                 "gp_path",
                 "PARI/GP executable",
+                "GNU Octave",
+                "GNU Octave executable",
+                "octave_path",
+                "Physical constants are unavailable in the GNU Octave backend",
+                "LOCALCAS_OCTAVE_PATH",
+                "LOCALCAS_OCTAVE_VERSION",
+                "octave-cli --version",
+                "GNU Octave 11.3.0",
+                "GNU Octave backend; select SageMath in Settings for physical constants.",
+                "no stale Sage, SciPy, or Qalculate! rows",
             ],
         ),
         (
@@ -1318,6 +1390,8 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "PARI/GP",
                 "unsupported by PARI/GP backend",
                 "PARI/GP rejects plot input",
+                "GNU Octave",
+                "GNU Octave rejects plot input",
                 "all scalar next steps",
             ],
         ),
@@ -1335,6 +1409,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "PARI/GP",
                 "unsupported by PARI/GP backend",
                 "PARI/GP rejects",
+                "GNU Octave",
+                "unsupported by GNU Octave backend",
+                "GNU Octave rejects",
             ],
         ),
         (
@@ -1350,10 +1427,12 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Qalculate!",
                 "x`, `y`, `z`, and `n",
                 "unsupported by Qalculate! backend",
-                "On SymPy, Maxima, Qalculate!, and PARI/GP the **Plot** action is hidden",
+                "On SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave the **Plot** action is hidden",
                 "PARI/GP",
                 "PARI/GP has no calculus support",
-                "PARI/GP rejects all calculus",
+                "PARI/GP and GNU Octave reject all calculus",
+                "GNU Octave",
+                "GNU Octave also has no calculus support",
                 "all scalar next steps",
             ],
         ),
@@ -1372,6 +1451,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "PARI/GP",
                 "PARI/GP also supports combinatorics",
                 "Copy PARI/GP",
+                "GNU Octave",
+                "GNU Octave rejects combinatorics",
+                "`gamma(x)` remains available",
             ],
         ),
         (
@@ -1387,6 +1469,8 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "PARI/GP",
                 "PARI/GP rejects statistics helpers",
                 "Copy PARI/GP",
+                "GNU Octave",
+                "GNU Octave rejects list statistics",
             ],
         ),
         (
@@ -1410,6 +1494,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "PARI/GP supports `simplify`",
                 "PARI/GP rejects",
                 "Copy PARI/GP",
+                "GNU Octave",
+                "GNU Octave rejects",
+                "Copy Octave",
             ],
         ),
         (
@@ -1431,6 +1518,10 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "PARI/GP supports matrices",
                 "rref",
                 "Copy PARI/GP",
+                "GNU Octave",
+                "GNU Octave supports matrix literals",
+                "dot(u, v)",
+                "Copy Octave",
             ],
         ),
         (
@@ -1448,6 +1539,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "on PARI/GP, `i`/`I` lowers to",
                 "PARI/GP supports numeric complex/phasor",
                 "Copy PARI/GP",
+                "GNU Octave",
+                "GNU Octave also supports complex numbers and phasors",
+                "Copy Octave",
             ],
         ),
         (
@@ -1471,6 +1565,11 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "symbolic variables",
                 "normalizes output",
                 "Copy PARI/GP",
+                "GNU Octave",
+                "Copy Octave",
+                "octave_path",
+                "GNU Octave executable",
+                "LOCALCAS_OCTAVE_TIMEOUT_MS",
             ],
         ),
     ];
@@ -1554,6 +1653,26 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "pari/gp supports named sage constants",
         "pari/gp is the default backend",
         "pari/gp is the only backend",
+        "gnu octave supports symbolic",
+        "gnu octave supports calculus",
+        "gnu octave supports solving equations",
+        "gnu octave supports units",
+        "gnu octave supports physical constants",
+        "gnu octave supports plots",
+        "gnu octave supports raw",
+        "gnu octave supports ode",
+        "gnu octave supports pde",
+        "gnu octave supports combinatorics",
+        "gnu octave supports transforms",
+        "gnu octave supports steps",
+        "octave supports symbolic",
+        "octave supports calculus",
+        "octave supports units",
+        "octave supports physical constants",
+        "octave supports plots",
+        "octave supports raw code",
+        "gnu octave is the default backend",
+        "gnu octave is the only backend",
         "maxima is the default backend",
         "sagemath is the only backend",
         "sympy is the only backend",
@@ -1632,15 +1751,15 @@ fn guide_documents_qalculate_limits_and_test_commands() {
         "qalculate! code:",
         "src/cas/manifests/qalculate.toml",
         "cargo test --features qalculate-tests",
-        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -d warnings",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -d warnings",
         "cargo test --test qalculate_backend --features qalculate-tests",
         "skipping qalculate! backend integration tests",
         "the default fast suite never launches `qalc`, `gp`",
         "active loaded constants catalog",
         "active constants catalog is unavailable",
-        "the sympy, maxima, qalculate!, and pari/gp backends reject",
-        "corresponding maxima, qalculate!, or pari/gp diagnostic",
+        "the sympy, maxima, qalculate!, pari/gp, and gnu octave backends reject",
+        "corresponding maxima, qalculate!, pari/gp, or gnu octave diagnostic",
         "**qalculate!** when the qalculate! catalog is loaded",
     ] {
         assert!(
@@ -1726,8 +1845,8 @@ fn guide_documents_pari_gp_limits_and_test_commands() {
         "symbolic transcendentals",
         "src/cas/manifests/pari_gp.toml",
         "cargo test --features pari-tests",
-        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -d warnings",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -d warnings",
         "cargo test --test pari_backend --features pari-tests",
         "skipping pari/gp backend integration tests",
         "never launches `qalc`, `gp`",
@@ -1765,13 +1884,13 @@ fn guide_documents_pari_gp_limits_and_test_commands() {
         "src/cas/manifests/pari_gp.toml",
         "manifest `[discovery.target]` metadata",
         "cargo test --features pari-tests",
-        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -d warnings",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -d warnings",
         "cargo test --test pari_backend --features pari-tests",
         "skipping pari/gp backend integration tests",
         "never launches `qalc`, `gp`",
-        "the sympy, maxima, qalculate!, and pari/gp backends reject",
-        "corresponding maxima, qalculate!, or pari/gp diagnostic",
+        "the sympy, maxima, qalculate!, pari/gp, and gnu octave backends reject",
+        "corresponding maxima, qalculate!, pari/gp, or gnu octave diagnostic",
         "gp -f -q",
         "repl",
     ] {
@@ -1884,6 +2003,203 @@ fn guide_pari_gp_lowering_examples_match_actual_lowering() {
             assert!(
                 doc.contains(&format!("`{expected}`")),
                 "{path} is missing exact lowered example `{expected}`"
+            );
+        }
+    }
+}
+
+#[test]
+fn guide_documents_gnu_octave_limits_and_test_commands() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    let readme_raw = include_str!("../../README.md");
+    let readme = normalize(&readme_raw.to_lowercase());
+    let backends = normalize(&include_str!("../../docs/guide/backends.md").to_lowercase());
+    for needle in [
+        "gnu octave limitations",
+        "gnu octave supports:",
+        "gnu octave does not support:",
+        "sixth local backend",
+        "octave-cli --version",
+        "octave-cli` and `/usr/bin/octave-cli",
+        "failed to find a gnu octave interpreter",
+        "unsupported by gnu octave backend: plots",
+        "gnu octave not found — check settings",
+        "gnu octave error — check settings",
+        "physical constants are unavailable in the gnu octave backend; select sagemath in settings for physical constants.",
+        "no stale sage, scipy, or qalculate! rows",
+        "localcas_octave_path",
+        "localcas_octave_version",
+        "localcas_octave_timeout_ms",
+        "default `5000` ms",
+        "octave_path",
+        "gnu octave executable",
+        "copy octave",
+        "octave code:",
+        "src/cas/manifests/octave.toml",
+        "src/cas/worker/octave_worker.py",
+        "lowering = \"manifest\"",
+        "transpose([1, 2, 3])",
+        "dot(u, v)",
+        "never shells out to sympy",
+        "cargo test --features octave-tests",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -d warnings",
+        "cargo test --test octave_backend --features octave-tests",
+        "skipping gnu octave backend integration tests",
+        "never launches `qalc`, `gp`, `octave-cli`",
+    ] {
+        assert!(
+            backends.contains(&normalize(needle)),
+            "backends guide missing GNU Octave documentation needle {needle:?}"
+        );
+    }
+
+    for needle in [
+        "gnu octave limitations",
+        "what works on gnu octave",
+        "gnu octave maps `pi`",
+        "physical constants are unavailable in the gnu octave backend; select sagemath in settings for physical constants.",
+        "no stale sage, scipy, or qalculate! rows",
+        "localcas_octave_path",
+        "localcas_octave_version",
+        "localcas_octave_timeout_ms",
+        "5000",
+        "octave_path",
+        "gnu octave executable",
+        "`octave-cli --version`",
+        "`octave-cli` and `/usr/bin/octave-cli`",
+        "● gnu octave 11.3.0",
+        "● gnu octave <version>",
+        "gnu octave not found — check settings",
+        "gnu octave error — check settings",
+        "gnu octave spawn failures report `gnu octave error — check settings`",
+        "failed to find a gnu octave interpreter",
+        "copy octave",
+        "octave code:",
+        "src/cas/manifests/octave.toml",
+        "src/cas/worker/octave_worker.py",
+        "`[discovery.target]` manifest metadata",
+        "cargo test --features octave-tests",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -d warnings",
+        "cargo test --test octave_backend --features octave-tests",
+        "skipping gnu octave backend integration tests",
+        "never launches `qalc`, `gp`, `octave-cli`",
+        "the sympy, maxima, qalculate!, pari/gp, and gnu octave backends reject",
+        "corresponding maxima, qalculate!, pari/gp, or gnu octave diagnostic",
+        "transpose([1, 2, 3])",
+        "never shells out to sympy",
+    ] {
+        assert!(
+            readme.contains(&normalize(needle)),
+            "README missing GNU Octave documentation needle {needle:?}"
+        );
+    }
+
+    let mut all_docs = String::from(readme_raw);
+    for source in GUIDE_SOURCES {
+        all_docs.push_str(source.markdown);
+    }
+    for entry in crate::help::all_entries() {
+        all_docs.push_str(entry.summary);
+        all_docs.push_str(entry.note.unwrap_or_default());
+    }
+    let all_docs = normalize(&all_docs.to_lowercase());
+    for stale in [
+        "gnu octave supports symbolic",
+        "gnu octave supports calculus",
+        "gnu octave supports solving equations",
+        "gnu octave supports units",
+        "gnu octave supports physical constants",
+        "gnu octave supports plots",
+        "gnu octave supports raw",
+        "gnu octave supports ode",
+        "gnu octave supports pde",
+        "gnu octave supports combinatorics",
+        "gnu octave supports transforms",
+        "gnu octave supports steps",
+        "octave supports symbolic",
+        "octave supports calculus",
+        "octave supports units",
+        "octave supports physical constants",
+        "octave supports plots",
+        "octave supports raw code",
+        "gnu octave is the default backend",
+        "gnu octave is the only backend",
+    ] {
+        assert!(
+            !all_docs.contains(stale),
+            "README, guides, or Help contain stale GNU Octave claim {stale:?}"
+        );
+    }
+
+    for source in GUIDE_SOURCES {
+        let doc = normalize(&source.markdown.to_lowercase());
+        assert!(
+            doc.contains("gnu octave"),
+            "{} must mention GNU Octave backend selection, limits, or commands",
+            source.path
+        );
+        assert!(
+            doc.contains("settings") || doc.contains("backend"),
+            "{} must mention backend selection",
+            source.path
+        );
+    }
+}
+
+#[test]
+fn guide_gnu_octave_lowering_examples_match_actual_lowering() {
+    let lowering = crate::cas::ManifestLowering::new(
+        crate::cas::load_manifest(crate::cas::OCTAVE_MANIFEST_TOML)
+            .expect("GNU Octave manifest validates"),
+    );
+    let cases = [
+        (
+            "docs/guide/backends.md",
+            include_str!("../../docs/guide/backends.md"),
+            vec![
+                ("2x + 3", "2*x+3"),
+                ("[1, 2, 3]", "transpose([1, 2, 3])"),
+                ("[[1, 2], [3, 4]]", "[1, 2; 3, 4]"),
+                ("[1, 2; 3, 4]", "[1, 2; 3, 4]"),
+                ("det([1,2;3,4])", "det([1, 2; 3, 4])"),
+                ("inverse([1,2;3,4])", "inv([1, 2; 3, 4])"),
+                ("eigenvalues([1,2;3,4])", "eig([1, 2; 3, 4])"),
+                ("polar(2, pi/3)", "((2)*exp(1i*(pi/3)))"),
+                ("rect(2, pi/3)", "((2)*cos(pi/3)+1i*(2)*sin(pi/3))"),
+            ],
+        ),
+        (
+            "docs/guide/vectors-matrices.md",
+            include_str!("../../docs/guide/vectors-matrices.md"),
+            vec![
+                ("[1, 2, 3]", "transpose([1, 2, 3])"),
+                ("[1,2;3,4]", "[1, 2; 3, 4]"),
+            ],
+        ),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+            vec![
+                ("2x + 3", "2*x+3"),
+                ("[1, 2, 3]", "transpose([1, 2, 3])"),
+                ("[1,2;3,4]", "[1, 2; 3, 4]"),
+            ],
+        ),
+    ];
+    for (path, doc, examples) in cases {
+        for (input, expected) in examples {
+            let lowered = lowering
+                .lower(input)
+                .unwrap_or_else(|diagnostics| panic!("{input}: {diagnostics:?}"));
+            assert_eq!(lowered.code, expected, "{path}: lowering {input}");
+            assert!(
+                doc.contains(&format!("`{expected}`")),
+                "{path} is missing exact lowered GNU Octave example `{expected}`"
             );
         }
     }

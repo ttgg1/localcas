@@ -15,6 +15,7 @@ sympy-tests = []
 maxima-tests = []
 qalculate-tests = []
 pari-tests = []
+octave-tests = []
 
 [[test]]
 name = "cli_version"
@@ -53,6 +54,11 @@ required-features = ["qalculate-tests"]
 name = "pari_backend"
 path = "tests/pari_backend.rs"
 required-features = ["pari-tests"]
+
+[[test]]
+name = "octave_backend"
+path = "tests/octave_backend.rs"
+required-features = ["octave-tests"]
 
 [dependencies]
 eframe = "0.38"

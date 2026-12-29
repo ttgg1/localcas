@@ -27,12 +27,15 @@ pub mod worker;
 #[cfg(test)]
 pub mod fake;
 #[cfg(test)]
+mod octave_tests;
+#[cfg(test)]
 mod tests;
 
 pub use features::{
     calculation_required_features, calculation_required_features_for_backend,
-    expr_required_features, expr_required_features_for_backend, missing_features,
-    required_features, required_features_for_backend,
+    calculation_required_features_for_capabilities, expr_required_features,
+    expr_required_features_for_backend, expr_required_features_for_capabilities, missing_features,
+    required_features, required_features_for_backend, required_features_for_capabilities,
 };
 pub use lowering::{
     lower_with_adapter, lower_with_manifest, BackendLowering, LoweredCalculation, MaximaLowering,
@@ -46,8 +49,9 @@ pub use manifest::{
     ManifestFileError, ManifestLowering, NormalizationRule, OneshotConfig, OneshotInputMode,
     OneshotLineEndings, OutputFraming, SyntaxMapping, Template, VersionSource, WorkerConfig,
     WorkerEntryPoint, WorkerProtocol, MAXIMA_MANIFEST_TOML, MAX_EXTERNAL_CATALOG_BYTES,
-    MAX_EXTERNAL_CATALOG_ENTRIES, MAX_WORKER_OUTPUT_RULES, PARI_GP_MANIFEST_TOML,
-    QALCULATE_MANIFEST_TOML, SAGE_MANIFEST_TOML, SCHEMA_VERSION, SYMPY_MANIFEST_TOML,
+    MAX_EXTERNAL_CATALOG_ENTRIES, MAX_WORKER_OUTPUT_RULES, OCTAVE_MANIFEST_TOML,
+    PARI_GP_MANIFEST_TOML, QALCULATE_MANIFEST_TOML, SAGE_MANIFEST_TOML, SCHEMA_VERSION,
+    SYMPY_MANIFEST_TOML,
 };
 pub use manifest_runtime::{
     discover_manifest, discover_manifest_interpreter, discover_manifest_target,
@@ -582,16 +586,13 @@ impl BackendCapabilities {
         backend_name: &str,
     ) -> String {
         let feature = feature.label();
-        if matches!(
-            self.backend,
-            BackendId::SymPy | BackendId::Maxima | BackendId::Qalculate | BackendId::PariGp
-        ) {
+        if self.backend == BackendId::Sage {
             format!(
-                "unsupported by {backend_name} backend: {feature}; select SageMath in Settings for {feature}."
+                "unsupported by {backend_name} backend: {feature}; select a backend that supports {feature} in Settings."
             )
         } else {
             format!(
-                "unsupported by {backend_name} backend: {feature}; select a backend that supports {feature} in Settings."
+                "unsupported by {backend_name} backend: {feature}; select SageMath in Settings for {feature}."
             )
         }
     }

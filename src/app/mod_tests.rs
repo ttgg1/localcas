@@ -692,7 +692,7 @@ fn settings_dialog_renders_export_fields_and_cancel_restores_drafts() {
     let ctx = egui::Context::default();
     let mut app = LocalCasApp::test_app(&ctx);
     app.settings_open = true;
-    let size = egui::vec2(1000.0, 1000.0);
+    let size = egui::vec2(1000.0, 1200.0);
     let render = |app: &mut LocalCasApp, events: Vec<egui::Event>| {
         let output = ctx.run_ui(raw_input(size, events), |ui| {
             app.settings_dialog_ui(ui.ctx());
@@ -964,7 +964,7 @@ fn help_constants_catalog_button_opens_constants_tab_in_rail_and_desk() {
         app.settings.layout = layout;
         app.help_open = true;
         app.help_explicit_narrow = false;
-        let size = egui::vec2(1280.0, 3600.0);
+        let size = egui::vec2(1280.0, 6800.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let texts = render_chrome_frame(&ctx, &mut app, size, vec![]);
@@ -1001,7 +1001,7 @@ fn guide_reference_help_button_opens_guide_tab_in_rail_and_desk() {
         app.settings.layout = layout;
         app.help_open = true;
         app.help_explicit_narrow = false;
-        let size = egui::vec2(1280.0, 3600.0);
+        let size = egui::vec2(1280.0, 6800.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let texts = render_chrome_frame(&ctx, &mut app, size, vec![]);
@@ -5500,12 +5500,14 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         "Maxima — ",
         "Qalculate! — ",
         "PARI/GP — ",
+        "GNU Octave — ",
         "Refresh",
         "SymPy Python interpreter",
         "Sage Python interpreter",
         "Maxima executable",
         "Qalculate! executable",
         "PARI/GP executable",
+        "GNU Octave executable",
         "Active: Starting…",
         "Auto-detected at startup",
         "Refresh re-probes",
@@ -5718,6 +5720,25 @@ fn status_header_shows_active_backend_name_version_and_error_states() {
             BackendStatus::Error("failed to start PARI/GP proxy worker: detail".to_string()),
             "PARI/GP error — check Settings",
         ),
+        (
+            BackendId::custom("octave").unwrap(),
+            BackendStatus::Ready {
+                version: "GNU Octave 11.3.0".to_string(),
+            },
+            "● GNU Octave 11.3.0",
+        ),
+        (
+            BackendId::custom("octave").unwrap(),
+            BackendStatus::Error(
+                "failed to find a GNU Octave interpreter: GNU Octave not found — check Settings (GNU Octave executable); install GNU Octave or set an override path in Settings".to_string(),
+            ),
+            "GNU Octave not found — check Settings",
+        ),
+        (
+            BackendId::custom("octave").unwrap(),
+            BackendStatus::Error("failed to start GNU Octave proxy worker: detail".to_string()),
+            "GNU Octave error — check Settings",
+        ),
     ] {
         let mut app = LocalCasApp::test_app(&ctx);
         app.active_backend = backend;
@@ -5735,7 +5756,7 @@ fn status_header_shows_active_backend_name_version_and_error_states() {
 fn history_provenance_badges_render_for_mixed_backends_in_all_surfaces() {
     use crate::cas::fake::FakeConfig;
 
-    let size = egui::vec2(520.0, 1800.0);
+    let size = egui::vec2(520.0, 2300.0);
     for scheme_id in ["dark_laboratory", "white_paper"] {
         for layout in [LayoutMode::Rail, LayoutMode::Desk] {
             let ctx = egui::Context::default();
@@ -5754,7 +5775,10 @@ fn history_provenance_badges_render_for_mixed_backends_in_all_surfaces() {
             let mut qalculate = terminal_entry(4);
             qalculate.backend = BackendId::Qalculate;
             qalculate.input = "x^4".to_string();
-            app.session = Session::new(vec![sage, sympy, maxima, qalculate]);
+            let mut octave = terminal_entry(5);
+            octave.backend = BackendId::custom("octave").unwrap();
+            octave.input = "sin(pi/6)".to_string();
+            app.session = Session::new(vec![sage, sympy, maxima, qalculate, octave]);
             app.session.select(Some(4));
             // Switching the active backend must not erase per-entry badges.
             let handle = BackendHandle::fake(FakeConfig::sympy()).0;
@@ -5782,6 +5806,10 @@ fn history_provenance_badges_render_for_mixed_backends_in_all_surfaces() {
             assert!(
                 all.contains(&"Copy Qalculate"),
                 "{scheme_id} {layout:?}: missing Copy Qalculate label; texts: {all:?}"
+            );
+            assert!(
+                all.contains(&"GNU Octave"),
+                "{scheme_id} {layout:?}: missing GNU Octave badge; texts: {all:?}"
             );
         }
     }
@@ -6123,7 +6151,7 @@ fn help_panel_shows_active_backend_limitations_and_keeps_sage_help() {
     use crate::cas::fake::FakeConfig;
 
     let ctx = egui::Context::default();
-    let size = egui::vec2(360.0, 3200.0);
+    let size = egui::vec2(360.0, 6400.0);
     let mut sage_app = LocalCasApp::test_app(&ctx);
     let texts = render_help_rail(&ctx, &mut sage_app, size, vec![]);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
@@ -6173,6 +6201,11 @@ fn desk_history_tooltip_uses_entry_backend_code_label() {
             BackendId::PariGp,
             "PARI/GP code: x**2",
             "Qalculate! code: x**2",
+        ),
+        (
+            BackendId::custom("octave").unwrap(),
+            "Octave code: x**2",
+            "Sage: x**2",
         ),
     ] {
         let ctx = egui::Context::default();
@@ -6530,7 +6563,7 @@ fn maxima_capability_notes_in_constants_units_pickers_next_steps_and_help() {
     let mut app = LocalCasApp::test_app(&ctx);
     let handle = BackendHandle::fake(FakeConfig::maxima()).0;
     app.switch_backend(BackendId::Maxima, handle);
-    let size = egui::vec2(360.0, 3200.0);
+    let size = egui::vec2(360.0, 6400.0);
     let texts = render_help_rail(&ctx, &mut app, size, vec![]);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
     let note = all
@@ -7696,7 +7729,7 @@ fn pari_gp_capability_pickers_next_steps_inline_help_and_quick_fixes() {
     let mut app = LocalCasApp::test_app(&ctx);
     let handle = BackendHandle::fake(FakeConfig::pari_gp()).0;
     app.switch_backend(BackendId::PariGp, handle);
-    let size = egui::vec2(360.0, 3200.0);
+    let size = egui::vec2(360.0, 6400.0);
     let texts = render_help_rail(&ctx, &mut app, size, vec![]);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
     let note = all
@@ -7826,6 +7859,795 @@ fn pari_gp_sage_switching_preserves_provenance_live_preview_and_renders_all_layo
             }
         }
     }
+}
+
+#[test]
+fn octave_manifest_settings_discovery_override_persistence_and_status() {
+    use crate::cas::fake::{FakeConfig, FakeConstants};
+    use crate::cas::ManifestProbe;
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("octave-settings-discovery");
+    let config = dir.join("config");
+    let octave = BackendId::custom("octave").unwrap();
+    let constants_message = "Physical constants are unavailable in the GNU Octave backend; select SageMath in Settings for physical constants.";
+    let unavailable_message = "failed to find a GNU Octave interpreter at `/bad/octave-cli`: not executable; GNU Octave not found — check Settings (GNU Octave executable); install GNU Octave or set a valid override path in Settings";
+
+    type CallLog = Arc<Mutex<Vec<(BackendId, Option<String>)>>>;
+    let calls: CallLog = Arc::new(Mutex::new(Vec::new()));
+    let calls_probe = calls.clone();
+    let probe: DiscoveryProbe = Arc::new(move |id, override_exe| {
+        calls_probe.lock().unwrap().push((id, override_exe.clone()));
+        if id == octave {
+            match override_exe.as_deref() {
+                Some("/bad/octave-cli") => Err(unavailable_message.to_string()),
+                Some(path) => Ok(ManifestProbe {
+                    version: Some("GNU Octave 11.3.0".to_string()),
+                    detail: Some(format!(
+                        "Python 3 available: python3; GNU Octave target `{path}` (GNU Octave 11.3.0)"
+                    )),
+                }),
+                None => Ok(ManifestProbe {
+                    version: Some("GNU Octave 11.3.0".to_string()),
+                    detail: Some(
+                        "Python 3 available: python3; GNU Octave target `octave-cli` (GNU Octave 11.3.0)"
+                            .to_string(),
+                    ),
+                }),
+            }
+        } else {
+            let suffix = override_exe
+                .as_deref()
+                .map(|value| format!("@{value}"))
+                .unwrap_or_else(|| "@auto".to_string());
+            Ok(ManifestProbe {
+                version: Some(format!("{} probe{suffix}", id.display_name())),
+                detail: Some(format!("detail for {}", id.as_str())),
+            })
+        }
+    });
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    app.config_dir = config.clone();
+    wait_for_app_discovery(&mut app);
+
+    assert_eq!(app.registry.len(), 6);
+    let order: Vec<String> = app
+        .registry
+        .manifests()
+        .iter()
+        .map(|manifest| manifest.backend.id.clone())
+        .collect();
+    assert_eq!(
+        order,
+        vec!["sage", "sympy", "maxima", "qalculate", "pari_gp", "octave"]
+    );
+    assert_eq!(
+        app.availability_for(octave, None),
+        BackendAvailability::Available {
+            version: Some("GNU Octave 11.3.0".to_string()),
+            detail: Some(
+                "Python 3 available: python3; GNU Octave target `octave-cli` (GNU Octave 11.3.0)"
+                    .to_string()
+            ),
+        }
+    );
+
+    type SpawnRecord = (BackendId, BTreeMap<String, String>);
+    let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_clone = spawns.clone();
+    app.backend_factory = Arc::new(move |id: BackendId, overrides: &BTreeMap<String, String>| {
+        spawns_clone.lock().unwrap().push((id, overrides.clone()));
+        let fake = if id == octave {
+            FakeConfig::octave().with_constants(FakeConstants::unavailable(constants_message))
+        } else {
+            FakeConfig::new(id)
+        };
+        BackendHandle::fake(fake).0
+    });
+
+    let size = egui::vec2(1000.0, 1200.0);
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    let texts = open_backend_dropdown(&ctx, &mut app, size);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.contains(&"GNU Octave — GNU Octave 11.3.0"),
+        "dropdown missing GNU Octave with version/status: {all:?}"
+    );
+
+    let texts = select_backend_option(&ctx, &mut app, size, "GNU Octave");
+    assert_eq!(app.settings_backend, octave);
+    assert_eq!(app.settings.backend, BackendId::Sage);
+    assert_eq!(app.active_backend, BackendId::Sage);
+    assert!(spawns.lock().unwrap().is_empty());
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    let joined = all.join("\n");
+    assert!(all.contains(&"GNU Octave executable"), "{all:?}");
+    assert!(
+        joined.contains("GNU Octave supports:"),
+        "capability summary missing: {joined}"
+    );
+    for needle in [
+        "numeric evaluation",
+        "matrices",
+        "vectors",
+        "complex numbers",
+        "session assignments",
+        "session replay after cancel or restart",
+        "Unavailable in GNU Octave:",
+        "symbolic evaluation",
+        "calculus",
+        "solving equations",
+        "units and conversions",
+        "physical constants catalog",
+        "plots",
+        "raw backend code",
+        "SageMath in Settings",
+        "Save switches the active backend to GNU Octave.",
+    ] {
+        assert!(
+            joined.contains(needle),
+            "GNU Octave settings missing {needle:?}: {joined}"
+        );
+    }
+
+    // Selecting the backend only changed the draft; saving persists the
+    // octave_path override and spawns the active backend with that override.
+    app.settings_overrides
+        .insert("octave_path".to_string(), "  /opt/octave-cli  ".to_string());
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let texts = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render_settings_dialog(&ctx, &mut app, size, events);
+    }
+    assert!(!app.settings_open);
+    assert_eq!(app.settings.backend, octave);
+    assert_eq!(app.active_backend, octave);
+    assert_eq!(app.bridge.id(), octave);
+    assert_eq!(
+        app.settings.effective_override("octave_path").as_deref(),
+        Some("/opt/octave-cli")
+    );
+    let recorded = spawns.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].0, octave);
+    assert_eq!(
+        recorded[0].1.get("octave_path").map(String::as_str),
+        Some("/opt/octave-cli")
+    );
+    let loaded = load_settings(&config);
+    assert_eq!(loaded.backend, octave);
+    assert_eq!(
+        loaded.effective_override("octave_path").as_deref(),
+        Some("/opt/octave-cli")
+    );
+    assert_eq!(
+        loaded.override_accessor("octave_path").as_deref(),
+        Some("/opt/octave-cli")
+    );
+
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "GNU Octave 11.3.0".to_string()
+        }
+    );
+    assert_eq!(
+        app.browser.constants_status,
+        ConstantsLoadState::Unavailable(constants_message.to_string())
+    );
+    assert!(app.browser.constants_catalog.entries.is_empty());
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 0);
+    let header = render_header(&ctx, &mut app, egui::vec2(1100.0, 760.0), vec![]);
+    let header_texts: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        header_texts.contains(&"● GNU Octave 11.3.0"),
+        "header: {header_texts:?}"
+    );
+
+    // A missing/error startup message also maps to the concise status pill.
+    let missing = "failed to find a GNU Octave interpreter: GNU Octave not found — check Settings (GNU Octave executable); install GNU Octave or set an override path in Settings";
+    let error_handle = BackendHandle::fake(FakeConfig::octave().with_startup_error(missing)).0;
+    app.switch_backend(octave, error_handle);
+    app.poll_bridge_events();
+    assert!(matches!(app.status, BackendStatus::Error(_)));
+    let header = render_header(&ctx, &mut app, egui::vec2(1100.0, 760.0), vec![]);
+    let header_texts: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        header_texts.contains(&"GNU Octave not found — check Settings"),
+        "header: {header_texts:?}"
+    );
+
+    // An unavailable override probes through DiscoveryManager and surfaces in
+    // the dropdown and selected detail line.
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    app.settings_overrides
+        .insert("octave_path".to_string(), "/bad/octave-cli".to_string());
+    app.refresh_discovery();
+    wait_for_app_discovery(&mut app);
+    assert!(calls.lock().unwrap().iter().any(|(id, override_exe)| {
+        *id == octave && override_exe.as_deref() == Some("/bad/octave-cli")
+    }));
+    assert_eq!(
+        app.availability_for(octave, Some("/bad/octave-cli")),
+        BackendAvailability::Unavailable {
+            message: unavailable_message.to_string()
+        }
+    );
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let texts = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.contains(&"GNU Octave — Unavailable"),
+        "unavailable override dropdown status missing: {all:?}"
+    );
+    let detail = format!("Unavailable — {unavailable_message}");
+    assert!(
+        all.contains(&detail.as_str()),
+        "unavailable override detail missing: {all:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn octave_manifest_capability_diagnostics_pickers_quick_fixes_and_layouts() {
+    use crate::cas::fake::{FakeConfig, FakeConstants};
+
+    let constants_message = "Physical constants are unavailable in the GNU Octave backend; select SageMath in Settings for physical constants.";
+    let octave = BackendId::custom("octave").unwrap();
+    let size = egui::vec2(1100.0, 760.0);
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        let handle = BackendHandle::fake(
+            FakeConfig::octave().with_constants(FakeConstants::unavailable(constants_message)),
+        )
+        .0;
+        app.switch_backend(octave, handle);
+        app.poll_bridge_events();
+        assert_eq!(
+            app.status,
+            BackendStatus::Ready {
+                version: "GNU Octave 11.3.0".to_string()
+            }
+        );
+        assert_eq!(
+            app.browser.constants_status,
+            ConstantsLoadState::Unavailable(constants_message.to_string())
+        );
+        assert!(!app.browser.constants_supported());
+        assert!(app.browser.constants_catalog.entries.is_empty());
+        assert_eq!(app.browser.constants_catalog.sage_entries().count(), 0);
+        assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 0);
+        assert_eq!(
+            app.browser
+                .constants_catalog
+                .qalculate_catalog_entries()
+                .count(),
+            0
+        );
+        assert_eq!(
+            app.browser
+                .constants_catalog
+                .manifest_catalog_entries()
+                .count(),
+            0
+        );
+
+        // Scalar next steps map to calculus/solve/plots, all unavailable for
+        // GNU Octave, so the row is hidden and Convert is absent.
+        let mut scalar = next_steps_entry(110, "x^2 - 1");
+        scalar.backend = octave;
+        app.session = Session::new(vec![scalar]);
+        app.session.select(Some(110));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            !all.contains(&"Next steps"),
+            "{layout:?}: scalar GNU Octave next steps must be hidden; texts: {all:?}"
+        );
+        for label in [
+            "Plot",
+            "Differentiate",
+            "Integrate",
+            "Solve = 0",
+            "Convert to…",
+        ] {
+            assert!(
+                !all.contains(&label),
+                "{layout:?}: unexpected scalar action {label}; texts: {all:?}"
+            );
+        }
+        assert!(
+            all.contains(&"Copy Octave"),
+            "{layout:?}: missing Copy Octave; texts: {all:?}"
+        );
+
+        // Matrices remain a supported family: square matrices offer matrix
+        // actions and non-square matrices offer transpose only.
+        let mut matrix = next_steps_entry(111, "[1,2;3,4]");
+        matrix.backend = octave;
+        app.session = Session::new(vec![matrix]);
+        app.session.select(Some(111));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        for label in [
+            "Next steps",
+            "det",
+            "inverse",
+            "eigenvalues",
+            "transpose",
+            "Copy Octave",
+        ] {
+            assert!(
+                all.contains(&label),
+                "{layout:?}: missing `{label}`; texts: {all:?}"
+            );
+        }
+        let mut rectangle = next_steps_entry(112, "[1;2;3]");
+        rectangle.backend = octave;
+        app.session = Session::new(vec![rectangle]);
+        app.session.select(Some(112));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.contains(&"Next steps") && all.contains(&"transpose"),
+            "{layout:?}: non-square matrix must offer transpose; texts: {all:?}"
+        );
+        for label in ["det", "inverse", "eigenvalues"] {
+            assert!(
+                !all.contains(&label),
+                "{layout:?}: non-square matrix must not offer {label}; texts: {all:?}"
+            );
+        }
+
+        // Units quantities keep no Convert action and explain the limitation.
+        let mut quantity = next_steps_entry(113, "5 m");
+        quantity.backend = octave;
+        app.session = Session::new(vec![quantity]);
+        app.session.select(Some(113));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            !all.contains(&"Convert to…") && !all.contains(&"Next steps"),
+            "{layout:?}: GNU Octave units next steps must be gated; texts: {all:?}"
+        );
+        assert!(
+            all.iter()
+                .any(|text| text.contains("unsupported by GNU Octave backend")
+                    && text.contains("units and conversions")
+                    && text.contains("SageMath")
+                    && text.contains("Settings")),
+            "{layout:?}: missing units capability note; texts: {all:?}"
+        );
+
+        // Result-card Convert picker surface names the GNU Octave limitation
+        // and lists no unit rows.
+        app.result_unit_picker = Some(crate::app::ResultUnitPickerState {
+            entry_id: 113,
+            source: "5 m".to_string(),
+            dimension: crate::mathlang::units::UnitDimension::LENGTH,
+            query: String::new(),
+            selected: 0,
+            anchor: egui::Rect::from_min_size(egui::pos2(40.0, 60.0), egui::vec2(80.0, 24.0)),
+        });
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.iter().any(|text| text.contains("Convert to")),
+            "{layout:?}: picker header missing; texts: {all:?}"
+        );
+        assert!(
+            all.iter()
+                .any(|text| text.contains("unsupported by GNU Octave backend")
+                    && text.contains("SageMath")
+                    && text.contains("Settings")),
+            "{layout:?}: Convert picker note missing; texts: {all:?}"
+        );
+        assert!(
+            all.contains(&"No compatible units available in this backend."),
+            "{layout:?}: Convert picker unavailable message missing; texts: {all:?}"
+        );
+        assert!(
+            !all.iter().any(|text| text.starts_with("ft  —")),
+            "{layout:?}: unsupported unit rows should not be listed; texts: {all:?}"
+        );
+        app.result_unit_picker = None;
+
+        // Editor unit picker opens empty with an explicit GNU Octave note.
+        app.session = Session::new(Vec::new());
+        app.input.clear();
+        app.assist_popup = None;
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("unit(")]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .unwrap_or_else(|| panic!("{layout:?}: unit picker did not open"));
+        assert_eq!(popup.mode, crate::assist::PopupMode::Units);
+        assert!(popup.rows.is_empty());
+        assert!(popup.note.as_deref().is_some_and(|note| {
+            note.contains("GNU Octave") && note.contains("SageMath") && note.contains("Settings")
+        }));
+        assert!(
+            texts.iter().any(
+                |(text, _)| text.contains("unsupported by GNU Octave backend")
+                    && text.contains("units and conversions")
+            ),
+            "{layout:?}: popup note missing; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+
+        // Constants `#` picker stays empty with the unavailable note and no
+        // stale Sage/SciPy rows.
+        app.input.clear();
+        app.assist_popup = None;
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#")]);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .unwrap_or_else(|| panic!("{layout:?}: constants picker did not open"));
+        assert_eq!(popup.mode, crate::assist::PopupMode::Constants);
+        assert!(popup.rows.is_empty());
+        let constants_note = popup.note.clone().unwrap_or_default();
+        assert!(
+            constants_note.contains("GNU Octave")
+                && constants_note.contains("SageMath")
+                && constants_note.contains("Settings"),
+            "{layout:?}: constants note missing: {constants_note}"
+        );
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let joined = texts
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            joined.contains(&constants_note),
+            "{layout:?}: constants note not rendered; texts: {joined}"
+        );
+        assert!(!joined.contains("golden_ratio"), "{layout:?}: {joined}");
+        assert!(!joined.contains("SciPy · CODATA"), "{layout:?}: {joined}");
+
+        // Inline `#c` help names the physical-constants limitation and does not
+        // leak stale Sage/SciPy constant text.
+        app.assist_popup = None;
+        set_editor_input_at(&mut app, "#c", 2);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.iter()
+                .any(|text| text.contains("unsupported by GNU Octave backend")
+                    && text.contains("physical constants")),
+            "{layout:?}: inline constants note missing; texts: {all:?}"
+        );
+        assert!(
+            !all.contains(&INLINE_C_LINE),
+            "{layout:?}: stale Sage constant inline help leaked; texts: {all:?}"
+        );
+
+        // Constant/unit quick fixes are gated when those families are absent.
+        set_editor_input_at(&mut app, "#spe", 4);
+        assert!(
+            crate::assist::quick_fixes_for_diagnostics_with_prefix(
+                "#spe",
+                &app.diagnostics,
+                &app.browser.constants_catalog,
+                "octave:",
+            )
+            .iter()
+            .all(|fix| fix.kind != crate::assist::QuickFixKind::UnknownConstant),
+            "{layout:?}: constant quick fixes must be gated; diagnostics: {:?}",
+            app.diagnostics
+        );
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            !texts
+                .iter()
+                .any(|(text, _)| text.starts_with("Replace with #")),
+            "{layout:?}: constant quick fix button leaked; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+        set_editor_input_at(&mut app, "unit(fot)", "unit(fot)".len());
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            !texts.iter().any(|(text, _)| text == "Replace fot with ft"),
+            "{layout:?}: unit quick fix button leaked; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+
+        // Unsupported lowering inputs stay as friendly GNU Octave diagnostics
+        // in the editor and never submit to the bridge or create history.
+        for (input, feature) in [
+            ("phi = const", "symbolic evaluation"),
+            ("int x dx", "calculus"),
+            ("5 m", "units and conversions"),
+            ("#c", "physical constants catalog"),
+            ("plot x^2 0 2", "plots"),
+            ("octave: 1 + 1", "raw backend code"),
+        ] {
+            app.session = Session::new(Vec::new());
+            set_editor_input_at(&mut app, input, input.len());
+            app.diagnostic_submitted = false;
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let _ = render_for_layout(
+                &ctx,
+                &mut app,
+                layout,
+                size,
+                vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+            );
+            assert_eq!(
+                app.bridge.submitted_count(),
+                0,
+                "{layout:?}: `{input}` must not call worker"
+            );
+            assert!(
+                app.session.entries.is_empty(),
+                "{layout:?}: `{input}` must not create history"
+            );
+            assert_eq!(app.input, input, "{layout:?}: editor input changed");
+            assert!(
+                app.diagnostic_submitted,
+                "{layout:?}: `{input}` must show submitted error tone"
+            );
+            let message = app
+                .diagnostics
+                .first()
+                .map(|diagnostic| diagnostic.message.clone())
+                .unwrap_or_default();
+            assert!(
+                message.contains("unsupported by GNU Octave backend"),
+                "{layout:?}: `{input}`: {message}"
+            );
+            assert!(
+                message.contains(feature),
+                "{layout:?}: `{input}`: {message}"
+            );
+            assert!(
+                message.contains("SageMath"),
+                "{layout:?}: `{input}`: {message}"
+            );
+            assert!(
+                message.contains("Settings"),
+                "{layout:?}: `{input}`: {message}"
+            );
+            assert!(
+                !message.contains("Traceback"),
+                "{layout:?}: `{input}`: {message}"
+            );
+        }
+    }
+
+    // Help rail note names GNU Octave unavailable families and keeps Sage help.
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let handle = BackendHandle::fake(
+        FakeConfig::octave().with_constants(FakeConstants::unavailable(constants_message)),
+    )
+    .0;
+    app.switch_backend(octave, handle);
+    let size = egui::vec2(360.0, 6400.0);
+    let texts = render_help_rail(&ctx, &mut app, size, vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    let note = all
+        .iter()
+        .find(|text| text.contains("Active backend: GNU Octave"))
+        .unwrap_or_else(|| panic!("GNU Octave help note missing: {all:?}"));
+    for needle in [
+        "calculus",
+        "solving equations",
+        "units and conversions",
+        "physical constants catalog",
+        "plots",
+        "raw backend code",
+        "SageMath in Settings",
+    ] {
+        assert!(note.contains(needle), "{note}");
+    }
+    assert!(!note.contains("matrices"), "{note}");
+    assert!(!note.contains("vectors"), "{note}");
+    assert!(!note.contains("complex numbers"), "{note}");
+    assert!(
+        all.contains(&"Sage:"),
+        "Sage help content must remain: {all:?}"
+    );
+}
+
+#[test]
+fn octave_sage_switching_preserves_provenance_live_preview_and_renders_all_layouts() {
+    use crate::cas::fake::{FakeConfig, FakeConstants};
+
+    let constants_message = "Physical constants are unavailable in the GNU Octave backend; select SageMath in Settings for physical constants.";
+    let octave = BackendId::custom("octave").unwrap();
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+
+    // Start on Sage and complete one Sage entry.
+    app.submit_derived_input("2 + 5".to_string());
+    app.poll_bridge_events();
+    let sage_done = app.session.entries.last().expect("sage entry");
+    assert_eq!(sage_done.backend, BackendId::Sage);
+    assert_eq!(sage_done.sage_display, "2+5");
+    assert!(matches!(sage_done.outcome, Outcome::Value { .. }));
+
+    // Switch to GNU Octave with a fake worker; history survives, constants are
+    // gated empty, and the live preview re-lowers for GNU Octave.
+    let handle = BackendHandle::fake(
+        FakeConfig::octave().with_constants(FakeConstants::unavailable(constants_message)),
+    )
+    .0;
+    app.switch_backend(octave, handle);
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "GNU Octave 11.3.0".to_string()
+        }
+    );
+    assert_eq!(app.active_display_name(), "GNU Octave");
+    assert_eq!(app.active_code_label(), "Octave");
+    assert_eq!(app.active_raw_prefix(), "octave:");
+    assert_eq!(app.session.entries.len(), 1);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert_eq!(app.session.entries[0].sage_display, "2+5");
+    assert!(!app.browser.constants_supported());
+    assert!(app.browser.constants_catalog.entries.is_empty());
+    assert_eq!(
+        app.browser.constants_status,
+        ConstantsLoadState::Unavailable(constants_message.to_string())
+    );
+
+    set_editor_input_at(&mut app, "x^2 + 1", "x^2 + 1".len());
+    let (_, compiled) = app
+        .compiled_input
+        .as_ref()
+        .expect("GNU Octave live preview");
+    let lowered = compiled.as_ref().expect("GNU Octave preview lowers");
+    assert_eq!(lowered.input, "x^2 + 1");
+    assert_eq!(lowered.sage_display, "x^2+1");
+    assert_eq!(lowered.sage_code, "x^2+1");
+    assert!(lowered.latex.is_some());
+
+    // New submissions use GNU Octave lowering and stamp provenance.
+    app.submit_derived_input("2 + 3*4".to_string());
+    let submitted = app.session.entries.last().expect("GNU Octave submission");
+    assert_eq!(submitted.backend, octave);
+    assert_eq!(submitted.input, "2 + 3*4");
+    assert_eq!(submitted.sage_display, "2+3*4");
+    assert_eq!(submitted.outcome, Outcome::Pending);
+    app.poll_bridge_events();
+    match &app
+        .session
+        .entries
+        .last()
+        .expect("completed octave entry")
+        .outcome
+    {
+        Outcome::Value { text, .. } => assert_eq!(text, "2+3*4"),
+        other => panic!("unexpected GNU Octave outcome: {other:?}"),
+    }
+    assert_eq!(app.session.entries.len(), 2);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert_eq!(app.session.entries[1].backend, octave);
+
+    // Switch back to Sage: historical provenance survives, the live preview
+    // re-lowers for Sage, and new entries are stamped Sage.
+    let handle = BackendHandle::fake(FakeConfig::sage()).0;
+    app.switch_backend(BackendId::Sage, handle);
+    app.poll_bridge_events();
+    set_editor_input_at(&mut app, "x^2 + 1", "x^2 + 1".len());
+    let (_, compiled) = app.compiled_input.as_ref().expect("Sage live preview");
+    let lowered = compiled.as_ref().expect("Sage preview lowers");
+    assert_eq!(lowered.sage_display, "x**2+1");
+    app.session.select(Some(app.session.entries[1].id));
+    assert_eq!(app.session.entries.len(), 2);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert_eq!(app.session.entries[1].backend, octave);
+    assert!(matches!(
+        app.session.entries[1].outcome,
+        Outcome::Value { .. }
+    ));
+
+    // Rail/Desk across light/dark schemes and narrow/wide viewports render
+    // without panic while history carries mixed Sage/GNU Octave provenance.
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.settings.layout = layout;
+            for (size, check_badges) in [
+                (egui::vec2(1100.0, 900.0), true),
+                (egui::vec2(720.0, 520.0), false),
+            ] {
+                let _ = chrome_texts(&ctx, &mut app, size);
+                let texts = chrome_texts(&ctx, &mut app, size);
+                if check_badges {
+                    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                    assert!(
+                        all.contains(&"SageMath"),
+                        "{scheme_id} {layout:?}: missing SageMath badge; texts: {all:?}"
+                    );
+                    assert!(
+                        all.contains(&"GNU Octave"),
+                        "{scheme_id} {layout:?}: missing GNU Octave badge; texts: {all:?}"
+                    );
+                    assert!(
+                        all.contains(&"Copy Octave"),
+                        "{scheme_id} {layout:?}: missing Copy Octave; texts: {all:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn octave_preview_raw_badge_uses_manifest_code_label() {
+    use crate::mathlang::{CalculationKind, CompiledCalculation};
+
+    let ctx = egui::Context::default();
+    let style = crate::app::scheme::math_style(&crate::app::scheme::default_scheme(), 1.0);
+    let mut renderer = crate::render::MathRenderer::new(&ctx);
+    let compiled = CompiledCalculation {
+        input: "octave: 1 + 1".to_string(),
+        latex: None,
+        sage_display: "1 + 1".to_string(),
+        sage_code: "1 + 1".to_string(),
+        kind: CalculationKind::RawSage,
+    };
+    let output = ctx.run_ui(raw_input(egui::vec2(600.0, 200.0), vec![]), |ui| {
+        super::preview::show_input_preview_with_label(
+            ui,
+            &mut renderer,
+            Some(&Ok(compiled.clone())),
+            &style,
+            "Octave",
+        );
+    });
+    let texts: Vec<String> = rendered_texts(&output)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect();
+    output.drop_without_applying_deltas();
+    assert!(texts.iter().any(|text| text == "Octave"), "{texts:?}");
+    assert!(texts.iter().all(|text| text != "Sage"), "{texts:?}");
+    let output = ctx.run_ui(raw_input(egui::vec2(600.0, 200.0), vec![]), |ui| {
+        super::preview::show_large_input_preview_with_label(
+            ui,
+            &mut renderer,
+            Some(&Ok(compiled.clone())),
+            &style,
+            "Octave",
+        );
+    });
+    let texts: Vec<String> = rendered_texts(&output)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect();
+    output.drop_without_applying_deltas();
+    assert!(texts.iter().any(|text| text == "Octave"), "{texts:?}");
+    assert!(texts.iter().all(|text| text != "Sage"), "{texts:?}");
 }
 
 fn custom_manifest_toml() -> String {
@@ -8174,7 +8996,7 @@ fn custom_manifest_backend_settings_persistence_provenance_constants_and_layouts
 
     // Help rail note uses manifest metadata and mentions the manifest catalog.
     app.help_open = true;
-    let texts = render_help_rail(&ctx, &mut app, egui::vec2(360.0, 3200.0), vec![]);
+    let texts = render_help_rail(&ctx, &mut app, egui::vec2(360.0, 6400.0), vec![]);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
     assert!(
         all.iter()
@@ -8315,7 +9137,7 @@ fn user_manifest_load_errors_surface_in_header_settings_and_help_without_blockin
     );
     let registry = load_app_registry(&config);
     assert_eq!(registry.user_errors().len(), 1);
-    assert_eq!(registry.len(), 5, "valid builtins remain available");
+    assert_eq!(registry.len(), 6, "valid builtins remain available");
 
     let mut app = LocalCasApp::test_app(&ctx);
     app.config_dir = config.clone();
@@ -9402,7 +10224,7 @@ fn add_backend_config_dir_reports_per_file_errors_and_rejects_unsafe_scripts() {
             && error.message.contains("without control characters")));
     assert_eq!(
         registry.len(),
-        6,
+        7,
         "valid builtins and fixture remain loaded"
     );
     assert!(registry
@@ -9834,6 +10656,10 @@ fn settings_dropdown_lists_builtins_and_custom_manifest_with_statuses() {
                 detail: Some("qalculate probe detail".to_string()),
             }),
             BackendId::PariGp => Err("failed to find PARI/GP: install pari-gp".to_string()),
+            BackendId::Custom("octave") => Ok(ManifestProbe {
+                version: Some("GNU Octave 11.3.0".to_string()),
+                detail: Some("octave probe detail".to_string()),
+            }),
             _ => Ok(ManifestProbe {
                 version: Some("Toy CAS 2.5".to_string()),
                 detail: Some("toy probe detail".to_string()),
@@ -9863,6 +10689,7 @@ fn settings_dropdown_lists_builtins_and_custom_manifest_with_statuses() {
         "Maxima — Available",
         "Qalculate! — Qalculate! 5.13.1",
         "PARI/GP — Unavailable",
+        "GNU Octave — GNU Octave 11.3.0",
         "Toy CAS — Toy CAS 2.5",
     ] {
         assert!(
@@ -9870,6 +10697,17 @@ fn settings_dropdown_lists_builtins_and_custom_manifest_with_statuses() {
             "dropdown missing option {expected:?}; texts: {all:?}"
         );
     }
+    let position = |label: &str| {
+        all.iter()
+            .position(|text| text.starts_with(label))
+            .unwrap_or_else(|| panic!("missing dropdown option {label:?}; texts: {all:?}"))
+    };
+    assert!(position("SageMath (default)") < position("SymPy"));
+    assert!(position("SymPy") < position("Maxima"));
+    assert!(position("Maxima") < position("Qalculate!"));
+    assert!(position("Qalculate!") < position("PARI/GP"));
+    assert!(position("PARI/GP") < position("GNU Octave"));
+    assert!(position("GNU Octave") < position("Toy CAS"));
     assert!(
         texts.iter().any(|(text, _)| text == "SageMath 10.11"),
         "selected active availability detail line missing: {all:?}"
@@ -10400,6 +11238,7 @@ fn settings_unknown_custom_backend_shows_warning_selected_fallback_and_persists(
         "Maxima",
         "Qalculate!",
         "PARI/GP",
+        "GNU Octave",
     ] {
         assert!(
             dropdown_all
@@ -10532,8 +11371,13 @@ fn settings_dropdown_layouts_schemes_and_narrow_remain_accessible() {
             for size in [egui::vec2(1100.0, 760.0), egui::vec2(720.0, 520.0)] {
                 let ctx = egui::Context::default();
                 let probe: DiscoveryProbe = Arc::new(|id, _override_exe| {
+                    let version = if id == BackendId::custom("octave").unwrap() {
+                        "GNU Octave 11.3.0".to_string()
+                    } else {
+                        format!("{} 1.0", id.display_name())
+                    };
                     Ok(ManifestProbe {
-                        version: Some(format!("{} 1.0", id.display_name())),
+                        version: Some(version),
                         detail: Some(format!("detail for {}", id.as_str())),
                     })
                 });
@@ -10556,6 +11400,7 @@ fn settings_dropdown_layouts_schemes_and_narrow_remain_accessible() {
                     "Maxima — Maxima 1.0",
                     "Qalculate! — Qalculate! 1.0",
                     "PARI/GP — PARI/GP 1.0",
+                    "GNU Octave — GNU Octave 11.3.0",
                 ] {
                     assert!(
                         all.contains(&needle),

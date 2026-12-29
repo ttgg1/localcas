@@ -52,7 +52,7 @@ impl BackendRegistry {
             .map(|manifest| {
                 let id = manifest
                     .backend_id()
-                    .expect("built-in manifest ids are validated built-ins");
+                    .expect("built-in manifest ids resolve to stable backend ids");
                 RegistryEntry {
                     id,
                     manifest,
@@ -85,6 +85,12 @@ impl BackendRegistry {
         let load = load_manifests_from_dir(manifests_dir);
         self.user_errors.extend(load.errors);
 
+        let builtin_manifest_ids: Vec<BackendId> = self
+            .entries
+            .iter()
+            .filter(|entry| entry.source.is_none())
+            .map(|entry| entry.id)
+            .collect();
         let mut occupied_ids: BTreeMap<BackendId, String> = self
             .entries
             .iter()
@@ -128,7 +134,7 @@ impl BackendRegistry {
                 });
                 continue;
             };
-            if id.is_builtin() {
+            if id.is_builtin() || builtin_manifest_ids.contains(&id) {
                 self.user_errors.push(ManifestFileError {
                     file: loaded.file,
                     errors: vec![ManifestError {
@@ -184,8 +190,8 @@ impl BackendRegistry {
         self.user_errors.sort_by(|a, b| a.file.cmp(&b.file));
     }
 
-    /// All loaded manifests in deterministic order: five built-ins in canonical
-    /// order, then user manifests sorted by file name.
+    /// All loaded manifests in deterministic order: canonical built-in
+    /// manifests in canonical order, then user manifests sorted by file name.
     pub fn manifests(&self) -> Vec<&BackendManifest> {
         self.entries.iter().map(|entry| &entry.manifest).collect()
     }

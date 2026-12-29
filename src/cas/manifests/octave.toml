@@ -1,0 +1,161 @@
+schema_version = 2
+
+[backend]
+id = "octave"
+display_name = "GNU Octave"
+code_label = "Octave"
+error_label = "GNU Octave error"
+override_key = "octave_path"
+override_env = "LOCALCAS_OCTAVE_PATH"
+raw_code_label = "raw Octave code"
+thread_prefix = "octave"
+
+[discovery]
+mode = "python_probe"
+probe = "import subprocess, sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)"
+missing_interpreter_error = "no Python 3 interpreter able to launch the GNU Octave proxy was found; install Python 3; tried: {failures}"
+discovery_error = "failed to find a GNU Octave interpreter: {err}"
+
+[[discovery.candidates]]
+program = "python3"
+
+[[discovery.candidates]]
+program = "python"
+
+[[discovery.candidates]]
+program = "/usr/bin/python"
+
+# Schema v2 discovery target validates `octave-cli --version` (stdout) with the
+# GNU Octave version marker and binds the executable/version environment for
+# the embedded proxy worker.
+[discovery.target]
+program_candidates = ["octave-cli", "/usr/bin/octave-cli"]
+version_args = ["--version"]
+version_marker = "GNU Octave"
+probe_timeout_secs = 5
+version_source = "stdout"
+program_env = "LOCALCAS_OCTAVE_PATH"
+version_env = "LOCALCAS_OCTAVE_VERSION"
+missing_error = "failed to find a GNU Octave interpreter: GNU Octave not found — check Settings (GNU Octave executable); install GNU Octave (for example the octave package) or set an override path in Settings; tried: {failures}"
+command_label = "octave-cli"
+override_error = "failed to find a GNU Octave interpreter at `{path}`: {err}; GNU Octave not found — check Settings (GNU Octave executable); install GNU Octave or set a valid override path in Settings"
+
+[worker]
+protocol = "json_lines"
+embedded_script = "src/cas/worker/octave_worker.py"
+startup_timeout_secs = 60
+args = []
+spawn_error = "failed to start GNU Octave proxy worker: failed to spawn worker with {program}: {err}; install Python 3 or check the GNU Octave executable override in Settings (GNU Octave executable)"
+
+[capabilities]
+cancellation_strategy = "kill_and_replay"
+symbolic_evaluation = false
+numeric_evaluation = true
+exact_rationals = false
+calculus = false
+matrices = true
+solve = false
+odes = false
+pdes = false
+vectors = true
+complex = true
+combinatorics = false
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = false
+plots = false
+raw_code = false
+session_assignments = true
+replay = true
+advanced_helpers = false
+
+[catalog]
+kind = "none"
+
+[syntax]
+lowering = "manifest"
+raw_prefix = "octave:"
+assignment_template = "{name} = {value}"
+# Schema v2 requires constant_template even though constant declarations are
+# rejected by the symbolic_evaluation capability check before reaching it.
+constant_template = "const({name})"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "factorial({expr})"
+physical_constant_template = "physical_constant('{name}')"
+vector_template = "transpose([{args}])"
+matrix_template = "[{rows}]"
+matrix_row_template = "{cells}"
+matrix_row_separator = "; "
+matrix_cell_separator = ", "
+
+[syntax.constants]
+pi = "pi"
+e = "exp(1)"
+i = "1i"
+I = "1i"
+inf = "Inf"
+oo = "Inf"
+infinity = "Inf"
+
+[syntax.functions]
+sin = "sin({args})"
+cos = "cos({args})"
+tan = "tan({args})"
+cot = "cot({args})"
+sec = "sec({args})"
+csc = "csc({args})"
+asin = "asin({args})"
+arcsin = "asin({args})"
+acos = "acos({args})"
+arccos = "acos({args})"
+atan = "atan({args})"
+arctan = "atan({args})"
+sinh = "sinh({args})"
+cosh = "cosh({args})"
+tanh = "tanh({args})"
+asinh = "asinh({args})"
+acosh = "acosh({args})"
+atanh = "atanh({args})"
+ln = "log({0})"
+# Octave `log` is unary; positional arity rejects binary `log(x, base)`.
+log = "log({0})"
+exp = "exp({args})"
+sqrt = "sqrt({args})"
+abs = "abs({args})"
+round = "round({args})"
+floor = "floor({args})"
+ceil = "ceil({args})"
+sign = "sign({args})"
+sgn = "sign({args})"
+erf = "erf({args})"
+gamma = "gamma({args})"
+conjugate = "conj({args})"
+conj = "conj({args})"
+real_part = "real({args})"
+re = "real({args})"
+imag_part = "imag({args})"
+im = "imag({args})"
+arg = "arg({args})"
+# Outer parentheses keep friendly calls atomic in `1/polar(...)` and
+# `polar(...)^2`; inner parentheses keep compound operands from misbinding.
+polar = "(({0})*exp(1i*({1})))"
+rect = "(({0})*cos({1})+1i*({0})*sin({1}))"
+det = "det({args})"
+transpose = "transpose({args})"
+inverse = "inv({args})"
+rank = "rank({args})"
+trace = "trace({args})"
+rref = "rref({args})"
+eigenvalues = "eig({args})"
+dot = "dot({args})"
+cross = "cross({args})"
+norm = "norm({args})"

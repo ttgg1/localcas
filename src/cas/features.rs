@@ -57,6 +57,14 @@ const GENERIC_FUNCTIONS: &[&str] = &[
     "expand",
 ];
 
+/// Numeric primitive functions implemented by numeric-only manifests and
+/// explicitly mapped custom manifests. They stay out of the shared
+/// [`GENERIC_FUNCTIONS`] list so symbolic built-in classifiers keep reporting
+/// them as advanced helpers unless the backend explicitly supports them.
+const NUMERIC_PRIMITIVE_FUNCTIONS: &[&str] = &[
+    "asinh", "acosh", "atanh", "round", "floor", "ceil", "sign", "sgn", "erf",
+];
+
 const COMBINATORICS_FUNCTIONS: &[&str] = &[
     "binom",
     "choose",
@@ -195,6 +203,24 @@ pub fn required_features_for_backend(
     ))
 }
 
+/// Parse friendly input and classify the features it requires under a concrete
+/// capability table.
+///
+/// Numeric-only manifests support expressions and assignments through
+/// `numeric_evaluation` and integer/division syntax through
+/// `numeric_evaluation` when `exact_rationals` is disabled, matching manifest
+/// lowering. Symbolic constant declarations still require `symbolic_evaluation`.
+pub fn required_features_for_capabilities(
+    input: &str,
+    capabilities: &BackendCapabilities,
+) -> Result<Vec<BackendFeature>, Vec<Diagnostic>> {
+    let calculation = crate::mathlang::parse(input)?;
+    Ok(calculation_required_features_for_capabilities(
+        &calculation,
+        capabilities,
+    ))
+}
+
 /// Classify a parsed friendly calculation.
 pub fn calculation_required_features(calculation: &Calculation) -> Vec<BackendFeature> {
     calculation_required_features_with_backend(calculation, None)
@@ -208,6 +234,20 @@ pub fn calculation_required_features_for_backend(
     calculation_required_features_with_backend(calculation, Some(backend))
 }
 
+/// Classify a parsed friendly calculation under a concrete capability table.
+pub fn calculation_required_features_for_capabilities(
+    calculation: &Calculation,
+    capabilities: &BackendCapabilities,
+) -> Vec<BackendFeature> {
+    let mut features = FeatureSet {
+        backend: Some(capabilities.backend),
+        capability_profile: Some(CapabilityProfile::from_capabilities(capabilities)),
+        ..FeatureSet::default()
+    };
+    collect_calculation(&mut features, calculation);
+    features.finish()
+}
+
 fn calculation_required_features_with_backend(
     calculation: &Calculation,
     backend: Option<BackendId>,
@@ -216,13 +256,18 @@ fn calculation_required_features_with_backend(
         backend,
         ..FeatureSet::default()
     };
+    collect_calculation(&mut features, calculation);
+    features.finish()
+}
+
+fn collect_calculation(features: &mut FeatureSet, calculation: &Calculation) {
     match calculation {
         Calculation::Expression(expr) => {
-            features.add(BackendFeature::SymbolicEvaluation);
+            features.add(features.evaluation_feature());
             features.collect_expr(expr);
         }
         Calculation::Assignment { value, .. } => {
-            features.add(BackendFeature::SymbolicEvaluation);
+            features.add(features.evaluation_feature());
             features.add(BackendFeature::SessionAssignments);
             features.add(BackendFeature::Replay);
             features.collect_expr(value);
@@ -238,7 +283,6 @@ fn calculation_required_features_with_backend(
             features.add(BackendFeature::Replay);
         }
     }
-    features.finish()
 }
 
 /// Classify a friendly expression tree.
@@ -258,14 +302,47 @@ pub fn expr_required_features_for_backend(expr: &Expr, backend: BackendId) -> Ve
     features.finish()
 }
 
+/// Classify a friendly expression tree under a concrete capability table.
+pub fn expr_required_features_for_capabilities(
+    expr: &Expr,
+    capabilities: &BackendCapabilities,
+) -> Vec<BackendFeature> {
+    let mut features = FeatureSet {
+        backend: Some(capabilities.backend),
+        capability_profile: Some(CapabilityProfile::from_capabilities(capabilities)),
+        ..FeatureSet::default()
+    };
+    features.collect_expr(expr);
+    features.finish()
+}
+
 /// Capability families explicitly associated with a friendly function call
 /// name, or `None` for an unknown call. Generic math primitives return
 /// `Some(Vec::new())`.
 pub fn call_feature_family(name: &str, backend: Option<BackendId>) -> Option<Vec<BackendFeature>> {
-    let mut features = FeatureSet {
+    let features = FeatureSet {
         backend,
         ..FeatureSet::default()
     };
+    classify_call_family(features, name)
+}
+
+/// Capability-aware variant of [`call_feature_family`] used by manifest
+/// lowering. Numeric primitives are recognized only when the capability table
+/// describes a numeric-only backend or the call belongs to a custom manifest.
+pub fn call_feature_family_for_capabilities(
+    name: &str,
+    capabilities: &BackendCapabilities,
+) -> Option<Vec<BackendFeature>> {
+    let features = FeatureSet {
+        backend: Some(capabilities.backend),
+        capability_profile: Some(CapabilityProfile::from_capabilities(capabilities)),
+        ..FeatureSet::default()
+    };
+    classify_call_family(features, name)
+}
+
+fn classify_call_family(mut features: FeatureSet, name: &str) -> Option<Vec<BackendFeature>> {
     let known = features.collect_call_family(name);
     if !known {
         return None;
@@ -288,10 +365,28 @@ pub fn missing_features(
     missing.finish()
 }
 
+#[derive(Debug, Clone, Copy)]
+struct CapabilityProfile {
+    symbolic: bool,
+    numeric: bool,
+    exact: bool,
+}
+
+impl CapabilityProfile {
+    fn from_capabilities(capabilities: &BackendCapabilities) -> Self {
+        Self {
+            symbolic: capabilities.supports(BackendFeature::SymbolicEvaluation),
+            numeric: capabilities.supports(BackendFeature::NumericEvaluation),
+            exact: capabilities.supports(BackendFeature::ExactRationals),
+        }
+    }
+}
+
 #[derive(Default)]
 struct FeatureSet {
     features: Vec<BackendFeature>,
     backend: Option<BackendId>,
+    capability_profile: Option<CapabilityProfile>,
 }
 
 impl FeatureSet {
@@ -299,6 +394,30 @@ impl FeatureSet {
         if !self.features.contains(&feature) {
             self.features.push(feature);
         }
+    }
+
+    fn allows_numeric_primitives(&self) -> bool {
+        matches!(self.backend, Some(BackendId::Custom(_)))
+            || self
+                .capability_profile
+                .is_some_and(|profile| profile.numeric && !profile.symbolic)
+    }
+
+    fn evaluation_feature(&self) -> BackendFeature {
+        match self.capability_profile {
+            Some(profile) if !profile.symbolic && profile.numeric => {
+                BackendFeature::NumericEvaluation
+            }
+            _ => BackendFeature::SymbolicEvaluation,
+        }
+    }
+
+    fn exact_or_numeric_feature(&mut self) {
+        let feature = match self.capability_profile {
+            Some(profile) if !profile.exact && profile.numeric => BackendFeature::NumericEvaluation,
+            _ => BackendFeature::ExactRationals,
+        };
+        self.add(feature);
     }
 
     fn finish(mut self) -> Vec<BackendFeature> {
@@ -312,7 +431,7 @@ impl FeatureSet {
                 if value.contains(['.', 'e', 'E']) {
                     self.add(BackendFeature::NumericEvaluation);
                 } else {
-                    self.add(BackendFeature::ExactRationals);
+                    self.exact_or_numeric_feature();
                 }
             }
             Expr::Ident { name, .. } => {
@@ -330,7 +449,7 @@ impl FeatureSet {
                     self.add(BackendFeature::Vectors);
                 }
                 if matches!(op, BinaryOp::Div) {
-                    self.add(BackendFeature::ExactRationals);
+                    self.exact_or_numeric_feature();
                 }
                 self.collect_expr(lhs);
                 self.collect_expr(rhs);
@@ -519,12 +638,14 @@ impl FeatureSet {
             _ if VECTOR_FUNCTIONS.contains(&name) => self.add(BackendFeature::Vectors),
             _ if COMPLEX_FUNCTIONS.contains(&name) => self.add(BackendFeature::Complex),
             _ if COMBINATORICS_FUNCTIONS.contains(&name) => self.add(BackendFeature::Combinatorics),
-            _ if GENERIC_FUNCTIONS.contains(&name) => {}
             _ if self.backend == Some(BackendId::PariGp)
                 && PARI_GP_EXACT_FUNCTIONS.contains(&name) =>
             {
                 self.add(BackendFeature::ExactRationals)
             }
+            _ if GENERIC_FUNCTIONS.contains(&name) => {}
+            _ if self.allows_numeric_primitives()
+                && NUMERIC_PRIMITIVE_FUNCTIONS.contains(&name) => {}
             _ => return false,
         }
         true

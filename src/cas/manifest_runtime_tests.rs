@@ -91,6 +91,84 @@ done
     )
 }
 
+fn python3_available() -> bool {
+    Command::new("python3")
+        .args(["-c", "pass"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+fn fake_octave_runtime_script(log: &Path) -> String {
+    r#"#!/usr/bin/env python3
+import json
+import re
+import sys
+import time
+
+LOG = "__LOG__"
+
+
+def log(message):
+    with open(LOG, "a", encoding="utf-8") as handle:
+        handle.write(message + "\n")
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "--version":
+    log("VERSION")
+    print("GNU Octave (x86_64-pc-linux-gnu) version 11.3.0")
+    sys.exit(0)
+
+log("START:" + " ".join(sys.argv[1:]))
+marker = None
+block = []
+for raw in sys.stdin:
+    line = raw.rstrip("\r\n")
+    if "@@LC|READY|" in line and "BEGIN" not in line:
+        print("@@LC|READY|", flush=True)
+        continue
+    match = re.search(r"@@LC\|([A-Za-z0-9_]+)\|BEGIN", line)
+    if match:
+        marker = match.group(1)
+        block = []
+        print("@@LC|%s|BEGIN" % marker, flush=True)
+        continue
+    if marker is None:
+        continue
+    if "|END" in line:
+        joined = "\n".join(block)
+        code_match = re.search(r"lc_val = eval\('([^']*)'\);", joined)
+        code = code_match.group(1) if code_match else ""
+        log("CODE:" + code)
+        if "slow" in code:
+            log("SLEEP")
+            time.sleep(30)
+        if "die" in code:
+            log("DIE")
+            sys.exit(2)
+        if "bad" in code:
+            print("@@LC|%s|ERR" % marker, flush=True)
+            print("synthetic octave failure", flush=True)
+        else:
+            values = {"1": "1", "2": "2", "1+1": "2", "x+1": "2"}
+            value = values.get(code, "7")
+            print("@@LC|%s|OK" % marker, flush=True)
+            print(
+                "@@LC|%s|VALUE|%s"
+                % (marker, json.dumps({"mat2str": value})),
+                flush=True,
+            )
+        print("@@LC|%s|END" % marker, flush=True)
+        marker = None
+        block = []
+    else:
+        block.append(line)
+"#
+    .replace("__LOG__", &log.display().to_string())
+}
+
 fn base_manifest_toml(
     id: &str,
     display: &str,
@@ -1041,7 +1119,7 @@ fn custom_probe_missing_and_target_missing_are_distinct() {
 
 #[test]
 fn builtin_probe_missing_and_target_missing_messages_are_distinct() {
-    let cases: [(&str, &str, &str, &str); 3] = [
+    let cases: [(&str, &str, &str, &str); 4] = [
         (
             crate::cas::manifest::MAXIMA_MANIFEST_TOML,
             "no Python 3 interpreter able to launch the Maxima proxy was found; install Python 3; tried: python3: missing",
@@ -1059,6 +1137,12 @@ fn builtin_probe_missing_and_target_missing_messages_are_distinct() {
             "no Python 3 interpreter able to launch the PARI/GP proxy was found; install Python 3; tried: python3: missing",
             "failed to find a PARI/GP interpreter: no PARI/GP interpreter was found; install PARI/GP (for example the pari-gp package) or set an override path in Settings (PARI/GP executable); tried: gp: missing",
             "gp",
+        ),
+        (
+            crate::cas::manifest::OCTAVE_MANIFEST_TOML,
+            "no Python 3 interpreter able to launch the GNU Octave proxy was found; install Python 3; tried: python3: missing",
+            "failed to find a GNU Octave interpreter: GNU Octave not found — check Settings (GNU Octave executable); install GNU Octave (for example the octave package) or set an override path in Settings; tried: octave-cli: missing",
+            "octave-cli",
         ),
     ];
     for (toml, probe_expected, target_expected, command_label) in cases {
@@ -1108,6 +1192,13 @@ fn builtin_override_and_version_probe_errors_match_legacy_messages() {
             "stderr",
             "failed to find a PARI/GP interpreter at `{path}`: unexpected gp --version output: not a version; install PARI/GP (for example the pari-gp package) or set a valid override path in Settings (PARI/GP executable)",
             "failed to find a PARI/GP interpreter at `{path}`: {err}; install PARI/GP (for example the pari-gp package) or set a valid override path in Settings (PARI/GP executable)",
+        ),
+        (
+            BackendId::custom("octave").expect("octave id"),
+            "octave-cli",
+            "stdout",
+            "failed to find a GNU Octave interpreter at `{path}`: unexpected octave-cli --version output: not a version; GNU Octave not found — check Settings (GNU Octave executable); install GNU Octave or set a valid override path in Settings",
+            "failed to find a GNU Octave interpreter at `{path}`: {err}; GNU Octave not found — check Settings (GNU Octave executable); install GNU Octave or set a valid override path in Settings",
         ),
     ];
     for (id, label, stream, invalid_version_expected, missing_expected) in cases {
@@ -1162,12 +1253,16 @@ fn builtin_spawn_error_messages_match_legacy_strings() {
     let pari = format!(
         "failed to start PARI/GP proxy worker: could not launch worker with {bad_program}: {os_error}; install Python 3 or check the PARI/GP executable override in Settings (PARI/GP executable)"
     );
+    let octave = format!(
+        "failed to start GNU Octave proxy worker: failed to spawn worker with {bad_program}: {os_error}; install Python 3 or check the GNU Octave executable override in Settings (GNU Octave executable)"
+    );
     let cases = [
         (BackendId::Sage, plain.clone()),
         (BackendId::SymPy, plain.clone()),
         (BackendId::Maxima, plain.clone()),
         (BackendId::Qalculate, qalc),
         (BackendId::PariGp, pari),
+        (BackendId::custom("octave").expect("octave id"), octave),
     ];
     for (id, expected) in cases {
         let manifest = builtin_manifest(id).expect("builtin manifest");
@@ -1466,7 +1561,7 @@ fn custom_manifest_python_probe_without_target_override_applies_to_python_and_en
 #[test]
 fn builtin_manifests_compile_into_runtime_specs() {
     let manifests = crate::cas::manifest::builtin_manifests().expect("builtins");
-    assert_eq!(manifests.len(), 5);
+    assert_eq!(manifests.len(), 6);
     for manifest in &manifests {
         let id = manifest.backend_id().expect("builtin id");
         let spec = manifest_runtime_spec(manifest, None)
@@ -2400,9 +2495,14 @@ fn probe_manifest_builtin_shapes_use_fake_executables_only() {
         &pari_target,
         "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'GP/PARI CALCULATOR Version 2.15.4\\n' >&2; exit 0; fi\nexit 1\n",
     );
+    let octave_target = dir.path.join("fake-octave-cli.sh");
+    write_executable(
+        &octave_target,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'GNU Octave (x86_64-pc-linux-gnu) version 11.3.0\\n'; exit 0; fi\nexit 1\n",
+    );
 
     let manifests = crate::cas::manifest::builtin_manifests().expect("builtins");
-    assert_eq!(manifests.len(), 5);
+    assert_eq!(manifests.len(), 6);
     for manifest in &manifests {
         let id = manifest.backend_id().expect("builtin id");
         match id {
@@ -2438,6 +2538,29 @@ fn probe_manifest_builtin_shapes_use_fake_executables_only() {
                 assert!(detail.contains("Python 3 available"), "{detail}");
                 assert!(detail.contains(&fake_python_path), "{detail}");
                 assert!(detail.contains(&target_path), "{detail}");
+            }
+            BackendId::Custom("octave") => {
+                assert_eq!(manifest.discovery.mode, DiscoveryMode::PythonProbe);
+                assert!(manifest.discovery.target.is_some(), "{}", id.as_str());
+                let mut local = manifest.clone();
+                local.discovery.candidates = vec![crate::cas::manifest::ManifestCandidate {
+                    program: fake_python_path.clone(),
+                    args: Vec::new(),
+                }];
+                let target_path = octave_target.display().to_string();
+                let probe = probe_manifest(&local, Some(&target_path))
+                    .unwrap_or_else(|err| panic!("{}: {err}", id.as_str()));
+                assert_eq!(
+                    probe.version.as_deref(),
+                    Some("GNU Octave 11.3.0"),
+                    "{}",
+                    id.as_str()
+                );
+                let detail = probe.detail.expect("target detail");
+                assert!(detail.contains("Python 3 available"), "{detail}");
+                assert!(detail.contains(&fake_python_path), "{detail}");
+                assert!(detail.contains(&target_path), "{detail}");
+                assert!(detail.contains("GNU Octave 11.3.0"), "{detail}");
             }
             BackendId::Custom(_) => panic!("unexpected custom builtin id"),
         }
@@ -2770,5 +2893,313 @@ fn probe_manifest_never_interprets_shell_metacharacters() {
     assert!(
         !existed,
         "executable path must never be evaluated by a shell"
+    );
+}
+
+#[test]
+fn octave_manifest_runtime_fake_executable_handshakes_constants_and_replays() {
+    if !python3_available() {
+        return;
+    }
+    let dir = TempDir::new("octave-runtime");
+    let log = dir.path.join("fake-octave.log");
+    let fake_octave = dir.path.join("fake-octave.py");
+    write_executable(&fake_octave, &fake_octave_runtime_script(&log));
+    let manifest =
+        load_manifest(crate::cas::manifest::OCTAVE_MANIFEST_TOML).expect("octave manifest");
+    let handle = BackendHandle::spawn_manifest(
+        &manifest,
+        None,
+        Some(fake_octave.display().to_string()),
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("spawn GNU Octave manifest worker");
+    assert_eq!(handle.id(), BackendId::custom("octave").expect("octave id"));
+    assert_eq!(
+        handle.descriptor().display_name,
+        "GNU Octave",
+        "manifest descriptor display name"
+    );
+    wait_for_event(&handle, "Status(Starting)", |event| {
+        matches!(event, BackendEvent::Status(BackendStatus::Starting))
+    });
+    wait_ready(&handle, "GNU Octave 11.3.0");
+    match wait_for_event(&handle, "ConstantsLoaded", |event| {
+        matches!(event, BackendEvent::ConstantsLoaded { .. })
+    }) {
+        BackendEvent::ConstantsLoaded { outcome } => {
+            let catalog = outcome.expect("unavailable GNU Octave catalog is Ok");
+            assert!(!catalog.available);
+            assert!(catalog.entries.is_empty());
+            assert_eq!(
+                catalog.error.as_deref(),
+                Some(
+                    "Physical constants are unavailable in the GNU Octave backend; select SageMath in Settings for physical constants."
+                )
+            );
+        }
+        _ => unreachable!(),
+    }
+
+    handle.submit(request(1, EvalKind::Assignment, "1", Some("x")));
+    wait_for_event(&handle, "Started 1", |event| {
+        matches!(event, BackendEvent::Started { id: 1 })
+    });
+    match wait_for_event(&handle, "Completed 1", |event| {
+        matches!(event, BackendEvent::Completed { id: 1, .. })
+    }) {
+        BackendEvent::Completed { outcome, .. } => {
+            let result = outcome.expect("assignment result");
+            assert!(result.ok, "{result:?}");
+            assert_eq!(result.text.as_deref(), Some("x = 1"));
+            assert_eq!(result.latex.as_deref(), Some("x = 1"));
+        }
+        _ => unreachable!(),
+    }
+    handle.submit(request(2, EvalKind::Expression, "x+1", None));
+    wait_for_event(&handle, "Started 2", |event| {
+        matches!(event, BackendEvent::Started { id: 2 })
+    });
+    match wait_for_event(&handle, "Completed 2", |event| {
+        matches!(event, BackendEvent::Completed { id: 2, .. })
+    }) {
+        BackendEvent::Completed { outcome, .. } => {
+            let result = outcome.expect("expression result");
+            assert!(result.ok, "{result:?}");
+            assert_eq!(result.text.as_deref(), Some("2"));
+            assert_eq!(result.latex.as_deref(), Some("2"));
+        }
+        _ => unreachable!(),
+    }
+
+    for (id, kind, feature) in [
+        (3_u64, EvalKind::Raw, "raw backend code"),
+        (4, EvalKind::Plot, "plots"),
+    ] {
+        handle.submit(request(id, kind, "1+1", None));
+        wait_for_event(
+            &handle,
+            &format!("Started {id}"),
+            |event| matches!(event, BackendEvent::Started { id: got } if *got == id),
+        );
+        match wait_for_event(
+            &handle,
+            &format!("Completed {id}"),
+            |event| matches!(event, BackendEvent::Completed { id: got, .. } if *got == id),
+        ) {
+            BackendEvent::Completed { outcome, .. } => {
+                let result = outcome.expect("unsupported result");
+                assert!(!result.ok);
+                let error = result.error.expect("unsupported error");
+                assert_eq!(error.kind, "UnsupportedCapability");
+                assert!(error.message.contains(feature), "{}", error.message);
+                assert!(error.message.contains("GNU Octave"), "{}", error.message);
+                assert!(error.message.contains("SageMath"), "{}", error.message);
+                assert!(error.message.contains("Settings"), "{}", error.message);
+            }
+            _ => unreachable!(),
+        }
+    }
+    let log_text = std::fs::read_to_string(&log).expect("read fake octave log");
+    assert!(
+        !log_text.contains("CODE:1+1"),
+        "raw/plot must be rejected before Octave evaluation:\n{log_text}"
+    );
+
+    // Cancelling a running evaluation kills and restarts the worker generation;
+    // the new generation replays the successful assignment.
+    handle.submit(request(5, EvalKind::Expression, "slow", None));
+    wait_for_event(&handle, "Started 5", |event| {
+        matches!(event, BackendEvent::Started { id: 5 })
+    });
+    handle.cancel(5);
+    wait_for_event(&handle, "Cancelled 5", |event| {
+        matches!(event, BackendEvent::Cancelled { id: 5 })
+    });
+    wait_for_event(&handle, "Status(Restarting)", |event| {
+        matches!(event, BackendEvent::Status(BackendStatus::Restarting))
+    });
+    wait_ready(&handle, "GNU Octave 11.3.0");
+    handle.submit(request(6, EvalKind::Expression, "x+1", None));
+    wait_for_event(&handle, "Started 6", |event| {
+        matches!(event, BackendEvent::Started { id: 6 })
+    });
+    match wait_for_event(&handle, "Completed 6", |event| {
+        matches!(event, BackendEvent::Completed { id: 6, .. })
+    }) {
+        BackendEvent::Completed { outcome, .. } => {
+            let result = outcome.expect("post-cancel result");
+            assert!(result.ok, "{result:?}");
+            assert_eq!(result.text.as_deref(), Some("2"));
+        }
+        _ => unreachable!(),
+    }
+    handle.shutdown();
+    let log_text = std::fs::read_to_string(&log).expect("read fake octave log");
+    assert!(
+        log_text.matches("START:").count() >= 2,
+        "expected restarted fake octave process:\n{log_text}"
+    );
+    assert!(
+        log_text.matches("CODE:1\n").count() >= 2,
+        "expected assignment replay after cancellation:\n{log_text}"
+    );
+    assert!(
+        log_text.contains("START:--quiet --no-init-all --no-history --no-line-editing"),
+        "unexpected octave argv:\n{log_text}"
+    );
+}
+
+#[test]
+fn octave_worker_timeout_death_and_replay_restart_without_real_octave() {
+    if !python3_available() {
+        return;
+    }
+    let dir = TempDir::new("octave-timeout");
+    let log = dir.path.join("fake-octave.log");
+    let fake_octave = dir.path.join("fake-octave.py");
+    write_executable(&fake_octave, &fake_octave_runtime_script(&log));
+    let worker_script =
+        crate::cas::manifest::builtin_worker_script("src/cas/worker/octave_worker.py")
+            .expect("octave embedded script")
+            .to_string();
+    std::fs::write(dir.path.join("worker.py"), worker_script).expect("write embedded copy");
+    let source = crate::cas::manifest::OCTAVE_MANIFEST_TOML
+        .replace(
+            "embedded_script = \"src/cas/worker/octave_worker.py\"",
+            "embedded_script = \"worker.py\"",
+        )
+        .replace(
+            "[capabilities]",
+            "[worker.env]\nLOCALCAS_OCTAVE_TIMEOUT_MS = \"150\"\n\n[capabilities]",
+        );
+    let manifest = load_manifest(&source).expect("modified octave manifest validates");
+    let handle = BackendHandle::spawn_manifest(
+        &manifest,
+        Some(&dir.path),
+        Some(fake_octave.display().to_string()),
+        dir.path.join("plot"),
+        Arc::new(|| {}),
+    )
+    .expect("spawn GNU Octave timeout worker");
+    wait_ready(&handle, "GNU Octave 11.3.0");
+
+    handle.submit(request(1, EvalKind::Assignment, "1", Some("x")));
+    wait_for_event(&handle, "Started 1", |event| {
+        matches!(event, BackendEvent::Started { id: 1 })
+    });
+    match wait_for_event(&handle, "Completed 1", |event| {
+        matches!(event, BackendEvent::Completed { id: 1, .. })
+    }) {
+        BackendEvent::Completed { outcome, .. } => {
+            let result = outcome.expect("assignment result");
+            assert!(result.ok, "{result:?}");
+            assert_eq!(result.text.as_deref(), Some("x = 1"));
+        }
+        _ => unreachable!(),
+    }
+
+    let started = Instant::now();
+    handle.submit(request(2, EvalKind::Expression, "slow", None));
+    wait_for_event(&handle, "Started 2", |event| {
+        matches!(event, BackendEvent::Started { id: 2 })
+    });
+    match wait_for_event(&handle, "Completed 2", |event| {
+        matches!(event, BackendEvent::Completed { id: 2, .. })
+    }) {
+        BackendEvent::Completed { outcome, .. } => {
+            let result = outcome.expect("timeout result");
+            assert!(!result.ok);
+            let error = result.error.expect("timeout error");
+            assert_eq!(error.kind, "Timeout");
+            assert!(
+                error
+                    .message
+                    .contains("GNU Octave error: evaluation timed out after 150 ms"),
+                "{}",
+                error.message
+            );
+            assert!(
+                error
+                    .message
+                    .contains("restarted and session assignments were replayed"),
+                "{}",
+                error.message
+            );
+        }
+        _ => unreachable!(),
+    }
+    assert!(
+        started.elapsed() < Duration::from_secs(4),
+        "timeout took {:?}",
+        started.elapsed()
+    );
+    handle.submit(request(3, EvalKind::Expression, "x+1", None));
+    wait_for_event(&handle, "Started 3", |event| {
+        matches!(event, BackendEvent::Started { id: 3 })
+    });
+    match wait_for_event(&handle, "Completed 3", |event| {
+        matches!(event, BackendEvent::Completed { id: 3, .. })
+    }) {
+        BackendEvent::Completed { outcome, .. } => {
+            let result = outcome.expect("post-timeout result");
+            assert!(result.ok, "{result:?}");
+            assert_eq!(result.text.as_deref(), Some("2"));
+        }
+        _ => unreachable!(),
+    }
+
+    // An unexpected fake-octave exit is also recovered with replay.
+    handle.submit(request(4, EvalKind::Expression, "die", None));
+    wait_for_event(&handle, "Started 4", |event| {
+        matches!(event, BackendEvent::Started { id: 4 })
+    });
+    match wait_for_event(&handle, "Completed 4", |event| {
+        matches!(event, BackendEvent::Completed { id: 4, .. })
+    }) {
+        BackendEvent::Completed { outcome, .. } => {
+            let result = outcome.expect("unexpected-death result");
+            assert!(!result.ok);
+            let error = result.error.expect("unexpected-death error");
+            assert_eq!(error.kind, "OctaveError");
+            assert!(
+                error.message.contains("GNU Octave error:"),
+                "{}",
+                error.message
+            );
+            assert!(
+                error
+                    .message
+                    .contains("restarted and session assignments were replayed"),
+                "{}",
+                error.message
+            );
+        }
+        _ => unreachable!(),
+    }
+    handle.submit(request(5, EvalKind::Expression, "x+1", None));
+    wait_for_event(&handle, "Started 5", |event| {
+        matches!(event, BackendEvent::Started { id: 5 })
+    });
+    match wait_for_event(&handle, "Completed 5", |event| {
+        matches!(event, BackendEvent::Completed { id: 5, .. })
+    }) {
+        BackendEvent::Completed { outcome, .. } => {
+            let result = outcome.expect("post-death result");
+            assert!(result.ok, "{result:?}");
+            assert_eq!(result.text.as_deref(), Some("2"));
+        }
+        _ => unreachable!(),
+    }
+    handle.shutdown();
+    let log_text = std::fs::read_to_string(&log).expect("read fake octave log");
+    assert!(
+        log_text.matches("START:").count() >= 3,
+        "expected timeout and death restarts:\n{log_text}"
+    );
+    assert!(
+        log_text.matches("CODE:1\n").count() >= 3,
+        "expected assignment replay after timeout and death:\n{log_text}"
     );
 }
