@@ -5797,6 +5797,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "comb",
                 "factorial(n)/factorial(n-k)",
                 "GNU Octave rejects combinatorics",
+                "`gamma(x)` remains available",
             ],
         ),
         (

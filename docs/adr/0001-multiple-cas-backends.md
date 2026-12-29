@@ -217,7 +217,9 @@ checks disable unsupported families before any worker call:
   `polar`/`rect` with parentheses, and `det`/`transpose`/`inv`/`rank`/`trace`/
   `rref`/`eig`/`dot`/`cross`/`norm`; capability checks reject unsupported
   families before emission with positioned GNU Octave diagnostics naming
-  SageMath in Settings, and unmapped functions or wrong arity produce
+  SageMath in Settings; unmapped functions fail in lowering with
+  `unsupported by GNU Octave backend: function ... is not mapped in the
+  backend manifest`, while wrong-arity calls produce
   `backend manifest error for GNU Octave` diagnostics. The generic engine
   emits no Octave syntax leaks, and the proxy owns result normalization.
 

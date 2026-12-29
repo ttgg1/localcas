@@ -1453,6 +1453,7 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Copy PARI/GP",
                 "GNU Octave",
                 "GNU Octave rejects combinatorics",
+                "`gamma(x)` remains available",
             ],
         ),
         (
