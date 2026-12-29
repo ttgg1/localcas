@@ -762,7 +762,13 @@ impl LocalCasApp {
             self.diagnostic_submitted = false;
             return;
         }
-        match self.lower_active(&trimmed).map(compiled_from_lowered) {
+        let lowered = self
+            .compiled_input
+            .as_ref()
+            .filter(|(text, _)| text == &trimmed)
+            .map(|(_, lowered)| lowered.clone())
+            .unwrap_or_else(|| self.lower_active(&trimmed).map(compiled_from_lowered));
+        match lowered {
             Ok(compiled) => {
                 self.submit_compiled(trimmed, compiled);
                 self.clear_input();
@@ -793,7 +799,43 @@ impl LocalCasApp {
         // was opened for the previous result so it cannot float over or
         // convert the previously displayed entry.
         self.result_unit_picker = None;
+        let backend = self.active_backend;
+        if matches!(
+            compiled.kind,
+            CalculationKind::Assignment { .. }
+                | CalculationKind::Constant { .. }
+                | CalculationKind::RawSage
+        ) {
+            // Assignments, declared constants, and raw code can mutate the
+            // session namespace, so retire cached expression results (including
+            // pending requests submitted under the previous revision).
+            self.invalidate_result_cache();
+        }
+        let cache_key = matches!(compiled.kind, CalculationKind::Expression).then(|| {
+            super::result_cache::ResultCacheKey::new(
+                backend,
+                self.session_revision,
+                compiled.sage_code.clone(),
+            )
+        });
         let id = self.session.next_id;
+        if let Some(key) = cache_key.as_ref() {
+            if let Some(result) = self.result_cache.get(key) {
+                self.session
+                    .push_pending_for_backend(id, trimmed, &compiled, backend);
+                let background = plot_style(&self.active_scheme()).background;
+                let error_label = self.registry.error_label(backend);
+                let outcome = super::outcome_from_result_for_backend_with_error_label(
+                    &compiled.kind,
+                    Ok(result),
+                    background,
+                    error_label.as_str(),
+                );
+                self.session.complete(id, outcome);
+                let _ = super::save_history(&super::data_dir(), &self.session.history_for_save());
+                return;
+            }
+        }
         let plot_path = if compiled.kind == CalculationKind::Plot {
             Some(
                 self.plot_dir
@@ -814,7 +856,6 @@ impl LocalCasApp {
             None
         };
 
-        let backend = self.active_backend;
         let plot_params = if compiled.kind == CalculationKind::Plot {
             let session_names = session_var_names(&self.session.entries);
             super::plot_integration::plot_params_for_submission(&trimmed, &session_names)
@@ -825,6 +866,9 @@ impl LocalCasApp {
             request_from_compiled(id, &compiled, plot_path, plot_style_field, plot_params);
         self.session
             .push_pending_for_backend(id, trimmed, &compiled, backend);
+        if let Some(key) = cache_key {
+            self.pending_result_keys.insert(id, key);
+        }
         self.bridge.submit(request);
     }
 }
