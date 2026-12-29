@@ -600,6 +600,14 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     assert_eq!(
         julia
             .syntax
+            .matrix_column_template
+            .as_ref()
+            .map(Template::as_str),
+        Some("[{rows};;]")
+    );
+    assert_eq!(
+        julia
+            .syntax
             .matrix_row_template
             .as_ref()
             .map(Template::as_str),
@@ -1650,6 +1658,14 @@ fn julia_manifest_capabilities_catalog_descriptor_and_discovery_drift() {
     assert_eq!(
         manifest
             .syntax
+            .matrix_column_template
+            .as_ref()
+            .map(Template::as_str),
+        Some("[{rows};;]")
+    );
+    assert_eq!(
+        manifest
+            .syntax
             .matrix_row_template
             .as_ref()
             .map(Template::as_str),
@@ -1976,6 +1992,11 @@ fn julia_manifest_lowers_vectors_matrices_complex_and_linear_algebra() {
         ("[1, 2; 3, 4]", "[1 2; 3 4]"),
         ("[1, 2; 3, -4]", "[1 2; 3 -4]"),
         ("[1/2, 2; 3, 4]", "[1//2 2; 3 4]"),
+        ("[1; 2; 3]", "[1; 2; 3;;]"),
+        ("[[1]]", "[1;;]"),
+        ("det([[1]])", "det([1;;])"),
+        ("inverse([[1]])", "inv([1;;])"),
+        ("transpose([1; 2; 3])", "transpose([1; 2; 3;;])"),
         ("conjugate(3 + 4i)", "conj(3+4*im)"),
         ("conj(2 + i)", "conj(2+im)"),
         ("real_part(3 + 4i)", "real(3+4*im)"),
@@ -2441,6 +2462,51 @@ fn schema_v2_matrix_separators_allow_space_cells_and_reject_empty_or_control() {
             error.message
         );
     }
+}
+
+#[test]
+fn schema_v2_matrix_column_template_handles_single_column_matrices() {
+    let base = rich_lowering_manifest_toml("rich");
+    let with_column = base.replace(
+        "matrix_template = \"mat({rows})\"",
+        "matrix_template = \"mat({rows})\"\nmatrix_column_template = \"col({rows})\"",
+    );
+    let manifest = load_manifest(&with_column).expect("matrix column template validates");
+    assert_eq!(
+        manifest
+            .syntax
+            .matrix_column_template
+            .as_ref()
+            .map(Template::as_str),
+        Some("col({rows})")
+    );
+    let lowering = ManifestLowering::new(manifest);
+    assert_eq!(
+        lowering.lower("[1, 2; 3, 4]").expect("2x2 matrix").code,
+        "mat([1, 2], [3, 4])"
+    );
+    assert_eq!(
+        lowering.lower("[1; 2; 3]").expect("column matrix").code,
+        "col([1], [2], [3])"
+    );
+    assert_eq!(
+        lowering.lower("[[1]]").expect("1x1 matrix").code,
+        "col([1])"
+    );
+
+    let invalid = base.replace(
+        "matrix_template = \"mat({rows})\"",
+        "matrix_template = \"mat({rows})\"\nmatrix_column_template = \"col({cells})\"",
+    );
+    let errors = errors_for(&invalid);
+    let error = error_at(&errors, "syntax.matrix_column_template");
+    assert!(
+        error
+            .message
+            .contains("unknown template placeholder `{cells}`"),
+        "{}",
+        error.message
+    );
 }
 
 #[test]

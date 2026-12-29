@@ -908,7 +908,9 @@ select SageMath in Settings for units and conversions.`
   (statically exact integer/rational arithmetic lowers `/` to Julia `//`, so
   `1/3` becomes `1//3` and displays `1/3`; variable or decimal division stays
   floating `/`), matrices (`[1, 2; 3, 4]` and nested literals lower to
-  space-separated Julia matrix literals `[1 2; 3 4]`; `det`, `transpose`,
+  space-separated Julia matrix literals `[1 2; 3 4]`; single-column matrices
+  keep 2-D shape via Julia's `;;` separator, so `[1; 2; 3]` lowers to
+  `[1; 2; 3;;]` and `[[1]]` to `[1;;]`; `det`, `transpose`,
   `inverse`/`inv`, `rank`, `trace`/`tr`, and `eigenvalues`/`eigvals` work),
   vectors (`[1, 2, 3]` with `dot`, `cross`, and `norm`), complex numbers and
   phasors (`i`/`I` lower to `im`; `conjugate`/`conj`, `real_part`/`re`,
@@ -950,7 +952,8 @@ select SageMath in Settings for units and conversions.`
   binary `log(base, x)` has reversed arguments).
 - **Lowering and vector/matrix notes**: friendly `2x + 3` lowers to `2*x+3`,
   `1/3` to `1//3`, `[1, 2, 3]` to `[1, 2, 3]`, `[[1, 2], [3, 4]]` and
-  `[1, 2; 3, 4]` both lower to `[1 2; 3 4]`, `det([1, 2; 3, 4])` to
+  `[1, 2; 3, 4]` both lower to `[1 2; 3 4]`, `[1; 2; 3]` to `[1; 2; 3;;]`,
+  `[[1]]` to `[1;;]`, `det([1, 2; 3, 4])` to
   `det([1 2; 3 4])`, `inverse(...)` to `inv(...)`, `eigenvalues(...)` to
   `eigvals(...)`, `trace(...)` to `tr(...)`, `polar(2, pi/3)` to
   `((2)*exp(im*(pi/3)))`, `rect(2, pi/3)` to
@@ -1577,7 +1580,10 @@ Details worth knowing:
   and `inf`/`oo`/`infinity` (GP `oo`) are supported; named Sage constants are
   rejected with a PARI/GP diagnostic. On the GNU Octave backend only `pi`,
   `e` (`exp(1)`), `i`/`I` (`1i`), and `inf`/`oo`/`infinity` (`Inf`) are mapped;
-  named Sage constants are not mapped or usable there. Symbolic transcendental
+  named Sage constants are not mapped or usable there. On the Julia backend
+  only `pi`, `e` (`exp(1)`), `i`/`I` (`im`), and `inf`/`oo`/`infinity`
+  (`Inf`) are mapped; named Sage constants are not mapped or usable there.
+  Symbolic transcendental
   functions with
   free symbolic variables are rejected in PARI/GP lowering (use numeric or
   constant arguments, or SageMath in Settings).
@@ -2299,7 +2305,8 @@ Details worth knowing:
   steps** available; `eigenvectors` and `charpoly` are unmapped and rejected
   in lowering, solve systems are rejected under solving equations, and all
   scalar next steps remain hidden. Julia supports space-separated matrix
-  literals (`[1 2; 3 4]`), matrix multiplication, `det`, `transpose`,
+  literals (`[1 2; 3 4]`, with single-column matrices preserved as 2-D via
+  `[1; 2; 3;;]` and `[[1]]` as `[1;;]`), matrix multiplication, `det`, `transpose`,
   `inverse` (`inv`), `rank`, `trace` (`tr`), and `eigenvalues` (`eigvals`) with
   matrix **Next steps** available; `rref`, `eigenvectors`, and `charpoly` are
   unmapped and rejected in lowering, solve systems are rejected under solving

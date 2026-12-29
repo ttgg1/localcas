@@ -35,9 +35,8 @@ JULIA_VERSION_ENV = "LOCALCAS_JULIA_VERSION"
 JULIA_TIMEOUT_ENV = "LOCALCAS_JULIA_TIMEOUT_MS"
 
 _DEFAULT_TIMEOUT_MS = 5000
-_STARTUP_TIMEOUT_SECS = 30.0
+_STARTUP_TIMEOUT_SECS = 60.0
 _MAX_CODE_LENGTH = 4096
-_MAX_ENVELOPE_BYTES = 4 * 1024 * 1024
 _MARKER_PREFIX = "@@LC|"
 
 _JULIA_FLAGS = [
@@ -62,7 +61,6 @@ _JULIA_CANDIDATES = (
 _CONSTANTS_UNAVAILABLE_MESSAGE = "Physical constants are unavailable in the Julia backend; select SageMath in Settings for physical constants."
 
 _IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
-_TOKEN_TAIL_RE = re.compile(r"^[A-Za-z0-9_]+\Z")
 _NUMBER_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
 _SCI_RE = re.compile(r"^([+-]?(?:\d+(?:\.\d*)?|\.\d+))[eE]([+-]?\d+)$")
 _JULIA_VERSION_RE = re.compile(
@@ -600,7 +598,8 @@ function lc_validate_expr(ex)
             return "unsupported by Julia backend: unknown function call `" *
                    target_name * "`; select SageMath in Settings for this operation."
         elseif head === :vect || head === :vcat || head === :hcat ||
-               head === :row || head === :ref
+               head === :row || head === :ref || head === :ncat ||
+               head === :nrow
             for arg in ex.args
                 message = lc_validate_expr(arg)
                 if message !== nothing
@@ -1115,6 +1114,75 @@ def _encode_request(token, code, kind, name):
     )
 
 
+_METHOD_ERROR_RE = re.compile(
+    r"^MethodError: no method matching ([A-Za-z_][A-Za-z0-9_!]*)\((.*)\)$"
+)
+_METHOD_ARG_TYPE_RE = re.compile(
+    r"::((?:[^{},]|\{[^{}]*\})+)(?:,\s*|$)"
+)
+
+
+def _friendly_julia_type(raw):
+    text = (raw or "").strip()
+    if text.startswith("::"):
+        text = text[2:]
+    text = text.rsplit(".", 1)[-1]
+    base = text.split("{", 1)[0]
+    if base == "Rational":
+        return "rational"
+    if base == "Bool":
+        return "boolean"
+    if base in ("Integer", "Signed", "Unsigned", "BigInt") or base.startswith(
+        ("Int", "UInt")
+    ):
+        return "integer"
+    if base in (
+        "AbstractFloat",
+        "BigFloat",
+        "Float16",
+        "Float32",
+        "Float64",
+    ):
+        return "floating-point number"
+    if base == "Complex":
+        return "complex number"
+    if base == "Matrix":
+        return "matrix"
+    if base == "Vector":
+        return "vector"
+    if base == "Array":
+        return "array"
+    if base == "Tuple":
+        return "tuple"
+    if base == "String":
+        return "string"
+    if base == "Nothing":
+        return "nothing"
+    if base == "Missing":
+        return "missing value"
+    return base or "unknown"
+
+
+def _friendly_method_error(line):
+    match = _METHOD_ERROR_RE.match(line)
+    if match is None:
+        return None
+    name = match.group(1)
+    inner = match.group(2)
+    types = [
+        _friendly_julia_type(item.group(1))
+        for item in _METHOD_ARG_TYPE_RE.finditer(inner)
+    ]
+    if not types:
+        return "invalid arguments for %s" % (name,)
+    if len(types) == 1:
+        return "%s does not accept %s arguments" % (name, types[0])
+    return "%s does not accept arguments of type %s" % (
+        name,
+        ", ".join(types),
+    )
+
+
 def _clean_julia_error(message):
     raw_lines = (message or "").splitlines()
     lines = []
@@ -1124,6 +1192,8 @@ def _clean_julia_error(message):
         if not line:
             continue
         if line.startswith("Stacktrace:") or line == "Stacktrace":
+            break
+        if line.startswith("Closest candidates are:"):
             break
         if line.startswith("ERROR: "):
             line = line[len("ERROR: ") :].strip()
@@ -1147,6 +1217,10 @@ def _clean_julia_error(message):
         if line.startswith("@ ") or line.startswith("top-level scope"):
             continue
         lines.append(line)
+    if lines and lines[0].startswith("MethodError: no method matching "):
+        friendly = _friendly_method_error(lines[0])
+        if friendly is not None:
+            return friendly
     if lines == ["ParseError:"] and diagnostic:
         return "syntax error: %s" % (diagnostic,)
     if lines and lines[0] in ("ParseError:", "syntax: ParseError:") and diagnostic:

@@ -96,6 +96,9 @@ factorial_template = "factorial(big({expr}))"
 physical_constant_template = "physical_constant('{name}')"
 vector_template = "[{args}]"
 matrix_template = "[{rows}]"
+# Single-column literals need Julia's trailing `;;` column separator so they
+# stay 2-D matrices (`[1; 2; 3;;]` is 3x1, `[1;;]` is 1x1) instead of vectors.
+matrix_column_template = "[{rows};;]"
 matrix_row_template = "{cells}"
 matrix_row_separator = "; "
 # Julia matrix literals reject comma-separated cells (`[1, 2; 3, 4]` is a

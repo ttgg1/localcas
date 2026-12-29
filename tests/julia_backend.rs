@@ -810,6 +810,80 @@ fn evaluates_matrices_vectors_linear_algebra_and_complex_with_latex() {
 }
 
 #[test]
+fn column_and_one_by_one_matrix_literals_preserve_two_dimensional_shape() {
+    if !julia_available() {
+        return;
+    }
+    let mut h = Harness::spawn();
+    assert_eq!(h.expect_ready_with_constants(), JULIA_VERSION);
+
+    let column = h.expect_input_ok(1, "[1; 2; 3]");
+    assert_eq!(column.text.as_deref(), Some("[1; 2; 3]"));
+    assert_eq!(
+        column.latex.as_deref(),
+        Some("\\begin{pmatrix} 1 \\\\ 2 \\\\ 3 \\end{pmatrix}")
+    );
+
+    let sum = h.expect_input_ok(2, "[1; 2; 3] + [4; 5; 6]");
+    assert_eq!(sum.text.as_deref(), Some("[5; 7; 9]"));
+    assert_eq!(
+        sum.latex.as_deref(),
+        Some("\\begin{pmatrix} 5 \\\\ 7 \\\\ 9 \\end{pmatrix}")
+    );
+
+    let row = h.expect_input_ok(3, "transpose([1; 2; 3])");
+    assert_eq!(row.text.as_deref(), Some("[1, 2, 3]"));
+    assert_eq!(
+        row.latex.as_deref(),
+        Some("\\begin{pmatrix} 1 & 2 & 3 \\end{pmatrix}")
+    );
+
+    let product = h.expect_input_ok(4, "[1, 2; 3, 4] * [5; 6]");
+    assert_eq!(product.text.as_deref(), Some("[17; 39]"));
+    assert_eq!(
+        product.latex.as_deref(),
+        Some("\\begin{pmatrix} 17 \\\\ 39 \\end{pmatrix}")
+    );
+
+    let single = h.expect_input_ok(5, "[[1]]");
+    assert_eq!(single.text.as_deref(), Some("[1]"));
+    assert_eq!(
+        single.latex.as_deref(),
+        Some("\\begin{pmatrix} 1 \\end{pmatrix}")
+    );
+
+    let single_det = h.expect_input_ok(6, "det([[2]])");
+    assert_eq!(single_det.text.as_deref(), Some("2"));
+    assert_eq!(single_det.latex.as_deref(), Some("2"));
+
+    let single_inverse = h.expect_input_ok(7, "inverse([[2]])");
+    assert_eq!(single_inverse.text.as_deref(), Some("[0.5]"));
+    assert_eq!(
+        single_inverse.latex.as_deref(),
+        Some("\\begin{pmatrix} 0.5 \\end{pmatrix}")
+    );
+
+    let assignment = h.expect_input_ok(8, "C = [1; 2; 3]");
+    assert_eq!(assignment.text.as_deref(), Some("C = [1; 2; 3]"));
+    assert_eq!(
+        assignment.latex.as_deref(),
+        Some("C = \\begin{pmatrix} 1 \\\\ 2 \\\\ 3 \\end{pmatrix}")
+    );
+    assert_eq!(h.expect_input_text(9, "C"), "[1; 2; 3]");
+    assert_eq!(h.expect_input_text(10, "rank(C)"), "1");
+
+    let non_square = h.expect_input_error(11, "inverse([1; 2; 3])");
+    assert_eq!(non_square.kind, "JuliaError");
+    assert!(
+        non_square.message.contains("matrix is not square"),
+        "{}",
+        non_square.message
+    );
+    assert!(!non_square.message.contains("::"), "{}", non_square.message);
+    h.bridge.shutdown();
+}
+
+#[test]
 fn protocol_rejections_preserve_session_and_deny_sympy_fallback() {
     if !julia_available() {
         return;
@@ -843,6 +917,26 @@ fn protocol_rejections_preserve_session_and_deny_sympy_fallback() {
         matrix.message
     );
     assert!(!matrix.message.contains("Traceback"), "{}", matrix.message);
+    let factorial = h.expect_input_error(5, "factorial(1/2)");
+    assert_eq!(factorial.kind, "JuliaError");
+    assert!(
+        factorial
+            .message
+            .contains("factorial does not accept rational arguments"),
+        "{}",
+        factorial.message
+    );
+    assert!(!factorial.message.contains("::"), "{}", factorial.message);
+    assert!(
+        !factorial.message.contains("Rational{"),
+        "{}",
+        factorial.message
+    );
+    assert!(
+        !factorial.message.contains("Closest candidates"),
+        "{}",
+        factorial.message
+    );
 
     for (id, kind, feature) in [
         (10_u64, EvalKind::Raw, "raw backend code"),

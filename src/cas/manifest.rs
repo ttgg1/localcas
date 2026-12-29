@@ -255,6 +255,7 @@ const SYNTAX_KEYS: &[&str] = &[
     "plot_template",
     "vector_template",
     "matrix_template",
+    "matrix_column_template",
     "matrix_row_template",
     "matrix_row_separator",
     "matrix_cell_separator",
@@ -867,6 +868,7 @@ pub struct SyntaxMapping {
     pub plot_template: Option<Template>,
     pub vector_template: Option<Template>,
     pub matrix_template: Option<Template>,
+    pub matrix_column_template: Option<Template>,
     pub matrix_row_template: Option<Template>,
     pub matrix_row_separator: String,
     pub matrix_cell_separator: String,
@@ -2104,6 +2106,7 @@ impl ManifestLowering {
             }
             Expr::Matrix { rows, span } => {
                 self.require_feature(BackendFeature::Matrices, *span, "matrices")?;
+                let single_column = !rows.is_empty() && rows.iter().all(|row| row.len() == 1);
                 let mut rendered_rows = Vec::with_capacity(rows.len());
                 for row in rows {
                     let mut cells = Vec::with_capacity(row.len());
@@ -2123,12 +2126,20 @@ impl ManifestLowering {
                     rendered_rows.push(rendered_row);
                 }
                 let rows = rendered_rows.join(&syntax.matrix_row_separator);
-                self.render_optional_named(
-                    &syntax.matrix_template,
-                    &[("rows", &rows)],
-                    *span,
-                    "matrices",
-                )
+                let template = if single_column {
+                    syntax
+                        .matrix_column_template
+                        .as_ref()
+                        .or(syntax.matrix_template.as_ref())
+                } else {
+                    syntax.matrix_template.as_ref()
+                };
+                match template {
+                    Some(template) => {
+                        self.render_named_template(template, &[("rows", &rows)], *span, "matrices")
+                    }
+                    None => Err(self.missing_template(*span, "matrices")),
+                }
             }
             Expr::EquationList { equations, span } => {
                 self.require_feature(BackendFeature::Solve, *span, "equation lists")?;
@@ -5008,6 +5019,15 @@ impl<'a> Validator<'a> {
                 required: &["rows"],
             },
         );
+        let matrix_column_template = self.optional_template(
+            table,
+            "syntax",
+            "matrix_column_template",
+            TemplateKind::Named {
+                allowed: &["rows"],
+                required: &["rows"],
+            },
+        );
         let matrix_row_template = self.optional_template(
             table,
             "syntax",
@@ -5158,6 +5178,7 @@ impl<'a> Validator<'a> {
             plot_template: plot_template?,
             vector_template: vector_template?,
             matrix_template: matrix_template?,
+            matrix_column_template: matrix_column_template?,
             matrix_row_template: matrix_row_template?,
             matrix_row_separator: matrix_row_separator?,
             matrix_cell_separator: matrix_cell_separator?,

@@ -138,6 +138,7 @@ fn julia_worker_script_source_manifest_drift_and_security() {
         "LOCALCAS_JULIA_VERSION",
         "LOCALCAS_JULIA_TIMEOUT_MS",
         "_DEFAULT_TIMEOUT_MS = 5000",
+        "_STARTUP_TIMEOUT_SECS = 60.0",
         "PR_SET_PDEATHSIG",
         "ctypes",
         "preexec_fn",
@@ -359,6 +360,9 @@ assert ns["_JULIA_FLAGS"] == [
 assert ns["_CONSTANTS_UNAVAILABLE_MESSAGE"] == (
     "Physical constants are unavailable in the Julia backend; select SageMath in Settings for physical constants."
 )
+assert ns["_STARTUP_TIMEOUT_SECS"] == 60.0
+assert "_MAX_ENVELOPE_BYTES" not in source
+assert "_TOKEN_TAIL_RE" not in source
 assert "LOCALCAS_JULIA_PATH" in source
 assert "using LinearAlgebra" in ns["_JULIA_DRIVER_SCRIPT"]
 assert "using Base64" in ns["_JULIA_DRIVER_SCRIPT"]
@@ -369,6 +373,8 @@ assert "base64decode" in ns["_JULIA_DRIVER_SCRIPT"]
 assert "lc_validate_expr" in ns["_JULIA_DRIVER_SCRIPT"]
 assert "LC_SESSION_VARS" in ns["_JULIA_DRIVER_SCRIPT"]
 assert 'endswith(String(ex.head), "=")' in ns["_JULIA_DRIVER_SCRIPT"]
+assert "head === :ncat" in ns["_JULIA_DRIVER_SCRIPT"]
+assert "head === :nrow" in ns["_JULIA_DRIVER_SCRIPT"]
 
 _re = ns["re"]
 def _driver_quoted_set(name):
@@ -534,6 +540,21 @@ assert "DomainError with -1.0" in cleaned
 assert "sqrt was called" in cleaned
 assert "Stacktrace" not in cleaned
 assert "[1]" not in cleaned
+method_cleaned = clean(
+    "MethodError: no method matching factorial(::Rational{BigInt})\n"
+    "The function `factorial` exists, but no method is defined for this combination of argument types.\n"
+    "\nClosest candidates are:\n  factorial(!Matched::UInt128)\n   @ Base combinatorics.jl:33"
+)
+assert method_cleaned == "factorial does not accept rational arguments", method_cleaned
+assert "::" not in method_cleaned and "{" not in method_cleaned
+multi_cleaned = clean(
+    "MethodError: no method matching sin(::Int64, ::Int64)\n"
+    "The function `sin` exists.\n"
+    "\nClosest candidates are:\n  sin(::Real)"
+)
+assert multi_cleaned == (
+    "sin does not accept arguments of type integer, integer"
+), multi_cleaned
 parse_cleaned = clean("ParseError:\n# Error @ none:1:3\n1+\n# └ ── premature end of input")
 assert "syntax error" in parse_cleaned
 assert "premature end of input" in parse_cleaned
@@ -550,6 +571,8 @@ for good in (
     "((2)*cos(pi/3)+im*(2)*sin(pi/3))",
     "factorial(big(5))",
     "binomial(big(5), 2)",
+    "[1; 2; 3;;]",
+    "[1;;]",
     "big(20)",
     "[1, 2, 3]",
     "[1 2; 3 4]",
