@@ -90,6 +90,24 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   a guided first-run tour, backend provenance badges, and shared result-card
   actions (**Show steps** and a wrapped **Next steps** row with derived actions
   and a compatible-unit **Convert to…** picker).
+- **Accessible rows, outcome status, and deliberate truncation**: Desk history
+  rows and browser Examples/Formulas/Constants/Guide rows expose actionable
+  AccessKit roles with full untruncated labels and descriptions, explicit
+  selected state for selectable rows, visual child labels under a hidden
+  accessibility subtree, Space/Enter, pointer, and AccessKit Click activation,
+  text-click non-selection, and the shared scheme-aware focus stroke. Desk
+  result header and Desk history rows use distinct non-color-only monospace
+  glyphs (`…` Pending, `●` Result, `▲` Plot, `×` Error, `○` Cancelled) with
+  scheme colors, and Desk and Rail expose AccessKit `Role::Status`
+  status/detail (`Error: <message>`). Long content wraps or truncates deliberately
+  with full tooltip and accessibility text: Desk result header input and
+  custom badge, raw Sage previews, Rail history input/raw display, the inert
+  one-row inline help strip, fixed-height Examples rows with `Load →` kept
+  in-row, and one-row compact Rail `Copy Typst failed: <message>` (Desk
+  wraps). Header settings/manifest/replay notices wrap in a notice area below
+  the top row, replay warnings show `⚠ Warning:` severity and a focusable
+  `Dismiss` button, and error status pills are focusable/clickable and open
+  Settings with full detail in tooltip/accessibility description.
 - **In-place assist and pickers**: a quiet read-only inline help strip shows
   the recognized command, function, constant, or unit under the cursor (for
   example `mean(list) — arithmetic mean · example: mean([1, 2, 3, 4])`,
@@ -555,9 +573,18 @@ network access.
   `SageMath error — check Settings`, `SymPy error — check Settings`,
   `Maxima error — check Settings`, `Qalculate! error — check Settings`,
   `PARI/GP error — check Settings`, `GNU Octave error — check Settings`, or
-  `Julia error — check Settings` (for other errors). Hovering
-  shows full diagnostic details, which also appear in red in Settings when
-  present.
+  `Julia error — check Settings` (for other errors). Error status pills are
+  focusable/clickable `Role::Button` controls with the visible focus stroke and
+  open Settings by click, Enter, or Space; hovering or the accessibility
+  description shows full diagnostic details, which also appear wrapped in red
+  in Settings when present. Non-error status pills remain non-actionable
+  `Role::Status` text. Header settings errors, `Manifest errors (N)` plus
+  wrapped per-file error details, and replay warnings render in a wrap-capable
+  notice area below the top header row; replay warnings show visible
+  `⚠ Warning:` severity alongside `Session state partially restored`, wrapped
+  warning detail, and a focusable `Dismiss` button (tooltip `Dismiss replay
+  warning`) that clears the warning. Narrow windows wrap the header actions
+  so buttons stay in-window.
 - `settings.json` persists `backend` (`"sage"` default, `"sympy"`, `"maxima"`,
   `"qalculate"`, `"pari_gp"`, `"octave"` for the built-in GNU Octave manifest,
   `"julia"` for the built-in Julia manifest, or a valid custom manifest slug)
@@ -1127,7 +1154,9 @@ select SageMath in Settings for units and conversions.`
 - Saving a backend change shuts down the old worker and spawns the new one.
   Pending entries are marked cancelled (`Cancelled`) while completed history
   and selection are preserved.
-- Switching clears stale replay warnings, clears the result-card unit picker
+- Switching clears stale replay warnings (as does the focusable **Dismiss**
+  button on a replay warning, which shows `⚠ Warning:` severity and wrapped
+  detail below the header), clears the result-card unit picker
   and assist popup, clears the old runtime constants catalog, restores the 12
   static Sage mathematical constants fallback on SageMath/SymPy, installs the
   built-in Qalculate! catalog as Ready on Qalculate! (no Sage or SciPy rows),
@@ -3278,9 +3307,10 @@ the Help button still opens this full contextual Help panel.
   replaces the full Help panel: F1 or the Help button still opens the full
   contextual Help panel, with syntax, examples, and templates in its
   **Details** disclosure. The strip stays
-  on one line and truncates with an ellipsis in narrow windows, and works in
-  both the REPL + help rail and Calculator desk layouts and active
-  light/dark/editor color schemes.
+  on one line and truncates with an ellipsis in narrow windows while the full
+  help text remains available through its hover tooltip and accessibility
+  description, and works in both the REPL + help rail and Calculator desk
+  layouts and active light/dark/editor color schemes.
 - **Quick fixes**: deterministic quick-fix buttons appear inline with input
   diagnostics and on error result cards next to the backend copy action
   (**Copy Sage** on SageMath entries, **Copy SymPy** on SymPy entries,
@@ -3459,6 +3489,36 @@ rows) that stays visible over hover and selection fills without altering
 selected-row text contrast or row layout; native controls keep native egui
 focus visuals.
 
+Desk history rows and browser Examples/Formulas/Constants/Guide rows expose
+actionable AccessKit semantics through `accessible_row_info` and
+`accessible_row_child`: full untruncated labels and descriptions, explicit
+AccessKit `selected` state on selectable rows, visual child labels under a
+hidden accessibility subtree to avoid duplicate announcements, Focus/Click
+actions, Space/Enter and pointer activation, text-click non-selection, and the
+preserved scheme-aware focus stroke. Browser Examples rows are actionable
+`Role::Button` load controls with full metadata/description/input/load-hint
+descriptions; Desk history and Formulas/Constants/Guide rows use
+`Role::ListItem`. Desk result header and Desk history rows show distinct
+non-color-only monospace glyphs — `…` Pending, `●` Result, `▲` Plot, `×`
+Error, `○` Cancelled — with scheme colors and existing status labels, while
+Desk and Rail expose AccessKit `Role::Status` label/detail (`Error:
+<message>` when present); Desk history descriptions include `Status:
+<detail>` and Rail cards expose outcome status/detail only. Long content is deliberately wrapped or truncated with
+full tooltip and accessibility disclosure: Desk result header input (one line
+with backend badge kept visible) and long custom badges, raw Sage previews and
+code/no-LaTeX fallbacks, Rail history input and raw Sage display, the inert
+read-only single-row (at most 24 px) inline help strip, fixed-height Examples
+rows that reserve `Load →` and truncate title/metadata, and one-row compact
+Rail `Copy Typst failed: <message>` (Desk wraps). Existing tooltip strings
+stay unchanged. Header settings errors, `Manifest errors (N)` summaries with
+wrapped per-file details, and replay warnings render in a wrap-capable notice
+area below the top row; replay warnings show visible `⚠ Warning:` severity,
+wrapped detail, and a focusable **Dismiss** button, while error status pills
+are focusable/clickable `Role::Button` controls that open Settings on
+click/Enter/Space with full detail in tooltip and accessibility description
+and non-error pills stay non-actionable `Role::Status` text. Rail compact
+height reservations and Help compactness stay unchanged.
+
 ### Copy Typst
 
 When a result has LaTeX, a **Copy Typst** button appears immediately next to
@@ -3473,7 +3533,10 @@ result.
 
 If `pandoc` is missing or the command fails, an inline
 `Copy Typst failed: …` message appears below the action row and the button
-stays available so you can retry after fixing the issue. A hung `pandoc`
+stays available so you can retry after fixing the issue. In compact Rail cards
+the failure line stays one truncated row and the full `Copy Typst failed:
+<message>` line is available through its hover tooltip and accessibility
+description; Desk cards wrap the full line. A hung `pandoc`
 process is stopped after 10 seconds and reported as a failure. Changing the
 pandoc executable invalidates cached finished conversions. **Copy LaTeX**,
 the backend copy action (**Copy Sage**, **Copy SymPy**, **Copy Maxima**,

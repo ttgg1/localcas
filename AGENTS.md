@@ -206,6 +206,74 @@ Behavior truth/drift tests live in `src/app/input_tests.rs`,
 `src/app/tour/tests.rs`; keep `README.md`, `docs/guide/`, Help registry notes,
 and Tour copy in sync when focus/keyboard behavior or labels change.
 
+## Accessible custom rows, outcome status, notices, and truncated details (issue #85/#90)
+
+Desk history rows and browser Examples/Formulas/Constants/Guide rows expose
+actionable AccessKit roles through `accessible_row_info` and
+`accessible_row_child` in `src/app/scheme/styling.rs`: Desk history and
+Formulas/Constants/Guide rows use `Role::ListItem`, browser Examples rows use
+`Role::Button`, and every row carries a full untruncated label and description
+(including full metadata/input/status detail) plus Focus/Click actions.
+Selectable rows set explicit selected state via AccessKit `selected` (not
+`WidgetInfo::selected`, which maps to toggled); `widget_info` runs before
+`on_hover_text` so tooltips remain accessible descriptions, and visual child
+labels under a hidden accessibility subtree avoid duplicate announcements.
+Rows stay keyboard-focusable and activate with Space/Enter,
+pointer click, or AccessKit Click; text clicks never select label text, and
+the shared `paint_row_focus` scheme-aware focus stroke, #82 selection/hover
+precedence, truncation, and existing tooltip strings are preserved.
+
+Outcome status uses distinct non-color-only monospace glyphs in
+`src/app/result_card.rs` (`outcome_status_glyph`: `…` Pending, `●` Result,
+`▲` Plot, `×` Error, `○` Cancelled) with existing scheme colors and existing
+status labels (`Pending`, `Result`, `Plot`, `Error`, `Cancelled`). Visible
+glyphs appear in the Desk result header and Desk history rows; each outcome
+is exposed as an AccessKit `Role::Status` node on Desk and Rail with the status
+label and detail (`Error: <message>` when present) and the raw glyph value
+cleared; Desk history row descriptions append `Status: <detail>`, and Rail
+outcome cards expose the same accessible status/detail only. The Ready/status
+pill `●` and status-pill text stay unchanged.
+
+Long content wraps or truncates deliberately while keeping full text available
+through tooltips and accessibility descriptions. The Desk result header
+constrains/truncates the input to one line so the backend badge stays in the
+card (full input in tooltip and AccessKit text; long custom backend badges
+truncate with a full provenance tooltip). Raw Sage previews and code/no-LaTeX
+fallback labels truncate to one row with full tooltip/accessibility text, and
+Rail history inputs/raw Sage displays truncate to one row with full tooltips
+and accessible descriptions, preserving exact existing tooltip strings and
+Rail compact height reservations. The inline help strip stays inert,
+read-only, single-row (at most 24 px) with a narrow ellipsis and exposes full
+help text via hover tooltip and AccessKit description. Browser Examples rows
+reserve `Load →` in-row and truncate title/metadata into fitting budgets within
+the fixed-height Examples row (96 px) while the row's accessible description
+carries full metadata, description, input, and load hint. Compact Rail
+`Copy Typst failed: <message>` stays one truncated row with the full failure
+line in tooltip/accessibility description while Desk wraps the full line.
+
+Header notices render in a wrap-capable notice area below the top header row,
+so long settings errors, `Manifest errors (N)` summaries plus per-file error
+details, and replay warnings wrap visibly and stay in the window without
+pushing buttons offscreen; narrow windows wrap the top row's actions. Replay
+warnings show visible `⚠ Warning:` severity alongside `Session state partially
+restored`, wrapped warning detail, and a native keyboard-focusable `Dismiss`
+button (tooltip `Dismiss replay warning`) that clears `replay_warning`; backend
+switching still clears stale replay warnings. Error status pills
+(`<backend> not found — check Settings` / `<backend> error — check Settings`)
+are focusable/clickable `Role::Button` controls with the visible focus stroke
+that open Settings by click, Enter, or Space (or AccessKit Click), preserving
+existing message text, hover detail, and full AccessKit description. Non-error status
+pills stay non-actionable `Role::Status` text. Rail compact reservations and
+Help compactness/layouts are preserved.
+
+Behavior truth/drift tests live in `src/app/mod_tests.rs`,
+`src/app/browser/tests.rs`, `src/app/result_card_tests.rs`,
+`src/app/rail_tests.rs`, `src/help/tests.rs`, `src/help/guide_tests.rs`,
+`src/app/help_panel_tests.rs`, and `src/app/tour/tests.rs`; keep `README.md`,
+`docs/guide/`, `docs/adr/0001-multiple-cas-backends.md`, Help
+quick_start/notes, and Tour copy in sync when behavior, labels, or
+accessibility semantics change.
+
 ## Compact Help panel and collapsed Details (issue #107)
 
 The shared Help renderer (`src/app/help_panel.rs`) used by Rail and Desk opens
@@ -223,8 +291,8 @@ change, and close/reopen (including F1 narrow reopen), and preserves expanded
 state for the same entry across frames and Rail/Desk layout switches. F1 entry
 selection, focus, click, example/template, and Guided tour behavior stay
 unchanged. Scope is Help presentation only: it does not fix narrow Desk panel
-widths (#89), generic Desk truncation/accessibility (#90/#92), or browser
-empty/loading states (#91). Behavior truth and drift tests live in
+widths (#89), generic Desk accessibility beyond the #90 truncation/disclosure
+work (#92), or browser empty/loading states (#91). Behavior truth and drift tests live in
 `src/help/tests.rs`, `src/help/guide_tests.rs`, and
 `src/app/help_panel_tests.rs`; keep `README.md`, Help quick_start/notes,
 `docs/guide/getting-started.md`, `docs/guide/browser-settings-export.md`, and

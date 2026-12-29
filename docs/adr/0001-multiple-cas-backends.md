@@ -532,8 +532,18 @@ manifest's embedded `src/cas/worker/julia_worker.py` proxy.
   a Julia interpreter`; PARI/GP, GNU Octave, and Julia spawn failures surface
   as `PARI/GP error — check Settings`, `GNU Octave error — check Settings`,
   and `Julia error — check Settings`), or
-  `<backend> error — check Settings` for other errors; full details appear in
-  the tooltip and Settings dialog.
+  `<backend> error — check Settings` for other errors. Error status pills are
+  focusable/clickable `Role::Button` controls with the visible focus stroke
+  that open Settings by click, Enter, or Space, with full details in the
+  tooltip, accessibility description, and Settings dialog; non-error pills
+  remain non-actionable `Role::Status` text. Header settings errors,
+  `Manifest errors (N)` plus per-file error details, and replay warnings wrap
+  in a notice area below the top header row (narrow windows wrap header
+  actions so buttons stay in-window). Replay warnings show visible
+  `⚠ Warning:` severity, `Session state partially restored`, wrapped warning
+  detail, and a focusable `Dismiss` button (tooltip `Dismiss replay warning`)
+  that clears the warning; backend switching still clears stale replay
+  warnings.
 - Cancellation kills the worker and restarts it, replaying recorded
   assignments and successful raw state in order in a strict namespace. Replay
   failures are reported as warnings and dropped.
@@ -860,7 +870,27 @@ popup is open, so closed-popup `Tab`/`Shift+Tab` use native focus traversal
 through interactive controls; `Ctrl+Space` opens explicit assist when the
 editor is focused and no popup is open, Escape handling is gated to focused
 editor or active popup, and custom Desk history/browser rows paint a
-scheme-aware focus stroke while native widgets keep native focus visuals. Help-template insertion skeletons handle `int` ->
+scheme-aware focus stroke while native widgets keep native focus visuals.
+Custom rows use shared `accessible_row_info`/`accessible_row_child` helpers in
+`src/app/scheme/styling.rs`: Desk history and browser Formulas/Constants/Guide
+rows expose `Role::ListItem` and browser Examples rows expose `Role::Button`,
+with full untruncated labels/descriptions, Focus/Click actions, explicit
+AccessKit `selected` state on selectable rows, visual child labels under a
+hidden accessibility subtree to avoid duplicate announcements, Space/Enter/
+pointer/AccessKit Click activation, text-click non-selection, and the #84 focus
+stroke. Desk result header and Desk history rows use distinct non-color-only
+monospace glyphs (`…` Pending, `●` Result, `▲` Plot, `×` Error, `○` Cancelled)
+with scheme colors, and Desk and Rail expose AccessKit `Role::Status`
+label/detail (`Error: <message>`); Desk history row descriptions append
+`Status: <detail>` and Rail outcome cards expose accessible status/detail only.
+Long content
+wraps or truncates deliberately with full tooltip and accessibility text (Desk
+result header input and long custom badges, raw Sage previews and code/no-LaTeX
+fallbacks, Rail history input/raw Sage display, the inert one-row at-most-24-px
+inline help strip, fixed-height Examples rows keeping `Load →` in-row, and
+one-row compact Rail `Copy Typst failed: <message>` while Desk wraps), keeping
+existing tooltip strings, Rail compact height reservations, and Help
+compactness. Help-template insertion skeletons handle `int` ->
 `int  dx` with the cursor before `dx`, the duplicate `dx` guard, `d/dx `,
 `solve(, x)`, and `plot(, x=-5..5)`, preserving suffix text and only editing
 input/cursor/focus without auto-evaluating. Settings provides **Reset completion usage** to clear
@@ -888,8 +918,9 @@ Switching the active backend:
   missing);
 - marks pending entries cancelled while preserving completed history and
   selection;
-- clears stale replay warnings, result-card unit picker, assist popup, and
-  lowering preview diagnostics;
+- clears stale replay warnings (as does the focusable **Dismiss** button on a
+  wrap-capable `⚠ Warning:` notice below the header), result-card unit picker,
+  assist popup, and lowering preview diagnostics;
 - resets the constants catalog from the newly active manifest: `worker`
   keeps the SageMath/SymPy SciPy behavior (12 static Sage constants remain
   usable while loading), `inline` and `external` install the manifest-defined

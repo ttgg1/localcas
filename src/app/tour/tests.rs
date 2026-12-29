@@ -156,6 +156,9 @@ fn layout_steps_cover_required_topics_and_have_unique_ids() {
             "header",
             "logo",
             "status",
+            "opens settings",
+            "warning severity",
+            "dismiss",
             "input card",
             "live typeset preview",
             "enter",
@@ -169,6 +172,9 @@ fn layout_steps_cover_required_topics_and_have_unique_ids() {
             "completion popup",
             "history",
             "result",
+            "keyboard-focusable",
+            "accessible labels",
+            "selected state",
             "copy latex",
             "copy typst",
             "copy sage",
@@ -210,6 +216,42 @@ fn layout_steps_cover_required_topics_and_have_unique_ids() {
                 !text.contains(stale),
                 "{layout:?} tour steps still contain stale Tab wording `{stale}`"
             );
+        }
+
+        if layout == LayoutMode::Rail {
+            for needle in [
+                "rail history cards expose accessible outcome status text and detail",
+                "no visible glyph or selectable row",
+                "browser rows are keyboard-focusable",
+            ] {
+                assert!(
+                    text.contains(needle),
+                    "Rail tour steps must mention `{needle}`"
+                );
+            }
+            for overclaim in [
+                "outcome shapes",
+                "distinct non-color-only",
+                "history rows are keyboard-focusable",
+                "history and browser rows are keyboard-focusable",
+            ] {
+                assert!(
+                    !text.contains(overclaim),
+                    "Rail tour steps must not claim `{overclaim}`"
+                );
+            }
+        } else {
+            for needle in [
+                "visible distinct non-color-only outcome glyph",
+                "accessible status text",
+                "desk history rows show visible outcome glyphs",
+                "history and browser rows are keyboard-focusable",
+            ] {
+                assert!(
+                    text.contains(needle),
+                    "Desk tour steps must mention `{needle}`"
+                );
+            }
         }
     }
 

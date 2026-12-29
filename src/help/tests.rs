@@ -4004,6 +4004,277 @@ fn docs_and_agents_document_editor_tab_focus_ctrl_space_and_custom_row_focus() {
 }
 
 #[test]
+fn docs_and_help_document_accessible_rows_status_truncation_and_header_notices() {
+    fn normalize(text: &str) -> String {
+        text.replace('`', "")
+            .replace("**", "")
+            .replace('-', " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let core_docs: [(&str, &str); 6] = [
+        ("README.md", include_str!("../../README.md")),
+        ("AGENTS.md", include_str!("../../AGENTS.md")),
+        (
+            "docs/adr/0001-multiple-cas-backends.md",
+            include_str!("../../docs/adr/0001-multiple-cas-backends.md"),
+        ),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+        ),
+    ];
+    for (path, raw) in core_docs {
+        let text = normalize(raw);
+        for needle in [
+            "accesskit",
+            "selected state",
+            "visual child labels under a hidden accessibility subtree",
+            "scheme aware focus stroke",
+            "space/enter",
+            "text click",
+            "non color only",
+            "… pending",
+            "● result",
+            "▲ plot",
+            "× error",
+            "○ cancelled",
+            "role::status",
+            "error: <message>",
+            "status: <detail>",
+            "desk result header",
+            "desk result header and desk history rows",
+            "status/detail only",
+            "raw sage preview",
+            "rail history input",
+            "inline help strip",
+            "at most 24 px",
+            "fixed height examples",
+            "load →",
+            "copy typst failed: <message>",
+            "manifest errors (n)",
+            "⚠ warning:",
+            "dismiss replay warning",
+            "error status pills",
+            "open settings by click, enter, or space",
+            "non error",
+            "accessibility description",
+            "rail compact",
+            "help compact",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{path} missing accessible rows/status/truncation/notices needle {needle:?}"
+            );
+        }
+        for stale in ["hidden visual child labels", "result/value", "value/result"] {
+            assert!(
+                !text.contains(stale),
+                "{path} contains stale accessible wording {stale:?}"
+            );
+        }
+    }
+
+    for (path, raw) in [
+        ("README.md", include_str!("../../README.md")),
+        ("AGENTS.md", include_str!("../../AGENTS.md")),
+        (
+            "docs/adr/0001-multiple-cas-backends.md",
+            include_str!("../../docs/adr/0001-multiple-cas-backends.md"),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+        ),
+    ] {
+        let text = normalize(raw);
+        for needle in [
+            "accessible_row_info",
+            "accessible_row_child",
+            "role::listitem",
+            "role::button",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{path} missing accessible row implementation/semantics needle {needle:?}"
+            );
+        }
+    }
+
+    let constants = normalize(include_str!("../../docs/guide/constants-and-units.md"));
+    for needle in [
+        "inline help strip",
+        "hover tooltip and accessibility description",
+        "inert",
+        "single row",
+        "at most 24 px",
+        "accesskit roles",
+        "explicit selected state",
+        "visual child labels under a hidden accessibility subtree",
+        "desk result header and desk history rows",
+        "text click non selection",
+        "non color only",
+        "… pending",
+        "● result",
+        "▲ plot",
+        "× error",
+        "○ cancelled",
+    ] {
+        assert!(
+            constants.contains(needle),
+            "docs/guide/constants-and-units.md missing accessible/truncation needle {needle:?}"
+        );
+    }
+
+    let backends = normalize(include_str!("../../docs/guide/backends.md"));
+    for needle in [
+        "error status pills are focusable/clickable",
+        "open settings by click, enter, or space",
+        "accessibility description",
+        "settings/manifest/replay notices wrap below the top header row",
+        "⚠ warning:",
+        "dismiss",
+    ] {
+        assert!(
+            backends.contains(needle),
+            "docs/guide/backends.md missing status/notice needle {needle:?}"
+        );
+    }
+
+    let quick = normalize(quick_start().note.expect("quick_start note"));
+    for needle in [
+        "accesskit roles",
+        "full labels/descriptions",
+        "visual child labels under a hidden accessibility subtree",
+        "desk result header and desk history rows",
+        "desk and rail expose accessible role::status",
+        "selected state",
+        "scheme aware focus stroke",
+        "space/enter",
+        "text click",
+        "non color only",
+        "… pending",
+        "● result",
+        "▲ plot",
+        "× error",
+        "○ cancelled",
+        "role::status",
+        "error: <message>",
+        "status: <detail>",
+        "inline help strip",
+        "at most 24 px",
+        "copy typst failed: <message>",
+        "⚠ warning:",
+        "dismiss replay warning",
+        "error status pills",
+        "open settings by click/enter/space",
+        "rail compact reservations",
+        "help compact layout",
+    ] {
+        assert!(
+            quick.contains(needle),
+            "quick_start note missing accessible/status/notice needle {needle:?}"
+        );
+    }
+
+    let functions = normalize(
+        entry("functions")
+            .expect("functions entry")
+            .note
+            .expect("functions note"),
+    );
+    for needle in [
+        "accesskit roles",
+        "full untruncated labels",
+        "explicit selected state",
+        "visual child labels under a hidden accessibility subtree",
+        "space/enter",
+        "text click",
+        "scheme aware focus stroke",
+        "inline help strip",
+        "hover tooltip and accessibility description",
+        "inert and single row",
+        "at most 24 px",
+    ] {
+        assert!(
+            functions.contains(needle),
+            "functions note missing accessible/truncation needle {needle:?}"
+        );
+    }
+
+    for (key, entry_text) in [
+        (
+            "units",
+            normalize(
+                entry("units")
+                    .expect("units entry")
+                    .note
+                    .expect("units note"),
+            ),
+        ),
+        (
+            "constants",
+            normalize(
+                entry("constants")
+                    .expect("constants entry")
+                    .note
+                    .expect("constants note"),
+            ),
+        ),
+    ] {
+        for needle in [
+            "inline help strip",
+            "hover tooltip and accessibility description",
+            "inert and single row",
+            "at most 24 px",
+        ] {
+            assert!(
+                entry_text.contains(needle),
+                "{key} note missing inline-help disclosure needle {needle:?}"
+            );
+        }
+    }
+
+    let raw_note = normalize(
+        entry("raw_sage")
+            .expect("raw_sage entry")
+            .note
+            .expect("raw_sage note"),
+    );
+    for needle in [
+        "raw sage previews",
+        "hover tooltip and accessibility description",
+        "non color only",
+        "… pending",
+        "● result",
+        "▲ plot",
+        "× error",
+        "○ cancelled",
+        "role::status",
+        "⚠ warning:",
+        "dismiss",
+        "error status pills",
+        "open settings with full detail in tooltip and accessibility description",
+    ] {
+        assert!(
+            raw_note.contains(needle),
+            "raw_sage note missing status/notification needle {needle:?}"
+        );
+    }
+}
+
+#[test]
 fn docs_and_help_document_usage_ranked_completions_skeletons_and_reset() {
     fn normalize(text: &str) -> String {
         text.split_whitespace()

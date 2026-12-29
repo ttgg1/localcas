@@ -2,6 +2,7 @@ use super::{
     all_schemes, apply_visuals, has_exportable_history, help_panel_visible, scheme_by_id, tour,
     BackendAvailability, ExportFormat, LayoutMode, LocalCasApp,
 };
+use crate::app::scheme::{accessible_row_info, paint_row_focus};
 use crate::cas::{BackendCapabilities, BackendFeature, BackendId, BackendStatus};
 
 /// Logical size of the dedicated header brand mark beside the app title.
@@ -67,86 +68,25 @@ impl LocalCasApp {
         let available_width = ui.ctx().content_rect().width();
         let mut settings_rect = None;
         let mut examples_rect = None;
-        let header = ui.horizontal(|ui| {
-            if let Some(mark) = self.header_brand_texture() {
-                ui.add(
-                    egui::Image::from_texture(mark)
-                        .fit_to_exact_size(egui::vec2(HEADER_MARK_SIZE, HEADER_MARK_SIZE)),
-                );
-                ui.add_space(2.0);
-            }
-            ui.label(egui::RichText::new("localcas").strong().size(18.0));
-            ui.add_space(8.0);
-            let active_name = self.active_display_name();
-            status_pill(ui, &active_name, &self.status);
-            if let Some(error) = &self.settings_error {
-                ui.colored_label(ui.visuals().error_fg_color, error.as_str());
-            }
-            let manifest_errors = self.registry.user_errors();
-            if !manifest_errors.is_empty() {
-                let details = manifest_errors
-                    .iter()
-                    .map(|error| error.to_string())
-                    .collect::<Vec<_>>()
-                    .join(
-                        "
-",
-                    );
-                ui.colored_label(
-                    ui.visuals().warn_fg_color,
-                    format!("Manifest errors ({})", manifest_errors.len()),
-                )
-                .on_hover_text(details);
-            }
-            if let Some(warning) = self.replay_warning.clone() {
-                ui.colored_label(
-                    ui.visuals().warn_fg_color,
-                    "Session state partially restored",
-                )
-                .on_hover_text(warning);
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let response = ui
-                    .button("Settings")
-                    .on_hover_text("Open settings (Ctrl+,)");
-                settings_rect = Some(response.rect);
-                if response.clicked() {
-                    self.open_settings(ui.ctx());
-                }
-                let response = ui
-                    .button("Examples")
-                    .on_hover_text("Open the Examples, Formulas, Constants & Guide browser");
-                examples_rect = Some(response.rect);
-                if response.clicked() {
-                    self.browser.open_examples();
-                }
-                let export_busy = self.export.is_running();
-                let export_enabled = has_exportable_history(&self.session.entries) && !export_busy;
-                let export_label = if export_busy {
-                    "Exporting…"
-                } else {
-                    "Export"
-                };
-                let export_response = ui
-                    .add_enabled(export_enabled, egui::Button::new(export_label))
-                    .on_hover_text("Export calculation history to PDF, Typst, or LaTeX")
-                    .on_disabled_hover_text(if export_busy {
-                        "An export is already running…"
-                    } else {
-                        "No completed calculations to export"
-                    });
-                if export_response.clicked() {
-                    self.start_export(ui.ctx());
-                }
-                if ui
-                    .button("Help")
-                    .on_hover_text("Toggle help (F1)")
-                    .clicked()
-                {
-                    self.toggle_help(available_width);
-                }
-            });
-        });
+        let header = if available_width >= 900.0 {
+            ui.horizontal(|ui| {
+                self.header_brand_and_status_ui(ui);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    self.header_settings_button_ui(ui, &mut settings_rect);
+                    self.header_examples_button_ui(ui, &mut examples_rect);
+                    self.header_export_button_ui(ui);
+                    self.header_help_button_ui(ui, available_width);
+                });
+            })
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                self.header_brand_and_status_ui(ui);
+                self.header_help_button_ui(ui, available_width);
+                self.header_export_button_ui(ui);
+                self.header_examples_button_ui(ui, &mut examples_rect);
+                self.header_settings_button_ui(ui, &mut settings_rect);
+            })
+        };
         self.tour_targets
             .insert(tour::TourTarget::Header, header.response.rect);
         if let Some(rect) = settings_rect {
@@ -156,6 +96,147 @@ impl LocalCasApp {
         if let Some(rect) = examples_rect {
             self.tour_targets
                 .insert(tour::TourTarget::ExamplesButton, rect);
+        }
+        self.header_notices_ui(ui);
+    }
+
+    fn header_brand_and_status_ui(&mut self, ui: &mut egui::Ui) {
+        if let Some(mark) = self.header_brand_texture() {
+            ui.add(
+                egui::Image::from_texture(mark)
+                    .fit_to_exact_size(egui::vec2(HEADER_MARK_SIZE, HEADER_MARK_SIZE)),
+            );
+            ui.add_space(2.0);
+        }
+        ui.label(egui::RichText::new("localcas").strong().size(18.0));
+        ui.add_space(8.0);
+        let active_name = self.active_display_name();
+        if status_pill(ui, &active_name, &self.status) {
+            self.open_settings(ui.ctx());
+        }
+    }
+
+    fn header_settings_button_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        settings_rect: &mut Option<egui::Rect>,
+    ) {
+        let response = ui
+            .button("Settings")
+            .on_hover_text("Open settings (Ctrl+,)");
+        *settings_rect = Some(response.rect);
+        if response.clicked() {
+            self.open_settings(ui.ctx());
+        }
+    }
+
+    fn header_examples_button_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        examples_rect: &mut Option<egui::Rect>,
+    ) {
+        let response = ui
+            .button("Examples")
+            .on_hover_text("Open the Examples, Formulas, Constants & Guide browser");
+        *examples_rect = Some(response.rect);
+        if response.clicked() {
+            self.browser.open_examples();
+        }
+    }
+
+    fn header_export_button_ui(&mut self, ui: &mut egui::Ui) {
+        let export_busy = self.export.is_running();
+        let export_enabled = has_exportable_history(&self.session.entries) && !export_busy;
+        let export_label = if export_busy {
+            "Exporting…"
+        } else {
+            "Export"
+        };
+        let export_response = ui
+            .add_enabled(export_enabled, egui::Button::new(export_label))
+            .on_hover_text("Export calculation history to PDF, Typst, or LaTeX")
+            .on_disabled_hover_text(if export_busy {
+                "An export is already running…"
+            } else {
+                "No completed calculations to export"
+            });
+        if export_response.clicked() {
+            self.start_export(ui.ctx());
+        }
+    }
+
+    fn header_help_button_ui(&mut self, ui: &mut egui::Ui, available_width: f32) {
+        if ui
+            .button("Help")
+            .on_hover_text("Toggle help (F1)")
+            .clicked()
+        {
+            self.toggle_help(available_width);
+        }
+    }
+
+    fn header_notices_ui(&mut self, ui: &mut egui::Ui) {
+        let settings_error = self.settings_error.clone();
+        let manifest_errors = self
+            .registry
+            .user_errors()
+            .iter()
+            .map(|error| error.to_string())
+            .collect::<Vec<_>>();
+        let replay_warning = self.replay_warning.clone();
+        if settings_error.is_none() && manifest_errors.is_empty() && replay_warning.is_none() {
+            return;
+        }
+        let mut dismiss_replay = false;
+        ui.vertical(|ui| {
+            if let Some(error) = settings_error.as_deref() {
+                ui.add(
+                    egui::Label::new(egui::RichText::new(error).color(ui.visuals().error_fg_color))
+                        .wrap(),
+                );
+            }
+            if !manifest_errors.is_empty() {
+                let details = manifest_errors.join("\n");
+                let warn = ui.visuals().warn_fg_color;
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(format!("Manifest errors ({})", manifest_errors.len()))
+                            .color(warn),
+                    )
+                    .wrap(),
+                )
+                .on_hover_text(details);
+                for error in &manifest_errors {
+                    ui.add(egui::Label::new(egui::RichText::new(error).color(warn)).wrap());
+                }
+            }
+            if let Some(warning) = replay_warning.as_deref() {
+                let warn = ui.visuals().warn_fg_color;
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(
+                        egui::Label::new(egui::RichText::new("⚠ Warning:").strong().color(warn))
+                            .wrap(),
+                    );
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new("Session state partially restored").color(warn),
+                        )
+                        .wrap(),
+                    )
+                    .on_hover_text(warning);
+                    if ui
+                        .small_button("Dismiss")
+                        .on_hover_text("Dismiss replay warning")
+                        .clicked()
+                    {
+                        dismiss_replay = true;
+                    }
+                });
+                ui.add(egui::Label::new(egui::RichText::new(warning).color(warn)).wrap());
+            }
+        });
+        if dismiss_replay {
+            self.dismiss_replay_warning();
         }
     }
 
@@ -581,7 +662,12 @@ impl LocalCasApp {
 
             if let Some(error) = &self.settings_error {
                 ui.add_space(6.0);
-                ui.colored_label(ui.visuals().error_fg_color, error.as_str());
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(error.as_str()).color(ui.visuals().error_fg_color),
+                    )
+                    .wrap(),
+                );
             }
             if let Some(status) = &self.settings_usage_status {
                 ui.add_space(6.0);
@@ -931,22 +1017,41 @@ fn backend_capability_summary(name: &str, capabilities: &BackendCapabilities) ->
     }
 }
 
-fn status_pill(ui: &mut egui::Ui, display_name: &str, status: &BackendStatus) {
+fn status_pill(ui: &mut egui::Ui, display_name: &str, status: &BackendStatus) -> bool {
     let text = status_text_for_backend_named(display_name, status);
     let text_color = match status {
         BackendStatus::Ready { .. } => ui.visuals().text_color(),
         BackendStatus::Error(_) => ui.visuals().error_fg_color,
         BackendStatus::Starting | BackendStatus::Restarting => ui.visuals().weak_text_color(),
     };
-    let response = egui::Frame::new()
-        .fill(ui.visuals().faint_bg_color)
-        .corner_radius(10)
-        .inner_margin(egui::Margin::symmetric(8, 3))
-        .show(ui, |ui| {
-            ui.label(egui::RichText::new(text).small().color(text_color));
-        })
-        .response;
-    if let Some(details) = status_detail(status) {
-        response.on_hover_text(details);
+    let detail = status_detail(status);
+    let actionable = detail.is_some();
+    let font_id = egui::TextStyle::Small.resolve(ui.style());
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.clone(), font_id, text_color);
+    let padding = egui::vec2(8.0, 3.0);
+    let desired = galley.size() + padding * 2.0;
+    let sense = if actionable {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(desired, sense);
+    ui.painter()
+        .rect_filled(rect, 10.0, ui.visuals().faint_bg_color);
+    ui.painter().galley(rect.min + padding, galley, text_color);
+    paint_row_focus(ui, &response, rect, 10.0, false);
+    let role = if actionable {
+        egui::accesskit::Role::Button
+    } else {
+        egui::accesskit::Role::Status
+    };
+    if let Some(details) = detail {
+        accessible_row_info(ui, &response, role, text, details, None);
+        response.on_hover_text(details).clicked()
+    } else {
+        response.widget_info(|| egui::WidgetInfo::labeled(role, response.enabled(), text.clone()));
+        false
     }
 }

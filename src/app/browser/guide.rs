@@ -1,5 +1,6 @@
 use super::state::{load_guide_example_action, BrowserAction, BrowserState};
 use super::GUIDE_ROW_HEIGHT;
+use crate::app::scheme::{accessible_row_child, accessible_row_info};
 use crate::help::guide::{
     self, GuideBlock, GuideDocument, GuideInline, GuideSearchHit, GuideSection,
 };
@@ -157,6 +158,7 @@ pub(super) fn guide_section_row(
 ) -> bool {
     let width = ui.available_width().max(1.0);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+    let meta = format!("{} · {}", hit.document_title, hit.topic);
     if ui.is_rect_visible(rect) {
         if selected {
             ui.painter()
@@ -165,7 +167,19 @@ pub(super) fn guide_section_row(
             ui.painter()
                 .rect_filled(rect, 4.0, ui.visuals().widgets.hovered.bg_fill);
         }
-        let mut child = ui.new_child(
+    }
+    accessible_row_info(
+        ui,
+        &response,
+        egui::accesskit::Role::ListItem,
+        hit.section_title.as_str(),
+        format!("{}\nClick to view section", meta),
+        Some(selected),
+    );
+    if ui.is_rect_visible(rect) {
+        let mut child = accessible_row_child(
+            ui,
+            &response,
             egui::UiBuilder::new()
                 .max_rect(rect.shrink2(egui::vec2(8.0, 4.0)))
                 .layout(egui::Layout::top_down(egui::Align::Min)),
@@ -190,9 +204,7 @@ pub(super) fn guide_section_row(
         );
         child.add(
             egui::Label::new(selected_color(
-                egui::RichText::new(format!("{} · {}", hit.document_title, hit.topic))
-                    .small()
-                    .weak(),
+                egui::RichText::new(meta.as_str()).small().weak(),
             ))
             .truncate()
             .selectable(false),

@@ -195,7 +195,7 @@ fn entry_card(
             if selected {
                 frame = frame.stroke(selected_card_stroke(ui.visuals()));
             }
-            frame.show(ui, |ui| {
+            let card = frame.show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.set_min_height((RAIL_HISTORY_ROW_HEIGHT - 20.0).max(0.0));
                 ui.horizontal(|ui| {
@@ -207,7 +207,8 @@ fn entry_card(
                                 .monospace()
                                 .strong(),
                         )
-                        .truncate(),
+                        .truncate()
+                        .show_tooltip_when_elided(false),
                     )
                     .on_hover_text(entry.input.as_str());
                 });
@@ -215,11 +216,16 @@ fn entry_card(
                     CalculationKind::RawSage => {
                         ui.horizontal(|ui| {
                             preview::raw_badge(ui, &registry.code_label(entry.backend));
-                            ui.label(
-                                egui::RichText::new(entry.sage_display.as_str())
-                                    .monospace()
-                                    .weak(),
-                            );
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(entry.sage_display.as_str())
+                                        .monospace()
+                                        .weak(),
+                                )
+                                .truncate()
+                                .show_tooltip_when_elided(false),
+                            )
+                            .on_hover_text(entry.sage_display.as_str());
                         });
                     }
                     _ => {
@@ -253,6 +259,7 @@ fn entry_card(
                     true,
                 );
             });
+            result_card::expose_outcome_status(ui, &card.response, &entry.outcome);
         },
     );
     result_request

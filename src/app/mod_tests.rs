@@ -114,12 +114,24 @@ fn rendered_texts(output: &egui::FullOutput) -> Vec<(String, egui::Rect)> {
     texts
 }
 
+fn has_header_notices(app: &LocalCasApp) -> bool {
+    app.settings_error.is_some()
+        || app.replay_warning.is_some()
+        || !app.registry.user_errors().is_empty()
+}
+
 fn render_header(
     ctx: &egui::Context,
     app: &mut LocalCasApp,
     size: egui::Vec2,
     events: Vec<egui::Event>,
 ) -> Vec<(String, egui::Rect)> {
+    if events.is_empty() && has_header_notices(app) {
+        let warm = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            egui::Panel::top("header").show(ui, |ui| app.header_ui(ui));
+        });
+        warm.drop_without_applying_deltas();
+    }
     let output = ctx.run_ui(raw_input(size, events), |ui| {
         egui::Panel::top("header").show(ui, |ui| app.header_ui(ui));
     });
@@ -319,6 +331,12 @@ fn render_rich_header(
     size: egui::Vec2,
     events: Vec<egui::Event>,
 ) -> (Vec<RenderedAppText>, Vec<AppRectFill>) {
+    if events.is_empty() && has_header_notices(app) {
+        let warm = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            egui::Panel::top("header").show(ui, |ui| app.header_ui(ui));
+        });
+        warm.drop_without_applying_deltas();
+    }
     let output = ctx.run_ui(raw_input(size, events), |ui| {
         egui::Panel::top("header").show(ui, |ui| app.header_ui(ui));
     });
@@ -1107,6 +1125,13 @@ fn chrome_texts(
     app: &mut LocalCasApp,
     size: egui::Vec2,
 ) -> Vec<(String, egui::Rect)> {
+    if has_header_notices(app) {
+        let warm = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            let available_width = ui.ctx().content_rect().width();
+            app.chrome_ui(ui, available_width);
+        });
+        warm.drop_without_applying_deltas();
+    }
     let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
         let available_width = ui.ctx().content_rect().width();
         app.chrome_ui(ui, available_width);
@@ -1683,7 +1708,7 @@ fn help_constants_catalog_button_opens_constants_tab_in_rail_and_desk() {
         app.settings.layout = layout;
         app.help_open = true;
         app.help_explicit_narrow = false;
-        let size = egui::vec2(1280.0, 6800.0);
+        let size = egui::vec2(1280.0, 7600.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let texts = expand_help_details_in_chrome(&ctx, &mut app, size);
         let pos = texts
@@ -1719,7 +1744,7 @@ fn guide_reference_help_button_opens_guide_tab_in_rail_and_desk() {
         app.settings.layout = layout;
         app.help_open = true;
         app.help_explicit_narrow = false;
-        let size = egui::vec2(1280.0, 6800.0);
+        let size = egui::vec2(1280.0, 7600.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let texts = expand_help_details_in_chrome(&ctx, &mut app, size);
         let pos = texts
@@ -11316,6 +11341,7 @@ fn user_manifest_load_errors_surface_in_header_settings_and_help_without_blockin
     app.config_dir = config.clone();
     app.registry = registry;
     let size = egui::vec2(1100.0, 760.0);
+    let _ = render_header(&ctx, &mut app, size, vec![]);
     let header = render_header(&ctx, &mut app, size, vec![]);
     let all: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
     assert!(
@@ -14703,6 +14729,13 @@ fn full_app_frame(
     size: egui::Vec2,
     events: Vec<egui::Event>,
 ) -> (Vec<(String, egui::Rect)>, Option<egui::Id>) {
+    if events.is_empty() && has_header_notices(app) {
+        let warm = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            let available_width = ui.ctx().content_rect().width();
+            app.chrome_ui(ui, available_width);
+        });
+        warm.drop_without_applying_deltas();
+    }
     let output = ctx.run_ui(raw_input(size, events), |ui| {
         let available_width = app.handle_global_shortcuts(ui.ctx());
         app.sync_tour_layout();
@@ -15344,5 +15377,1307 @@ fn desk_history_rows_activate_with_space_and_enter_when_focused() {
             input_has_focus(&ctx),
             "{key:?}: activating a history row must restore editor focus"
         );
+    }
+}
+
+fn render_chrome_accesskit_frame(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> (
+    egui::accesskit::TreeUpdate,
+    Vec<RenderedAppText>,
+    Vec<AppRectFill>,
+    Vec<AppRectStroke>,
+    Option<egui::Id>,
+) {
+    if events.is_empty() && has_header_notices(app) {
+        let warm = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            let available_width = ui.ctx().content_rect().width();
+            app.chrome_ui(ui, available_width);
+        });
+        warm.drop_without_applying_deltas();
+    }
+    let output = ctx.run_ui(raw_input(size, events), |ui| {
+        let available_width = ui.ctx().content_rect().width();
+        app.chrome_ui(ui, available_width);
+    });
+    let update = output
+        .platform_output
+        .accesskit_update
+        .clone()
+        .expect("accesskit update");
+    let (texts, fills) = rendered_app_text_and_fills(&output);
+    let mut strokes = Vec::new();
+    for clipped in &output.shapes {
+        collect_app_rect_strokes(&clipped.shape, &mut strokes);
+    }
+    let focused = ctx.memory(|memory| memory.focused());
+    output.drop_without_applying_deltas();
+    (update, texts, fills, strokes, focused)
+}
+
+fn desk_history_accesskit_app(ctx: &egui::Context) -> (LocalCasApp, egui::Vec2) {
+    ctx.enable_accesskit();
+    let size = egui::vec2(1200.0, 900.0);
+    let mut app = LocalCasApp::test_app(ctx);
+    set_test_scheme(ctx, &mut app, "high_contrast");
+    app.settings.layout = LayoutMode::Desk;
+    app.help_open = false;
+    let mut selected = terminal_entry(80);
+    selected.input = "2 + 5".to_string();
+    selected.sage_display = "2 + 5".to_string();
+    let mut earlier = terminal_entry(81);
+    earlier.input = "9 + 9".to_string();
+    earlier.sage_display = "9 + 9".to_string();
+    app.session = Session::new(vec![earlier, selected]);
+    app.session.select(Some(80));
+    set_editor_input_at(&mut app, "2 + 5", "2 + 5".len());
+    for _ in 0..2 {
+        let _ = render_chrome_accesskit_frame(ctx, &mut app, size, vec![]);
+    }
+    (app, size)
+}
+
+fn find_app_accesskit_node<'a>(
+    update: &'a egui::accesskit::TreeUpdate,
+    role: egui::accesskit::Role,
+    label: &str,
+) -> (egui::accesskit::NodeId, &'a egui::accesskit::Node) {
+    update
+        .nodes
+        .iter()
+        .find_map(|(id, node)| {
+            (node.role() == role && node.label() == Some(label)).then_some((*id, node))
+        })
+        .unwrap_or_else(|| {
+            let nodes: Vec<(egui::accesskit::Role, Option<String>)> = update
+                .nodes
+                .iter()
+                .map(|(_, node)| (node.role(), node.label().map(str::to_string)))
+                .collect();
+            panic!("missing accessible {role:?} {label:?}; nodes: {nodes:?}")
+        })
+}
+
+fn accesskit_action_event(
+    action: egui::accesskit::Action,
+    target_node: egui::accesskit::NodeId,
+) -> egui::Event {
+    egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+        action,
+        target_tree: egui::accesskit::TreeId::ROOT,
+        target_node,
+        data: None,
+    })
+}
+
+#[test]
+fn desk_history_rows_expose_accesskit_semantics_and_hide_visual_labels() {
+    let ctx = egui::Context::default();
+    let (mut app, size) = desk_history_accesskit_app(&ctx);
+    let (update, texts, fills, _strokes, _focused) =
+        render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let scheme = crate::app::scheme::scheme_by_id("high_contrast");
+    let selection_fill = crate::app::scheme::color32(scheme.ui.selection);
+    assert!(
+        fills.iter().any(|fill| {
+            fill.fill == selection_fill
+                && (fill.rect.height() - 28.0).abs() < 0.5
+                && fill.rect.width() > 100.0
+        }),
+        "selected history row must keep its selection fill"
+    );
+    assert!(texts.iter().any(|text| text.text == "2 + 5"));
+    assert!(texts.iter().any(|text| text.text == "9 + 9"));
+
+    for (label, selected, description) in [
+        (
+            "2 + 5",
+            true,
+            "2 + 5\nBackend: SageMath\nSage: 2 + 5\nStatus: Result",
+        ),
+        (
+            "9 + 9",
+            false,
+            "9 + 9\nBackend: SageMath\nSage: 9 + 9\nStatus: Result",
+        ),
+    ] {
+        let (_, node) = find_app_accesskit_node(&update, egui::accesskit::Role::ListItem, label);
+        assert!(
+            node.supports_action(egui::accesskit::Action::Focus),
+            "history row {label:?} must support Focus"
+        );
+        assert!(
+            node.supports_action(egui::accesskit::Action::Click),
+            "history row {label:?} must support Click"
+        );
+        assert_eq!(node.description(), Some(description));
+        assert_eq!(
+            node.is_selected(),
+            Some(selected),
+            "history row {label:?} selected state"
+        );
+        assert_eq!(
+            node.toggled(),
+            None,
+            "history row {label:?} must use explicit selected, not toggled"
+        );
+        assert!(
+            !node.children().is_empty(),
+            "history row {label:?} must own a hidden visual child subtree"
+        );
+        for child_id in node.children() {
+            let child = update
+                .nodes
+                .iter()
+                .find_map(|(node_id, child)| (*node_id == *child_id).then_some(child))
+                .unwrap_or_else(|| panic!("history row child {child_id:?} missing"));
+            assert!(
+                child.is_hidden(),
+                "history row {label:?} visual child {child_id:?} must be hidden"
+            );
+            let mut stack = vec![*child_id];
+            let mut labels = Vec::new();
+            while let Some(id) = stack.pop() {
+                if let Some((_, descendant)) =
+                    update.nodes.iter().find(|(node_id, _)| *node_id == id)
+                {
+                    if descendant.role() == egui::accesskit::Role::Label {
+                        labels.push(
+                            descendant
+                                .value()
+                                .or_else(|| descendant.label())
+                                .unwrap_or_default()
+                                .to_string(),
+                        );
+                    }
+                    stack.extend(descendant.children().iter().copied());
+                }
+            }
+            assert!(
+                labels.iter().any(|text| text == label),
+                "history row {label:?} hidden subtree must contain its visual label, got {labels:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn desk_history_rows_activate_via_accesskit_focus_keys_click_and_text_click() {
+    for key in [egui::Key::Space, egui::Key::Enter] {
+        let ctx = egui::Context::default();
+        let (mut app, size) = desk_history_accesskit_app(&ctx);
+        let (update, _, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let (row_id, _) =
+            find_app_accesskit_node(&update, egui::accesskit::Role::ListItem, "9 + 9");
+        let (_, texts, _, strokes, focused) = render_chrome_accesskit_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![accesskit_action_event(
+                egui::accesskit::Action::Focus,
+                row_id,
+            )],
+        );
+        assert_eq!(
+            focused.map(|id| id.accesskit_id()),
+            Some(row_id),
+            "{key:?}: AccessKit Focus must focus the unselected history row"
+        );
+        let row_text = texts
+            .iter()
+            .find(|text| text.text == "9 + 9")
+            .expect("unselected history row text");
+        let stroke = find_row_focus_stroke(&strokes, row_text, 28.0).unwrap_or_else(|| {
+            panic!("{key:?}: AccessKit focused history row missing focus stroke")
+        });
+        let scheme = crate::app::scheme::scheme_by_id("high_contrast");
+        assert_eq!(
+            stroke.color,
+            crate::app::scheme::color32(scheme.ui.accent),
+            "{key:?}: focused unselected history row stroke color"
+        );
+        // Let the editor's recent-lost-focus window from the AccessKit focus
+        // transfer elapse before sending the activation key.
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let _ = render_chrome_accesskit_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(key, egui::Modifiers::NONE)],
+        );
+        assert_eq!(
+            app.input, "9 + 9",
+            "{key:?} must activate the AccessKit-focused history row"
+        );
+        assert_eq!(
+            selected_entry(&app.session).map(|entry| entry.id),
+            Some(81),
+            "{key:?} must select the activated history row"
+        );
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        assert!(
+            input_has_focus(&ctx),
+            "{key:?}: activating a history row must restore editor focus"
+        );
+    }
+
+    let ctx = egui::Context::default();
+    let (mut app, size) = desk_history_accesskit_app(&ctx);
+    let (update, _, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let (row_id, _) = find_app_accesskit_node(&update, egui::accesskit::Role::ListItem, "9 + 9");
+    let _ = render_chrome_accesskit_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![accesskit_action_event(
+            egui::accesskit::Action::Click,
+            row_id,
+        )],
+    );
+    assert_eq!(
+        app.input, "9 + 9",
+        "AccessKit Click must activate history row"
+    );
+    assert_eq!(
+        selected_entry(&app.session).map(|entry| entry.id),
+        Some(81),
+        "AccessKit Click must select history row"
+    );
+
+    let ctx = egui::Context::default();
+    let (mut app, size) = desk_history_accesskit_app(&ctx);
+    let (_, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let pos = texts
+        .iter()
+        .find(|text| text.text == "9 + 9")
+        .map(|text| text.rect.center())
+        .expect("unselected history row text position");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, events);
+    }
+    assert_eq!(
+        app.input, "9 + 9",
+        "pointer click must activate history row"
+    );
+    assert_eq!(
+        selected_entry(&app.session).map(|entry| entry.id),
+        Some(81),
+        "pointer click must select history row"
+    );
+    let selecting = ctx
+        .plugin::<egui::text_selection::LabelSelectionState>()
+        .lock()
+        .has_selection();
+    assert!(
+        !selecting,
+        "pointer click on history row text must not start label selection"
+    );
+}
+
+fn outcome_status_entry(id: u64, input: &str, outcome: Outcome) -> HistoryEntry {
+    HistoryEntry {
+        input: input.to_string(),
+        sage_display: input.to_string(),
+        outcome,
+        ..terminal_entry(id)
+    }
+}
+
+fn outcome_status_entries() -> Vec<HistoryEntry> {
+    vec![
+        outcome_status_entry(90, "pending input", Outcome::Pending),
+        outcome_status_entry(
+            91,
+            "value input",
+            Outcome::Value {
+                latex: Some("7".to_string()),
+                text: "7".to_string(),
+                stdout: String::new(),
+            },
+        ),
+        outcome_status_entry(
+            92,
+            "plot input",
+            Outcome::Plot {
+                image_path: "missing-status-plot.png".into(),
+                background: [255, 255, 255],
+            },
+        ),
+        outcome_status_entry(
+            93,
+            "error input",
+            Outcome::Error {
+                message: "incompatible units".to_string(),
+            },
+        ),
+        outcome_status_entry(94, "cancelled input", Outcome::Cancelled),
+    ]
+}
+
+#[test]
+fn desk_history_rows_expose_accessible_outcome_status_for_every_outcome() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let size = egui::vec2(1200.0, 900.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    set_test_scheme(&ctx, &mut app, "high_contrast");
+    app.settings.layout = LayoutMode::Desk;
+    app.help_open = false;
+    app.session = Session::new(outcome_status_entries());
+    app.session.select(Some(94));
+    set_editor_input_at(&mut app, "cancelled input", "cancelled input".len());
+    for _ in 0..2 {
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    }
+    let (update, _, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    for (input, detail) in [
+        ("pending input", "Pending"),
+        ("value input", "Result"),
+        ("plot input", "Plot"),
+        ("error input", "Error: incompatible units"),
+        ("cancelled input", "Cancelled"),
+    ] {
+        let (_, node) = find_app_accesskit_node(&update, egui::accesskit::Role::ListItem, input);
+        let expected = format!("{input}\nBackend: SageMath\nSage: {input}\nStatus: {detail}");
+        assert_eq!(
+            node.description(),
+            Some(expected.as_str()),
+            "history row {input:?} must expose its outcome status"
+        );
+    }
+}
+
+#[test]
+fn rail_outcome_cards_expose_accessible_status_for_every_outcome() {
+    let cases = [
+        ("pending input", Outcome::Pending, "Pending", "Pending"),
+        (
+            "value input",
+            Outcome::Value {
+                latex: Some("7".to_string()),
+                text: "7".to_string(),
+                stdout: String::new(),
+            },
+            "Result",
+            "Result",
+        ),
+        (
+            "plot input",
+            Outcome::Plot {
+                image_path: "missing-status-plot.png".into(),
+                background: [255, 255, 255],
+            },
+            "Plot",
+            "Plot",
+        ),
+        (
+            "error input",
+            Outcome::Error {
+                message: "incompatible units".to_string(),
+            },
+            "Error",
+            "Error: incompatible units",
+        ),
+        (
+            "cancelled input",
+            Outcome::Cancelled,
+            "Cancelled",
+            "Cancelled",
+        ),
+    ];
+    for (index, (input, outcome, status, detail)) in cases.into_iter().enumerate() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let size = egui::vec2(1200.0, 900.0);
+        let mut app = LocalCasApp::test_app(&ctx);
+        set_test_scheme(&ctx, &mut app, "high_contrast");
+        app.settings.layout = LayoutMode::Rail;
+        app.help_open = false;
+        let id = 110 + index as u64;
+        app.session = Session::new(vec![outcome_status_entry(id, input, outcome)]);
+        app.session.select(Some(id));
+        set_editor_input_at(&mut app, input, input.len());
+        for _ in 0..2 {
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        }
+        let (update, _, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let (_, node) = find_app_accesskit_node(&update, egui::accesskit::Role::Status, status);
+        assert_eq!(
+            node.description(),
+            Some(detail),
+            "rail outcome card {input:?} must expose status detail"
+        );
+        assert!(
+            !node.is_hidden(),
+            "rail outcome card {input:?} status must not be hidden"
+        );
+    }
+}
+
+#[test]
+fn desk_history_and_result_header_render_distinct_status_glyphs_across_schemes_and_sizes() {
+    for scheme_id in ["high_contrast", "white_paper", "dark_laboratory"] {
+        let scheme = crate::app::scheme::scheme_by_id(scheme_id);
+        let colors = crate::app::scheme::status_colors(&scheme);
+        let expected = [
+            ("…", colors.pending),
+            ("●", colors.success),
+            ("▲", colors.plot),
+            ("×", colors.error),
+            ("○", colors.cancelled),
+        ];
+        for size in [egui::vec2(1100.0, 760.0), egui::vec2(720.0, 520.0)] {
+            let ctx = egui::Context::default();
+            let mut app = LocalCasApp::test_app(&ctx);
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.settings.layout = LayoutMode::Desk;
+            app.help_open = false;
+            app.session = Session::new(outcome_status_entries());
+            app.session.select(Some(94));
+            set_editor_input_at(&mut app, "cancelled input", "cancelled input".len());
+            for _ in 0..2 {
+                let _ = render_chrome_rich_focused(&ctx, &mut app, size, vec![]);
+            }
+            let (texts, _, _, _) = render_chrome_rich_focused(&ctx, &mut app, size, vec![]);
+            let rendered: std::collections::BTreeSet<&str> = expected
+                .iter()
+                .filter_map(|(glyph, _)| {
+                    texts
+                        .iter()
+                        .any(|text| text.text == *glyph)
+                        .then_some(*glyph)
+                })
+                .collect();
+            assert_eq!(
+                rendered.len(),
+                expected.len(),
+                "scheme {scheme_id} size {size:?}: every distinct outcome glyph must render; got {rendered:?}"
+            );
+            for (glyph, color) in expected {
+                let matching: Vec<&RenderedAppText> =
+                    texts.iter().filter(|text| text.text == glyph).collect();
+                assert!(
+                    matching.iter().any(|text| text.color == color),
+                    "scheme {scheme_id} size {size:?}: glyph {glyph:?} missing expected color {color:?}"
+                );
+                assert!(
+                    matching
+                        .iter()
+                        .all(|text| text.rect.height() <= 28.0 && text.rect.width() > 0.0),
+                    "scheme {scheme_id} size {size:?}: glyph {glyph:?} must fit the compact rows"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn inline_help_strip_exposes_full_text_via_accesskit_and_tooltip_without_focus_or_wrapping() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        for (size_label, size) in [
+            ("standard", egui::vec2(1100.0, 760.0)),
+            ("minimum", egui::vec2(720.0, 520.0)),
+            ("narrow", egui::vec2(360.0, 520.0)),
+        ] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let scheme = scheme_by_id("dark_laboratory");
+            apply_visuals(&ctx, &scheme);
+            let mut app = app_with_assist_constants(&ctx);
+            app.help_open = false;
+            app.settings.layout = layout;
+            warm_assist_input(&ctx, &mut app, layout, size);
+            set_editor_input_at(&mut app, "normal(0, 1, x)", 3);
+            for _ in 0..2 {
+                let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            }
+            let (update, texts, _, _, _) =
+                render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            let node = update
+                .nodes
+                .iter()
+                .find_map(|(_, node)| {
+                    (node.role() == egui::accesskit::Role::Label
+                        && node.value() == Some(INLINE_NORMAL_LINE)
+                        && node.description() == Some(INLINE_NORMAL_LINE))
+                    .then_some(node)
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{layout:?} {size_label}: inline strip missing full AccessKit text/description"
+                    )
+                });
+            assert!(
+                !node.supports_action(egui::accesskit::Action::Focus),
+                "{layout:?} {size_label}: inline strip must stay inert (no Focus)"
+            );
+            assert!(
+                !node.supports_action(egui::accesskit::Action::Click),
+                "{layout:?} {size_label}: inline strip must stay inert (no Click)"
+            );
+            assert!(
+                !node.is_hidden(),
+                "{layout:?} {size_label}: inline strip must be exposed to accessibility"
+            );
+            let strip = texts
+                .iter()
+                .find(|text| text.text == INLINE_NORMAL_LINE)
+                .unwrap_or_else(|| {
+                    panic!("{layout:?} {size_label}: inline strip was not rendered")
+                });
+            assert!(
+                strip.rect.height() <= 24.0,
+                "{layout:?} {size_label}: inline strip wrapped: {:?}",
+                strip.rect
+            );
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            assert!(
+                strip.rect.min.x >= screen.min.x - 1.0 && strip.rect.max.x <= screen.max.x + 1.0,
+                "{layout:?} {size_label}: inline strip escaped screen: {:?} vs {:?}",
+                strip.rect,
+                screen
+            );
+        }
+    }
+
+    let ctx = egui::Context::default();
+    ctx.all_styles_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(360.0, 520.0);
+    let mut app = app_with_assist_constants(&ctx);
+    app.help_open = false;
+    app.settings.layout = layout;
+    warm_assist_input(&ctx, &mut app, layout, size);
+    set_editor_input_at(&mut app, "normal(0, 1, x)", 3);
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    let strip_rect = inline_text_rect(&texts, INLINE_NORMAL_LINE)
+        .unwrap_or_else(|| panic!("narrow inline strip missing: {texts:?}"));
+    assert!(
+        strip_rect.height() <= 24.0,
+        "narrow inline strip must keep one row: {strip_rect:?}"
+    );
+    let mut hover_frames = Vec::new();
+    for _ in 0..3 {
+        let hovered = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![egui::Event::PointerMoved(strip_rect.center())],
+        );
+        hover_frames.push(
+            hovered
+                .into_iter()
+                .map(|(text, _)| text)
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert!(
+        hover_frames.iter().any(|frame| {
+            frame
+                .iter()
+                .filter(|text| text.as_str() == INLINE_NORMAL_LINE)
+                .count()
+                >= 2
+        }),
+        "hovering inline strip must show full-text tooltip; frames: {hover_frames:?}"
+    );
+}
+
+#[test]
+fn desk_long_history_and_result_header_inputs_stay_inside_window_with_full_accesskit_text() {
+    let long_input = format!("integrate({} + 1, x)", "sin(x)^2 + cos(x)^2 + ".repeat(8));
+    let long_code = format!("{} + 1", "sin(x)**2 + cos(x)**2 + ".repeat(8));
+    for size in [egui::vec2(1100.0, 760.0), egui::vec2(720.0, 520.0)] {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut app = LocalCasApp::test_app(&ctx);
+        set_test_scheme(&ctx, &mut app, "high_contrast");
+        app.settings.layout = LayoutMode::Desk;
+        app.help_open = false;
+        let mut entry = terminal_entry(401);
+        entry.input = long_input.clone();
+        entry.sage_display = long_code.clone();
+        app.session = Session::new(vec![entry]);
+        app.session.select(Some(401));
+        set_editor_input_at(&mut app, "1 + 1", 5);
+        for _ in 0..2 {
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        }
+        let (update, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let expected_description =
+            format!("{long_input}\nBackend: SageMath\nSage: {long_code}\nStatus: Result");
+        let (_, row) = find_app_accesskit_node(
+            &update,
+            egui::accesskit::Role::ListItem,
+            long_input.as_str(),
+        );
+        assert_eq!(row.description(), Some(expected_description.as_str()));
+        assert_eq!(row.is_selected(), Some(true));
+        let header_node = update
+            .nodes
+            .iter()
+            .find_map(|(_, node)| {
+                (node.role() == egui::accesskit::Role::Label
+                    && node.value() == Some(long_input.as_str())
+                    && node.description() == Some(long_input.as_str()))
+                .then_some(node)
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "size {size:?}: result header input missing full AccessKit label/description"
+                )
+            });
+        assert!(
+            !header_node.is_hidden(),
+            "size {size:?}: result header input must remain exposed"
+        );
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        for text in texts
+            .iter()
+            .filter(|text| text.text == long_input || text.text == "SageMath")
+        {
+            assert!(
+                text.rect.min.x >= screen.min.x - 1.0
+                    && text.rect.max.x <= screen.max.x + 1.0
+                    && text.rect.min.y >= screen.min.y - 1.0
+                    && text.rect.max.y <= screen.max.y + 1.0,
+                "size {size:?}: `{}` overflowed window: {:?} vs {:?}",
+                text.text,
+                text.rect,
+                screen
+            );
+        }
+        assert!(
+            texts.iter().filter(|text| text.text == "SageMath").count() >= 2,
+            "size {size:?}: result header badge must remain rendered; texts: {:?}",
+            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn raw_sage_preview_and_rail_history_truncate_with_full_accesskit_and_tooltip_text() {
+    let long_code = format!("{} + 1", "integrate(sin(x)^2, x) + ".repeat(6));
+    let history_input = format!("sage: {long_code} # history-input");
+    let history_display = format!("{long_code} # history-code");
+    let preview_input = format!("sage: {long_code} # live-preview");
+
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        for size in [egui::vec2(1100.0, 760.0), egui::vec2(720.0, 520.0)] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let mut app = LocalCasApp::test_app(&ctx);
+            set_test_scheme(&ctx, &mut app, "high_contrast");
+            app.settings.layout = layout;
+            app.help_open = false;
+            let mut entry = terminal_entry(402);
+            entry.kind = crate::mathlang::CalculationKind::RawSage;
+            entry.input = history_input.clone();
+            entry.sage_display = history_display.clone();
+            entry.latex = None;
+            entry.outcome = Outcome::Value {
+                latex: None,
+                text: "history result".to_string(),
+                stdout: String::new(),
+            };
+            app.session = Session::new(vec![entry]);
+            app.session.select(Some(402));
+            for _ in 0..2 {
+                let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            }
+            set_editor_input_at(&mut app, &preview_input, preview_input.len());
+            for _ in 0..2 {
+                let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            }
+            let (update, texts, _, _, _) =
+                render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            let compiled_display = app
+                .compiled_input
+                .as_ref()
+                .and_then(|(_, result)| result.as_ref().ok())
+                .map(|compiled| {
+                    assert!(
+                        matches!(compiled.kind, crate::mathlang::CalculationKind::RawSage),
+                        "{layout:?} {size:?}: preview fixture must be raw Sage"
+                    );
+                    compiled.sage_display.clone()
+                })
+                .unwrap_or_else(|| {
+                    panic!("{layout:?} {size:?}: raw Sage preview failed to compile")
+                });
+            let preview_text = texts
+                .iter()
+                .find(|text| text.text == compiled_display)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{layout:?} {size:?}: raw Sage preview text missing; texts: {:?}",
+                        texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+                    )
+                });
+            assert!(
+                preview_text.rect.height() <= 24.0,
+                "{layout:?} {size:?}: raw Sage preview must stay one row: {:?}",
+                preview_text.rect
+            );
+            assert!(
+                preview_text.rect.min.x >= -1.0 && preview_text.rect.max.x <= size.x + 1.0,
+                "{layout:?} {size:?}: raw Sage preview escaped width: {:?}",
+                preview_text.rect
+            );
+            assert!(
+                update.nodes.iter().any(|(_, node)| {
+                    node.role() == egui::accesskit::Role::Label
+                        && node.value() == Some(compiled_display.as_str())
+                        && node.description() == Some(compiled_display.as_str())
+                        && !node.is_hidden()
+                }),
+                "{layout:?} {size:?}: raw Sage preview missing full AccessKit text/description"
+            );
+            assert!(
+                update.nodes.iter().any(|(_, node)| {
+                    node.role() == egui::accesskit::Role::Label
+                        && node.value() == Some(history_input.as_str())
+                        && node.description() == Some(history_input.as_str())
+                        && !node.is_hidden()
+                }),
+                "{layout:?} {size:?}: history input missing full AccessKit text/description"
+            );
+            if layout == LayoutMode::Rail {
+                if let Some(input_text) = texts.iter().find(|text| text.text == history_input) {
+                    assert!(
+                        input_text.rect.min.x >= -1.0 && input_text.rect.max.x <= size.x + 1.0,
+                        "rail history input escaped width: {:?}",
+                        input_text.rect
+                    );
+                }
+                assert!(
+                    update.nodes.iter().any(|(_, node)| {
+                        node.role() == egui::accesskit::Role::Label
+                            && node.value() == Some(history_display.as_str())
+                            && node.description() == Some(history_display.as_str())
+                            && !node.is_hidden()
+                    }),
+                    "{size:?}: rail raw Sage history display missing full AccessKit text/description"
+                );
+                if let Some(history_display_text) =
+                    texts.iter().find(|text| text.text == history_display)
+                {
+                    assert!(
+                        history_display_text.rect.height() <= 24.0,
+                        "rail raw Sage history display must stay one row: {:?}",
+                        history_display_text.rect
+                    );
+                }
+            } else {
+                let (_, row) = find_app_accesskit_node(
+                    &update,
+                    egui::accesskit::Role::ListItem,
+                    history_input.as_str(),
+                );
+                let description = row.description().unwrap_or("");
+                assert!(
+                    description.contains(&history_display)
+                        && description.contains("Status: Result"),
+                    "{size:?}: desk history row missing full Sage code/status: {description:?}"
+                );
+            }
+        }
+    }
+
+    // Hover tooltips remain full text at narrow widths.
+    let ctx = egui::Context::default();
+    ctx.all_styles_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let size = egui::vec2(360.0, 900.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.settings.layout = LayoutMode::Rail;
+    app.help_open = false;
+    let mut entry = terminal_entry(403);
+    entry.kind = crate::mathlang::CalculationKind::RawSage;
+    entry.input = history_input.clone();
+    entry.sage_display = history_display.clone();
+    entry.latex = None;
+    entry.outcome = Outcome::Value {
+        latex: None,
+        text: "history result".to_string(),
+        stdout: String::new(),
+    };
+    app.session = Session::new(vec![entry]);
+    app.session.select(Some(403));
+    let _ = render_rail(&ctx, &mut app, size, vec![]);
+    let _ = render_rail(&ctx, &mut app, size, vec![]);
+    set_editor_input_at(&mut app, &preview_input, preview_input.len());
+    let _ = render_rail(&ctx, &mut app, size, vec![]);
+    let texts = render_rail(&ctx, &mut app, size, vec![]);
+    let compiled_display = app
+        .compiled_input
+        .as_ref()
+        .and_then(|(_, result)| result.as_ref().ok())
+        .map(|compiled| compiled.sage_display.clone())
+        .expect("raw Sage preview fixture");
+    let input_rect = texts
+        .iter()
+        .find(|(text, _)| text == &history_input)
+        .map(|(_, rect)| *rect)
+        .unwrap_or_else(|| {
+            panic!(
+                "rail history input text; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            )
+        });
+    let preview_rect = texts
+        .iter()
+        .find(|(text, _)| text == &compiled_display)
+        .map(|(_, rect)| *rect)
+        .expect("raw Sage preview text");
+    let mut input_hover_frames = Vec::new();
+    for _ in 0..3 {
+        let hovered = render_rail(
+            &ctx,
+            &mut app,
+            size,
+            vec![egui::Event::PointerMoved(input_rect.center())],
+        );
+        input_hover_frames.push(
+            hovered
+                .into_iter()
+                .map(|(text, _)| text)
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert!(
+        input_hover_frames.iter().any(|frame| {
+            frame
+                .iter()
+                .filter(|text| text.as_str() == history_input.as_str())
+                .count()
+                >= 2
+        }),
+        "rail history input tooltip must show full input; frames: {input_hover_frames:?}"
+    );
+    let mut preview_hover_frames = Vec::new();
+    for _ in 0..3 {
+        let hovered = render_rail(
+            &ctx,
+            &mut app,
+            size,
+            vec![egui::Event::PointerMoved(preview_rect.center())],
+        );
+        preview_hover_frames.push(
+            hovered
+                .into_iter()
+                .map(|(text, _)| text)
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert!(
+        preview_hover_frames.iter().any(|frame| {
+            frame
+                .iter()
+                .filter(|text| text.as_str() == compiled_display.as_str())
+                .count()
+                >= 2
+        }),
+        "raw Sage preview tooltip must show full code; frames: {preview_hover_frames:?}"
+    );
+}
+
+#[test]
+fn error_status_pill_opens_settings_with_pointer_keyboard_and_accesskit() {
+    for status in [
+        BackendStatus::Error(
+            "failed to find a SageMath interpreter: tried python3, python, /usr/bin/python"
+                .to_string(),
+        ),
+        BackendStatus::Error("worker crashed during initialization".to_string()),
+    ] {
+        let expected_text = crate::app::status_text_for_backend(BackendId::Sage, &status);
+        let expected_detail = status_detail(&status).expect("error detail").to_string();
+        assert!(
+            expected_text.contains("SageMath") && expected_text.contains("check Settings"),
+            "unexpected status text: {expected_text}"
+        );
+
+        for key in [egui::Key::Space, egui::Key::Enter] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let size = egui::vec2(720.0, 520.0);
+            let mut app = LocalCasApp::test_app(&ctx);
+            app.help_open = false;
+            app.status = status.clone();
+            for _ in 0..2 {
+                let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            }
+            let (update, _, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            let (node_id, node) = find_app_accesskit_node(
+                &update,
+                egui::accesskit::Role::Button,
+                expected_text.as_str(),
+            );
+            assert_eq!(
+                node.description(),
+                Some(expected_detail.as_str()),
+                "error pill {expected_text:?} must expose full detail"
+            );
+            assert!(
+                node.supports_action(egui::accesskit::Action::Focus),
+                "error pill {expected_text:?} must support Focus"
+            );
+            assert!(
+                node.supports_action(egui::accesskit::Action::Click),
+                "error pill {expected_text:?} must support Click"
+            );
+            let _ = render_chrome_accesskit_frame(
+                &ctx,
+                &mut app,
+                size,
+                vec![accesskit_action_event(
+                    egui::accesskit::Action::Focus,
+                    node_id,
+                )],
+            );
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            let _ = render_chrome_accesskit_frame(
+                &ctx,
+                &mut app,
+                size,
+                vec![assist_key(key, egui::Modifiers::NONE)],
+            );
+            assert!(
+                app.settings_open,
+                "{key:?} on focused error pill {expected_text:?} must open Settings"
+            );
+        }
+
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let size = egui::vec2(720.0, 520.0);
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.status = status.clone();
+        for _ in 0..2 {
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        }
+        let (update, _, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let (node_id, _) = find_app_accesskit_node(
+            &update,
+            egui::accesskit::Role::Button,
+            expected_text.as_str(),
+        );
+        let _ = render_chrome_accesskit_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![accesskit_action_event(
+                egui::accesskit::Action::Click,
+                node_id,
+            )],
+        );
+        assert!(
+            app.settings_open,
+            "AccessKit Click on error pill {expected_text:?} must open Settings"
+        );
+
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let size = egui::vec2(720.0, 520.0);
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.status = status.clone();
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let (_, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let pos = texts
+            .iter()
+            .find(|text| text.text == expected_text)
+            .map(|text| text.rect.center())
+            .unwrap_or_else(|| panic!("status pill text {expected_text:?} not rendered"));
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, events);
+        }
+        assert!(
+            app.settings_open,
+            "pointer click on error pill {expected_text:?} must open Settings"
+        );
+        assert!(
+            app.replay_warning.is_none(),
+            "opening Settings from status pill must not alter replay state"
+        );
+    }
+}
+
+#[test]
+fn non_error_status_pill_stays_non_actionable_and_exposes_visible_text() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let size = egui::vec2(1100.0, 760.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.status = BackendStatus::Ready {
+        version: "10.10".to_string(),
+    };
+    for _ in 0..2 {
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    }
+    let (update, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    assert!(texts.iter().any(|text| text.text == "● SageMath 10.10"));
+    let (_, node) =
+        find_app_accesskit_node(&update, egui::accesskit::Role::Status, "● SageMath 10.10");
+    assert!(
+        !node.supports_action(egui::accesskit::Action::Focus),
+        "ready status pill must stay non-focusable"
+    );
+    assert!(
+        !node.supports_action(egui::accesskit::Action::Click),
+        "ready status pill must stay non-clickable"
+    );
+    let pos = texts
+        .iter()
+        .find(|text| text.text == "● SageMath 10.10")
+        .map(|text| text.rect.center())
+        .expect("ready pill text");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, events);
+    }
+    assert!(
+        !app.settings_open,
+        "clicking a ready status pill must not open Settings"
+    );
+}
+
+#[test]
+fn replay_warning_shows_severity_detail_and_dismisses_with_keyboard_and_pointer() {
+    let long_warning = "The previous session could not be fully replayed because a pending assignment referenced a deleted backend helper; completed entries remain visible and unchanged";
+    for key in [egui::Key::Space, egui::Key::Enter] {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let size = egui::vec2(360.0, 520.0);
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.replay_warning = Some(long_warning.to_string());
+        for _ in 0..2 {
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        }
+        let (update, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        assert!(
+            texts.iter().any(|text| text.text.contains("Warning")),
+            "{key:?}: replay warning must show visible severity; texts: {:?}",
+            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+        );
+        assert!(
+            texts
+                .iter()
+                .any(|text| text.text == "Session state partially restored"),
+            "{key:?}: replay warning summary missing"
+        );
+        assert!(
+            texts.iter().any(|text| text.text == long_warning),
+            "{key:?}: replay warning detail must be visible without hover; texts: {:?}",
+            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+        );
+        assert!(
+            update.nodes.iter().any(|(_, node)| {
+                node.role() == egui::accesskit::Role::Label
+                    && node.value() == Some(long_warning)
+                    && !node.is_hidden()
+            }),
+            "{key:?}: replay warning detail must be exposed to accesskit"
+        );
+        let (dismiss_id, dismiss) =
+            find_app_accesskit_node(&update, egui::accesskit::Role::Button, "Dismiss");
+        assert!(
+            dismiss.supports_action(egui::accesskit::Action::Focus),
+            "{key:?}: Dismiss must be keyboard focusable"
+        );
+        assert!(
+            dismiss.supports_action(egui::accesskit::Action::Click),
+            "{key:?}: Dismiss must support click"
+        );
+        let _ = render_chrome_accesskit_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![accesskit_action_event(
+                egui::accesskit::Action::Focus,
+                dismiss_id,
+            )],
+        );
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let _ = render_chrome_accesskit_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(key, egui::Modifiers::NONE)],
+        );
+        assert_eq!(
+            app.replay_warning, None,
+            "{key:?} on focused Dismiss must clear replay warning"
+        );
+        let (_, after, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        assert!(
+            !after
+                .iter()
+                .any(|text| text.text == "Session state partially restored"),
+            "{key:?}: dismissed replay warning must stay hidden"
+        );
+    }
+
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let size = egui::vec2(720.0, 520.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.replay_warning = Some(long_warning.to_string());
+    let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let (_, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let pos = texts
+        .iter()
+        .find(|text| text.text == "Dismiss")
+        .map(|text| text.rect.center())
+        .expect("Dismiss button text");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, events);
+    }
+    assert_eq!(
+        app.replay_warning, None,
+        "pointer click on Dismiss must clear replay warning"
+    );
+}
+
+#[test]
+fn header_notices_wrap_and_stay_inside_narrow_windows_with_full_accesskit_text() {
+    let settings_error = "Could not save settings: permission denied while writing /home/example/.config/localcas/settings.json because the directory is read-only and the backup file could not be replaced; check file ownership and available disk space";
+    let replay_warning = "The previous session could not be fully replayed because a pending assignment referenced a missing custom backend helper and several dependent assignments were skipped while completed results remain visible";
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        for size in [
+            egui::vec2(1100.0, 760.0),
+            egui::vec2(720.0, 520.0),
+            egui::vec2(360.0, 1000.0),
+        ] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let dir = test_output_dir("header-notices-wrap");
+            let config = dir.join("config");
+            write_user_manifest(
+                &config,
+                "broken_manifest_with_a_very_long_file_name_for_header_wrapping.toml",
+                "schema_version = 2\n[backend]\nid = \"broken\"\n",
+            );
+            let registry = load_app_registry(&config);
+            let manifest_errors: Vec<String> = registry
+                .user_errors()
+                .iter()
+                .map(|error| error.to_string())
+                .collect();
+            assert!(!manifest_errors.is_empty());
+
+            let mut app = LocalCasApp::test_app(&ctx);
+            set_test_scheme(&ctx, &mut app, "high_contrast");
+            app.settings.layout = layout;
+            app.help_open = false;
+            app.config_dir = config;
+            app.registry = registry;
+            app.settings_error = Some(settings_error.to_string());
+            app.replay_warning = Some(replay_warning.to_string());
+            for _ in 0..2 {
+                let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            }
+            let (update, texts, _, _, _) =
+                render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            for label in ["Settings", "Examples", "Export", "Help", "Dismiss"] {
+                let text = texts
+                    .iter()
+                    .find(|text| text.text == label)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{layout:?} {size:?}: missing {label:?}; texts: {:?}",
+                            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+                        )
+                    });
+                assert!(
+                    text.rect.min.x >= screen.min.x - 1.0
+                        && text.rect.max.x <= screen.max.x + 1.0
+                        && text.rect.min.y >= screen.min.y - 1.0
+                        && text.rect.max.y <= screen.max.y + 1.0,
+                    "{layout:?} {size:?}: {label:?} escaped window: {:?} vs {:?}",
+                    text.rect,
+                    screen
+                );
+            }
+            for (name, full_text) in [
+                ("settings error", settings_error),
+                ("replay warning", replay_warning),
+            ] {
+                let text = texts
+                    .iter()
+                    .find(|text| text.text == full_text)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{layout:?} {size:?}: missing wrapped {name}; texts: {:?}",
+                            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+                        )
+                    });
+                assert!(
+                    text.rect.min.x >= screen.min.x - 1.0
+                        && text.rect.max.x <= screen.max.x + 1.0
+                        && text.rect.min.y >= screen.min.y - 1.0
+                        && text.rect.max.y <= screen.max.y + 1.0,
+                    "{layout:?} {size:?}: {name} escaped window: {:?}",
+                    text.rect
+                );
+                if size.x < 800.0 {
+                    assert!(
+                        text.rect.height() > 26.0,
+                        "{layout:?} {size:?}: {name} must wrap instead of truncating: {:?}",
+                        text.rect
+                    );
+                }
+                assert!(
+                    update.nodes.iter().any(|(_, node)| {
+                        node.role() == egui::accesskit::Role::Label
+                            && node.value() == Some(full_text)
+                            && !node.is_hidden()
+                    }),
+                    "{layout:?} {size:?}: {name} missing full accesskit text"
+                );
+            }
+            for (index, error) in manifest_errors.iter().enumerate() {
+                let text = texts
+                    .iter()
+                    .find(|text| text.text == *error)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{layout:?} {size:?}: manifest error {index} must be visible without hover; texts: {:?}",
+                            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+                        )
+                    });
+                assert!(
+                    text.rect.min.x >= screen.min.x - 1.0
+                        && text.rect.max.x <= screen.max.x + 1.0
+                        && text.rect.max.y <= screen.max.y + 1.0,
+                    "{layout:?} {size:?}: manifest error escaped window: {:?}",
+                    text.rect
+                );
+                assert!(
+                    update.nodes.iter().any(|(_, node)| {
+                        node.role() == egui::accesskit::Role::Label
+                            && node.value() == Some(error.as_str())
+                            && !node.is_hidden()
+                    }),
+                    "{layout:?} {size:?}: manifest error {index} missing full accesskit text"
+                );
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }

@@ -561,11 +561,14 @@ impl LocalCasApp {
                         help.text.push_str(&self.active_unsupported_message(feature));
                     }
                     ui.add_space(2.0);
-                    let strip = ui.add(
-                        egui::Label::new(egui::RichText::new(help.text()).weak())
-                            .truncate()
-                            .selectable(false),
-                    );
+                    let strip = ui
+                        .add(
+                            egui::Label::new(egui::RichText::new(help.text()).weak())
+                                .truncate()
+                                .selectable(false)
+                                .show_tooltip_when_elided(false),
+                        )
+                        .on_hover_text(help.text());
                     ui.ctx().data_mut(|data| {
                         data.insert_temp(inline_help_rect_id(), strip.rect);
                     });

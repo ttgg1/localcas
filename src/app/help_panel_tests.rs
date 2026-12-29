@@ -2512,6 +2512,156 @@ fn help_panel_quick_start_documents_cli_and_stdio_protocol() {
 }
 
 #[test]
+fn accessible_rows_status_truncation_and_header_notices_contract_is_documented() {
+    fn normalize(text: &str) -> String {
+        text.replace('`', "")
+            .replace("**", "")
+            .replace('-', " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    for (source, raw) in [
+        ("README.md", include_str!("../../README.md")),
+        ("AGENTS.md", include_str!("../../AGENTS.md")),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+        ),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+        ),
+        (
+            "docs/adr/0001-multiple-cas-backends.md",
+            include_str!("../../docs/adr/0001-multiple-cas-backends.md"),
+        ),
+    ] {
+        let text = normalize(raw);
+        for needle in [
+            "accesskit",
+            "selected state",
+            "visual child labels under a hidden accessibility subtree",
+            "scheme aware focus stroke",
+            "space/enter",
+            "text click",
+            "non color only",
+            "… pending",
+            "● result",
+            "▲ plot",
+            "× error",
+            "○ cancelled",
+            "role::status",
+            "error: <message>",
+            "status: <detail>",
+            "desk result header",
+            "desk result header and desk history rows",
+            "status/detail only",
+            "raw sage preview",
+            "rail history input",
+            "inline help strip",
+            "at most 24 px",
+            "fixed height examples",
+            "load →",
+            "copy typst failed: <message>",
+            "manifest errors (n)",
+            "⚠ warning:",
+            "dismiss replay warning",
+            "error status pills",
+            "open settings by click, enter, or space",
+            "non error",
+            "accessibility description",
+            "rail compact",
+            "help compact",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{source} missing accessible rows/status/truncation/notices needle {needle:?}"
+            );
+        }
+        for stale in ["hidden visual child labels", "result/value", "value/result"] {
+            assert!(
+                !text.contains(stale),
+                "{source} contains stale accessible wording {stale:?}"
+            );
+        }
+    }
+
+    let quick = normalize(crate::help::quick_start().note.expect("quick_start note"));
+    let functions = normalize(
+        crate::help::entry("functions")
+            .expect("functions entry")
+            .note
+            .expect("functions note"),
+    );
+    for (source, text) in [("quick_start note", &quick), ("functions note", &functions)] {
+        for needle in [
+            "accesskit roles",
+            "visual child labels under a hidden accessibility subtree",
+            "selected state",
+            "scheme aware focus stroke",
+            "space/enter",
+            "text click",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{source} missing accessible row contract needle {needle:?}"
+            );
+        }
+    }
+    for needle in [
+        "non color only",
+        "… pending",
+        "● result",
+        "▲ plot",
+        "× error",
+        "○ cancelled",
+        "role::status",
+        "desk result header and desk history rows",
+        "desk and rail expose accessible role::status",
+        "inline help strip",
+        "accessibility text",
+        "copy typst failed: <message>",
+        "⚠ warning:",
+        "dismiss replay warning",
+        "open settings by click",
+        "rail compact reservations",
+        "help compact layout",
+    ] {
+        assert!(
+            quick.contains(needle),
+            "quick_start note missing accessible status/notice needle {needle:?}"
+        );
+    }
+
+    let ctx = egui::Context::default();
+    let context = HelpContext::new("quick_start");
+    let mut actions = HelpActions::default();
+    let mut details = HelpDetailsState::default();
+    let size = egui::vec2(360.0, 20000.0);
+    let initial = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, vec![]);
+    let expanded = open_details(&ctx, &context, &mut actions, &mut details, size, initial);
+    let all = joined_texts(&expanded);
+    for needle in [
+        "Dismiss replay warning",
+        "Copy Typst failed: <message>",
+        "Role::Status",
+        "⚠ Warning:",
+    ] {
+        assert!(
+            all.contains(needle),
+            "expanded quick_start Help panel missing accessibility/notice copy {needle:?}"
+        );
+    }
+}
+
+#[test]
 fn wcag_contrast_and_selected_browser_row_contract_is_documented() {
     fn normalize(text: &str) -> String {
         text.replace('`', "")

@@ -269,6 +269,135 @@ fn compact_rail_failure_label_stays_single_row_while_desk_wraps() {
 }
 
 #[test]
+fn compact_rail_failure_exposes_full_error_via_accesskit_and_tooltip() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    ctx.all_styles_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let entry = sample_entry(22);
+    let mut typst = TypstManager::new();
+    typst.set_pandoc(Some("/nonexistent/localcas-pandoc".to_string()));
+    typst.request(&ctx, entry.id, "x^2");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        typst.poll(&ctx);
+        if matches!(typst.status(entry.id, "x^2"), Some(TypstStatus::Failed(_))) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for Typst failure"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let width = 180.0;
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 300.0));
+    let output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| {
+            ui.set_width(width);
+            copy_actions(
+                ui,
+                &entry,
+                Some("x^2"),
+                "fallback",
+                "out",
+                &mut typst,
+                true,
+                false,
+                crate::cas::registry::builtin_registry(),
+            );
+        },
+    );
+    let mut texts = Vec::new();
+    for clipped in &output.shapes {
+        collect_error_action_texts(&clipped.shape, &mut texts);
+    }
+    let (full, rect, elided) = texts
+        .iter()
+        .find(|(text, ..)| text.starts_with("Copy Typst failed: "))
+        .cloned()
+        .unwrap_or_else(|| panic!("missing compact failure label; texts: {texts:?}"));
+    assert!(elided, "narrow compact failure label must elide: {full:?}");
+    assert!(
+        full.contains("/nonexistent/localcas-pandoc"),
+        "full error label: {full:?}"
+    );
+    assert!(
+        rect.min.x >= screen.min.x - 1.0 && rect.max.x <= screen.max.x + 1.0,
+        "compact failure label escaped narrow row: {rect:?} vs {screen:?}"
+    );
+    let update = output
+        .platform_output
+        .accesskit_update
+        .clone()
+        .expect("accesskit update");
+    let node = update
+        .nodes
+        .iter()
+        .find_map(|(_, node)| {
+            (node.role() == egui::accesskit::Role::Label && node.value() == Some(full.as_str()))
+                .then_some(node)
+        })
+        .unwrap_or_else(|| panic!("missing full compact failure label in accesskit tree"));
+    assert_eq!(node.description(), Some(full.as_str()));
+    output.drop_without_applying_deltas();
+
+    let pos = rect.center();
+    let mut hover_frames = Vec::new();
+    for _ in 0..3 {
+        let hovered = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                events: vec![egui::Event::PointerMoved(pos)],
+                ..Default::default()
+            },
+            |ui| {
+                ui.set_width(width);
+                copy_actions(
+                    ui,
+                    &entry,
+                    Some("x^2"),
+                    "fallback",
+                    "out",
+                    &mut typst,
+                    true,
+                    false,
+                    crate::cas::registry::builtin_registry(),
+                );
+            },
+        );
+        let mut visible = Vec::new();
+        for clipped in &hovered.shapes {
+            collect_error_action_texts(&clipped.shape, &mut visible);
+        }
+        hovered.drop_without_applying_deltas();
+        hover_frames.push(
+            visible
+                .into_iter()
+                .map(|(text, _, _)| text)
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert!(
+        hover_frames.iter().any(|frame| {
+            frame
+                .iter()
+                .filter(|text| text.as_str() == full.as_str())
+                .count()
+                >= 2
+        }),
+        "hovering compact failure must show full error tooltip; frames: {hover_frames:?}"
+    );
+}
+
+#[test]
 fn show_steps_action_is_limited_to_completed_value_integrals() {
     let mut entry = sample_entry(30);
     entry.input = "int x^2 dx".to_string();
@@ -824,6 +953,149 @@ fn copy_actions_labels_and_copied_code_follow_entry_backend() {
                 crate::cas::registry::builtin_registry(),
             );
         });
+    }
+}
+
+fn collect_status_texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Color32, bool)>) {
+    match shape {
+        egui::Shape::Text(text) => {
+            let section = text.galley.job.sections.first();
+            let section_color = section
+                .map(|section| section.format.color)
+                .filter(|color| *color != egui::Color32::PLACEHOLDER);
+            let color = text
+                .override_text_color
+                .or(section_color)
+                .unwrap_or(text.fallback_color);
+            out.push((text.galley.text().to_string(), color, text.galley.elided));
+        }
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_status_texts(shape, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn outcome_status_glyphs_are_distinct_supported_and_accessible_for_all_outcomes() {
+    let outcomes = [
+        (Outcome::Pending, "…", "Pending", "Pending"),
+        (
+            Outcome::Value {
+                latex: Some("7".to_string()),
+                text: "7".to_string(),
+                stdout: String::new(),
+            },
+            "●",
+            "Result",
+            "Result",
+        ),
+        (
+            Outcome::Plot {
+                image_path: "plot.png".into(),
+                background: [0, 0, 0],
+            },
+            "▲",
+            "Plot",
+            "Plot",
+        ),
+        (
+            Outcome::Error {
+                message: "incompatible units".to_string(),
+            },
+            "×",
+            "Error",
+            "Error: incompatible units",
+        ),
+        (Outcome::Cancelled, "○", "Cancelled", "Cancelled"),
+    ];
+    let glyphs: std::collections::BTreeSet<&str> = outcomes
+        .iter()
+        .map(|(outcome, ..)| outcome_status_glyph(outcome))
+        .collect();
+    assert_eq!(
+        glyphs.len(),
+        outcomes.len(),
+        "every outcome must have a distinct status glyph: {glyphs:?}"
+    );
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    for (outcome, glyph, label, _) in &outcomes {
+        assert_eq!(outcome_status_glyph(outcome), *glyph);
+        assert_eq!(outcome_status_label(outcome), *label);
+        let ch = glyph.chars().next().expect("glyph char");
+        assert!(
+            ctx.fonts_mut(|fonts| { fonts.has_glyph(&egui::FontId::monospace(13.0), ch) }),
+            "outcome glyph {glyph:?} is missing from the default monospace font"
+        );
+    }
+
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(240.0, 80.0));
+    for scheme in crate::app::scheme::all_schemes() {
+        crate::app::scheme::apply_visuals(&ctx, scheme);
+        let colors = crate::app::scheme::status_colors(scheme);
+        for (outcome, glyph, label, detail) in &outcomes {
+            let expected_color = match outcome {
+                Outcome::Pending => colors.pending,
+                Outcome::Value { .. } => colors.success,
+                Outcome::Plot { .. } => colors.plot,
+                Outcome::Error { .. } => colors.error,
+                Outcome::Cancelled => colors.cancelled,
+            };
+            let output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| {
+                    ui.set_width(200.0);
+                    let _ = status_dot(ui, outcome, scheme);
+                },
+            );
+            let mut rendered = Vec::new();
+            for clipped in &output.shapes {
+                collect_status_texts(&clipped.shape, &mut rendered);
+            }
+            assert!(
+                rendered.iter().any(|(text, color, elided)| {
+                    text == glyph && *color == expected_color && !*elided
+                }),
+                "scheme {}: status glyph {glyph:?} for {label} missing or wrong color {expected_color:?}; rendered {rendered:?}",
+                scheme.id
+            );
+            let update = output
+                .platform_output
+                .accesskit_update
+                .clone()
+                .expect("accesskit update");
+            let node = update
+                .nodes
+                .iter()
+                .find_map(|(_, node)| {
+                    (node.role() == egui::accesskit::Role::Status && node.label() == Some(*label))
+                        .then_some(node)
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "scheme {}: missing accessible status {label:?}; nodes: {:?}",
+                        scheme.id,
+                        update
+                            .nodes
+                            .iter()
+                            .map(|(_, node)| (node.role(), node.label()))
+                            .collect::<Vec<_>>()
+                    )
+                });
+            assert_eq!(
+                node.description(),
+                Some(*detail),
+                "scheme {}: status description for {label}",
+                scheme.id
+            );
+            output.drop_without_applying_deltas();
+        }
     }
 }
 

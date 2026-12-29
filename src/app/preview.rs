@@ -49,11 +49,18 @@ fn show_math_limited(
         }
         MathTextureState::Pending => ui.weak("Typesetting…").rect,
         MathTextureState::Failed => {
-            if fallback.trim().is_empty() {
-                ui.monospace(latex).rect
+            let text = if fallback.trim().is_empty() {
+                latex
             } else {
-                ui.monospace(fallback).rect
-            }
+                fallback
+            };
+            ui.add(
+                egui::Label::new(egui::RichText::new(text).monospace())
+                    .truncate()
+                    .show_tooltip_when_elided(false),
+            )
+            .on_hover_text(text)
+            .rect
         }
     }
 }
@@ -84,6 +91,19 @@ pub fn math_or_fallback_limited(
     show_math_limited(ui, renderer, latex, fallback, style, max_height)
 }
 
+fn truncated_preview_label(
+    ui: &mut egui::Ui,
+    text: &str,
+    rich_text: egui::RichText,
+) -> egui::Response {
+    ui.add(
+        egui::Label::new(rich_text)
+            .truncate()
+            .show_tooltip_when_elided(false),
+    )
+    .on_hover_text(text)
+}
+
 fn show_compiled_input_preview(
     ui: &mut egui::Ui,
     renderer: &mut MathRenderer,
@@ -99,7 +119,9 @@ fn show_compiled_input_preview(
             CalculationKind::RawSage => {
                 ui.horizontal(|ui| {
                     raw_badge(ui, raw_badge_label);
-                    ui.label(
+                    truncated_preview_label(
+                        ui,
+                        compiled.sage_display.as_str(),
                         egui::RichText::new(compiled.sage_display.as_str())
                             .monospace()
                             .strong(),
@@ -112,7 +134,9 @@ fn show_compiled_input_preview(
                 if let Some(latex) = compiled.latex.as_deref() {
                     math_or_fallback(ui, renderer, latex, latex, style)
                 } else {
-                    ui.label(
+                    truncated_preview_label(
+                        ui,
+                        compiled.sage_display.as_str(),
                         egui::RichText::new(compiled.sage_display.as_str())
                             .monospace()
                             .strong(),

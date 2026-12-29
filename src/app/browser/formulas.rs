@@ -1,6 +1,6 @@
 use super::state::{BrowserAction, BrowserState, FormulaEditor};
 use super::{insert_formula_action, FORMULA_ROW_HEIGHT, FORMULA_TYPST_ID, TYPST_CONVERTING_STATUS};
-use crate::app::scheme::paint_row_focus;
+use crate::app::scheme::{accessible_row_child, accessible_row_info, paint_row_focus};
 use crate::app::typst::{TypstOutcome, TypstStatus};
 use crate::formulas::{
     self, formula_insert_input, Formula, FormulaVariable, ValidationError, LEVELS,
@@ -52,6 +52,14 @@ pub(super) fn formula_row(
 ) -> bool {
     let width = ui.available_width().max(1.0);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+    let meta = format!("{} · {}", formula.subject, formula.topic);
+    let mut accessible_description = format!("{}\n{}", meta, formula.description);
+    if favorite {
+        accessible_description.push_str("\nFavorite");
+    }
+    if custom {
+        accessible_description.push_str("\nCustom formula");
+    }
     if ui.is_rect_visible(rect) {
         if selected {
             ui.painter()
@@ -60,7 +68,19 @@ pub(super) fn formula_row(
             ui.painter()
                 .rect_filled(rect, 4.0, ui.visuals().widgets.hovered.bg_fill);
         }
-        let mut child = ui.new_child(
+    }
+    accessible_row_info(
+        ui,
+        &response,
+        egui::accesskit::Role::ListItem,
+        formula.title.as_str(),
+        accessible_description,
+        Some(selected),
+    );
+    if ui.is_rect_visible(rect) {
+        let mut child = accessible_row_child(
+            ui,
+            &response,
             egui::UiBuilder::new()
                 .max_rect(rect.shrink2(egui::vec2(8.0, 4.0)))
                 .layout(egui::Layout::top_down(egui::Align::Min)),
@@ -95,11 +115,9 @@ pub(super) fn formula_row(
             }
         });
         child.add(
-            egui::Label::new(selected_color(
-                egui::RichText::new(format!("{} · {}", formula.subject, formula.topic)).small(),
-            ))
-            .truncate()
-            .selectable(false),
+            egui::Label::new(selected_color(egui::RichText::new(meta.as_str()).small()))
+                .truncate()
+                .selectable(false),
         );
     }
     let response = response.on_hover_text(format!("{}\n{}", formula.title, formula.description));

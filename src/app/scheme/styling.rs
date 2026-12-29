@@ -153,6 +153,51 @@ pub fn paint_row_focus(
     );
 }
 
+/// Apply accessible semantics to a custom-painted interactive row.
+///
+/// Call before [`egui::Response::on_hover_text`] so the row's AccessKit node
+/// exists before hover descriptions are attached. `selected` sets AccessKit's
+/// explicit `selected` property directly; egui's `WidgetInfo::selected` maps
+/// to `toggled` instead.
+pub fn accessible_row_info(
+    ui: &egui::Ui,
+    response: &egui::Response,
+    role: egui::accesskit::Role,
+    label: impl Into<String>,
+    description: impl Into<String>,
+    selected: Option<bool>,
+) {
+    let label = label.into();
+    let info_label = label.clone();
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(role, response.enabled(), info_label.clone()));
+    let description = description.into();
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_description(description);
+        if let Some(selected) = selected {
+            node.set_selected(selected);
+        }
+    });
+}
+
+/// Create a child UI for a custom row whose visual labels are hidden from
+/// AccessKit, avoiding duplicate screen-reader output under the row node.
+///
+/// The child is attached to the row's AccessKit node; hiding that container
+/// hides its label descendants from assistive technologies.
+pub fn accessible_row_child(
+    ui: &mut egui::Ui,
+    response: &egui::Response,
+    builder: egui::UiBuilder,
+) -> egui::Ui {
+    let child = ui.new_child(builder.accessibility_parent(response.id));
+    let id = child.unique_id();
+    child
+        .ctx()
+        .accesskit_node_builder(id, |node| node.set_hidden());
+    child
+}
+
 /// Apply a scheme to the egui context's dark and light styles.
 ///
 /// Idempotent: called every frame from the active scheme.
