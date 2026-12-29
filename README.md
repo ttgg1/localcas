@@ -589,14 +589,15 @@ network access.
 | session replay after cancel or restart | yes | yes | yes | yes | yes | yes | yes |
 | advanced Sage-only helpers | yes | no | no | no | no | no | no |
 
-Structured plot data for the interactive plot window is emitted only by the
-SageMath worker for friendly plot requests: it extracts bounded series
-(`xdata`/`ydata`, at most 16 series and 20,000 points per series, finite points
-only), applies optional `plot_params` overrides in an isolated scope that never
-leaks into session assignments/replay, and still writes the PNG. Non-Sage
-backends have `plots` unavailable and reject plot input before dispatch; custom
-workers that omit optional `plot_data` and raw `sage:` plots fall back to legacy
-PNG-only result cards. The Settings capability summary and the Help panel's readable capability limits
+Among built-in backends, structured plot data for the interactive plot window
+is emitted only by the SageMath worker for friendly plot requests: it extracts
+bounded series (`xdata`/`ydata`, at most 16 series and 20,000 points per
+series, finite points only), applies optional `plot_params` overrides in an
+isolated scope that never leaks into session assignments/replay, and still
+writes the PNG. Built-in non-Sage backends have `plots` unavailable and reject
+plot input before dispatch; custom JSON-lines workers with `plots = true` may
+optionally emit structured `plot_data`, while custom workers that omit optional
+`plot_data` and raw `sage:` plots fall back to legacy PNG-only result cards. The Settings capability summary and the Help panel's readable capability limits
 (inside expanded **Details**) are derived from the same capability metadata as
 this table (GNU Octave's and Julia's capabilities come from their built-in
 manifests). SymPy, Maxima, Qalculate!,

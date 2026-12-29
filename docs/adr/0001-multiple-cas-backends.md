@@ -395,7 +395,9 @@ populated. No other dependency is added and runtime remains offline.
   **Open interactive plot** beside **Copy Sage** only when the entry is a
   completed friendly plot with structured data or valid cached data. Pending,
   cancelled, error, raw `sage:` plot, legacy/custom raster-only, and
-  missing/corrupt cache entries never open an empty interactive window;
+  missing/corrupt cache entries on disk load after restart or when that entry's
+  data is not already loaded in memory never open an empty interactive window
+  (loaded data stays in memory and a successful resample rewrites the cache);
   unavailable actions are disabled with a tooltip reason and the legacy PNG
   card remains. Opening/raising windows and all copy actions never submit a
   bridge request or mutate history, selection, or editor input.

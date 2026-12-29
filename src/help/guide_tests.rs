@@ -3436,12 +3436,17 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
         "changes a parameter value",
         "temporary png",
         "defaults does not reschedule",
+        "missing/corrupt cache entries on disk load after restart or when that entry's data is not already loaded in memory",
     ] {
         assert!(
             plots.contains(needle),
             "docs/guide/plots-and-numerics.md missing interactive plot needle {needle:?}"
         );
     }
+    assert!(
+        !plots.contains("missing/corrupt cache entries, while pending"),
+        "docs/guide/plots-and-numerics.md must qualify missing/corrupt cache gating by restart/loaded-memory state"
+    );
 
     let getting_started = plain(include_str!("../../docs/guide/getting-started.md"));
     for needle in [
@@ -3499,6 +3504,8 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
         "after restart",
         "loaded in memory",
         "rewrites the cache",
+        "missing/corrupt cache entries on disk load after restart or when that entry's data is not already loaded in memory",
+        "files are ignored on disk load after restart or when that entry's data is not already loaded in memory, while loaded data stays in memory and a successful resample rewrites the cache",
     ] {
         assert!(
             browser.contains(needle),
@@ -3508,6 +3515,14 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
     assert!(
         !browser.contains("also follow the active scheme live"),
         "docs/guide/browser-settings-export.md must not duplicate the live-scheme window sentence"
+    );
+    assert!(
+        !browser.contains("missing/corrupt cache entries never open an interactive window"),
+        "docs/guide/browser-settings-export.md must qualify missing/corrupt cache gating by restart/loaded-memory state"
+    );
+    assert!(
+        !browser.contains("missing, corrupt, wrong-version, or oversized files are ignored."),
+        "docs/guide/browser-settings-export.md must qualify cache ignore behavior by restart/loaded-memory state"
     );
 
     let raw = plain(include_str!("../../docs/guide/raw-sage-and-diagnostics.md"));

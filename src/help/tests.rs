@@ -6482,6 +6482,16 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
         }
     }
 
+    for needle in [
+        "among built-in backends, structured plot data for the interactive plot window is emitted only by the sagemath worker",
+        "built-in non-sage backends have plots unavailable",
+        "custom json-lines workers with plots = true may optionally emit structured plot_data",
+    ] {
+        assert!(
+            readme.contains(needle),
+            "README.md missing structured plot data backend needle {needle:?}"
+        );
+    }
     assert!(
         !readme.contains("cleanup on completion/error/close/backend switch"),
         "README must not claim temp resample PNG cleanup on window close"
@@ -6489,6 +6499,20 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
     assert!(
         !readme.contains("only the built-in sagemath worker emits structured plot data"),
         "README must qualify structured plot data support for custom workers"
+    );
+    let readme_claim = "emitted only by the sagemath worker for friendly plot requests";
+    let readme_claim_index = readme
+        .find(readme_claim)
+        .expect("README must document SageMath structured plot emission");
+    assert!(
+        readme[..readme_claim_index].ends_with(
+            "among built-in backends, structured plot data for the interactive plot window is "
+        ),
+        "README structured plot data claim must be qualified to built-in backends"
+    );
+    assert!(
+        !readme.contains("non-sage backends have plots unavailable and reject plot input before dispatch; custom workers"),
+        "README must distinguish built-in non-Sage backends from custom plot_data workers"
     );
 
     let adr = plain(include_str!("../../docs/adr/0001-multiple-cas-backends.md"));
@@ -6528,6 +6552,7 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
         "tooltip",
         "after restart",
         "not already loaded in memory",
+        "missing/corrupt cache entries on disk load after restart or when that entry's data is not already loaded in memory",
         "rewrites the cache",
         "may optionally emit",
         "changes a parameter value",
@@ -6542,6 +6567,10 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
     assert!(
         !adr.contains("deleting or corrupting the cache degrades to legacy png result cards,"),
         "ADR must qualify cache deletion/corruption PNG fallback by loaded-memory/restart state"
+    );
+    assert!(
+        !adr.contains("missing/corrupt cache entries never open an empty interactive window"),
+        "ADR must qualify missing/corrupt cache gating by restart/loaded-memory state"
     );
     assert!(
         !adr.contains("only the built-in sagemath worker emits structured plot data"),
