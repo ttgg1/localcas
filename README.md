@@ -2174,16 +2174,21 @@ Details worth knowing:
     at the button (clicking again toggles it closed) with a search field and
     rows reusing the offline unit picker metadata, grouped by category and
     filtered to dimension-compatible units only, with signature, description,
-    and example hover metadata and selected-row details. Choosing a row submits
+    and example hover metadata and selected-row details. The search field
+    takes focus when the picker opens and exposes a persistent accessible name
+    and description, so typing filters, `Up`/`Down` move the highlighted row
+    and scroll it into view, and `Enter` accepts without a pointer click;
+    selected-row metadata renders outside the scrolling list so it stays
+    visible in long lists and narrow windows. Choosing a row submits
     `source to unit` (for example `5 m to ft` from `5 m`) as a new pending,
-    selected history entry through the normal bridge path; the editor input,
-    diagnostics, assist popup, and focus are untouched. Escape dismisses the
-    picker without clearing editor input or disturbing the editor assist
-    popup; an outside click, new submission, selection change, or entry
-    invalidation (entry removed, outcome no longer a value, raw/plot kind,
-    action mismatch, or no compatible rows) also closes it. The picker is
-    clamped inside narrow windows and works in Rail and Desk layouts and active
-    light/dark/editor color schemes.
+    selected history entry through the normal bridge path; editor input,
+    diagnostics, and assist popups stay untouched, and editor focus returns on
+    close. Escape dismisses the picker without clearing editor input or
+    disturbing the editor assist popup; an outside click, new submission,
+    selection change, or entry invalidation (entry removed, outcome no longer a
+    value, raw/plot kind, action mismatch, or no compatible rows) also closes
+    it. The picker is clamped inside narrow windows and works in Rail and Desk
+    layouts and active light/dark/editor color schemes.
   - **Matrices** with a known unit-free shape offer matrix actions after
     deriving `command(source)` from the input expression (or the right-hand
     side of an assignment): square matrices offer `det`, `inverse`,
@@ -3333,17 +3338,24 @@ the Help button still opens this full contextual Help panel.
   `Ctrl+Space` opens the ranked assist popup when the editor is focused and no
   popup is open; while a popup is open, `Tab` or a mouse click accepts the
   highlighted suggestion, `Shift+Tab` selects the previous row, `Up`/`Down`
-  move the selection, and typing filters the open list. With no popup open,
-  `Tab` and `Shift+Tab` move keyboard focus out of the editor through the
+  move the selection and scroll the highlighted row into view, and typing
+  filters the open list. Selected-row metadata renders outside the scrolling
+  rows so it stays visible in long lists and narrow windows. With no popup
+  open, `Tab` and `Shift+Tab` move keyboard focus out of the editor through the
   native egui traversal order, and `Up`/`Down` recall history. `Esc` dismisses
   the guided tour first, then an open result-card **Convert to…** picker
   without clearing editor input or the assist/completion popup, then the
   assist/completion popup, then clears editor input; Escape handling is gated
   to the focused editor or an active popup so pressing it on another focused
-  control never clears or steals editor focus. Popups work in both layouts,
-  active color schemes, and narrow windows. Quick-fix buttons are ordinary
-  clickable controls, not autocompletion rows or popups, so they never change
-  this `Esc` precedence or keyboard selection behavior.
+  control never clears or steals editor focus. The result-card **Convert to…**
+  picker is separate: opening focuses its search field (persistent accessible
+  name and description), typing filters, `Up`/`Down` move and scroll the
+  highlighted compatible row into view, `Enter` accepts it, `Esc` closes it
+  without clearing editor input or disturbing the assist popup and restores
+  editor focus, and outside click or toggling closes it. Popups work in both
+  layouts, active color schemes, and narrow windows. Quick-fix buttons are
+  ordinary clickable controls, not autocompletion rows or popups, so they
+  never change this `Esc` precedence or keyboard selection behavior.
 - **Layout and display**: popups are non-blocking and work in both the REPL +
   help rail and Calculator desk layouts, active light/dark/editor color
   schemes, and narrow windows (clamped horizontally inside the window so rows
@@ -3351,11 +3363,15 @@ the Help button still opens this full contextual Help panel.
   narrow Rail and Desk cards and remain clickable without clipping; the
   **Convert to…** picker is anchored to its button, clamped inside the window,
   uses the shared compatible-unit rows, and closes on Escape, outside click,
-  toggling, new submission, selection change, or entry invalidation. Clicking
-  next-step actions or selecting a conversion unit preserves editor input,
-  diagnostics, inline help, assist popups, and focus; derived entries submit
-  through the normal bridge path and display worker errors in the new history
-  entry while the worker survives.
+  toggling, new submission, selection change, or entry invalidation. In both
+  editor popups and the **Convert to…** picker, keyboard selection keeps the
+  highlighted row scrolled into view and its metadata remains visible outside
+  the scrolling list; the Convert picker search accepts keyboard input on open
+  with a persistent accessible name and description. Clicking next-step actions
+  or selecting a conversion unit preserves editor input, diagnostics, inline
+  help, and assist popups, and restores editor focus on close; derived entries
+  submit through the normal bridge path and display worker errors in the new
+  history entry while the worker survives.
 
 When the cursor is on or immediately adjacent to a recognized token, the inline
 help strip reads, for example:
@@ -3429,11 +3445,11 @@ and clamps the step index safely; changing color scheme re-themes the callout.
 
 | Key | Action |
 |---|---|
-| `Enter` | Evaluate input (queued if another calculation is running); always evaluates even while a popup is open; in the result-card **Convert to…** search (when its search field has focus), accepts the highlighted compatible unit |
-| `Esc` | Close Settings (also via backdrop click) and return focus to the editor if Settings is open; otherwise dismiss the guided tour if active (persists completion and restores editor focus); otherwise dismiss the result-card **Convert to…** picker if open (without clearing editor input or the assist popup); otherwise dismiss the assist/completion popup if open; otherwise clear input when the editor is focused (Escape from other focused controls does not clear or steal editor focus) |
+| `Enter` | Evaluate input (queued if another calculation is running); always evaluates even while a popup is open; while the result-card **Convert to…** picker is open (its search field takes focus on open), accepts the highlighted compatible unit |
+| `Esc` | Close Settings (also via backdrop click) and return focus to the editor if Settings is open; otherwise dismiss the guided tour if active (persists completion and restores editor focus); otherwise dismiss the result-card **Convert to…** picker if open (without clearing editor input or the assist popup, restoring editor focus); otherwise dismiss the assist/completion popup if open; otherwise clear input when the editor is focused (Escape from other focused controls does not clear or steal editor focus) |
 | `Alt+Left` / `Alt+Right` | While the guided tour is active, go to the previous / next step; `Alt+Right` finishes on the last step |
 | `Alt+T` | While the guided tour is active on the **Try it** step, load the demo input without running it |
-| `Up` / `Down` | Move the highlighted suggestion while a popup is open; otherwise recall previous/next history input |
+| `Up` / `Down` | Move the highlighted suggestion (scrolling it into view) while a popup is open; in the focused result-card **Convert to…** search move and scroll the highlighted compatible row; otherwise recall previous/next history input |
 | `Ctrl+Space` | Open the completion/unit assist popup when the editor is focused and no popup is open (at a unit position such as `9.81 ` opens the full searchable unit picker); does not duplicate an open popup |
 | `Tab` | When Settings is open, move focus to the next dialog control (wrapping within the dialog); when the assist/completion popup is open, accept the highlighted suggestion (clicking a row also accepts it); when no popup is open, move keyboard focus to the next native control |
 | `Shift+Tab` | When Settings is open, move focus to the previous dialog control (wrapping within the dialog); when the assist/completion popup is open, select the previous suggestion row; when no popup is open, move keyboard focus to the previous native control |

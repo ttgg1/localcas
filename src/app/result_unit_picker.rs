@@ -6,7 +6,9 @@ use crate::assist::{
 use crate::cas::BackendFeature;
 use crate::mathlang::units::UnitDimension;
 
-use super::assist_popup::{row_tooltip, selected_metadata_ui};
+use super::assist_popup::{
+    clear_selection_scroll, row_tooltip, selected_metadata_ui, selection_scroll_needed,
+};
 use super::result_card::{self, ResultCardRequest};
 use super::{selected_entry, LayoutMode, LocalCasApp, Outcome};
 use crate::mathlang::CalculationKind;
@@ -45,6 +47,14 @@ fn search_id() -> egui::Id {
     egui::Id::unique("localcas-result-unit-picker-search")
 }
 
+fn scroll_tracker_id() -> egui::Id {
+    egui::Id::unique("localcas-result-unit-picker-scroll-key")
+}
+
+fn search_focus_active_id() -> egui::Id {
+    egui::Id::unique("localcas-result-unit-picker-focus-active")
+}
+
 fn store_picker_rect(ctx: &egui::Context, rect: egui::Rect) {
     ctx.data_mut(|data| data.insert_temp(popup_rect_id(), rect));
 }
@@ -63,7 +73,35 @@ pub(super) fn stored_picker_rect(ctx: &egui::Context) -> Option<egui::Rect> {
     ctx.data(|data| data.get_temp::<egui::Rect>(popup_rect_id()))
 }
 
+#[cfg(test)]
+pub(super) fn search_has_focus(ctx: &egui::Context) -> bool {
+    ctx.memory(|memory| memory.has_focus(search_id()))
+}
+
 impl LocalCasApp {
+    fn restore_editor_focus_from_picker(&mut self, ctx: &egui::Context) {
+        if self.settings_open {
+            return;
+        }
+        self.focus_input = true;
+        ctx.memory_mut(|memory| memory.request_focus(super::input::input_id()));
+    }
+
+    /// Close the picker, clear stored geometry/scroll state, and restore editor
+    /// focus when the search field had owned focus.
+    fn close_result_unit_picker(&mut self, ctx: &egui::Context) {
+        self.result_unit_picker = None;
+        clear_picker_rect(ctx);
+        clear_selection_scroll(ctx, scroll_tracker_id());
+        let was_active = ctx.data_mut(|data| {
+            data.remove_temp::<bool>(search_focus_active_id())
+                .unwrap_or(false)
+        });
+        if was_active {
+            self.restore_editor_focus_from_picker(ctx);
+        }
+    }
+
     fn picker_remains_valid(&self, picker: &ResultUnitPickerState) -> bool {
         if unit_picker_rows("", Some(picker.dimension)).is_empty() {
             return false;
@@ -148,23 +186,26 @@ impl LocalCasApp {
     /// Render the active result-card unit picker as a foreground popup.
     pub(super) fn result_unit_picker_ui(&mut self, ctx: &egui::Context) {
         let Some(mut picker) = self.result_unit_picker.take() else {
-            clear_picker_rect(ctx);
+            self.close_result_unit_picker(ctx);
             return;
         };
         if !self.picker_remains_valid(&picker) {
-            clear_picker_rect(ctx);
+            self.close_result_unit_picker(ctx);
             return;
         }
+
+        ctx.data_mut(|data| data.insert_temp(search_focus_active_id(), true));
 
         if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
             ctx.input_mut(|input| {
                 input.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
             });
-            clear_picker_rect(ctx);
+            self.close_result_unit_picker(ctx);
             return;
         }
 
         let previous_rect = ctx.data(|data| data.get_temp::<egui::Rect>(popup_rect_id()));
+        let request_search_focus = previous_rect.is_none();
         let clicked_outside = ctx
             .input(|input| {
                 input
@@ -178,7 +219,7 @@ impl LocalCasApp {
                     && !result_card::next_step_button_contains(ctx, pos)
             });
         if clicked_outside {
-            clear_picker_rect(ctx);
+            self.close_result_unit_picker(ctx);
             return;
         }
 
@@ -216,7 +257,6 @@ impl LocalCasApp {
 
         let mut clicked_row = None;
         let mut keyboard_choice = None;
-        let mut query_changed = false;
 
         let search_focused = ctx.memory(|memory| memory.has_focus(search_id()));
         if search_focused {
@@ -271,25 +311,50 @@ impl LocalCasApp {
                         ui.weak("No compatible units available in this backend.");
                     } else {
                         let query_before = picker.query.clone();
-                        ui.add(
+                        let search_response = ui.add(
                             egui::TextEdit::singleline(&mut picker.query)
                                 .id(search_id())
                                 .hint_text("Search compatible units…")
                                 .desired_width(f32::INFINITY),
                         );
+                        let search_response =
+                            search_response.accessible_name("Search compatible units");
+                        search_response
+                            .ctx
+                            .accesskit_node_builder(search_response.id, |node| {
+                                node.set_description(
+                                    "Type to filter compatible units; Up/Down select, Enter accepts, Esc closes.",
+                                );
+                            });
+                        if request_search_focus {
+                            search_response.request_focus();
+                        }
                         if picker.query != query_before {
-                            query_changed = true;
+                            picker.selected = 0;
                         }
                         ui.separator();
+                        let display_rows = unit_picker_rows(&picker.query, Some(picker.dimension));
+                        if display_rows.is_empty() {
+                            picker.selected = 0;
+                        } else if picker.selected >= display_rows.len() {
+                            picker.selected = display_rows.len() - 1;
+                        }
+                        let scroll_needed = selection_scroll_needed(
+                            ui,
+                            scroll_tracker_id(),
+                            picker.selected,
+                            &picker.query,
+                        );
                         egui::ScrollArea::vertical()
                             .id_salt("localcas-result-unit-picker-rows")
                             .max_height(max_list_height)
+                            .animated(false)
                             .show(ui, |ui| {
-                                if rows.is_empty() {
+                                if display_rows.is_empty() {
                                     ui.weak("No compatible units");
                                 }
                                 let mut last_group: Option<&str> = None;
-                                for (index, row) in rows.iter().enumerate() {
+                                for (index, row) in display_rows.iter().enumerate() {
                                     if let Some(group) = row.group.as_deref() {
                                         if last_group != Some(group) {
                                             ui.add_space(2.0);
@@ -304,14 +369,18 @@ impl LocalCasApp {
                                         egui::Button::selectable(selected, unit_row_label(row))
                                             .min_size(egui::vec2(ui.available_width(), 0.0));
                                     let response = ui.add(button).on_hover_text(row_tooltip(row));
+                                    if selected && scroll_needed {
+                                        response.scroll_to_me(Some(egui::Align::Center));
+                                    }
                                     if response.clicked() {
                                         clicked_row = Some(index);
                                     }
-                                    if selected {
-                                        selected_metadata_ui(ui, row);
-                                    }
                                 }
                             });
+                        if let Some(row) = display_rows.get(picker.selected) {
+                            ui.separator();
+                            selected_metadata_ui(ui, row);
+                        }
                     }
                 });
                 picker_rect = Some(frame.response.rect);
@@ -320,14 +389,21 @@ impl LocalCasApp {
         if let Some(rect) = picker_rect {
             store_picker_rect(ctx, rect);
         }
-        if query_changed {
+        let rows = if units_supported {
+            unit_picker_rows(&picker.query, Some(picker.dimension))
+        } else {
+            Vec::new()
+        };
+        if rows.is_empty() {
             picker.selected = 0;
+        } else if picker.selected >= rows.len() {
+            picker.selected = rows.len() - 1;
         }
 
         if let Some(index) = clicked_row.or(keyboard_choice) {
             if let Some(row) = rows.get(index) {
                 let derived = conversion_input(&picker.source, &row.insert_text);
-                clear_picker_rect(ctx);
+                self.close_result_unit_picker(ctx);
                 self.submit_derived_input(derived);
                 return;
             }

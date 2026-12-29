@@ -2,6 +2,57 @@
 
 use crate::assist::{AssistPopup, AssistRow};
 
+fn popup_rect_id() -> egui::Id {
+    egui::Id::unique("localcas-assist-popup-rect")
+}
+
+fn scroll_tracker_id() -> egui::Id {
+    egui::Id::unique("localcas-assist-popup-scroll-key")
+}
+
+fn store_popup_rect(ctx: &egui::Context, rect: egui::Rect) {
+    ctx.data_mut(|data| data.insert_temp(popup_rect_id(), rect));
+}
+
+pub(super) fn clear_popup_rect(ctx: &egui::Context) {
+    ctx.data_mut(|data| data.remove::<egui::Rect>(popup_rect_id()));
+}
+
+#[cfg(test)]
+pub(super) fn stored_popup_rect(ctx: &egui::Context) -> Option<egui::Rect> {
+    ctx.data(|data| data.get_temp::<egui::Rect>(popup_rect_id()))
+}
+
+/// Return whether the highlighted row changed since the last rendered frame.
+///
+/// The tracker stores the last `(selected index, query)` pair per picker so
+/// the selected row scrolls into view on keyboard/query changes without
+/// fighting deliberate pointer scrolling in steady state.
+pub(super) fn selection_scroll_needed(
+    ui: &egui::Ui,
+    tracker_id: egui::Id,
+    selected: usize,
+    query: &str,
+) -> bool {
+    let key = (selected, query.to_owned());
+    let changed = ui
+        .ctx()
+        .data(|data| data.get_temp::<(usize, String)>(tracker_id))
+        != Some(key.clone());
+    if changed {
+        ui.ctx().data_mut(|data| data.insert_temp(tracker_id, key));
+    }
+    changed
+}
+
+pub(super) fn clear_selection_scroll(ctx: &egui::Context, tracker_id: egui::Id) {
+    ctx.data_mut(|data| data.remove::<(usize, String)>(tracker_id));
+}
+
+pub(super) fn clear_assist_scroll(ctx: &egui::Context) {
+    clear_selection_scroll(ctx, scroll_tracker_id());
+}
+
 pub(super) fn row_tooltip(row: &AssistRow) -> String {
     let mut lines = Vec::new();
     if !row.signature.is_empty() {
@@ -55,7 +106,8 @@ pub(super) fn selected_metadata_ui(ui: &mut egui::Ui, row: &AssistRow) {
 ///
 /// Returns the clicked row index, if any. The popup stays non-modal, clamps
 /// horizontally to the visible screen so narrow windows keep rows reachable,
-/// and renders metadata for the highlighted row.
+/// scrolls the highlighted row into view when selection or query changes, and
+/// renders metadata for the highlighted row outside the scrolling list.
 pub(super) fn assist_popup_ui(
     ui: &egui::Ui,
     response: &egui::Response,
@@ -80,54 +132,69 @@ pub(super) fn assist_popup_ui(
     let x = response.rect.left().clamp(min_x, max_x);
     let position = egui::pos2(x, position_y);
 
-    egui::Area::new(egui::Id::unique("localcas-assist-popup"))
+    let area = egui::Area::new(egui::Id::unique("localcas-assist-popup"))
         .order(egui::Order::Foreground)
         .pivot(pivot)
         .fixed_pos(position)
         .movable(false)
         .show(ui.ctx(), |ui| {
-            egui::Frame::popup(ui.style()).show(ui, |ui| {
-                ui.set_min_width(width);
-                ui.set_max_width(width);
-                if let Some(note) = &popup.note {
-                    ui.add(egui::Label::new(egui::RichText::new(note).weak()).wrap());
-                    if !popup.rows.is_empty() {
-                        ui.separator();
+            egui::Frame::popup(ui.style())
+                .show(ui, |ui| {
+                    ui.set_min_width(width);
+                    ui.set_max_width(width);
+                    if let Some(note) = &popup.note {
+                        ui.add(egui::Label::new(egui::RichText::new(note).weak()).wrap());
+                        if !popup.rows.is_empty() {
+                            ui.separator();
+                        }
                     }
-                }
-                egui::ScrollArea::vertical()
-                    .id_salt("localcas-assist-rows")
-                    .max_height(220.0)
-                    .show(ui, |ui| {
-                        let mut last_group: Option<&str> = None;
-                        for (index, row) in popup.rows.iter().enumerate() {
-                            if let Some(group) = row.group.as_deref() {
-                                if last_group != Some(group) {
-                                    ui.add_space(2.0);
-                                    ui.add(egui::Label::new(
-                                        egui::RichText::new(group).small().strong(),
-                                    ));
-                                    last_group = Some(group);
+                    let scroll_needed = selection_scroll_needed(
+                        ui,
+                        scroll_tracker_id(),
+                        popup.selected,
+                        &popup.query,
+                    );
+                    egui::ScrollArea::vertical()
+                        .id_salt("localcas-assist-rows")
+                        .max_height(220.0)
+                        .animated(false)
+                        .show(ui, |ui| {
+                            let mut last_group: Option<&str> = None;
+                            for (index, row) in popup.rows.iter().enumerate() {
+                                if let Some(group) = row.group.as_deref() {
+                                    if last_group != Some(group) {
+                                        ui.add_space(2.0);
+                                        ui.add(egui::Label::new(
+                                            egui::RichText::new(group).small().strong(),
+                                        ));
+                                        last_group = Some(group);
+                                    }
+                                }
+                                let label = if row.detail.is_empty() {
+                                    row.display.clone()
+                                } else {
+                                    format!("{}  —  {}", row.display, row.detail)
+                                };
+                                let selected = index == popup.selected;
+                                let button = egui::Button::selectable(selected, label)
+                                    .min_size(egui::vec2(ui.available_width(), 0.0));
+                                let row_response = ui.add(button).on_hover_text(row_tooltip(row));
+                                if selected && scroll_needed {
+                                    row_response.scroll_to_me(Some(egui::Align::Center));
+                                }
+                                if row_response.clicked() {
+                                    clicked = Some(index);
                                 }
                             }
-                            let label = if row.detail.is_empty() {
-                                row.display.clone()
-                            } else {
-                                format!("{}  —  {}", row.display, row.detail)
-                            };
-                            let selected = index == popup.selected;
-                            let button = egui::Button::selectable(selected, label)
-                                .min_size(egui::vec2(ui.available_width(), 0.0));
-                            let row_response = ui.add(button).on_hover_text(row_tooltip(row));
-                            if row_response.clicked() {
-                                clicked = Some(index);
-                            }
-                            if selected {
-                                selected_metadata_ui(ui, row);
-                            }
-                        }
-                    });
-            });
+                        });
+                    if let Some(row) = popup.rows.get(popup.selected) {
+                        ui.separator();
+                        selected_metadata_ui(ui, row);
+                    }
+                })
+                .response
+                .rect
         });
+    store_popup_rect(ui.ctx(), area.inner);
     clicked
 }
