@@ -2519,6 +2519,167 @@ fn guide_julia_lowering_examples_match_actual_lowering() {
 }
 
 #[test]
+fn docs_document_usage_ranked_completions_skeletons_and_reset() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let skeleton_docs: [(&str, &str); 6] = [
+        ("README.md", include_str!("../../README.md")),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+        ),
+        (
+            "docs/guide/syntax-and-operators.md",
+            include_str!("../../docs/guide/syntax-and-operators.md"),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+        ),
+        (
+            "docs/adr/0001-multiple-cas-backends.md",
+            include_str!("../../docs/adr/0001-multiple-cas-backends.md"),
+        ),
+    ];
+    for (path, raw) in skeleton_docs {
+        let doc = normalize(raw);
+        for exact in [
+            "int  dx",
+            "`d/dx `",
+            "`solve(, x)`",
+            "`plot(, x=-5..5)`",
+            "duplicate `dx` guard",
+        ] {
+            assert!(
+                raw.contains(exact),
+                "{path} missing exact completion skeleton documentation needle {exact:?}"
+            );
+        }
+        for needle in ["duplicate `dx` guard", "preserv", "auto-evaluat"] {
+            assert!(
+                doc.contains(needle),
+                "{path} missing completion skeleton documentation needle {needle:?}"
+            );
+        }
+    }
+
+    let feature_docs: [(&str, &str); 5] = [
+        ("README.md", include_str!("../../README.md")),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+        ),
+        (
+            "docs/adr/0001-multiple-cas-backends.md",
+            include_str!("../../docs/adr/0001-multiple-cas-backends.md"),
+        ),
+    ];
+    for (path, raw) in feature_docs {
+        let doc = normalize(raw);
+        for needle in [
+            "usage-ranked",
+            "frequency",
+            "recency",
+            "context tier",
+            "capability filtering",
+            "solve(, x)",
+            "plot(, x=-5..5)",
+            "usage.json",
+            "reset completion usage",
+            "worker",
+            "network",
+        ] {
+            assert!(
+                doc.contains(needle),
+                "{path} missing usage-ranked completion documentation needle {needle:?}"
+            );
+        }
+    }
+
+    let support_docs: [(&str, &str); 2] = [
+        (
+            "docs/guide/backends.md",
+            include_str!("../../docs/guide/backends.md"),
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            include_str!("../../docs/guide/constants-and-units.md"),
+        ),
+    ];
+    for (path, raw) in support_docs {
+        let doc = normalize(raw);
+        for needle in [
+            "capability",
+            "usage.json",
+            "reset completion usage",
+            "no worker or network calls",
+        ] {
+            assert!(
+                doc.contains(needle),
+                "{path} missing completion capability/usage documentation needle {needle:?}"
+            );
+        }
+    }
+    let backends = normalize(include_str!("../../docs/guide/backends.md"));
+    assert!(
+        backends.contains("no backend-specific completion ui branches"),
+        "backends guide missing no-backend-specific-UI-branches claim"
+    );
+    assert!(
+        backends.contains("unknown entries stay visible")
+            && backends.contains("never restores hidden rows or crosses a context tier"),
+        "backends guide missing unknown/usage filtering guarantees"
+    );
+    let constants = normalize(include_str!("../../docs/guide/constants-and-units.md"));
+    assert!(
+        constants.contains("dedicated `#` and unit/conversion pickers")
+            && constants.contains("never mix stale or unsupported entries"),
+        "constants guide missing capability-aware picker guarantees"
+    );
+
+    let mut corpus = String::new();
+    for (_, raw) in skeleton_docs {
+        corpus.push_str(&normalize(raw));
+    }
+    corpus.push_str(&normalize(include_str!("../../docs/guide/backends.md")));
+    corpus.push_str(&normalize(include_str!(
+        "../../docs/guide/constants-and-units.md"
+    )));
+    for stale in [
+        "usage ranking overrides context tiers",
+        "usage ranking bypasses capability filtering",
+        "reset completion usage clears history",
+        "reset completion usage clears editor input",
+        "usage.json stores calculation history",
+        "usage data is sent to the worker",
+        "completions auto-evaluate",
+        "accepting a completion evaluates",
+    ] {
+        assert!(
+            !corpus.contains(stale),
+            "docs still contain stale completion claim {stale:?}"
+        );
+    }
+}
+
+#[test]
 fn docs_document_manifest_v2_runtime_and_reject_stale_v1_claims() {
     fn normalize(text: &str) -> String {
         text.split_whitespace()

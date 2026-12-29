@@ -714,6 +714,24 @@ spawning/switching through the generic manifest launcher; Cancel restores
 drafts. Loading errors from user manifests are surfaced in the header,
 Settings, and Help without blocking built-ins.
 
+Usage-ranked completion suggestions are ranked and inserted locally in
+`src/assist/` rather than by a worker. Context tiers come from input/cursor classification;
+capability filtering uses the active `BackendCapabilities` plus built-in
+manifest syntax metadata with no backend-specific UI branches, withholds
+unsupported commands/functions/constants/units while keeping unknown entries
+visible, and never lets learned usage restore hidden rows or cross tiers.
+Accepted suggestions persist deterministic usage counters (bounded frequency
+plus recency buckets with an explicit clock) atomically in
+`config_dir()/usage.json`; missing, corrupt, or version-mismatched files load
+as an empty store. Help-template insertion skeletons handle `int` ->
+`int  dx` with the cursor before `dx`, the duplicate `dx` guard, `d/dx `,
+`solve(, x)`, and `plot(, x=-5..5)`, preserving suffix text and only editing
+input/cursor/focus without auto-evaluating. Settings provides **Reset completion usage** to clear
+memory, remove `usage.json`, and refresh any open completion popup while
+preserving editor input, history, selection, and saved settings. Suggestion
+ranking, filtering, skeleton acceptance, and reset make no worker or network
+calls.
+
 `HistoryEntry` persists `backend` per entry. Built-in provenance labels remain
 `Sage`, `SymPy`, `Maxima`, `Qalculate`, `PARI/GP`, `GNU Octave`, and `Julia`
 (copy labels `Copy Octave` and `Copy Julia`, Desk tooltips `Octave code:`

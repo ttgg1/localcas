@@ -3723,6 +3723,230 @@ fn readme_and_guides_document_in_place_assist_and_keyboard_model() {
     }
 }
 
+#[test]
+fn docs_and_help_document_usage_ranked_completions_skeletons_and_reset() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let skeleton_docs: [(&str, &str); 6] = [
+        ("README.md", include_str!("../../README.md")),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+        ),
+        (
+            "docs/guide/syntax-and-operators.md",
+            include_str!("../../docs/guide/syntax-and-operators.md"),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+        ),
+        (
+            "docs/adr/0001-multiple-cas-backends.md",
+            include_str!("../../docs/adr/0001-multiple-cas-backends.md"),
+        ),
+    ];
+    for (path, raw) in skeleton_docs {
+        let doc = normalize(raw);
+        for exact in [
+            "int  dx",
+            "`d/dx `",
+            "`solve(, x)`",
+            "`plot(, x=-5..5)`",
+            "duplicate `dx` guard",
+        ] {
+            assert!(
+                raw.contains(exact),
+                "{path} missing exact skeleton documentation needle {exact:?}"
+            );
+        }
+        for needle in ["duplicate `dx` guard", "preserv", "auto-evaluat"] {
+            assert!(
+                doc.contains(needle),
+                "{path} missing skeleton documentation needle {needle:?}"
+            );
+        }
+    }
+
+    let feature_docs: [(&str, &str); 5] = [
+        ("README.md", include_str!("../../README.md")),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+        ),
+        (
+            "docs/adr/0001-multiple-cas-backends.md",
+            include_str!("../../docs/adr/0001-multiple-cas-backends.md"),
+        ),
+    ];
+    for (path, raw) in feature_docs {
+        let doc = normalize(raw);
+        for needle in [
+            "usage-ranked",
+            "frequency",
+            "recency",
+            "context tier",
+            "capability filtering",
+            "duplicate `dx` guard",
+            "solve(, x)",
+            "plot(, x=-5..5)",
+            "usage.json",
+            "reset completion usage",
+            "auto-evaluat",
+            "worker",
+            "network",
+        ] {
+            assert!(
+                doc.contains(needle),
+                "{path} missing usage/completion documentation needle {needle:?}"
+            );
+        }
+    }
+
+    let syntax = normalize(include_str!("../../docs/guide/syntax-and-operators.md"));
+    for needle in [
+        "int dx",
+        "`d/dx `",
+        "`solve(, x)`",
+        "`plot(, x=-5..5)`",
+        "duplicate `dx` guard",
+        "usage ranking",
+        "reset",
+    ] {
+        assert!(
+            syntax.contains(needle),
+            "syntax guide missing completion skeleton/usage needle {needle:?}"
+        );
+    }
+
+    let backends = normalize(include_str!("../../docs/guide/backends.md"));
+    for needle in [
+        "usage-ranked",
+        "capability",
+        "no backend-specific completion ui branches",
+        "unknown entries stay visible",
+        "no worker or network calls",
+        "usage.json",
+        "reset completion usage",
+        "never auto-evaluate",
+    ] {
+        assert!(
+            backends.contains(needle),
+            "backends guide missing completion documentation needle {needle:?}"
+        );
+    }
+
+    let constants = normalize(include_str!("../../docs/guide/constants-and-units.md"));
+    for needle in [
+        "usage-ranked",
+        "capability-filtered",
+        "dedicated `#` and unit/conversion pickers",
+        "never mix stale or unsupported entries",
+    ] {
+        assert!(
+            constants.contains(needle),
+            "constants guide missing completion documentation needle {needle:?}"
+        );
+    }
+
+    let quick = quick_start();
+    assert!(
+        quick.summary.contains("usage-ranked")
+            && quick.summary.contains("skeletons")
+            && quick.summary.contains("Tab"),
+        "quick_start summary missing usage-ranked completion/skeleton wording: {}",
+        quick.summary
+    );
+    let quick_note = quick.note.expect("quick_start note");
+    assert!(
+        quick_note.contains("int  dx")
+            && quick_note.contains("duplicate `dx` guard")
+            && quick_note.contains("`d/dx `"),
+        "quick_start note missing exact skeleton/guard wording"
+    );
+    let quick_text = normalize(&format!("{} {}", quick.summary, quick_note));
+    for needle in [
+        "usage-ranked",
+        "frequency",
+        "recency",
+        "context tier",
+        "capability filtering",
+        "duplicate `dx` guard",
+        "solve(, x)",
+        "plot(, x=-5..5)",
+        "usage.json",
+        "reset completion usage",
+        "auto-evaluat",
+        "worker",
+        "network",
+        "ordinary typing never auto-opens",
+    ] {
+        assert!(
+            quick_text.contains(needle),
+            "quick_start help missing usage/completion needle {needle:?}"
+        );
+    }
+
+    let functions = entry("functions").expect("functions help entry");
+    assert!(
+        functions.summary.contains("usage-ranked")
+            && functions.summary.contains("capability filtering")
+            && functions.summary.contains("insertion skeletons"),
+        "functions summary missing usage/completion wording: {}",
+        functions.summary
+    );
+    let functions_note = functions.note.expect("functions note");
+    assert!(
+        functions_note.contains("int  dx")
+            && functions_note.contains("duplicate `dx` guard")
+            && functions_note.contains("`d/dx `"),
+        "functions note missing exact skeleton/guard wording"
+    );
+    let functions_text = normalize(&format!("{} {}", functions.summary, functions_note));
+    for needle in [
+        "usage-ranked",
+        "frequency",
+        "recency",
+        "context tier",
+        "capability filtering",
+        "duplicate `dx` guard",
+        "solve(, x)",
+        "plot(, x=-5..5)",
+        "usage.json",
+        "reset completion usage",
+        "auto-evaluat",
+        "worker",
+        "network",
+        "ordinary typing never opens",
+        "commands first at top level",
+        "functions first in function contexts",
+        "units first at unit positions",
+        "constants after `#`",
+    ] {
+        assert!(
+            functions_text.contains(needle),
+            "functions help missing usage/completion needle {needle:?}"
+        );
+    }
+}
+
 const INLINE_HELP_DOC_LINES: &[&str] = &[
     "mean(list) — arithmetic mean · example: mean([1, 2, 3, 4])",
     "normal(mu, sigma, x) — normal probability density · example: normal(0, 1, x)",

@@ -565,6 +565,103 @@ fn help_panel_quick_start_documents_backend_dropdown_and_discovery() {
 }
 
 #[test]
+fn help_panel_quick_start_documents_usage_ranked_completions_skeletons_and_reset() {
+    let note = crate::help::quick_start()
+        .note
+        .expect("quick_start help note");
+    let note_lower = note.to_lowercase();
+    for needle in [
+        "usage-ranked",
+        "frequency",
+        "recency",
+        "context tier",
+        "capability filtering",
+        "duplicate `dx` guard",
+        "solve(, x)",
+        "plot(, x=-5..5)",
+        "usage.json",
+        "reset completion usage",
+        "auto-evaluat",
+        "worker",
+        "network",
+    ] {
+        assert!(
+            note_lower.contains(needle),
+            "quick_start note missing usage/completion/skeleton needle {needle:?}"
+        );
+    }
+    for exact in ["int  dx", "`d/dx `"] {
+        assert!(
+            note.contains(exact),
+            "quick_start note missing exact skeleton text {exact:?}"
+        );
+    }
+
+    let ctx = egui::Context::default();
+    let context = HelpContext::new("quick_start");
+    let mut actions = HelpActions::default();
+    let texts = help_panel_texts_sized(
+        &ctx,
+        &context,
+        &mut actions,
+        egui::vec2(4000.0, 12000.0),
+        vec![],
+    );
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    for label in [
+        "usage-ranked",
+        "frequency",
+        "recency",
+        "capability filtering",
+        "duplicate `dx` guard",
+        "int  dx",
+        "solve(, x)",
+        "plot(, x=-5..5)",
+        "usage.json",
+        "reset completion usage",
+        "auto-evaluating",
+    ] {
+        assert!(
+            all.contains(label),
+            "rendered quick_start help panel missing {label:?}; texts: {all:?}"
+        );
+    }
+
+    let functions = HelpContext::new("functions");
+    let mut actions = HelpActions::default();
+    let texts = help_panel_texts_sized(
+        &ctx,
+        &functions,
+        &mut actions,
+        egui::vec2(4000.0, 12000.0),
+        vec![],
+    );
+    let all = texts
+        .iter()
+        .map(|(text, _)| text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    for label in [
+        "usage-ranked completions",
+        "duplicate `dx` guard",
+        "int  dx",
+        "usage.json",
+        "reset completion usage",
+    ] {
+        assert!(
+            all.contains(label),
+            "rendered functions help panel missing {label:?}"
+        );
+    }
+}
+
+#[test]
 fn help_panel_renders_every_registry_entry_without_actions() {
     for entry in all_entries() {
         egui::__run_test_ui(|ui| {
