@@ -1304,14 +1304,72 @@ fn backend_switch_cancels_pending_resample_and_preserves_history() {
     assert!(app.plot_resample_routes.is_empty());
     assert!(!route.image_path.exists());
     assert!(app.plot_windows.has(1));
-    assert!(!app.plot_windows.get(1).unwrap().is_pending());
+    let window = app.plot_windows.get(1).unwrap();
+    assert!(!window.is_pending());
+    assert_eq!(window.in_flight_generation(), None);
+    assert_eq!(window.spec.parameters[0].value, 2.0);
+    assert_eq!(window.parameter_text("a"), Some("2"));
+    assert!(
+        window.last_valid_data.is_none(),
+        "backend switch must not leave the old a=1 curve under a=2 params"
+    );
     assert_eq!(
-        app.plot_windows.get(1).unwrap().in_flight_generation(),
-        None
+        window.backend_error.as_deref(),
+        Some(crate::plot::CANCELLED_ERROR)
     );
     assert_eq!(app.session.entries, vec![entry]);
     assert_eq!(app.session.selected, Some(1));
     assert_eq!(app.input, "keep");
     assert!(plot_cache_dir(&app.config_dir).is_dir());
-    assert!(!app.plot_windows.get(1).unwrap().spec.parameters.is_empty());
+}
+
+#[test]
+fn resample_cancelled_event_hides_stale_geometry_and_cleans_route() {
+    let ctx = egui::Context::default();
+    let dir = TestDir::new("resample-cancelled");
+    let mut app = test_app_with_paths(&ctx, &dir, "cancel");
+    let (bridge, event_tx) = crate::cas::BackendHandle::test_channel();
+    app.bridge = bridge;
+    let image_path = app.plot_dir.join("1.png");
+    write_png(&image_path, b"png");
+    let entry = plot_entry(1, "plot(a*x, x=-2..2)", &image_path);
+    save_plot_cache(&app.config_dir, 1, &data_scaled(1.0, "a*x")).unwrap();
+    app.session = Session::new(vec![entry]);
+    app.session.select(Some(1));
+    app.input = "keep".to_string();
+    app.plot_clock_ms = Some(0);
+    app.apply_result_card_request(super::super::result_card::ResultCardRequest::OpenPlot {
+        entry_id: 1,
+    });
+    app.plot_windows
+        .set_parameter_value(1, "a", 2.0, 0)
+        .unwrap();
+    app.plot_clock_ms = Some(180);
+    app.poll_bridge_events();
+    assert_eq!(app.plot_resample_routes.len(), 1);
+    let route = app.plot_resample_routes.values().next().unwrap().clone();
+    write_png(&route.image_path, b"temp");
+    let entries_before = app.session.entries.clone();
+
+    event_tx
+        .send(BackendEvent::Cancelled {
+            id: route.request_id,
+        })
+        .unwrap();
+    app.poll_bridge_events();
+    assert!(app.plot_resample_routes.is_empty());
+    assert!(!route.image_path.exists());
+    let window = app.plot_windows.get(1).unwrap();
+    assert!(!window.is_pending());
+    assert_eq!(
+        window.backend_error.as_deref(),
+        Some(crate::plot::CANCELLED_ERROR)
+    );
+    assert!(window.last_valid_data.is_none());
+    assert_eq!(window.spec.parameters[0].value, 2.0);
+    assert_eq!(app.session.entries, entries_before);
+    assert_close(
+        &approx_y(&load_plot_cache(&app.config_dir, 1).unwrap()),
+        &[-2.0, 0.0, 2.0],
+    );
 }

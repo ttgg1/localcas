@@ -2192,6 +2192,11 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
         "src/help/guide_tests.rs",
         "src/app/help_panel_tests.rs",
         "src/app/tour/tests.rs",
+        "animation",
+        "parameter sweep playback",
+        "presets",
+        "non-goals",
+        "plot evaluation cancelled",
     ] {
         assert!(
             agents.contains(needle),
@@ -2225,6 +2230,28 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
             assert!(
                 text.contains(needle),
                 "{source} missing shared interactive plot needle {needle:?}"
+            );
+        }
+    }
+    for source in ["README.md", "docs/guide/plots-and-numerics.md"] {
+        let text = if source == "README.md" {
+            &readme
+        } else {
+            &plots
+        };
+        for needle in [
+            "animation",
+            "play/pause",
+            "parameter sweep playback",
+            "save/restore",
+            "parameter sets",
+            "presets",
+            "non-goals",
+            "plot evaluation cancelled",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{source} missing interactive plot non-goal/cancellation needle {needle:?}"
             );
         }
     }
@@ -2267,6 +2294,14 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
                 "plot error: <message>",
                 "legacy png",
                 "plots = false",
+                "animation",
+                "play/pause",
+                "parameter sweep playback",
+                "save/restore",
+                "parameter sets",
+                "presets",
+                "non-goals",
+                "plot evaluation cancelled",
             ][..],
         ),
     ] {

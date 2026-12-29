@@ -26,6 +26,9 @@ pub const PLOT_CACHE_DIR: &str = "plot_data";
 pub const MAX_PLOT_CACHE_BYTES: u64 = 32 * 1024 * 1024;
 
 const NO_USABLE_DATA_ERROR: &str = "plot returned no usable data";
+/// Error stored when a pending plot resample is cancelled (for example on
+/// backend switch).
+pub const CANCELLED_ERROR: &str = "plot evaluation cancelled";
 const EMPTY_ERROR_MESSAGE: &str = "plot evaluation failed";
 const UNAVAILABLE_DEFAULT_MESSAGE: &str = "plot window unavailable";
 
@@ -903,13 +906,19 @@ impl PlotWindows {
             .min()
     }
 
-    /// Abandon any pending or in-flight resample state while keeping open
-    /// windows, their last valid data, parameters, and errors intact.
+    /// Abandon any pending or in-flight resample state. Windows with pending
+    /// work keep their parameters and identity but clear stale curve geometry
+    /// and store a cancelled error; idle windows remain untouched.
     pub fn cancel_pending_resamples(&mut self) {
         for window in self.windows.values_mut() {
+            let was_pending = window.is_pending();
             window.in_flight_generation = None;
             window.dirty = false;
             window.debounce_deadline_ms = None;
+            if was_pending {
+                window.last_valid_data = None;
+                window.backend_error = Some(CANCELLED_ERROR.to_string());
+            }
         }
     }
 

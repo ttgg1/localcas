@@ -310,6 +310,34 @@ fn renders_single_and_multi_series_with_labels_and_controls() {
             "series {index} color missing"
         );
     }
+    assert!(
+        !has_text(&output, "All series hidden"),
+        "hint must not render while a series is visible"
+    );
+    output.drop_without_applying_deltas();
+
+    // Hiding every series shows a readable non-color-only indication.
+    multi.set_series_visible(2, 0, false).unwrap();
+    multi.set_series_visible(2, 1, false).unwrap();
+    let output = render(&ctx, &mut multi, &scheme, vec![]);
+    assert!(has_text(
+        &output,
+        "All series hidden — enable a series to view it."
+    ));
+    let shapes = rendered_shapes(&output);
+    assert!(
+        !shapes.line_colors.iter().any(|(color, _)| {
+            *color == curve_color(&scheme, 0) || *color == curve_color(&scheme, 1)
+        }),
+        "hidden series must not draw curves"
+    );
+    output.drop_without_applying_deltas();
+    multi.set_series_visible(2, 0, true).unwrap();
+    let output = render(&ctx, &mut multi, &scheme, vec![]);
+    assert!(
+        !has_text(&output, "All series hidden"),
+        "hint must clear once a series is enabled"
+    );
     output.drop_without_applying_deltas();
 }
 

@@ -252,7 +252,11 @@ dependencies.
   wrapped narrow controls, native focusable/keyboard-accessible controls with
   accessible names/tooltips and explicit `On`/`Off` text (no color-only state).
   Active scheme styling applies live; stored history PNGs/exports keep original
-  background. `src/app/plot_integration.rs` gates result-card **Open interactive
+  background. Backend switch cancellation hides a pending window's stale curve
+  geometry with `Plot error: plot evaluation cancelled` while preserving its
+  parameters and window; animation, play/pause, parameter sweep playback, and
+  save/restore of parameter sets or presets are optional non-goals and are not
+  implemented. `src/app/plot_integration.rs` gates result-card **Open interactive
   plot** to completed friendly plots with data/valid cache (pending/cancelled/
   error/raw/legacy/corrupt disabled with tooltip and legacy PNG remains),
   opens/raises without bridge/history/selection/editor mutation, submits
@@ -261,7 +265,7 @@ dependencies.
   `Pending — updating plot…` / `Plot error: <message>` with **Retry**/**Reset**
   (Reset reschedules only when it changes a parameter value), updates cache on
   success without touching original PNG, cancels pending resamples/temp files
-  on backend switch, and provides clipboard-only **Copy
+  and hides stale geometry on backend switch, and provides clipboard-only **Copy
   summary**, **Copy CSV**, **Copy PNG fallback** actions (no evaluation or
   mutation). Window params/view are session-local and not restored from cache.
 - **Docs/tests**: behavior truth lives in `docs/guide/plots-and-numerics.md`,

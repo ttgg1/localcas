@@ -3437,6 +3437,14 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
         "temporary png",
         "defaults does not reschedule",
         "missing/corrupt cache entries on disk load after restart or when that entry's data is not already loaded in memory",
+        "animation",
+        "play/pause",
+        "parameter sweep playback",
+        "save/restore",
+        "parameter sets",
+        "presets",
+        "non-goals",
+        "plot evaluation cancelled",
     ] {
         assert!(
             plots.contains(needle),

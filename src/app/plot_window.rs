@@ -448,6 +448,14 @@ fn plot_window_ui(
                 }
             }
         });
+        let all_hidden = snapshot
+            .series_labels
+            .iter()
+            .enumerate()
+            .all(|(index, _)| !snapshot.series_visible.get(index).copied().unwrap_or(true));
+        if all_hidden {
+            ui.label(egui::RichText::new("All series hidden — enable a series to view it.").weak());
+        }
     }
 
     ui.separator();

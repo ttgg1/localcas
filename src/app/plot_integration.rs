@@ -11,7 +11,7 @@ use crate::mathlang::CalculationKind;
 use crate::plot::{
     load_plot_cache, plot_cache_path_in, plot_spec_from_input, save_plot_cache, OpenOutcome,
     PlotData, PlotOpenRequest, PlotSpec, PlotSpecError, PngFallbackStatus, ResampleApplyOutcome,
-    ResampleRequest,
+    ResampleRequest, CANCELLED_ERROR,
 };
 
 use super::help_panel::session_var_names;
@@ -26,7 +26,6 @@ const MISSING_CACHE_REASON: &str =
 const CORRUPT_CACHE_REASON: &str =
     "Cached interactive plot data for this entry is unreadable; showing the legacy PNG plot.";
 const NO_STRUCTURED_DATA_ERROR: &str = "plot returned no usable data";
-const CANCELLED_ERROR: &str = "plot evaluation cancelled";
 
 /// Whether the result card should offer the interactive plot action.
 #[derive(Debug, Clone, PartialEq, Eq)]

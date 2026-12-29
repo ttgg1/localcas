@@ -429,8 +429,10 @@ populated. No other dependency is added and runtime remains offline.
   and **Reset** (Reset reschedules only when it changes a parameter value).
   Successful resamples update the window data and structured cache only;
   original PNG/export state stays intact. Backend switching cancels pending
-  resamples and cleans current temp files; a resample whose worker finishes
-  after window close is ignored but may still leave its temporary PNG behind.
+  resamples, cleans current temp files, and hides the pending window's stale
+  curve geometry with `Plot error: plot evaluation cancelled` while preserving
+  parameters; a resample whose worker finishes after window close is ignored
+  but may still leave its temporary PNG behind. Animation, play/pause, parameter sweep playback, and save/restore of parameter sets or presets are optional non-goals and are not implemented.
 - **Navigation and accessibility**: primary-button drag and plain
   wheel/trackpad scroll pan; Ctrl/Cmd+wheel or pinch zooms; secondary-button
   drag box-zooms; double-click and **Reset view** reset to data bounds and

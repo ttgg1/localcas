@@ -2857,7 +2857,9 @@ misleading old curve remains, and offers **Retry** and **Reset**; **Reset**
 reschedules only when it changes a parameter value. Closing a window ignores
 late responses and cleans up pending route state, but a resample whose worker
 finishes after close is ignored and may leave its temporary PNG behind;
-switching backends cancels pending resamples while preserving open windows.
+switching backends cancels pending resamples, hides the pending window's stale
+curve geometry with `Plot error: plot evaluation cancelled`, and preserves open
+windows and parameters.
 Successful resamples update window data and the structured cache only; the
 original history PNG/export stays intact, and window parameter/view state is
 session-local (not persisted), so reopening a historical entry uses default
@@ -2895,6 +2897,8 @@ with `plots = true` may optionally emit `plot_data` (custom workers that omit
 `plot_data` fall back to legacy PNG result cards), and raw `sage:` plots stay
 legacy PNG-only. The optional protocol fields are backward-compatible:
 `plot_params` on eval requests and `plot_data` on result responses.
+
+Animation, play/pause, parameter sweep playback, and save/restore of parameter sets or presets are optional non-goals and are not implemented.
 
 The help panel shows the construct currently under the cursor (or Quick Start
 when the input is empty) in the same shared renderer for the REPL + help rail

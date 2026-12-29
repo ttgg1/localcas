@@ -22,7 +22,7 @@ pub use state::{
     delete_plot_cache, load_plot_cache, plot_cache_dir, plot_cache_path, plot_cache_path_in,
     save_plot_cache, OpenOutcome, ParameterEditOutcome, PlotBounds, PlotOpenError, PlotOpenRequest,
     PlotParameterDraft, PlotView, PlotWindow, PlotWindowError, PlotWindows, PngFallbackStatus,
-    ResampleApplyOutcome, ResampleRequest, MAX_PLOT_CACHE_BYTES, PLOT_CACHE_DIR,
+    ResampleApplyOutcome, ResampleRequest, CANCELLED_ERROR, MAX_PLOT_CACHE_BYTES, PLOT_CACHE_DIR,
     PLOT_CACHE_SCHEMA_VERSION, RESAMPLE_DEBOUNCE_MS,
 };
 

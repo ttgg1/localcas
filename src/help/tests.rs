@@ -6474,6 +6474,14 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
             "may optionally emit",
             "changes a parameter value",
             "temporary png",
+            "animation",
+            "play/pause",
+            "parameter sweep playback",
+            "save/restore",
+            "parameter sets",
+            "presets",
+            "non-goals",
+            "plot evaluation cancelled",
         ] {
             assert!(
                 text.contains(needle),
@@ -6679,6 +6687,14 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
             "history",
             "selection",
             "editor input",
+            "animation",
+            "play/pause",
+            "parameter sweep playback",
+            "save/restore",
+            "parameter sets",
+            "presets",
+            "non-goals",
+            "plot evaluation cancelled",
         ] {
             assert!(
                 text.contains(needle),

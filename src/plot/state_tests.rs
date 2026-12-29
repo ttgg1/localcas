@@ -702,8 +702,16 @@ fn debounce_coalesces_latest_params_and_allows_one_in_flight_request() {
 }
 
 #[test]
-fn cancel_pending_resamples_clears_scheduler_state_and_preserves_window() {
+fn cancel_pending_resamples_hides_stale_curve_and_preserves_idle_windows() {
     let mut windows = open_one(1, "plot(a*x + b, x=-1..1)", basic_data());
+    windows
+        .open(PlotOpenRequest::new(
+            2,
+            spec("plot(a*x + b, x=-1..1)"),
+            Some(basic_data()),
+        ))
+        .unwrap();
+    let idle_before = windows.get(2).unwrap().clone();
     windows.set_parameter_value(1, "a", 2.0, 0).unwrap();
     let generation = windows
         .begin_resample(1, RESAMPLE_DEBOUNCE_MS)
@@ -715,7 +723,7 @@ fn cancel_pending_resamples_clears_scheduler_state_and_preserves_window() {
         windows.next_debounce_deadline_ms(),
         Some(200 + RESAMPLE_DEBOUNCE_MS)
     );
-    let data_before = windows.get(1).unwrap().last_valid_data.clone();
+    assert!(windows.get(1).unwrap().last_valid_data.is_some());
 
     windows.cancel_pending_resamples();
     let window = windows.get(1).unwrap();
@@ -723,8 +731,15 @@ fn cancel_pending_resamples_clears_scheduler_state_and_preserves_window() {
     assert_eq!(window.in_flight_generation(), None);
     assert!(!window.has_scheduled_resample());
     assert_eq!(window.debounce_deadline_ms, None);
-    assert_eq!(window.last_valid_data, data_before);
+    assert_eq!(
+        window.last_valid_data, None,
+        "cancelled parameter changes must not leave the old curve visible"
+    );
+    assert_eq!(window.backend_error.as_deref(), Some(CANCELLED_ERROR));
     assert_eq!(window.spec.parameters[0].value, 3.0);
+    assert_eq!(window.parameter_text("a"), Some("3"));
+    assert!(window.summary().contains("a = 3"));
+    assert_eq!(windows.get(2).unwrap(), &idle_before);
     assert_eq!(windows.next_debounce_deadline_ms(), None);
     assert_eq!(
         windows.apply_resample_success(1, generation, basic_data()),
@@ -738,6 +753,25 @@ fn cancel_pending_resamples_clears_scheduler_state_and_preserves_window() {
         .begin_resample(1, 500 + RESAMPLE_DEBOUNCE_MS)
         .unwrap();
     assert_eq!(next.params.get("a"), Some(&4.0));
+}
+
+#[test]
+fn cancel_pending_resamples_clears_in_flight_changed_curve_geometry() {
+    let mut windows = open_one(1, "plot(a*x, x=-1..1)", basic_data());
+    windows.set_parameter_value(1, "a", 2.0, 0).unwrap();
+    let request = windows.begin_resample(1, RESAMPLE_DEBOUNCE_MS).unwrap();
+    assert_eq!(request.params.get("a"), Some(&2.0));
+    assert!(windows.get(1).unwrap().last_valid_data.is_some());
+
+    windows.cancel_pending_resamples();
+    let window = windows.get(1).unwrap();
+    assert!(!window.is_pending());
+    assert_eq!(window.spec.parameters[0].value, 2.0);
+    assert_eq!(
+        window.last_valid_data, None,
+        "in-flight params must not leave the previous curve visible after cancel"
+    );
+    assert_eq!(window.backend_error.as_deref(), Some(CANCELLED_ERROR));
 }
 
 #[test]
