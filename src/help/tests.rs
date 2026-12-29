@@ -3687,6 +3687,9 @@ fn readme_and_guides_document_in_place_assist_and_keyboard_model() {
         "tab-driven",
         "sole candidate is accepted immediately",
         "completion popup is tab-only",
+        "functions inside calls",
+        "functions first inside call arguments",
+        "functions first in call arguments",
     ];
     let mut docs: Vec<(&str, &str)> = vec![("README.md", readme)];
     docs.extend(
@@ -3936,6 +3939,7 @@ fn docs_and_help_document_usage_ranked_completions_skeletons_and_reset() {
         "network",
         "ordinary typing never opens",
         "commands first at top level",
+        "session variables and mathematical constants first inside call arguments",
         "functions first in function contexts",
         "units first at unit positions",
         "constants after `#`",

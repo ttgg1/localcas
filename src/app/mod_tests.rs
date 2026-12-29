@@ -13269,6 +13269,7 @@ fn settings_reset_completion_usage_clears_ranking_memory_file_and_refreshes_popu
         "seeded usage ranks sinh first before reset"
     );
     let input_before = app.input.clone();
+    app.settings_error = Some("prior settings error".to_string());
     let session_before = app.session.clone();
     let settings_before = app.settings.clone();
     let layout_draft_before = app.settings_layout;
@@ -13297,6 +13298,10 @@ fn settings_reset_completion_usage_clears_ranking_memory_file_and_refreshes_popu
     assert_eq!(app.settings_scheme, scheme_draft_before);
     assert_eq!(app.settings_backend, backend_draft_before);
     assert!(app.settings_open, "reset keeps Settings open for feedback");
+    assert!(
+        app.settings_error.is_none(),
+        "successful reset clears any stale settings error"
+    );
     assert_eq!(app.bridge.submitted_count(), 0);
     let popup = app.assist_popup.as_ref().expect("open popup refreshed");
     let sin_pos = popup

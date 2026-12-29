@@ -2654,6 +2654,33 @@ fn docs_document_usage_ranked_completions_skeletons_and_reset() {
         "constants guide missing capability-aware picker guarantees"
     );
 
+    let browser = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
+    assert!(
+        browser.contains("session variables and constants first inside call arguments"),
+        "browser guide must describe call-argument ordering as session variables/constants first"
+    );
+    for (path, raw) in [
+        ("README.md", include_str!("../../README.md")),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+        ),
+    ] {
+        let doc = normalize(raw);
+        assert!(
+            doc.contains("session variables and constants") && doc.contains("call arguments"),
+            "{path} missing accurate call-argument completion ordering wording"
+        );
+    }
+
     let mut corpus = String::new();
     for (_, raw) in skeleton_docs {
         corpus.push_str(&normalize(raw));
@@ -2663,6 +2690,9 @@ fn docs_document_usage_ranked_completions_skeletons_and_reset() {
         "../../docs/guide/constants-and-units.md"
     )));
     for stale in [
+        "functions inside calls",
+        "functions first inside call arguments",
+        "functions first in call arguments",
         "usage ranking overrides context tiers",
         "usage ranking bypasses capability filtering",
         "reset completion usage clears history",

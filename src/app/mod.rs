@@ -906,6 +906,7 @@ impl LocalCasApp {
         match result {
             Ok(()) => {
                 self.settings_usage_status = Some("Completion usage reset.".to_string());
+                self.settings_error = None;
             }
             Err(error) => {
                 self.settings_usage_status = None;
