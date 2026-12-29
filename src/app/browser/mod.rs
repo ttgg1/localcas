@@ -29,6 +29,7 @@ use {
     constants_ui::{constant_detail_ui, constant_row},
     examples_ui::example_row,
     formulas_ui::{formula_detail_ui, formula_row, reconcile_typst_outcome},
+    guide_ui::guide_section_row,
 };
 
 const FORMULA_TYPST_ID: u64 = 1;

@@ -3424,6 +3424,16 @@ interactive plot windows follow the active scheme live (curve palette,
 background, grid, axes, text, and hover readout) while stored history PNGs and
 exports stay unchanged.
 
+All 12 color schemes keep their existing scheme ids, names, and plot palettes.
+Semantic UI text — weak/hint text, error messages, warnings, and accent
+hyperlink/quick-fix button labels — meets WCAG AA contrast (at least 4.5:1)
+over its actual backing `background`, `surface`, `input_bg`, and
+resting/hovered/active button fills. Selected rows in the Formulas, Constants,
+and Guide browser tabs use the scheme's selection text color on the selection
+fill so selected labels stay legible; unselected row colors,
+click/truncation/tooltip behavior, and selection-over-hover precedence are
+unchanged.
+
 ### Copy Typst
 
 When a result has LaTeX, a **Copy Typst** button appears immediately next to

@@ -172,6 +172,307 @@ fn render_help_rail(
     texts
 }
 
+#[derive(Debug, Clone)]
+struct RenderedAppText {
+    text: String,
+    rect: egui::Rect,
+    color: egui::Color32,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct AppRectFill {
+    rect: egui::Rect,
+    fill: egui::Color32,
+}
+
+fn collect_rendered_app_texts(shape: &egui::Shape, out: &mut Vec<RenderedAppText>) {
+    match shape {
+        egui::Shape::Text(text) => {
+            let section = text.galley.job.sections.first();
+            let section_color = section
+                .map(|section| section.format.color)
+                .filter(|color| *color != egui::Color32::PLACEHOLDER);
+            let color = text
+                .override_text_color
+                .or(section_color)
+                .unwrap_or(text.fallback_color);
+            out.push(RenderedAppText {
+                text: text.galley.text().to_string(),
+                rect: text.visual_bounding_rect(),
+                color,
+            });
+        }
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_rendered_app_texts(shape, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_app_rect_fills(shape: &egui::Shape, out: &mut Vec<AppRectFill>) {
+    match shape {
+        egui::Shape::Rect(rect) => out.push(AppRectFill {
+            rect: rect.rect,
+            fill: rect.fill,
+        }),
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_app_rect_fills(shape, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn rendered_app_text_and_fills(
+    output: &egui::FullOutput,
+) -> (Vec<RenderedAppText>, Vec<AppRectFill>) {
+    let mut texts = Vec::new();
+    for clipped in &output.shapes {
+        collect_rendered_app_texts(&clipped.shape, &mut texts);
+    }
+    let mut fills = Vec::new();
+    for clipped in &output.shapes {
+        collect_app_rect_fills(&clipped.shape, &mut fills);
+    }
+    (texts, fills)
+}
+
+fn render_rich_for_layout(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    layout: LayoutMode,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> (Vec<RenderedAppText>, Vec<AppRectFill>) {
+    let output = ctx.run_ui(raw_input(size, events), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| match layout {
+            LayoutMode::Rail => app.rail_view(ui),
+            LayoutMode::Desk => app.desk_view(ui),
+        });
+    });
+    let rendered = rendered_app_text_and_fills(&output);
+    output.drop_without_applying_deltas();
+    rendered
+}
+
+fn render_rich_header(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> (Vec<RenderedAppText>, Vec<AppRectFill>) {
+    let output = ctx.run_ui(raw_input(size, events), |ui| {
+        egui::Panel::top("header").show(ui, |ui| app.header_ui(ui));
+    });
+    let rendered = rendered_app_text_and_fills(&output);
+    output.drop_without_applying_deltas();
+    rendered
+}
+
+fn app_fill_at_point(fills: &[AppRectFill], point: egui::Pos2) -> Option<egui::Color32> {
+    fills
+        .iter()
+        .filter(|fill| fill.rect.contains(point) && fill.fill != egui::Color32::TRANSPARENT)
+        .min_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
+        .map(|fill| fill.fill)
+}
+
+fn find_app_text<'a>(texts: &'a [RenderedAppText], needle: &str) -> &'a RenderedAppText {
+    texts
+        .iter()
+        .find(|text| text.text == needle)
+        .unwrap_or_else(|| {
+            panic!(
+                "text {needle:?} was not rendered; got {:?}",
+                texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+            )
+        })
+}
+
+fn find_app_text_prefix<'a>(texts: &'a [RenderedAppText], prefix: &str) -> &'a RenderedAppText {
+    texts
+        .iter()
+        .find(|text| text.text.starts_with(prefix))
+        .unwrap_or_else(|| {
+            panic!(
+                "text starting with {prefix:?} was not rendered; got {:?}",
+                texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+            )
+        })
+}
+
+fn wcag_channel_luminance(channel: u8) -> f32 {
+    let value = f32::from(channel) / 255.0;
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn wcag_contrast_ratio(a: egui::Color32, b: egui::Color32) -> f32 {
+    let luminance = |color: egui::Color32| {
+        0.2126 * wcag_channel_luminance(color.r())
+            + 0.7152 * wcag_channel_luminance(color.g())
+            + 0.0722 * wcag_channel_luminance(color.b())
+    };
+    let first = luminance(a);
+    let second = luminance(b);
+    let (lighter, darker) = if first >= second {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    (lighter + 0.05) / (darker + 0.05)
+}
+
+fn assert_rendered_text_contrast(
+    texts: &[RenderedAppText],
+    fills: &[AppRectFill],
+    label: &str,
+    expected_text_color: egui::Color32,
+    expected_fill: egui::Color32,
+    context: &str,
+) {
+    let rendered = find_app_text(texts, label);
+    assert_eq!(
+        rendered.color, expected_text_color,
+        "{context}: `{label}` rendered text color changed"
+    );
+    let fill = app_fill_at_point(fills, rendered.rect.center()).unwrap_or_else(|| {
+        panic!(
+            "{context}: no backing rect fill for `{label}` at {:?}; fills: {fills:?}",
+            rendered.rect.center()
+        )
+    });
+    assert_eq!(
+        fill, expected_fill,
+        "{context}: `{label}` expected backing fill {expected_fill:?}, got {fill:?}"
+    );
+    let ratio = wcag_contrast_ratio(rendered.color, fill);
+    assert!(
+        ratio >= 4.5,
+        "{context}: `{label}` contrast {ratio:.2} < 4.5 (text {:?} on fill {:?})",
+        rendered.color,
+        fill
+    );
+}
+
+fn assert_quick_fix_button_contrast(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    label: &str,
+    expected_text_color: egui::Color32,
+    expected_fill: egui::Color32,
+    context: &str,
+) -> egui::Pos2 {
+    let size = egui::vec2(1100.0, 760.0);
+    let (texts, fills) = render_rich_for_layout(ctx, app, LayoutMode::Desk, size, vec![]);
+    let rendered = find_app_text(&texts, label);
+    assert_eq!(
+        rendered.color, expected_text_color,
+        "{context}: `{label}` rendered text color changed"
+    );
+    let center = rendered.rect.center();
+    let fill = app_fill_at_point(&fills, center).unwrap_or_else(|| {
+        panic!("{context}: no backing rect fill for `{label}` at {center:?}; fills: {fills:?}")
+    });
+    assert_eq!(
+        fill, expected_fill,
+        "{context}: `{label}` expected backing fill {expected_fill:?}, got {fill:?}"
+    );
+    let ratio = wcag_contrast_ratio(rendered.color, fill);
+    assert!(
+        ratio >= 4.5,
+        "{context}: `{label}` contrast {ratio:.2} < 4.5 (text {:?} on fill {:?})",
+        rendered.color,
+        fill
+    );
+    center
+}
+
+#[allow(clippy::too_many_arguments)]
+fn assert_quick_fix_button_states(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    label: &str,
+    expected_text_color: egui::Color32,
+    resting_fill: egui::Color32,
+    hover_fill: egui::Color32,
+    active_fill: egui::Color32,
+    context: &str,
+) {
+    let size = egui::vec2(1100.0, 760.0);
+    let center = assert_quick_fix_button_contrast(
+        ctx,
+        app,
+        label,
+        expected_text_color,
+        resting_fill,
+        &format!("{context} resting"),
+    );
+    let hover_events = vec![egui::Event::PointerMoved(center)];
+    let _ = render_rich_for_layout(ctx, app, LayoutMode::Desk, size, hover_events.clone());
+    let (hover_texts, hover_fills) =
+        render_rich_for_layout(ctx, app, LayoutMode::Desk, size, hover_events);
+    let hover_text = find_app_text(&hover_texts, label);
+    assert_eq!(
+        hover_text.color, expected_text_color,
+        "{context}: `{label}` hovered text color changed"
+    );
+    let hover_point = hover_text.rect.center();
+    let hovered_fill = app_fill_at_point(&hover_fills, hover_point).unwrap_or_else(|| {
+        panic!(
+            "{context}: no hovered backing rect fill for `{label}` at {hover_point:?}; fills: {hover_fills:?}"
+        )
+    });
+    assert_eq!(
+        hovered_fill, hover_fill,
+        "{context}: `{label}` expected hovered fill {hover_fill:?}, got {hovered_fill:?}"
+    );
+    let hover_ratio = wcag_contrast_ratio(hover_text.color, hovered_fill);
+    assert!(
+        hover_ratio >= 4.5,
+        "{context}: hovered `{label}` contrast {hover_ratio:.2} < 4.5"
+    );
+
+    let press_events = vec![
+        egui::Event::PointerMoved(hover_point),
+        egui::Event::PointerButton {
+            pos: hover_point,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ];
+    let _ = render_rich_for_layout(ctx, app, LayoutMode::Desk, size, press_events.clone());
+    let (active_texts, active_fills) =
+        render_rich_for_layout(ctx, app, LayoutMode::Desk, size, press_events);
+    let active_text = find_app_text(&active_texts, label);
+    assert_eq!(
+        active_text.color, expected_text_color,
+        "{context}: `{label}` active text color changed"
+    );
+    let active_point = active_text.rect.center();
+    let pressed_fill = app_fill_at_point(&active_fills, active_point).unwrap_or_else(|| {
+        panic!(
+            "{context}: no active backing rect fill for `{label}` at {active_point:?}; fills: {active_fills:?}"
+        )
+    });
+    assert_eq!(
+        pressed_fill, active_fill,
+        "{context}: `{label}` expected active fill {active_fill:?}, got {pressed_fill:?}"
+    );
+    let active_ratio = wcag_contrast_ratio(active_text.color, pressed_fill);
+    assert!(
+        active_ratio >= 4.5,
+        "{context}: active `{label}` contrast {active_ratio:.2} < 4.5"
+    );
+}
+
 fn expand_help_details_in_rail(
     ctx: &egui::Context,
     app: &mut LocalCasApp,
@@ -442,24 +743,242 @@ fn header_mark_falls_back_to_logo_then_nothing() {
 
 #[test]
 fn rail_desk_narrow_and_scheme_layouts_render_without_panicking() {
-    let ctx = egui::Context::default();
-    let mut app = LocalCasApp::test_app(&ctx);
-    for scheme_id in ["dark_laboratory", "white_paper"] {
-        let scheme = scheme_by_id(scheme_id);
-        apply_visuals(&ctx, &scheme);
+    let sizes = [
+        ("standard", egui::vec2(1100.0, 760.0)),
+        ("minimum", egui::vec2(720.0, 520.0)),
+    ];
+    for scheme in crate::app::scheme::all_schemes() {
+        let ctx = egui::Context::default();
+        apply_visuals(&ctx, scheme);
+        ctx.all_styles_mut(|style| style.animation_time = 0.0);
+        let mut app = LocalCasApp::test_app(&ctx);
+        set_test_scheme(&ctx, &mut app, scheme.id);
+        app.help_open = true;
+        app.help_explicit_narrow = true;
+        app.session = Session::new(vec![error_result_entry(
+            130,
+            "5 m to s",
+            "cannot convert length to time",
+        )]);
+        app.session.select(Some(130));
+        set_editor_input_at(&mut app, "2 + 2", "2 + 2".len());
         for layout in [LayoutMode::Rail, LayoutMode::Desk] {
             app.settings.layout = layout;
-            for size in [egui::vec2(1100.0, 760.0), egui::vec2(720.0, 520.0)] {
-                app.help_open = true;
-                app.help_explicit_narrow = false;
+            for (size_label, size) in sizes {
                 app.tour_targets.clear();
+                let warm = ctx.run_ui(raw_input(size, vec![]), |ui| {
+                    let available_width = ui.ctx().content_rect().width();
+                    app.chrome_ui(ui, available_width);
+                });
+                warm.drop_without_applying_deltas();
                 let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
                     let available_width = ui.ctx().content_rect().width();
                     app.chrome_ui(ui, available_width);
                 });
+                let texts = rendered_texts(&output);
                 output.drop_without_applying_deltas();
+                let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                let context = format!("{} {layout:?} {size_label}", scheme.id);
+                for needle in ["2 + 2", "Details"] {
+                    assert!(
+                        all.contains(&needle),
+                        "{context}: missing `{needle}` (input/help); texts: {all:?}"
+                    );
+                }
+                match layout {
+                    LayoutMode::Rail => {
+                        assert!(
+                            all.contains(&"cannot convert length to time"),
+                            "{context}: missing Rail result card; texts: {all:?}"
+                        );
+                    }
+                    LayoutMode::Desk => {
+                        assert!(
+                            all.contains(&"Result")
+                                && all.iter().filter(|text| **text == "5 m to s").count() >= 2,
+                            "{context}: missing Desk result card; texts: {all:?}"
+                        );
+                    }
+                }
             }
         }
+    }
+}
+
+#[test]
+fn rendered_quick_fix_input_card_meets_wcag_aa_across_all_schemes() {
+    for scheme in crate::app::scheme::all_schemes() {
+        let ctx = egui::Context::default();
+        apply_visuals(&ctx, scheme);
+        ctx.all_styles_mut(|style| style.animation_time = 0.0);
+        let visuals = ctx.global_style().visuals.clone();
+        let accent = visuals.hyperlink_color;
+        let error = visuals.error_fg_color;
+        let weak = visuals.weak_text_color();
+        let resting_fill = visuals.widgets.inactive.bg_fill;
+        let hover_fill = visuals.widgets.hovered.bg_fill;
+        let active_fill = visuals.widgets.active.bg_fill;
+        let surface = crate::app::scheme::color32(scheme.ui.surface);
+        assert_eq!(visuals.faint_bg_color, surface);
+
+        let mut app = app_with_assist_constants(&ctx);
+        set_test_scheme(&ctx, &mut app, scheme.id);
+        app.settings.layout = LayoutMode::Desk;
+        app.help_open = false;
+        set_editor_input_at(&mut app, "unit(fot)", "unit(fot)".len());
+        app.diagnostic_submitted = true;
+        let size = egui::vec2(1100.0, 760.0);
+        let _ = render_rich_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+        let _ = render_rich_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+        let (texts, fills) = render_rich_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+
+        let error_text = find_app_text_prefix(&texts, "Error:");
+        assert_eq!(
+            error_text.color, error,
+            "scheme {}: diagnostic error text color",
+            scheme.id
+        );
+        let error_fill = app_fill_at_point(&fills, error_text.rect.center()).unwrap_or_else(|| {
+            panic!(
+                "scheme {}: no backing rect fill for diagnostic error text",
+                scheme.id
+            )
+        });
+        assert_eq!(
+            error_fill, surface,
+            "scheme {}: diagnostic error text must sit on surface",
+            scheme.id
+        );
+        assert!(
+            wcag_contrast_ratio(error_text.color, error_fill) >= 4.5,
+            "scheme {}: diagnostic error contrast {:.2} < 4.5",
+            scheme.id,
+            wcag_contrast_ratio(error_text.color, error_fill)
+        );
+
+        assert_rendered_text_contrast(
+            &texts,
+            &fills,
+            "Enter evaluate · Up/Down select · Tab accept · F1 help · Esc dismiss/clear",
+            weak,
+            surface,
+            &format!("scheme {} input footer", scheme.id),
+        );
+        assert_rendered_text_contrast(
+            &texts,
+            &fills,
+            "Up/Down history when no popup",
+            weak,
+            surface,
+            &format!("scheme {} input footer", scheme.id),
+        );
+
+        assert_quick_fix_button_states(
+            &ctx,
+            &mut app,
+            "Replace fot with ft",
+            accent,
+            resting_fill,
+            hover_fill,
+            active_fill,
+            &format!("scheme {} input quick fix", scheme.id),
+        );
+    }
+}
+
+#[test]
+fn rendered_error_result_card_meets_wcag_aa_across_all_schemes() {
+    for scheme in crate::app::scheme::all_schemes() {
+        let ctx = egui::Context::default();
+        apply_visuals(&ctx, scheme);
+        ctx.all_styles_mut(|style| style.animation_time = 0.0);
+        let visuals = ctx.global_style().visuals.clone();
+        let accent = visuals.hyperlink_color;
+        let error = visuals.error_fg_color;
+        let warning = visuals.warn_fg_color;
+        let weak = visuals.weak_text_color();
+        let resting_fill = visuals.widgets.inactive.bg_fill;
+        let hover_fill = visuals.widgets.hovered.bg_fill;
+        let active_fill = visuals.widgets.active.bg_fill;
+        let input_bg = crate::app::scheme::color32(scheme.ui.input_bg);
+        let background = crate::app::scheme::color32(scheme.ui.background);
+        assert_eq!(visuals.extreme_bg_color, input_bg);
+        assert_eq!(visuals.panel_fill, background);
+
+        let mut app = app_with_assist_constants(&ctx);
+        set_test_scheme(&ctx, &mut app, scheme.id);
+        app.settings.layout = LayoutMode::Desk;
+        app.help_open = false;
+        app.session = Session::new(vec![error_result_entry(
+            130,
+            "5 m to s",
+            "cannot convert length to time",
+        )]);
+        app.session.select(Some(130));
+        app.input.clear();
+        app.diagnostics.clear();
+        let size = egui::vec2(1100.0, 760.0);
+        let _ = render_rich_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+        let _ = render_rich_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+        let (texts, fills) = render_rich_for_layout(&ctx, &mut app, LayoutMode::Desk, size, vec![]);
+
+        assert_rendered_text_contrast(
+            &texts,
+            &fills,
+            "cannot convert length to time",
+            error,
+            input_bg,
+            &format!("scheme {} error result message", scheme.id),
+        );
+        assert_rendered_text_contrast(
+            &texts,
+            &fills,
+            "Templates:",
+            weak,
+            background,
+            &format!("scheme {} desk weak label", scheme.id),
+        );
+        for label in ["Replace s with m", "Replace s with km", "Replace s with cm"] {
+            assert_quick_fix_button_contrast(
+                &ctx,
+                &mut app,
+                label,
+                accent,
+                resting_fill,
+                &format!("scheme {} error result quick fix", scheme.id),
+            );
+        }
+        assert_quick_fix_button_states(
+            &ctx,
+            &mut app,
+            "Replace s with km",
+            accent,
+            resting_fill,
+            hover_fill,
+            active_fill,
+            &format!("scheme {} error result quick fix", scheme.id),
+        );
+
+        app.replay_warning = Some("stale replay warning".to_string());
+        app.settings_error = Some("settings save failed".to_string());
+        let _ = render_rich_header(&ctx, &mut app, size, vec![]);
+        let (header_texts, header_fills) = render_rich_header(&ctx, &mut app, size, vec![]);
+        assert_rendered_text_contrast(
+            &header_texts,
+            &header_fills,
+            "Session state partially restored",
+            warning,
+            background,
+            &format!("scheme {} header warning", scheme.id),
+        );
+        assert_rendered_text_contrast(
+            &header_texts,
+            &header_fills,
+            "settings save failed",
+            error,
+            background,
+            &format!("scheme {} header error", scheme.id),
+        );
     }
 }
 

@@ -2928,3 +2928,543 @@ aliases = ["phi_toy"]
         2
     );
 }
+
+#[derive(Debug, Clone)]
+struct RenderedText {
+    text: String,
+    rect: egui::Rect,
+    color: egui::Color32,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct RectFill {
+    rect: egui::Rect,
+    fill: egui::Color32,
+}
+
+fn collect_rendered_texts(shape: &egui::Shape, out: &mut Vec<RenderedText>) {
+    match shape {
+        egui::Shape::Text(text) => {
+            let section = text.galley.job.sections.first();
+            let section_color = section
+                .map(|section| section.format.color)
+                .filter(|color| *color != egui::Color32::PLACEHOLDER);
+            let color = text
+                .override_text_color
+                .or(section_color)
+                .unwrap_or(text.fallback_color);
+            out.push(RenderedText {
+                text: text.galley.text().to_string(),
+                rect: text.visual_bounding_rect(),
+                color,
+            });
+        }
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_rendered_texts(shape, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn rendered_rich_texts(output: &egui::FullOutput) -> Vec<RenderedText> {
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        collect_rendered_texts(&clipped.shape, &mut out);
+    }
+    out
+}
+
+fn collect_rect_fills(shape: &egui::Shape, out: &mut Vec<RectFill>) {
+    match shape {
+        egui::Shape::Rect(rect) => out.push(RectFill {
+            rect: rect.rect,
+            fill: rect.fill,
+        }),
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_rect_fills(shape, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn rendered_rect_fills(output: &egui::FullOutput) -> Vec<RectFill> {
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        collect_rect_fills(&clipped.shape, &mut out);
+    }
+    out
+}
+
+fn channel_luminance(channel: u8) -> f32 {
+    let value = f32::from(channel) / 255.0;
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn contrast_ratio(a: egui::Color32, b: egui::Color32) -> f32 {
+    let luminance = |color: egui::Color32| {
+        0.2126 * channel_luminance(color.r())
+            + 0.7152 * channel_luminance(color.g())
+            + 0.0722 * channel_luminance(color.b())
+    };
+    let first = luminance(a);
+    let second = luminance(b);
+    let (lighter, darker) = if first >= second {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    (lighter + 0.05) / (darker + 0.05)
+}
+
+fn fill_at_point(fills: &[RectFill], point: egui::Pos2) -> Option<egui::Color32> {
+    fills
+        .iter()
+        .filter(|fill| fill.rect.contains(point) && fill.fill != egui::Color32::TRANSPARENT)
+        .min_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
+        .map(|fill| fill.fill)
+}
+
+fn find_rendered_text<'a>(texts: &'a [RenderedText], needle: &str) -> &'a RenderedText {
+    texts
+        .iter()
+        .find(|text| text.text == needle)
+        .unwrap_or_else(|| {
+            panic!(
+                "text {needle:?} was not rendered; got {:?}",
+                texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+            )
+        })
+}
+
+fn scheme_render_context(
+    scheme: &crate::app::scheme::ColorScheme,
+) -> (egui::Context, egui::Visuals) {
+    let ctx = egui::Context::default();
+    crate::app::scheme::apply_visuals(&ctx, scheme);
+    let visuals = ctx.global_style().visuals.clone();
+    (ctx, visuals)
+}
+
+fn run_rich_row_frame(
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+    mut render: impl FnMut(&mut egui::Ui) -> bool,
+) -> (bool, Vec<RenderedText>, Vec<RectFill>) {
+    let mut clicked = false;
+    let output = ctx.run_ui(row_test_input(events), |ui| {
+        ui.set_width(700.0);
+        clicked |= render(ui);
+    });
+    let texts = rendered_rich_texts(&output);
+    let fills = rendered_rect_fills(&output);
+    output.drop_without_applying_deltas();
+    (clicked, texts, fills)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RowTextKind {
+    Strong,
+    Normal,
+    Weak,
+}
+
+fn expected_unselected_color(
+    kind: RowTextKind,
+    scheme: &crate::app::scheme::ColorScheme,
+) -> egui::Color32 {
+    match kind {
+        RowTextKind::Strong | RowTextKind::Normal => crate::app::scheme::color32(scheme.ui.text),
+        RowTextKind::Weak => crate::app::scheme::color32(scheme.ui.weak_text),
+    }
+}
+
+fn assert_row_legibility_across_states(
+    scheme: &crate::app::scheme::ColorScheme,
+    row_height: f32,
+    entries: &[(String, RowTextKind)],
+    render: impl Fn(&mut egui::Ui, bool) -> bool,
+) {
+    let selection_fill = crate::app::scheme::color32(scheme.ui.selection);
+    let selected_color = crate::app::scheme::selection_text_color(scheme.ui.selection);
+    let (ctx, visuals) = scheme_render_context(scheme);
+    assert_eq!(visuals.selection.bg_fill, selection_fill);
+    assert_eq!(visuals.selection.stroke.color, selected_color);
+    let hover_fill = visuals.widgets.hovered.bg_fill;
+    assert_ne!(
+        selection_fill, hover_fill,
+        "scheme {} selection fill must differ from hover fill",
+        scheme.id
+    );
+    assert!(
+        contrast_ratio(selected_color, selection_fill) >= 4.5,
+        "scheme {} selection text contrast {:.2} < 4.5",
+        scheme.id,
+        contrast_ratio(selected_color, selection_fill)
+    );
+
+    // Unselected rows keep their original primary/weak text colors.
+    let (_, unselected_texts, _) = run_rich_row_frame(&ctx, vec![], |ui| render(ui, false));
+    for (needle, kind) in entries {
+        let rendered = find_rendered_text(&unselected_texts, needle);
+        assert_eq!(
+            rendered.color,
+            expected_unselected_color(*kind, scheme),
+            "scheme {} unselected row text {needle:?} changed color",
+            scheme.id
+        );
+    }
+    let row_anchor = find_rendered_text(&unselected_texts, &entries[0].0)
+        .rect
+        .center();
+
+    // Hovering an unselected row paints the hover fill without changing text colors.
+    let (hover_ctx, _) = scheme_render_context(scheme);
+    let _ = run_rich_row_frame(
+        &hover_ctx,
+        vec![egui::Event::PointerMoved(row_anchor)],
+        |ui| render(ui, false),
+    );
+    let (_, hovered_texts, hovered_fills) = run_rich_row_frame(
+        &hover_ctx,
+        vec![egui::Event::PointerMoved(row_anchor)],
+        |ui| render(ui, false),
+    );
+    assert_eq!(
+        fill_at_point(&hovered_fills, row_anchor),
+        Some(hover_fill),
+        "scheme {} hovered unselected row fill",
+        scheme.id
+    );
+    for (needle, kind) in entries {
+        let rendered = find_rendered_text(&hovered_texts, needle);
+        assert_eq!(
+            rendered.color,
+            expected_unselected_color(*kind, scheme),
+            "scheme {} hovered unselected row text {needle:?} changed color",
+            scheme.id
+        );
+    }
+
+    // Selected rows use the scheme selection text color on every label.
+    let (selected_ctx, _) = scheme_render_context(scheme);
+    let (_, selected_texts, selected_fills) =
+        run_rich_row_frame(&selected_ctx, vec![], |ui| render(ui, true));
+    for (needle, _) in entries {
+        let rendered = find_rendered_text(&selected_texts, needle);
+        assert_eq!(
+            rendered.color, selected_color,
+            "scheme {} selected row text {needle:?} does not use selection text color",
+            scheme.id
+        );
+    }
+    let selected_anchor = find_rendered_text(&selected_texts, &entries[0].0)
+        .rect
+        .center();
+    assert_eq!(
+        fill_at_point(&selected_fills, selected_anchor),
+        Some(selection_fill),
+        "scheme {} selected row fill",
+        scheme.id
+    );
+    assert!(
+        selected_fills.iter().any(
+            |fill| fill.fill == selection_fill && (fill.rect.height() - row_height).abs() < 0.5
+        ),
+        "scheme {} selected row fill height {row_height} not rendered",
+        scheme.id
+    );
+
+    // Selected fill keeps precedence when the row is hovered.
+    let (selected_hover_ctx, _) = scheme_render_context(scheme);
+    let _ = run_rich_row_frame(
+        &selected_hover_ctx,
+        vec![egui::Event::PointerMoved(selected_anchor)],
+        |ui| render(ui, true),
+    );
+    let (_, selected_hover_texts, selected_hover_fills) = run_rich_row_frame(
+        &selected_hover_ctx,
+        vec![egui::Event::PointerMoved(selected_anchor)],
+        |ui| render(ui, true),
+    );
+    for (needle, _) in entries {
+        let rendered = find_rendered_text(&selected_hover_texts, needle);
+        assert_eq!(
+            rendered.color, selected_color,
+            "scheme {} hovered selected row text {needle:?} changed color",
+            scheme.id
+        );
+    }
+    let selected_hover_anchor = find_rendered_text(&selected_hover_texts, &entries[0].0)
+        .rect
+        .center();
+    assert_eq!(
+        fill_at_point(&selected_hover_fills, selected_hover_anchor),
+        Some(selection_fill),
+        "scheme {} hovered selected row must keep selection fill",
+        scheme.id
+    );
+    assert!(
+        !selected_hover_fills
+            .iter()
+            .any(|fill| { fill.fill == hover_fill && fill.rect.contains(selected_hover_anchor) }),
+        "scheme {} hovered selected row painted hover fill",
+        scheme.id
+    );
+}
+
+#[test]
+fn selected_formula_row_is_legible_across_all_schemes() {
+    let formula = formulas::builtin_formulas()
+        .iter()
+        .find(|formula| formula.id == "mech-kinematics-v")
+        .expect("builtin formula present");
+    let entries = vec![
+        ("★".to_string(), RowTextKind::Normal),
+        (formula.title.clone(), RowTextKind::Strong),
+        ("custom".to_string(), RowTextKind::Weak),
+        (
+            format!("{} · {}", formula.subject, formula.topic),
+            RowTextKind::Normal,
+        ),
+    ];
+    for scheme in crate::app::scheme::all_schemes() {
+        assert_row_legibility_across_states(
+            scheme,
+            FORMULA_ROW_HEIGHT,
+            &entries,
+            |ui, selected| formula_row(ui, formula, selected, true, true, FORMULA_ROW_HEIGHT),
+        );
+    }
+}
+
+#[test]
+fn selected_constant_row_is_legible_across_all_schemes() {
+    let golden = ConstantsCatalog::static_sage_entries()
+        .into_iter()
+        .find(|constant| constant.name == "golden_ratio")
+        .expect("golden ratio entry");
+    let entries = vec![
+        (golden.insert.clone(), RowTextKind::Strong),
+        (golden.title.clone(), RowTextKind::Strong),
+        (
+            format!("{} · {}", golden.source, golden.category),
+            RowTextKind::Weak,
+        ),
+    ];
+    for scheme in crate::app::scheme::all_schemes() {
+        assert_row_legibility_across_states(
+            scheme,
+            CONSTANT_ROW_HEIGHT,
+            &entries,
+            |ui, selected| constant_row(ui, &golden, selected, CONSTANT_ROW_HEIGHT),
+        );
+    }
+}
+
+#[test]
+fn selected_guide_row_is_legible_across_all_schemes() {
+    let hit = crate::help::guide::GuideSearchHit {
+        document_id: "getting-started",
+        document_title: "Getting started with localcas".to_string(),
+        topic: "Getting started",
+        section_id: "examples".to_string(),
+        section_title: "Examples".to_string(),
+        heading_level: 2,
+    };
+    let entries = vec![
+        (hit.section_title.clone(), RowTextKind::Strong),
+        (
+            format!("{} · {}", hit.document_title, hit.topic),
+            RowTextKind::Weak,
+        ),
+    ];
+    for scheme in crate::app::scheme::all_schemes() {
+        assert_row_legibility_across_states(scheme, GUIDE_ROW_HEIGHT, &entries, |ui, selected| {
+            guide_section_row(ui, &hit, selected, GUIDE_ROW_HEIGHT)
+        });
+    }
+}
+
+fn render_browser_rich(
+    ctx: &egui::Context,
+    state: &mut BrowserState,
+    renderer: &mut MathRenderer,
+    style: &crate::render::MathStyle,
+    size: egui::Vec2,
+    time: f64,
+    events: Vec<egui::Event>,
+) -> (Vec<RenderedText>, Vec<RectFill>, BrowserAction) {
+    let mut action = BrowserAction::default();
+    let mut input = constants_browser_input(size, events);
+    input.time = Some(time);
+    let output = ctx.run_ui(input, |ui| {
+        action = browser_window_ui(ui.ctx(), state, renderer, style);
+    });
+    let texts = rendered_rich_texts(&output);
+    let fills = rendered_rect_fills(&output);
+    output.drop_without_applying_deltas();
+    (texts, fills, action)
+}
+
+#[test]
+fn full_window_selected_rows_render_legibly_at_both_sizes() {
+    for scheme_id in ["high_contrast", "white_paper", "dark_laboratory"] {
+        let scheme = crate::app::scheme::scheme_by_id(scheme_id);
+        let selected_color = crate::app::scheme::selection_text_color(scheme.ui.selection);
+        let selection_fill = crate::app::scheme::color32(scheme.ui.selection);
+        for size in [egui::vec2(1280.0, 800.0), egui::vec2(720.0, 440.0)] {
+            for tab in [
+                BrowserTab::Formulas,
+                BrowserTab::Constants,
+                BrowserTab::Guide,
+            ] {
+                let dir = TestDir::new("full-window-selected-row");
+                let ctx = egui::Context::default();
+                crate::app::scheme::apply_visuals(&ctx, &scheme);
+                let style = crate::app::scheme::math_style(&scheme, 1.0);
+                let mut renderer = MathRenderer::new(&ctx);
+                let mut state = BrowserState::new(dir.path());
+                let (title, meta, row_height) = match tab {
+                    BrowserTab::Formulas => {
+                        let formula = formulas::builtin_formulas()
+                            .iter()
+                            .find(|formula| formula.id == "mech-kinematics-v")
+                            .expect("builtin formula present");
+                        state.open_formulas();
+                        state.formula_query = "Velocity as time derivative".to_string();
+                        assert!(state.select_formula(&formula.id));
+                        (
+                            formula.title.clone(),
+                            format!("{} · {}", formula.subject, formula.topic),
+                            FORMULA_ROW_HEIGHT,
+                        )
+                    }
+                    BrowserTab::Constants => {
+                        state.set_constants_outcome(Ok(fixture_constants_catalog()));
+                        state.open_constants();
+                        state.constants_query = "golden_ratio".to_string();
+                        assert!(state.select_constant("sage:golden_ratio"));
+                        let constant = state
+                            .lookup_constant("sage:golden_ratio")
+                            .expect("golden ratio entry");
+                        (
+                            constant.title.clone(),
+                            format!("{} · {}", constant.source, constant.category),
+                            CONSTANT_ROW_HEIGHT,
+                        )
+                    }
+                    BrowserTab::Guide => {
+                        state.open_guide();
+                        let hit = state.guide_hits.first().expect("guide hits").clone();
+                        assert!(state.select_guide_section(hit.document_id, &hit.section_id));
+                        (
+                            hit.section_title.clone(),
+                            format!("{} · {}", hit.document_title, hit.topic),
+                            GUIDE_ROW_HEIGHT,
+                        )
+                    }
+                    BrowserTab::Examples => unreachable!("examples rows are not selectable"),
+                };
+
+                // Warm up the egui window sizing pass and fade-in before inspecting row shapes.
+                for step in 0..2 {
+                    let _ = render_browser_rich(
+                        &ctx,
+                        &mut state,
+                        &mut renderer,
+                        &style,
+                        size,
+                        f64::from(step) * 0.25,
+                        vec![],
+                    );
+                }
+                let (texts, fills, _) =
+                    render_browser_rich(&ctx, &mut state, &mut renderer, &style, size, 0.5, vec![]);
+                let row_fill = fills
+                    .iter()
+                    .find(|fill| {
+                        fill.fill == selection_fill
+                            && (fill.rect.height() - row_height).abs() < 0.5
+                            && fill.rect.width() > 100.0
+                    })
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "scheme {scheme_id} tab {tab:?} at {size:?}: selected row fill missing; fills: {fills:?}; texts: {:?}",
+                            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+                        )
+                    });
+                let row_texts: Vec<&RenderedText> = texts
+                    .iter()
+                    .filter(|text| row_fill.rect.contains(text.rect.center()))
+                    .collect();
+                assert!(
+                    !row_texts.is_empty(),
+                    "scheme {scheme_id} tab {tab:?} at {size:?}: selected row has no text"
+                );
+                for text in &row_texts {
+                    assert_eq!(
+                        text.color, selected_color,
+                        "scheme {scheme_id} tab {tab:?} at {size:?}: selected row text {:?} has wrong color",
+                        text.text
+                    );
+                }
+                assert!(
+                    row_texts.iter().any(|text| text.text == title),
+                    "scheme {scheme_id} tab {tab:?} at {size:?}: selected row title {title:?} missing; row texts: {:?}",
+                    row_texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+                );
+                assert!(
+                    row_texts.iter().any(|text| text.text == meta),
+                    "scheme {scheme_id} tab {tab:?} at {size:?}: selected row metadata {meta:?} missing; row texts: {:?}",
+                    row_texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+                );
+                assert!(
+                    contrast_ratio(selected_color, row_fill.fill) >= 4.5,
+                    "scheme {scheme_id} tab {tab:?} at {size:?}: selected row contrast {:.2} < 4.5",
+                    contrast_ratio(selected_color, row_fill.fill)
+                );
+                assert_ne!(
+                    row_fill.fill,
+                    ctx.global_style().visuals.widgets.hovered.bg_fill
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn selected_rows_accept_text_clicks_without_label_selection() {
+    let ctx = egui::Context::default();
+    let scheme = crate::app::scheme::scheme_by_id("high_contrast");
+    crate::app::scheme::apply_visuals(&ctx, &scheme);
+    let formula = formulas::builtin_formulas()
+        .iter()
+        .find(|formula| formula.id == "mech-kinematics-v")
+        .expect("builtin formula present");
+    assert_row_text_click_works(&ctx, &formula.title, |ui| {
+        formula_row(ui, formula, true, true, true, FORMULA_ROW_HEIGHT)
+    });
+
+    let hit = crate::help::guide::GuideSearchHit {
+        document_id: "getting-started",
+        document_title: "Getting started with localcas".to_string(),
+        topic: "Getting started",
+        section_id: "examples".to_string(),
+        section_title: "Examples".to_string(),
+        heading_level: 2,
+    };
+    let ctx = egui::Context::default();
+    let scheme = crate::app::scheme::scheme_by_id("white_paper");
+    crate::app::scheme::apply_visuals(&ctx, &scheme);
+    assert_row_text_click_works(&ctx, "Examples", |ui| {
+        guide_section_row(ui, &hit, true, GUIDE_ROW_HEIGHT)
+    });
+}

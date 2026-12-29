@@ -149,7 +149,12 @@ fn guide_detail_ui(ui: &mut egui::Ui, state: &BrowserState, action: &mut Browser
     }
 }
 
-fn guide_section_row(ui: &mut egui::Ui, hit: &GuideSearchHit, selected: bool, height: f32) -> bool {
+pub(super) fn guide_section_row(
+    ui: &mut egui::Ui,
+    hit: &GuideSearchHit,
+    selected: bool,
+    height: f32,
+) -> bool {
     let width = ui.available_width().max(1.0);
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
     if ui.is_rect_visible(rect) {
@@ -168,17 +173,27 @@ fn guide_section_row(ui: &mut egui::Ui, hit: &GuideSearchHit, selected: bool, he
         child.set_clip_rect(rect.intersect(ui.clip_rect()));
         child.style_mut().interaction.selectable_labels = false;
         child.set_width((width - 16.0).max(1.0));
+        let selected_text = ui.visuals().selection.stroke.color;
+        let selected_color = |text: egui::RichText| {
+            if selected {
+                text.color(selected_text)
+            } else {
+                text
+            }
+        };
         child.add(
-            egui::Label::new(egui::RichText::new(&hit.section_title).strong())
-                .truncate()
-                .selectable(false),
+            egui::Label::new(selected_color(
+                egui::RichText::new(&hit.section_title).strong(),
+            ))
+            .truncate()
+            .selectable(false),
         );
         child.add(
-            egui::Label::new(
+            egui::Label::new(selected_color(
                 egui::RichText::new(format!("{} · {}", hit.document_title, hit.topic))
                     .small()
                     .weak(),
-            )
+            ))
             .truncate()
             .selectable(false),
         );

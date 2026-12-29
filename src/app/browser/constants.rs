@@ -46,20 +46,34 @@ pub(super) fn constant_row(
         child.set_clip_rect(rect.intersect(ui.clip_rect()));
         child.style_mut().interaction.selectable_labels = false;
         child.set_width((width - 16.0).max(1.0));
+        let selected_text = ui.visuals().selection.stroke.color;
+        let selected_color = |text: egui::RichText| {
+            if selected {
+                text.color(selected_text)
+            } else {
+                text
+            }
+        };
         child.add(
-            egui::Label::new(egui::RichText::new(&constant.insert).monospace().strong())
-                .truncate()
-                .selectable(false),
+            egui::Label::new(selected_color(
+                egui::RichText::new(&constant.insert).monospace().strong(),
+            ))
+            .truncate()
+            .selectable(false),
         );
         child.add(
-            egui::Label::new(egui::RichText::new(&constant.title).strong())
-                .truncate()
-                .selectable(false),
+            egui::Label::new(selected_color(
+                egui::RichText::new(&constant.title).strong(),
+            ))
+            .truncate()
+            .selectable(false),
         );
         child.add(
-            egui::Label::new(egui::RichText::new(constant_meta(constant)).small().weak())
-                .truncate()
-                .selectable(false),
+            egui::Label::new(selected_color(
+                egui::RichText::new(constant_meta(constant)).small().weak(),
+            ))
+            .truncate()
+            .selectable(false),
         );
     }
     response

@@ -196,6 +196,24 @@ empty/loading states (#91). Behavior truth and drift tests live in
 `docs/adr/0001-multiple-cas-backends.md` in sync when compact Help behavior or
 labels change.
 
+## Color scheme contrast and selected browser rows (issue #82)
+
+All 12 schemes in `src/app/scheme/definitions.rs` keep their existing scheme
+ids, names, and plot palettes. Palette-only corrections and central styling in
+`src/app/scheme/styling.rs` keep semantic UI text (weak/hint text, error
+messages, warnings, and accent hyperlink/quick-fix button labels) at WCAG AA
+contrast (at least 4.5:1) over its actual backing `background`, `surface`,
+`input_bg`, and resting/hovered/active button fills. Selected rows in the
+Formulas, Constants, and Guide browser tabs use the scheme's selection text
+color on primary and metadata/secondary text over the selection fill so selected
+labels stay legible; unselected row colors, click/truncation/tooltip behavior,
+and selection-over-hover precedence stay unchanged. Rendered/contrast tests
+live in `src/app/scheme/tests.rs`, `src/app/browser/tests.rs`, and
+`src/app/mod_tests.rs`; docs truth lives in `README.md` and
+`docs/guide/browser-settings-export.md` with drift tests in
+`src/help/tests.rs`, `src/help/guide_tests.rs`, and
+`src/app/help_panel_tests.rs`.
+
 ## Interactive plot window and parameters (issue #78)
 
 SageMath friendly plot results carry optional structured plot data and open in

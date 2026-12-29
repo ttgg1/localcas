@@ -241,6 +241,79 @@ fn status_colors_follow_scheme_and_keep_contrast() {
 }
 
 #[test]
+fn semantic_foregrounds_and_quick_fix_surfaces_meet_wcag_aa() {
+    let ctx = egui::Context::default();
+    let rgb = |color: egui::Color32| [color.r(), color.g(), color.b()];
+
+    for scheme in all_schemes() {
+        apply_visuals(&ctx, scheme);
+        let visuals = ctx.global_style().visuals.clone();
+        let ui = &scheme.ui;
+
+        let weak = visuals.weak_text_color();
+        let error = visuals.error_fg_color;
+        let warning = visuals.warn_fg_color;
+        let accent = visuals.hyperlink_color;
+        let widget_fill = visuals.widgets.inactive.bg_fill;
+        let hover_fill = visuals.widgets.hovered.bg_fill;
+        let active_fill = visuals.widgets.active.bg_fill;
+        let selection_fill = visuals.selection.bg_fill;
+
+        // Palette-only corrections stay visible through the existing mappings.
+        assert_eq!(weak, color32(ui.weak_text));
+        assert_eq!(error, color32(ui.error));
+        assert_eq!(warning, color32(ui.warning));
+        assert_eq!(accent, color32(ui.accent));
+        assert_eq!(selection_fill, color32(ui.selection));
+        assert_eq!(ui.selection, ui.accent);
+        assert_eq!(widget_fill, color32(ui.widget_fill));
+
+        let pairs = [
+            ("weak_text", weak, ui.background, "background"),
+            ("weak_text", weak, ui.surface, "surface"),
+            ("weak_text", weak, ui.input_bg, "input_bg"),
+            ("error", error, ui.background, "background"),
+            ("error", error, ui.surface, "surface"),
+            ("error", error, ui.input_bg, "input_bg"),
+            ("warning", warning, ui.background, "background"),
+            ("warning", warning, ui.surface, "surface"),
+            ("accent", accent, ui.background, "background"),
+            ("accent", accent, ui.surface, "surface"),
+            ("accent", accent, rgb(widget_fill), "resting widget fill"),
+            ("accent", accent, rgb(hover_fill), "hovered widget fill"),
+            ("accent", accent, rgb(active_fill), "active widget fill"),
+        ];
+        for (label, foreground, background, surface) in pairs {
+            let ratio = contrast_color(foreground, background);
+            assert!(
+                ratio >= 4.5,
+                "scheme {} {label} on {surface} contrast {ratio:.2} < 4.5",
+                scheme.id
+            );
+        }
+
+        assert_eq!(
+            visuals.selection.stroke.color,
+            selection_text_color(ui.selection)
+        );
+        assert!(
+            contrast_color(visuals.selection.stroke.color, rgb(selection_fill)) >= 4.5,
+            "scheme {} selection text contrast is too low",
+            scheme.id
+        );
+
+        // Quick-fix fills keep hover/active states distinct from resting,
+        // each other, and the accent selection fill.
+        assert_ne!(hover_fill, widget_fill, "scheme {}", scheme.id);
+        assert_ne!(active_fill, widget_fill, "scheme {}", scheme.id);
+        assert_ne!(hover_fill, active_fill, "scheme {}", scheme.id);
+        assert_ne!(selection_fill, widget_fill, "scheme {}", scheme.id);
+        assert_ne!(selection_fill, hover_fill, "scheme {}", scheme.id);
+        assert_ne!(selection_fill, active_fill, "scheme {}", scheme.id);
+    }
+}
+
+#[test]
 fn apply_visuals_themes_context_and_is_idempotent() {
     let ctx = egui::Context::default();
 
