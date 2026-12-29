@@ -1623,7 +1623,7 @@
     "units": "GeV"
    },
    {
-    "symbol": "omega'",
+    "symbol": "omega_prime",
     "meaning": "scattered photon energy",
     "units": "GeV"
    },
@@ -1650,7 +1650,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "omega/(1 + omega/m_e*(1 - cos(theta)))",
-  "output_symbol": "omega'"
+  "output_symbol": "omega_prime"
  },
  {
   "id": "hep-qed-pair-threshold",
@@ -4319,7 +4319,7 @@
   "description": "Energy gain of the synchronous particle from an RF cavity of peak voltage V_rf at synchronous phase phi_s.",
   "variables": [
    {
-    "symbol": "Delta E",
+    "symbol": "Delta_E",
     "meaning": "energy gain per turn",
     "units": "J"
    },
@@ -4351,7 +4351,7 @@
   "friendly_example": null,
   "sage_equivalent": null,
   "expression": "q*V_rf*sin(phi_s)",
-  "output_symbol": "Delta E"
+  "output_symbol": "Delta_E"
  },
  {
   "id": "hep-acc-harmonic-number",

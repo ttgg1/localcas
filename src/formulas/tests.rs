@@ -889,3 +889,88 @@ fn workbench_unit_rows_filter_compatible_units_and_include_canonical() {
     let rows = workbench_unit_rows(&temperature, "celsius");
     assert!(rows.iter().any(|row| row.insert_text == "degC"));
 }
+
+#[test]
+fn workbench_gating_rejects_non_scalar_unused_inputs_and_bad_output_symbols() {
+    fn custom_formula(expression: &str, output_symbol: &str, variables: &[&str]) -> Formula {
+        Formula {
+            expression: Some(expression.to_string()),
+            output_symbol: Some(output_symbol.to_string()),
+            variables: variables
+                .iter()
+                .map(|symbol| FormulaVariable {
+                    symbol: (*symbol).to_string(),
+                    meaning: (*symbol).to_string(),
+                    units: "dimensionless".to_string(),
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    let vector = custom_formula("[m, v]", "K", &["K", "m", "v"]);
+    match formula_workbench(&vector) {
+        FormulaWorkbench::Unavailable(reason) => {
+            assert!(reason.contains("single scalar expression"), "{reason}");
+        }
+        FormulaWorkbench::Available(_) => panic!("vector expression must be rejected"),
+    }
+
+    let equation = custom_formula("F == m*a", "F", &["F", "m", "a"]);
+    match formula_workbench(&equation) {
+        FormulaWorkbench::Unavailable(reason) => {
+            assert!(reason.contains("single scalar expression"), "{reason}");
+        }
+        FormulaWorkbench::Available(_) => panic!("equation expression must be rejected"),
+    }
+
+    let unused = custom_formula("1/2*m", "K", &["K", "m", "v"]);
+    match formula_workbench(&unused) {
+        FormulaWorkbench::Unavailable(reason) => {
+            assert!(
+                reason.contains("does not use input variable `v`"),
+                "{reason}"
+            );
+        }
+        FormulaWorkbench::Available(_) => panic!("expression without input v must be rejected"),
+    }
+
+    let reserved_output = custom_formula("m", "pi", &["pi", "m"]);
+    match formula_workbench(&reserved_output) {
+        FormulaWorkbench::Unavailable(reason) => {
+            assert!(reason.contains("Output symbol `pi`"), "{reason}");
+            assert!(reason.contains("friendly identifier"), "{reason}");
+        }
+        FormulaWorkbench::Available(_) => panic!("reserved output symbol must be rejected"),
+    }
+
+    let bad_output = custom_formula("m", "F!", &["F!", "m"]);
+    match formula_workbench(&bad_output) {
+        FormulaWorkbench::Unavailable(reason) => {
+            assert!(reason.contains("Output symbol `F!`"), "{reason}");
+        }
+        FormulaWorkbench::Available(_) => panic!("non-identifier output symbol must be rejected"),
+    }
+
+    let ok = custom_formula("2*m", "K", &["K", "m"]);
+    assert!(matches!(
+        formula_workbench(&ok),
+        FormulaWorkbench::Available(_)
+    ));
+}
+
+#[test]
+fn workbench_unit_conversion_definition_reports_accurate_reason() {
+    let formula = builtin_formulas()
+        .iter()
+        .find(|formula| formula.id == "rel-unit-ev-joule")
+        .expect("eV to joule formula");
+    match formula_workbench(formula) {
+        FormulaWorkbench::Unavailable(reason) => {
+            assert!(reason.contains("Unit-conversion definition"), "{reason}");
+            assert!(reason.contains("1 eV to J"), "{reason}");
+            assert!(!reason.contains("Vector"), "{reason}");
+        }
+        FormulaWorkbench::Available(_) => panic!("unit conversion definition stays gated"),
+    }
+}

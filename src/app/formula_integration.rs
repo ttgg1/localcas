@@ -137,7 +137,9 @@ impl LocalCasApp {
 
     pub(super) fn cancel_formula_calculations_on_backend_switch(&mut self) {
         let routes = std::mem::take(&mut self.formula_calculation_routes);
-        let _ = routes;
+        for route in routes.into_values() {
+            self.apply_formula_calculation_cancelled(route);
+        }
     }
 }
 

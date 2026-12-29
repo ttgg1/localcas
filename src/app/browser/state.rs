@@ -347,6 +347,7 @@ pub struct BrowserState {
     pub selected_formula_id: Option<String>,
     pub editor: Option<FormulaEditor>,
     pub(crate) formula_workbench: Option<FormulaWorkbenchSession>,
+    formula_token_floor: u64,
     pub pending_delete_formula_id: Option<String>,
     pub store: FormulaStore,
     pub config_dir: PathBuf,
@@ -396,6 +397,7 @@ impl BrowserState {
             selected_formula_id: None,
             editor: None,
             formula_workbench: None,
+            formula_token_floor: 0,
             pending_delete_formula_id: None,
             store,
             config_dir,
@@ -641,6 +643,7 @@ impl BrowserState {
     /// Stale catalog rows from the previous backend are cleared immediately.
     pub fn set_active_manifest(&mut self, manifest: &BackendManifest) {
         self.apply_active_manifest(manifest);
+        self.invalidate_formula_workbench_for_backend_switch();
         self.reset_constants_for_backend_switch();
     }
 
@@ -964,12 +967,47 @@ impl BrowserState {
         self.constants_message = None;
     }
 
+    fn bump_formula_token(token: u64) -> u64 {
+        let next = token.wrapping_add(1);
+        if next == 0 {
+            1
+        } else {
+            next
+        }
+    }
+
+    fn remember_formula_workbench_token(&mut self) {
+        if let Some(session) = self.formula_workbench.as_ref() {
+            self.formula_token_floor = self.formula_token_floor.max(session.state.request_token);
+        }
+    }
+
+    /// Drop the active workbench session while preserving its last request
+    /// token so later sessions can never reuse it.
+    pub(crate) fn clear_formula_workbench(&mut self) {
+        self.remember_formula_workbench_token();
+        self.formula_workbench = None;
+    }
+
+    /// Create the workbench session for `formula_id` with a request token above
+    /// every token issued by earlier sessions, including reselecting the same
+    /// formula.
+    pub(crate) fn start_formula_workbench_session(
+        &mut self,
+        formula_id: String,
+        spec: crate::formulas::FormulaWorkbenchSpec,
+    ) {
+        let mut session = FormulaWorkbenchSession::new(formula_id, spec);
+        session.state.request_token = Self::bump_formula_token(self.formula_token_floor);
+        self.formula_workbench = Some(session);
+    }
+
     pub fn select_formula(&mut self, id: &str) -> bool {
         if self.lookup_formula(id).is_none() {
             return false;
         }
         self.selected_formula_id = Some(id.to_string());
-        self.formula_workbench = None;
+        self.clear_formula_workbench();
         self.pending_delete_formula_id = None;
         self.status_message = None;
         if let Err(error) = self.store.record_recent_persist(&self.config_dir, id) {
@@ -1026,7 +1064,7 @@ impl BrowserState {
         }
         if let Some(formula) = self.lookup_formula(id).cloned() {
             self.editor = Some(FormulaEditor::from_formula(&formula));
-            self.formula_workbench = None;
+            self.clear_formula_workbench();
             self.pending_delete_formula_id = None;
             self.status_message = None;
         }
@@ -1056,7 +1094,7 @@ impl BrowserState {
         match result {
             Ok(saved) => {
                 self.selected_formula_id = Some(saved.id.clone());
-                self.formula_workbench = None;
+                self.clear_formula_workbench();
                 self.status_message = Some(if is_edit {
                     format!("Updated formula \"{}\".", saved.title)
                 } else {
@@ -1115,7 +1153,7 @@ impl BrowserState {
             Ok(()) => {
                 if self.selected_formula_id.as_deref() == Some(id) {
                     self.selected_formula_id = None;
-                    self.formula_workbench = None;
+                    self.clear_formula_workbench();
                 }
                 self.status_message = Some(format!("Deleted formula \"{title}\"."));
                 self.store_revision = self.store_revision.wrapping_add(1);

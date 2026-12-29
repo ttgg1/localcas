@@ -334,3 +334,43 @@ fn manager_poll_reports_finished_outcomes() {
         std::thread::sleep(Duration::from_millis(10));
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn run_command_retries_transient_executable_busy() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!(
+        "localcas-typst-busy-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0)
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let script = dir.join("fake-pandoc");
+    std::fs::write(&script, "#!/bin/sh\necho ready\n").expect("write script");
+    let mut perms = std::fs::metadata(&script).expect("metadata").permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&script, perms).expect("chmod script");
+
+    // Holding the script open for writing makes the first exec return ETXTBSY.
+    let held = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&script)
+        .expect("hold script open for writing");
+    let releaser = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(30));
+        drop(held);
+    });
+    let result = convert_latex_to_typst_with_timeout(
+        script.to_str().expect("script path"),
+        "x",
+        Duration::from_secs(2),
+    );
+    releaser.join().expect("release handle");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(result, Ok("ready".to_string()));
+}

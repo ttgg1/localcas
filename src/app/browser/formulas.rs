@@ -430,7 +430,7 @@ fn formula_workbench_ui(
             let spec = match workbench {
                 FormulaWorkbench::Available(spec) => *spec,
                 FormulaWorkbench::Unavailable(reason) => {
-                    state.formula_workbench = None;
+                    state.clear_formula_workbench();
                     let text = format!("Workbench unavailable: {reason}");
                     let response = ui.add(egui::Label::new(text.as_str()).wrap());
                     response.widget_info(|| {
@@ -448,8 +448,7 @@ fn formula_workbench_ui(
             .as_ref()
             .is_none_or(|session| session.formula_id != formula.id || session.spec != spec);
         if needs_session {
-            state.formula_workbench =
-                Some(FormulaWorkbenchSession::new(formula.id.clone(), spec));
+            state.start_formula_workbench_session(formula.id.clone(), spec);
         }
         let session = state
             .formula_workbench
