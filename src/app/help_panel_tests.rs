@@ -5,6 +5,15 @@ use crate::assist::{completion_popup, update_popup, AssistPopup, CompletionConte
 use crate::help::{all_entries, templates};
 use crate::mathlang::CalculationKind;
 
+fn canonical_docs() -> String {
+    let mut docs = String::from(include_str!("../../README.md"));
+    for source in crate::help::GUIDE_SOURCES {
+        docs.push('\n');
+        docs.push_str(source.markdown);
+    }
+    docs
+}
+
 fn entry_with_outcome(id: u64, kind: CalculationKind, outcome: Outcome) -> HistoryEntry {
     HistoryEntry {
         id,
@@ -2121,11 +2130,12 @@ fn compact_help_contract_and_scope_are_documented() {
         );
     }
 
-    let readme = normalize(include_str!("../../README.md"));
+    let canonical = canonical_docs();
+    let readme = normalize(&canonical);
     let getting_started = normalize(include_str!("../../docs/guide/getting-started.md"));
     let browser = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
     for (source, text) in [
-        ("README.md", readme),
+        ("canonical docs", readme),
         ("docs/guide/getting-started.md", getting_started),
         ("docs/guide/browser-settings-export.md", browser),
     ] {
@@ -2190,7 +2200,7 @@ fn editor_tab_focus_ctrl_space_and_custom_row_focus_contract_is_documented() {
     }
 
     for (source, text) in [
-        ("README.md", normalize(include_str!("../../README.md"))),
+        ("canonical docs", normalize(&canonical_docs())),
         (
             "docs/guide/getting-started.md",
             normalize(include_str!("../../docs/guide/getting-started.md")),
@@ -2330,7 +2340,8 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
         );
     }
 
-    let readme = plain(include_str!("../../README.md"));
+    let canonical = canonical_docs();
+    let readme = plain(&canonical);
     let getting_started = plain(include_str!("../../docs/guide/getting-started.md"));
     let browser = plain(include_str!("../../docs/guide/browser-settings-export.md"));
     let plots = plain(include_str!("../../docs/guide/plots-and-numerics.md"));
@@ -2338,7 +2349,7 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
     let backends = plain(include_str!("../../docs/guide/backends.md"));
     let adr = plain(include_str!("../../docs/adr/0001-multiple-cas-backends.md"));
     for (source, text) in [
-        ("README.md", &readme),
+        ("canonical docs", &readme),
         ("docs/guide/getting-started.md", &getting_started),
         ("docs/guide/browser-settings-export.md", &browser),
         ("docs/guide/plots-and-numerics.md", &plots),
@@ -2359,8 +2370,8 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
             );
         }
     }
-    for source in ["README.md", "docs/guide/plots-and-numerics.md"] {
-        let text = if source == "README.md" {
+    for source in ["canonical docs", "docs/guide/plots-and-numerics.md"] {
+        let text = if source == "canonical docs" {
             &readme
         } else {
             &plots
@@ -2524,7 +2535,7 @@ fn accessible_rows_status_truncation_and_header_notices_contract_is_documented()
     }
 
     for (source, raw) in [
-        ("README.md", include_str!("../../README.md")),
+        ("canonical docs", canonical_docs().leak() as &str),
         ("AGENTS.md", include_str!("../../AGENTS.md")),
         (
             "docs/guide/browser-settings-export.md",
@@ -2672,11 +2683,12 @@ fn wcag_contrast_and_selected_browser_row_contract_is_documented() {
             .to_lowercase()
     }
 
-    let readme = normalize(include_str!("../../README.md"));
+    let canonical = canonical_docs();
+    let readme = normalize(&canonical);
     let browser = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
     let agents = normalize(include_str!("../../AGENTS.md"));
     for (source, text) in [
-        ("README.md", &readme),
+        ("canonical docs", &readme),
         ("docs/guide/browser-settings-export.md", &browser),
         ("AGENTS.md", &agents),
     ] {
