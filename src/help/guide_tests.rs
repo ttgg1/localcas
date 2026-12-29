@@ -3451,6 +3451,11 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
         "presets",
         "non-goals",
         "plot evaluation cancelled",
+        "plot variable",
+        "reset range",
+        "symbolic bounds",
+        "finite/ordered",
+        "card surfaces",
     ] {
         assert!(
             plots.contains(needle),
@@ -3492,6 +3497,9 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
         "may optionally emit",
         "changes a parameter value",
         "temporary resample png",
+        "plot variable",
+        "reset range",
+        "symbolic bounds",
     ] {
         assert!(
             getting_started.contains(needle),
@@ -3520,6 +3528,11 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
         "rewrites the cache",
         "missing/corrupt cache entries on disk load after restart or when that entry's data is not already loaded in memory",
         "files are ignored on disk load after restart or when that entry's data is not already loaded in memory, while loaded data stays in memory and a successful resample rewrites the cache",
+        "plot variable",
+        "reset range",
+        "symbolic bounds",
+        "finite/ordered",
+        "themed window/plot/card surfaces",
     ] {
         assert!(
             browser.contains(needle),

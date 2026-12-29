@@ -12,8 +12,9 @@ use serde::{Deserialize, Serialize};
 use super::model::PlotData;
 use super::spec::{
     format_parameter_value, normalize_plot_data_for_spec, normalize_series_visibility,
-    parse_parameter_text, toggle_series_visibility as toggle_visibility_entry,
-    validate_parameter_value, ParameterValueError, PlotSpec,
+    parse_parameter_text, plot_input_with_bounds,
+    toggle_series_visibility as toggle_visibility_entry, validate_parameter_value,
+    ParameterValueError, PlotSpec,
 };
 
 /// Debounce delay before a valid parameter edit is eligible to be resampled.
@@ -187,6 +188,25 @@ pub enum ParameterEditOutcome {
     Scheduled { generation: u64 },
 }
 
+/// Which editable plot range bound a request edits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlotRangeBound {
+    Lower,
+    Upper,
+}
+
+/// Result of a plot range bound edit or reset request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RangeEditOutcome {
+    /// Input was blank, invalid, non-finite, or not ordered; last valid bounds
+    /// and curve stay intact.
+    Invalid,
+    /// Valid input did not change the bounds; no resample was scheduled.
+    Unchanged,
+    /// Valid input changed the bounds and scheduled a resample.
+    Scheduled { generation: u64 },
+}
+
 /// Errors from plot window operations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlotWindowError {
@@ -293,6 +313,12 @@ pub struct PlotWindow {
     pub entry_id: u64,
     pub spec: PlotSpec,
     pub parameter_drafts: Vec<PlotParameterDraft>,
+    pub range_editable: bool,
+    pub range_lower_text: String,
+    pub range_upper_text: String,
+    pub range_lower_error: Option<ParameterValueError>,
+    pub range_upper_error: Option<ParameterValueError>,
+    pub range_order_error: bool,
     pub series_visibility: Vec<bool>,
     pub last_valid_data: Option<PlotData>,
     pub backend_error: Option<String>,
@@ -304,6 +330,11 @@ pub struct PlotWindow {
     in_flight_generation: Option<u64>,
     dirty: bool,
     raise_pending: bool,
+    initial_spec_input: String,
+    initial_spec_lower: Option<String>,
+    initial_spec_upper: Option<String>,
+    initial_range_lower_text: String,
+    initial_range_upper_text: String,
 }
 
 impl PlotWindow {
@@ -329,10 +360,25 @@ impl PlotWindow {
             ..PlotView::default()
         };
         let last_sampling_params = spec.parameter_values();
+        let (range_lower_text, range_upper_text) = spec.bound_sources();
+        let lower_value = parse_parameter_text(&range_lower_text).ok();
+        let upper_value = parse_parameter_text(&range_upper_text).ok();
+        let range_editable = lower_value.is_some() && upper_value.is_some();
+        let range_order_error =
+            matches!((lower_value, upper_value), (Some(lower), Some(upper)) if lower >= upper);
+        let initial_spec_input = spec.input.clone();
+        let initial_spec_lower = spec.lower.clone();
+        let initial_spec_upper = spec.upper.clone();
         Self {
             entry_id,
             spec,
             parameter_drafts,
+            range_editable,
+            range_lower_text: range_lower_text.clone(),
+            range_upper_text: range_upper_text.clone(),
+            range_lower_error: None,
+            range_upper_error: None,
+            range_order_error,
             series_visibility: vec![true; series_count],
             last_valid_data: Some(data),
             backend_error: None,
@@ -344,6 +390,11 @@ impl PlotWindow {
             in_flight_generation: None,
             dirty: false,
             raise_pending: true,
+            initial_spec_input,
+            initial_spec_lower,
+            initial_spec_upper,
+            initial_range_lower_text: range_lower_text,
+            initial_range_upper_text: range_upper_text,
         }
     }
 
@@ -397,6 +448,13 @@ impl PlotWindow {
     /// Readable current expression plus sorted parameter substitutions.
     pub fn summary(&self) -> String {
         self.spec.summary_with_parameters(&self.spec.parameters)
+    }
+
+    /// Whether editable plot range bounds differ from the original input.
+    pub fn range_is_modified(&self) -> bool {
+        self.spec.input != self.initial_spec_input
+            || self.spec.lower != self.initial_spec_lower
+            || self.spec.upper != self.initial_spec_upper
     }
 
     fn mark_scheduled(&mut self, generation: u64, now_ms: u64) {
@@ -753,6 +811,94 @@ impl PlotWindows {
         let generation = allocate_generation(next_generation);
         window.mark_scheduled(generation, now_ms);
         Ok(ParameterEditOutcome::Scheduled { generation })
+    }
+
+    /// Update one numeric plot range bound draft. Invalid, non-finite, or
+    /// reversed bounds keep the last valid plot bounds and curve intact; valid
+    /// changed ordered bounds rewrite only the plot's explicit range through
+    /// the existing spec input and schedule a debounced resample.
+    pub fn set_range_text(
+        &mut self,
+        entry_id: u64,
+        bound: PlotRangeBound,
+        text: &str,
+        now_ms: u64,
+    ) -> Result<RangeEditOutcome, PlotWindowError> {
+        let PlotWindows {
+            windows,
+            next_generation,
+        } = self;
+        let window = windows
+            .get_mut(&entry_id)
+            .ok_or(PlotWindowError::UnknownEntry(entry_id))?;
+        if !window.range_editable {
+            return Ok(RangeEditOutcome::Invalid);
+        }
+        match bound {
+            PlotRangeBound::Lower => window.range_lower_text = text.to_string(),
+            PlotRangeBound::Upper => window.range_upper_text = text.to_string(),
+        }
+        let lower = parse_parameter_text(&window.range_lower_text);
+        let upper = parse_parameter_text(&window.range_upper_text);
+        window.range_lower_error = lower.err();
+        window.range_upper_error = upper.err();
+        let (Ok(lower), Ok(upper)) = (lower, upper) else {
+            window.range_order_error = false;
+            return Ok(RangeEditOutcome::Invalid);
+        };
+        if lower >= upper {
+            window.range_order_error = true;
+            return Ok(RangeEditOutcome::Invalid);
+        }
+        window.range_order_error = false;
+        let (current_lower, current_upper) = window.spec.bound_sources();
+        let current_lower = parse_parameter_text(&current_lower).ok();
+        let current_upper = parse_parameter_text(&current_upper).ok();
+        if current_lower == Some(lower) && current_upper == Some(upper) {
+            return Ok(RangeEditOutcome::Unchanged);
+        }
+        let lower_text = format_parameter_value(lower);
+        let upper_text = format_parameter_value(upper);
+        let input = plot_input_with_bounds(&window.spec, &lower_text, &upper_text);
+        window.spec.lower = Some(lower_text);
+        window.spec.upper = Some(upper_text);
+        window.spec.input = input;
+        let generation = allocate_generation(next_generation);
+        window.mark_scheduled(generation, now_ms);
+        Ok(RangeEditOutcome::Scheduled { generation })
+    }
+
+    /// Restore the original plot input and bounds, scheduling a resample only
+    /// when the effective range changed.
+    pub fn reset_range(
+        &mut self,
+        entry_id: u64,
+        now_ms: u64,
+    ) -> Result<RangeEditOutcome, PlotWindowError> {
+        let PlotWindows {
+            windows,
+            next_generation,
+        } = self;
+        let window = windows
+            .get_mut(&entry_id)
+            .ok_or(PlotWindowError::UnknownEntry(entry_id))?;
+        window.range_lower_text = window.initial_range_lower_text.clone();
+        window.range_upper_text = window.initial_range_upper_text.clone();
+        window.range_lower_error = None;
+        window.range_upper_error = None;
+        window.range_order_error = false;
+        let changed = window.spec.input != window.initial_spec_input
+            || window.spec.lower != window.initial_spec_lower
+            || window.spec.upper != window.initial_spec_upper;
+        if !changed {
+            return Ok(RangeEditOutcome::Unchanged);
+        }
+        window.spec.input = window.initial_spec_input.clone();
+        window.spec.lower = window.initial_spec_lower.clone();
+        window.spec.upper = window.initial_spec_upper.clone();
+        let generation = allocate_generation(next_generation);
+        window.mark_scheduled(generation, now_ms);
+        Ok(RangeEditOutcome::Scheduled { generation })
     }
 
     /// Retry the current parameters with a fresh generation.

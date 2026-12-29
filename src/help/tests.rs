@@ -6923,6 +6923,11 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
             "presets",
             "non-goals",
             "plot evaluation cancelled",
+            "plot variable",
+            "reset range",
+            "symbolic bounds",
+            "finite/ordered",
+            "color scheme live",
         ] {
             assert!(
                 text.contains(needle),
@@ -7006,6 +7011,11 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
         "may optionally emit",
         "changes a parameter value",
         "temporary png",
+        "plot variable",
+        "reset range",
+        "symbolic bounds",
+        "finite/ordered",
+        "window/plot/card surfaces",
     ] {
         assert!(
             adr.contains(needle),
@@ -7069,6 +7079,10 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
         "may optionally emit",
         "changes a parameter value",
         "temporary png",
+        "plot variable",
+        "reset range",
+        "symbolic bounds",
+        "themed",
     ] {
         assert!(
             agents.contains(needle),
@@ -7136,6 +7150,11 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
             "presets",
             "non-goals",
             "plot evaluation cancelled",
+            "plot variable",
+            "reset range",
+            "symbolic",
+            "finite/ordered",
+            "color scheme live",
         ] {
             assert!(
                 text.contains(needle),

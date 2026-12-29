@@ -19,6 +19,10 @@ pub const DEFAULT_PARAMETER_MIN: f64 = -5.0;
 pub const DEFAULT_PARAMETER_MAX: f64 = 5.0;
 /// Default slider step for plot parameters.
 pub const DEFAULT_PARAMETER_STEP: f64 = 0.1;
+/// Effective default lower bound when a plot omits explicit bounds.
+pub const DEFAULT_PLOT_LOWER: &str = "-5";
+/// Effective default upper bound when a plot omits explicit bounds.
+pub const DEFAULT_PLOT_UPPER: &str = "5";
 
 /// One editable plot parameter with a deterministic default and compact
 /// slider bounds. Numeric text entry may move [`value`](Self::value) outside
@@ -249,6 +253,44 @@ impl PlotSpec {
     /// Readable current expression plus parameter substitutions.
     pub fn summary_with_parameters(&self, parameters: &[PlotParameter]) -> String {
         format_plot_summary(self, parameters)
+    }
+
+    /// Lower/upper bound source strings, using the default `-5..5` range when
+    /// the input omitted explicit bounds.
+    pub fn bound_sources(&self) -> (String, String) {
+        (
+            self.lower
+                .clone()
+                .unwrap_or_else(|| DEFAULT_PLOT_LOWER.to_string()),
+            self.upper
+                .clone()
+                .unwrap_or_else(|| DEFAULT_PLOT_UPPER.to_string()),
+        )
+    }
+}
+
+/// Build a canonical friendly plot call with explicit numeric bounds while
+/// preserving the plot variable and every series expression in source order.
+/// This reuses the existing explicit-bound lowering path without a second
+/// parser or solver.
+pub fn plot_input_with_bounds(spec: &PlotSpec, lower: &str, upper: &str) -> String {
+    let var = &spec.var;
+    if spec.series.len() == 1 {
+        let expression = spec
+            .series
+            .first()
+            .map(|series| series.expression.trim())
+            .filter(|expression| !expression.is_empty())
+            .unwrap_or(spec.input.trim());
+        format!("plot({expression}, {var}={lower}..{upper})")
+    } else {
+        let expressions = spec
+            .series
+            .iter()
+            .map(|series| series.expression.trim())
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("plot([{expressions}], {var}={lower}..{upper})")
     }
 }
 

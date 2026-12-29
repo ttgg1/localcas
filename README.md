@@ -135,11 +135,13 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   editor input, or stored PNG/export snapshots. Windows offer pan (primary drag
   or plain scroll), zoom (Ctrl/Cmd+wheel or pinch), box zoom (secondary drag),
   double-click/**Reset view**, **Auto-fit**, **Equal aspect**, **Grid**, hover
-  coordinate/nearest-series readouts, series visibility toggles, and a
-  parameter panel for discovered free parameters (expression and bounds
-  defaults `1`, expanding `-5..=5` step `0.1` slider plus validated finite
-  numeric text, per-parameter/all reset, shared across multi-series
-  `plot([f(x), g(x)], ...)` plots). Valid edits debounce about `180 ms`,
+  coordinate/nearest-series readouts, series visibility toggles, a read-only
+  plot variable display, numeric range-bound controls with finite/ordered
+  validation and **Reset range** (symbolic bounds read-only), and a parameter
+  panel for discovered free parameters (expression and bounds defaults `1`,
+  expanding `-5..=5` step `0.1` slider plus validated finite numeric text,
+  per-parameter/all reset, shared across multi-series
+  `plot([f(x), g(x)], ...)` plots). Valid parameter or numeric range-bound edits debounce about `180 ms`,
   coalesce to one latest resample, discard stale responses, hide stale
   geometry on backend error, and never add history entries; **Copy summary**,
   **Copy CSV**, and **Copy PNG fallback** are clipboard-only. Windows follow
@@ -1896,13 +1898,15 @@ Details worth knowing:
   (`Plot — <input>`, immediate viewport native OS window with embedded
   fallback in headless contexts) has pan/zoom/box zoom/double-click reset,
   **Reset view**, **Auto-fit**, **Equal aspect**, **Grid**, hover
-  coordinate/nearest-series readouts, series visibility toggles, and a
-  parameter panel. Multi-series plots use `plot([sin(x), cos(x)], x=-5..5)`;
+  coordinate/nearest-series readouts, series visibility toggles, a read-only
+  plot variable display, numeric lower/upper range-bound fields with
+  finite/ordered validation and **Reset range** (symbolic bounds read-only),
+  and a parameter panel. Multi-series plots use `plot([sin(x), cos(x)], x=-5..5)`;
   discovered free parameters in the expression and bounds (excluding plot
   variable, reserved constants/functions, and current session variables)
   default to `1`, use an expanding `-5..=5` step `0.1` slider and finite text
   entry with inline validation preserving the last valid curve, and reset per
-  parameter/all. Valid edits debounce ~`180 ms`, coalesce latest, discard stale
+  parameter/all. Valid parameter or range edits debounce ~`180 ms`, coalesce latest, discard stale
   responses, show `Pending — updating plot…`, and on backend error hide stale
   geometry while keeping the window/params and showing `Plot error: <message>`
   with **Retry**/**Reset**; copy actions copy the read-only summary with sorted
@@ -3140,9 +3144,10 @@ fallback in headless contexts. Multiple plot windows keep independent state,
 and reopening an already-open entry focuses/raises it. Closing a window leaves
 history, selection, and editor untouched. Window styling follows the active
 color scheme live for curve colors (scheme curve ramp with a deterministic
-high-contrast fallback palette), background, grid, axes, labels, text, and
-hover readout; the stored history PNG, its background, **Copy Sage**, and
-history export remain unchanged.
+high-contrast fallback palette), window/plot/card surfaces, controls, error
+and pending status colors, grid, axes, labels, text, and hover readout; the
+stored history PNG, its background, **Copy Sage**, and history export remain
+unchanged.
 
 Navigation and accessibility: primary-button drag and plain wheel/trackpad
 scroll pan; Ctrl/Cmd+wheel or pinch zooms; secondary-button drag box-zooms;
@@ -3166,6 +3171,11 @@ accept any finite locale-independent decimal/scientific text. Blank, invalid,
 `NaN`, or infinite text shows inline validation and preserves the last valid
 parameter value and curve until corrected. **Reset <name>** resets one
 parameter and **Reset all parameters** restores every parameter to `1.0`.
+The independent plot variable is shown read-only; numeric default or explicit
+range bounds have lower/upper bound fields with finite/ordered inline
+validation, non-color-only errors, and **Reset range** (symbolic bounds stay
+read-only), and valid bound edits rewrite the explicit plot input and resample
+through the same debounce path with no extra protocol field.
 Multi-series syntax `plot([f(x), g(x)], x=-5..5)` (including nested vectors)
 derives labels from each series expression/worker `legend_label`; shared
 parameters apply by name across series, and per-series checkboxes toggle
@@ -3515,8 +3525,8 @@ missing or unknown scheme id in settings falls back to Dark Laboratory without
 failing startup. New plots use the active scheme's palette; already-rendered
 history plots keep the background/style they were generated with. Open
 interactive plot windows follow the active scheme live (curve palette,
-background, grid, axes, text, and hover readout) while stored history PNGs and
-exports stay unchanged.
+window/plot/card surfaces, controls, validation/status colors, grid, axes,
+text, and hover readout) while stored history PNGs and exports stay unchanged.
 
 All 12 color schemes keep their existing scheme ids, names, and plot palettes.
 Semantic UI text — weak/hint text, error messages, warnings, and accent

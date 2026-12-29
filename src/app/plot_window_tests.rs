@@ -363,7 +363,23 @@ fn renders_across_all_schemes_and_layouts_with_live_scheme_styles() {
                     .fills
                     .iter()
                     .any(|(_, fill)| *fill == color32(scheme.plot.background)),
-                "scheme {} missing background",
+                "scheme {} missing plot background",
+                scheme.id
+            );
+            assert!(
+                shapes
+                    .fills
+                    .iter()
+                    .any(|(_, fill)| *fill == color32(scheme.ui.background)),
+                "scheme {} missing window background",
+                scheme.id
+            );
+            assert!(
+                shapes
+                    .fills
+                    .iter()
+                    .any(|(_, fill)| *fill == color32(scheme.ui.surface)),
+                "scheme {} missing themed control surface",
                 scheme.id
             );
             assert!(
@@ -777,6 +793,8 @@ fn accessibility_labels_focus_states_and_keyboard_toggle() {
         "Copy summary",
         "Copy CSV",
         "Reset all parameters",
+        "Plot x lower bound",
+        "Plot x upper bound",
         "a*sin(x)",
         "cos(x)",
     ] {
@@ -923,6 +941,140 @@ fn multiple_windows_stay_independent_and_close_requested_cleans_up() {
         custom_windows.is_empty(),
         "close_requested cleans up window state"
     );
+}
+
+#[test]
+fn plot_variable_range_controls_validate_update_and_reset() {
+    use crate::plot::{PlotRangeBound, RangeEditOutcome};
+
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let scheme = scheme_by_id("white_paper");
+    let mut windows = single_fixture(20);
+    let _ = warm_render(&ctx, &mut windows, &scheme);
+    let output = render(&ctx, &mut windows, &scheme, vec![]);
+    for expected in [
+        "Plot variable and range",
+        "Plot variable",
+        "x range",
+        "-2",
+        "2",
+    ] {
+        assert!(
+            has_text(&output, expected),
+            "missing range UI `{expected}`; texts: {:?}",
+            rendered_shapes(&output).texts
+        );
+    }
+    let lower_id = find_node_id(
+        &output,
+        egui::accesskit::Role::TextInput,
+        "Plot x lower bound",
+    );
+    let upper_id = find_node_id(
+        &output,
+        egui::accesskit::Role::TextInput,
+        "Plot x upper bound",
+    );
+    assert_ne!(lower_id, upper_id);
+    output.drop_without_applying_deltas();
+
+    assert!(windows.get(20).unwrap().range_editable);
+    assert_eq!(windows.get(20).unwrap().range_lower_text, "-2");
+    assert_eq!(windows.get(20).unwrap().range_upper_text, "2");
+
+    assert!(matches!(
+        windows.set_range_text(20, PlotRangeBound::Lower, "0", 0),
+        Ok(RangeEditOutcome::Scheduled { .. })
+    ));
+    assert_eq!(windows.get(20).unwrap().spec.input, "plot(a*x, x=0..2)");
+    assert!(windows.get(20).unwrap().summary().contains("x=0..2"));
+
+    assert_eq!(
+        windows.set_range_text(20, PlotRangeBound::Upper, "-1", 0),
+        Ok(RangeEditOutcome::Invalid)
+    );
+    let window = windows.get(20).unwrap();
+    assert!(window.range_order_error);
+    assert_eq!(window.spec.input, "plot(a*x, x=0..2)");
+    let output = render(&ctx, &mut windows, &scheme, vec![]);
+    assert!(has_text(
+        &output,
+        "Lower bound must be less than upper bound for x."
+    ));
+    output.drop_without_applying_deltas();
+
+    assert_eq!(
+        windows.set_range_text(20, PlotRangeBound::Upper, "abc", 0),
+        Ok(RangeEditOutcome::Invalid)
+    );
+    let window = windows.get(20).unwrap();
+    assert!(!window.range_order_error);
+    assert!(window.range_upper_error.is_some());
+    assert_eq!(window.spec.input, "plot(a*x, x=0..2)");
+    let output = render(&ctx, &mut windows, &scheme, vec![]);
+    assert!(has_text(&output, "enter a valid number"));
+    assert!(rendered_shapes(&output)
+        .line_colors
+        .iter()
+        .any(|(color, _)| *color == curve_color(&scheme, 0)));
+    output.drop_without_applying_deltas();
+
+    assert!(matches!(
+        windows.set_range_text(20, PlotRangeBound::Upper, "4", 0),
+        Ok(RangeEditOutcome::Scheduled { .. })
+    ));
+    assert_eq!(windows.get(20).unwrap().spec.input, "plot(a*x, x=0..4)");
+    let output = render(&ctx, &mut windows, &scheme, vec![]);
+    assert!(has_text(&output, "Reset range"));
+    output.drop_without_applying_deltas();
+    click_text(&ctx, &mut windows, &scheme, "Reset range");
+    let window = windows.get(20).unwrap();
+    assert_eq!(window.spec.input, "plot(a*x, x=-2..2)");
+    assert_eq!(window.range_lower_text, "-2");
+    assert_eq!(window.range_upper_text, "2");
+    assert!(!window.range_is_modified());
+
+    // Default bounds are editable; symbolic bounds stay read-only with a note.
+    let mut default_windows = PlotWindows::new();
+    open_fixture(
+        &mut default_windows,
+        21,
+        "plot(sin(x))",
+        PlotData::new("x", None, vec![series("sin(x)", &[(0.0, 0.0)])]),
+    );
+    let default_window = default_windows.get(21).unwrap();
+    assert!(default_window.range_editable);
+    assert_eq!(default_window.range_lower_text, "-5");
+    assert_eq!(default_window.range_upper_text, "5");
+
+    let mut symbolic_windows = PlotWindows::new();
+    open_fixture(
+        &mut symbolic_windows,
+        22,
+        "plot(a*sin(x), x=-c..c)",
+        PlotData::new(
+            "x",
+            Some([-1.0, 1.0]),
+            vec![series("a*sin(x)", &[(-1.0, -1.0), (1.0, 1.0)])],
+        ),
+    );
+    assert!(!symbolic_windows.get(22).unwrap().range_editable);
+    let _ = warm_render(&ctx, &mut symbolic_windows, &scheme);
+    let output = render(&ctx, &mut symbolic_windows, &scheme, vec![]);
+    assert!(has_text(
+        &output,
+        "(symbolic bounds; edit the plot expression to change)"
+    ));
+    assert!(has_text(&output, "-c"));
+    let labels = accesskit_labels(&output);
+    assert!(
+        !labels
+            .iter()
+            .any(|(_, label)| label == "Plot x lower bound"),
+        "symbolic range must not expose editable bound fields"
+    );
+    output.drop_without_applying_deltas();
 }
 
 #[test]

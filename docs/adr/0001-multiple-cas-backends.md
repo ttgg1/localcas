@@ -386,11 +386,19 @@ populated. No other dependency is added and runtime remains offline.
   raises/focuses it; multiple plots stay independent; closing a window leaves
   history/selection/editor untouched, ignores late responses, and cleans
   pending route state (a late worker completion after close may still leave
-  its temporary resample PNG behind). Active scheme styling applies live (curve colors
-  from the scheme curve ramp with deterministic high-contrast fallback,
-  background, grid, axes, labels, text, hover readout); stored history PNGs
-  and exports keep their original styling. Windows wrap controls in narrow
-  sizes and work in Rail/Desk and all 12 schemes.
+  its temporary resample PNG behind). Active scheme styling is re-applied to
+  every viewport and applies live (curve colors from the scheme curve ramp
+  with deterministic high-contrast fallback, window/plot/card surfaces,
+  controls, validation/status colors, background, grid, axes, labels, text,
+  hover readout); stored history PNGs and exports keep their original styling.
+  Windows wrap grouped controls in narrow sizes and work in Rail/Desk and all
+  12 schemes. The independent plot variable is displayed read-only; numeric
+  default/explicit range bounds have lower/upper bound fields with
+  finite/ordered inline validation, non-color-only errors, and **Reset
+  range**; symbolic bounds stay read-only with a note. Valid bound edits
+  rewrite the explicit plot input via the existing spec (no extra protocol
+  field) and share the debounce/resample path. Selectable cards and labels
+  follow the active app theme live.
 - **Result-card gating**: successful plot result cards in Rail and Desk show
   **Open interactive plot** beside **Copy Sage** only when the entry is a
   completed friendly plot with structured data or valid cached data. Pending,
@@ -412,7 +420,10 @@ populated. No other dependency is added and runtime remains offline.
   any finite locale-independent decimal/scientific number; blank, invalid,
   `NaN`, or infinite text shows inline validation and preserves the last valid
   parameter value and curve. Per-parameter reset and reset-all restore
-  defaults. Shared parameter names apply across multi-series; per-series
+  defaults. Plot range lower/upper numeric text fields validate finite ordered
+  bounds while preserving the last valid curve; **Reset range** restores the
+  original bounds and symbolic bounds are displayed read-only. Shared
+  parameter names apply across multi-series; per-series
   visibility toggles change display only without resampling. Formatting is
   locale-independent and sorted (`a = 2, b = 1`).
 - **Resampling scheduler**: valid edits are window-local display state,
