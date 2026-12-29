@@ -79,6 +79,9 @@ pub(crate) fn kill_child_tree(child: &mut Child) {
 
 static NEXT_TEMP_PRELUDE: AtomicU64 = AtomicU64::new(0);
 
+// BackendResult can carry optional structured plot data in addition to text
+// fields; boxing the variant would add indirection across all oneshot callers.
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum OneshotRunOutcome {
     Completed(BackendResult),
     Cancelled,
@@ -147,6 +150,7 @@ impl OneshotRuntime {
             stdout,
             stderr,
             image_path: None,
+            plot_data: None,
             error: Some(ErrorInfo {
                 kind: kind.to_string(),
                 message,
@@ -550,6 +554,7 @@ impl OneshotRuntime {
             stdout,
             stderr,
             image_path: None,
+            plot_data: None,
             error: None,
         })
     }

@@ -1,6 +1,6 @@
 //! Backend-neutral CAS contracts shared by localcas backends and the app.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -62,7 +62,9 @@ pub use manifest_runtime::{
 };
 pub use maxima::MaximaHandle;
 pub use pari_gp::PariGpHandle;
-pub use protocol::{ConstantEntry, ErrorInfo, EvalKind, Request, Response};
+pub use protocol::{
+    ConstantEntry, ErrorInfo, EvalKind, PlotDataWire, PlotSeriesWire, Request, Response,
+};
 pub use qalculate::QalculateHandle;
 pub use registry::BackendRegistry;
 pub use sympy::SymPyHandle;
@@ -645,7 +647,7 @@ pub enum BackendStatus {
     Error(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BackendResult {
     pub ok: bool,
     pub latex: Option<String>,
@@ -653,6 +655,7 @@ pub struct BackendResult {
     pub stdout: String,
     pub stderr: String,
     pub image_path: Option<String>,
+    pub plot_data: Option<crate::plot::PlotData>,
     pub error: Option<ErrorInfo>,
 }
 
@@ -669,7 +672,7 @@ pub struct PlotStyle {
     pub axes_width: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BackendRequest {
     pub id: u64,
     pub kind: EvalKind,
@@ -677,9 +680,10 @@ pub struct BackendRequest {
     pub name: Option<String>,
     pub plot_path: Option<String>,
     pub plot_style: Option<PlotStyle>,
+    pub plot_params: Option<BTreeMap<String, f64>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum BackendEvent {
     Status(BackendStatus),
     Started {

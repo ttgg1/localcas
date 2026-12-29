@@ -275,6 +275,7 @@ fn request(id: u64, kind: EvalKind, code: &str, name: Option<&str>) -> BackendRe
         name: name.map(str::to_string),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
     }
 }
 

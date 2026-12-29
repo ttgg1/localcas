@@ -46,6 +46,7 @@ fn all_guide_examples_evaluate_sequentially_in_one_worker() {
                 .as_ref()
                 .map(|path| path.to_string_lossy().into_owned()),
             plot_style: None,
+            plot_params: None,
             replay: false,
         });
         let outcome = expect_result(response);

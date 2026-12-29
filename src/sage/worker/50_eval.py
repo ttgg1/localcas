@@ -499,6 +499,190 @@ def _composite_plot_background(path, background):
     surface.save(path, format="PNG")
 
 
+_MAX_PLOT_SERIES = 16
+_MAX_PLOT_POINTS = 20000
+
+
+def _plot_params(request):
+    raw = request.get("plot_params")
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("plot_params must be an object mapping names to numbers")
+    params = {}
+    for name, value in raw.items():
+        if (
+            not isinstance(name, str)
+            or not name.isidentifier()
+            or name.startswith("__")
+            or name == "plot"
+        ):
+            raise ValueError("plot_params key %r is not a valid parameter name" % (name,))
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(float(value))
+        ):
+            raise ValueError("plot_params.%s must be a finite number" % name)
+        params[name] = float(value)
+    return params
+
+
+def _plot_call_node(code):
+    try:
+        tree = ast.parse(code, "<sage>", "eval")
+    except SyntaxError:
+        return None
+    node = tree.body
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "plot"
+    ):
+        return node
+    return None
+
+
+def _plot_var_from_code(code):
+    node = _plot_call_node(code)
+    if node is not None:
+        for arg in node.args:
+            if (
+                isinstance(arg, ast.Tuple)
+                and len(arg.elts) == 3
+                and isinstance(arg.elts[0], ast.Name)
+            ):
+                return arg.elts[0].id
+    return "x"
+
+
+def _plot_label_from_code(code):
+    node = _plot_call_node(code)
+    if node is None or not node.args:
+        return ""
+    try:
+        segment = ast.get_source_segment(code, node.args[0])
+    except Exception:
+        segment = None
+    return segment.strip() if isinstance(segment, str) else ""
+
+
+def _plot_elements(value):
+    if value is None:
+        return []
+    if hasattr(value, "xdata") and hasattr(value, "ydata"):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        elements = []
+        for item in value:
+            elements.extend(_plot_elements(item))
+        return elements
+    try:
+        items = list(value)
+    except Exception:
+        return []
+    elements = []
+    for item in items:
+        if hasattr(item, "xdata") and hasattr(item, "ydata"):
+            elements.append(item)
+        elif hasattr(item, "xdata") or hasattr(item, "ydata"):
+            continue
+    return elements
+
+
+def _element_legend_label(element):
+    try:
+        options = element.options()
+    except Exception:
+        return ""
+    if isinstance(options, dict):
+        label = options.get("legend_label")
+        if isinstance(label, str):
+            return label
+    return ""
+
+
+def _plot_series_points(element):
+    try:
+        xs = list(getattr(element, "xdata"))
+        ys = list(getattr(element, "ydata"))
+    except Exception:
+        return []
+    if len(xs) != len(ys):
+        return []
+    points = []
+    for x, y in zip(xs, ys):
+        if isinstance(x, (list, tuple, complex)) or isinstance(
+            y, (list, tuple, complex)
+        ):
+            continue
+        try:
+            fx = float(x)
+            fy = float(y)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if math.isfinite(fx) and math.isfinite(fy):
+            points.append([fx, fy])
+    if not points:
+        return []
+    if len(points) > _MAX_PLOT_POINTS:
+        last = len(points) - 1
+        points = [
+            points[index * last // (_MAX_PLOT_POINTS - 1)]
+            for index in range(_MAX_PLOT_POINTS)
+        ]
+    return points
+
+
+def _plot_x_range(value, series):
+    try:
+        bounds = value.get_minmax_data()
+    except Exception:
+        bounds = None
+    if isinstance(bounds, dict):
+        xmin = bounds.get("xmin")
+        xmax = bounds.get("xmax")
+        if isinstance(xmin, (int, float)) and isinstance(xmax, (int, float)):
+            if not isinstance(xmin, bool) and not isinstance(xmax, bool):
+                fx = float(xmin)
+                fy = float(xmax)
+                if math.isfinite(fx) and math.isfinite(fy) and fx <= fy:
+                    return [fx, fy]
+    xs = [point[0] for curve in series for point in curve["points"]]
+    if not xs:
+        return None
+    return [min(xs), max(xs)]
+
+
+def _extract_plot_data(value, code):
+    elements = _plot_elements(value)
+    series = []
+    for element in elements:
+        if len(series) >= _MAX_PLOT_SERIES:
+            break
+        points = _plot_series_points(element)
+        if not points:
+            continue
+        series.append(
+            {
+                "label": _element_legend_label(element),
+                "points": points,
+            }
+        )
+    if not series:
+        return None
+    if len(series) == 1 and not series[0]["label"]:
+        series[0]["label"] = _plot_label_from_code(code)
+    data = {
+        "var": _plot_var_from_code(code),
+        "series": series,
+    }
+    x_range = _plot_x_range(value, series)
+    if x_range is not None:
+        data["x_range"] = x_range
+    return data
+
+
 def _handle_eval(request):
     kind = request.get("kind")
     code = request.get("code")
@@ -523,6 +707,7 @@ def _handle_eval(request):
         "stdout": "",
         "stderr": "",
         "image_path": None,
+        "plot_data": None,
         "error": None,
     }
 
@@ -567,7 +752,10 @@ def _handle_eval(request):
                 raise ValueError("plot requires a non-empty 'plot_path'")
             if plot_style is not None and not isinstance(plot_style, dict):
                 raise ValueError("plot_style must be an object")
+            params = _plot_params(request)
             ns = _friendly_namespace()
+            for param_name, param_value in params.items():
+                ns[param_name] = param_value
             original_plot = ns.get("plot", _NS.get("plot"))
             if plot_style is not None:
                 base_plot = ns.get("plot", _NS.get("plot"))
@@ -581,7 +769,6 @@ def _handle_eval(request):
                     ns["plot"] = original_plot
                 else:
                     ns.pop("plot", None)
-            _sync_friendly_namespace(ns)
             if not hasattr(value, "save"):
                 raise TypeError(
                     "plot expression did not return a Sage graphics object"
@@ -592,6 +779,7 @@ def _handle_eval(request):
                 background = _apply_graphics_style(value, plot_style)
                 value.save(plot_path, transparent=True)
                 _composite_plot_background(plot_path, background)
+            response["plot_data"] = _extract_plot_data(value, code)
             _set_formatted_result(response, value)
             response["image_path"] = plot_path
         else:

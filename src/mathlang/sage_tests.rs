@@ -84,6 +84,18 @@ fn sage_calculus_and_constructs() {
 }
 
 #[test]
+fn sage_lowers_plot_vector_literal_as_labelled_series() {
+    assert_eq!(
+        sage("plot([sin(x), cos(x)], x=-5..5)"),
+        r#"plot([sin(x), cos(x)], (x, -5, 5), legend_label=["sin(x)", "cos(x)"])"#
+    );
+    assert_eq!(
+        sage("plot([x^2, x^3], x=-1..1)"),
+        r#"plot([x**2, x**3], (x, -1, 1), legend_label=["x^2", "x^3"])"#
+    );
+}
+
+#[test]
 fn sage_lowers_prefix_plot_shorthand_bounds() {
     assert_eq!(sage("plot x^2 0 2"), "plot(x**2, (x, 0, 2))");
     assert_eq!(sage("plot x^2 0..2"), "plot(x**2, (x, 0, 2))");

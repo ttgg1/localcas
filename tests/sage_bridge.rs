@@ -116,6 +116,7 @@ fn eval_req(id: u64, kind: EvalKind, code: &str, name: Option<&str>) -> EvalRequ
         name: name.map(str::to_string),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
     }
 }
 
@@ -386,6 +387,7 @@ fn styled_plot_roundtrip_follows_requested_style_and_legacy_default_works() {
         name: None,
         plot_path: Some(dark_path.to_string_lossy().into_owned()),
         plot_style: Some(dark),
+        plot_params: None,
     });
     expect_started(&mut h, 30);
     let result = expect_completed(&mut h, 30).expect("styled dark plot should complete Ok");
@@ -417,6 +419,7 @@ fn styled_plot_roundtrip_follows_requested_style_and_legacy_default_works() {
         name: None,
         plot_path: Some(light_path.to_string_lossy().into_owned()),
         plot_style: Some(light),
+        plot_params: None,
     });
     expect_started(&mut h, 31);
     let result = expect_completed(&mut h, 31).expect("styled light plot should complete Ok");
@@ -461,6 +464,7 @@ fn styled_plot_roundtrip_follows_requested_style_and_legacy_default_works() {
         name: None,
         plot_path: Some(legacy_path.to_string_lossy().into_owned()),
         plot_style: None,
+        plot_params: None,
     });
     expect_started(&mut h, 32);
     let result = expect_completed(&mut h, 32).expect("legacy plot should complete Ok");

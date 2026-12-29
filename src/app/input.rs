@@ -780,6 +780,7 @@ impl LocalCasApp {
             name,
             plot_path,
             plot_style: plot_style_field,
+            plot_params: None,
         });
     }
 }

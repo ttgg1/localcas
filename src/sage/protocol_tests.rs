@@ -1,5 +1,10 @@
+use std::collections::BTreeMap;
+
 use crate::app::scheme::{plot_style, scheme_by_id};
-use crate::sage::protocol::{ConstantEntry, EvalKind, Request, Response};
+use crate::plot::{PlotData, PlotPoint, PlotSeries};
+use crate::sage::protocol::{
+    ConstantEntry, EvalKind, PlotDataWire, PlotSeriesWire, Request, Response,
+};
 
 #[test]
 fn protocol_json_shapes_roundtrip() {
@@ -16,6 +21,7 @@ fn protocol_json_shapes_roundtrip() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: false,
     };
     assert_eq!(
@@ -32,6 +38,7 @@ fn protocol_json_shapes_roundtrip() {
         name: None,
         plot_path: Some("/tmp/plot.png".into()),
         plot_style: Some(style),
+        plot_params: None,
         replay: false,
     };
     let styled_json = serde_json::to_string(&styled).unwrap();
@@ -52,6 +59,7 @@ fn protocol_json_shapes_roundtrip() {
             name: None,
             plot_path: None,
             plot_style: None,
+            plot_params: None,
             replay: false,
         }
     );
@@ -74,6 +82,125 @@ fn protocol_json_shapes_roundtrip() {
     ] {
         assert_eq!(serde_json::to_string(&kind).unwrap(), json);
     }
+}
+
+#[test]
+fn optional_plot_params_request_roundtrip_and_legacy_compatibility() {
+    let mut params = BTreeMap::new();
+    params.insert("b".to_string(), -1.5);
+    params.insert("a".to_string(), 2.0);
+    let request = Request::Eval {
+        id: 12,
+        kind: EvalKind::Plot,
+        code: "plot(a*sin(b*x), (x, -5, 5))".into(),
+        name: None,
+        plot_path: Some("/tmp/plot.png".into()),
+        plot_style: None,
+        plot_params: Some(params),
+        replay: false,
+    };
+    let json = serde_json::to_string(&request).unwrap();
+    assert!(json.contains(r#""plot_params":{"a":2.0,"b":-1.5}"#));
+    assert_eq!(serde_json::from_str::<Request>(&json).unwrap(), request);
+
+    // Requests without plot_params stay unchanged and parse with None.
+    let legacy = Request::Eval {
+        id: 13,
+        kind: EvalKind::Plot,
+        code: "plot(sin(x), (x, -5, 5))".into(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+        plot_params: None,
+        replay: false,
+    };
+    let legacy_json = serde_json::to_string(&legacy).unwrap();
+    assert!(!legacy_json.contains("plot_params"));
+    assert_eq!(
+        serde_json::from_str::<Request>(&legacy_json).unwrap(),
+        legacy
+    );
+}
+
+#[test]
+fn optional_plot_data_response_roundtrip_and_legacy_compatibility() {
+    let legacy: Response =
+        serde_json::from_str(r#"{"type":"result","id":5,"ok":true,"text":"x"}"#).unwrap();
+    match &legacy {
+        Response::Result { plot_data, .. } => assert!(plot_data.is_none()),
+        other => panic!("expected result, got {other:?}"),
+    }
+    let legacy_json = serde_json::to_string(&legacy).unwrap();
+    assert!(!legacy_json.contains("plot_data"));
+
+    let plot_data = PlotData::new(
+        "x",
+        Some([-5.0, 5.0]),
+        vec![
+            PlotSeries::new(
+                "sin(x)",
+                "sin(x)",
+                vec![
+                    PlotPoint { x: -5.0, y: 0.9589 },
+                    PlotPoint { x: 0.0, y: 0.0 },
+                ],
+            ),
+            PlotSeries::new("cos(x)", "cos(x)", vec![PlotPoint { x: 0.0, y: 1.0 }]),
+        ],
+    );
+    let wire = PlotDataWire::from_model(&plot_data);
+    let response = Response::Result {
+        id: 6,
+        ok: true,
+        latex: None,
+        text: None,
+        stdout: String::new(),
+        stderr: String::new(),
+        image_path: Some("/tmp/plot.png".into()),
+        plot_data: Some(wire.clone()),
+        error: None,
+    };
+    let json = serde_json::to_string(&response).unwrap();
+    assert!(json.contains(
+        r#""plot_data":{"var":"x","x_range":[-5.0,5.0],"series":[{"label":"sin(x)","expression":"sin(x)","points":[[-5.0,0.9589],[0.0,0.0]]},{"label":"cos(x)","expression":"cos(x)","points":[[0.0,1.0]]}]}"#
+    ));
+    let parsed: Response = serde_json::from_str(&json).unwrap();
+    assert_eq!(parsed, response);
+    let parsed_wire = match parsed {
+        Response::Result { plot_data, .. } => plot_data.expect("structured plot data"),
+        other => panic!("expected result, got {other:?}"),
+    };
+    assert_eq!(parsed_wire.into_model(), Some(plot_data));
+
+    // Wire data is sanitized: non-finite cannot be represented in JSON, but
+    // invalid ranges/empty series are cleaned or rejected.
+    let sanitized = PlotDataWire {
+        var: "x".into(),
+        x_range: Some([3.0, -3.0]),
+        series: vec![
+            PlotSeriesWire {
+                label: "bad".into(),
+                expression: String::new(),
+                points: vec![[f64::NAN, 1.0], [1.0, 2.0]],
+            },
+            PlotSeriesWire {
+                label: "empty".into(),
+                expression: String::new(),
+                points: vec![],
+            },
+        ],
+    };
+    let model = sanitized.into_model().expect("one valid point remains");
+    assert_eq!(model.x_range, Some([-3.0, 3.0]));
+    assert_eq!(model.series.len(), 1);
+    assert_eq!(model.series[0].points, vec![PlotPoint { x: 1.0, y: 2.0 }]);
+    assert!(PlotDataWire {
+        var: "x".into(),
+        x_range: None,
+        series: vec![],
+    }
+    .into_model()
+    .is_none());
 }
 
 #[test]

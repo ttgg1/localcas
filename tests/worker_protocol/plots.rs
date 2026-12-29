@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::support::*;
 use localcas::app::scheme::{plot_style, scheme_by_id};
 use localcas::mathlang::CalculationKind;
@@ -19,6 +21,7 @@ fn send_plot(
         name: None,
         plot_path: Some(plot_path.to_string_lossy().into_owned()),
         plot_style,
+        plot_params: None,
         replay,
     });
     let outcome = expect_result(response);
@@ -34,6 +37,157 @@ fn send_plot(
         "plot file should start with PNG magic bytes"
     );
     outcome
+}
+
+fn send_plot_with_params(
+    worker: &mut Worker,
+    id: u64,
+    code: &str,
+    plot_path: &std::path::Path,
+    plot_params: Option<BTreeMap<String, f64>>,
+) -> Outcome {
+    let _ = std::fs::remove_file(plot_path);
+    let response = worker.send(&Request::Eval {
+        id,
+        kind: EvalKind::Plot,
+        code: code.to_string(),
+        name: None,
+        plot_path: Some(plot_path.to_string_lossy().into_owned()),
+        plot_style: None,
+        plot_params,
+        replay: false,
+    });
+    let outcome = expect_result(response);
+    assert!(outcome.ok, "plot {code:?} failed: {:?}", outcome.error);
+    outcome
+}
+
+#[test]
+fn structured_plot_data_single_multi_params_and_session_isolation() {
+    let mut worker = Worker::spawn();
+    let dir =
+        std::env::temp_dir().join(format!("localcas-structured-plots-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::create_dir_all(&dir);
+
+    let single = localcas::mathlang::compile("plot(sin(x), x=-5..5)").unwrap();
+    let single_out = send_plot_with_params(
+        &mut worker,
+        2100,
+        &single.sage_code,
+        &dir.join("single.png"),
+        None,
+    );
+    let single_data = single_out.plot_data.expect("single structured plot data");
+    assert_eq!(single_data.var, "x");
+    assert_eq!(single_data.series.len(), 1);
+    assert_eq!(single_data.series[0].label, "sin(x)");
+    assert!(single_data.series[0].points.len() > 10);
+    assert!(single_data
+        .series
+        .iter()
+        .flat_map(|series| &series.points)
+        .all(|point| point.x.is_finite() && point.y.is_finite()));
+
+    let multi = localcas::mathlang::compile("plot([sin(x), cos(x)], x=-5..5)").unwrap();
+    let multi_out = send_plot_with_params(
+        &mut worker,
+        2101,
+        &multi.sage_code,
+        &dir.join("multi.png"),
+        None,
+    );
+    let multi_data = multi_out.plot_data.expect("multi structured plot data");
+    assert_eq!(multi_data.series.len(), 2);
+    assert_eq!(multi_data.series[0].label, "sin(x)");
+    assert_eq!(multi_data.series[1].label, "cos(x)");
+
+    // Session assignment remains visible to plots without overrides.
+    let assignment = worker.send(&Request::Eval {
+        id: 2102,
+        kind: EvalKind::Assignment,
+        code: friendly_code("a = 5"),
+        name: Some("a".into()),
+        plot_path: None,
+        plot_style: None,
+        plot_params: None,
+        replay: false,
+    });
+    assert!(expect_result(assignment).ok);
+
+    let scaled = localcas::mathlang::compile("plot(a*x, x=-5..5)").unwrap();
+    let default_out = send_plot_with_params(
+        &mut worker,
+        2103,
+        &scaled.sage_code,
+        &dir.join("default.png"),
+        None,
+    );
+    let default_data = default_out.plot_data.expect("default plot data");
+    let last_y = default_data.series[0].points.last().unwrap().y;
+    assert!((last_y - 25.0).abs() < 0.5, "default last y {last_y}");
+
+    let mut override_params = BTreeMap::new();
+    override_params.insert("a".to_string(), 2.0);
+    let override_out = send_plot_with_params(
+        &mut worker,
+        2104,
+        &scaled.sage_code,
+        &dir.join("override.png"),
+        Some(override_params),
+    );
+    let override_data = override_out.plot_data.expect("override plot data");
+    let override_last_y = override_data.series[0].points.last().unwrap().y;
+    assert!(
+        (override_last_y - 10.0).abs() < 0.5,
+        "override last y {override_last_y}"
+    );
+
+    // Override did not mutate the session assignment.
+    let after = worker.send(&Request::Eval {
+        id: 2105,
+        kind: EvalKind::Expression,
+        code: "a".into(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+        plot_params: None,
+        replay: false,
+    });
+    assert_eq!(expect_result(after).text.as_deref(), Some("5"));
+
+    // Overriding an unbound parameter does not create a session variable.
+    let mut b_params = BTreeMap::new();
+    b_params.insert("b".to_string(), 3.0);
+    let free = localcas::mathlang::compile("plot(b*x, x=-5..5)").unwrap();
+    let free_out = send_plot_with_params(
+        &mut worker,
+        2106,
+        &free.sage_code,
+        &dir.join("free.png"),
+        Some(b_params),
+    );
+    let free_data = free_out.plot_data.expect("free param plot data");
+    let free_last_y = free_data.series[0].points.last().unwrap().y;
+    assert!(
+        (free_last_y - 15.0).abs() < 0.5,
+        "free param last y {free_last_y}"
+    );
+    let leaked = worker.send(&Request::Eval {
+        id: 2107,
+        kind: EvalKind::Raw,
+        code: "'b' in globals()".into(),
+        name: None,
+        plot_path: None,
+        plot_style: None,
+        plot_params: None,
+        replay: false,
+    });
+    let leaked = expect_result(leaked);
+    assert!(leaked.ok, "raw leak check failed: {:?}", leaked.error);
+    assert_eq!(leaked.text.as_deref(), Some("False"));
+
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -137,6 +291,7 @@ fn prefix_plot_shorthand_renders_ranges_with_style_and_replays() {
         name: Some("a".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: false,
     });
     let assignment = expect_result(assignment);
@@ -148,6 +303,7 @@ fn prefix_plot_shorthand_renders_ranges_with_style_and_replays() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     });
     let replayed = expect_result(replayed);

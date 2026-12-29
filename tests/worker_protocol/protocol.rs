@@ -28,6 +28,7 @@ fn handshake_latex_plot_raw_error_and_stdout() {
         name: Some("a".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: false,
     });
     let r = expect_result(response);
@@ -60,6 +61,7 @@ fn handshake_latex_plot_raw_error_and_stdout() {
         name: None,
         plot_path: Some(plot_path.to_string_lossy().into_owned()),
         plot_style: None,
+        plot_params: None,
         replay: false,
     });
     let r = expect_result(response);

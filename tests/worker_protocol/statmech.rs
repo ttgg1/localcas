@@ -295,6 +295,7 @@ fn statmech_accept_exact_symbolic_approx_plot_canonical_energy_and_constants() {
         name: None,
         plot_path: Some(plot_path.to_string_lossy().into_owned()),
         plot_style: None,
+        plot_params: None,
         replay: false,
     });
     let r = expect_result(response);
@@ -359,6 +360,7 @@ fn statmech_accept_exact_symbolic_approx_plot_canonical_energy_and_constants() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(replayed.ok, "strict replay Z failed: {:?}", replayed.error);

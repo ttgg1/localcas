@@ -36,6 +36,7 @@ fn friendly_free_variables_shadow_sage_builtin_names() {
         name: Some("a".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: false,
     });
     let r = expect_result(response);
@@ -139,6 +140,7 @@ fn one_argument_solve_requires_a_single_free_variable() {
         name: Some("a".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: false,
     });
     let r = expect_result(response);
@@ -192,6 +194,7 @@ fn taylor_expansions_default_order_and_explicit_forms() {
         name: Some("phi".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: false,
     }));
     assert!(r.ok, "constant declaration failed: {:?}", r.error);
@@ -261,6 +264,7 @@ fn symbolic_constants_remain_symbolic_through_calculus() {
         name: Some("phi".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: false,
     });
     let r = expect_result(response);
@@ -291,6 +295,7 @@ fn symbolic_constants_remain_symbolic_through_calculus() {
         name: Some("phi".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     });
     let r = expect_result(response);
@@ -348,6 +353,7 @@ fn rejected_reserved_constant_declarations_cannot_reach_the_worker_session() {
         name: Some("phi".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: false,
     });
     let r = expect_result(response);
@@ -365,6 +371,7 @@ fn replay_mode_is_strict_and_does_not_autocreate_symbolic_variables() {
         name: Some("replayed".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(
@@ -385,6 +392,7 @@ fn replay_mode_is_strict_and_does_not_autocreate_symbolic_variables() {
         name: Some("bad_assignment".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(
@@ -403,6 +411,7 @@ fn replay_mode_is_strict_and_does_not_autocreate_symbolic_variables() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(!r.ok, "strict raw replay must not auto-create ghost_rawvar");
@@ -418,6 +427,7 @@ fn replay_mode_is_strict_and_does_not_autocreate_symbolic_variables() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(r.ok, "strict raw replay failed: {:?}", r.error);

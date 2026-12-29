@@ -5970,6 +5970,7 @@ fn switching_backend_preserves_history_cancels_pending_and_uses_new_lowering() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
     });
 
     let mut completed_sage = terminal_entry(1);
@@ -10407,6 +10408,7 @@ fn custom_manifest_backend_settings_persistence_provenance_constants_and_layouts
                     stdout: String::new(),
                     stderr: String::new(),
                     image_path: None,
+                    plot_data: None,
                     error: None,
                 })
             } else {
@@ -10417,6 +10419,7 @@ fn custom_manifest_backend_settings_persistence_provenance_constants_and_layouts
                     stdout: String::new(),
                     stderr: String::new(),
                     image_path: None,
+                    plot_data: None,
                     error: None,
                 })
             }
@@ -10882,6 +10885,7 @@ done
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
     });
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut completed = None;
@@ -11023,6 +11027,7 @@ fn custom_manifest_plot_production_path_submits_plot_and_maps_plot_outcome() {
             stdout: String::new(),
             stderr: String::new(),
             image_path: request.plot_path.clone(),
+            plot_data: None,
             error: None,
         })
     });
@@ -11704,6 +11709,7 @@ fn add_backend_toml_fixture_end_to_end_without_rust_changes() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
     });
     match unavailable
         .events()

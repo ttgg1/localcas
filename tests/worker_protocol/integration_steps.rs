@@ -234,6 +234,7 @@ fn integration_steps_support_assignments_replay_and_worker_survival() {
         name: Some("s".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     });
     let replay = expect_result(response);
@@ -251,6 +252,7 @@ fn integration_steps_support_assignments_replay_and_worker_survival() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     });
     let replay_expr = expect_result(response);

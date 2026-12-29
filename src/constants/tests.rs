@@ -284,6 +284,7 @@ fn conversion_rejects_malformed_or_failed_constants_responses() {
         stdout: String::new(),
         stderr: String::new(),
         image_path: None,
+        plot_data: None,
         error: None,
     };
     let err = ConstantsCatalog::from_response(wrong_variant).unwrap_err();

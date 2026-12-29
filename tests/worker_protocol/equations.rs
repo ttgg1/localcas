@@ -169,6 +169,7 @@ fn top_level_equation_autosolve_replays_with_declared_constants() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(r.ok, "raw symbol replay failed: {:?}", r.error);
@@ -181,6 +182,7 @@ fn top_level_equation_autosolve_replays_with_declared_constants() {
         name: Some("a".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(r.ok, "replayed constant declaration failed: {:?}", r.error);
@@ -193,6 +195,7 @@ fn top_level_equation_autosolve_replays_with_declared_constants() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(

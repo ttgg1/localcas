@@ -355,6 +355,7 @@ fn transform_unsupported_forms_friendly_errors_replay_and_survival() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(
