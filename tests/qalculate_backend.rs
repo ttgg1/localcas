@@ -115,6 +115,7 @@ impl Harness {
             name,
             plot_path: None,
             plot_style: None,
+            plot_params: None,
         });
     }
 
@@ -237,6 +238,7 @@ fn eval_req(id: u64, kind: EvalKind, code: &str, name: Option<&str>) -> BackendR
         name: name.map(str::to_string),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
     }
 }
 

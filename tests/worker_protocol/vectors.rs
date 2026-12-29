@@ -130,6 +130,7 @@ fn vectors_symbolic_constants_coordinate_inference_and_friendly_errors() {
         name: Some("phi".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: false,
     });
     let r = expect_result(response);

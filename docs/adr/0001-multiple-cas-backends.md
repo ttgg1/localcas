@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-27
-- Scope: issue #77, multiple CAS backends (updated for Maxima in issue #95, Qalculate! in issue #96, PARI/GP in issue #97, GNU Octave in issue #98 via the manifest engine, manifest-driven generic backends in issue #104, Julia in issue #108 via the manifest engine, and the Settings backend dropdown/discovery UI)
+- Scope: issue #77, multiple CAS backends (updated for Maxima in issue #95, Qalculate! in issue #96, PARI/GP in issue #97, GNU Octave in issue #98 via the manifest engine, manifest-driven generic backends in issue #104, Julia in issue #108 via the manifest engine, the Settings backend dropdown/discovery UI, and the interactive plot window with parameters in issue #78)
 
 ## Context
 
@@ -332,6 +332,134 @@ conversions, physical constants catalog, plots, raw backend code, and advanced
 Sage-only helpers, while its supported families (numeric evaluation, exact
 rationals, matrices, vectors, complex numbers, combinatorics, session
 assignments, replay) remain available.
+
+### Interactive plot window and parameters (issue #78)
+
+Issue #78 adds a separate interactive plot window for completed SageMath plot
+results while preserving the existing raster plot result path. The dependency
+`egui_plot = "0.39"` (MIT/Apache-2.0, compatible with egui/eframe 0.38) is
+declared in `Cargo.toml` with `Cargo.lock` committed; it was fetched once to
+update the lockfile, and builds/tests run offline once the Cargo cache is
+populated. No other dependency is added and runtime remains offline.
+
+- **Structured data and protocol**: `src/plot/model.rs` defines pure
+  `PlotPoint`/`PlotSeries`/`PlotData` (plot variable, optional x range, series
+  labels/expressions/finite points) with serde, normalization, and caps of
+  `MAX_PLOT_SERIES = 16` and `MAX_PLOT_POINTS_PER_SERIES = 20_000`; non-finite
+  points are filtered and points sorted by x. `Outcome::Plot` remains the
+  PNG/background snapshot with its existing `Eq`/serde, history export, and
+  `Copy Sage` behavior; structured data lives in a separate cache file, not in
+  history outcomes. The JSON-lines protocol adds optional backwards-compatible
+  request `plot_params` (`BTreeMap<String, f64>`, skipped when absent) and
+  response `plot_data` wire fields; old/custom workers may omit both. Sage
+  lowering supports vector plot literals
+  `plot([f(x), g(x)], x=-5..5)` (labels preserved per expression) and the Sage
+  worker extracts bounded series from graphics `xdata`/`ydata`, applies
+  parameter overrides in an isolated plotting scope that never leaks into
+  session assignments or replay (`a = 5; plot(a*x)` keeps `a = 5`,
+  `plot(b*x)` override creates no session `b`), rejects/sanitizes invalid
+  non-finite data and invalid `plot_params`, and still writes the legacy PNG.
+  Among built-in backends, only the SageMath worker emits structured plot
+  data; built-in non-Sage backends keep `plots = false` and reject plot input
+  before dispatch, while custom JSON-lines workers with `plots = true` may
+  optionally emit `plot_data`; custom workers that omit `plot_data` and raw
+  `sage:` plots fall back to legacy PNG-only result cards.
+- **Structured cache**: `src/plot/state.rs` stores per-entry structured data
+  atomically at `config_dir()/plot_data/<entry_id>.json` (standard
+  `$XDG_CONFIG_HOME/localcas/plot_data/<entry_id>.json`) with schema version
+  `1` and a 32 MiB cap; only plot data is cached, never window parameters or
+  view state. Missing, corrupt, wrong-version, or oversized cache files are
+  ignored. On disk load (after restart or when that entry's data is not
+  already loaded in memory), a cache miss or corruption disables the
+  interactive open action with a readable tooltip and degrades that entry to
+  the legacy PNG result card; data already loaded in memory stays available
+  and a successful resample rewrites the cache. Deleting the cache file
+  intentionally restores PNG-only behavior after restart or for an entry not
+  already loaded in memory.
+- **Window architecture**: `src/plot/state.rs` owns pure `PlotWindows` keyed by
+  history `EntryId` with independent per-window spec, parameter drafts/values,
+  series visibility, last valid data, error/pending state, view controls, and
+  generation/debounce state. `src/app/plot_window.rs` renders each open window
+  with `Context::show_viewport_immediate` and a unique stable viewport id per
+  entry, title `Plot — <input>`, native OS window on desktop backends, and
+  embedded egui window fallback in headless contexts. Reopening an open entry
+  raises/focuses it; multiple plots stay independent; closing a window leaves
+  history/selection/editor untouched, ignores late responses, and cleans
+  pending route state (a late worker completion after close may still leave
+  its temporary resample PNG behind). Active scheme styling applies live (curve colors
+  from the scheme curve ramp with deterministic high-contrast fallback,
+  background, grid, axes, labels, text, hover readout); stored history PNGs
+  and exports keep their original styling. Windows wrap controls in narrow
+  sizes and work in Rail/Desk and all 12 schemes.
+- **Result-card gating**: successful plot result cards in Rail and Desk show
+  **Open interactive plot** beside **Copy Sage** only when the entry is a
+  completed friendly plot with structured data or valid cached data. Pending,
+  cancelled, error, raw `sage:` plot, legacy/custom raster-only, and
+  missing/corrupt cache entries on disk load after restart or when that entry's
+  data is not already loaded in memory never open an empty interactive window
+  (loaded data stays in memory and a successful resample rewrites the cache);
+  unavailable actions are disabled with a tooltip reason and the legacy PNG
+  card remains. Opening/raising windows and all copy actions never submit a
+  bridge request or mutate history, selection, or editor input.
+- **Parameters**: `src/plot/spec.rs` discovers sorted unique free symbolic
+  parameters from the plot expression and bounds as free variables minus the
+  plot variable, reserved math constants (`pi`, `e`, `i`/`I`,
+  `inf`/`oo`/`infinity`), known functions/commands, and current session
+  variable names (session variables up to the entry are excluded); raw
+  `sage:` plots have no discovery. Each `PlotParameter` defaults to `1.0`,
+  has compact slider bounds `-5.0..=5.0` with step `0.1`, and expands the
+  slider bounds outward for out-of-range finite values. Numeric text accepts
+  any finite locale-independent decimal/scientific number; blank, invalid,
+  `NaN`, or infinite text shows inline validation and preserves the last valid
+  parameter value and curve. Per-parameter reset and reset-all restore
+  defaults. Shared parameter names apply across multi-series; per-series
+  visibility toggles change display only without resampling. Formatting is
+  locale-independent and sorted (`a = 2, b = 1`).
+- **Resampling scheduler**: valid edits are window-local display state,
+  debounce `180 ms` (`RESAMPLE_DEBOUNCE_MS`), coalesce to one latest request
+  after any in-flight request, and bump a generation/token per edit. Stale or
+  older responses and responses for closed windows are discarded. Routine
+  edits never use worker kill/replay cancellation and never add history
+  entries. `src/app/plot_integration.rs` submits latest resamples through a
+  synthetic request id with optional `plot_params` and a temporary PNG path,
+  never touching history/selection/scroll/editor; the window shows `Pending —
+  updating plot…`. Backend error, cancellation, or missing usable data keeps
+  the window and parameters open, shows `Plot error: <message>`, clears/hides
+  the failed curve geometry (no misleading stale curve), and offers **Retry**
+  and **Reset** (Reset reschedules only when it changes a parameter value).
+  Successful resamples update the window data and structured cache only;
+  original PNG/export state stays intact. Backend switching cancels pending
+  resamples, cleans current temp files, and hides the pending window's stale
+  curve geometry with `Plot error: plot evaluation cancelled` while preserving
+  parameters; a resample whose worker finishes after window close is ignored
+  but may still leave its temporary PNG behind. Animation, play/pause, parameter sweep playback, and save/restore of parameter sets or presets are optional non-goals and are not implemented.
+- **Navigation and accessibility**: primary-button drag and plain
+  wheel/trackpad scroll pan; Ctrl/Cmd+wheel or pinch zooms; secondary-button
+  drag box-zooms; double-click and **Reset view** reset to data bounds and
+  re-enable auto-fit; **Auto-fit**, **Equal aspect**, and **Grid** toggle
+  behavior with explicit `On`/`Off` text (not color-only). Axes label the plot
+  variable and `y`; hover reads out coordinates and the nearest visible series
+  point. Controls are native focusable widget/buttons with accessible names
+  and tooltips; sliders step `0.1` with arrow keys, numeric text inputs are
+  focusable, series checkboxes toggle with Space and expose checked state, and
+  buttons support Focus/Click actions.
+- **Clipboard copy and fallback**: the header shows a read-only summary of the
+  current expression with sorted substitutions (`a = 2, b = 1`). **Copy
+  summary** copies that text; **Copy CSV** copies visible finite sampled
+  series with `series,x,y` header and CSV-escaped labels (hidden series
+  omitted, disabled during error/no data); **Copy PNG fallback** copies the
+  legacy PNG file path when available. The `Legacy PNG fallback` line shows
+  the PNG path or unavailable reason. All copy actions are clipboard-only and
+  never evaluate, submit, or mutate window/history/selection/editor state.
+- **Tests**: fast default tests (`src/plot/tests.rs`,
+  `src/plot/state_tests.rs`, `src/app/plot_window_tests.rs`,
+  `src/app/plot_integration_tests.rs`) cover pure model/spec/state/cache and
+  headless UI/resampling/gating without launching real CAS; gated
+  `sage-tests` `worker_protocol` tests cover real Sage structured plot data,
+  multi-series, parameter overrides, session isolation, and legacy PNG. Docs
+  and drift/needle tests in `src/help/tests.rs`, `src/help/guide_tests.rs`,
+  and `src/app/help_panel_tests.rs` keep README, guides, Help, ADR, AGENTS,
+  and Tour copy in sync.
 
 ### Worker runtime and lifecycle
 
@@ -771,11 +899,16 @@ worker's own recorded assignments for `kill_and_replay` backends.
 ### Offline and no-network behavior
 
 Backend discovery, worker startup, math evaluation, manifest loading,
-capability checks, constants loading, and help/guide content are local
+capability checks, constants loading, interactive plot rendering/resampling/
+caching, and help/guide content are local
 operations. Availability discovery uses bounded, argv-only, no-shell probes
 with no network access and never spawns a worker or mutates history/selection;
 the manifest registry loads at startup only, so new or edited manifests
-require restart. Runtime physical constants are read from the active SageMath/SymPy
+require restart. Structured plot data and its cache are local files produced
+by the Sage worker; parameter resamples are routine local backend evaluations
+and never use network access. `egui_plot` is a compile-time dependency with
+`Cargo.lock` committed, so builds need no network once dependencies are cached
+or vendored. Runtime physical constants are read from the active SageMath/SymPy
 interpreter's installed `scipy.constants` database when available; no SciPy
 values are fetched or hardcoded. Qalculate! uses its curated built-in catalog
 metadata in Rust (no network, no runtime SciPy load, no Sage/SciPy rows).
@@ -851,4 +984,13 @@ installation scripts.
   allow-list, exact rational division only for statically exact operands,
   space-separated matrix cell literals, base-stdlib-only child environment
   (`JULIA_LOAD_PATH=@stdlib`, `JULIA_PKG_OFFLINE=true`), timeout/restart/replay,
-  and no network/package installs.
+  and no network/package installs. Interactive plots are window-local display
+  state: cache stores data only (no parameter/view state); deleting or
+  corrupting the cache degrades to legacy PNG result cards after restart or
+  when that entry's data is not already loaded in memory (loaded data stays
+  available and successful resamples rewrite the cache); custom JSON-lines
+  workers with `plots = true` may optionally emit `plot_data`, while custom
+  workers without `plot_data` and raw `sage:` plots stay raster-only; and
+  structured plot resamples update the cache without changing history
+  PNG/export snapshots. A resample whose worker finishes after its window
+  closes is ignored but may leave its temporary PNG behind.

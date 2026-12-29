@@ -28,8 +28,153 @@ pub fn expr_to_sage(expr: &Expr) -> String {
     expr_to_sage_ctx(expr, SageCtx::Plain)
 }
 
+fn sage_string_literal(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len() + 2);
+    escaped.push('"');
+    for ch in text.chars() {
+        match ch {
+            '\\' => escaped.push_str("\\\\"),
+            '"' => escaped.push_str("\\\""),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            _ => escaped.push(ch),
+        }
+    }
+    escaped.push('"');
+    escaped
+}
+
+/// Render an expression back into friendly input syntax for plot labels.
+pub fn expr_to_friendly_source(expr: &Expr) -> String {
+    // Precedence levels match the friendly parser: `!` binds tighter than `^`,
+    // `^` is right-associative, unary binds looser than `^` but tighter than
+    // `*`/`/`, and multiplication/division are left-associative.
+    const PREC_ADD: u8 = 1;
+    const PREC_MUL: u8 = 2;
+    const PREC_UNARY: u8 = 3;
+    const PREC_POW: u8 = 4;
+    const PREC_FACTORIAL: u8 = 5;
+    const PREC_ATOM: u8 = 6;
+
+    fn source_prec(expr: &Expr) -> u8 {
+        match expr {
+            Expr::Binary { op, .. } => match op {
+                BinaryOp::Add | BinaryOp::Sub => PREC_ADD,
+                BinaryOp::Mul | BinaryOp::ImplicitMul | BinaryOp::Div | BinaryOp::Cross => PREC_MUL,
+                BinaryOp::Pow => PREC_POW,
+            },
+            Expr::Unary { .. } => PREC_UNARY,
+            Expr::Factorial { .. } => PREC_FACTORIAL,
+            _ => PREC_ATOM,
+        }
+    }
+
+    fn render(expr: &Expr, parent_prec: u8) -> String {
+        let prec = source_prec(expr);
+        let text = match expr {
+            Expr::Number { value, .. } => value.clone(),
+            Expr::Ident { name, .. } => name.clone(),
+            Expr::PhysicalConstant { name, .. } => format!("#{name}"),
+            Expr::Unary { op, expr, .. } => {
+                let inner = render(expr, prec + 1);
+                match op {
+                    UnaryOp::Neg => format!("-{inner}"),
+                    UnaryOp::Pos => format!("+{inner}"),
+                }
+            }
+            Expr::Binary { op, lhs, rhs, .. } => {
+                let (symbol, spacing) = match op {
+                    BinaryOp::Add => ("+", true),
+                    BinaryOp::Sub => ("-", true),
+                    BinaryOp::Mul => ("*", false),
+                    BinaryOp::ImplicitMul => ("*", false),
+                    BinaryOp::Div => ("/", false),
+                    BinaryOp::Pow => ("^", false),
+                    BinaryOp::Cross => ("×", true),
+                };
+                let lhs_prec = if matches!(op, BinaryOp::Pow) {
+                    prec + 1
+                } else {
+                    prec
+                };
+                let rhs_prec = if matches!(op, BinaryOp::Pow) {
+                    prec
+                } else {
+                    prec + 1
+                };
+                let left = render(lhs, lhs_prec);
+                let right = render(rhs, rhs_prec);
+                if spacing {
+                    format!("{left} {symbol} {right}")
+                } else {
+                    format!("{left}{symbol}{right}")
+                }
+            }
+            Expr::Call { name, args, .. } => {
+                let rendered = args
+                    .iter()
+                    .map(|arg| render(arg, 0))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("{name}({rendered})")
+            }
+            Expr::Factorial { expr, .. } => format!("{}!", render(expr, prec + 1)),
+            Expr::Equation { lhs, rhs, .. } => {
+                format!("{} = {}", render(lhs, 0), render(rhs, 0))
+            }
+            Expr::Vector { items, .. } => {
+                let rendered = items
+                    .iter()
+                    .map(|item| render(item, 0))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("[{rendered}]")
+            }
+            Expr::Taylor {
+                expr,
+                var,
+                point,
+                order,
+                ..
+            } => {
+                let mut parts = vec![render(expr, 0)];
+                if let Some(var) = var {
+                    let point = point
+                        .as_deref()
+                        .map(|point| render(point, 0))
+                        .unwrap_or_else(|| "0".to_string());
+                    parts.push(format!("{var}={point}"));
+                    if let Some(order) = order {
+                        parts.push(order.to_string());
+                    }
+                }
+                format!("taylor({})", parts.join(", "))
+            }
+            other => expr_to_sage(other),
+        };
+        if prec < parent_prec {
+            format!("({text})")
+        } else {
+            text
+        }
+    }
+
+    render(expr, 0)
+}
+
 fn ode_marker(order: u32) -> String {
     format!("__localcas_ode_y{order}__")
+}
+
+fn flatten_plot_series<'a>(expr: &'a Expr, series: &mut Vec<&'a Expr>) {
+    if let Expr::Vector { items, .. } = expr {
+        for item in items {
+            flatten_plot_series(item, series);
+        }
+    } else {
+        series.push(expr);
+    }
 }
 
 fn expr_to_sage_ctx(expr: &Expr, ctx: SageCtx<'_>) -> String {
@@ -131,13 +276,35 @@ fn expr_to_sage_ctx(expr: &Expr, ctx: SageCtx<'_>) -> String {
                 .as_deref()
                 .map(|expr| expr_to_sage_ctx(expr, ctx))
                 .unwrap_or_else(|| "5".to_string());
-            format!(
-                "plot({}, ({}, {}, {}))",
-                expr_to_sage_ctx(expr, ctx),
-                ident_to_sage(var),
-                lower,
-                upper
-            )
+            let mut series_items = Vec::new();
+            flatten_plot_series(expr, &mut series_items);
+            if matches!(expr.as_ref(), Expr::Vector { .. }) {
+                let lowered = series_items
+                    .iter()
+                    .map(|item| expr_to_sage_ctx(item, ctx))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let labels = series_items
+                    .iter()
+                    .map(|item| sage_string_literal(&expr_to_friendly_source(item)))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!(
+                    "plot([{lowered}], ({}, {}, {}), legend_label=[{labels}])",
+                    ident_to_sage(var),
+                    lower,
+                    upper
+                )
+            } else {
+                format!(
+                    "plot({}, ({}, {}, {}), legend_label={})",
+                    expr_to_sage_ctx(expr, ctx),
+                    ident_to_sage(var),
+                    lower,
+                    upper,
+                    sage_string_literal(&expr_to_friendly_source(expr))
+                )
+            }
         }
         Expr::Taylor {
             expr,

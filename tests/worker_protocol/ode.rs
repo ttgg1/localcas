@@ -13,6 +13,7 @@ fn ode_assignment_replays_in_strict_mode() {
         name: Some("a".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: false,
     }));
     assert!(
@@ -36,6 +37,7 @@ fn ode_assignment_replays_in_strict_mode() {
         name: Some("a".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(
@@ -59,6 +61,7 @@ fn ode_assignment_replays_in_strict_mode() {
         name: Some("bad".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(!r.ok, "strict replay must reject unknown non-ODE names");

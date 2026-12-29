@@ -44,6 +44,7 @@ fn ok_result(text: &str) -> BackendResult {
         stdout: String::new(),
         stderr: String::new(),
         image_path: None,
+        plot_data: None,
         error: None,
     }
 }
@@ -56,6 +57,7 @@ fn request(id: u64, kind: EvalKind, code: &str, name: Option<&str>) -> BackendRe
         name: name.map(str::to_string),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
     }
 }
 
@@ -538,6 +540,7 @@ fn fake_evaluation_supports_result_variants_and_structured_errors() {
             stdout: "printed".to_string(),
             stderr: "warning".to_string(),
             image_path: None,
+            plot_data: None,
             error: None,
         }),
         "plot" => Ok(BackendResult {
@@ -547,6 +550,7 @@ fn fake_evaluation_supports_result_variants_and_structured_errors() {
             stdout: String::new(),
             stderr: String::new(),
             image_path: Some("/tmp/fake-plot.png".to_string()),
+            plot_data: None,
             error: None,
         }),
         "structured-error" => Ok(BackendResult {
@@ -556,6 +560,7 @@ fn fake_evaluation_supports_result_variants_and_structured_errors() {
             stdout: String::new(),
             stderr: String::new(),
             image_path: None,
+            plot_data: None,
             error: Some(ErrorInfo {
                 kind: "SyntaxError".to_string(),
                 message: "invalid input".to_string(),
@@ -644,6 +649,7 @@ fn fake_unsupported_capability_yields_explicit_structured_error() {
                 stdout: String::new(),
                 stderr: String::new(),
                 image_path: None,
+                plot_data: None,
                 error: Some(ErrorInfo {
                     kind: "UnsupportedCapability".to_string(),
                     message: capabilities.unsupported_message(BackendFeature::UnitsConversions),

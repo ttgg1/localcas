@@ -105,6 +105,7 @@ fn pde_solving_first_order_examples_and_symbolic_parameters() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(

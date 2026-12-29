@@ -771,6 +771,12 @@ impl LocalCasApp {
         };
 
         let backend = self.active_backend;
+        let plot_params = if compiled.kind == CalculationKind::Plot {
+            let session_names = session_var_names(&self.session.entries);
+            super::plot_integration::plot_params_for_submission(&trimmed, &session_names)
+        } else {
+            None
+        };
         self.session
             .push_pending_for_backend(id, trimmed, &compiled, backend);
         self.bridge.submit(EvalRequest {
@@ -780,6 +786,7 @@ impl LocalCasApp {
             name,
             plot_path,
             plot_style: plot_style_field,
+            plot_params,
         });
     }
 }

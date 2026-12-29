@@ -45,6 +45,7 @@ impl Session {
             name: None,
             plot_path: None,
             plot_style: None,
+            plot_params: None,
             replay: true,
         }))
     }

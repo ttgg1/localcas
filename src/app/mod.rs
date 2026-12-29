@@ -8,6 +8,8 @@ mod export;
 pub mod help_panel;
 pub mod input;
 mod paths;
+mod plot_integration;
+pub mod plot_window;
 mod preview;
 mod rail;
 mod result_card;
@@ -28,11 +30,13 @@ use crate::cas::{
 };
 use crate::mathlang::diagnostics::Diagnostic;
 use crate::mathlang::CompiledCalculation;
+use crate::plot::{PlotData, PlotWindows};
 use crate::render::MathRenderer;
 #[cfg(test)]
 use crate::sage::{BridgeEvent, BridgeHandle, BridgeStatus};
 use discovery::normalize_override_exe;
 pub use discovery::{BackendAvailability, DiscoveryManager, DiscoveryProbe, DiscoveryRequest};
+use plot_integration::{ResampleRoute, RESAMPLE_REQUEST_ID_BASE};
 use typst::TypstManager;
 
 pub use browser::{
@@ -284,6 +288,11 @@ pub struct LocalCasApp {
     pub plot_textures: PlotTextures,
     pub plot_dir: PathBuf,
     pub pending_plot_backgrounds: HashMap<u64, [u8; 3]>,
+    pub plot_windows: PlotWindows,
+    pub(crate) plot_data_cache: HashMap<u64, PlotData>,
+    pub(crate) plot_resample_routes: HashMap<u64, ResampleRoute>,
+    pub(crate) next_plot_resample_id: u64,
+    pub(crate) plot_clock_ms: Option<u64>,
     pub history_cursor: Option<usize>,
     pub help_open: bool,
     pub help_explicit_narrow: bool,
@@ -405,6 +414,11 @@ impl LocalCasApp {
             plot_textures: HashMap::new(),
             plot_dir,
             pending_plot_backgrounds: HashMap::new(),
+            plot_windows: PlotWindows::new(),
+            plot_data_cache: HashMap::new(),
+            plot_resample_routes: HashMap::new(),
+            next_plot_resample_id: RESAMPLE_REQUEST_ID_BASE,
+            plot_clock_ms: None,
             history_cursor: None,
             help_open: true,
             help_explicit_narrow: false,
@@ -542,6 +556,11 @@ impl LocalCasApp {
             plot_textures: HashMap::new(),
             plot_dir: PathBuf::from("/nonexistent/localcas-test-plots"),
             pending_plot_backgrounds: HashMap::new(),
+            plot_windows: PlotWindows::new(),
+            plot_data_cache: HashMap::new(),
+            plot_resample_routes: HashMap::new(),
+            next_plot_resample_id: RESAMPLE_REQUEST_ID_BASE,
+            plot_clock_ms: None,
             history_cursor: None,
             help_open: true,
             help_explicit_narrow: false,
@@ -711,6 +730,10 @@ impl LocalCasApp {
                 // until a Completed/Cancelled event arrives.
                 BackendEvent::Started { .. } => {}
                 BackendEvent::Completed { id, outcome } => {
+                    if let Some(route) = self.plot_resample_routes.remove(&id) {
+                        self.apply_plot_resample_outcome(route, outcome);
+                        continue;
+                    }
                     let target = self
                         .session
                         .entries
@@ -723,17 +746,48 @@ impl LocalCasApp {
                             .remove(&id)
                             .unwrap_or_else(|| plot_style(&scheme::default_scheme()).background);
                         let error_label = self.registry.error_label(backend);
-                        let mapped = outcome_from_result_for_backend_with_error_label(
-                            &kind,
-                            outcome,
-                            background,
-                            error_label.as_str(),
-                        );
+                        let (plot_data, mapped) = match outcome {
+                            Ok(mut result) => {
+                                let plot_data = if result.ok
+                                    && matches!(kind, crate::mathlang::CalculationKind::Plot)
+                                {
+                                    result.plot_data.take()
+                                } else {
+                                    None
+                                };
+                                let mapped = outcome_from_result_for_backend_with_error_label(
+                                    &kind,
+                                    Ok(result),
+                                    background,
+                                    error_label.as_str(),
+                                );
+                                (plot_data, mapped)
+                            }
+                            Err(message) => (
+                                None,
+                                outcome_from_result_for_backend_with_error_label(
+                                    &kind,
+                                    Err(message),
+                                    background,
+                                    error_label.as_str(),
+                                ),
+                            ),
+                        };
+                        let mapped_is_plot = matches!(mapped, Outcome::Plot { .. });
                         self.session.complete(id, mapped);
+                        if mapped_is_plot {
+                            if let Some(data) = plot_data {
+                                self.store_initial_plot_data(id, data);
+                            }
+                        }
                         terminal_outcome = true;
                     }
                 }
                 BackendEvent::Cancelled { id } => {
+                    if let Some(route) = self.plot_resample_routes.remove(&id) {
+                        self.apply_plot_resample_cancelled(route);
+                        continue;
+                    }
                     self.pending_plot_backgrounds.remove(&id);
                     self.session.cancel(id);
                     terminal_outcome = true;
@@ -749,6 +803,7 @@ impl LocalCasApp {
         if terminal_outcome {
             let _ = save_history(&data_dir(), &self.session.history_for_save());
         }
+        self.dispatch_due_plot_resamples();
     }
 
     pub fn active_manifest(&self) -> Option<&BackendManifest> {
@@ -813,6 +868,7 @@ impl LocalCasApp {
         self.status = BackendStatus::Starting;
         let cancelled = self.session.cancel_pending();
         self.pending_plot_backgrounds.clear();
+        self.cancel_plot_resamples_on_backend_switch();
         self.replay_warning = None;
         let manifest = self.registry.get(backend).cloned();
         if let Some(manifest) = manifest {
@@ -1045,6 +1101,12 @@ impl eframe::App for LocalCasApp {
         if overlay_result.completed {
             self.save_tour_completed();
         }
+
+        let plot_scheme = self.active_scheme();
+        let plot_now_ms = self.plot_now_ms();
+        plot_window::show_plot_windows(&ctx, &mut self.plot_windows, &plot_scheme, plot_now_ms);
+        self.cleanup_closed_plot_windows();
+        self.schedule_plot_repaint(&ctx);
     }
 }
 

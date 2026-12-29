@@ -51,6 +51,7 @@ fn derived_scalar_actions_compile_and_evaluate() {
         name: None,
         plot_path: Some(plot_path.to_string_lossy().into_owned()),
         plot_style: None,
+        plot_params: None,
         replay: false,
     }));
     assert!(plot.ok, "derived plot failed: {:?}", plot.error);

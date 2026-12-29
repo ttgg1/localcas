@@ -2159,3 +2159,194 @@ fn compact_help_contract_and_scope_are_documented() {
         );
     }
 }
+
+#[test]
+fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
+    fn plain(text: &str) -> String {
+        text.replace('`', "")
+            .replace("**", "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let agents = plain(include_str!("../../AGENTS.md"));
+    for needle in [
+        "interactive plot window and parameters (issue #78)",
+        "egui_plot = \"0.39\"",
+        "plot_params",
+        "plot_data",
+        "config_dir()/plot_data/<entry_id>.json",
+        "open interactive plot",
+        "debounce",
+        "resample_debounce_ms = 180",
+        "copy summary",
+        "copy csv",
+        "copy png fallback",
+        "plots = false",
+        "raw sage:",
+        "clipboard-only",
+        "docs/guide/plots-and-numerics.md",
+        "src/help/tests.rs",
+        "src/help/guide_tests.rs",
+        "src/app/help_panel_tests.rs",
+        "src/app/tour/tests.rs",
+        "animation",
+        "parameter sweep playback",
+        "presets",
+        "non-goals",
+        "plot evaluation cancelled",
+    ] {
+        assert!(
+            agents.contains(needle),
+            "AGENTS.md missing interactive plot documentation/docs-test needle {needle:?}"
+        );
+    }
+
+    let readme = plain(include_str!("../../README.md"));
+    let getting_started = plain(include_str!("../../docs/guide/getting-started.md"));
+    let browser = plain(include_str!("../../docs/guide/browser-settings-export.md"));
+    let plots = plain(include_str!("../../docs/guide/plots-and-numerics.md"));
+    let raw = plain(include_str!("../../docs/guide/raw-sage-and-diagnostics.md"));
+    let backends = plain(include_str!("../../docs/guide/backends.md"));
+    let adr = plain(include_str!("../../docs/adr/0001-multiple-cas-backends.md"));
+    for (source, text) in [
+        ("README.md", &readme),
+        ("docs/guide/getting-started.md", &getting_started),
+        ("docs/guide/browser-settings-export.md", &browser),
+        ("docs/guide/plots-and-numerics.md", &plots),
+        ("docs/guide/raw-sage-and-diagnostics.md", &raw),
+        ("docs/guide/backends.md", &backends),
+        ("docs/adr/0001-multiple-cas-backends.md", &adr),
+    ] {
+        for needle in [
+            "open interactive plot",
+            "egui_plot",
+            "parameter",
+            "structured plot data",
+            "legacy png",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{source} missing shared interactive plot needle {needle:?}"
+            );
+        }
+    }
+    for source in ["README.md", "docs/guide/plots-and-numerics.md"] {
+        let text = if source == "README.md" {
+            &readme
+        } else {
+            &plots
+        };
+        for needle in [
+            "animation",
+            "play/pause",
+            "parameter sweep playback",
+            "save/restore",
+            "parameter sets",
+            "presets",
+            "non-goals",
+            "plot evaluation cancelled",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{source} missing interactive plot non-goal/cancellation needle {needle:?}"
+            );
+        }
+    }
+
+    let quick = plain(crate::help::quick_start().note.expect("quick_start note"));
+    let plot_note = plain(
+        crate::help::entry("plot")
+            .expect("plot entry")
+            .note
+            .expect("plot note"),
+    );
+    for (source, text, needles) in [
+        (
+            "quick_start note",
+            &quick,
+            &[
+                "open interactive plot",
+                "config_dir()/plot_data/<entry_id>.json",
+                "copy summary",
+                "copy csv",
+                "copy png fallback",
+                "180 ms",
+                "plot error: <message>",
+                "legacy png",
+                "plots = false",
+            ][..],
+        ),
+        (
+            "plot note",
+            &plot_note,
+            &[
+                "open interactive plot",
+                "separate per-entry interactive",
+                "egui_plot",
+                "config_dir()/plot_data/<entry_id>.json",
+                "copy summary",
+                "copy csv",
+                "copy png fallback",
+                "a = 2, b = 1",
+                "plot error: <message>",
+                "legacy png",
+                "plots = false",
+                "animation",
+                "play/pause",
+                "parameter sweep playback",
+                "save/restore",
+                "parameter sets",
+                "presets",
+                "non-goals",
+                "plot evaluation cancelled",
+            ][..],
+        ),
+    ] {
+        for needle in needles {
+            assert!(
+                text.contains(needle),
+                "{source} missing interactive plot help-panel needle {needle:?}"
+            );
+        }
+    }
+    for needle in [
+        "not already loaded in memory",
+        "rewrites the cache",
+        "custom json-lines workers",
+        "may optionally emit",
+    ] {
+        assert!(
+            plot_note.contains(needle),
+            "plot help note missing truthful cache/protocol wording {needle:?}"
+        );
+    }
+    assert!(
+        !plot_note.contains("missing/corrupt ignored"),
+        "plot help note must qualify cache-ignore behavior"
+    );
+
+    let ctx = egui::Context::default();
+    let context = HelpContext::new("plot");
+    let mut actions = HelpActions::default();
+    let mut details = HelpDetailsState::default();
+    let size = egui::vec2(420.0, 20000.0);
+    let initial = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, vec![]);
+    let expanded = open_details(&ctx, &context, &mut actions, &mut details, size, initial);
+    let all = joined_texts(&expanded);
+    for needle in [
+        "Open interactive plot",
+        "Copy CSV",
+        "Copy PNG fallback",
+        "Plot error: <message>",
+        "config_dir()/plot_data/<entry_id>.json",
+        "180 ms",
+    ] {
+        assert!(
+            all.contains(needle),
+            "expanded plot Help panel missing interactive plot note needle {needle:?}: {all}"
+        );
+    }
+}

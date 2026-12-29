@@ -30,6 +30,7 @@ fn default_result(request: &BackendRequest) -> BackendResult {
         } else {
             None
         },
+        plot_data: None,
         error: None,
     }
 }
@@ -435,6 +436,7 @@ impl FakeInner {
                 name: entry.name.clone(),
                 plot_path: None,
                 plot_style: None,
+                plot_params: None,
             };
             match replay_fn(&request) {
                 Ok(result) if result.ok => restored.push(entry),

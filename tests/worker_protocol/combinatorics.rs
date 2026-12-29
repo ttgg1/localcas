@@ -91,6 +91,7 @@ fn combinatorics_and_factorials_acceptance_examples() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(
@@ -106,6 +107,7 @@ fn combinatorics_and_factorials_acceptance_examples() {
         name: Some("b".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(

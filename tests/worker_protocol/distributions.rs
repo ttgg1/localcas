@@ -206,6 +206,7 @@ fn distributions_acceptance_closed_forms_symbolic_approx_plot_and_replay() {
         name: None,
         plot_path: Some(plot_path.to_string_lossy().into_owned()),
         plot_style: None,
+        plot_params: None,
         replay: false,
     });
     let r = expect_result(response);
@@ -231,6 +232,7 @@ fn distributions_acceptance_closed_forms_symbolic_approx_plot_and_replay() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(
@@ -246,6 +248,7 @@ fn distributions_acceptance_closed_forms_symbolic_approx_plot_and_replay() {
         name: Some("b".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(

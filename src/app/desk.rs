@@ -123,6 +123,7 @@ impl LocalCasApp {
         let style = math_style(&scheme, ui.ctx().pixels_per_point());
         let session_names = super::help_panel::session_var_names(&self.session.entries);
         let capabilities = self.active_capabilities();
+        let plot_open = self.selected_plot_open_availability();
         let result_request = {
             let LocalCasApp {
                 session,
@@ -150,6 +151,7 @@ impl LocalCasApp {
                         &session_names,
                         &capabilities,
                         registry,
+                        plot_open.as_ref(),
                     );
                     tour_targets.insert(TourTarget::DeskResult, rect);
                     request

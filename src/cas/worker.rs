@@ -1167,6 +1167,7 @@ impl Supervisor {
             name: request.name.clone(),
             plot_path: request.plot_path.clone(),
             plot_style: request.plot_style,
+            plot_params: request.plot_params.clone(),
             replay: false,
         };
         let sent = match self.worker.as_mut() {
@@ -1298,6 +1299,7 @@ impl Supervisor {
                 stdout,
                 stderr,
                 image_path,
+                plot_data,
                 error,
             } => {
                 if id != request.id {
@@ -1314,6 +1316,7 @@ impl Supervisor {
                     stdout,
                     stderr,
                     image_path,
+                    plot_data: plot_data.and_then(|data| data.into_model()),
                     error,
                 };
                 if result.ok {
@@ -1440,6 +1443,7 @@ impl Supervisor {
             name: entry.name.clone(),
             plot_path: None,
             plot_style: None,
+            plot_params: None,
             replay: true,
         };
         let sent = match self.worker.as_mut() {

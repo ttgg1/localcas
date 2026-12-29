@@ -482,6 +482,7 @@ fn numerical_methods_error_paths_types_arity_and_replay() {
         name: Some("a".into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     assert!(r.ok, "replay assignment failed: {:?}", r.error);

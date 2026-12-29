@@ -222,6 +222,7 @@ fn builtin_sage_constants_evaluate_latex_approx_and_calculus() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     next_id.set(next_id.get() + 1);
@@ -242,6 +243,7 @@ fn builtin_sage_constants_evaluate_latex_approx_and_calculus() {
         name: None,
         plot_path: Some(plot_path.to_string_lossy().into_owned()),
         plot_style: None,
+        plot_params: None,
         replay: false,
     });
     let r = expect_result(response);
@@ -419,6 +421,7 @@ fn physical_constant_aliases_slugs_arithmetic_calculus_plot_and_replay() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: true,
     }));
     next_id.set(next_id.get() + 1);
@@ -472,6 +475,7 @@ fn physical_constant_aliases_slugs_arithmetic_calculus_plot_and_replay() {
         name: None,
         plot_path: Some(plot_path.to_string_lossy().into_owned()),
         plot_style: None,
+        plot_params: None,
         replay: false,
     });
     let r = expect_result(response);

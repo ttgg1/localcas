@@ -7,6 +7,7 @@ use crate::sage::BridgeHandle;
 use super::help_panel::{
     help_panel_with_backend_metadata_and_note, session_var_names, HelpActions,
 };
+use super::plot_integration::PlotOpenAvailability;
 use super::preview;
 use super::result_card::{self, ResultCardRequest};
 use super::scheme::math_style;
@@ -104,6 +105,7 @@ impl LocalCasApp {
         let style = math_style(&self.active_scheme(), ui.ctx().pixels_per_point());
         let session_names = session_var_names(&self.session.entries);
         let capabilities = self.active_capabilities();
+        let plot_availability = self.plot_open_availability_map();
         let entries = &self.session.entries;
         let selected = self.session.selected;
         let renderer = &mut self.renderer;
@@ -146,6 +148,7 @@ impl LocalCasApp {
                         &session_names,
                         &capabilities,
                         &registry,
+                        &plot_availability,
                     ) {
                         result_request = Some(request);
                     }
@@ -177,6 +180,7 @@ fn entry_card(
     session_names: &[String],
     capabilities: &BackendCapabilities,
     registry: &BackendRegistry,
+    plot_availability: &std::collections::HashMap<u64, PlotOpenAvailability>,
 ) -> Option<ResultCardRequest> {
     let mut result_request = None;
     ui.allocate_ui_with_layout(
@@ -244,6 +248,7 @@ fn entry_card(
                     session_names,
                     capabilities,
                     registry,
+                    plot_availability.get(&entry.id),
                     RAIL_PLOT_MAX_HEIGHT,
                     true,
                 );

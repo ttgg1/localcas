@@ -46,6 +46,7 @@ impl Worker {
             name: None,
             plot_path: None,
             plot_style: None,
+            plot_params: None,
             replay: false,
         })
     }
@@ -66,6 +67,7 @@ pub struct Outcome {
     pub stdout: String,
     pub stderr: String,
     pub image_path: Option<String>,
+    pub plot_data: Option<localcas::plot::PlotData>,
     pub error: Option<ErrorInfo>,
 }
 pub fn expect_result(response: Response) -> Outcome {
@@ -78,6 +80,7 @@ pub fn expect_result(response: Response) -> Outcome {
             stdout,
             stderr,
             image_path,
+            plot_data,
             error,
         } => Outcome {
             id,
@@ -87,6 +90,7 @@ pub fn expect_result(response: Response) -> Outcome {
             stdout,
             stderr,
             image_path,
+            plot_data: plot_data.and_then(|data| data.into_model()),
             error,
         },
         other => panic!("expected Result, got {other:?}"),
@@ -105,6 +109,7 @@ pub fn assign_friendly(worker: &mut Worker, id: u64, input: &str, name: &str) ->
         name: Some(name.into()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
         replay: false,
     });
     expect_result(response)

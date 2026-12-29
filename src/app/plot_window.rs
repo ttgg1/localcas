@@ -1,0 +1,830 @@
+//! Interactive plot window renderer using `egui_plot`, with scheme styling,
+//! navigation controls, parameter panel, accessibility labels, and legacy PNG
+//! fallback UI. Window state lives in pure [`crate::plot::PlotWindows`]; this
+//! module only renders and applies UI actions.
+
+use egui_plot::{AxisHints, HLine, HoverPosition, Plot, PlotMemory, VLine};
+
+use crate::plot::{
+    format_parameter_value, is_series_visible, nearest_plot_point, plot_data_to_csv_visible,
+    series_display_label, NearestPoint, PlotBounds, PlotParameter, PlotParameterDraft, PlotView,
+    PlotWindow, PlotWindows, PngFallbackStatus,
+};
+
+use super::scheme::{color32, ColorScheme, PlotPalette};
+
+/// Default native/embedded plot window size in points.
+pub const PLOT_WINDOW_DEFAULT_SIZE: [f32; 2] = [900.0, 640.0];
+/// Minimum plot window size in points (narrow layouts wrap their controls).
+pub const PLOT_WINDOW_MIN_SIZE: [f32; 2] = [260.0, 240.0];
+const PLOT_CANVAS_MIN_HEIGHT: f32 = 180.0;
+const PLOT_CANVAS_MAX_HEIGHT: f32 = 420.0;
+const CURVE_LINE_WIDTH: f32 = 2.0;
+
+/// Deterministic high-contrast curve fallback used when a scheme has no ramp
+/// or a series index runs past the scheme's ramp entries.
+const FALLBACK_CURVE_PALETTE: [[u8; 3]; 8] = [
+    [230, 25, 75],
+    [60, 180, 75],
+    [0, 130, 200],
+    [245, 130, 48],
+    [145, 30, 180],
+    [0, 150, 150],
+    [210, 40, 160],
+    [120, 120, 0],
+];
+
+/// Stable viewport id for the plot window owned by history entry `entry_id`.
+pub fn plot_viewport_id(entry_id: u64) -> egui::ViewportId {
+    egui::ViewportId::from_hash_of(("localcas_plot_window", entry_id))
+}
+
+/// Stable egui plot widget id for `entry_id`.
+pub fn plot_widget_id(entry_id: u64) -> egui::Id {
+    egui::Id::unique(("localcas_plot_widget", entry_id))
+}
+
+/// Window title derived from the plot input, falling back to the entry id.
+pub fn plot_window_title(entry_id: u64, spec_input: &str) -> String {
+    let input = spec_input.trim();
+    if input.is_empty() {
+        format!("Plot — entry {entry_id}")
+    } else {
+        format!("Plot — {input}")
+    }
+}
+
+/// Scheme-aware curve color: use the scheme ramp where available, then a
+/// deterministic high-contrast fallback palette.
+pub fn curve_color(scheme: &ColorScheme, series_index: usize) -> egui::Color32 {
+    curve_color_from_palette(&scheme.plot, series_index)
+}
+
+/// Same as [`curve_color`] for a standalone plot palette.
+pub fn curve_color_from_palette(palette: &PlotPalette, series_index: usize) -> egui::Color32 {
+    if let Some(color) = palette.curve_ramp.get(series_index) {
+        return color32(*color);
+    }
+    let fallback = FALLBACK_CURVE_PALETTE[series_index % FALLBACK_CURVE_PALETTE.len()];
+    color32(fallback)
+}
+
+fn format_hover_number(value: f64) -> String {
+    if value == 0.0 {
+        return "0".to_string();
+    }
+    let formatted = format!("{value:.4}");
+    let trimmed = formatted.trim_end_matches('0').trim_end_matches('.');
+    if trimmed.is_empty() || trimmed == "-0" {
+        "0".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Hover readout with pointer coordinates and the nearest visible series
+/// point, if any.
+pub fn format_hover_readout(
+    var: &str,
+    position: [f64; 2],
+    nearest: Option<&NearestPoint>,
+) -> String {
+    let coords = format!(
+        "{} = {}, y = {}",
+        var,
+        format_hover_number(position[0]),
+        format_hover_number(position[1])
+    );
+    match nearest {
+        Some(point) => format!(
+            "{coords} · nearest {} ({}, {})",
+            point.label,
+            format_hover_number(point.x),
+            format_hover_number(point.y)
+        ),
+        None => format!("{coords} · no series point"),
+    }
+}
+
+/// Series labels in display order, filling from last valid data then the
+/// plot specification.
+pub fn series_labels_for_window(window: &PlotWindow) -> Vec<String> {
+    let count = window.series_count();
+    (0..count)
+        .map(|index| {
+            if let Some(series) = window
+                .last_valid_data
+                .as_ref()
+                .and_then(|data| data.series.get(index))
+            {
+                return series_display_label(series, index);
+            }
+            if let Some(spec_series) = window.spec.series.get(index) {
+                let label = spec_series.label.trim();
+                if !label.is_empty() {
+                    return label.to_string();
+                }
+                let expression = spec_series.expression.trim();
+                if !expression.is_empty() {
+                    return expression.to_string();
+                }
+            }
+            format!("series {}", index + 1)
+        })
+        .collect()
+}
+
+/// Render every open plot window as an immediate viewport (native OS window on
+/// desktop backends, embedded egui window fallback in headless contexts).
+pub fn show_plot_windows(
+    ctx: &egui::Context,
+    windows: &mut PlotWindows,
+    scheme: &ColorScheme,
+    now_ms: u64,
+) {
+    for entry_id in windows.list() {
+        if windows.has(entry_id) {
+            show_plot_window(ctx, windows, entry_id, scheme, now_ms);
+        }
+    }
+}
+
+/// Render one open plot window in its own immediate viewport.
+pub fn show_plot_window(
+    ctx: &egui::Context,
+    windows: &mut PlotWindows,
+    entry_id: u64,
+    scheme: &ColorScheme,
+    now_ms: u64,
+) {
+    let Some((title, raise)) = windows.get_mut(entry_id).map(|window| {
+        let raise = window.take_raise_request();
+        (plot_window_title(entry_id, &window.spec.input), raise)
+    }) else {
+        return;
+    };
+
+    let viewport_id = plot_viewport_id(entry_id);
+    let mut builder = egui::ViewportBuilder::default()
+        .with_title(title)
+        .with_app_id("localcas-plot")
+        .with_inner_size(PLOT_WINDOW_DEFAULT_SIZE)
+        .with_min_inner_size(PLOT_WINDOW_MIN_SIZE)
+        .with_resizable(true);
+    if raise {
+        builder = builder.with_active(true);
+        ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::Focus);
+    }
+
+    ctx.show_viewport_immediate(viewport_id, builder, |ui, _class| {
+        if ui.input(|input| input.viewport().close_requested()) {
+            windows.close(entry_id);
+            return;
+        }
+        plot_window_ui(ui, windows, entry_id, scheme, now_ms);
+    });
+}
+
+#[cfg(test)]
+pub(crate) fn render_plot_windows_test_frame(
+    ctx: &egui::Context,
+    windows: &mut PlotWindows,
+    scheme: &ColorScheme,
+    layout: super::state::LayoutMode,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    // Plot windows are layout-independent, but the helper accepts the active
+    // layout so tests can exercise Rail/Desk paths uniformly.
+    let _ = layout;
+    super::scheme::apply_visuals(ctx, scheme);
+    ctx.all_styles_mut(|style| {
+        style.animation_time = 0.0;
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            events,
+            ..Default::default()
+        },
+        |ui| {
+            show_plot_windows(ui.ctx(), windows, scheme, 0);
+        },
+    );
+    output.textures_delta.clear();
+    output
+}
+
+struct WindowSnapshot {
+    summary: String,
+    parameters: Vec<PlotParameter>,
+    drafts: Vec<PlotParameterDraft>,
+    view: PlotView,
+    series_labels: Vec<String>,
+    series_visible: Vec<bool>,
+    backend_error: Option<String>,
+    pending: bool,
+    png_fallback: Option<PngFallbackStatus>,
+    has_data: bool,
+}
+
+impl WindowSnapshot {
+    fn from_window(window: &PlotWindow) -> Self {
+        let series_labels = series_labels_for_window(window);
+        let series_visible = (0..series_labels.len())
+            .map(|index| window.is_series_visible(index))
+            .collect();
+        Self {
+            summary: window.summary(),
+            parameters: window.spec.parameters.clone(),
+            drafts: window.parameter_drafts.clone(),
+            view: window.view,
+            series_labels,
+            series_visible,
+            backend_error: window.backend_error.clone(),
+            pending: window.is_pending(),
+            png_fallback: window.png_fallback.clone(),
+            has_data: window.last_valid_data.is_some(),
+        }
+    }
+}
+
+enum PlotWindowAction {
+    Close,
+    ResetView,
+    ToggleAutoFit,
+    ToggleEqualAspect,
+    ToggleGrid,
+    ResetParameter(String),
+    ResetAllParameters,
+    ResetAllAndView,
+    Retry,
+    SetParameterValue { name: String, value: f64 },
+    SetParameterText { name: String, text: String },
+    SetSeriesVisible { index: usize, visible: bool },
+    CopySummary,
+    CopyCsv,
+    CopyPngFallback,
+}
+
+fn plot_window_ui(
+    ui: &mut egui::Ui,
+    windows: &mut PlotWindows,
+    entry_id: u64,
+    scheme: &ColorScheme,
+    now_ms: u64,
+) {
+    let Some(snapshot) = windows.get(entry_id).map(WindowSnapshot::from_window) else {
+        return;
+    };
+    let mut actions = Vec::new();
+
+    ui.horizontal_wrapped(|ui| {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(snapshot.summary.as_str())
+                    .monospace()
+                    .strong(),
+            )
+            .wrap(),
+        );
+        if ui
+            .add(egui::Button::new("Close window"))
+            .on_hover_text("Close this interactive plot window")
+            .clicked()
+        {
+            actions.push(PlotWindowAction::Close);
+        }
+    });
+
+    if let Some(error) = &snapshot.backend_error {
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                egui::RichText::new(format!("Plot error: {error}"))
+                    .color(ui.visuals().error_fg_color),
+            );
+            if ui
+                .button("Retry")
+                .on_hover_text("Re-evaluate the plot with the current parameters")
+                .clicked()
+            {
+                actions.push(PlotWindowAction::Retry);
+            }
+            if ui
+                .button("Reset")
+                .on_hover_text("Reset parameters and plot view")
+                .clicked()
+            {
+                actions.push(PlotWindowAction::ResetAllAndView);
+            }
+        });
+    }
+    if snapshot.pending {
+        if snapshot.backend_error.is_none() {
+            ui.separator();
+        }
+        ui.label(egui::RichText::new("Pending — updating plot…").color(color32(scheme.ui.warning)));
+    }
+
+    if let Some(fallback) = &snapshot.png_fallback {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new("Legacy PNG fallback").strong());
+            let detail = match (&fallback.path, fallback.available, &fallback.message) {
+                (Some(path), true, _) => path.display().to_string(),
+                (_, true, _) => "available".to_string(),
+                (_, false, Some(message)) if !message.trim().is_empty() => message.clone(),
+                (_, false, _) => "unavailable".to_string(),
+            };
+            ui.label(detail);
+        });
+    }
+
+    if !snapshot.parameters.is_empty() {
+        ui.separator();
+        ui.label(egui::RichText::new("Parameters").strong());
+        for (index, parameter) in snapshot.parameters.iter().enumerate() {
+            let draft = snapshot.drafts.get(index);
+            let text = draft
+                .map(|draft| draft.text.clone())
+                .unwrap_or_else(|| format_parameter_value(parameter.value));
+            let error = draft.and_then(|draft| draft.error);
+            let mut slider_value = parameter.value;
+            let (low, high) = parameter.slider_bounds();
+            let step = parameter.effective_step();
+            ui.horizontal_wrapped(|ui| {
+                let label_id = ui
+                    .label(egui::RichText::new(parameter.name.as_str()).monospace())
+                    .id;
+                let slider_response = ui
+                    .add(
+                        egui::Slider::new(&mut slider_value, low..=high)
+                            .step_by(step)
+                            .show_value(false),
+                    )
+                    .labelled_by(label_id)
+                    .accessible_name(format!("Parameter {} slider", parameter.name))
+                    .on_hover_text(format!(
+                        "Adjust {} (range {low}..={high}, step {step})",
+                        parameter.name
+                    ));
+                if slider_response.changed() {
+                    actions.push(PlotWindowAction::SetParameterValue {
+                        name: parameter.name.clone(),
+                        value: parameter.snap_to_step(slider_value),
+                    });
+                }
+
+                let mut text_buffer = text;
+                let error_color = ui.visuals().error_fg_color;
+                let frame = if error.is_some() {
+                    egui::Frame::new()
+                        .stroke(egui::Stroke::new(1.5, error_color))
+                        .inner_margin(egui::Margin::same(1))
+                } else {
+                    egui::Frame::NONE
+                };
+                let edit_response = frame
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut text_buffer)
+                                .id_salt(("plot_parameter_text", entry_id, &parameter.name))
+                                .desired_width(72.0)
+                                .hint_text("value"),
+                        )
+                        .accessible_name(format!("Parameter {} numeric value", parameter.name))
+                    })
+                    .inner;
+                if edit_response.changed() {
+                    actions.push(PlotWindowAction::SetParameterText {
+                        name: parameter.name.clone(),
+                        text: text_buffer,
+                    });
+                }
+                if let Some(error) = error {
+                    edit_response.on_hover_text(error.to_string());
+                    ui.label(
+                        egui::RichText::new(error.to_string())
+                            .small()
+                            .color(error_color),
+                    );
+                }
+
+                if ui
+                    .button(format!("Reset {}", parameter.name))
+                    .on_hover_text(format!(
+                        "Reset {} to its default value {}",
+                        parameter.name,
+                        format_parameter_value(parameter.default)
+                    ))
+                    .clicked()
+                {
+                    actions.push(PlotWindowAction::ResetParameter(parameter.name.clone()));
+                }
+            });
+        }
+        if ui
+            .button("Reset all parameters")
+            .on_hover_text("Reset every plot parameter to its default value")
+            .clicked()
+        {
+            actions.push(PlotWindowAction::ResetAllParameters);
+        }
+    }
+
+    if !snapshot.series_labels.is_empty() {
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new("Series").strong());
+            for (index, label) in snapshot.series_labels.iter().enumerate() {
+                let mut visible = snapshot.series_visible.get(index).copied().unwrap_or(true);
+                let response = ui
+                    .checkbox(&mut visible, label.as_str())
+                    .on_hover_text(format!("Show or hide series {label}"));
+                if response.changed() {
+                    actions.push(PlotWindowAction::SetSeriesVisible { index, visible });
+                }
+            }
+        });
+        let all_hidden = snapshot
+            .series_labels
+            .iter()
+            .enumerate()
+            .all(|(index, _)| !snapshot.series_visible.get(index).copied().unwrap_or(true));
+        if all_hidden {
+            ui.label(egui::RichText::new("All series hidden — enable a series to view it.").weak());
+        }
+    }
+
+    ui.separator();
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button("Reset view")
+            .on_hover_text("Reset zoom and pan to the plotted bounds")
+            .clicked()
+        {
+            actions.push(PlotWindowAction::ResetView);
+        }
+        if toggle_button(
+            ui,
+            "Auto-fit",
+            snapshot.view.auto_fit,
+            "Fit the view to the current plot data",
+        ) {
+            actions.push(PlotWindowAction::ToggleAutoFit);
+        }
+        if toggle_button(
+            ui,
+            "Equal aspect",
+            snapshot.view.equal_aspect,
+            "Use equal x and y scaling",
+        ) {
+            actions.push(PlotWindowAction::ToggleEqualAspect);
+        }
+        if toggle_button(ui, "Grid", snapshot.view.grid, "Show or hide the plot grid") {
+            actions.push(PlotWindowAction::ToggleGrid);
+        }
+    });
+
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button("Copy summary")
+            .on_hover_text("Copy the current expression with parameter substitutions")
+            .clicked()
+        {
+            actions.push(PlotWindowAction::CopySummary);
+        }
+        let csv_enabled = snapshot.has_data && snapshot.backend_error.is_none();
+        if ui
+            .add_enabled(csv_enabled, egui::Button::new("Copy CSV"))
+            .on_hover_text("Copy visible sampled series as CSV")
+            .clicked()
+        {
+            actions.push(PlotWindowAction::CopyCsv);
+        }
+        let png_ready = snapshot
+            .png_fallback
+            .as_ref()
+            .is_some_and(|fallback| fallback.available && fallback.path.is_some());
+        if ui
+            .add_enabled(png_ready, egui::Button::new("Copy PNG fallback"))
+            .on_hover_text("Copy the legacy PNG fallback path")
+            .clicked()
+        {
+            actions.push(PlotWindowAction::CopyPngFallback);
+        }
+    });
+
+    for action in actions {
+        let keep_open = apply_plot_action(ui.ctx(), windows, entry_id, action, now_ms);
+        if !keep_open {
+            return;
+        }
+    }
+    if !windows.has(entry_id) {
+        return;
+    }
+
+    draw_plot_canvas(ui, windows, entry_id, scheme);
+}
+
+fn toggle_button(ui: &mut egui::Ui, label: &str, active: bool, tooltip: &str) -> bool {
+    let clicked = ui
+        .add(egui::Button::new(label).selected(active))
+        .on_hover_text(format!(
+            "{tooltip} (currently {})",
+            if active { "on" } else { "off" }
+        ))
+        .clicked();
+    // Explicit text state keeps the toggle readable without relying on color.
+    ui.label(if active { "On" } else { "Off" });
+    clicked
+}
+
+fn apply_plot_action(
+    ctx: &egui::Context,
+    windows: &mut PlotWindows,
+    entry_id: u64,
+    action: PlotWindowAction,
+    now_ms: u64,
+) -> bool {
+    match action {
+        PlotWindowAction::Close => {
+            windows.close(entry_id);
+            return false;
+        }
+        PlotWindowAction::ResetView => {
+            let _ = windows.reset_view(entry_id);
+        }
+        PlotWindowAction::ToggleAutoFit => {
+            let next = windows
+                .get(entry_id)
+                .is_some_and(|window| !window.view.auto_fit);
+            let _ = windows.set_auto_fit(entry_id, next);
+        }
+        PlotWindowAction::ToggleEqualAspect => {
+            let next = windows
+                .get(entry_id)
+                .is_some_and(|window| !window.view.equal_aspect);
+            let _ = windows.set_equal_aspect(entry_id, next);
+        }
+        PlotWindowAction::ToggleGrid => {
+            let next = windows
+                .get(entry_id)
+                .is_some_and(|window| !window.view.grid);
+            let _ = windows.set_grid(entry_id, next);
+        }
+        PlotWindowAction::ResetParameter(name) => {
+            let _ = windows.reset_parameter(entry_id, &name, now_ms);
+        }
+        PlotWindowAction::ResetAllParameters => {
+            let _ = windows.reset_all_parameters(entry_id, now_ms);
+        }
+        PlotWindowAction::ResetAllAndView => {
+            let _ = windows.reset_all_parameters(entry_id, now_ms);
+            let _ = windows.reset_view(entry_id);
+        }
+        PlotWindowAction::Retry => {
+            let _ = windows.retry_resample(entry_id, now_ms);
+        }
+        PlotWindowAction::SetParameterValue { name, value } => {
+            let _ = windows.set_parameter_value(entry_id, &name, value, now_ms);
+        }
+        PlotWindowAction::SetParameterText { name, text } => {
+            let _ = windows.set_parameter_text(entry_id, &name, &text, now_ms);
+        }
+        PlotWindowAction::SetSeriesVisible { index, visible } => {
+            let _ = windows.set_series_visible(entry_id, index, visible);
+        }
+        PlotWindowAction::CopySummary => {
+            if let Some(window) = windows.get(entry_id) {
+                ctx.copy_text(window.summary());
+            }
+        }
+        PlotWindowAction::CopyCsv => {
+            if let Some(window) = windows.get(entry_id) {
+                if let Some(data) = &window.last_valid_data {
+                    if window.backend_error.is_none() {
+                        ctx.copy_text(plot_data_to_csv_visible(data, &window.series_visibility));
+                    }
+                }
+            }
+        }
+        PlotWindowAction::CopyPngFallback => {
+            if let Some(window) = windows.get(entry_id) {
+                if let Some(fallback) = &window.png_fallback {
+                    if fallback.available {
+                        if let Some(path) = &fallback.path {
+                            ctx.copy_text(path.to_string_lossy().into_owned());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
+fn plot_canvas_height(width: f32) -> f32 {
+    let width = if width.is_finite() && width > 0.0 {
+        width
+    } else {
+        PLOT_CANVAS_MIN_HEIGHT
+    };
+    (width * 0.65).clamp(PLOT_CANVAS_MIN_HEIGHT, PLOT_CANVAS_MAX_HEIGHT)
+}
+
+fn bounds_to_plot(bounds: PlotBounds) -> egui_plot::PlotBounds {
+    egui_plot::PlotBounds::from_min_max([bounds.x_min, bounds.y_min], [bounds.x_max, bounds.y_max])
+}
+
+fn plot_bounds_from_egui(bounds: &egui_plot::PlotBounds) -> Option<PlotBounds> {
+    let min = bounds.min();
+    let max = bounds.max();
+    PlotBounds::new(min[0], max[0], min[1], max[1])
+}
+
+fn bounds_differ(left: Option<PlotBounds>, right: PlotBounds) -> bool {
+    let Some(left) = left else {
+        return true;
+    };
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1.0);
+    !(close(left.x_min, right.x_min)
+        && close(left.x_max, right.x_max)
+        && close(left.y_min, right.y_min)
+        && close(left.y_max, right.y_max))
+}
+
+fn draw_plot_canvas(
+    ui: &mut egui::Ui,
+    windows: &mut PlotWindows,
+    entry_id: u64,
+    scheme: &ColorScheme,
+) {
+    let height = plot_canvas_height(ui.available_width());
+    let widget_id = plot_widget_id(entry_id);
+    let axes_color = color32(scheme.plot.axes);
+    let axes_width = scheme.plot.axes_width.max(1) as f32;
+
+    let (plot_response, plot_transform, equal_aspect) = {
+        let Some(window) = windows.get(entry_id) else {
+            return;
+        };
+        let apply_state_bounds =
+            window.view.auto_fit || PlotMemory::load(ui.ctx(), widget_id).is_none();
+        let state_bounds = window.view.bounds;
+        let visibility = window.series_visibility.clone();
+        let data = window.last_valid_data.as_ref();
+        let hide_curves = window.backend_error.is_some();
+        let var = window.spec.var.clone();
+        let filter_data = data;
+        let filter_visibility = visibility.clone();
+        let var_for_label = var.clone();
+        let equal_aspect = window.view.equal_aspect;
+        let grid = window.view.grid;
+
+        let response = ui.scope(|ui| {
+            let visuals = ui.visuals_mut();
+            visuals.extreme_bg_color = color32(scheme.plot.background);
+            visuals.override_text_color = Some(color32(scheme.plot.axes_label));
+            visuals.widgets.noninteractive.bg_stroke =
+                egui::Stroke::new(1.0, color32(scheme.plot.axes));
+
+            let x_axis = AxisHints::new_x()
+                .label(var.clone())
+                .tick_label_color(color32(scheme.plot.tick_label));
+            let y_axis = AxisHints::new_y()
+                .label("y")
+                .tick_label_color(color32(scheme.plot.tick_label));
+            let mut plot = Plot::new(("localcas_plot", entry_id))
+                .id(widget_id)
+                .height(height)
+                .auto_bounds(false)
+                .show_background(true)
+                .show_axes(true)
+                .show_grid(grid)
+                .grid_color(color32(scheme.plot.grid))
+                .cursor_color(axes_color)
+                .custom_x_axes(vec![x_axis])
+                .custom_y_axes(vec![y_axis])
+                .label_formatter(move |position| {
+                    let point = match position {
+                        HoverPosition::NearDataPoint { position, .. }
+                        | HoverPosition::Elsewhere { position } => *position,
+                    };
+                    let target = [point.x, point.y];
+                    let nearest = filter_data
+                        .and_then(|data| nearest_plot_point(data, &filter_visibility, target));
+                    Some(format_hover_readout(
+                        &var_for_label,
+                        target,
+                        nearest.as_ref(),
+                    ))
+                });
+            if equal_aspect {
+                plot = plot.data_aspect(1.0);
+            }
+
+            plot.show(ui, |plot_ui| {
+                if apply_state_bounds {
+                    if let Some(bounds) = state_bounds {
+                        plot_ui.set_plot_bounds(bounds_to_plot(bounds));
+                    }
+                }
+                let vertical_axis = VLine::new("y-axis", 0.0)
+                    .color(axes_color)
+                    .width(axes_width);
+                let horizontal_axis = HLine::new("x-axis", 0.0)
+                    .color(axes_color)
+                    .width(axes_width);
+                plot_ui.add(vertical_axis);
+                plot_ui.add(horizontal_axis);
+
+                if !hide_curves {
+                    if let Some(data) = data {
+                        for (index, series) in data.series.iter().enumerate() {
+                            if !is_series_visible(&visibility, index) {
+                                continue;
+                            }
+                            let points: Vec<[f64; 2]> = series
+                                .points
+                                .iter()
+                                .map(|point| [point.x, point.y])
+                                .collect();
+                            let line =
+                                egui_plot::Line::new(series_display_label(series, index), points)
+                                    .color(curve_color(scheme, index))
+                                    .width(CURVE_LINE_WIDTH)
+                                    .id(("localcas_plot_series", entry_id, index));
+                            plot_ui.line(line);
+                        }
+                    }
+                }
+            })
+        });
+        (
+            response.inner.response,
+            response.inner.transform,
+            equal_aspect,
+        )
+    };
+
+    let hover_position = plot_response.hover_pos().map(|pointer| {
+        let point = plot_transform.value_from_position(pointer);
+        [point.x, point.y]
+    });
+    if let Some(target) = hover_position {
+        let nearest = windows.get(entry_id).and_then(|window| {
+            window
+                .last_valid_data
+                .as_ref()
+                .and_then(|data| nearest_plot_point(data, &window.series_visibility, target))
+        });
+        let text = windows
+            .get(entry_id)
+            .map(|window| format_hover_readout(&window.spec.var, target, nearest.as_ref()))
+            .unwrap_or_else(|| format_hover_readout("x", target, nearest.as_ref()));
+        ui.label(egui::RichText::new(format!("Hover: {text}")).monospace());
+    } else {
+        ui.label(
+            egui::RichText::new("Hover over the plot for coordinates and nearest series point")
+                .weak(),
+        );
+    }
+
+    if !windows.has(entry_id) {
+        return;
+    }
+    let current_auto_fit = windows
+        .get(entry_id)
+        .is_some_and(|window| window.view.auto_fit);
+    if plot_response.double_clicked() {
+        let _ = windows.reset_view(entry_id);
+        return;
+    }
+
+    let actual = plot_bounds_from_egui(plot_transform.bounds());
+    let state_bounds = windows.get(entry_id).and_then(|window| window.view.bounds);
+    if let Some(actual) = actual {
+        let wheel_or_zoom = plot_response.contains_pointer()
+            && ui.input(|input| {
+                input.zoom_delta() != 1.0 || input.smooth_scroll_delta() != egui::Vec2::ZERO
+            });
+        let pointer_drag = plot_response.dragged() || plot_response.drag_stopped();
+        let axis_or_pointer_change =
+            plot_response.contains_pointer() && ui.input(|input| input.pointer.any_down());
+        let changed = bounds_differ(state_bounds, actual);
+        if pointer_drag
+            || wheel_or_zoom
+            || (changed && !current_auto_fit && (axis_or_pointer_change || !equal_aspect))
+        {
+            let _ = windows.set_view_bounds(entry_id, actual);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "plot_window_tests.rs"]
+mod tests;

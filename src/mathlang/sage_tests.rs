@@ -80,23 +80,93 @@ fn sage_calculus_and_constructs() {
     assert_eq!(sage("sum 1/n^2, n=-inf..inf"), "sum(1/n**2, n, -oo, oo)");
     assert_eq!(sage("Σ 1/n^2, n=1..10"), "sum(1/n**2, n, 1, 10)");
     assert_eq!(sage("∏ 1/n^2, n=1..10"), "product(1/n**2, n, 1, 10)");
-    assert_eq!(sage("plot(x^2, y=-1..2)"), "plot(x**2, (y, -1, 2))");
+    assert_eq!(
+        sage("plot(x^2, y=-1..2)"),
+        r#"plot(x**2, (y, -1, 2), legend_label="x^2")"#
+    );
+}
+
+#[test]
+fn sage_lowers_plot_vector_literal_as_labelled_series() {
+    assert_eq!(
+        sage("plot([sin(x), cos(x)], x=-5..5)"),
+        r#"plot([sin(x), cos(x)], (x, -5, 5), legend_label=["sin(x)", "cos(x)"])"#
+    );
+    assert_eq!(
+        sage("plot([x^2, x^3], x=-1..1)"),
+        r#"plot([x**2, x**3], (x, -1, 1), legend_label=["x^2", "x^3"])"#
+    );
+}
+
+#[test]
+fn sage_lowers_single_plot_with_friendly_legend_label() {
+    assert_eq!(
+        sage("plot(x^2, x=-5..5)"),
+        r#"plot(x**2, (x, -5, 5), legend_label="x^2")"#
+    );
+    assert_eq!(
+        sage("plot([1/(x*2), 1/(x/2)], x=-5..5)"),
+        r#"plot([1/(x*2), 1/(x/2)], (x, -5, 5), legend_label=["1/(x*2)", "1/(x/2)"])"#
+    );
 }
 
 #[test]
 fn sage_lowers_prefix_plot_shorthand_bounds() {
-    assert_eq!(sage("plot x^2 0 2"), "plot(x**2, (x, 0, 2))");
-    assert_eq!(sage("plot x^2 0..2"), "plot(x**2, (x, 0, 2))");
+    assert_eq!(
+        sage("plot x^2 0 2"),
+        r#"plot(x**2, (x, 0, 2), legend_label="x^2")"#
+    );
+    assert_eq!(
+        sage("plot x^2 0..2"),
+        r#"plot(x**2, (x, 0, 2), legend_label="x^2")"#
+    );
     assert_eq!(
         sage("plot sin(t)^2 -pi pi"),
-        "plot(sin(t)**2, (t, -pi, pi))"
+        r#"plot(sin(t)**2, (t, -pi, pi), legend_label="sin(t)^2")"#
     );
-    assert_eq!(sage("plot exp(-t^2) -3 3"), "plot(exp(-t**2), (t, -3, 3))");
+    assert_eq!(
+        sage("plot exp(-t^2) -3 3"),
+        r#"plot(exp(-t**2), (t, -3, 3), legend_label="exp(-t^2)")"#
+    );
     assert_eq!(
         sage("plot x^2 (-1/2) (2*pi)"),
-        "plot(x**2, (x, -1/2, 2*pi))"
+        r#"plot(x**2, (x, -1/2, 2*pi), legend_label="x^2")"#
     );
-    assert_eq!(sage("plot x^2 0..(2*pi)"), "plot(x**2, (x, 0, 2*pi))");
+    assert_eq!(
+        sage("plot x^2 0..(2*pi)"),
+        r#"plot(x**2, (x, 0, 2*pi), legend_label="x^2")"#
+    );
+}
+
+#[test]
+fn friendly_source_preserves_precedence_and_associativity() {
+    fn friendly(s: &str) -> String {
+        match parse(s).unwrap() {
+            Calculation::Expression(expr) => expr_to_friendly_source(&expr),
+            other => panic!("expected expression, got {other:?}"),
+        }
+    }
+
+    assert_eq!(friendly("x^2"), "x^2");
+    assert_eq!(friendly("1/(x*2)"), "1/(x*2)");
+    assert_eq!(friendly("1/(x/2)"), "1/(x/2)");
+    assert_eq!(friendly("(1/x)/2"), "1/x/2");
+    assert_eq!(friendly("a/(b*c/d)"), "a/(b*c/d)");
+    assert_eq!(friendly("a*(b/c)"), "a*(b/c)");
+    assert_eq!(friendly("1 - (2 - 3)"), "1 - (2 - 3)");
+    assert_eq!(friendly("-x^2"), "-x^2");
+    assert_eq!(friendly("(-x)^2"), "(-x)^2");
+    assert_eq!(friendly("-(x + 1)"), "-(x + 1)");
+    assert_eq!(friendly("-(-x)"), "-(-x)");
+    assert_eq!(friendly("2^3^2"), "2^3^2");
+    assert_eq!(friendly("(x^2)^3"), "(x^2)^3");
+    assert_eq!(friendly("x^(-2)"), "x^(-2)");
+    assert_eq!(friendly("(x^2)!"), "(x^2)!");
+    assert_eq!(friendly("(x!)!"), "(x!)!");
+    assert_eq!(friendly("x!^2"), "x!^2");
+    assert_eq!(friendly("x^(y!)"), "x^y!");
+    assert_eq!(friendly("taylor(sin(x))"), "taylor(sin(x))");
+    assert_eq!(friendly("taylor(exp(x), x=0, 5)"), "taylor(exp(x), x=0, 5)");
 }
 
 #[test]
@@ -1329,4 +1399,42 @@ fn sage_lowering_physical_constant_drift_guard_includes_new_targets() {
     ] {
         assert!(is_reserved_constant_name(target), "{target}");
     }
+}
+
+#[test]
+fn sage_lowers_nested_plot_vector_items_as_flat_series() {
+    let span = Span::new(0, 1);
+    let inner = Expr::Vector {
+        items: vec![
+            Expr::Ident {
+                name: "x".into(),
+                span,
+            },
+            Expr::Number {
+                value: "2".into(),
+                span,
+            },
+        ],
+        span,
+    };
+    let plot = Expr::Plot {
+        expr: Box::new(Expr::Vector {
+            items: vec![
+                inner,
+                Expr::Ident {
+                    name: "x".into(),
+                    span,
+                },
+            ],
+            span,
+        }),
+        var: "x".into(),
+        lower: None,
+        upper: None,
+        span,
+    };
+    assert_eq!(
+        expr_to_sage(&plot),
+        r#"plot([x, 2, x], (x, -5, 5), legend_label=["x", "2", "x"])"#
+    );
 }

@@ -723,6 +723,7 @@ fn qalculate_worker_cancellation_mid_evaluation_cleans_temp_tree() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
     });
     wait_until("eval started event", Duration::from_secs(5), || loop {
         match handle.events().try_recv() {
@@ -901,6 +902,7 @@ fn worker_replay_failure_emits_replay_warning_and_recovers() {
         name: Some("bad".to_string()),
         plot_path: None,
         plot_style: None,
+        plot_params: None,
     });
     wait_for_event(&handle, "Started id 1", Duration::from_secs(5), |event| {
         matches!(event, BackendEvent::Started { id: 1 })
@@ -924,6 +926,7 @@ fn worker_replay_failure_emits_replay_warning_and_recovers() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
     });
     wait_for_event(&handle, "Started id 2", Duration::from_secs(5), |event| {
         matches!(event, BackendEvent::Started { id: 2 })
@@ -958,6 +961,7 @@ fn worker_replay_failure_emits_replay_warning_and_recovers() {
         name: None,
         plot_path: None,
         plot_style: None,
+        plot_params: None,
     });
     wait_for_event(&handle, "Started id 3", Duration::from_secs(5), |event| {
         matches!(event, BackendEvent::Started { id: 3 })

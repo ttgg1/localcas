@@ -3349,3 +3349,259 @@ fn docs_document_backend_dropdown_discovery_and_reject_radio_wording() {
         );
     }
 }
+
+#[test]
+fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() {
+    fn plain(text: &str) -> String {
+        text.replace('`', "")
+            .replace("**", "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let plots = plain(include_str!("../../docs/guide/plots-and-numerics.md"));
+    for needle in [
+        "open interactive plot",
+        "egui_plot",
+        "plot — <input>",
+        "immediate viewport",
+        "native os window",
+        "embedded egui window fallback",
+        "config_dir()/plot_data/<entry_id>.json",
+        "schema version 1",
+        "data only",
+        "32 mib",
+        "missing, corrupt",
+        "wrong-version",
+        "oversized",
+        "outcome::plot",
+        "copy sage",
+        "180 ms",
+        "coalesced",
+        "generation/token",
+        "stale",
+        "debounce",
+        "pending — updating plot…",
+        "plot error: <message>",
+        "retry",
+        "legacy png fallback",
+        "copy summary",
+        "copy csv",
+        "copy png fallback",
+        "series,x,y",
+        "a = 2, b = 1",
+        "clipboard-only",
+        "slider",
+        "-5.0..=5.0",
+        "step 0.1",
+        "inline validation",
+        "last valid",
+        "reset <name>",
+        "reset all parameters",
+        "multi-series",
+        "plot([sin(x), cos(x)], x=-5..5)",
+        "plot([f(x), g(x)], x=-5..5)",
+        "shared parameters apply by name",
+        "free variable",
+        "session variable names",
+        "reserved math constants",
+        "known functions/commands",
+        "bounds",
+        "primary-button drag",
+        "plain wheel/trackpad scroll pan",
+        "ctrl/cmd+wheel",
+        "pinch",
+        "secondary-button drag",
+        "box zoom",
+        "double-click",
+        "reset view",
+        "auto-fit",
+        "equal aspect",
+        "grid",
+        "on/off",
+        "focusable",
+        "plots = false",
+        "raw sage:",
+        "custom workers",
+        "20,000",
+        "16",
+        "shared parameters",
+        "after restart",
+        "not already loaded in memory",
+        "rewrites the cache",
+        "custom json-lines workers",
+        "may optionally emit",
+        "changes a parameter value",
+        "temporary png",
+        "defaults does not reschedule",
+        "missing/corrupt cache entries on disk load after restart or when that entry's data is not already loaded in memory",
+        "animation",
+        "play/pause",
+        "parameter sweep playback",
+        "save/restore",
+        "parameter sets",
+        "presets",
+        "non-goals",
+        "plot evaluation cancelled",
+    ] {
+        assert!(
+            plots.contains(needle),
+            "docs/guide/plots-and-numerics.md missing interactive plot needle {needle:?}"
+        );
+    }
+    assert!(
+        !plots.contains("missing/corrupt cache entries, while pending"),
+        "docs/guide/plots-and-numerics.md must qualify missing/corrupt cache gating by restart/loaded-memory state"
+    );
+
+    let getting_started = plain(include_str!("../../docs/guide/getting-started.md"));
+    for needle in [
+        "open interactive plot",
+        "separate per-entry interactive egui_plot plot window",
+        "plot — <input>",
+        "config_dir()/plot_data/<entry_id>.json",
+        "parameter",
+        "slider",
+        "inline validation",
+        "180 ms",
+        "coalesce",
+        "pending — updating plot…",
+        "plot error: <message>",
+        "copy summary",
+        "copy csv",
+        "copy png fallback",
+        "series,x,y",
+        "legacy png",
+        "active color scheme live",
+        "plots = false",
+        "no kill/replay",
+        "resamples never create history entries",
+        "guided tour",
+        "separate window",
+        "after restart",
+        "loaded in memory",
+        "rewrites the cache",
+        "may optionally emit",
+        "changes a parameter value",
+        "temporary resample png",
+    ] {
+        assert!(
+            getting_started.contains(needle),
+            "docs/guide/getting-started.md missing interactive plot needle {needle:?}"
+        );
+    }
+
+    let browser = plain(include_str!("../../docs/guide/browser-settings-export.md"));
+    for needle in [
+        "open interactive plot",
+        "config_dir()/plot_data/<entry_id>.json",
+        "schema version 1",
+        "32 mib",
+        "data only",
+        "missing, corrupt, wrong-version, or oversized",
+        "open interactive plot windows follow the active scheme live",
+        "guided tour",
+        "plots step",
+        "open interactive plot",
+        "among built-in backends, structured plot data is produced only by the sagemath backend",
+        "custom json-lines workers with plots = true may optionally emit plot_data",
+        "plots unavailable",
+        "custom workers without plot_data fall back to the legacy png result card",
+        "after restart",
+        "loaded in memory",
+        "rewrites the cache",
+        "missing/corrupt cache entries on disk load after restart or when that entry's data is not already loaded in memory",
+        "files are ignored on disk load after restart or when that entry's data is not already loaded in memory, while loaded data stays in memory and a successful resample rewrites the cache",
+    ] {
+        assert!(
+            browser.contains(needle),
+            "docs/guide/browser-settings-export.md missing interactive plot needle {needle:?}"
+        );
+    }
+    assert!(
+        !browser.contains("also follow the active scheme live"),
+        "docs/guide/browser-settings-export.md must not duplicate the live-scheme window sentence"
+    );
+    assert!(
+        !browser.contains("missing/corrupt cache entries never open an interactive window"),
+        "docs/guide/browser-settings-export.md must qualify missing/corrupt cache gating by restart/loaded-memory state"
+    );
+    assert!(
+        !browser.contains("missing, corrupt, wrong-version, or oversized files are ignored."),
+        "docs/guide/browser-settings-export.md must qualify cache ignore behavior by restart/loaded-memory state"
+    );
+
+    let raw = plain(include_str!("../../docs/guide/raw-sage-and-diagnostics.md"));
+    for needle in [
+        "raw sage: plot results remain legacy raster-only",
+        "no parameter discovery",
+        "structured plot data",
+        "open interactive plot",
+        "plot error: <message>",
+        "retry",
+        "reset",
+        "png",
+    ] {
+        assert!(
+            raw.contains(needle),
+            "docs/guide/raw-sage-and-diagnostics.md missing interactive plot needle {needle:?}"
+        );
+    }
+
+    let backends = plain(include_str!("../../docs/guide/backends.md"));
+    for needle in [
+        "structured plot data and interactive egui_plot window",
+        "plot_params",
+        "plot_data",
+        "plot([sin(x), cos(x)], x=-5..5)",
+        "16 series and 20,000 points per series",
+        "isolated plotting scope",
+        "config_dir()/plot_data/<entry_id>.json",
+        "schema version 1",
+        "32 mib",
+        "open interactive plot",
+        "plots = false",
+        "custom plot workers that omit plot_data still work as legacy png-only plots",
+        "worker_protocol",
+        "structured plot data",
+        "parameter overrides",
+        "may optionally emit",
+        "after restart",
+        "loaded in memory",
+        "rewrites the cache",
+    ] {
+        assert!(
+            backends.contains(needle),
+            "docs/guide/backends.md missing interactive plot needle {needle:?}"
+        );
+    }
+
+    let stale = [
+        "interactive plot windows are not implemented",
+        "no interactive plot window",
+        "plot parameters are unsupported",
+        "plot window is always png-only",
+        "parameter edits submit new history entries",
+        "resample errors keep stale geometry",
+        "structured plot data uses a new outcome variant",
+        "hides the stale curve until retry, reset, or a corrected edit succeeds",
+        "returns that entry to png-only behavior.",
+        "only the built-in sagemath worker emits structured plot data",
+    ];
+    for (path, text) in [
+        ("docs/guide/plots-and-numerics.md", &plots),
+        ("docs/guide/getting-started.md", &getting_started),
+        ("docs/guide/browser-settings-export.md", &browser),
+        ("docs/guide/raw-sage-and-diagnostics.md", &raw),
+        ("docs/guide/backends.md", &backends),
+    ] {
+        for needle in stale {
+            assert!(
+                !text.contains(needle),
+                "{path} still contains stale interactive plot wording {needle:?}"
+            );
+        }
+    }
+}

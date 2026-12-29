@@ -13,6 +13,7 @@ use crate::mathlang::CalculationKind;
 use crate::render::{decode_png_on_background, MathRenderer, MathStyle};
 use crate::sage::BridgeHandle;
 
+use super::plot_integration::PlotOpenAvailability;
 use super::preview;
 use super::scheme::{color32, status_colors, ColorScheme};
 use super::state::{copy_latex_text, copy_plain_text, outcome_status_label};
@@ -33,6 +34,9 @@ pub(super) enum ResultCardRequest {
     QuickFix {
         new_input: String,
         cursor: usize,
+    },
+    OpenPlot {
+        entry_id: u64,
     },
 }
 
@@ -98,6 +102,7 @@ pub(super) fn result_card(
     session_names: &[String],
     capabilities: &BackendCapabilities,
     registry: &BackendRegistry,
+    plot_open: Option<&PlotOpenAvailability>,
 ) -> (egui::Rect, Option<ResultCardRequest>) {
     let mut request = None;
     let response = egui::Frame::group(ui.style())
@@ -127,6 +132,7 @@ pub(super) fn result_card(
                 session_names,
                 capabilities,
                 registry,
+                plot_open,
                 320.0,
                 false,
             );
@@ -316,6 +322,7 @@ pub(super) fn outcome_view(
     session_names: &[String],
     capabilities: &BackendCapabilities,
     registry: &BackendRegistry,
+    plot_open: Option<&PlotOpenAvailability>,
     max_plot_height: f32,
     compact_failure: bool,
 ) -> Option<ResultCardRequest> {
@@ -472,10 +479,27 @@ pub(super) fn outcome_view(
                     ui.weak(format!("Could not load plot: {err}"));
                 }
             }
-            ui.horizontal(|ui| {
+            let mut request = None;
+            ui.horizontal_wrapped(|ui| {
                 copy_code_button(ui, entry, registry);
+                let default_unavailable = PlotOpenAvailability::unavailable(
+                    "Interactive plot data is unavailable; showing the legacy PNG plot.",
+                );
+                let availability = plot_open.unwrap_or(&default_unavailable);
+                let enabled = availability.is_available();
+                let response = ui.add_enabled(enabled, egui::Button::new("Open interactive plot"));
+                let response = if enabled {
+                    response.on_hover_text(
+                        "Open this plot in an interactive window with parameters and controls",
+                    )
+                } else {
+                    response.on_disabled_hover_text(availability.reason())
+                };
+                if response.clicked() && enabled {
+                    request = Some(ResultCardRequest::OpenPlot { entry_id: entry.id });
+                }
             });
-            None
+            request
         }
         Outcome::Error { message } => {
             egui::Frame::new()
