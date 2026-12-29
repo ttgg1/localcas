@@ -1,5 +1,6 @@
 use super::state::{BrowserAction, BrowserState};
 use super::{load_example_action, EXAMPLE_ROW_HEIGHT};
+use crate::app::scheme::paint_row_focus;
 use crate::help::examples::{self, ExampleCategory, ExampleEntry};
 
 pub(super) fn example_row(ui: &mut egui::Ui, entry: &ExampleEntry, height: f32) -> bool {
@@ -46,12 +47,12 @@ pub(super) fn example_row(ui: &mut egui::Ui, entry: &ExampleEntry, height: f32) 
                 .selectable(false),
         );
     }
-    response
-        .on_hover_text(format!(
-            "{}\nClick to load into input (replaces current text; does not run)",
-            entry.description
-        ))
-        .clicked()
+    let response = response.on_hover_text(format!(
+        "{}\nClick to load into input (replaces current text; does not run)",
+        entry.description
+    ));
+    paint_row_focus(ui, &response, rect, 6.0, false);
+    response.clicked()
 }
 
 pub(super) fn example_tab_ui(

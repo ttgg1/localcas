@@ -185,6 +185,13 @@ struct AppRectFill {
     fill: egui::Color32,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct AppRectStroke {
+    rect: egui::Rect,
+    color: egui::Color32,
+    width: f32,
+}
+
 fn collect_rendered_app_texts(shape: &egui::Shape, out: &mut Vec<RenderedAppText>) {
     match shape {
         egui::Shape::Text(text) => {
@@ -226,6 +233,26 @@ fn collect_app_rect_fills(shape: &egui::Shape, out: &mut Vec<AppRectFill>) {
     }
 }
 
+fn collect_app_rect_strokes(shape: &egui::Shape, out: &mut Vec<AppRectStroke>) {
+    match shape {
+        egui::Shape::Rect(rect) => {
+            if rect.stroke.width > 0.0 && rect.stroke.color.a() > 0 {
+                out.push(AppRectStroke {
+                    rect: rect.rect,
+                    color: rect.stroke.color,
+                    width: rect.stroke.width,
+                });
+            }
+        }
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_app_rect_strokes(shape, out);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn rendered_app_text_and_fills(
     output: &egui::FullOutput,
 ) -> (Vec<RenderedAppText>, Vec<AppRectFill>) {
@@ -238,6 +265,34 @@ fn rendered_app_text_and_fills(
         collect_app_rect_fills(&clipped.shape, &mut fills);
     }
     (texts, fills)
+}
+
+fn render_chrome_rich_focused(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> (
+    Vec<RenderedAppText>,
+    Vec<AppRectFill>,
+    Vec<AppRectStroke>,
+    Option<egui::Id>,
+) {
+    let output = ctx.run_ui(raw_input(size, events), |ui| {
+        let available_width = ui.ctx().content_rect().width();
+        app.chrome_ui(ui, available_width);
+    });
+    let mut texts = Vec::new();
+    let mut fills = Vec::new();
+    let mut strokes = Vec::new();
+    for clipped in &output.shapes {
+        collect_rendered_app_texts(&clipped.shape, &mut texts);
+        collect_app_rect_fills(&clipped.shape, &mut fills);
+        collect_app_rect_strokes(&clipped.shape, &mut strokes);
+    }
+    let focused = ctx.memory(|memory| memory.focused());
+    output.drop_without_applying_deltas();
+    (texts, fills, strokes, focused)
 }
 
 fn render_rich_for_layout(
@@ -859,7 +914,7 @@ fn rendered_quick_fix_input_card_meets_wcag_aa_across_all_schemes() {
         assert_rendered_text_contrast(
             &texts,
             &fills,
-            "Enter evaluate · Up/Down select · Tab accept · F1 help · Esc dismiss/clear",
+            "Enter evaluate · Ctrl+Space assist · Tab accept when open · F1 help · Esc dismiss/clear",
             weak,
             surface,
             &format!("scheme {} input footer", scheme.id),
@@ -867,7 +922,7 @@ fn rendered_quick_fix_input_card_meets_wcag_aa_across_all_schemes() {
         assert_rendered_text_contrast(
             &texts,
             &fills,
-            "Up/Down history when no popup",
+            "Tab/Shift+Tab move focus when assist closed · Up/Down select/history",
             weak,
             surface,
             &format!("scheme {} input footer", scheme.id),
@@ -883,6 +938,50 @@ fn rendered_quick_fix_input_card_meets_wcag_aa_across_all_schemes() {
             active_fill,
             &format!("scheme {} input quick fix", scheme.id),
         );
+    }
+}
+
+#[test]
+fn input_footer_hint_documents_ctrl_space_open_popup_tab_and_closed_popup_focus() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        ctx.all_styles_mut(|style| style.animation_time = 0.0);
+        let mut app = app_with_assist_constants(&ctx);
+        app.settings.layout = layout;
+        app.help_open = false;
+        let size = egui::vec2(1100.0, 760.0);
+        let _ = render_rich_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let (texts, _fills) = render_rich_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let rendered = texts
+            .iter()
+            .map(|text| text.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        for needle in [
+            "Enter evaluate",
+            "Ctrl+Space assist",
+            "Tab accept when open",
+            "F1 help",
+            "Esc dismiss/clear",
+            "Tab/Shift+Tab move focus when assist closed",
+            "Up/Down select/history",
+        ] {
+            assert!(
+                rendered.contains(needle),
+                "{layout:?} input footer hint missing `{needle}`: {rendered}"
+            );
+        }
+        for stale in [
+            "Tab opens",
+            "Tab/click",
+            "Tab accept ·",
+            "Up/Down history when no popup",
+        ] {
+            assert!(
+                !rendered.contains(stale),
+                "{layout:?} input footer hint still contains stale wording `{stale}`: {rendered}"
+            );
+        }
     }
 }
 
@@ -3379,6 +3478,10 @@ fn assist_key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
     }
 }
 
+fn assist_ctrl_space() -> egui::Event {
+    assist_key(egui::Key::Space, egui::Modifiers::CTRL)
+}
+
 fn assist_text(text: &str) -> egui::Event {
     egui::Event::Text(text.to_string())
 }
@@ -3741,7 +3844,7 @@ fn assist_speed_units_unit_call_and_tab_unit_picker_filter() {
                 || row.meta.to_lowercase().contains('k')));
     }
 
-    // `9.81 ` alone never opens a popup; explicit Tab opens the unit picker.
+    // `9.81 ` alone never opens a popup; explicit Ctrl+Space opens the unit picker.
     {
         let ctx = egui::Context::default();
         let mut app = LocalCasApp::test_app(&ctx);
@@ -3751,14 +3854,11 @@ fn assist_speed_units_unit_call_and_tab_unit_picker_filter() {
         let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("9.81 ")]);
         assert_eq!(app.input, "9.81 ");
         assert!(app.assist_popup.is_none());
-        let _ = render_for_layout(
-            &ctx,
-            &mut app,
-            layout,
-            size,
-            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-        );
-        let popup = app.assist_popup.as_ref().expect("Tab opens unit picker");
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .expect("Ctrl+Space opens unit picker");
         assert_eq!(popup.mode, crate::assist::PopupMode::Units);
         assert_eq!(popup.replace_start, 5);
         assert_eq!(popup.query, "");
@@ -3781,16 +3881,13 @@ fn assist_ordinary_typing_never_opens_popup_and_typing_closes_completion() {
         "ordinary typing must not open popup"
     );
 
-    // Explicit Tab opens completion; typing within the word filters it, then
+    // Explicit Ctrl+Space opens completion; typing within the word filters it, then
     // typing a space closes it when the word/trigger is gone.
-    let _ = render_for_layout(
-        &ctx,
-        &mut app,
-        layout,
-        size,
-        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-    );
-    let popup = app.assist_popup.as_ref().expect("Tab completion popup");
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
+    let popup = app
+        .assist_popup
+        .as_ref()
+        .expect("Ctrl+Space completion popup");
     assert_eq!(popup.mode, crate::assist::PopupMode::Completion);
     assert_eq!(popup.query, "m");
     assert_eq!(popup.replace_start, 2);
@@ -3832,8 +3929,8 @@ fn assist_ordinary_typing_never_opens_popup_and_typing_closes_completion() {
     assert_eq!(app.input, "unit");
     assert!(app.assist_popup.is_none());
 
-    // A single completion match still requires explicit Tab to open, then a
-    // second Tab accepts it (no auto-accept/cycling).
+    // A single completion match still requires explicit Ctrl+Space to open,
+    // then Tab accepts it (no auto-accept/cycling).
     let _ = render_for_layout(
         &ctx,
         &mut app,
@@ -3844,13 +3941,7 @@ fn assist_ordinary_typing_never_opens_popup_and_typing_closes_completion() {
     assert_eq!(app.input, "");
     let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("pi")]);
     assert!(app.assist_popup.is_none());
-    let _ = render_for_layout(
-        &ctx,
-        &mut app,
-        layout,
-        size,
-        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-    );
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
     let popup = app
         .assist_popup
         .as_ref()
@@ -3879,14 +3970,11 @@ fn assist_open_completion_popup_closes_when_word_deleted_to_empty() {
 
     let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("si")]);
     assert!(app.assist_popup.is_none(), "typing must not auto-open");
-    let _ = render_for_layout(
-        &ctx,
-        &mut app,
-        layout,
-        size,
-        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-    );
-    let popup = app.assist_popup.as_ref().expect("Tab opens completion");
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
+    let popup = app
+        .assist_popup
+        .as_ref()
+        .expect("Ctrl+Space opens completion");
     assert_eq!(popup.mode, crate::assist::PopupMode::Completion);
     assert_eq!(popup.query, "si");
 
@@ -3917,19 +4005,13 @@ fn assist_open_completion_popup_closes_when_word_deleted_to_empty() {
         "deleting the word to empty must close the completion popup"
     );
 
-    // Explicit Tab on empty input still opens the full completion list and it
+    // Explicit Ctrl+Space on empty input still opens the full completion list and it
     // remains open across a no-change frame.
-    let _ = render_for_layout(
-        &ctx,
-        &mut app,
-        layout,
-        size,
-        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-    );
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
     let popup = app
         .assist_popup
         .as_ref()
-        .expect("explicit Tab on empty opens completion list");
+        .expect("explicit Ctrl+Space on empty opens completion list");
     assert_eq!(popup.mode, crate::assist::PopupMode::Completion);
     assert_eq!(popup.query, "");
     assert!(popup.rows.iter().any(|row| row.insert_text == "sin"));
@@ -3945,7 +4027,7 @@ fn assist_explicit_tab_unit_picker_filters_on_typing_and_does_not_reopen() {
     let layout = LayoutMode::Rail;
     let size = egui::vec2(1100.0, 760.0);
 
-    // Typing filters the explicit-Tab `9.81 ` unit picker, and Tab accepts
+    // Typing filters the explicit Ctrl+Space `9.81 ` unit picker, and Tab accepts
     // into the suffix span.
     {
         let ctx = egui::Context::default();
@@ -3953,17 +4035,11 @@ fn assist_explicit_tab_unit_picker_filters_on_typing_and_does_not_reopen() {
         warm_assist_input(&ctx, &mut app, layout, size);
         let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("9.81 ")]);
         assert!(app.assist_popup.is_none());
-        let _ = render_for_layout(
-            &ctx,
-            &mut app,
-            layout,
-            size,
-            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-        );
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
         let all_len = app
             .assist_popup
             .as_ref()
-            .expect("Tab opens unit picker")
+            .expect("Ctrl+Space opens unit picker")
             .rows
             .len();
 
@@ -4014,13 +4090,7 @@ fn assist_explicit_tab_unit_picker_filters_on_typing_and_does_not_reopen() {
         let mut app = LocalCasApp::test_app(&ctx);
         warm_assist_input(&ctx, &mut app, layout, size);
         let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("9.81 ")]);
-        let _ = render_for_layout(
-            &ctx,
-            &mut app,
-            layout,
-            size,
-            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-        );
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
         assert!(app.assist_popup.is_some());
         let _ = render_for_layout(
             &ctx,
@@ -4047,13 +4117,7 @@ fn assist_explicit_tab_unit_picker_filters_on_typing_and_does_not_reopen() {
         let mut app = LocalCasApp::test_app(&ctx);
         warm_assist_input(&ctx, &mut app, layout, size);
         let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("9.81 ")]);
-        let _ = render_for_layout(
-            &ctx,
-            &mut app,
-            layout,
-            size,
-            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-        );
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
         let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("k")]);
         assert!(app.assist_popup.is_some());
         let _ = render_for_layout(
@@ -4219,7 +4283,8 @@ fn assist_cursor_movement_and_focus_loss_close_or_refresh_popup() {
         );
     }
 
-    // Focus loss closes the popup and later Tab cannot corrupt the input.
+    // Focus loss closes the popup and later Tab cannot corrupt the input or
+    // reopen/refocus the editor.
     {
         let ctx = egui::Context::default();
         let mut app = LocalCasApp::test_app(&ctx);
@@ -4251,16 +4316,10 @@ fn assist_completion_popup_renders_selected_metadata_and_contextual_ranking() {
     let size = egui::vec2(1100.0, 760.0);
     warm_assist_input(&ctx, &mut app, layout, size);
 
-    // Explicit Tab opens a completion popup with enriched metadata.
+    // Explicit Ctrl+Space opens a completion popup with enriched metadata.
     let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("si")]);
     assert!(app.assist_popup.is_none());
-    let _ = render_for_layout(
-        &ctx,
-        &mut app,
-        layout,
-        size,
-        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-    );
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
     let popup = app.assist_popup.as_ref().expect("completion popup");
     assert_eq!(popup.mode, crate::assist::PopupMode::Completion);
     let selected = popup.selected_row().expect("selected completion").clone();
@@ -4296,13 +4355,7 @@ fn assist_completion_popup_renders_selected_metadata_and_contextual_ranking() {
     warm_assist_input(&ctx, &mut app, layout, size);
     let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("9.81 m")]);
     assert!(app.assist_popup.is_none());
-    let _ = render_for_layout(
-        &ctx,
-        &mut app,
-        layout,
-        size,
-        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-    );
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
     let popup = app.assist_popup.as_ref().expect("unit position completion");
     assert_eq!(popup.mode, crate::assist::PopupMode::Completion);
     let unit_pos = popup
@@ -4434,13 +4487,7 @@ fn assist_selection_never_submits_and_enter_evaluates_with_popup_open() {
         app.session.select(Some(1));
         let snapshot = app.session.clone();
         let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m")]);
-        let _ = render_for_layout(
-            &ctx,
-            &mut app,
-            layout,
-            size,
-            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-        );
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
         assert!(app.assist_popup.is_some());
         let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
         let pos = find_row_rect(&texts, "mm  —").center();
@@ -4463,13 +4510,7 @@ fn assist_selection_never_submits_and_enter_evaluates_with_popup_open() {
         let size = egui::vec2(1100.0, 760.0);
         warm_assist_input(&ctx, &mut app, layout, size);
         let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m")]);
-        let _ = render_for_layout(
-            &ctx,
-            &mut app,
-            layout,
-            size,
-            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-        );
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
         assert!(app.assist_popup.is_some());
         let _ = render_for_layout(
             &ctx,
@@ -13666,17 +13707,11 @@ fn open_typed_completion_popup(
         app.assist_popup.is_none(),
         "ordinary typing `{typed}` must not auto-open a popup"
     );
-    let _ = render_for_layout(
-        ctx,
-        app,
-        layout,
-        size,
-        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-    );
+    let _ = render_for_layout(ctx, app, layout, size, vec![assist_ctrl_space()]);
     assert_eq!(
         app.assist_popup.as_ref().map(|popup| popup.mode),
         Some(crate::assist::PopupMode::Completion),
-        "explicit Tab should open completion for `{typed}`"
+        "explicit Ctrl+Space should open completion for `{typed}`"
     );
 }
 
@@ -13693,16 +13728,10 @@ fn accept_skeleton_at_cursor(
 ) {
     set_editor_input_at(app, input, cursor);
     let _ = render_for_layout(ctx, app, layout, size, vec![]);
-    let _ = render_for_layout(
-        ctx,
-        app,
-        layout,
-        size,
-        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-    );
+    let _ = render_for_layout(ctx, app, layout, size, vec![assist_ctrl_space()]);
     assert!(
         app.assist_popup.is_some(),
-        "explicit Tab opens popup for `{input}`"
+        "explicit Ctrl+Space opens popup for `{input}`"
     );
     if app
         .assist_popup
@@ -13713,7 +13742,10 @@ fn accept_skeleton_at_cursor(
     {
         select_popup_insert_with_down(ctx, app, layout, size, "int");
     }
-    let popup = app.assist_popup.as_ref().expect("explicit Tab opens popup");
+    let popup = app
+        .assist_popup
+        .as_ref()
+        .expect("explicit Ctrl+Space opens popup");
     assert_eq!(
         popup.selected_row().map(|row| row.insert_text.as_str()),
         Some("int")
@@ -13740,19 +13772,16 @@ fn assist_int_skeleton_tab_and_click_accept_exact_text_cursor_and_usage() {
         last_used_secs: now,
     };
 
-    // Keyboard Tab acceptance at empty input.
+    // Keyboard Ctrl+Space open and Tab acceptance at empty input.
     {
         let ctx = egui::Context::default();
         let (mut app, _root) = usage_test_app(&ctx, "assist-int-tab", now);
         warm_assist_input(&ctx, &mut app, layout, size);
-        let _ = render_for_layout(
-            &ctx,
-            &mut app,
-            layout,
-            size,
-            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-        );
-        let popup = app.assist_popup.as_ref().expect("explicit Tab popup");
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .expect("explicit Ctrl+Space popup");
         assert_eq!(
             popup.selected_row().map(|row| row.insert_text.as_str()),
             Some("int")
@@ -13793,13 +13822,7 @@ fn assist_int_skeleton_tab_and_click_accept_exact_text_cursor_and_usage() {
         let ctx = egui::Context::default();
         let (mut app, _root) = usage_test_app(&ctx, "assist-int-click", now);
         warm_assist_input(&ctx, &mut app, layout, size);
-        let _ = render_for_layout(
-            &ctx,
-            &mut app,
-            layout,
-            size,
-            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-        );
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
         assert_eq!(
             app.assist_popup
                 .as_ref()
@@ -14094,13 +14117,7 @@ fn assist_context_tiers_still_win_over_usage() {
     set_editor_input_at(&mut app, "9.81 m", "9.81 m".len());
     let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
     assert!(app.assist_popup.is_none());
-    let _ = render_for_layout(
-        &ctx,
-        &mut app,
-        layout,
-        size,
-        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-    );
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
     assert_eq!(
         app.assist_popup.as_ref().map(|popup| popup.mode),
         Some(crate::assist::PopupMode::Completion)
@@ -14139,13 +14156,7 @@ fn assist_context_tiers_still_win_over_usage() {
         app.assist_popup.is_none(),
         "ordinary typing must not auto-open"
     );
-    let _ = render_for_layout(
-        &ctx,
-        &mut app,
-        layout,
-        size,
-        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-    );
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
     assert!(
         popup_row_position(&app, "mean") < popup_row_position(&app, "int"),
         "after-operator expression tier beats boosted command"
@@ -14160,13 +14171,7 @@ fn assist_context_tiers_still_win_over_usage() {
         app.assist_popup.is_none(),
         "ordinary call typing must not auto-open"
     );
-    let _ = render_for_layout(
-        &ctx,
-        &mut app,
-        layout,
-        size,
-        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-    );
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
     assert!(
         popup_row_position(&app, "pi") < popup_row_position(&app, "mean"),
         "call arguments prioritize constants over functions"
@@ -14209,13 +14214,7 @@ fn assist_capability_filtering_reacts_to_backend_switch_and_restores_on_sage() {
         );
     }
     warm_assist_input(&ctx, &mut app, layout, size);
-    let _ = render_for_layout(
-        &ctx,
-        &mut app,
-        layout,
-        size,
-        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-    );
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
     assert!(app.assist_popup.is_some());
     for visible in ["int", "d/dx", "solve", "simplify", "plot", "mean", "m"] {
         popup_row_position(&app, visible);
@@ -14307,13 +14306,7 @@ fn assist_custom_manifest_backend_completions_follow_capabilities() {
         );
     }
     warm_assist_input(&ctx, &mut app, layout, size);
-    let _ = render_for_layout(
-        &ctx,
-        &mut app,
-        layout,
-        size,
-        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-    );
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
     let popup = app.assist_popup.as_ref().expect("Toy CAS completion popup");
     for hidden in [
         "int", "d/dx", "solve", "plot", "mean", "normal", "laplace", "det", "dot", "unit", "m",
@@ -14640,14 +14633,8 @@ fn assist_skeleton_acceptance_works_across_layouts_schemes_and_narrow_windows() 
                     app.assist_popup.is_none(),
                     "{scheme_id} {layout:?} {size_label}: typing must not auto-open popup"
                 );
-                // Tab opens, click accepts the highlighted `int` row.
-                let _ = render_for_layout(
-                    &ctx,
-                    &mut app,
-                    layout,
-                    size,
-                    vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-                );
+                // Ctrl+Space opens, click accepts the highlighted `int` row.
+                let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
                 assert_eq!(
                     app.assist_popup
                         .as_ref()
@@ -14679,16 +14666,10 @@ fn assist_skeleton_acceptance_works_across_layouts_schemes_and_narrow_windows() 
                     "{scheme_id} {layout:?} {size_label}: focus kept after click accept"
                 );
 
-                // Escape clears; Tab opens and Tab accepts at the same cursor.
+                // Escape clears; Ctrl+Space opens and Tab accepts at the same cursor.
                 clear_assist_input_with_escape(&ctx, &mut app, layout, size);
                 let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
-                let _ = render_for_layout(
-                    &ctx,
-                    &mut app,
-                    layout,
-                    size,
-                    vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
-                );
+                let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
                 let _ = render_for_layout(
                     &ctx,
                     &mut app,
@@ -14713,5 +14694,655 @@ fn assist_skeleton_acceptance_works_across_layouts_schemes_and_narrow_windows() 
                 assert_eq!(app.bridge.submitted_count(), 0);
             }
         }
+    }
+}
+
+fn full_app_frame(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> (Vec<(String, egui::Rect)>, Option<egui::Id>) {
+    let output = ctx.run_ui(raw_input(size, events), |ui| {
+        let available_width = app.handle_global_shortcuts(ui.ctx());
+        app.sync_tour_layout();
+        app.chrome_ui(ui, available_width);
+        let browser_style =
+            super::scheme::math_style(&app.active_scheme(), ui.ctx().pixels_per_point());
+        let browser_action = super::browser::browser_window_ui(
+            ui.ctx(),
+            &mut app.browser,
+            &mut app.renderer,
+            &browser_style,
+        );
+        app.apply_browser_action(browser_action);
+        app.settings_dialog_ui(ui.ctx());
+        let overlay_result = super::tour::tour_overlay_ui(
+            ui.ctx(),
+            &mut app.tour,
+            app.settings.layout,
+            &app.tour_targets,
+            &mut app.tour_callout_size,
+        );
+        if overlay_result.try_demo {
+            app.apply_example(super::tour::TOUR_DEMO_INPUT);
+        }
+        if overlay_result.changed_state() {
+            app.focus_input = true;
+            ui.ctx().request_repaint();
+        }
+        if overlay_result.completed {
+            app.save_tour_completed();
+        }
+    });
+    let texts = rendered_texts(&output);
+    let focused = ctx.memory(|memory| memory.focused());
+    output.drop_without_applying_deltas();
+    (texts, focused)
+}
+
+fn focused_response(ctx: &egui::Context, focused: Option<egui::Id>) -> Option<egui::Response> {
+    let id = focused?;
+    ctx.read_response(id).filter(egui::Response::has_focus)
+}
+
+#[test]
+fn tab_and_shift_tab_leave_editor_when_assist_closed_without_clearing_input() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        for shift in [false, true] {
+            let ctx = egui::Context::default();
+            let size = egui::vec2(1100.0, 760.0);
+            let mut app = LocalCasApp::test_app(&ctx);
+            app.settings.layout = layout;
+            app.help_open = true;
+            app.help_explicit_narrow = false;
+            app.session = Session::new(vec![terminal_entry(70)]);
+            app.session.select(Some(70));
+            set_editor_input_at(&mut app, "2 + 3", "2 + 3".len());
+            let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+            let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+            assert!(
+                input_has_focus(&ctx),
+                "{layout:?} shift={shift}: editor should start focused"
+            );
+
+            let modifiers = if shift {
+                egui::Modifiers::SHIFT
+            } else {
+                egui::Modifiers::NONE
+            };
+            let _ = render_chrome_frame(
+                &ctx,
+                &mut app,
+                size,
+                vec![assist_key(egui::Key::Tab, modifiers)],
+            );
+            assert_eq!(
+                app.input, "2 + 3",
+                "{layout:?} shift={shift}: traversal must not clear input"
+            );
+            assert!(
+                app.assist_popup.is_none(),
+                "{layout:?} shift={shift}: closed popup must stay closed"
+            );
+            // Shift+Tab applies egui's previous-focus move on the following
+            // frame; Tab may also wrap if the editor is the last focusable.
+            let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+            assert!(
+                !input_has_focus(&ctx),
+                "{layout:?} shift={shift}: editor must lose focus on Tab/Shift+Tab"
+            );
+            assert_eq!(
+                app.input, "2 + 3",
+                "{layout:?} shift={shift}: focus traversal must not edit input"
+            );
+            assert!(
+                ctx.memory(|memory| memory.focused()).is_some(),
+                "{layout:?} shift={shift}: traversal must focus another control"
+            );
+        }
+    }
+}
+
+#[test]
+fn assist_ctrl_space_opens_without_duplicate_and_popup_keys_stay_correct() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("si")]);
+    assert!(
+        app.assist_popup.is_none(),
+        "typing alone must not open assist"
+    );
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
+    let popup = app.assist_popup.as_ref().expect("Ctrl+Space opens assist");
+    assert_eq!(popup.mode, crate::assist::PopupMode::Completion);
+    assert!(popup.rows.len() >= 2);
+    assert_eq!(app.input, "si");
+    assert!(input_has_focus(&ctx), "Ctrl+Space must keep editor focus");
+    let snapshot = app.assist_popup.clone();
+
+    // Ctrl+Space while already open must not duplicate or reset the popup.
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
+    assert_eq!(
+        app.assist_popup, snapshot,
+        "Ctrl+Space with an open popup must leave it unchanged"
+    );
+    assert_eq!(app.input, "si");
+
+    // Shift+Tab selects the previous row (wrapping from the first row).
+    let len = snapshot.as_ref().unwrap().rows.len();
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::SHIFT)],
+    );
+    let popup = app
+        .assist_popup
+        .as_ref()
+        .expect("Shift+Tab keeps popup open");
+    assert_eq!(popup.selected, len - 1);
+    assert_eq!(app.input, "si");
+    assert!(input_has_focus(&ctx));
+
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::ArrowDown, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.assist_popup.as_ref().unwrap().selected, 0);
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::ArrowUp, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.assist_popup.as_ref().unwrap().selected, len - 1);
+
+    let expected = app
+        .assist_popup
+        .as_ref()
+        .unwrap()
+        .accept("si", 2)
+        .expect("selected row accepts");
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, expected.0);
+    assert!(app.assist_popup.is_none());
+    assert!(input_has_focus(&ctx), "Tab accept refocuses editor");
+    assert!(app.session.entries.is_empty());
+    assert_eq!(app.bridge.submitted_count(), 0);
+
+    // The next Tab must traverse away immediately after the popup closed,
+    // without a stale focus-lock frame trapping the editor.
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert!(!input_has_focus(&ctx), "closed assist must not trap Tab");
+    assert_eq!(app.input, expected.0, "traversal must not clear input");
+    assert!(app.assist_popup.is_none());
+
+    // Enter with an open popup submits once; Escape dismisses before clearing.
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    warm_assist_input(&ctx, &mut app, layout, size);
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m")]);
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
+    assert!(app.assist_popup.is_some());
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(app.assist_popup.is_none());
+    assert_eq!(app.input, "5 m", "first Escape dismisses only");
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "", "second Escape clears input");
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m")]);
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_ctrl_space()]);
+    assert!(app.assist_popup.is_some());
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    assert!(app.assist_popup.is_none());
+    assert_eq!(app.input, "");
+    assert_eq!(app.session.entries.len(), 1, "Enter submits once");
+    assert_eq!(app.bridge.submitted_count(), 1);
+}
+
+#[test]
+fn assist_tab_filter_handles_first_frame_open_and_close_lag() {
+    // Popup opened by typing in frame N captures a Tab in frame N+1.
+    let ctx = egui::Context::default();
+    let mut app = app_with_assist_constants(&ctx);
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, layout, size);
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#spe")]);
+    assert!(app.assist_popup.is_some());
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "#c", "first-frame popup Tab must accept");
+    assert!(app.assist_popup.is_none());
+    assert!(input_has_focus(&ctx));
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert!(
+        !input_has_focus(&ctx),
+        "Popup close must not leave a stale Tab trap"
+    );
+    assert_eq!(app.input, "#c");
+
+    // Popup closed by Escape in frame N allows Tab traversal in frame N+1.
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    warm_assist_input(&ctx, &mut app, layout, size);
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("5 m to ")]);
+    assert!(app.assist_popup.is_some());
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(app.assist_popup.is_none());
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert!(!input_has_focus(&ctx));
+    assert_eq!(app.input, "5 m to ", "traversal must not clear input");
+}
+
+#[test]
+fn escape_gated_to_focused_editor_or_active_popup() {
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1100.0, 760.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.settings.layout = LayoutMode::Desk;
+    app.help_open = true;
+    app.help_explicit_narrow = false;
+    app.session = Session::new(vec![terminal_entry(71)]);
+    app.session.select(Some(71));
+    set_editor_input_at(&mut app, "2 + 3", "2 + 3".len());
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    assert!(input_has_focus(&ctx));
+
+    // Move focus off the editor, then Escape must not clear or steal focus.
+    let _ = render_chrome_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert!(!input_has_focus(&ctx));
+    let _ = render_chrome_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert_eq!(
+        app.input, "2 + 3",
+        "unfocused editor without popup must keep input on Escape"
+    );
+    assert!(app.assist_popup.is_none());
+    assert!(
+        !input_has_focus(&ctx),
+        "unfocused editor Escape must not steal focus back"
+    );
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    assert_eq!(app.input, "2 + 3");
+    assert!(!input_has_focus(&ctx));
+}
+
+#[test]
+fn pointer_popup_click_accept_refocuses_editor_and_next_tab_traverses() {
+    let ctx = egui::Context::default();
+    let mut app = app_with_assist_constants(&ctx);
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#spe")]);
+    let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    let pos = find_row_rect(&texts, "#c  —").center();
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+    }
+    assert_eq!(app.input, "#c");
+    assert!(app.assist_popup.is_none());
+    assert!(
+        input_has_focus(&ctx),
+        "popup click accept restores editor focus"
+    );
+
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert!(
+        !input_has_focus(&ctx),
+        "Tab after popup click accept must traverse, not refocus"
+    );
+    assert_eq!(app.input, "#c");
+}
+
+#[test]
+fn tab_traversal_reaches_header_help_history_quick_fix_result_browser_and_tour_controls() {
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1400.0, 1200.0);
+    let mut app = app_with_assist_constants(&ctx);
+    app.settings.layout = LayoutMode::Desk;
+    app.help_open = true;
+    app.help_explicit_narrow = false;
+    let mut selected = terminal_entry(80);
+    selected.input = "2 + 5".to_string();
+    let mut earlier = terminal_entry(81);
+    earlier.input = "9 + 9".to_string();
+    app.session = Session::new(vec![earlier, selected]);
+    app.session.select(Some(80));
+    set_editor_input_at(&mut app, "unit(fot)", "unit(fot)".len());
+    app.browser.open_formulas();
+    app.browser.formula_query = "Velocity as time derivative".to_string();
+    app.start_tour(&ctx);
+    let _ = full_app_frame(&ctx, &mut app, size, vec![]);
+    let _ = full_app_frame(&ctx, &mut app, size, vec![]);
+    let _ = full_app_frame(&ctx, &mut app, size, vec![]);
+    assert!(input_has_focus(&ctx), "editor should start focused");
+
+    // (region, rendered control label) pairs representing every interactive
+    // area that closed-popup Tab traversal must reach.
+    let mut targets = vec![
+        ("header", "Settings"),
+        ("help", "Guided tour"),
+        ("desk history", "9 + 9"),
+        ("input quick-fix", "Replace fot with ft"),
+        ("result action", "Copy text"),
+        ("browser", "Add formula"),
+        ("browser row", "Velocity as time derivative"),
+        ("tour", "Next"),
+    ];
+    let mut reached = Vec::new();
+    for _ in 0..220 {
+        let (texts, focused_id) = full_app_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        let Some(response) = focused_response(&ctx, focused_id) else {
+            continue;
+        };
+        assert!(
+            app.input == "unit(fot)",
+            "traversal must not edit editor input"
+        );
+        assert!(
+            app.assist_popup.is_none(),
+            "traversal must not open assist popup"
+        );
+        let mut remaining = Vec::new();
+        for (region, label) in targets {
+            let label_rect = texts
+                .iter()
+                .find(|(text, _)| text == label)
+                .map(|(_, rect)| *rect);
+            let matched = label_rect.is_some_and(|rect| response.rect.contains(rect.center()))
+                || (region == "desk history"
+                    && label_rect.is_some_and(|rect| response.rect.intersects(rect)));
+            if matched {
+                reached.push(region);
+            } else {
+                remaining.push((region, label));
+            }
+        }
+        targets = remaining;
+        if targets.is_empty() {
+            break;
+        }
+    }
+    assert!(
+        targets.is_empty(),
+        "Tab traversal did not reach {targets:?}; reached {reached:?}"
+    );
+    for region in [
+        "browser",
+        "browser row",
+        "desk history",
+        "header",
+        "help",
+        "input quick-fix",
+        "result action",
+        "tour",
+    ] {
+        assert!(
+            reached.contains(&region),
+            "missing traversal region {region:?}; reached {reached:?}"
+        );
+    }
+}
+
+fn desk_history_focus_test_app(ctx: &egui::Context, scheme_id: &str) -> (LocalCasApp, egui::Vec2) {
+    let size = egui::vec2(1200.0, 900.0);
+    let mut app = LocalCasApp::test_app(ctx);
+    set_test_scheme(ctx, &mut app, scheme_id);
+    app.settings.layout = LayoutMode::Desk;
+    app.help_open = false;
+    let mut selected = terminal_entry(80);
+    selected.input = "2 + 5".to_string();
+    let mut earlier = terminal_entry(81);
+    earlier.input = "9 + 9".to_string();
+    app.session = Session::new(vec![earlier, selected]);
+    app.session.select(Some(80));
+    set_editor_input_at(&mut app, "2 + 5", "2 + 5".len());
+    for _ in 0..2 {
+        let _ = render_chrome_rich_focused(ctx, &mut app, size, vec![]);
+    }
+    (app, size)
+}
+
+fn find_row_focus_stroke(
+    strokes: &[AppRectStroke],
+    row_text: &RenderedAppText,
+    row_height: f32,
+) -> Option<AppRectStroke> {
+    strokes.iter().copied().find(|stroke| {
+        (stroke.width - crate::app::scheme::ROW_FOCUS_STROKE_WIDTH).abs() < 0.01
+            && (stroke.rect.height() - row_height).abs() < 0.5
+            && stroke.rect.width() > 100.0
+            && stroke.rect.contains(row_text.rect.center())
+    })
+}
+
+#[test]
+fn desk_history_rows_paint_focus_stroke_across_schemes_and_preserve_selection() {
+    for scheme_id in ["high_contrast", "white_paper", "dark_laboratory"] {
+        let scheme = scheme_by_id(scheme_id);
+        let ctx = egui::Context::default();
+        let (mut app, size) = desk_history_focus_test_app(&ctx, scheme_id);
+        let selected_text = crate::app::scheme::selection_text_color(scheme.ui.selection);
+        let unselected_text = crate::app::scheme::color32(scheme.ui.text);
+        let focus_accent = crate::app::scheme::color32(scheme.ui.accent);
+        let mut seen_selected = false;
+        let mut seen_unselected = false;
+        for _ in 0..200 {
+            let (texts, _fills, strokes, focused_id) = render_chrome_rich_focused(
+                &ctx,
+                &mut app,
+                size,
+                vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+            );
+            let Some(response) = focused_response(&ctx, focused_id) else {
+                continue;
+            };
+            if response.rect.height() > 32.0 {
+                continue;
+            }
+            let row_text = texts.iter().find(|text| {
+                (text.text == "2 + 5" || text.text == "9 + 9")
+                    && response.rect.contains(text.rect.center())
+            });
+            let Some(row_text) = row_text else {
+                continue;
+            };
+            let is_selected = row_text.text == "2 + 5";
+            let expected_text = if is_selected {
+                selected_text
+            } else {
+                unselected_text
+            };
+            assert_eq!(
+                row_text.color, expected_text,
+                "scheme {scheme_id}: focused history row text color changed for {:?}",
+                row_text.text
+            );
+            let stroke = find_row_focus_stroke(&strokes, row_text, 28.0).unwrap_or_else(|| {
+                panic!(
+                    "scheme {scheme_id}: focused history row {:?} missing focus stroke; strokes: {strokes:?}",
+                    row_text.text
+                )
+            });
+            let expected_stroke = if is_selected {
+                selected_text
+            } else {
+                focus_accent
+            };
+            assert_eq!(
+                stroke.color, expected_stroke,
+                "scheme {scheme_id}: focused history row {:?} stroke color",
+                row_text.text
+            );
+            let backing = if is_selected {
+                crate::app::scheme::color32(scheme.ui.selection)
+            } else {
+                crate::app::scheme::color32(scheme.ui.background)
+            };
+            assert!(
+                wcag_contrast_ratio(stroke.color, backing) >= 4.5,
+                "scheme {scheme_id}: focused history row {:?} stroke contrast too low",
+                row_text.text
+            );
+            if is_selected {
+                seen_selected = true;
+            } else {
+                seen_unselected = true;
+            }
+            if seen_selected && seen_unselected {
+                break;
+            }
+        }
+        assert!(
+            seen_selected && seen_unselected,
+            "scheme {scheme_id}: Tab traversal did not focus both history rows; selected={seen_selected}, unselected={seen_unselected}"
+        );
+        assert_eq!(
+            app.input, "2 + 5",
+            "scheme {scheme_id}: Tab traversal must not edit input"
+        );
+        assert_eq!(
+            selected_entry(&app.session).map(|entry| entry.id),
+            Some(80),
+            "scheme {scheme_id}: Tab traversal must not select a row"
+        );
+    }
+}
+
+#[test]
+fn desk_history_rows_activate_with_space_and_enter_when_focused() {
+    for key in [egui::Key::Space, egui::Key::Enter] {
+        let ctx = egui::Context::default();
+        let (mut app, size) = desk_history_focus_test_app(&ctx, "high_contrast");
+        let mut focused_unselected = false;
+        for _ in 0..200 {
+            let (texts, _fills, _strokes, focused_id) = render_chrome_rich_focused(
+                &ctx,
+                &mut app,
+                size,
+                vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+            );
+            let Some(response) = focused_response(&ctx, focused_id) else {
+                continue;
+            };
+            if response.rect.height() <= 32.0
+                && texts
+                    .iter()
+                    .any(|text| text.text == "9 + 9" && response.rect.contains(text.rect.center()))
+            {
+                focused_unselected = true;
+                break;
+            }
+        }
+        assert!(
+            focused_unselected,
+            "{key:?}: Tab traversal did not focus the unselected history row"
+        );
+        let _ = render_chrome_rich_focused(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(key, egui::Modifiers::NONE)],
+        );
+        assert_eq!(
+            app.input, "9 + 9",
+            "{key:?} must activate the focused history row"
+        );
+        assert_eq!(
+            selected_entry(&app.session).map(|entry| entry.id),
+            Some(81),
+            "{key:?} must select the activated history row"
+        );
+        let _ = render_chrome_rich_focused(&ctx, &mut app, size, vec![]);
+        assert!(
+            input_has_focus(&ctx),
+            "{key:?}: activating a history row must restore editor focus"
+        );
     }
 }

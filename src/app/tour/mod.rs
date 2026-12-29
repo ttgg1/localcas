@@ -148,8 +148,8 @@ static RAIL_STEPS: [TourStep; 8] = [
     TourStep {
         id: "rail-enter-tab",
         target: TourTarget::InputCard,
-        title: "Enter evaluates, Tab accepts suggestions",
-        body: "Press Enter to evaluate, queuing behind any running calculation. Typing # opens the constants picker, and unit( or to opens unit pickers. Tab opens the completion popup or accepts the highlighted row, Up/Down move the selection, and Escape dismisses the popup before clearing the input. Enter always evaluates.",
+        title: "Enter evaluates, Ctrl+Space opens assist, Tab accepts",
+        body: "Press Enter to evaluate, queuing behind any running calculation. Typing # opens the constants picker, and unit( or to opens unit pickers. Ctrl+Space opens the completion popup or unit assist when no popup is open; while it is open, Tab or a click accepts the highlighted row and Shift+Tab or Up/Down move the selection. With no popup open, Tab/Shift+Tab move keyboard focus out of the editor. Escape dismisses the popup before clearing the input and Enter always evaluates.",
         demo_input: None,
     },
     TourStep {
@@ -207,8 +207,8 @@ static DESK_STEPS: [TourStep; 8] = [
     TourStep {
         id: "desk-enter-tab",
         target: TourTarget::InputCard,
-        title: "Enter evaluates, Tab accepts suggestions",
-        body: "Press Enter to evaluate, queuing behind any running calculation. Typing # opens the constants picker, and unit( or to opens unit pickers. Tab opens the completion popup or accepts the highlighted row, Up/Down move the selection, and Escape dismisses the popup before clearing the input. Enter always evaluates.",
+        title: "Enter evaluates, Ctrl+Space opens assist, Tab accepts",
+        body: "Press Enter to evaluate, queuing behind any running calculation. Typing # opens the constants picker, and unit( or to opens unit pickers. Ctrl+Space opens the completion popup or unit assist when no popup is open; while it is open, Tab or a click accepts the highlighted row and Shift+Tab or Up/Down move the selection. With no popup open, Tab/Shift+Tab move keyboard focus out of the editor. Escape dismisses the popup before clearing the input and Enter always evaluates.",
         demo_input: None,
     },
     TourStep {

@@ -4,7 +4,7 @@ use crate::help::Template;
 
 use super::preview;
 use super::result_card;
-use super::scheme::math_style;
+use super::scheme::{math_style, paint_row_focus};
 use super::selected_entry;
 use super::tour::TourTarget;
 use super::{HistoryEntry, LocalCasApp};
@@ -262,5 +262,7 @@ fn history_row(
         .selectable(false);
     child.add(label);
 
-    response.on_hover_text(tooltip).clicked()
+    let response = response.on_hover_text(tooltip);
+    paint_row_focus(ui, &response, rect, 4.0, active);
+    response.clicked()
 }

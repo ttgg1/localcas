@@ -1,5 +1,6 @@
 use super::state::{BrowserAction, BrowserState, FormulaEditor};
 use super::{insert_formula_action, FORMULA_ROW_HEIGHT, FORMULA_TYPST_ID, TYPST_CONVERTING_STATUS};
+use crate::app::scheme::paint_row_focus;
 use crate::app::typst::{TypstOutcome, TypstStatus};
 use crate::formulas::{
     self, formula_insert_input, Formula, FormulaVariable, ValidationError, LEVELS,
@@ -101,9 +102,9 @@ pub(super) fn formula_row(
             .selectable(false),
         );
     }
-    response
-        .on_hover_text(format!("{}\n{}", formula.title, formula.description))
-        .clicked()
+    let response = response.on_hover_text(format!("{}\n{}", formula.title, formula.description));
+    paint_row_focus(ui, &response, rect, 4.0, selected);
+    response.clicked()
 }
 
 fn filter_sidebar_ui(ui: &mut egui::Ui, state: &mut BrowserState) {

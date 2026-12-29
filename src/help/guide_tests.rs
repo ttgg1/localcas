@@ -459,6 +459,11 @@ fn guide_content_and_examples_cover_spec_features() {
         "dimension-compatible",
         "signature, description, and example",
         "highlighted suggestion",
+        "ctrl+space",
+        "shift+tab",
+        "move keyboard focus",
+        "scheme-aware focus stroke",
+        "focused editor or an active popup",
         "ordinary typing never",
         "narrow windows",
         "inline help strip",
@@ -3767,10 +3772,130 @@ fn guide_documents_wcag_aa_contrast_and_selected_browser_rows() {
         "unselected row colors",
         "click/truncation/tooltip behavior",
         "selection-over-hover precedence",
+        "focused custom desk history rows and custom browser rows",
+        "scheme-aware focus stroke",
+        "selected-row text contrast",
+        "native widgets use native egui focus visuals",
     ] {
         assert!(
             browser.contains(needle),
             "docs/guide/browser-settings-export.md missing WCAG AA contrast/selected-row needle {needle:?}"
         );
+    }
+}
+
+#[test]
+fn guide_documents_editor_tab_focus_ctrl_space_and_custom_row_focus() {
+    fn normalize(text: &str) -> String {
+        text.replace('`', "")
+            .replace("**", "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    for (path, doc, needles) in [
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+            &[
+                "ctrl+space",
+                "shift+tab",
+                "move keyboard focus",
+                "tab or a mouse click accepts",
+                "popup is open",
+                "focused editor or an active popup",
+                "scheme-aware focus stroke",
+            ][..],
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+            &[
+                "ctrl+space opens the completion/unit assist",
+                "with no popup open, tab/shift+tab move keyboard focus",
+                "shift+tab selects the previous row",
+                "focused editor or an active popup",
+                "scheme-aware focus stroke",
+            ][..],
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            include_str!("../../docs/guide/constants-and-units.md"),
+            &[
+                "ctrl+space",
+                "shift+tab",
+                "move keyboard focus",
+                "popup is open",
+                "focused editor or an active popup",
+            ][..],
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+            &[
+                "ctrl+space opens the ranked assist",
+                "tab/shift+tab move keyboard focus",
+                "while a popup is open",
+                "focused editor or an active popup",
+            ][..],
+        ),
+        (
+            "docs/guide/syntax-and-operators.md",
+            include_str!("../../docs/guide/syntax-and-operators.md"),
+            &[
+                "ctrl+space",
+                "shift+tab",
+                "move keyboard focus",
+                "while a popup is open",
+                "focused editor or an active popup",
+            ][..],
+        ),
+    ] {
+        let text = normalize(doc);
+        for needle in needles {
+            assert!(
+                text.contains(needle),
+                "{path} missing editor Tab focus/Ctrl+Space/custom-row focus needle {needle:?}"
+            );
+        }
+    }
+
+    for (path, doc) in [
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+        ),
+        (
+            "docs/guide/constants-and-units.md",
+            include_str!("../../docs/guide/constants-and-units.md"),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+        ),
+        (
+            "docs/guide/syntax-and-operators.md",
+            include_str!("../../docs/guide/syntax-and-operators.md"),
+        ),
+    ] {
+        let text = normalize(doc);
+        for stale in [
+            "explicit tab at a unit",
+            "tab opens the completion",
+            "tab opens the unit",
+            "tab opens the popup",
+            "tab opens or accepts",
+        ] {
+            assert!(
+                !text.contains(stale),
+                "{path} still contains stale Tab wording {stale:?}"
+            );
+        }
     }
 }

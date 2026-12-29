@@ -855,7 +855,12 @@ visible, and never lets learned usage restore hidden rows or cross tiers.
 Accepted suggestions persist deterministic usage counters (bounded frequency
 plus recency buckets with an explicit clock) atomically in
 `config_dir()/usage.json`; missing, corrupt, or version-mismatched files load
-as an empty store. Help-template insertion skeletons handle `int` ->
+as an empty store. The editor captures `Tab`/`Shift+Tab` only while the assist
+popup is open, so closed-popup `Tab`/`Shift+Tab` use native focus traversal
+through interactive controls; `Ctrl+Space` opens explicit assist when the
+editor is focused and no popup is open, Escape handling is gated to focused
+editor or active popup, and custom Desk history/browser rows paint a
+scheme-aware focus stroke while native widgets keep native focus visuals. Help-template insertion skeletons handle `int` ->
 `int  dx` with the cursor before `dx`, the duplicate `dx` guard, `d/dx `,
 `solve(, x)`, and `plot(, x=-5..5)`, preserving suffix text and only editing
 input/cursor/focus without auto-evaluating. Settings provides **Reset completion usage** to clear

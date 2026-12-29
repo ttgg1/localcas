@@ -171,6 +171,41 @@ truth/drift tests live in `src/help/tests.rs`, `src/help/guide_tests.rs`, and
 `docs/guide/`, and `docs/adr/0001-multiple-cas-backends.md` in sync when this
 behavior or its UI labels/commands change.
 
+## Editor Tab focus, Ctrl+Space assist, and custom-row focus (issue #84)
+
+`src/app/input.rs` captures `Tab`/`Shift+Tab` in the editor only while the
+assist popup is open (`editor_event_filter` sets `tab: popup_open`; stored
+egui focus-lock filters are reconciled before the TextEdit and after popup
+settlement so opening/closing has no one-frame trap). With no popup open,
+`Tab`/`Shift+Tab` use native egui traversal and never refocus the editor;
+native render-order traversal is kept (no custom focus-order framework).
+`Ctrl+Space` opens the existing explicit ranked assist popup when the editor
+is focused and no popup is open (at a unit position such as `9.81 ` it opens
+the full searchable unit picker) and does not duplicate or consume the key
+when a popup is already open; automatic `#`, `unit(`, and `to `/`-> ` triggers
+are unchanged. While a popup is open, `Tab` accepts, `Shift+Tab` selects the
+previous row, `Up`/`Down` select, `Enter` evaluates/submits, `Esc`
+dismisses/clears, and mouse click accepts and restores editor focus as before.
+Escape routing is gated to the focused editor or an active popup so Escape
+from another focused control never clears input or steals editor focus. The
+inline input footer documents `Ctrl+Space`, open-popup `Tab` acceptance,
+closed-popup `Tab`/`Shift+Tab` focus movement, `Up`/`Down` selection/history,
+`Enter`, `Esc`, and `F1` (compact `.small()` weak labels preserve narrow Desk
+layout height).
+
+Custom focusable rows paint a visible shared focus stroke through
+`src/app/scheme/styling.rs` (`ROW_FOCUS_STROKE_WIDTH = 2.0`,
+`paint_row_focus`): Desk history rows and browser Examples/Formulas/Constants/
+Guide rows use the scheme accent for unselected focus and the selection text
+color for selected focus, legible across schemes and preserving #82 selected
+contrast, click selection, Space/Enter activation, truncation, tooltips, and
+hover/selection precedence; native widgets keep native egui focus visuals.
+Behavior truth/drift tests live in `src/app/input_tests.rs`,
+`src/app/mod_tests.rs`, `src/app/browser/tests.rs`, `src/help/tests.rs`,
+`src/help/guide_tests.rs`, `src/app/help_panel_tests.rs`, and
+`src/app/tour/tests.rs`; keep `README.md`, `docs/guide/`, Help registry notes,
+and Tour copy in sync when focus/keyboard behavior or labels change.
+
 ## Compact Help panel and collapsed Details (issue #107)
 
 The shared Help renderer (`src/app/help_panel.rs`) used by Rail and Desk opens
