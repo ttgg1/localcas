@@ -206,6 +206,27 @@ Behavior truth/drift tests live in `src/app/input_tests.rs`,
 `src/app/tour/tests.rs`; keep `README.md`, `docs/guide/`, Help registry notes,
 and Tour copy in sync when focus/keyboard behavior or labels change.
 
+## Settings modal focus and Tab trap (issue #86)
+
+Opening Settings (header button, `Ctrl+,`, or error status pill) requests focus
+for the first dialog control, the **CAS backend dropdown**, and the modal
+exposes the AccessKit `Dialog` name `Settings` with its backend combo labelled
+by the visible `CAS backend` label. While Settings is open,
+`handle_global_shortcuts` pins the Settings modal layer via
+`settings_modal_layer()` before background rendering so obscured
+header/editor/Help/history/browser/tour controls cannot receive focus; native egui traversal keeps `Tab`/`Shift+Tab` cycling only
+within dialog controls and wrapping at both ends (no custom focus-order
+framework). `Esc`, backdrop click, **Save**, **Cancel**, or **Guided tour**
+closes Settings and returns focus to the editor (`focus_input` plus an explicit
+input focus request). Narrow `720x520` reachability, live scheme preview,
+persistence, and compact Help/layout remain unchanged. Behavior truth lives in
+`src/app/mod_tests.rs` (`settings_keyboard_open_focuses_dialog_control_and_traps_tab_cycle`,
+`settings_escape_closes_and_returns_focus_to_editor`,
+`settings_modal_exposes_dialog_name_and_labelled_backend_control`, plus existing
+Save/Cancel/narrow tests); docs truth lives in
+`docs/guide/browser-settings-export.md`, `README.md`, and Help quick_start
+notes, with drift tests in `src/help/guide_tests.rs`.
+
 ## Accessible custom rows, outcome status, notices, and truncated details (issue #85/#90)
 
 Desk history rows and browser Examples/Formulas/Constants/Guide rows expose

@@ -8,6 +8,19 @@ use crate::cas::{BackendCapabilities, BackendFeature, BackendId, BackendStatus};
 /// Logical size of the dedicated header brand mark beside the app title.
 pub(super) const HEADER_MARK_SIZE: f32 = 26.0;
 
+fn settings_modal_id() -> egui::Id {
+    egui::Id::unique("localcas_settings")
+}
+
+fn settings_modal_area() -> egui::Area {
+    egui::Modal::default_area(settings_modal_id()).accessible_name("Settings")
+}
+
+/// Layer of the Settings modal, used to block background focus while it is open.
+pub(super) fn settings_modal_layer() -> egui::LayerId {
+    settings_modal_area().layer()
+}
+
 impl LocalCasApp {
     pub(super) fn header_brand_texture(&self) -> Option<&egui::TextureHandle> {
         self.header_mark_texture
@@ -274,7 +287,12 @@ impl LocalCasApp {
 
     pub(super) fn settings_dialog_ui(&mut self, ctx: &egui::Context) {
         if !self.settings_open {
+            self.settings_modal_was_open = false;
             return;
+        }
+        if !self.settings_modal_was_open {
+            self.settings_modal_was_open = true;
+            self.settings_focus_pending = true;
         }
 
         let registry = self.registry.clone();
@@ -287,7 +305,9 @@ impl LocalCasApp {
         let mut start_tour = false;
         let mut reset_usage = false;
         let max_scroll_height = (ctx.content_rect().height() - 120.0).max(120.0);
-        let modal = egui::Modal::new(egui::Id::unique("localcas_settings")).show(ctx, |ui| {
+        let modal = egui::Modal::new(settings_modal_id())
+            .area(settings_modal_area())
+            .show(ctx, |ui| {
             ui.set_width(460.0);
             ui.heading("Settings");
             ui.add_space(4.0);
@@ -326,7 +346,7 @@ impl LocalCasApp {
                             selected_availability.status_text()
                         );
                         ui.horizontal(|ui| {
-                            ui.label("CAS backend");
+                            let backend_label = ui.label("CAS backend");
                             let combo_width = (ui.available_width() - 82.0).max(150.0);
                             let combo = egui::ComboBox::from_id_salt(
                                 "localcas_settings_cas_backend",
@@ -360,10 +380,17 @@ impl LocalCasApp {
                                     .on_hover_text(tooltip);
                                 }
                             });
-                            combo.response.on_hover_text(backend_availability_tooltip(
-                                selected_label.as_str(),
-                                &selected_availability,
-                            ));
+                            let combo_response = combo
+                                .response
+                                .on_hover_text(backend_availability_tooltip(
+                                    selected_label.as_str(),
+                                    &selected_availability,
+                                ))
+                                .labelled_by(backend_label.id);
+                            if self.settings_focus_pending {
+                                combo_response.request_focus();
+                                self.settings_focus_pending = false;
+                            }
                             if ui
                                 .button("Refresh")
                                 .on_hover_text(
@@ -705,7 +732,7 @@ impl LocalCasApp {
             self.reset_completion_usage();
         }
         if start_tour {
-            self.close_settings();
+            self.close_settings(ctx);
             self.start_tour(ctx);
         } else if save {
             let old_backend = self.settings.backend;
@@ -774,10 +801,10 @@ impl LocalCasApp {
                 let handle = self.spawn_backend_handle(backend);
                 self.switch_backend(backend, handle);
             }
-            self.close_settings();
+            self.close_settings(ctx);
             self.refresh_discovery();
         } else if cancel || should_close {
-            self.close_settings();
+            self.close_settings(ctx);
         }
 
         // Live-apply the draft scheme after a picker change; Cancel reverts

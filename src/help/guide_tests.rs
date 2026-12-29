@@ -4090,3 +4090,65 @@ fn guide_documents_accessible_rows_status_truncation_and_header_notices() {
         );
     }
 }
+
+#[test]
+fn settings_modal_focus_trap_and_editor_return_contract_is_documented() {
+    fn normalize(text: &str) -> String {
+        text.replace('`', "")
+            .replace("**", "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    for (path, doc) in [
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+        ),
+        ("README.md", include_str!("../../README.md")),
+    ] {
+        let text = normalize(doc);
+        for needle in [
+            "cas backend dropdown",
+            "traps tab/shift+tab within the dialog",
+            "returns focus to the editor",
+            "accessible name settings",
+            "visible cas backend label",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{path} missing settings modal focus needle {needle:?}"
+            );
+        }
+    }
+
+    let agents = normalize(include_str!("../../AGENTS.md"));
+    for needle in [
+        "settings modal focus and tab trap (issue #86)",
+        "settings_modal_layer",
+        "tab/shift+tab cycling only within dialog controls",
+        "returns focus to the editor",
+        "settings_keyboard_open_focuses_dialog_control_and_traps_tab_cycle",
+        "settings_escape_closes_and_returns_focus_to_editor",
+    ] {
+        assert!(
+            agents.contains(needle),
+            "AGENTS.md missing settings modal focus needle {needle:?}"
+        );
+    }
+
+    let quick = normalize(crate::help::quick_start().note.expect("quick_start note"));
+    for needle in [
+        "cas backend dropdown",
+        "traps tab/shift+tab within the dialog controls",
+        "returns focus to the editor",
+        "accessible name settings",
+    ] {
+        assert!(
+            quick.contains(needle),
+            "quick_start note missing settings modal focus needle {needle:?}"
+        );
+    }
+}
