@@ -36,6 +36,68 @@ fn called_identifiers(template: &str) -> Vec<String> {
     names
 }
 
+fn bare_identifiers(template: &str) -> Vec<String> {
+    let chars: Vec<char> = template.chars().collect();
+    let mut names = Vec::new();
+    let mut index = 0;
+    while index < chars.len() {
+        if chars[index].is_ascii_alphabetic() || chars[index] == '_' {
+            let start = index;
+            index += 1;
+            while index < chars.len()
+                && (chars[index].is_ascii_alphanumeric() || chars[index] == '_')
+            {
+                index += 1;
+            }
+            let mut next = index;
+            while next < chars.len() && chars[next].is_whitespace() {
+                next += 1;
+            }
+            if !(next < chars.len() && chars[next] == '(') {
+                names.push(chars[start..index].iter().collect::<String>());
+            }
+        } else {
+            index += 1;
+        }
+    }
+    names
+}
+
+fn quoted_strings_in_set(
+    text: &str,
+    start_marker: &str,
+    end_marker: &str,
+) -> std::collections::BTreeSet<String> {
+    let start = text
+        .find(start_marker)
+        .unwrap_or_else(|| panic!("missing marker {start_marker:?}"))
+        + start_marker.len();
+    let rest = &text[start..];
+    let end = rest
+        .find(end_marker)
+        .unwrap_or_else(|| panic!("missing end marker {end_marker:?} for {start_marker:?}"));
+    let mut strings = std::collections::BTreeSet::new();
+    let mut chars = rest[..end].chars();
+    while let Some(ch) = chars.next() {
+        if ch == '"' {
+            let mut value = String::new();
+            while let Some(inner) = chars.next() {
+                if inner == '\\' {
+                    if let Some(escaped) = chars.next() {
+                        value.push(escaped);
+                    }
+                } else if inner == '"' {
+                    break;
+                } else {
+                    value.push(inner);
+                }
+            }
+            strings.insert(value);
+        }
+    }
+    strings
+}
+
 #[test]
 fn julia_worker_script_source_manifest_drift_and_security() {
     let script = builtin_worker_script("src/cas/worker/julia_worker.py")
@@ -122,6 +184,15 @@ fn julia_worker_script_source_manifest_drift_and_security() {
         "shutil.rmtree",
         "atexit",
         "signal.SIGTERM",
+        "lc_validate_expr",
+        "LC_ALLOWED_FUNCTIONS",
+        "LC_ALLOWED_OPERATORS",
+        "LC_ALLOWED_CONSTANTS",
+        "LC_SESSION_VARS",
+        "endswith(String(ex.head), \"=\")",
+        "parenthesized or computed call targets",
+        "anonymous functions are not supported",
+        "result is too large to return",
     ] {
         assert!(
             script.contains(needle),
@@ -159,16 +230,75 @@ fn julia_worker_script_source_manifest_drift_and_security() {
             expected_functions.insert(name);
         }
     }
-    for value in ["pi", "im", "Inf"] {
-        assert!(
-            script.contains(&format!("\"{value}\"")),
-            "Julia worker script missing allowed constant {value:?}"
-        );
-    }
+    let script_functions = quoted_strings_in_set(script, "ALLOWED_FUNCTIONS = {", "\n}");
+    let driver_functions = quoted_strings_in_set(script, "LC_ALLOWED_FUNCTIONS = Set([", "\n])");
+    let script_operators = quoted_strings_in_set(script, "ALLOWED_OPERATORS = {", "\n}");
+    let driver_operators = quoted_strings_in_set(script, "LC_ALLOWED_OPERATORS = Set([", "\n])");
+    let script_constants = quoted_strings_in_set(script, "ALLOWED_CONSTANTS = {", "\n}");
+    let driver_constants = quoted_strings_in_set(script, "LC_ALLOWED_CONSTANTS = Set([", "\n])");
+    assert_eq!(
+        script_functions, driver_functions,
+        "Python and Julia driver function allowlists must match"
+    );
+    assert_eq!(
+        script_operators, driver_operators,
+        "Python and Julia driver operator allowlists must match"
+    );
+    assert_eq!(
+        script_constants, driver_constants,
+        "Python and Julia driver constant allowlists must match"
+    );
     for name in expected_functions {
         assert!(
-            script.contains(&format!("\"{name}\"")),
-            "Julia worker script allowlist missing manifest function {name:?}"
+            script_functions.contains(&name),
+            "Julia worker allowlist missing manifest function {name:?}"
+        );
+        assert!(
+            driver_functions.contains(&name),
+            "Julia driver allowlist missing manifest function {name:?}"
+        );
+    }
+    let expected_operators: std::collections::BTreeSet<String> = [
+        manifest.syntax.equation_operator.clone(),
+        manifest.syntax.add_operator.clone(),
+        manifest.syntax.subtract_operator.clone(),
+        manifest.syntax.multiply_operator.clone(),
+        manifest.syntax.divide_operator.clone(),
+        manifest.syntax.exact_divide_operator.clone(),
+        manifest.syntax.power_operator.clone(),
+    ]
+    .into_iter()
+    .collect();
+    for operator in expected_operators {
+        assert!(
+            script_operators.contains(&operator),
+            "Julia worker operator allowlist missing manifest operator {operator:?}"
+        );
+        assert!(
+            driver_operators.contains(&operator),
+            "Julia driver operator allowlist missing manifest operator {operator:?}"
+        );
+    }
+    let mut expected_constants = std::collections::BTreeSet::new();
+    for template in manifest.syntax.constants.values() {
+        for name in bare_identifiers(template) {
+            expected_constants.insert(name);
+        }
+    }
+    for constant in expected_constants {
+        assert!(
+            script_constants.contains(&constant),
+            "Julia worker constant allowlist missing manifest constant {constant:?}"
+        );
+        assert!(
+            driver_constants.contains(&constant),
+            "Julia driver constant allowlist missing manifest constant {constant:?}"
+        );
+    }
+    for value in ["pi", "im", "Inf"] {
+        assert!(
+            script_constants.contains(value),
+            "Julia worker allowlist missing allowed constant {value:?}"
         );
     }
 
@@ -236,6 +366,23 @@ assert "Meta.parseall" in ns["_JULIA_DRIVER_SCRIPT"]
 assert "Core.eval(Main" in ns["_JULIA_DRIVER_SCRIPT"]
 assert "QuoteNode" in ns["_JULIA_DRIVER_SCRIPT"]
 assert "base64decode" in ns["_JULIA_DRIVER_SCRIPT"]
+assert "lc_validate_expr" in ns["_JULIA_DRIVER_SCRIPT"]
+assert "LC_SESSION_VARS" in ns["_JULIA_DRIVER_SCRIPT"]
+assert 'endswith(String(ex.head), "=")' in ns["_JULIA_DRIVER_SCRIPT"]
+
+_re = ns["re"]
+def _driver_quoted_set(name):
+    match = _re.search(
+        name + r"\s*=\s*Set\(\[(.*?)\]\)",
+        ns["_JULIA_DRIVER_SCRIPT"],
+        _re.S,
+    )
+    assert match, name
+    return set(_re.findall(r'"([^"]+)"', match.group(1)))
+
+assert _driver_quoted_set("LC_ALLOWED_FUNCTIONS") == set(ns["ALLOWED_FUNCTIONS"])
+assert _driver_quoted_set("LC_ALLOWED_OPERATORS") == set(ns["ALLOWED_OPERATORS"])
+assert _driver_quoted_set("LC_ALLOWED_CONSTANTS") == set(ns["ALLOWED_CONSTANTS"])
 
 parse_version = ns["_parse_julia_version"]
 assert parse_version("julia version 1.12.3\n") == "Julia 1.12.3"
@@ -348,6 +495,14 @@ assert format_value({"t": "matrix", "rows": [
     [{"t": "int", "v": "3"}, {"t": "int", "v": "4"}],
 ]}) == ("[1, 2; 3, 4]", "\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}")
 assert format_value({"t": "vector", "v": []}) == ("[]", "\\begin{pmatrix} \\end{pmatrix}")
+assert format_value({"t": "matrix", "rows": [[]]}) == ("[]", "\\begin{pmatrix} \\end{pmatrix}")
+assert format_value({"t": "matrix", "rows": [[], []]}) == ("[]", "\\begin{pmatrix} \\end{pmatrix}")
+try:
+    format_value({"t": "matrix", "rows": [[], [{"t": "int", "v": "1"}]]})
+except ns["_JuliaFailure"] as exc:
+    assert "malformed matrix result" in str(exc)
+else:
+    raise AssertionError("expected mixed empty/non-empty matrix rejection")
 assert format_value({"t": "complex",
     "re": {"t": "int", "v": "3"},
     "im": {"t": "int", "v": "4"},
@@ -427,7 +582,7 @@ for good in (
     "pi",
     "im",
 ):
-    validate_code(good)
+    validate_code(good, ("x", "y"))
 for bad in (
     "",
     "   ",
@@ -438,6 +593,27 @@ for bad in (
     "1;2",
     "1=2",
     "x = 1",
+    "x += 1",
+    "x -= 1",
+    "x *= 2",
+    "x /= 2",
+    "x ^= 2",
+    "x //= 2",
+    "x >>= 1",
+    "x <<= 1",
+    "x >>>= 1",
+    "x >> 2",
+    "x << 2",
+    "x -> x + 1",
+    "(x) -> x + 1",
+    "(mktempdir)()",
+    "(readlines)()",
+    "(getfield)(1, 2)",
+    "(sin)(1)",
+    "mktempdir",
+    "readlines",
+    "getfield",
+    "unknownvar",
     "1**2",
     "1///2",
     "1+",
@@ -462,6 +638,8 @@ for bad in (
     "ENV",
     "__x",
     "lc_val",
+    "LC_SESSION_VARS",
+    "LC_ALLOWED_FUNCTIONS",
     "e",
     "i",
     "I",
@@ -469,11 +647,16 @@ for bad in (
     "x" * 5000,
 ):
     try:
-        validate_code(bad)
+        validate_code(bad, ("x", "y"))
     except ns["_JuliaFailure"] as exc:
         assert str(exc), bad
         assert "Julia" in str(exc), (bad, str(exc))
-        if bad in ("system(1)", "exit(1)", "eval(1)", "foo(2)", "gamma(1)", "erf(1)", "rref(1)", "eigenvectors(1)", "charpoly(1)", "simplify(1)", "e", "i", "I", "oo"):
+        if bad in (
+            "system(1)", "exit(1)", "eval(1)", "foo(2)", "gamma(1)",
+            "erf(1)", "rref(1)", "eigenvectors(1)", "charpoly(1)",
+            "simplify(1)", "e", "i", "I", "oo", "mktempdir",
+            "readlines", "getfield", "unknownvar",
+        ):
             assert "SageMath" in str(exc) and "Settings" in str(exc), (bad, str(exc))
     else:
         raise AssertionError("expected code rejection for %r" % (bad[:30],))
@@ -498,6 +681,8 @@ for bad_name in (
     "Base",
     "ENV",
     "lc_val",
+    "LC_SESSION_VARS",
+    "LC_ALLOWED_FUNCTIONS",
     "__x",
     "_",
     "end",
@@ -550,9 +735,10 @@ class FakeSession:
     def __init__(self):
         self.calls = []
         self.recorded = []
+        self.history = []
     def evaluate(self, code, kind, name, request_id):
         self.calls.append((code, kind, name, request_id))
-        if code == "boom":
+        if code == "sqrt(-1)":
             raise ns["_JuliaFailure"]("JuliaError", "Julia error: synthetic failure")
         if code == "3+4*im":
             return {"t": "complex",
@@ -561,6 +747,7 @@ class FakeSession:
         return {"t": "int", "v": "2"}
     def record_assignment(self, name, code):
         self.recorded.append((name, code))
+        self.history.append((name, code))
 
 session = FakeSession()
 handle_eval = ns["_handle_evaluation"]
@@ -570,15 +757,25 @@ assert ok["id"] == 1
 assigned = handle_eval(session, {"id": 2, "kind": "assignment", "code": "2", "name": "x"})
 assert assigned["ok"] is True and assigned["text"] == "x = 2" and assigned["latex"] == "x = 2"
 assert session.recorded == [("x", "2")]
-failed = handle_eval(session, {"id": 3, "kind": "expression", "code": "boom"})
+assert session.history == [("x", "2")]
+session_use = handle_eval(session, {"id": 21, "kind": "expression", "code": "x+1"})
+assert session_use["ok"] is True
+failed = handle_eval(session, {"id": 3, "kind": "expression", "code": "sqrt(-1)"})
 assert failed["ok"] is False
 assert failed["error"]["kind"] == "JuliaError"
 assert "Julia error:" in failed["error"]["message"]
-failed_assignment = handle_eval(session, {"id": 4, "kind": "assignment", "code": "boom", "name": "y"})
+failed_assignment = handle_eval(session, {"id": 4, "kind": "assignment", "code": "sqrt(-1)", "name": "y"})
 assert failed_assignment["ok"] is False
 assert session.recorded == [("x", "2")]
+assert session.history == [("x", "2")]
 invalid = handle_eval(session, {"id": 5, "kind": "expression", "code": "system(1)"})
 assert invalid["ok"] is False and invalid["error"]["kind"] == "ValueError"
+for code in ("mktempdir", "(mktempdir)()", "x >>= 1", "x -> x + 1"):
+    calls_before = len(session.calls)
+    rejected = handle_eval(session, {"id": 9, "kind": "expression", "code": code})
+    assert rejected["ok"] is False
+    assert rejected["error"]["kind"] == "ValueError", (code, rejected)
+    assert len(session.calls) == calls_before, code
 for kind, feature in (("raw", "raw backend code"), ("plot", "plots"), ("weird", "unknown constructs")):
     rejected = handle_eval(session, {"id": 6, "kind": kind, "code": "1+1"})
     assert rejected["ok"] is False

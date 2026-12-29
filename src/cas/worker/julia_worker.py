@@ -123,6 +123,20 @@ ALLOWED_FUNCTIONS = {
     "big",
 }
 
+ALLOWED_OPERATORS = {
+    "+",
+    "-",
+    "*",
+    "/",
+    "//",
+    "^",
+    "==",
+    "<=",
+    ">=",
+    "<",
+    ">",
+}
+
 ALLOWED_CONSTANTS = {
     "pi",
     "im",
@@ -455,29 +469,170 @@ function lc_parse(code)
     return (ex, nothing)
 end
 
+const LC_ALLOWED_FUNCTIONS = Set([
+    "sin",
+    "cos",
+    "tan",
+    "cot",
+    "sec",
+    "csc",
+    "asin",
+    "acos",
+    "atan",
+    "sinh",
+    "cosh",
+    "tanh",
+    "asinh",
+    "acosh",
+    "atanh",
+    "log",
+    "exp",
+    "sqrt",
+    "abs",
+    "round",
+    "floor",
+    "ceil",
+    "sign",
+    "conj",
+    "real",
+    "imag",
+    "angle",
+    "det",
+    "transpose",
+    "inv",
+    "rank",
+    "tr",
+    "eigvals",
+    "dot",
+    "cross",
+    "norm",
+    "factorial",
+    "binomial",
+    "big",
+])
+
+const LC_ALLOWED_OPERATORS = Set([
+    "+",
+    "-",
+    "*",
+    "/",
+    "//",
+    "^",
+    "==",
+    "<=",
+    ">=",
+    "<",
+    ">",
+])
+
+const LC_ALLOWED_CONSTANTS = Set([
+    "pi",
+    "im",
+    "Inf",
+    "NaN",
+    "true",
+    "false",
+])
+
+const LC_SESSION_VARS = Set{Symbol}()
+
+function lc_valid_assignment_name(name)
+    if isempty(name) || length(name) > 63 || name == "_"
+        return false
+    end
+    for (index, c) in enumerate(name)
+        is_letter = ('a' <= c <= 'z') || ('A' <= c <= 'Z') || c == '_'
+        is_digit = '0' <= c <= '9'
+        if !(is_letter || (index > 1 && is_digit))
+            return false
+        end
+    end
+    if startswith(lowercase(name), "lc_") || startswith(name, "__")
+        return false
+    end
+    if name in LC_ALLOWED_FUNCTIONS || name in LC_ALLOWED_CONSTANTS ||
+       name in LC_ALLOWED_OPERATORS
+        return false
+    end
+    return true
+end
+
+function lc_validate_expr(ex)
+    if ex isa Bool || ex isa Number
+        return nothing
+    elseif ex isa Symbol
+        name = String(ex)
+        if name in LC_ALLOWED_CONSTANTS || ex in LC_SESSION_VARS
+            return nothing
+        end
+        if startswith(lowercase(name), "lc_") || startswith(name, "__")
+            return "unsupported by Julia backend: reserved identifier `" * name * "` cannot be used"
+        end
+        return "unsupported by Julia backend: unknown identifier `" * name *
+               "`; assign it first or select SageMath in Settings for this operation."
+    elseif ex isa Expr
+        if !(ex.head isa Symbol)
+            return "unsupported by Julia backend: malformed expression"
+        end
+        if endswith(String(ex.head), "=")
+            return "assignment is not allowed in Julia code input"
+        end
+        head = ex.head
+        if head === :call
+            if isempty(ex.args)
+                return "unsupported by Julia backend: malformed call expression"
+            end
+            target = ex.args[1]
+            if !(target isa Symbol)
+                return "unsupported by Julia backend: parenthesized or computed call targets are not allowed; select SageMath in Settings."
+            end
+            target_name = String(target)
+            if target_name in LC_ALLOWED_FUNCTIONS ||
+               target_name in LC_ALLOWED_OPERATORS
+                for arg in ex.args[2:end]
+                    message = lc_validate_expr(arg)
+                    if message !== nothing
+                        return message
+                    end
+                end
+                return nothing
+            end
+            return "unsupported by Julia backend: unknown function call `" *
+                   target_name * "`; select SageMath in Settings for this operation."
+        elseif head === :vect || head === :vcat || head === :hcat ||
+               head === :row || head === :ref
+            for arg in ex.args
+                message = lc_validate_expr(arg)
+                if message !== nothing
+                    return message
+                end
+            end
+            return nothing
+        elseif head === :->
+            return "unsupported by Julia backend: anonymous functions are not supported; select SageMath in Settings for this operation."
+        end
+        return "unsupported by Julia backend: unsupported Julia construct `" *
+               String(head) * "`; select SageMath in Settings for this operation."
+    end
+    return "unsupported by Julia backend: unsupported Julia expression; select SageMath in Settings."
+end
+
 function lc_process_request(kind, name, code)
     ex, parse_error = lc_parse(code)
     if parse_error !== nothing
         return (false, "SyntaxError", parse_error)
     end
-    if ex isa Expr && ex.head === :(=)
-        return (false, "ValueError", "assignment is not allowed in Julia code input")
+    validation_error = lc_validate_expr(ex)
+    if validation_error !== nothing
+        return (false, "ValueError", validation_error)
+    end
+    if kind == "A" && !lc_valid_assignment_name(name)
+        return (false, "ValueError", "invalid assignment name")
     end
     value = try
         Core.eval(Main, ex)
     catch err
         return (false, "EvaluationError", lc_error_text(err))
-    end
-    if kind == "A"
-        if isempty(name)
-            return (false, "ValueError", "missing assignment name")
-        end
-        symbol = Symbol(name)
-        try
-            Core.eval(Main, Expr(:(=), symbol, QuoteNode(value)))
-        catch err
-            return (false, "EvaluationError", lc_error_text(err))
-        end
     end
     payload = try
         lc_encode_value(value)
@@ -486,6 +641,15 @@ function lc_process_request(kind, name, code)
     end
     if length(payload) > 4 * 1024 * 1024
         return (false, "EvaluationError", "result is too large to return")
+    end
+    if kind == "A"
+        symbol = Symbol(name)
+        try
+            Core.eval(Main, Expr(:(=), symbol, QuoteNode(value)))
+        catch err
+            return (false, "EvaluationError", lc_error_text(err))
+        end
+        push!(LC_SESSION_VARS, symbol)
     end
     return (true, "OK", payload)
 end
@@ -731,7 +895,7 @@ def _validate_assignment_name(name):
         )
     if (
         name in _RESERVED_ASSIGNMENT_NAMES
-        or name.startswith("lc_")
+        or name.lower().startswith("lc_")
         or name.startswith("__")
     ):
         raise _JuliaFailure(
@@ -742,11 +906,12 @@ def _validate_assignment_name(name):
     return name
 
 
-def _validate_code(code):
+def _validate_code(code, session_vars=()):
     if not isinstance(code, str) or not code.strip():
         raise _JuliaFailure(
             "ValueError", "Julia requires a non-empty expression"
         )
+    allowed_vars = set(session_vars)
     if "\n" in code or "\r" in code:
         raise _JuliaFailure(
             "ValueError", "Julia code must be a single line"
@@ -786,6 +951,14 @@ def _validate_code(code):
                     "ValueError", "Julia code has unmatched ')'"
                 )
             stack.pop()
+            lookahead = index + 1
+            while lookahead < len(code) and code[lookahead].isspace():
+                lookahead += 1
+            if lookahead < len(code) and code[lookahead] == "(":
+                raise _JuliaFailure(
+                    "ValueError",
+                    "Julia code does not allow parenthesized call targets",
+                )
         elif ch == "]":
             if not stack or stack[-1] != "[":
                 raise _JuliaFailure(
@@ -809,6 +982,24 @@ def _validate_code(code):
                 "ValueError",
                 "Julia code must not contain assignment; use '==' for equality",
             )
+        elif ch == ">":
+            if index + 1 < len(code) and code[index + 1] == ">":
+                raise _JuliaFailure(
+                    "ValueError",
+                    "Julia code contains unsupported shift operator '>>'",
+                )
+        elif ch == "<":
+            if index + 1 < len(code) and code[index + 1] == "<":
+                raise _JuliaFailure(
+                    "ValueError",
+                    "Julia code contains unsupported shift operator '<<'",
+                )
+        elif ch == "-":
+            if index + 1 < len(code) and code[index + 1] == ">":
+                raise _JuliaFailure(
+                    "ValueError",
+                    "Julia code does not allow anonymous functions ('->')",
+                )
         elif ch == "*":
             if index + 1 < len(code) and code[index + 1] == "*":
                 raise _JuliaFailure(
@@ -872,7 +1063,7 @@ def _validate_code(code):
             continue
         if token in ALLOWED_CONSTANTS:
             continue
-        if token.startswith("lc_") or token.startswith("__"):
+        if token.lower().startswith("lc_") or token.startswith("__"):
             raise _JuliaFailure(
                 "ValueError",
                 "unsupported by Julia backend: reserved identifier `%s` "
@@ -901,6 +1092,14 @@ def _validate_code(code):
                 "cannot be used as a variable; choose another name or select "
                 "SageMath in Settings." % (token,),
             )
+        if token in allowed_vars:
+            continue
+        raise _JuliaFailure(
+            "ValueError",
+            "unsupported by Julia backend: unknown identifier `%s`; assign "
+            "it first or select SageMath in Settings for this operation."
+            % (token,),
+        )
     return code
 
 
@@ -1182,13 +1381,23 @@ def _format_julia_value(envelope):
             )
         if not rows:
             return "[]", "\\begin{pmatrix} \\end{pmatrix}"
-        row_texts = []
-        row_latexs = []
+        column_count = None
         for row in rows:
-            if not isinstance(row, list) or not row:
+            if not isinstance(row, list):
                 raise _JuliaFailure(
                     "JuliaError", "Julia error: malformed matrix result"
                 )
+            if column_count is None:
+                column_count = len(row)
+            elif len(row) != column_count:
+                raise _JuliaFailure(
+                    "JuliaError", "Julia error: malformed matrix result"
+                )
+        if column_count == 0:
+            return "[]", "\\begin{pmatrix} \\end{pmatrix}"
+        row_texts = []
+        row_latexs = []
+        for row in rows:
             cell_texts = []
             cell_latexs = []
             for cell in row:
@@ -1249,7 +1458,7 @@ def _run_request(proc, token, code, kind, name, timeout):
                     "JuliaError", "malformed error envelope from Julia process"
                 )
             cleaned = _clean_julia_error(message_text)
-            if kind_text == "ValueError" and "assignment" in cleaned:
+            if kind_text == "ValueError":
                 raise _JuliaFailure("ValueError", cleaned)
             raise _JuliaFailure("JuliaError", cleaned)
         raise _JuliaFailure(
@@ -1586,7 +1795,11 @@ def _handle_evaluation(session, request):
             _unsupported_message("unknown constructs"),
         )
     try:
-        _validate_code(code)
+        session_vars = [
+            assigned_name
+            for assigned_name, _ in getattr(session, "history", [])
+        ]
+        _validate_code(code, session_vars)
         if kind == "assignment":
             _validate_assignment_name(name)
         envelope = session.evaluate(code, kind, name, request_id)
