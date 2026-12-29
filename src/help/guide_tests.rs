@@ -3899,3 +3899,178 @@ fn guide_documents_editor_tab_focus_ctrl_space_and_custom_row_focus() {
         }
     }
 }
+
+#[test]
+fn guide_documents_accessible_rows_status_truncation_and_header_notices() {
+    fn normalize(text: &str) -> String {
+        text.replace('`', "")
+            .replace("**", "")
+            .replace('-', " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let guide_needles = [
+        "accesskit",
+        "selected state",
+        "hidden visual child labels",
+        "scheme aware focus stroke",
+        "space/enter",
+        "text click",
+        "non color only",
+        "… pending",
+        "● result",
+        "▲ plot",
+        "× error",
+        "○ cancelled",
+        "role::status",
+        "error: <message>",
+        "status: <detail>",
+        "desk result header",
+        "raw sage preview",
+        "rail history input",
+        "inline help strip",
+        "at most 24 px",
+        "fixed height examples",
+        "load →",
+        "copy typst failed: <message>",
+        "manifest errors (n)",
+        "⚠ warning:",
+        "dismiss replay warning",
+        "error status pills",
+        "open settings by click, enter, or space",
+        "non error",
+        "accessibility description",
+        "rail compact",
+        "help compact",
+    ];
+    for (path, doc) in [
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            include_str!("../../docs/guide/browser-settings-export.md"),
+        ),
+        (
+            "docs/guide/raw-sage-and-diagnostics.md",
+            include_str!("../../docs/guide/raw-sage-and-diagnostics.md"),
+        ),
+    ] {
+        let text = normalize(doc);
+        for needle in guide_needles {
+            assert!(
+                text.contains(needle),
+                "{path} missing accessible rows/status/truncation/notices needle {needle:?}"
+            );
+        }
+    }
+
+    let constants = normalize(include_str!("../../docs/guide/constants-and-units.md"));
+    for needle in [
+        "inline help strip",
+        "hover tooltip and accessibility description",
+        "inert",
+        "single row",
+        "at most 24 px",
+        "accesskit roles",
+        "explicit selected state",
+        "hidden visual child labels",
+        "text click non selection",
+        "non color only",
+        "… pending",
+        "● result",
+        "▲ plot",
+        "× error",
+        "○ cancelled",
+        "scheme aware focus stroke",
+    ] {
+        assert!(
+            constants.contains(needle),
+            "docs/guide/constants-and-units.md missing accessible/truncation needle {needle:?}"
+        );
+    }
+
+    let mut guide_text = String::new();
+    for doc in documents() {
+        guide_text.push_str(&doc.plain_text());
+        guide_text.push('\n');
+    }
+    let guide_text = normalize(&guide_text);
+    for needle in [
+        "actionable accesskit roles",
+        "hidden visual child labels",
+        "scheme aware focus stroke",
+        "non color only",
+        "⚠ warning:",
+        "dismiss replay warning",
+        "copy typst failed: <message>",
+        "at most 24 px",
+    ] {
+        assert!(
+            guide_text.contains(needle),
+            "embedded Guide content missing accessible rows/status/notices needle {needle:?}"
+        );
+    }
+
+    let adr = normalize(include_str!("../../docs/adr/0001-multiple-cas-backends.md"));
+    for needle in [
+        "accessible_row_info",
+        "accessible_row_child",
+        "role::listitem",
+        "role::button",
+        "role::status",
+        "non color only",
+        "… pending",
+        "● result",
+        "▲ plot",
+        "× error",
+        "○ cancelled",
+        "⚠ warning:",
+        "dismiss replay warning",
+        "open settings by click, enter, or space",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "ADR missing accessible rows/status/notices needle {needle:?}"
+        );
+    }
+
+    let raw = normalize(include_str!("../../docs/guide/raw-sage-and-diagnostics.md"));
+    for needle in [
+        "raw sage previews",
+        "hover tooltip and accessibility description",
+        "⚠ warning:",
+        "dismiss replay warning",
+        "error status pills",
+        "open settings by click, enter, or space",
+    ] {
+        assert!(
+            raw.contains(needle),
+            "raw-sage guide missing disclosure/notice needle {needle:?}"
+        );
+    }
+
+    let quick = normalize(crate::help::quick_start().note.expect("quick_start note"));
+    for needle in [
+        "accesskit roles",
+        "hidden visual child labels",
+        "selected state",
+        "non color only",
+        "error: <message>",
+        "status: <detail>",
+        "⚠ warning:",
+        "dismiss replay warning",
+        "open settings by click/enter/space",
+        "rail compact reservations",
+        "help compact layout",
+    ] {
+        assert!(
+            quick.contains(needle),
+            "quick_start note missing accessible rows/status/notices needle {needle:?}"
+        );
+    }
+}

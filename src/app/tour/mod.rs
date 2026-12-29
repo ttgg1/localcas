@@ -135,7 +135,7 @@ static RAIL_STEPS: [TourStep; 8] = [
         id: "rail-welcome",
         target: TourTarget::Header,
         title: "Welcome to localcas",
-        body: "This header shows the localcas logo, the Sage status pill, and quick buttons for Help, Examples, and Settings. The status pill reports the Sage connection or points you to Settings if the interpreter is missing.",
+        body: "This header shows the localcas logo, the Sage status pill, and quick buttons for Help, Examples, and Settings. The status pill reports the Sage connection, and an error pill opens Settings when clicked or activated with Enter or Space. Header notices wrap below the top row, and replay warnings show Warning severity with a focusable Dismiss button.",
         demo_input: None,
     },
     TourStep {
@@ -156,7 +156,7 @@ static RAIL_STEPS: [TourStep; 8] = [
         id: "rail-results-history",
         target: TourTarget::RailHistory,
         title: "Results, history, and copy actions",
-        body: "Each calculation appears in the history with its typeset result. Result cards offer Copy LaTeX, Copy Typst, Copy Sage, and Copy text actions; Cancel stops a running calculation.",
+        body: "Each calculation appears in the history with its typeset result. Result cards and history rows show distinct non-color-only outcome shapes with accessible status text, and history and browser rows are keyboard-focusable with full accessible labels and selected state. Result cards offer Copy LaTeX, Copy Typst, Copy Sage, and Copy text actions; Cancel stops a running calculation.",
         demo_input: None,
     },
     TourStep {
@@ -194,7 +194,7 @@ static DESK_STEPS: [TourStep; 8] = [
         id: "desk-welcome",
         target: TourTarget::Header,
         title: "Welcome to localcas",
-        body: "This header shows the localcas logo, the Sage status pill, and quick buttons for Help, Examples, and Settings. The status pill reports the Sage connection or points you to Settings if the interpreter is missing.",
+        body: "This header shows the localcas logo, the Sage status pill, and quick buttons for Help, Examples, and Settings. The status pill reports the Sage connection, and an error pill opens Settings when clicked or activated with Enter or Space. Header notices wrap below the top row, and replay warnings show Warning severity with a focusable Dismiss button.",
         demo_input: None,
     },
     TourStep {
@@ -215,7 +215,7 @@ static DESK_STEPS: [TourStep; 8] = [
         id: "desk-results-history",
         target: TourTarget::DeskResult,
         title: "Results, history, and copy actions",
-        body: "The selected result appears in the result card with Copy LaTeX, Copy Typst, Copy Sage, and Copy text actions. Pick any entry in the left History sidebar; Cancel stops a running calculation.",
+        body: "The selected result appears in the result card with its distinct non-color-only outcome shape and accessible status text, plus Copy LaTeX, Copy Typst, Copy Sage, and Copy text actions. History and browser rows are keyboard-focusable with full accessible labels and selected state. Pick any entry in the left History sidebar; Cancel stops a running calculation.",
         demo_input: None,
     },
     TourStep {
