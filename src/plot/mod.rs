@@ -2,6 +2,7 @@
 
 pub mod model;
 pub mod spec;
+pub mod state;
 
 pub use model::{
     default_plot_var, PlotData, PlotDataError, PlotPoint, PlotSeries, MAX_PLOT_POINTS_PER_SERIES,
@@ -16,6 +17,13 @@ pub use spec::{
     validate_parameter_value, NearestPoint, ParameterValueError, PlotParameter, PlotSeriesSpec,
     PlotSpec, PlotSpecError, DEFAULT_PARAMETER_MAX, DEFAULT_PARAMETER_MIN, DEFAULT_PARAMETER_STEP,
     DEFAULT_PARAMETER_VALUE,
+};
+pub use state::{
+    delete_plot_cache, load_plot_cache, plot_cache_dir, plot_cache_path, plot_cache_path_in,
+    save_plot_cache, OpenOutcome, ParameterEditOutcome, PlotBounds, PlotOpenError, PlotOpenRequest,
+    PlotParameterDraft, PlotView, PlotWindow, PlotWindowError, PlotWindows, PngFallbackStatus,
+    ResampleApplyOutcome, ResampleRequest, MAX_PLOT_CACHE_BYTES, PLOT_CACHE_DIR,
+    PLOT_CACHE_SCHEMA_VERSION, RESAMPLE_DEBOUNCE_MS,
 };
 
 #[cfg(test)]
