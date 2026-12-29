@@ -165,7 +165,6 @@ pub fn help_panel_with_backend_metadata_and_note(
     manifest_note: Option<&str>,
 ) -> egui::Rect {
     let entry = help::entry(context.key).unwrap_or_else(help::quick_start);
-    details.sync(true, entry.key);
     let support_note = backend_support_note_with(display_name, capabilities);
     let (primary_examples, remaining_examples) = split_primary_examples(entry.examples);
 
@@ -337,7 +336,7 @@ pub fn backend_support_note_with(display_name: &str, capabilities: &BackendCapab
     }
 }
 
-/// Short capability note shown at the top of the shared help panel.
+/// Short capability note shown inside the Details disclosure of the shared help panel.
 pub fn backend_support_note(backend: BackendId) -> String {
     let registry = builtin_registry();
     let display_name = registry.display_name(backend);

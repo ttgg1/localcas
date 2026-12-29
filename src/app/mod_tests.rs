@@ -6496,6 +6496,73 @@ fn help_details_resets_on_close_reopen_and_f1_opens_contextual_entry() {
 }
 
 #[test]
+fn help_details_resets_after_narrow_auto_hide_then_wide_or_f1_reopen() {
+    let ctx = egui::Context::default();
+    let wide = egui::vec2(1100.0, 2400.0);
+    let narrow = egui::vec2(720.0, 1200.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.settings.layout = LayoutMode::Rail;
+    app.help_open = true;
+    app.help_explicit_narrow = false;
+    let _ = render_chrome_frame(&ctx, &mut app, wide, vec![]);
+    let _ = expand_help_details_in_chrome(&ctx, &mut app, wide);
+    assert!(app.help_details.expanded());
+
+    // Width below auto-collapse hides Help without changing help_open.
+    let hidden = render_chrome_frame(&ctx, &mut app, narrow, vec![]);
+    assert!(app.help_open);
+    assert!(!app.help_explicit_narrow);
+    assert!(!help_panel_visible(
+        app.help_open,
+        narrow.x,
+        app.help_explicit_narrow
+    ));
+    assert!(
+        !app.help_details.expanded(),
+        "auto-hidden Help must reset Details collapsed"
+    );
+    assert!(!hidden.iter().any(|(text, _)| text == "Details"));
+
+    // Returning to wide width must show Details collapsed, not restore old expansion.
+    let reopened_wide = render_chrome_frame(&ctx, &mut app, wide, vec![]);
+    assert!(!app.help_details.expanded());
+    assert!(reopened_wide.iter().any(|(text, _)| text == "Details"));
+    assert!(reopened_wide.iter().any(|(text, _)| text == "Quick Start"));
+    assert!(!reopened_wide.iter().any(|(text, _)| text == "Syntax"));
+
+    // Same for explicit narrow F1 reopen after auto-hide.
+    let _ = expand_help_details_in_chrome(&ctx, &mut app, wide);
+    assert!(app.help_details.expanded());
+    let _ = render_chrome_frame(&ctx, &mut app, narrow, vec![]);
+    assert!(!app.help_details.expanded());
+    let reopened_narrow = render_chrome_with_shortcuts(
+        &ctx,
+        &mut app,
+        narrow,
+        vec![assist_key(egui::Key::F1, egui::Modifiers::NONE)],
+    );
+    assert!(app.help_open);
+    assert!(
+        app.help_explicit_narrow,
+        "F1 narrow reopen must be explicit"
+    );
+    assert!(help_panel_visible(
+        app.help_open,
+        narrow.x,
+        app.help_explicit_narrow
+    ));
+    assert!(
+        !app.help_details.expanded(),
+        "narrow F1 reopen after auto-hide must keep Details collapsed"
+    );
+    assert!(reopened_narrow.iter().any(|(text, _)| text == "Details"));
+    assert!(reopened_narrow
+        .iter()
+        .any(|(text, _)| text == "Quick Start"));
+    assert!(!reopened_narrow.iter().any(|(text, _)| text == "Syntax"));
+}
+
+#[test]
 fn help_panel_actions_load_examples_and_insert_templates_without_history_or_worker() {
     let size = egui::vec2(1280.0, 12000.0);
     let entry = crate::help::entry("quick_start").expect("quick_start entry");

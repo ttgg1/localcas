@@ -880,6 +880,9 @@ fn help_panel_output_sized(
     size: egui::Vec2,
     events: Vec<egui::Event>,
 ) -> egui::FullOutput {
+    // The app syncs Help visibility/entry state once per frame; direct
+    // renderer tests emulate that here so the renderer stays pure.
+    details.sync(true, context.key);
     ctx.run_ui(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
@@ -1162,6 +1165,8 @@ fn help_panel_compact_default_shows_primary_content_and_hides_verbose_details() 
         "Active backend:",
         "Implicit multiplication has the same precedence",
         entry.examples[2].input,
+        entry.sage_equivalent,
+        templates()[0].label,
     ] {
         assert!(
             !all.contains(verbosity),
@@ -1188,6 +1193,8 @@ fn help_panel_details_click_reveals_verbose_content_and_exposes_action_buttons()
         "Active backend:",
         entry.syntax[0],
         entry.examples[2].input,
+        entry.sage_equivalent,
+        templates()[0].label,
     ] {
         assert!(
             !collapsed_before.contains(hidden),
@@ -1259,6 +1266,8 @@ fn help_panel_details_click_reveals_verbose_content_and_exposes_action_buttons()
         "Templates",
         "Active backend:",
         entry.examples[2].input,
+        entry.sage_equivalent,
+        templates()[0].label,
     ] {
         assert!(
             !collapsed_after.contains(hidden),

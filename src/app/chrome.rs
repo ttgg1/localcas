@@ -24,7 +24,7 @@ impl LocalCasApp {
 
         let show_help =
             help_panel_visible(self.help_open, available_width, self.help_explicit_narrow);
-        if self.help_open {
+        if show_help {
             let context = self.current_help_context(ui.ctx());
             let entry_key = crate::help::entry(context.key)
                 .unwrap_or_else(crate::help::quick_start)

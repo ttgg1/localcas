@@ -599,9 +599,6 @@ impl LocalCasApp {
             toggle_help_state(self.help_open, self.help_explicit_narrow, available_width);
         self.help_open = open;
         self.help_explicit_narrow = explicit;
-        if !open {
-            self.help_details.sync(false, "");
-        }
     }
 
     /// Handle Esc/F1/Ctrl+,/Ctrl+Shift+L for the current input pass.
