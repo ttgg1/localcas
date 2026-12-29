@@ -3428,6 +3428,14 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
         "20,000",
         "16",
         "shared parameters",
+        "after restart",
+        "not already loaded in memory",
+        "rewrites the cache",
+        "custom json-lines workers",
+        "may optionally emit",
+        "changes a parameter value",
+        "temporary png",
+        "defaults does not reschedule",
     ] {
         assert!(
             plots.contains(needle),
@@ -3459,6 +3467,12 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
         "resamples never create history entries",
         "guided tour",
         "separate window",
+        "after restart",
+        "loaded in memory",
+        "rewrites the cache",
+        "may optionally emit",
+        "changes a parameter value",
+        "temporary resample png",
     ] {
         assert!(
             getting_started.contains(needle),
@@ -3474,19 +3488,27 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
         "32 mib",
         "data only",
         "missing, corrupt, wrong-version, or oversized",
-        "open interactive plot windows also follow the active scheme live",
+        "open interactive plot windows follow the active scheme live",
         "guided tour",
         "plots step",
         "open interactive plot",
-        "structured plot data is produced only by the sagemath backend",
+        "among built-in backends, structured plot data is produced only by the sagemath backend",
+        "custom json-lines workers with plots = true may optionally emit plot_data",
         "plots unavailable",
         "custom workers without plot_data fall back to the legacy png result card",
+        "after restart",
+        "loaded in memory",
+        "rewrites the cache",
     ] {
         assert!(
             browser.contains(needle),
             "docs/guide/browser-settings-export.md missing interactive plot needle {needle:?}"
         );
     }
+    assert!(
+        !browser.contains("also follow the active scheme live"),
+        "docs/guide/browser-settings-export.md must not duplicate the live-scheme window sentence"
+    );
 
     let raw = plain(include_str!("../../docs/guide/raw-sage-and-diagnostics.md"));
     for needle in [
@@ -3522,6 +3544,10 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
         "worker_protocol",
         "structured plot data",
         "parameter overrides",
+        "may optionally emit",
+        "after restart",
+        "loaded in memory",
+        "rewrites the cache",
     ] {
         assert!(
             backends.contains(needle),
@@ -3537,6 +3563,9 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
         "parameter edits submit new history entries",
         "resample errors keep stale geometry",
         "structured plot data uses a new outcome variant",
+        "hides the stale curve until retry, reset, or a corrected edit succeeds",
+        "returns that entry to png-only behavior.",
+        "only the built-in sagemath worker emits structured plot data",
     ];
     for (path, text) in [
         ("docs/guide/plots-and-numerics.md", &plots),

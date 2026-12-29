@@ -6467,6 +6467,13 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
             "mutate history",
             "20,000",
             "16",
+            "after restart",
+            "not already loaded in memory",
+            "rewrites the cache",
+            "custom json-lines workers",
+            "may optionally emit",
+            "changes a parameter value",
+            "temporary png",
         ] {
             assert!(
                 text.contains(needle),
@@ -6474,6 +6481,15 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
             );
         }
     }
+
+    assert!(
+        !readme.contains("cleanup on completion/error/close/backend switch"),
+        "README must not claim temp resample PNG cleanup on window close"
+    );
+    assert!(
+        !readme.contains("only the built-in sagemath worker emits structured plot data"),
+        "README must qualify structured plot data support for custom workers"
+    );
 
     let adr = plain(include_str!("../../docs/adr/0001-multiple-cas-backends.md"));
     for needle in [
@@ -6510,12 +6526,27 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
         "raw sage:",
         "missing, corrupt",
         "tooltip",
+        "after restart",
+        "not already loaded in memory",
+        "rewrites the cache",
+        "may optionally emit",
+        "changes a parameter value",
+        "temporary png",
     ] {
         assert!(
             adr.contains(needle),
             "ADR missing interactive plot documentation needle {needle:?}"
         );
     }
+
+    assert!(
+        !adr.contains("deleting or corrupting the cache degrades to legacy png result cards,"),
+        "ADR must qualify cache deletion/corruption PNG fallback by loaded-memory/restart state"
+    );
+    assert!(
+        !adr.contains("only the built-in sagemath worker emits structured plot data"),
+        "ADR must qualify structured plot data support for custom workers"
+    );
 
     let agents = plain(include_str!("../../AGENTS.md"));
     for needle in [
@@ -6554,6 +6585,12 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
         "clipboard-only",
         "window params/view are session-local",
         "no color-only state",
+        "after restart",
+        "loaded in memory",
+        "rewrites the cache",
+        "may optionally emit",
+        "changes a parameter value",
+        "temporary png",
     ] {
         assert!(
             agents.contains(needle),
@@ -6623,6 +6660,21 @@ fn docs_help_readme_and_adr_document_interactive_plot_window() {
     assert!(
         plot_note.contains("inline validation"),
         "plot help note must document inline parameter validation"
+    );
+    for needle in [
+        "not already loaded in memory",
+        "rewrites the cache",
+        "custom json-lines workers",
+        "may optionally emit",
+    ] {
+        assert!(
+            plot_note.contains(needle),
+            "plot help note missing truthful cache/protocol needle {needle:?}"
+        );
+    }
+    assert!(
+        !plot_note.contains("missing/corrupt ignored"),
+        "plot help note must qualify cache-ignore behavior"
     );
     assert!(
         quick_note.contains("inline errors"),

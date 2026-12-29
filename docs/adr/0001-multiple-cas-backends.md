@@ -359,18 +359,23 @@ populated. No other dependency is added and runtime remains offline.
   session assignments or replay (`a = 5; plot(a*x)` keeps `a = 5`,
   `plot(b*x)` override creates no session `b`), rejects/sanitizes invalid
   non-finite data and invalid `plot_params`, and still writes the legacy PNG.
-  Only the built-in SageMath worker emits structured plot data; non-Sage
-  backends keep `plots = false` and reject plot input before dispatch, while
-  custom workers with `plots = true` that omit `plot_data` and raw `sage:`
-  plots fall back to legacy PNG-only result cards.
+  Among built-in backends, only the SageMath worker emits structured plot
+  data; built-in non-Sage backends keep `plots = false` and reject plot input
+  before dispatch, while custom JSON-lines workers with `plots = true` may
+  optionally emit `plot_data`; custom workers that omit `plot_data` and raw
+  `sage:` plots fall back to legacy PNG-only result cards.
 - **Structured cache**: `src/plot/state.rs` stores per-entry structured data
   atomically at `config_dir()/plot_data/<entry_id>.json` (standard
   `$XDG_CONFIG_HOME/localcas/plot_data/<entry_id>.json`) with schema version
   `1` and a 32 MiB cap; only plot data is cached, never window parameters or
   view state. Missing, corrupt, wrong-version, or oversized cache files are
-  ignored. A cache miss or corruption disables the interactive open action
-  with a readable tooltip and degrades that entry to the legacy PNG result
-  card; deleting the cache file intentionally restores PNG-only behavior.
+  ignored. On disk load (after restart or when that entry's data is not
+  already loaded in memory), a cache miss or corruption disables the
+  interactive open action with a readable tooltip and degrades that entry to
+  the legacy PNG result card; data already loaded in memory stays available
+  and a successful resample rewrites the cache. Deleting the cache file
+  intentionally restores PNG-only behavior after restart or for an entry not
+  already loaded in memory.
 - **Window architecture**: `src/plot/state.rs` owns pure `PlotWindows` keyed by
   history `EntryId` with independent per-window spec, parameter drafts/values,
   series visibility, last valid data, error/pending state, view controls, and
@@ -380,7 +385,8 @@ populated. No other dependency is added and runtime remains offline.
   embedded egui window fallback in headless contexts. Reopening an open entry
   raises/focuses it; multiple plots stay independent; closing a window leaves
   history/selection/editor untouched, ignores late responses, and cleans
-  pending route state. Active scheme styling applies live (curve colors
+  pending route state (a late worker completion after close may still leave
+  its temporary resample PNG behind). Active scheme styling applies live (curve colors
   from the scheme curve ramp with deterministic high-contrast fallback,
   background, grid, axes, labels, text, hover readout); stored history PNGs
   and exports keep their original styling. Windows wrap controls in narrow
@@ -418,9 +424,11 @@ populated. No other dependency is added and runtime remains offline.
   updating plot…`. Backend error, cancellation, or missing usable data keeps
   the window and parameters open, shows `Plot error: <message>`, clears/hides
   the failed curve geometry (no misleading stale curve), and offers **Retry**
-  and **Reset**. Successful resamples update the window data and structured
-  cache only; original PNG/export state stays intact. Backend switching
-  cancels pending resamples and cleans temp files.
+  and **Reset** (Reset reschedules only when it changes a parameter value).
+  Successful resamples update the window data and structured cache only;
+  original PNG/export state stays intact. Backend switching cancels pending
+  resamples and cleans current temp files; a resample whose worker finishes
+  after window close is ignored but may still leave its temporary PNG behind.
 - **Navigation and accessibility**: primary-button drag and plain
   wheel/trackpad scroll pan; Ctrl/Cmd+wheel or pinch zooms; secondary-button
   drag box-zooms; double-click and **Reset view** reset to data bounds and
@@ -973,8 +981,12 @@ installation scripts.
   space-separated matrix cell literals, base-stdlib-only child environment
   (`JULIA_LOAD_PATH=@stdlib`, `JULIA_PKG_OFFLINE=true`), timeout/restart/replay,
   and no network/package installs. Interactive plots are window-local display
-  state: cache stores data only (no parameter/view state), deleting or
-  corrupting the cache degrades to legacy PNG result cards, custom workers
-  without `plot_data` and raw `sage:` plots stay raster-only, and structured
-  plot resamples update the cache without changing history PNG/export
-  snapshots.
+  state: cache stores data only (no parameter/view state); deleting or
+  corrupting the cache degrades to legacy PNG result cards after restart or
+  when that entry's data is not already loaded in memory (loaded data stays
+  available and successful resamples rewrite the cache); custom JSON-lines
+  workers with `plots = true` may optionally emit `plot_data`, while custom
+  workers without `plot_data` and raw `sage:` plots stay raster-only; and
+  structured plot resamples update the cache without changing history
+  PNG/export snapshots. A resample whose worker finishes after its window
+  closes is ignored but may leave its temporary PNG behind.

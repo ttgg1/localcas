@@ -122,8 +122,10 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   geometry on backend error, and never add history entries; **Copy summary**,
   **Copy CSV**, and **Copy PNG fallback** are clipboard-only. Windows follow
   the active color scheme live; structured data is cached atomically at
-  `config_dir()/plot_data/<entry_id>.json`, and missing/corrupt/custom/raw
-  plots keep the legacy PNG-only result card.
+  `config_dir()/plot_data/<entry_id>.json`. Missing/corrupt cache entries after
+  restart (or before their data is loaded into memory), legacy/custom workers
+  without `plot_data`, and raw `sage:` plots keep the legacy PNG-only result
+  card.
 - **Examples & Formulas browser**: curated friendly examples (including units
   and conversions on SageMath), 500+ independently written standard physics and
   math formulas, and a Constants catalog: SageMath and SymPy list 12 static
@@ -1580,8 +1582,9 @@ Details worth knowing:
 - **Interactive plot windows**: successful friendly plot results on SageMath
   carry structured plot data and show **Open interactive plot** on their
   result cards; pending/cancelled/error entries, raw `sage:` plots, legacy or
-  custom workers without `plot_data`, and missing/corrupt cache entries never
-  open an empty window and stay PNG-only. The separate per-entry window
+  custom workers without `plot_data`, and missing/corrupt cache entries (after
+  restart or when not already loaded in memory) never open an empty window and
+  stay PNG-only. The separate per-entry window
   (`Plot — <input>`, immediate viewport native OS window with embedded
   fallback in headless contexts) has pan/zoom/box zoom/double-click reset,
   **Reset view**, **Auto-fit**, **Equal aspect**, **Grid**, hover
@@ -2796,8 +2799,9 @@ structured plot data and show **Open interactive plot** next to **Copy Sage**.
 The action is enabled only for a completed friendly plot with structured data
 or a valid cached file; pending, cancelled, error, raw `sage:` plot,
 custom/legacy worker without `plot_data`, and missing/corrupt cache entries
-never open an empty interactive window and keep the legacy PNG result card
-(disabled action shows a tooltip reason). Opening or raising a window never
+(after restart or when not already loaded in memory) never open an empty
+interactive window and keep the legacy PNG result card (disabled action shows
+a tooltip reason). Opening or raising a window never
 submits a bridge request or mutates history, selection, or editor input.
 
 Each open plot has its own immediate viewport (`Context::show_viewport_immediate`)
@@ -2848,8 +2852,10 @@ move selection, or mutate editor input. The window shows `Pending — updating
 plot…` while debouncing/in flight. A backend error, cancellation, or response
 without usable data keeps the window and current parameters open, shows
 `Plot error: <message>`, hides the failed/stale curve geometry so no
-misleading old curve remains, and offers **Retry** and **Reset**. Closing a
-window ignores late responses and cleans up pending route state;
+misleading old curve remains, and offers **Retry** and **Reset**; **Reset**
+reschedules only when it changes a parameter value. Closing a window ignores
+late responses and cleans up pending route state, but a resample whose worker
+finishes after close is ignored and may leave its temporary PNG behind;
 switching backends cancels pending resamples while preserving open windows.
 Successful resamples update window data and the structured cache only; the
 original history PNG/export stays intact, and window parameter/view state is
@@ -2876,12 +2882,17 @@ at `config_dir()/plot_data/<entry_id>.json` (standard
 `$XDG_CONFIG_HOME/localcas/plot_data/<entry_id>.json`) using JSON schema
 version `1`, with a 32 MiB size cap and data-only contents (plot variable,
 optional x range, series labels/expressions/finite points; no window params).
-Missing, corrupt, wrong-version, or oversized cache files are ignored and
-degrade that entry to PNG-only behavior. Only the built-in SageMath worker
-emits structured plot data for friendly plot requests; non-Sage backends have
-`plots = false` and reject plot input before dispatch, while custom workers
-with `plots = true` that omit optional `plot_data` fall back to legacy PNG
-result cards. The optional protocol fields are backward-compatible:
+Missing, corrupt, wrong-version, or oversized cache files are ignored. On disk
+load (after restart or when that entry's data is not already loaded in
+memory), a cache miss or corruption disables **Open interactive plot** with a
+tooltip and degrades that entry to the legacy PNG result card; structured data
+already loaded in memory stays usable, and a successful resample rewrites the
+cache. Among built-in backends, only the SageMath worker emits structured plot
+data for friendly plot requests; built-in non-Sage backends have `plots =
+false` and reject plot input before dispatch, while custom JSON-lines workers
+with `plots = true` may optionally emit `plot_data` (custom workers that omit
+`plot_data` fall back to legacy PNG result cards), and raw `sage:` plots stay
+legacy PNG-only. The optional protocol fields are backward-compatible:
 `plot_params` on eval requests and `plot_data` on result responses.
 
 The help panel shows the construct currently under the cursor (or Quick Start
@@ -3344,11 +3355,15 @@ fallbacks):
 - `$XDG_CONFIG_HOME/localcas/plot_data/<entry_id>.json` — structured plot data
   cache for completed SageMath friendly plots (plot variable, optional x range,
   finite series labels/expressions/points; schema version `1`, atomic writes,
-  32 MiB cap, data only with no window parameters). Missing, corrupt,
+  32 MiB cap, data only with no window parameters). For entries not already
+  loaded in memory (for example after restart), missing, corrupt,
   wrong-version, or oversized files are ignored and disable **Open interactive
-  plot** with a tooltip while leaving the legacy PNG result card usable.
+  plot** with a tooltip while leaving the legacy PNG result card usable;
+  loaded data stays in memory and a successful resample rewrites the cache.
 - `$XDG_CACHE_HOME/localcas/` — cache/plot PNG artifacts (including temporary
-  resample PNGs, best-effort cleanup on completion/error/close/backend switch).
+  resample PNGs, best-effort cleanup on completion/error/backend switch; a
+  resample whose worker finishes after window close is ignored but may leave
+  its temporary PNG behind).
 
 Missing or corrupt JSON files fall back to defaults without failing startup.
 The active backend's variable namespace starts fresh on each launch; switching

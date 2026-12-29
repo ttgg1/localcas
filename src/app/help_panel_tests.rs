@@ -2277,6 +2277,21 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
             );
         }
     }
+    for needle in [
+        "not already loaded in memory",
+        "rewrites the cache",
+        "custom json-lines workers",
+        "may optionally emit",
+    ] {
+        assert!(
+            plot_note.contains(needle),
+            "plot help note missing truthful cache/protocol wording {needle:?}"
+        );
+    }
+    assert!(
+        !plot_note.contains("missing/corrupt ignored"),
+        "plot help note must qualify cache-ignore behavior"
+    );
 
     let ctx = egui::Context::default();
     let context = HelpContext::new("plot");

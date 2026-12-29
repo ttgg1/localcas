@@ -225,7 +225,9 @@ dependencies.
   discard, backend error clears geometry while preserving window/params,
   successful resample updates data/cache only), and atomic structured cache at
   `config_dir()/plot_data/<entry_id>.json` (schema version `1`, 32 MiB cap,
-  data only; missing/corrupt/wrong-version/oversize ignored).
+  data only; missing/corrupt/wrong-version/oversize ignored on disk load after
+  restart or when entry data is not already loaded in memory; loaded data
+  stays in memory and a successful resample rewrites the cache).
 - **Protocol/Sage worker**: optional request `plot_params` (`BTreeMap<String,
   f64>`) and response `plot_data` wire fields are additive/backwards compatible
   and skipped when absent; old/custom workers keep working. Sage lowering emits
@@ -233,14 +235,17 @@ dependencies.
   `xdata`/`ydata` series, supports single/multi-series, applies overrides only
   in the plot's isolated scope (no session/replay leaks; `a = 5; plot(a*x)`
   keeps `5`, `plot(b*x)` override creates no `b`), validates `plot_params`, and
-  still writes the PNG. Only Sage emits structured plot data; non-Sage backends
-  have `plots = false` and reject plot input before dispatch; custom workers
-  without `plot_data` and raw `sage:` plots fall back to legacy PNG-only cards.
+  still writes the PNG. Among built-in backends only Sage emits structured
+  plot data; built-in non-Sage backends have `plots = false` and reject plot
+  input before dispatch; custom JSON-lines workers with `plots = true` may
+  optionally emit `plot_data`, while custom workers without `plot_data` and
+  raw `sage:` plots fall back to legacy PNG-only cards.
 - **App/UI**: `src/app/plot_window.rs` renders each open window with
   `Context::show_viewport_immediate`, unique stable viewport id per entry,
   title `Plot — <input>`, native OS window on desktop and embedded fallback in
   headless contexts; multiple windows are independent, reopening raises/
-  focuses, closing ignores late responses and cleans pending route state. Navigation:
+  focuses, closing ignores late responses and cleans pending route state (a
+  worker completing after close may still leave its temporary PNG behind). Navigation:
   primary-drag/plain-scroll pan, Ctrl/Cmd+wheel or pinch zoom, secondary-drag
   box zoom, double-click/`Reset view`, `Auto-fit`, `Equal aspect`, `Grid`,
   hover coordinates/nearest visible series, axes labels plot variable and `y`,
@@ -253,9 +258,10 @@ dependencies.
   opens/raises without bridge/history/selection/editor mutation, submits
   debounced coalesced resamples via synthetic request ids and temporary PNGs
   with generation stale discard, never creates history entries, shows
-  `Pending — updating plot…` / `Plot error: <message>` with **Retry**/**Reset**,
-  updates cache on success without touching original PNG, cancels pending
-  resamples/temp files on backend switch, and provides clipboard-only **Copy
+  `Pending — updating plot…` / `Plot error: <message>` with **Retry**/**Reset**
+  (Reset reschedules only when it changes a parameter value), updates cache on
+  success without touching original PNG, cancels pending resamples/temp files
+  on backend switch, and provides clipboard-only **Copy
   summary**, **Copy CSV**, **Copy PNG fallback** actions (no evaluation or
   mutation). Window params/view are session-local and not restored from cache.
 - **Docs/tests**: behavior truth lives in `docs/guide/plots-and-numerics.md`,
