@@ -102,18 +102,22 @@ pub fn status_colors(scheme: &ColorScheme) -> StatusColors {
     }
 }
 
-/// Blend a resting widget fill toward the accent by `strength` (0..=1).
-fn feedback_tint(base: egui::Color32, accent: egui::Color32, strength: f32) -> egui::Color32 {
-    let mix = |a: u8, b: u8| {
-        (a as f32 * (1.0 - strength) + b as f32 * strength)
-            .round()
-            .clamp(0.0, 255.0) as u8
+/// Blend a resting widget fill away from the accent's luminance by `strength`
+/// (0..=1).
+///
+/// Hovered and active fills move toward black beneath a bright accent and
+/// toward white beneath a dark accent. This keeps accent labels readable on
+/// every button state while the accent stroke marks hover/active feedback.
+fn feedback_fill(base: egui::Color32, accent: egui::Color32, strength: f32) -> egui::Color32 {
+    let base_rgb = [base.r(), base.g(), base.b()];
+    let accent_rgb = [accent.r(), accent.g(), accent.b()];
+    let target = if relative_luminance(base_rgb) < relative_luminance(accent_rgb) {
+        [0, 0, 0]
+    } else {
+        [255, 255, 255]
     };
-    egui::Color32::from_rgb(
-        mix(base.r(), accent.r()),
-        mix(base.g(), accent.g()),
-        mix(base.b(), accent.b()),
-    )
+    let mixed = blend_rgb(base_rgb, target, strength);
+    egui::Color32::from_rgb(mixed[0], mixed[1], mixed[2])
 }
 
 /// Apply a scheme to the egui context's dark and light styles.
@@ -135,8 +139,8 @@ pub fn apply_visuals(ctx: &egui::Context, scheme: &ColorScheme) {
     let widget_fill = color32(ui.widget_fill);
     let widget_stroke = egui::Stroke::new(1.0, color32(ui.widget_stroke));
     let text_stroke = egui::Stroke::new(1.0, text);
-    let hover_fill = feedback_tint(widget_fill, accent, 0.18);
-    let active_fill = feedback_tint(widget_fill, accent, 0.34);
+    let hover_fill = feedback_fill(widget_fill, accent, 0.35);
+    let active_fill = feedback_fill(widget_fill, accent, 0.70);
 
     ctx.all_styles_mut(|style| {
         let mut visuals = if scheme.dark {
