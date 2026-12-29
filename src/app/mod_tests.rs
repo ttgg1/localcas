@@ -964,7 +964,7 @@ fn help_constants_catalog_button_opens_constants_tab_in_rail_and_desk() {
         app.settings.layout = layout;
         app.help_open = true;
         app.help_explicit_narrow = false;
-        let size = egui::vec2(1280.0, 3600.0);
+        let size = egui::vec2(1280.0, 6800.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let texts = render_chrome_frame(&ctx, &mut app, size, vec![]);
@@ -1001,7 +1001,7 @@ fn guide_reference_help_button_opens_guide_tab_in_rail_and_desk() {
         app.settings.layout = layout;
         app.help_open = true;
         app.help_explicit_narrow = false;
-        let size = egui::vec2(1280.0, 3600.0);
+        let size = egui::vec2(1280.0, 6800.0);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
         let texts = render_chrome_frame(&ctx, &mut app, size, vec![]);
@@ -6151,7 +6151,7 @@ fn help_panel_shows_active_backend_limitations_and_keeps_sage_help() {
     use crate::cas::fake::FakeConfig;
 
     let ctx = egui::Context::default();
-    let size = egui::vec2(360.0, 3200.0);
+    let size = egui::vec2(360.0, 6400.0);
     let mut sage_app = LocalCasApp::test_app(&ctx);
     let texts = render_help_rail(&ctx, &mut sage_app, size, vec![]);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
@@ -6563,7 +6563,7 @@ fn maxima_capability_notes_in_constants_units_pickers_next_steps_and_help() {
     let mut app = LocalCasApp::test_app(&ctx);
     let handle = BackendHandle::fake(FakeConfig::maxima()).0;
     app.switch_backend(BackendId::Maxima, handle);
-    let size = egui::vec2(360.0, 3200.0);
+    let size = egui::vec2(360.0, 6400.0);
     let texts = render_help_rail(&ctx, &mut app, size, vec![]);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
     let note = all
@@ -7729,7 +7729,7 @@ fn pari_gp_capability_pickers_next_steps_inline_help_and_quick_fixes() {
     let mut app = LocalCasApp::test_app(&ctx);
     let handle = BackendHandle::fake(FakeConfig::pari_gp()).0;
     app.switch_backend(BackendId::PariGp, handle);
-    let size = egui::vec2(360.0, 3200.0);
+    let size = egui::vec2(360.0, 6400.0);
     let texts = render_help_rail(&ctx, &mut app, size, vec![]);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
     let note = all
@@ -8445,7 +8445,7 @@ fn octave_manifest_capability_diagnostics_pickers_quick_fixes_and_layouts() {
     )
     .0;
     app.switch_backend(octave, handle);
-    let size = egui::vec2(360.0, 3200.0);
+    let size = egui::vec2(360.0, 6400.0);
     let texts = render_help_rail(&ctx, &mut app, size, vec![]);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
     let note = all
@@ -8996,7 +8996,7 @@ fn custom_manifest_backend_settings_persistence_provenance_constants_and_layouts
 
     // Help rail note uses manifest metadata and mentions the manifest catalog.
     app.help_open = true;
-    let texts = render_help_rail(&ctx, &mut app, egui::vec2(360.0, 3200.0), vec![]);
+    let texts = render_help_rail(&ctx, &mut app, egui::vec2(360.0, 6400.0), vec![]);
     let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
     assert!(
         all.iter()

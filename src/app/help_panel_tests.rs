@@ -458,6 +458,16 @@ fn help_panel_quick_start_documents_backend_dropdown_and_discovery() {
         "bounded, argv-only, no shell, and offline",
         "require restart",
         "raw ids",
+        "GNU Octave",
+        "GNU Octave executable",
+        "LOCALCAS_OCTAVE_PATH",
+        "LOCALCAS_OCTAVE_VERSION",
+        "LOCALCAS_OCTAVE_TIMEOUT_MS",
+        "octave_path",
+        "Copy Octave",
+        "src/cas/manifests/octave.toml",
+        "src/cas/worker/octave_worker.py",
+        "Physical constants are unavailable in the GNU Octave backend",
     ] {
         assert!(
             note.contains(needle),
@@ -616,7 +626,7 @@ fn help_panel_offers_constants_catalog_action_next_to_collections() {
     let ctx = egui::Context::default();
     let context = HelpContext::new("quick_start");
     let mut actions = HelpActions::default();
-    let size = egui::vec2(320.0, 3200.0);
+    let size = egui::vec2(320.0, 6400.0);
     let texts = help_panel_texts_sized(&ctx, &context, &mut actions, size, vec![]);
     for label in ["Browse examples", "Formula collection", "Constants catalog"] {
         assert!(
@@ -661,7 +671,7 @@ fn help_panel_offers_guide_reference_action() {
     let ctx = egui::Context::default();
     let context = HelpContext::new("quick_start");
     let mut actions = HelpActions::default();
-    let size = egui::vec2(320.0, 3200.0);
+    let size = egui::vec2(320.0, 6400.0);
     let texts = help_panel_texts_sized(&ctx, &context, &mut actions, size, vec![]);
     for label in [
         "Browse examples",

@@ -25,7 +25,23 @@ Single-context layout: root `GLOSSARY.md` and `docs/adr/` when they exist. See `
 Backend definitions are TOML manifests validated by `src/cas/manifest.rs`
 (`SCHEMA_VERSION = 2`, strict unknown-key rejection with TOML path and
 line/column diagnostics). The canonical built-in manifests live in
-`src/cas/manifests/{sage,sympy,maxima,qalculate,pari_gp}.toml`.
+`src/cas/manifests/{sage,sympy,maxima,qalculate,pari_gp,octave}.toml`. The
+GNU Octave built-in is manifest id `octave` loaded as `BackendId::Custom("octave")`
+with `lowering = "manifest"` and embedded proxy `src/cas/worker/octave_worker.py`
+(no hardcoded `BackendId` variant, UI branch, or per-backend Rust lowering
+module); the generic lowering capability check allows numeric-only backends
+(expression/assignment and integer/division literals with `numeric_evaluation`
+while constant declarations still require `symbolic_evaluation`). Its
+discovery uses Python 3 probe candidates plus `[discovery.target]`
+`octave-cli --version` validation (`GNU Octave` marker), override key
+`octave_path`, `LOCALCAS_OCTAVE_PATH`/`LOCALCAS_OCTAVE_VERSION`, and the proxy
+enforces `LOCALCAS_OCTAVE_TIMEOUT_MS` (default `5000` ms) with
+kill/restart/replay. Capabilities are honest: numeric evaluation, matrices,
+vectors, complex numbers, session assignments, and replay; no symbolic
+evaluation, exact rationals, calculus, solve, ODE/PDE, combinatorics,
+distributions, statistics, transforms, units/conversions, physical constants,
+plots, raw code, or advanced helpers; `[catalog] kind = "none"` returns the
+friendly GNU Octave unavailable note with no stale rows.
 
 - **Runtime roles**: `src/cas/registry.rs` loads built-ins plus user manifests
   from `$XDG_CONFIG_HOME/localcas/manifests` (`config_dir()/manifests`, sorted
@@ -33,10 +49,11 @@ line/column diagnostics). The canonical built-in manifests live in
   provides generic discovery, launch specs, and `BackendHandle` construction;
   `src/cas/worker.rs` is the shared JSON-lines supervisor.
   `src/cas/manifest.rs`/`src/cas/lowering.rs` dispatch lowering by manifest
-  `[syntax]` mode: custom manifests use the generic `manifest` engine, while
-  built-ins explicitly use `lowering = "builtin_adapter"` with an adapter
-  matching their built-in id as a documented transitional escape hatch for
-  complex built-in lowering/normalization quirks.
+  `[syntax]` mode: custom manifests and the built-in GNU Octave manifest use
+  the generic `manifest` engine, while the five core built-ins explicitly use
+  `lowering = "builtin_adapter"` with an adapter matching their built-in id as
+  a documented transitional escape hatch for complex built-in lowering/
+  normalization quirks.
 - **User manifests**: user manifests cannot shadow built-in ids, duplicate
   another user id, or reuse another manifest `override_key`. Invalid files,
   reserved/duplicate ids, and override-key collisions are collected per file
@@ -83,8 +100,9 @@ line/column diagnostics). The canonical built-in manifests live in
 
 - **Settings selector**: `src/app/chrome.rs` renders the **CAS backend** dropdown
   (`egui::ComboBox`, stable id `localcas_settings_cas_backend`) from
-  `BackendRegistry.manifests()` in registry order (five built-ins, then user
-  manifests sorted by file name). Options are `label — status` with
+  `BackendRegistry.manifests()` in registry order (six built-ins: `sage`,
+  `sympy`, `maxima`, `qalculate`, `pari_gp`, then the built-in GNU Octave
+  manifest `octave`; then user manifests sorted by file name). Options are `label — status` with
   `Checking…`, `Available`, the discovered version, or `Unavailable`; hover
   tooltips show full detail/error, the selected detail line below shows
   `version — detail`/`Available — detail`/`Unavailable — <error>`/`Checking…`,
@@ -111,38 +129,41 @@ line/column diagnostics). The canonical built-in manifests live in
 
 ## Build and test
 
-Fast default suite (routine development; does not launch real Sage, SymPy, Maxima, Qalculate!, or PARI/GP `gp`):
+Fast default suite (routine development; does not launch real Sage, SymPy, Maxima, Qalculate!, PARI/GP `gp`, or GNU Octave `octave-cli`):
 
 - `cargo build`
 - `cargo test`
 - `cargo fmt --all -- --check`
 - `cargo clippy --all-targets -- -D warnings`
 
-Full suite (real Sage, SymPy, Maxima, Qalculate!, and PARI/GP integration tests; required before commit/merge/PR —
+Full suite (real Sage, SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave integration tests; required before commit/merge/PR —
 interpreter startup dominates test time, so the default `cargo test` gates the
 `worker_protocol` and `sage_bridge` targets behind `sage-tests`,
 `sympy_backend` behind `sympy-tests`, `maxima_backend` behind
-`maxima-tests`, `qalculate_backend` behind `qalculate-tests`, and
-`pari_backend` behind `pari-tests`; the default fast suite never launches
-`qalc` or `gp`):
+`maxima-tests`, `qalculate_backend` behind `qalculate-tests`,
+`pari_backend` behind `pari-tests`, and `octave_backend` behind
+`octave-tests`; the default fast suite never launches `qalc`, `gp`, or
+`octave-cli`):
 
-- `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests`
-- `CARGO_BUILD_JOBS=$(nproc) cargo test --features sympy-tests`
-- `CARGO_BUILD_JOBS=$(nproc) cargo test --features maxima-tests`
-- `CARGO_BUILD_JOBS=$(nproc) cargo test --features qalculate-tests`
-- `CARGO_BUILD_JOBS=$(nproc) cargo test --features pari-tests`
-- `CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features sage-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features sympy-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features maxima-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features qalculate-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features pari-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features octave-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests`
 - `cargo fmt --all -- --check`
-- `cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests -- -D warnings`
+- `cargo clippy --all-targets --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -D warnings`
 
-Targeted real-Sage, SymPy, Maxima, Qalculate!, and PARI/GP runs:
+Targeted real-Sage, SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave runs:
 
-- `cargo test --test worker_protocol --features sage-tests`
-- `cargo test --test sage_bridge --features sage-tests`
-- `cargo test --test sympy_backend --features sympy-tests`
-- `cargo test --test maxima_backend --features maxima-tests`
-- `cargo test --test qalculate_backend --features qalculate-tests`
-- `cargo test --test pari_backend --features pari-tests`
+- `cargo test --offline --test worker_protocol --features sage-tests`
+- `cargo test --offline --test sage_bridge --features sage-tests`
+- `cargo test --offline --test sympy_backend --features sympy-tests`
+- `cargo test --offline --test maxima_backend --features maxima-tests`
+- `cargo test --offline --test qalculate_backend --features qalculate-tests`
+- `cargo test --offline --test pari_backend --features pari-tests`
+- `cargo test --offline --test octave_backend --features octave-tests`
 
 ## Execution pipeline
 
