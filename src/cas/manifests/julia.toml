@@ -1,0 +1,167 @@
+schema_version = 2
+
+[backend]
+id = "julia"
+display_name = "Julia"
+code_label = "Julia"
+error_label = "Julia error"
+override_key = "julia_path"
+override_env = "LOCALCAS_JULIA_PATH"
+raw_code_label = "raw Julia code"
+thread_prefix = "julia"
+
+[discovery]
+mode = "python_probe"
+probe = "import subprocess, sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)"
+missing_interpreter_error = "no Python 3 interpreter able to launch the Julia proxy was found; install Python 3; tried: {failures}"
+discovery_error = "failed to find a Julia interpreter: {err}"
+
+[[discovery.candidates]]
+program = "python3"
+
+[[discovery.candidates]]
+program = "python"
+
+[[discovery.candidates]]
+program = "/usr/bin/python"
+
+# Schema v2 discovery target validates `julia --version` (stdout) with the
+# lowercase `julia` marker (`julia version 1.12.3`) and binds the executable/
+# version environment for the embedded proxy worker.
+[discovery.target]
+program_candidates = ["julia", "/usr/bin/julia"]
+version_args = ["--version"]
+version_marker = "julia"
+probe_timeout_secs = 5
+version_source = "stdout"
+program_env = "LOCALCAS_JULIA_PATH"
+version_env = "LOCALCAS_JULIA_VERSION"
+missing_error = "failed to find a Julia interpreter: Julia not found — check Settings (Julia executable); install Julia (for example via juliaup) or set an override path in Settings; tried: {failures}"
+command_label = "julia"
+override_error = "failed to find a Julia interpreter at `{path}`: {err}; Julia not found — check Settings (Julia executable); install Julia or set a valid override path in Settings"
+
+[worker]
+protocol = "json_lines"
+embedded_script = "src/cas/worker/julia_worker.py"
+startup_timeout_secs = 60
+args = []
+spawn_error = "failed to start Julia proxy worker: failed to spawn worker with {program}: {err}; install Python 3 or check the Julia executable override in Settings (Julia executable)"
+
+[capabilities]
+cancellation_strategy = "kill_and_replay"
+symbolic_evaluation = false
+numeric_evaluation = true
+exact_rationals = true
+calculus = false
+matrices = true
+solve = false
+odes = false
+pdes = false
+vectors = true
+complex = true
+combinatorics = true
+distributions = false
+statistics = false
+transforms = false
+units_conversions = false
+physical_constants = false
+plots = false
+raw_code = false
+session_assignments = true
+replay = true
+advanced_helpers = false
+
+[catalog]
+kind = "none"
+
+[syntax]
+lowering = "manifest"
+raw_prefix = "julia:"
+assignment_template = "{name} = {value}"
+# Schema v2 requires constant_template even though constant declarations are
+# rejected by the symbolic_evaluation capability check before reaching it.
+constant_template = "const({name})"
+call_template = "{name}({args})"
+equation_operator = "=="
+add_operator = "+"
+subtract_operator = "-"
+multiply_operator = "*"
+divide_operator = "/"
+# Friendly `/` over statically exact integer/rational arithmetic uses Julia's
+# exact rational operator; variables, decimals, and calls keep floating `/`.
+exact_divide_operator = "//"
+power_operator = "^"
+cross_template = "cross({lhs}, {rhs})"
+factorial_template = "factorial(big({expr}))"
+physical_constant_template = "physical_constant('{name}')"
+vector_template = "[{args}]"
+matrix_template = "[{rows}]"
+matrix_row_template = "{cells}"
+matrix_row_separator = "; "
+# Julia matrix literals reject comma-separated cells (`[1, 2; 3, 4]` is a
+# syntax error); space-separated cells (`[1 2; 3 4]`) are required.
+matrix_cell_separator = " "
+
+[syntax.constants]
+pi = "pi"
+e = "exp(1)"
+i = "im"
+I = "im"
+inf = "Inf"
+oo = "Inf"
+infinity = "Inf"
+
+[syntax.functions]
+sin = "sin({args})"
+cos = "cos({args})"
+tan = "tan({args})"
+cot = "cot({args})"
+sec = "sec({args})"
+csc = "csc({args})"
+asin = "asin({args})"
+arcsin = "asin({args})"
+acos = "acos({args})"
+arccos = "acos({args})"
+atan = "atan({args})"
+arctan = "atan({args})"
+sinh = "sinh({args})"
+cosh = "cosh({args})"
+tanh = "tanh({args})"
+asinh = "asinh({args})"
+acosh = "acosh({args})"
+atanh = "atanh({args})"
+ln = "log({0})"
+# Julia binary `log(base, x)` has reversed arguments; positional arity rejects
+# binary `log(x, base)` instead of mis-lowering it.
+log = "log({0})"
+exp = "exp({args})"
+sqrt = "sqrt({args})"
+abs = "abs({args})"
+round = "round({args})"
+floor = "floor({args})"
+ceil = "ceil({args})"
+sign = "sign({args})"
+sgn = "sign({args})"
+conjugate = "conj({args})"
+conj = "conj({args})"
+real_part = "real({args})"
+re = "real({args})"
+imag_part = "imag({args})"
+im = "imag({args})"
+arg = "angle({args})"
+# Outer parentheses keep friendly calls atomic in `1/polar(...)` and
+# `polar(...)^2`; inner parentheses keep compound operands from misbinding.
+polar = "(({0})*exp(im*({1})))"
+rect = "(({0})*cos({1})+im*({0})*sin({1}))"
+det = "det({args})"
+transpose = "transpose({args})"
+inverse = "inv({args})"
+rank = "rank({args})"
+trace = "tr({args})"
+eigenvalues = "eigvals({args})"
+dot = "dot({args})"
+cross = "cross({args})"
+norm = "norm({args})"
+factorial = "factorial(big({0}))"
+binom = "binomial(big({0}), {1})"
+choose = "binomial(big({0}), {1})"

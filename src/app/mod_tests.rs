@@ -7912,7 +7912,7 @@ fn octave_manifest_settings_discovery_override_persistence_and_status() {
     app.config_dir = config.clone();
     wait_for_app_discovery(&mut app);
 
-    assert_eq!(app.registry.len(), 6);
+    assert_eq!(app.registry.len(), 7);
     let order: Vec<String> = app
         .registry
         .manifests()
@@ -7921,7 +7921,15 @@ fn octave_manifest_settings_discovery_override_persistence_and_status() {
         .collect();
     assert_eq!(
         order,
-        vec!["sage", "sympy", "maxima", "qalculate", "pari_gp", "octave"]
+        vec![
+            "sage",
+            "sympy",
+            "maxima",
+            "qalculate",
+            "pari_gp",
+            "octave",
+            "julia"
+        ]
     );
     assert_eq!(
         app.availability_for(octave, None),
@@ -9137,7 +9145,7 @@ fn user_manifest_load_errors_surface_in_header_settings_and_help_without_blockin
     );
     let registry = load_app_registry(&config);
     assert_eq!(registry.user_errors().len(), 1);
-    assert_eq!(registry.len(), 6, "valid builtins remain available");
+    assert_eq!(registry.len(), 7, "valid builtins remain available");
 
     let mut app = LocalCasApp::test_app(&ctx);
     app.config_dir = config.clone();
@@ -10224,7 +10232,7 @@ fn add_backend_config_dir_reports_per_file_errors_and_rejects_unsafe_scripts() {
             && error.message.contains("without control characters")));
     assert_eq!(
         registry.len(),
-        7,
+        8,
         "valid builtins and fixture remain loaded"
     );
     assert!(registry

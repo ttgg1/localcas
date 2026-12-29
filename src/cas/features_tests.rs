@@ -603,3 +603,132 @@ fn capability_aware_classification_matches_numeric_only_manifest_rules() {
         "Maxima must not claim asinh support"
     );
 }
+
+#[test]
+fn capability_aware_classification_matches_julia_manifest_rules() {
+    let manifest = crate::cas::load_manifest(crate::cas::JULIA_MANIFEST_TOML)
+        .expect("julia manifest validates");
+    let id = BackendId::custom("julia").expect("julia id");
+    let caps = manifest.capabilities.to_backend_capabilities(id);
+
+    let expression = required_features_for_capabilities("x/2", &caps).expect("expression");
+    assert!(expression.contains(&BackendFeature::NumericEvaluation));
+    assert!(expression.contains(&BackendFeature::ExactRationals));
+    assert!(!expression.contains(&BackendFeature::SymbolicEvaluation));
+
+    let division = required_features_for_capabilities("1/2", &caps).expect("division");
+    assert!(division.contains(&BackendFeature::ExactRationals));
+    assert!(division.contains(&BackendFeature::NumericEvaluation));
+    assert!(!division.contains(&BackendFeature::SymbolicEvaluation));
+
+    let assignment = required_features_for_capabilities("x = 1/3", &caps).expect("assignment");
+    assert!(assignment.contains(&BackendFeature::NumericEvaluation));
+    assert!(assignment.contains(&BackendFeature::ExactRationals));
+    assert!(assignment.contains(&BackendFeature::SessionAssignments));
+    assert!(assignment.contains(&BackendFeature::Replay));
+    assert!(!assignment.contains(&BackendFeature::SymbolicEvaluation));
+
+    for input in [
+        "1 + 2*3",
+        "1/3",
+        "1.5",
+        "x = 4",
+        "r = 1/3",
+        "2x + 1",
+        "pi",
+        "e",
+        "i^2",
+        "sin(pi/2)",
+        "log(x)",
+        "ln(x)",
+        "round(2.5)",
+        "floor(2.5)",
+        "ceil(2.5)",
+        "sign(-2)",
+        "sgn(-2)",
+        "asinh(1)",
+        "acosh(2)",
+        "atanh(1/2)",
+        "conjugate(3 + 4i)",
+        "[1, 2, 3]",
+        "[[1, 2], [3, 4]]",
+        "det([[1, 2], [3, 4]])",
+        "transpose([[1, 2], [3, 4]])",
+        "inverse([[1, 2], [3, 4]])",
+        "rank([[1, 2], [3, 4]])",
+        "trace([[1, 2], [3, 4]])",
+        "eigenvalues([[1, 2], [3, 4]])",
+        "dot([1, 2, 3], [4, 5, 6])",
+        "cross([1, 2, 3], [4, 5, 6])",
+        "norm([3, 4])",
+        "5!",
+        "factorial(5)",
+        "binom(5, 2)",
+        "choose(5, 2)",
+    ] {
+        let required = required_features_for_capabilities(input, &caps)
+            .unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        let missing = missing_features(&caps, &required);
+        assert!(missing.is_empty(), "{input}: {missing:?} ({required:?})");
+    }
+
+    for (input, expected) in [
+        ("phi = const", BackendFeature::SymbolicEvaluation),
+        ("int x dx", BackendFeature::Calculus),
+        ("solve(x^2 = 4, x)", BackendFeature::Solve),
+        ("y' == k*y", BackendFeature::Odes),
+        ("u_t + c*u_x == 0", BackendFeature::Pdes),
+        ("normal(0, 1, x)", BackendFeature::Distributions),
+        ("mean([1, 2])", BackendFeature::Statistics),
+        ("laplace(1, t, s)", BackendFeature::Transforms),
+        ("5 m", BackendFeature::UnitsConversions),
+        ("5 m to ft", BackendFeature::UnitsConversions),
+        ("#c", BackendFeature::PhysicalConstants),
+        ("plot x^2 0 2", BackendFeature::Plots),
+        ("sage: 1 + 1", BackendFeature::RawCode),
+        ("foo(x)", BackendFeature::AdvancedHelpers),
+        ("steps(int x^2 dx)", BackendFeature::AdvancedHelpers),
+    ] {
+        let required = required_features_for_capabilities(input, &caps)
+            .unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        let missing = missing_features(&caps, &required);
+        assert!(
+            missing.contains(&expected),
+            "{input}: expected missing {expected:?} in {missing:?} ({required:?})"
+        );
+        let message = caps.unsupported_message_with_backend_name(expected, "Julia");
+        assert!(message.contains("Julia"), "{message}");
+        assert!(message.contains("SageMath"), "{message}");
+        assert!(message.contains("Settings"), "{message}");
+    }
+
+    // Disabling exact rationals shifts division to the numeric feature while
+    // keeping the same Julia capability decision.
+    let exact_off_manifest = crate::cas::load_manifest(
+        &crate::cas::JULIA_MANIFEST_TOML
+            .replace("exact_rationals = true", "exact_rationals = false"),
+    )
+    .expect("julia exact-off manifest");
+    let exact_off_caps = exact_off_manifest.capabilities.to_backend_capabilities(id);
+    let division = required_features_for_capabilities("1/3", &exact_off_caps).expect("division");
+    assert!(division.contains(&BackendFeature::NumericEvaluation));
+    assert!(!division.contains(&BackendFeature::ExactRationals));
+    assert!(missing_features(&exact_off_caps, &division).is_empty());
+
+    // Existing backends keep their previous classifications.
+    let neutral = features("x + 1");
+    assert!(neutral.contains(&BackendFeature::SymbolicEvaluation));
+    assert!(!neutral.contains(&BackendFeature::NumericEvaluation));
+    let neutral_div = features("1/2");
+    assert!(neutral_div.contains(&BackendFeature::ExactRationals));
+    assert!(!neutral_div.contains(&BackendFeature::NumericEvaluation));
+    let sympy = BackendCapabilities::sympy();
+    for input in ["1/2", "x^2 + 1", "sin(x)", "det([[1,2],[3,4]])", "n!"] {
+        let required = required_features_for_capabilities(input, &sympy)
+            .unwrap_or_else(|diags| panic!("{input}: {diags:?}"));
+        assert!(
+            missing_features(&sympy, &required).is_empty(),
+            "SymPy classification changed for {input}: {required:?}"
+        );
+    }
+}

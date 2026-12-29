@@ -48,10 +48,10 @@ pub use manifest::{
     LoweringKind, ManifestCandidate, ManifestCapabilities, ManifestDirectoryLoad, ManifestError,
     ManifestFileError, ManifestLowering, NormalizationRule, OneshotConfig, OneshotInputMode,
     OneshotLineEndings, OutputFraming, SyntaxMapping, Template, VersionSource, WorkerConfig,
-    WorkerEntryPoint, WorkerProtocol, MAXIMA_MANIFEST_TOML, MAX_EXTERNAL_CATALOG_BYTES,
-    MAX_EXTERNAL_CATALOG_ENTRIES, MAX_WORKER_OUTPUT_RULES, OCTAVE_MANIFEST_TOML,
-    PARI_GP_MANIFEST_TOML, QALCULATE_MANIFEST_TOML, SAGE_MANIFEST_TOML, SCHEMA_VERSION,
-    SYMPY_MANIFEST_TOML,
+    WorkerEntryPoint, WorkerProtocol, JULIA_MANIFEST_TOML, MAXIMA_MANIFEST_TOML,
+    MAX_EXTERNAL_CATALOG_BYTES, MAX_EXTERNAL_CATALOG_ENTRIES, MAX_WORKER_OUTPUT_RULES,
+    OCTAVE_MANIFEST_TOML, PARI_GP_MANIFEST_TOML, QALCULATE_MANIFEST_TOML, SAGE_MANIFEST_TOML,
+    SCHEMA_VERSION, SYMPY_MANIFEST_TOML,
 };
 pub use manifest_runtime::{
     discover_manifest, discover_manifest_interpreter, discover_manifest_target,
