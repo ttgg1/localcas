@@ -17,6 +17,7 @@ const REQUIRED_TOPICS: &[&str] = &[
     "ode-pde-transforms",
     "raw-sage-and-diagnostics",
     "browser-settings-export",
+    "cli-and-stdio-protocol",
 ];
 
 #[test]
@@ -3603,5 +3604,111 @@ fn guides_document_interactive_plot_window_parameters_resampling_and_fallback() 
                 "{path} still contains stale interactive plot wording {needle:?}"
             );
         }
+    }
+}
+
+#[test]
+fn guide_documents_cli_and_stdio_protocol_contract() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let guide = normalize(include_str!("../../docs/guide/cli-and-stdio-protocol.md"));
+    for needle in [
+        "localcas eval",
+        "localcas backends",
+        "localcas check",
+        "localcas serve --stdio",
+        "--backend",
+        "--python",
+        "--executable",
+        "--timeout-ms",
+        "--max-output-bytes",
+        "--json",
+        "`--python` and `--executable` are mutually exclusive aliases",
+        "exit codes",
+        "`0` success",
+        "`1` evaluation",
+        "`2` usage",
+        "`3` backend unavailable",
+        "defaults to `30000`",
+        "minimum `1`",
+        "defaults to `1048576`",
+        "minimum of `1024`",
+        "about `613` bytes",
+        "`1048576` bytes",
+        "protocol v1",
+        "hello",
+        "ready",
+        "protocol_version",
+        "eval",
+        "cancel",
+        "capabilities",
+        "shutdown",
+        "eof",
+        "extensible",
+        "duplicate pending id",
+        "one completion",
+        "u64::max",
+        "parse",
+        "unsupported",
+        "backend",
+        "timeout",
+        "oversized",
+        "cancelled",
+        "protocol",
+        "strict stdout framing",
+        "protocol output only",
+        "stderr",
+        "no banners, prompts, progress indicators, ansi escapes, or log lines",
+        "never initialize the gui",
+        "settings.json",
+        "history.json",
+        "usage.json",
+        "plot_data",
+        "network",
+        "temporary plot directory",
+        "cleaned up on exit",
+        "built-in `sage` and `sympy`",
+        "--stdio` is required",
+        "clap argument errors",
+        "human-readable stderr",
+        "even when `--json` is present",
+        "echoes the requested `--backend` value verbatim",
+        "one-shot",
+        "cli_stdio",
+        "cli_serve",
+        "cli_version",
+        "install_script",
+        "cli_sage",
+        "cli_sympy",
+        "sage-tests",
+        "sympy-tests",
+        "fake worker",
+        "max-output-bytes` below `1024`",
+        "timeout-ms` below `1`",
+    ] {
+        assert!(
+            guide.contains(needle),
+            "CLI guide missing documentation needle {needle:?}"
+        );
+    }
+
+    for stale in [
+        "minimum `256`",
+        "minimum 256",
+        "serve accepts custom manifests",
+        "serve allows custom backends",
+        "clap argument errors print json",
+        "clap errors emit json",
+        "failure envelope uses the resolved backend id",
+    ] {
+        assert!(
+            !guide.contains(stale),
+            "CLI guide contains stale or overclaimed wording {stale:?}"
+        );
     }
 }

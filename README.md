@@ -181,6 +181,7 @@ network access is used.
   - [From source](#from-source)
   - [Uninstall](#uninstall)
 - [Run from source](#run-from-source)
+- [CLI and stdio protocol](#cli-and-stdio-protocol)
 - [Notation cheat-sheet](#notation-cheat-sheet)
 - [Examples & Formulas browser](#examples--formulas-browser)
 - [Guide and reference](#guide-and-reference)
@@ -1510,6 +1511,256 @@ The app opens a native desktop window. Calculations run in a background worker
 process for the active CAS backend, so the UI stays responsive while the
 backend computes.
 
+## CLI and stdio protocol
+
+Running `localcas` with no arguments launches the GUI as before. Any arguments
+dispatch the headless CLI built with the pinned `clap` dependency
+(`clap = "=4.6.7"`, `default-features = false`, features `std`, `derive`,
+`help`, `usage`, `error-context`, `suggestions`) declared in `Cargo.toml` and
+`Cargo.lock`; it introduces no network access and all builds/tests run
+`--offline`. `localcas --version` and `localcas -V` print exactly
+`localcas 0.1.0` to stdout, exit `0`, write empty stderr, and work without a
+display; `localcas --help` lists the subcommands.
+
+The CLI reuses the existing friendly `mathlang` parser/lowering, backend
+manifest registry and discovery, worker supervisor, cancellation/kill/restart/
+replay, and capability metadata for SageMath, SymPy, Maxima, Qalculate!,
+PARI/GP, GNU Octave, Julia, and custom user manifests. It is not a second
+parser or solver. CLI paths never initialize the GUI, never read or write GUI
+`settings.json`, `history.json`, `usage.json`, or `plot_data` caches, and use
+no network access. One-shot `eval`, `backends`, and `check` may load user manifests from
+`$XDG_CONFIG_HOME/localcas/manifests` read-only (a missing directory is normal);
+`serve --stdio` accepts only the built-in `sage` and `sympy` backends.
+
+### One-shot commands
+
+```sh
+localcas eval "1 + 1"
+localcas eval "1 + 1" --backend sympy --json
+localcas backends
+localcas backends --backend sage --python /path/to/python --json
+localcas check "int x^2 dx"
+localcas serve --stdio --backend sage --timeout-ms 30000
+```
+
+- `localcas eval <EXPRESSION> [--backend <ID>] [--python <PATH> | --executable <PATH>] [--timeout-ms <MS>] [--json]`
+  parses, lowers, and evaluates one expression in a temporary worker session.
+  Defaults are `--backend sage` and `--timeout-ms 30000` (minimum `1`); the
+  positional expression accepts hyphen-leading values. Human mode prints
+  successful result text to stdout (non-empty `text`, else `latex`, else
+  `stdout`) and failures to stderr as `<kind>: <message>`. `--json` prints one
+  stable JSON envelope to stdout for both success and failure while preserving
+  the nonzero exit code. A success envelope uses the resolved backend id:
+  `{"ok":true,"backend":"sage","result":{"latex":"2","text":"2","stdout":"","stderr":"","image_path":null,"plot_data":null}}`.
+  A failure envelope echoes the requested `--backend` value verbatim in
+  `backend` (here for `eval`/`check`): `{"ok":false,"backend":"sage","error":{"kind":"parse","message":"expected expression, found end of input"}}`.
+- `localcas backends [--backend <ID>] [--python <PATH> | --executable <PATH>] [--json]`
+  lists the seven built-ins (`sage`, `sympy`, `maxima`, `qalculate`,
+  `pari_gp`, `octave`, `julia`) plus valid user manifests. It runs bounded
+  discovery probes only and never spawns workers; unavailable backends remain
+  listed with `availability: "unavailable"` and an `error`, and the command
+  still exits `0`. Unknown `--backend` exits `2`.
+- `localcas check <EXPRESSION> [--backend <ID>] [--json]` parses and lowers one
+  expression without discovery or worker launch; it has no interpreter
+  override flags. Human mode prints `valid: <display>` or a stderr error;
+  `--json` prints `{"ok":true,"backend":"sage","valid":true,"result":{"input":"1 + 1","code":"1+1","display":"1+1","latex":"1 + 1","kind":"Expression"}}`
+  or `{"ok":false,"backend":"sage","valid":false,"error":{"kind":"parse","message":"..."}}`.
+- `--python` and `--executable` are mutually exclusive aliases mapping to the
+  selected manifest's `override_exe` when the manifest uses an override;
+  invalid paths fail cleanly through manifest discovery rather than shell
+  interpolation.
+
+### Persistent stdio server (`serve --stdio`)
+
+```sh
+localcas serve --stdio [--backend sage|sympy] [--python <PATH> | --executable <PATH>] \
+  [--timeout-ms <MS>] [--max-output-bytes <BYTES>]
+```
+
+- `--stdio` is required. `--backend` defaults to `sage` and is restricted to
+  the built-in `sage` or `sympy` manifests; other built-ins and custom ids are
+  rejected with exit `2` and a stderr diagnostic.
+- `--timeout-ms` defaults to `30000` (minimum `1`) and bounds each evaluation.
+- `--max-output-bytes` defaults to `1048576` (1 MiB) with a minimum of `1024`;
+  the minimum exists so the `ready`/`capabilities` envelope with the
+  serialized capability set (about `613` bytes) always fits. Response lines
+  include the trailing newline in this cap.
+- Strict stdout framing: stdout carries protocol output only, one JSON object
+  per line, flushed per line. Diagnostics, startup errors, replay warnings, and
+  backend error notes go to stderr; there are no banners, prompts, progress
+  indicators, ANSI escapes, or log lines on stdout.
+- The server uses built-in manifests only and a unique temporary plot directory
+  under the system temp directory that is cleaned up on exit. It reads no GUI
+  settings, history, usage, or plot cache and makes no network requests.
+
+### Exit codes
+
+- `0`: success, clean EOF, or clean `shutdown`.
+- `1`: evaluation or check operation failure (parse, unsupported, backend
+  worker error, timeout, cancelled).
+- `2`: usage or invalid arguments, unknown backend, or protocol startup failure
+  such as an unsupported `hello` protocol version.
+- `3`: backend unavailable (discovery probe, spawn, or startup Ready failure).
+
+Clap `--help` and `--version` exit `0`. Clap argument errors print
+human-readable stderr and exit `2` even when `--json` is present; they never
+print a JSON envelope. Reachable `eval`/`backends`/`check` runtime errors with
+`--json` do emit their JSON envelopes. `serve` startup backend-unavailable
+errors write a stderr diagnostic and exit `3` without writing protocol stdout.
+
+### Protocol v1
+
+The persistent protocol is newline-delimited UTF-8 JSON: one JSON object per
+line on stdin and stdout. Request lines are strictly decoded and capped at
+`1048576` bytes (1 MiB, excluding the newline). Responses are capped by
+`--max-output-bytes` (including the newline).
+
+- Request: `{"id":<integer>,"method":"<name>","params":{...}}`; `params` is
+  optional and defaults to `{}`. Only `id`, `method`, and `params` are allowed
+  top-level fields; unknown top-level fields, wrong types, non-UTF-8 lines, and
+  malformed JSON are `protocol` errors.
+- Response envelope: success `{"id":<id>,"ok":true,"result":{...}}`; error
+  `{"id":<id|null>,"ok":false,"error":{"kind":"<kind>","message":"<string>"}}`.
+- Request ids are integers in `0..18446744073709551615` (`u64::MAX` is
+  excluded so ids never collide with the worker supervisor's internal id; the
+  server remaps client ids internally). Ids must be unique among pending
+  requests; a duplicate pending id returns a `protocol` error without
+  disturbing the original request. Each request id receives exactly one
+  completion (success or correlated error). Errors that occur before a valid
+  id can be extracted use `"id":null`.
+- Handshake: the first valid method must be `hello` with
+  `params.protocol_version` equal to the number `1`. Malformed or oversized
+  lines before `ready` return bounded errors and the server keeps waiting for a
+  valid `hello`; a valid non-`hello` request before the handshake returns a
+  `protocol` error and also keeps waiting. An unsupported, missing, or
+  wrong-typed `protocol_version` returns a `protocol` error naming version `1`
+  and then exits `2`. If the selected backend is unavailable before `ready`,
+  the server writes a stderr diagnostic and exits `3` without protocol stdout.
+- After `ready`, methods are `eval` (`params.input` string), `capabilities`,
+  `cancel` (`params.target_id` pending request id), and `shutdown`. Unknown
+  methods return `protocol` errors; `hello` after `ready` is a `protocol`
+  error. The method namespace is extensible: `method` is a string and future
+  protocol versions can add methods behind version negotiation, while v1
+  rejects unknown methods and unknown top-level request fields.
+- `eval` uses one persistent worker session, so assignments and raw session
+  state persist across requests. Parse failures return `parse`; lowering
+  failures after parse (for example unsupported features or raw code on SymPy)
+  return `unsupported`; worker failures return `backend`. Per-evaluation
+  timeout cancels the worker, returns `timeout`, ignores late worker events,
+  and keeps the server usable; kill-and-replay backends replay prior
+  assignments for later evaluations.
+- `cancel` for a pending `eval` cancels the worker request, sends a `cancelled`
+  error completion for the target id, and then sends
+  `{"type":"cancel","target_id":<target>,"cancelled":true}` to the cancel
+  request. Unknown or already-completed targets receive `cancelled:false` with
+  no extra target completion.
+- `capabilities` returns `{"type":"capabilities","capabilities":{...}}` with
+  the same capability object as `ready` (backend id, 21 capability booleans,
+  and `cancellation_strategy` `kill_and_replay` or `none`).
+- `shutdown` finalizes pending evaluations with `cancelled` error completions,
+  sends `{"type":"shutdown"}` to the shutdown request, and exits `0`. EOF on
+  stdin finalizes pending evaluations with `cancelled` completions and exits
+  `0` without a shutdown response.
+- Error kinds: `parse`, `unsupported`, `backend`, `timeout`, `oversized`,
+  `cancelled`, `protocol`.
+- Request lines over the fixed `1048576`-byte cap return an `id:null`
+  `oversized` error, discard bytes through the next newline, and keep serving.
+  Any normal response line exceeding `--max-output-bytes` (default `1048576`,
+  minimum `1024`, including newline) is replaced by a bounded `oversized` error
+  correlated to the same request id; overlong error messages are truncated
+  while preserving the error kind, then fall back to a bounded `oversized`
+  error if needed.
+
+Handshake and evaluation examples:
+
+```json
+{"id":1,"method":"hello","params":{"protocol_version":1}}
+```
+
+```json
+{"id":1,"ok":true,"result":{"type":"ready","protocol_version":1,"localcas_version":"0.1.0","backend_id":"sage","backend_version":"10.10","capabilities":{"backend":"sage","symbolic_evaluation":true,"numeric_evaluation":true,"exact_rationals":true,"calculus":true,"matrices":true,"solve":true,"odes":true,"pdes":true,"vectors":true,"complex":true,"combinatorics":true,"distributions":true,"statistics":true,"transforms":true,"units_conversions":true,"physical_constants":true,"plots":true,"raw_code":true,"session_assignments":true,"replay":true,"advanced_helpers":true,"cancellation_strategy":"kill_and_replay"}}}
+```
+
+```json
+{"id":2,"method":"eval","params":{"input":"1 + 1"}}
+```
+
+```json
+{"id":2,"ok":true,"result":{"type":"eval","latex":"2","text":"2","stdout":"","stderr":"","image_path":null,"plot_data":null}}
+```
+
+```json
+{"id":3,"ok":false,"error":{"kind":"parse","message":"expected expression, found end of input"}}
+```
+
+```json
+{"id":4,"ok":false,"error":{"kind":"unsupported","message":"unsupported by SymPy backend: plots; select SageMath in Settings for plots."}}
+```
+
+```json
+{"id":5,"ok":false,"error":{"kind":"backend","message":"boom"}}
+```
+
+```json
+{"id":6,"ok":false,"error":{"kind":"timeout","message":"evaluation timed out after 30000 ms"}}
+```
+
+```json
+{"id":7,"ok":false,"error":{"kind":"cancelled","message":"evaluation cancelled by client request"}}
+```
+
+```json
+{"id":8,"ok":false,"error":{"kind":"oversized","message":"response exceeded maximum output size of 1024 bytes"}}
+```
+
+```json
+{"id":9,"ok":false,"error":{"kind":"protocol","message":"unknown method `frobnicate`"}}
+```
+
+```json
+{"id":null,"ok":false,"error":{"kind":"protocol","message":"malformed JSON: expected ident at line 1 column 2"}}
+```
+
+```json
+{"id":10,"method":"cancel","params":{"target_id":7}}
+```
+
+```json
+{"id":7,"ok":false,"error":{"kind":"cancelled","message":"evaluation cancelled by client request"}}
+```
+
+```json
+{"id":10,"ok":true,"result":{"type":"cancel","target_id":7,"cancelled":true}}
+```
+
+```json
+{"id":11,"method":"cancel","params":{"target_id":999}}
+```
+
+```json
+{"id":11,"ok":true,"result":{"type":"cancel","target_id":999,"cancelled":false}}
+```
+
+```json
+{"id":12,"method":"capabilities"}
+```
+
+```json
+{"id":12,"ok":true,"result":{"type":"capabilities","capabilities":{"backend":"sage","symbolic_evaluation":true,"numeric_evaluation":true,"exact_rationals":true,"calculus":true,"matrices":true,"solve":true,"odes":true,"pdes":true,"vectors":true,"complex":true,"combinatorics":true,"distributions":true,"statistics":true,"transforms":true,"units_conversions":true,"physical_constants":true,"plots":true,"raw_code":true,"session_assignments":true,"replay":true,"advanced_helpers":true,"cancellation_strategy":"kill_and_replay"}}}
+```
+
+```json
+{"id":13,"method":"shutdown"}
+```
+
+```json
+{"id":13,"ok":true,"result":{"type":"shutdown"}}
+```
+
+Fast fake-worker-backed CLI tests are `cli_stdio`, `cli_serve`, and
+`cli_version`; real-backend CLI tests are gated as `cli_sage` (behind
+`sage-tests`) and `cli_sympy` (behind `sympy-tests`).
+
 ## Notation cheat-sheet
 
 Friendly input is whitespace-insensitive, single-line math. The live preview
@@ -2769,6 +3020,7 @@ Sage equivalents, pitfalls and diagnostics, and clickable examples:
 - [ODE, PDE, and transforms](docs/guide/ode-pde-transforms.md)
 - [Raw Sage and diagnostics](docs/guide/raw-sage-and-diagnostics.md)
 - [Browser, settings, and export](docs/guide/browser-settings-export.md)
+- [CLI and stdio protocol](docs/guide/cli-and-stdio-protocol.md)
 
 ## Layouts, help, and shortcuts
 
@@ -3396,15 +3648,17 @@ parameter discovery/validation/reset, debouncing/coalescing/stale response
 discard, backend error geometry clearing, cache roundtrip/corruption,
 result-card gating, all 12 schemes, Rail/Desk, narrow layouts, accessibility,
 and clipboard copy actions), and app state, plus
-the fast `cli_version` and `install_script` integration tests. The default fast
+the fast `cli_version`, `cli_stdio`, `cli_serve`, and `install_script`
+integration tests. The fake-worker-backed CLI stdio tests use a deterministic
+fake worker executable through `--python` and never launch real backends. The default fast
 suite never launches `qalc`, `gp`, `octave-cli`, `julia`, real Sage, SymPy, or Maxima tools; fixture
 workers are short-lived shell scripts and Qalculate!/PARI/GP/GNU Octave/Julia script self-tests
 inspect embedded Python source or run pure helper functions only. The real-Sage
-integration targets (`worker_protocol` and `sage_bridge`) are gated behind the
+integration targets (`worker_protocol`, `sage_bridge`, and `cli_sage`) are gated behind the
 `sage-tests` feature (including structured plot data, multi-series, parameter
 override isolation, error handling, and legacy PNG output) because Sage
 interpreter startup dominates test runtime;
-the real-SymPy integration target (`sympy_backend`) is gated behind
+the real-SymPy integration targets (`sympy_backend` and `cli_sympy`) are gated behind
 `sympy-tests`, the real-Maxima integration target (`maxima_backend`) is gated
 behind `maxima-tests`, the real-Qalculate! integration target
 (`qalculate_backend`) is gated behind `qalculate-tests`, the real-PARI/GP
@@ -3428,9 +3682,13 @@ cargo fmt --all -- --check
 cargo clippy --all-targets --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -D warnings
 ```
 
-Targeted real-Sage, SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia runs:
+Targeted fast CLI and real-Sage, SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia runs:
 
 ```sh
+cargo test --offline --test cli_stdio
+cargo test --offline --test cli_serve
+cargo test --offline --test cli_sage --features sage-tests
+cargo test --offline --test cli_sympy --features sympy-tests
 cargo test --offline --test worker_protocol --features sage-tests
 cargo test --offline --test sage_bridge --features sage-tests
 cargo test --offline --test sympy_backend --features sympy-tests
@@ -3446,7 +3704,11 @@ interpreter is found they fail with a clear message rather than being skipped.
 The `sympy_backend` integration tests skip gracefully (printing `skipping SymPy
 backend integration tests: ...` with the discovery error) when no Python
 interpreter can `import sympy`; when SymPy is present they run against the
-real local worker. The `maxima_backend` integration tests skip gracefully
+real local worker. The gated `cli_sage` and `cli_sympy` targets exercise
+one-shot `eval`/`backends`/`check` and persistent `serve --stdio` sessions
+(session assignments, cancellation/replay, shutdown, and no GUI state files)
+against real SageMath or SymPy and skip with a discovery diagnostic when that
+backend is unavailable. The `maxima_backend` integration tests skip gracefully
 (printing `skipping Maxima backend integration tests: ...` with the discovery
 error) when no Maxima executable or Python 3 proxy is discovered; when Maxima
 is present they run against the real local worker and persistent Maxima

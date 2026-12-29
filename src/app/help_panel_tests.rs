@@ -2350,3 +2350,37 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
         );
     }
 }
+
+#[test]
+fn help_panel_quick_start_documents_cli_and_stdio_protocol() {
+    let note = crate::help::quick_start()
+        .note
+        .expect("quick_start help note");
+    for needle in [
+        "Headless CLI",
+        "localcas eval",
+        "serve --stdio",
+        "protocol v1",
+        "CLI and stdio protocol guide",
+    ] {
+        assert!(
+            note.contains(needle),
+            "quick_start note missing CLI/protocol needle {needle:?}"
+        );
+    }
+
+    let ctx = egui::Context::default();
+    let context = HelpContext::new("quick_start");
+    let mut actions = HelpActions::default();
+    let mut details = HelpDetailsState::default();
+    let size = egui::vec2(360.0, 20000.0);
+    let initial = help_panel_texts_sized(&ctx, &context, &mut actions, &mut details, size, vec![]);
+    let expanded = open_details(&ctx, &context, &mut actions, &mut details, size, initial);
+    let all = joined_texts(&expanded);
+    for needle in ["localcas eval", "serve --stdio", "protocol v1"] {
+        assert!(
+            all.contains(needle),
+            "expanded quick_start Help panel missing CLI/protocol needle {needle:?}: {all}"
+        );
+    }
+}
