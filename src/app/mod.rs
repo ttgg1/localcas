@@ -566,6 +566,27 @@ impl LocalCasApp {
         }
     }
 
+    fn restore_editor_focus_after_tour(&mut self, ctx: &egui::Context) {
+        if self.settings_open {
+            return;
+        }
+        self.focus_input = true;
+        ctx.memory_mut(|memory| memory.request_focus(input::input_id()));
+    }
+
+    fn apply_tour_overlay_result(&mut self, ctx: &egui::Context, result: tour::TourOverlayResult) {
+        if result.try_demo {
+            self.apply_example(tour::TOUR_DEMO_INPUT);
+        }
+        if result.changed_state() {
+            self.restore_editor_focus_after_tour(ctx);
+            ctx.request_repaint();
+        }
+        if result.completed {
+            self.save_tour_completed();
+        }
+    }
+
     pub(super) fn start_export(&mut self, ctx: &egui::Context) {
         if !has_exportable_history(&self.session.entries) || self.export.is_running() {
             return;
@@ -591,7 +612,12 @@ impl LocalCasApp {
         }
         if tour::consume_escape(ctx, &mut self.tour) {
             self.save_tour_completed();
+            self.restore_editor_focus_after_tour(ctx);
             ctx.request_repaint();
+        }
+        if !self.settings_open {
+            let tour_result = tour::consume_shortcuts(ctx, &mut self.tour, self.settings.layout);
+            self.apply_tour_overlay_result(ctx, tour_result);
         }
         if ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::F1)) {
             self.toggle_help(available_width);
@@ -1066,16 +1092,7 @@ impl eframe::App for LocalCasApp {
             &self.tour_targets,
             &mut self.tour_callout_size,
         );
-        if overlay_result.try_demo {
-            self.apply_example(tour::TOUR_DEMO_INPUT);
-        }
-        if overlay_result.changed_state() {
-            self.focus_input = true;
-            ctx.request_repaint();
-        }
-        if overlay_result.completed {
-            self.save_tour_completed();
-        }
+        self.apply_tour_overlay_result(&ctx, overlay_result);
 
         let plot_scheme = self.active_scheme();
         let plot_now_ms = self.plot_now_ms();

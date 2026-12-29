@@ -2,6 +2,7 @@ use super::{
     backdrop_color, callout_rect, highlight_color, highlight_rect, steps_for_layout, TourState,
     TourTargets,
 };
+use crate::app::scheme::paint_row_focus;
 use crate::app::state::LayoutMode;
 
 /// Ignore sub-pixel layout jitter when deciding whether the measured callout
@@ -24,6 +25,17 @@ impl TourOverlayResult {
     pub fn changed_state(self) -> bool {
         self.acted || self.completed || self.try_demo
     }
+}
+
+fn tour_button(ui: &mut egui::Ui, enabled: bool, label: &str, tooltip: &str) -> egui::Response {
+    let response = ui
+        .add_enabled(enabled, egui::Button::new(label))
+        .on_hover_text(tooltip);
+    if response.has_focus() {
+        let corner_radius = ui.visuals().widgets.inactive.corner_radius;
+        paint_row_focus(ui, &response, response.rect, corner_radius, false);
+    }
+    response
 }
 
 /// Paint the non-interactable backdrop/highlight and the interactive callout.
@@ -102,6 +114,7 @@ pub fn tour_overlay_ui(
         });
 
     let progress = tour.progress_label(steps.len());
+    let accessible_progress = format!("Step {} of {}: {}", step_index + 1, steps.len(), step.title);
     let card_width = callout.width().max(1.0);
     let last_step = step_index + 1 >= steps.len();
     let mut back = false;
@@ -114,6 +127,8 @@ pub fn tour_overlay_ui(
         .order(egui::Order::Foreground)
         .fixed_pos(callout.min)
         .movable(false)
+        .role(egui::accesskit::Role::Region)
+        .accessible_name("Guided tour")
         .show(ctx, |ui| {
             ui.set_min_width(card_width);
             ui.set_max_width(card_width);
@@ -137,7 +152,13 @@ pub fn tour_overlay_ui(
                     ui.horizontal(|ui| {
                         ui.weak("Guided tour");
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.strong(progress.as_str());
+                            ui.strong(progress.as_str()).widget_info(|| {
+                                egui::WidgetInfo::labeled(
+                                    egui::accesskit::Role::Status,
+                                    true,
+                                    accessible_progress.as_str(),
+                                )
+                            });
                         });
                     });
                     ui.add_space(2.0);
@@ -148,12 +169,13 @@ pub fn tour_overlay_ui(
                     if let Some(demo) = step.demo_input {
                         ui.add_space(6.0);
                         ui.horizontal_wrapped(|ui| {
-                            if ui
-                                .button("Try it")
-                                .on_hover_text(
-                                    "Load the demo into the editor and focus it without running it",
-                                )
-                                .clicked()
+                            if tour_button(
+                                ui,
+                                true,
+                                "Try it",
+                                "Load the demo into the editor and focus it without running it (Alt+T)",
+                            )
+                            .clicked()
                             {
                                 try_it = true;
                             }
@@ -163,20 +185,19 @@ pub fn tour_overlay_ui(
 
                     ui.add_space(8.0);
                     ui.horizontal_wrapped(|ui| {
-                        if ui
-                            .add_enabled(step_index > 0, egui::Button::new("Back"))
+                        if tour_button(ui, step_index > 0, "Back", "Previous step (Alt+Left)")
                             .clicked()
                         {
                             back = true;
                         }
                         if last_step {
-                            if ui.button("Finish").clicked() {
+                            if tour_button(ui, true, "Finish", "Finish tour (Alt+Right)").clicked() {
                                 finish = true;
                             }
-                        } else if ui.button("Next").clicked() {
+                        } else if tour_button(ui, true, "Next", "Next step (Alt+Right)").clicked() {
                             next = true;
                         }
-                        if ui.button("Skip").clicked() {
+                        if tour_button(ui, true, "Skip", "Skip tour (Esc)").clicked() {
                             skip = true;
                         }
                     });
