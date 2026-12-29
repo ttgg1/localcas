@@ -1129,9 +1129,30 @@ fn help_panel_compact_default_shows_primary_content_and_hides_verbose_details() 
     assert!(all.contains(entry.summary), "missing summary: {all}");
     assert!(all.contains("Guided tour"), "missing Guided tour: {all}");
     assert!(all.contains("Details"), "missing Details header: {all}");
+    assert_eq!(
+        texts.iter().filter(|(text, _)| text == "Details").count(),
+        1,
+        "compact Help must render exactly one native Details disclosure: {all}"
+    );
     assert!(
         all.contains(entry.examples[0].input) && all.contains(entry.examples[1].input),
         "missing primary examples: {all}"
+    );
+    assert_eq!(
+        texts
+            .iter()
+            .filter(|(text, _)| text == entry.examples[0].input)
+            .count(),
+        1,
+        "first primary example must appear once"
+    );
+    assert_eq!(
+        texts
+            .iter()
+            .filter(|(text, _)| text == entry.examples[1].input)
+            .count(),
+        1,
+        "second primary example must appear once"
     );
     for verbosity in [
         "Syntax",
@@ -1704,6 +1725,15 @@ fn help_panel_details_exposes_accesskit_labels_expanded_state_and_keyboard_actio
         .unwrap_or_else(|| {
             panic!("Details disclosure missing from accessibility tree: {initial_labels:?}")
         });
+    assert_eq!(
+        initial_update
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == Role::DisclosureTriangle)
+            .count(),
+        1,
+        "compact Help must expose exactly one native Details disclosure"
+    );
     let details_node = initial_update
         .nodes
         .iter()
@@ -2054,4 +2084,69 @@ fn help_panel_details_resets_when_context_entry_changes() {
         !all.contains(entry.syntax[0]),
         "changed entry must start collapsed: {all}"
     );
+}
+
+#[test]
+fn compact_help_contract_and_scope_are_documented() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let agents = normalize(include_str!("../../AGENTS.md"));
+    for needle in [
+        "one native `egui::collapsingheader` **details** disclosure",
+        "primary_example_limit = 2",
+        "collapsed on first open, contextual entry/context-key change, and close/reopen",
+        "preserves expanded state for the same entry across frames and rail/desk layout switches",
+        "f1 entry selection, focus, click, example/template, and guided tour behavior stay unchanged",
+        "readable backend capability limits",
+        "no duplicate capability paragraph",
+        "does not fix narrow desk panel widths (#89)",
+    ] {
+        assert!(
+            agents.contains(needle),
+            "AGENTS.md missing compact Help contract needle {needle:?}"
+        );
+    }
+
+    let readme = normalize(include_str!("../../README.md"));
+    let getting_started = normalize(include_str!("../../docs/guide/getting-started.md"));
+    let browser = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
+    for (source, text) in [
+        ("README.md", readme),
+        ("docs/guide/getting-started.md", getting_started),
+        ("docs/guide/browser-settings-export.md", browser),
+    ] {
+        for needle in [
+            "one native **details** disclosure collapsed by default",
+            "f1 entry selection",
+            "unchanged",
+            "does not change narrow desk panel widths (#89)",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{source} missing compact Help scope needle {needle:?}"
+            );
+        }
+    }
+
+    let quick = normalize(crate::help::quick_start().note.expect("quick_start note"));
+    for needle in [
+        "category · backend",
+        "up to two contextual example buttons",
+        "no duplicate capability",
+        "resets collapsed on first open",
+        "preserves expanded state for the same entry",
+        "f1 entry selection",
+        "unchanged",
+        "does not change narrow desk panel widths (#89)",
+    ] {
+        assert!(
+            quick.contains(needle),
+            "quick_start note missing compact Help needle {needle:?}"
+        );
+    }
 }

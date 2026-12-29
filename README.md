@@ -82,11 +82,14 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   Typst may consult their own package caches if you supply a custom template
   that imports packages). See [CAS backends](#cas-backends).
 - **Typeset results and contextual help**: RaTeX-rendered LaTeX previews and
-  results, diagnostics, a cursor-aware help panel with an active-backend
-  capability note, template chips, clickable examples, a guided first-run
-  tour, backend provenance badges, and shared result-card actions (**Show
-  steps** and a wrapped **Next steps** row with derived actions and a
-  compatible-unit **Convert to…** picker).
+  results, diagnostics, a compact cursor-aware help panel (entry title,
+  concise `Category · Backend` meta line, wrapped summary, **Guided tour**,
+  and up to two contextual example buttons) with one native **Details**
+  disclosure collapsed by default for full syntax, Sage equivalent, remaining examples,
+  notes, collections, template chips, and readable backend capability limits,
+  a guided first-run tour, backend provenance badges, and shared result-card
+  actions (**Show steps** and a wrapped **Next steps** row with derived actions
+  and a compatible-unit **Convert to…** picker).
 - **In-place assist and pickers**: a quiet read-only inline help strip shows
   the recognized command, function, constant, or unit under the cursor (for
   example `mean(list) — arithmetic mean · example: mean([1, 2, 3, 4])`,
@@ -566,9 +569,10 @@ network access.
 | session replay after cancel or restart | yes | yes | yes | yes | yes | yes | yes |
 | advanced Sage-only helpers | yes | no | no | no | no | no | no |
 
-The Settings capability summary and Help panel active-backend note are derived
-from the same capability metadata as this table (GNU Octave's and Julia's
-capabilities come from their built-in manifests). SymPy, Maxima, Qalculate!,
+The Settings capability summary and the Help panel's readable capability limits
+(inside expanded **Details**) are derived from the same capability metadata as
+this table (GNU Octave's and Julia's capabilities come from their built-in
+manifests). SymPy, Maxima, Qalculate!,
 PARI/GP, GNU Octave, and Julia unavailable input fails before worker dispatch
 with diagnostics such as
 `unsupported by SymPy backend: plots; select SageMath in Settings for plots.`,
@@ -1114,15 +1118,17 @@ select SageMath in Settings for units and conversions.`
   fallback when the manifest is unavailable). Selecting an older entry after
   switching or removing a manifest
   keeps its original label, badge, and copied code.
-- The Help panel shows the active backend's manifest metadata (`backend:
-  SageMath`, `backend: SymPy`, `backend: Maxima`, `backend: Qalculate!`,
-  `backend: PARI/GP`, `backend: GNU Octave`, `backend: Julia`, or a custom
-  manifest display name/raw id) and an active capability note; for SymPy,
-  Maxima, Qalculate!, PARI/GP, GNU Octave, Julia, and custom manifests it
-  lists unavailable feature
-  families from the manifest capability table and points to SageMath in
-  Settings while retaining the existing Sage-oriented help content. Manifest
-  load errors are also surfaced in Help.
+- The Help panel's concise `Category · Backend` meta line names the active
+  backend (`Getting started · SageMath`, `Calculus · SymPy`, `Getting
+  started · Maxima`, `Getting started · Qalculate!`, `Getting started ·
+  PARI/GP`, `Getting started · GNU Octave`, `Getting started · Julia`, or a
+  custom manifest display name/raw id), and its expanded **Details**
+  disclosure shows the full readable active-backend capability limits and
+  manifest metadata; for SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, Julia,
+  and custom manifests it lists unavailable feature families from the manifest
+  capability table and points to SageMath in Settings while retaining the
+  existing Sage-oriented help content. Manifest load errors are also surfaced
+  in Help.
 
 ### TOML backend manifests
 
@@ -2381,8 +2387,9 @@ Open the non-modal, resizable **Examples & Formulas** window (titled
 **Examples, Formulas, Constants & Guide**, also documented as the
 **Examples, Formulas & Constants** browser) from the header
 **Examples** button (available in both the REPL + help rail and Calculator desk
-layouts) or from the Help panel buttons **Browse examples**, **Formula
-collection**, **Constants catalog**, and **Guide & reference**. The window is color-scheme aware,
+layouts) or from the Help panel **Details** disclosure buttons **Browse
+examples**, **Formula collection**, **Constants catalog**, and **Guide &
+reference**. The window is color-scheme aware,
 does not block calculations or the active backend worker, and its filters/selection
 survive closing the window, layout switches, and scheme changes while the app
 runs.
@@ -2417,8 +2424,10 @@ it does **not** auto-run the calculation — press Enter to evaluate.
 
 Help entries also include richer clickable example sets (Quick Start has
 varied arithmetic, integral, solve, symbolic-constant, plot, assignment, and
-raw-Sage examples), and the Help panel remains the contextual quick reference
-while typing.
+raw-Sage examples): the compact panel shows **Guided tour** plus up to two
+contextual example buttons, and **Details** contains any remaining examples
+(each example is reachable exactly once), full syntax, Sage equivalents, and
+notes. The Help panel remains the contextual quick reference while typing.
 
 ### Formulas tab
 
@@ -2527,7 +2536,7 @@ browse/search/detail.
 
 ### Constants tab
 
-The third **Constants** tab is the **Constants catalog** — reachable as the third tab in the Examples, Formulas & Constants browser opened by the header Examples button, and opened directly from the Help panel **Constants catalog** button in both Rail and Desk layouts. On SageMath and SymPy it lists the 12 **static Sage** mathematical constants
+The third **Constants** tab is the **Constants catalog** — reachable as the third tab in the Examples, Formulas & Constants browser opened by the header Examples button, and opened directly from the Help panel **Constants catalog** button inside **Details** in both Rail and Desk layouts. On SageMath and SymPy it lists the 12 **static Sage** mathematical constants
 (`pi`, `e`, imaginary unit `i`, `golden_ratio`, `euler_gamma`, `catalan`,
 `log2`, `khinchin`, `glaisher`, `twinprime`, `mertens`, and `inf` with
 `oo`/`infinity` aliases) with canonical insert name, title, LaTeX symbol,
@@ -2619,8 +2628,8 @@ The fourth **Guide** tab exposes the offline **in-app Guide** compiled into
 the binary from canonical Markdown sources under [`docs/guide/`](docs/guide/):
 no network access, no webview, and no runtime documentation file lookup. It is
 always available from the browser and opens directly from the Help panel
-**Guide & reference** button in both the REPL + help rail and Calculator desk
-layouts. The tab has a case-insensitive **Search** field (all tokens must
+**Guide & reference** button inside **Details** in both the REPL + help rail
+and Calculator desk layouts. The tab has a case-insensitive **Search** field (all tokens must
 match titles, topics, sections, body text, and example inputs), a **Topic**
 filter with **All topics**, a **virtualized** section sidebar, and a
 scheme-aware detail pane rendering headings, paragraphs, bullets, inline code
@@ -2671,8 +2680,8 @@ Localcas includes an offline **in-app Guide** compiled into the binary from
 canonical Markdown sources in [`docs/guide/`](docs/guide/) — there is no
 network access and no runtime documentation file lookup. Open the **Guide** tab
 in the Examples, Formulas & Constants browser, or use the Help panel's
-**Guide & reference** button in either the REPL + help rail or Calculator desk
-layout. The Guide has case-insensitive Search across titles, topics, sections,
+**Guide & reference** button inside **Details** in either the REPL + help rail
+or Calculator desk layout. The Guide has case-insensitive Search across titles, topics, sections,
 body text, and example inputs, a topic filter, and a section view. Fenced
 `localcas` examples are clickable and load into the editor without
 auto-running; press Enter to evaluate.
@@ -2717,24 +2726,37 @@ pending work, and help state.
   provenance badges render in the REPL + help rail history cards.
 
 The help panel shows the construct currently under the cursor (or Quick Start
-when the input is empty): meaning, syntax forms, the equivalent Sage command,
-clickable examples (they load into the input without running), **Browse
-examples**, **Formula collection**, **Constants catalog**, and **Guide &
-reference** buttons that open the Examples & Formulas browser (the Constants
-catalog button opens the Constants tab, and Guide & reference opens the Guide
-tab), and template chips that insert a snippet with the cursor in the
-first blank. The panel header shows `backend: SageMath`, `backend: SymPy`,
-`backend: Maxima`, `backend: Qalculate!`, `backend: PARI/GP`, `backend: GNU
-Octave`, or `backend: Julia`, and an
-active-backend capability note is shown for the active backend: SageMath
-reports all localcas features are supported; SymPy, Maxima, Qalculate!,
-PARI/GP, GNU Octave, and Julia list unavailable feature families and point to
-SageMath in Settings.
-Existing Sage-oriented help content stays available on all seven backends. It
-also has a **Guided tour**
-button to replay the tour. A quiet read-only inline help strip in the input
-card previews recognized command/function/constant/unit metadata while you
-type, while F1 or the Help button still opens this full panel.
+when the input is empty) in the same shared renderer for the REPL + help rail
+and Calculator desk. It opens compact: the entry title, one concise
+`Category · Backend` meta line (for example `Calculus · SageMath` or
+`Getting started · SymPy`), a wrapped summary (normal readable text, never
+truncated), primary actions (**Guided tour** plus up to two contextual example
+buttons, wrapping at narrow widths; examples load into the input without
+running), and one native **Details** disclosure collapsed by default. Expanding
+**Details** (click, or focus its header with Tab and press Enter/Space; the
+focused header has a visible focus ring/stroke and accessible expanded state)
+reveals the full syntax forms, the Sage equivalent, any remaining
+example buttons (each example appears exactly once), the entry note,
+**Browse examples**, **Formula collection**, **Constants catalog**, and
+**Guide & reference** buttons that open the Examples & Formulas browser (the
+Constants catalog button opens the Constants tab, and Guide & reference opens
+the Guide tab), template chips that insert a snippet with the cursor in the
+first blank, and the full readable backend capability limits plus manifest
+notes. The expanded support text names SageMath as supporting all localcas
+features, or lists unavailable feature families for SymPy, Maxima,
+Qalculate!, PARI/GP, GNU Octave, Julia, and custom manifests and points to
+SageMath in Settings; there is no duplicate capability paragraph outside
+**Details**.
+**Details** starts collapsed on first open, resets collapsed whenever the
+contextual entry key changes and whenever Help closes and reopens, and stays
+expanded for the same entry across frames and Rail/Desk layout switches. F1
+entry selection, example/template actions, **Guided tour**, and Esc behavior
+are unchanged. Existing Sage-oriented help content stays available on all
+seven backends, text wraps in narrow windows and follows active light/dark/
+editor color schemes, and compacting Help does not change narrow Desk panel
+widths (#89). A quiet read-only inline help strip in the input card previews
+recognized command/function/constant/unit metadata while you type, while F1 or
+the Help button still opens this full contextual Help panel.
 
 ### In-place assist and completion
 
@@ -2804,7 +2826,8 @@ type, while F1 or the Help button still opens this full panel.
   `sage:`, an assignment target, or an ordinary variable) hides it, and
   recognized names match exactly (`meanings` does not trigger `mean`). It never
   replaces the full Help panel: F1 or the Help button still opens the full
-  contextual Help panel with syntax, examples, and templates. The strip stays
+  contextual Help panel, with syntax, examples, and templates in its
+  **Details** disclosure. The strip stays
   on one line and truncates with an ellipsis in narrow windows, and works in
   both the REPL + help rail and Calculator desk layouts and active
   light/dark/editor color schemes.
@@ -2906,7 +2929,8 @@ and clamps the step index safely; changing color scheme re-themes the callout.
 | `Esc` | Dismiss the guided tour if active (persists completion); otherwise dismiss the result-card **Convert to…** picker if open (without clearing editor input or the assist popup); otherwise dismiss the assist/completion popup if open; otherwise clear input |
 | `Up` / `Down` | Move the highlighted suggestion while a popup is open; otherwise recall previous/next history input |
 | `Tab` | Open the completion/unit picker when no popup is open; accept the highlighted suggestion when a popup is open (clicking a row also accepts it) |
-| `F1` or the **Help** button | Toggle the help panel (collapses automatically on narrow windows; still toggleable) |
+| `F1` or the **Help** button | Toggle the help panel (collapses automatically on narrow windows; still toggleable); opening starts with **Details** collapsed, and closing resets it |
+| `Enter` / `Space` on focused **Details** | Expand or collapse the Help panel's **Details** disclosure |
 | `Ctrl+,` or the **Settings** button | Open Settings |
 | `Ctrl+Shift+L` | Switch layout (REPL + help rail / Calculator desk) |
 

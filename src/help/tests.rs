@@ -3430,6 +3430,113 @@ fn readme_and_guide_docs_document_guide_tab_help_entry_and_browser_title() {
 }
 
 #[test]
+fn docs_and_help_document_compact_help_details_state_and_scope() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let compact_needles = [
+        "compact",
+        "category · backend",
+        "wrapped summary",
+        "primary actions",
+        "guided tour",
+        "up to two",
+        "one native **details** disclosure collapsed by default",
+        "enter/space",
+        "visible focus",
+        "accessible expanded state",
+        "full syntax",
+        "sage equivalent",
+        "remaining examples",
+        "template chips",
+        "readable",
+        "capability limits",
+        "no duplicate capability",
+        "resets collapsed",
+        "same entry",
+        "layout switches",
+        "rail",
+        "desk",
+        "color schemes",
+        "narrow windows",
+        "f1 entry selection",
+        "unchanged",
+        "does not change narrow desk panel widths (#89)",
+    ];
+    let docs: [(&str, String); 3] = [
+        ("README.md", normalize(include_str!("../../README.md"))),
+        (
+            "docs/guide/getting-started.md",
+            normalize(include_str!("../../docs/guide/getting-started.md")),
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            normalize(include_str!("../../docs/guide/browser-settings-export.md")),
+        ),
+    ];
+    for (path, text) in &docs {
+        for needle in compact_needles {
+            assert!(
+                text.contains(needle),
+                "{path} missing compact Help documentation needle {needle:?}"
+            );
+        }
+    }
+
+    let adr = normalize(include_str!("../../docs/adr/0001-multiple-cas-backends.md"));
+    for needle in [
+        "compact help panel",
+        "category · backend",
+        "one native **details** disclosure collapsed by default",
+        "readable support note",
+        "capability limits",
+        "no duplicate capability paragraph",
+        "expanded **details**",
+    ] {
+        assert!(
+            adr.contains(needle),
+            "ADR missing compact Help documentation needle {needle:?}"
+        );
+    }
+
+    let quick = normalize(quick_start().note.expect("quick_start note"));
+    for needle in compact_needles {
+        assert!(
+            quick.contains(needle),
+            "quick_start note missing compact Help needle {needle:?}"
+        );
+    }
+
+    let stale_needles = [
+        "all help sections expanded",
+        "all sections expanded",
+        "every help section expanded",
+        "every section expanded",
+        "expanded by default",
+        "six collapsible sections",
+        "six independent collapsible",
+        "no details disclosure",
+        "backend: sagemath",
+        "backend: sympy",
+    ];
+    let mut corpus: Vec<(&str, String)> = docs.iter().map(|(p, t)| (*p, t.clone())).collect();
+    corpus.push(("docs/adr/0001-multiple-cas-backends.md", adr));
+    corpus.push(("quick_start note", quick));
+    for (path, text) in corpus {
+        for stale in stale_needles {
+            assert!(
+                !text.contains(stale),
+                "{path} still contains stale Help layout wording {stale:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn readme_documents_integration_steps_walkthrough() {
     let readme = include_str!("../../README.md");
     for needle in [
