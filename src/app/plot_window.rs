@@ -7,11 +7,11 @@ use egui_plot::{AxisHints, HLine, HoverPosition, Plot, PlotMemory, VLine};
 
 use crate::plot::{
     format_parameter_value, is_series_visible, nearest_plot_point, plot_data_to_csv_visible,
-    series_display_label, NearestPoint, PlotBounds, PlotParameter, PlotParameterDraft, PlotView,
-    PlotWindow, PlotWindows, PngFallbackStatus,
+    series_display_label, NearestPoint, PlotBounds, PlotParameter, PlotParameterDraft,
+    PlotRangeBound, PlotView, PlotWindow, PlotWindows, PngFallbackStatus,
 };
 
-use super::scheme::{color32, ColorScheme, PlotPalette};
+use super::scheme::{apply_visuals, color32, status_colors, ColorScheme, PlotPalette};
 
 /// Default native/embedded plot window size in points.
 pub const PLOT_WINDOW_DEFAULT_SIZE: [f32; 2] = [900.0, 640.0];
@@ -164,6 +164,7 @@ pub fn show_plot_window(
         return;
     };
 
+    apply_visuals(ctx, scheme);
     let viewport_id = plot_viewport_id(entry_id);
     let mut builder = egui::ViewportBuilder::default()
         .with_title(title)
@@ -181,7 +182,15 @@ pub fn show_plot_window(
             windows.close(entry_id);
             return;
         }
-        plot_window_ui(ui, windows, entry_id, scheme, now_ms);
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(color32(scheme.ui.background))
+                    .inner_margin(egui::Margin::same(8)),
+            )
+            .show(ui, |ui| {
+                plot_window_ui(ui, windows, entry_id, scheme, now_ms);
+            });
     });
 }
 
@@ -219,6 +228,14 @@ pub(crate) fn render_plot_windows_test_frame(
 
 struct WindowSnapshot {
     summary: String,
+    plot_var: String,
+    range_editable: bool,
+    range_lower_text: String,
+    range_upper_text: String,
+    range_lower_error: Option<crate::plot::ParameterValueError>,
+    range_upper_error: Option<crate::plot::ParameterValueError>,
+    range_order_error: bool,
+    range_modified: bool,
     parameters: Vec<PlotParameter>,
     drafts: Vec<PlotParameterDraft>,
     view: PlotView,
@@ -238,6 +255,14 @@ impl WindowSnapshot {
             .collect();
         Self {
             summary: window.summary(),
+            plot_var: window.spec.var.clone(),
+            range_editable: window.range_editable,
+            range_lower_text: window.range_lower_text.clone(),
+            range_upper_text: window.range_upper_text.clone(),
+            range_lower_error: window.range_lower_error,
+            range_upper_error: window.range_upper_error,
+            range_order_error: window.range_order_error,
+            range_modified: window.range_is_modified(),
             parameters: window.spec.parameters.clone(),
             drafts: window.parameter_drafts.clone(),
             view: window.view,
@@ -263,10 +288,21 @@ enum PlotWindowAction {
     Retry,
     SetParameterValue { name: String, value: f64 },
     SetParameterText { name: String, text: String },
+    SetRangeLowerText(String),
+    SetRangeUpperText(String),
+    ResetRange,
     SetSeriesVisible { index: usize, visible: bool },
     CopySummary,
     CopyCsv,
     CopyPngFallback,
+}
+
+fn section_frame(scheme: &ColorScheme) -> egui::Frame {
+    egui::Frame::new()
+        .fill(color32(scheme.ui.surface))
+        .stroke(egui::Stroke::new(1.0, color32(scheme.ui.widget_stroke)))
+        .corner_radius(egui::CornerRadius::same(scheme.ui.rounding))
+        .inner_margin(egui::Margin::same(8))
 }
 
 fn plot_window_ui(
@@ -326,7 +362,9 @@ fn plot_window_ui(
         if snapshot.backend_error.is_none() {
             ui.separator();
         }
-        ui.label(egui::RichText::new("Pending — updating plot…").color(color32(scheme.ui.warning)));
+        ui.label(
+            egui::RichText::new("Pending — updating plot…").color(status_colors(scheme).pending),
+        );
     }
 
     if let Some(fallback) = &snapshot.png_fallback {
@@ -338,73 +376,52 @@ fn plot_window_ui(
                 (_, false, Some(message)) if !message.trim().is_empty() => message.clone(),
                 (_, false, _) => "unavailable".to_string(),
             };
-            ui.label(detail);
+            ui.add(egui::Label::new(detail).wrap());
         });
     }
 
-    if !snapshot.parameters.is_empty() {
-        ui.separator();
-        ui.label(egui::RichText::new("Parameters").strong());
-        for (index, parameter) in snapshot.parameters.iter().enumerate() {
-            let draft = snapshot.drafts.get(index);
-            let text = draft
-                .map(|draft| draft.text.clone())
-                .unwrap_or_else(|| format_parameter_value(parameter.value));
-            let error = draft.and_then(|draft| draft.error);
-            let mut slider_value = parameter.value;
-            let (low, high) = parameter.slider_bounds();
-            let step = parameter.effective_step();
+    ui.separator();
+    section_frame(scheme).show(ui, |ui| {
+        ui.label(egui::RichText::new("Plot variable and range").strong());
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Plot variable");
+            ui.label(egui::RichText::new(snapshot.plot_var.as_str()).monospace())
+                .on_hover_text(
+                    "Independent plot variable (read-only; edit the plot expression to change it)",
+                );
+        });
+        if snapshot.range_editable {
             ui.horizontal_wrapped(|ui| {
-                let label_id = ui
-                    .label(egui::RichText::new(parameter.name.as_str()).monospace())
-                    .id;
-                let slider_response = ui
-                    .add(
-                        egui::Slider::new(&mut slider_value, low..=high)
-                            .step_by(step)
-                            .show_value(false),
-                    )
-                    .labelled_by(label_id)
-                    .accessible_name(format!("Parameter {} slider", parameter.name))
-                    .on_hover_text(format!(
-                        "Adjust {} (range {low}..={high}, step {step})",
-                        parameter.name
-                    ));
-                if slider_response.changed() {
-                    actions.push(PlotWindowAction::SetParameterValue {
-                        name: parameter.name.clone(),
-                        value: parameter.snap_to_step(slider_value),
-                    });
-                }
-
-                let mut text_buffer = text;
+                ui.label(format!("{} range", snapshot.plot_var));
                 let error_color = ui.visuals().error_fg_color;
-                let frame = if error.is_some() {
+                let mut lower_buffer = snapshot.range_lower_text.clone();
+                let lower_frame = if snapshot.range_lower_error.is_some() {
                     egui::Frame::new()
                         .stroke(egui::Stroke::new(1.5, error_color))
                         .inner_margin(egui::Margin::same(1))
                 } else {
                     egui::Frame::NONE
                 };
-                let edit_response = frame
+                let lower_response = lower_frame
                     .show(ui, |ui| {
                         ui.add(
-                            egui::TextEdit::singleline(&mut text_buffer)
-                                .id_salt(("plot_parameter_text", entry_id, &parameter.name))
+                            egui::TextEdit::singleline(&mut lower_buffer)
+                                .id_salt(("plot_range_lower", entry_id))
                                 .desired_width(72.0)
-                                .hint_text("value"),
+                                .hint_text("lower"),
                         )
-                        .accessible_name(format!("Parameter {} numeric value", parameter.name))
+                        .accessible_name(format!("Plot {} lower bound", snapshot.plot_var))
                     })
-                    .inner;
-                if edit_response.changed() {
-                    actions.push(PlotWindowAction::SetParameterText {
-                        name: parameter.name.clone(),
-                        text: text_buffer,
-                    });
+                    .inner
+                    .on_hover_text(format!(
+                        "Lower numeric bound for {} (exclusive of the upper bound)",
+                        snapshot.plot_var
+                    ));
+                if lower_response.changed() {
+                    actions.push(PlotWindowAction::SetRangeLowerText(lower_buffer));
                 }
-                if let Some(error) = error {
-                    edit_response.on_hover_text(error.to_string());
+                if let Some(error) = snapshot.range_lower_error {
+                    lower_response.on_hover_text(error.to_string());
                     ui.label(
                         egui::RichText::new(error.to_string())
                             .small()
@@ -412,109 +429,255 @@ fn plot_window_ui(
                     );
                 }
 
-                if ui
-                    .button(format!("Reset {}", parameter.name))
+                ui.label("to");
+                let mut upper_buffer = snapshot.range_upper_text.clone();
+                let upper_frame = if snapshot.range_upper_error.is_some() {
+                    egui::Frame::new()
+                        .stroke(egui::Stroke::new(1.5, error_color))
+                        .inner_margin(egui::Margin::same(1))
+                } else {
+                    egui::Frame::NONE
+                };
+                let upper_response = upper_frame
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut upper_buffer)
+                                .id_salt(("plot_range_upper", entry_id))
+                                .desired_width(72.0)
+                                .hint_text("upper"),
+                        )
+                        .accessible_name(format!("Plot {} upper bound", snapshot.plot_var))
+                    })
+                    .inner
                     .on_hover_text(format!(
-                        "Reset {} to its default value {}",
-                        parameter.name,
-                        format_parameter_value(parameter.default)
-                    ))
-                    .clicked()
+                        "Upper numeric bound for {} (must exceed the lower bound)",
+                        snapshot.plot_var
+                    ));
+                if upper_response.changed() {
+                    actions.push(PlotWindowAction::SetRangeUpperText(upper_buffer));
+                }
+                if let Some(error) = snapshot.range_upper_error {
+                    upper_response.on_hover_text(error.to_string());
+                    ui.label(
+                        egui::RichText::new(error.to_string())
+                            .small()
+                            .color(error_color),
+                    );
+                }
+
+                if snapshot.range_modified
+                    && ui
+                        .button("Reset range")
+                        .on_hover_text("Restore the original plot bounds")
+                        .clicked()
                 {
-                    actions.push(PlotWindowAction::ResetParameter(parameter.name.clone()));
+                    actions.push(PlotWindowAction::ResetRange);
                 }
             });
+            if snapshot.range_order_error {
+                ui.label(
+                    egui::RichText::new(format!(
+                        "Lower bound must be less than upper bound for {}.",
+                        snapshot.plot_var
+                    ))
+                    .small()
+                    .color(ui.visuals().error_fg_color),
+                );
+            }
+        } else {
+            ui.label(format!(
+                "Range: {} from {} to {} (symbolic bounds; edit the plot expression to change)",
+                snapshot.plot_var, snapshot.range_lower_text, snapshot.range_upper_text
+            ));
         }
-        if ui
-            .button("Reset all parameters")
-            .on_hover_text("Reset every plot parameter to its default value")
-            .clicked()
-        {
-            actions.push(PlotWindowAction::ResetAllParameters);
-        }
+    });
+
+    if !snapshot.parameters.is_empty() {
+        ui.separator();
+        section_frame(scheme).show(ui, |ui| {
+            ui.label(egui::RichText::new("Plot parameters").strong());
+            for (index, parameter) in snapshot.parameters.iter().enumerate() {
+                let draft = snapshot.drafts.get(index);
+                let text = draft
+                    .map(|draft| draft.text.clone())
+                    .unwrap_or_else(|| format_parameter_value(parameter.value));
+                let error = draft.and_then(|draft| draft.error);
+                let mut slider_value = parameter.value;
+                let (low, high) = parameter.slider_bounds();
+                let step = parameter.effective_step();
+                ui.horizontal_wrapped(|ui| {
+                    let label_id = ui
+                        .label(egui::RichText::new(parameter.name.as_str()).monospace())
+                        .id;
+                    let slider_response = ui
+                        .add(
+                            egui::Slider::new(&mut slider_value, low..=high)
+                                .step_by(step)
+                                .show_value(false),
+                        )
+                        .labelled_by(label_id)
+                        .accessible_name(format!("Parameter {} slider", parameter.name))
+                        .on_hover_text(format!(
+                            "Adjust {} (range {low}..={high}, step {step})",
+                            parameter.name
+                        ));
+                    if slider_response.changed() {
+                        actions.push(PlotWindowAction::SetParameterValue {
+                            name: parameter.name.clone(),
+                            value: parameter.snap_to_step(slider_value),
+                        });
+                    }
+
+                    let mut text_buffer = text;
+                    let error_color = ui.visuals().error_fg_color;
+                    let frame = if error.is_some() {
+                        egui::Frame::new()
+                            .stroke(egui::Stroke::new(1.5, error_color))
+                            .inner_margin(egui::Margin::same(1))
+                    } else {
+                        egui::Frame::NONE
+                    };
+                    let edit_response = frame
+                        .show(ui, |ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut text_buffer)
+                                    .id_salt(("plot_parameter_text", entry_id, &parameter.name))
+                                    .desired_width(72.0)
+                                    .hint_text("value"),
+                            )
+                            .accessible_name(format!("Parameter {} numeric value", parameter.name))
+                        })
+                        .inner;
+                    if edit_response.changed() {
+                        actions.push(PlotWindowAction::SetParameterText {
+                            name: parameter.name.clone(),
+                            text: text_buffer,
+                        });
+                    }
+                    if let Some(error) = error {
+                        edit_response.on_hover_text(error.to_string());
+                        ui.label(
+                            egui::RichText::new(error.to_string())
+                                .small()
+                                .color(error_color),
+                        );
+                    }
+
+                    if ui
+                        .button(format!("Reset {}", parameter.name))
+                        .on_hover_text(format!(
+                            "Reset {} to its default value {}",
+                            parameter.name,
+                            format_parameter_value(parameter.default)
+                        ))
+                        .clicked()
+                    {
+                        actions.push(PlotWindowAction::ResetParameter(parameter.name.clone()));
+                    }
+                });
+            }
+            if ui
+                .button("Reset all parameters")
+                .on_hover_text("Reset every plot parameter to its default value")
+                .clicked()
+            {
+                actions.push(PlotWindowAction::ResetAllParameters);
+            }
+        });
     }
 
     if !snapshot.series_labels.is_empty() {
         ui.separator();
-        ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new("Series").strong());
-            for (index, label) in snapshot.series_labels.iter().enumerate() {
-                let mut visible = snapshot.series_visible.get(index).copied().unwrap_or(true);
-                let response = ui
-                    .checkbox(&mut visible, label.as_str())
-                    .on_hover_text(format!("Show or hide series {label}"));
-                if response.changed() {
-                    actions.push(PlotWindowAction::SetSeriesVisible { index, visible });
+        section_frame(scheme).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new("Series").strong());
+                for (index, label) in snapshot.series_labels.iter().enumerate() {
+                    let mut visible = snapshot.series_visible.get(index).copied().unwrap_or(true);
+                    let response = ui
+                        .checkbox(&mut visible, label.as_str())
+                        .on_hover_text(format!("Show or hide series {label}"));
+                    if response.changed() {
+                        actions.push(PlotWindowAction::SetSeriesVisible { index, visible });
+                    }
                 }
+            });
+            let all_hidden = snapshot
+                .series_labels
+                .iter()
+                .enumerate()
+                .all(|(index, _)| !snapshot.series_visible.get(index).copied().unwrap_or(true));
+            if all_hidden {
+                ui.label(
+                    egui::RichText::new("All series hidden — enable a series to view it.").weak(),
+                );
             }
         });
-        let all_hidden = snapshot
-            .series_labels
-            .iter()
-            .enumerate()
-            .all(|(index, _)| !snapshot.series_visible.get(index).copied().unwrap_or(true));
-        if all_hidden {
-            ui.label(egui::RichText::new("All series hidden — enable a series to view it.").weak());
-        }
     }
 
     ui.separator();
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .button("Reset view")
-            .on_hover_text("Reset zoom and pan to the plotted bounds")
-            .clicked()
-        {
-            actions.push(PlotWindowAction::ResetView);
-        }
-        if toggle_button(
-            ui,
-            "Auto-fit",
-            snapshot.view.auto_fit,
-            "Fit the view to the current plot data",
-        ) {
-            actions.push(PlotWindowAction::ToggleAutoFit);
-        }
-        if toggle_button(
-            ui,
-            "Equal aspect",
-            snapshot.view.equal_aspect,
-            "Use equal x and y scaling",
-        ) {
-            actions.push(PlotWindowAction::ToggleEqualAspect);
-        }
-        if toggle_button(ui, "Grid", snapshot.view.grid, "Show or hide the plot grid") {
-            actions.push(PlotWindowAction::ToggleGrid);
-        }
+    section_frame(scheme).show(ui, |ui| {
+        ui.label(egui::RichText::new("View").strong());
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button("Reset view")
+                .on_hover_text("Reset zoom and pan to the plotted bounds")
+                .clicked()
+            {
+                actions.push(PlotWindowAction::ResetView);
+            }
+            if toggle_button(
+                ui,
+                "Auto-fit",
+                snapshot.view.auto_fit,
+                "Fit the view to the current plot data",
+            ) {
+                actions.push(PlotWindowAction::ToggleAutoFit);
+            }
+            if toggle_button(
+                ui,
+                "Equal aspect",
+                snapshot.view.equal_aspect,
+                "Use equal x and y scaling",
+            ) {
+                actions.push(PlotWindowAction::ToggleEqualAspect);
+            }
+            if toggle_button(ui, "Grid", snapshot.view.grid, "Show or hide the plot grid") {
+                actions.push(PlotWindowAction::ToggleGrid);
+            }
+        });
     });
 
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .button("Copy summary")
-            .on_hover_text("Copy the current expression with parameter substitutions")
-            .clicked()
-        {
-            actions.push(PlotWindowAction::CopySummary);
-        }
-        let csv_enabled = snapshot.has_data && snapshot.backend_error.is_none();
-        if ui
-            .add_enabled(csv_enabled, egui::Button::new("Copy CSV"))
-            .on_hover_text("Copy visible sampled series as CSV")
-            .clicked()
-        {
-            actions.push(PlotWindowAction::CopyCsv);
-        }
-        let png_ready = snapshot
-            .png_fallback
-            .as_ref()
-            .is_some_and(|fallback| fallback.available && fallback.path.is_some());
-        if ui
-            .add_enabled(png_ready, egui::Button::new("Copy PNG fallback"))
-            .on_hover_text("Copy the legacy PNG fallback path")
-            .clicked()
-        {
-            actions.push(PlotWindowAction::CopyPngFallback);
-        }
+    ui.separator();
+    section_frame(scheme).show(ui, |ui| {
+        ui.label(egui::RichText::new("Copy").strong());
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button("Copy summary")
+                .on_hover_text("Copy the current expression with parameter substitutions")
+                .clicked()
+            {
+                actions.push(PlotWindowAction::CopySummary);
+            }
+            let csv_enabled = snapshot.has_data && snapshot.backend_error.is_none();
+            if ui
+                .add_enabled(csv_enabled, egui::Button::new("Copy CSV"))
+                .on_hover_text("Copy visible sampled series as CSV")
+                .clicked()
+            {
+                actions.push(PlotWindowAction::CopyCsv);
+            }
+            let png_ready = snapshot
+                .png_fallback
+                .as_ref()
+                .is_some_and(|fallback| fallback.available && fallback.path.is_some());
+            if ui
+                .add_enabled(png_ready, egui::Button::new("Copy PNG fallback"))
+                .on_hover_text("Copy the legacy PNG fallback path")
+                .clicked()
+            {
+                actions.push(PlotWindowAction::CopyPngFallback);
+            }
+        });
     });
 
     for action in actions {
@@ -595,6 +758,15 @@ fn apply_plot_action(
         PlotWindowAction::SetParameterText { name, text } => {
             let _ = windows.set_parameter_text(entry_id, &name, &text, now_ms);
         }
+        PlotWindowAction::SetRangeLowerText(text) => {
+            let _ = windows.set_range_text(entry_id, PlotRangeBound::Lower, &text, now_ms);
+        }
+        PlotWindowAction::SetRangeUpperText(text) => {
+            let _ = windows.set_range_text(entry_id, PlotRangeBound::Upper, &text, now_ms);
+        }
+        PlotWindowAction::ResetRange => {
+            let _ = windows.reset_range(entry_id, now_ms);
+        }
         PlotWindowAction::SetSeriesVisible { index, visible } => {
             let _ = windows.set_series_visible(entry_id, index, visible);
         }
@@ -627,13 +799,18 @@ fn apply_plot_action(
     true
 }
 
-fn plot_canvas_height(width: f32) -> f32 {
+fn plot_canvas_height(width: f32, available_height: f32) -> f32 {
     let width = if width.is_finite() && width > 0.0 {
         width
     } else {
         PLOT_CANVAS_MIN_HEIGHT
     };
-    (width * 0.65).clamp(PLOT_CANVAS_MIN_HEIGHT, PLOT_CANVAS_MAX_HEIGHT)
+    let preferred = (width * 0.65).clamp(PLOT_CANVAS_MIN_HEIGHT, PLOT_CANVAS_MAX_HEIGHT);
+    if available_height.is_finite() && available_height > 0.0 {
+        preferred.min((available_height - 28.0).max(120.0))
+    } else {
+        preferred
+    }
 }
 
 fn bounds_to_plot(bounds: PlotBounds) -> egui_plot::PlotBounds {
@@ -663,7 +840,7 @@ fn draw_plot_canvas(
     entry_id: u64,
     scheme: &ColorScheme,
 ) {
-    let height = plot_canvas_height(ui.available_width());
+    let height = plot_canvas_height(ui.available_width(), ui.available_height());
     let widget_id = plot_widget_id(entry_id);
     let axes_color = color32(scheme.plot.axes);
     let axes_width = scheme.plot.axes_width.max(1) as f32;

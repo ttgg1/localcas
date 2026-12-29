@@ -2333,6 +2333,10 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
         "presets",
         "non-goals",
         "plot evaluation cancelled",
+        "plot variable",
+        "reset range",
+        "symbolic bounds",
+        "themed",
     ] {
         assert!(
             agents.contains(needle),
@@ -2439,6 +2443,10 @@ fn interactive_plot_contract_is_documented_and_rendered_in_help_panel() {
                 "presets",
                 "non-goals",
                 "plot evaluation cancelled",
+                "plot variable",
+                "reset range",
+                "symbolic",
+                "color scheme live",
             ][..],
         ),
     ] {

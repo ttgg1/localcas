@@ -418,10 +418,16 @@ dependencies.
   `inf`/`oo`/`infinity`), known functions/commands, and current session variable
   names, validates finite locale-independent parameter text, formats sorted
   substitutions (`a = 2, b = 1`), serializes CSV (`series,x,y`), and computes
-  nearest visible point. `state.rs` owns per-entry `PlotWindows` (parameters
-  default `1.0`, slider `-5.0..=5.0` step `0.1` expanding outward, drafts/
-  inline errors preserving last valid value/curve, reset one/all, visibility,
-  view controls, last valid data, errors), debounce/coalescing scheduler
+  nearest visible point. `spec.rs` also builds canonical explicit-bound input
+  (`plot_input_with_bounds`) from existing series expressions without a second
+  parser/solver. `state.rs` owns per-entry `PlotWindows` (parameters default
+  `1.0`, slider `-5.0..=5.0` step `0.1` expanding outward, drafts/inline
+  errors preserving last valid value/curve, reset one/all; read-only plot
+  variable display; editable numeric lower/upper range bounds with
+  finite/ordered validation preserving last valid bounds/curve, **Reset
+  range**, read-only symbolic bounds, and bound edits rewriting explicit spec
+  input and sharing the same debounce path with no extra protocol field;
+  visibility, view controls, last valid data, errors), debounce/coalescing scheduler
   (`RESAMPLE_DEBOUNCE_MS = 180`, one in-flight/latest, generation/token stale
   discard, backend error clears geometry while preserving window/params,
   successful resample updates data/cache only), and atomic structured cache at
@@ -450,10 +456,15 @@ dependencies.
   primary-drag/plain-scroll pan, Ctrl/Cmd+wheel or pinch zoom, secondary-drag
   box zoom, double-click/`Reset view`, `Auto-fit`, `Equal aspect`, `Grid`,
   hover coordinates/nearest visible series, axes labels plot variable and `y`,
-  wrapped narrow controls, native focusable/keyboard-accessible controls with
-  accessible names/tooltips and explicit `On`/`Off` text (no color-only state).
-  Active scheme styling applies live; stored history PNGs/exports keep original
-  background. Backend switch cancellation hides a pending window's stale curve
+  grouped themed range/parameter/series/view/copy cards, read-only plot
+  variable label, editable numeric range-bound fields (accessible names `Plot
+  <var> lower bound`/`upper bound`, inline errors, **Reset range**, symbolic
+  read-only note), wrapped narrow controls, native focusable/keyboard-
+  accessible controls with accessible names/tooltips and explicit `On`/`Off`
+  text (no color-only state). Active scheme styling applies live: `apply_visuals`
+  re-applies the active scheme to every viewport and window surface
+  (window/plot/card surfaces, controls, validation/status colors and hover
+  readout); stored history PNGs/exports keep original background. Backend switch cancellation hides a pending window's stale curve
   geometry with `Plot error: plot evaluation cancelled` while preserving its
   parameters and window; animation, play/pause, parameter sweep playback, and
   save/restore of parameter sets or presets are optional non-goals and are not
