@@ -974,6 +974,21 @@ fn render_chrome_frame(
     texts
 }
 
+fn render_chrome_with_shortcuts(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+) -> Vec<(String, egui::Rect)> {
+    let output = ctx.run_ui(raw_input(size, events), |ui| {
+        let available_width = app.handle_global_shortcuts(ui.ctx());
+        app.chrome_ui(ui, available_width);
+    });
+    let texts = rendered_texts(&output);
+    output.drop_without_applying_deltas();
+    texts
+}
+
 fn expand_help_details_in_chrome(
     ctx: &egui::Context,
     app: &mut LocalCasApp,
@@ -6347,33 +6362,51 @@ fn help_panel_shows_active_backend_limitations_and_keeps_sage_help() {
 #[test]
 fn help_details_state_persists_across_layouts_and_resets_on_entry_change() {
     let ctx = egui::Context::default();
-    let size = egui::vec2(1280.0, 1200.0);
+    let size = egui::vec2(1280.0, 12000.0);
     let mut app = LocalCasApp::test_app(&ctx);
     app.help_open = true;
     app.help_explicit_narrow = false;
-    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    let initial = render_chrome_frame(&ctx, &mut app, size, vec![]);
     assert!(!app.help_details.expanded(), "first open starts collapsed");
+    assert!(initial.iter().any(|(text, _)| text == "Quick Start"));
+    assert!(
+        !initial.iter().any(|(text, _)| text == "Syntax"),
+        "first open must hide expanded Details content"
+    );
 
-    let _ = expand_help_details_in_chrome(&ctx, &mut app, size);
+    let expanded = expand_help_details_in_chrome(&ctx, &mut app, size);
     assert!(app.help_details.expanded());
+    assert!(expanded.iter().any(|(text, _)| text == "Syntax"));
+    assert!(expanded
+        .iter()
+        .any(|(text, _)| text.starts_with("Active backend:")));
 
     app.settings.layout = LayoutMode::Desk;
-    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    let desk = render_chrome_frame(&ctx, &mut app, size, vec![]);
     assert!(
         app.help_details.expanded(),
         "expanded Details must survive a Rail-to-Desk layout switch"
     );
+    assert!(
+        desk.iter().any(|(text, _)| text == "Syntax"),
+        "Desk help must keep expanded Details content visible"
+    );
     app.settings.layout = LayoutMode::Rail;
     let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
-    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    let rail = render_chrome_frame(&ctx, &mut app, size, vec![]);
     assert!(
         app.help_details.expanded(),
         "expanded Details must persist across frames for the same entry"
     );
+    assert!(
+        rail.iter().any(|(text, _)| text == "Syntax"),
+        "Rail help must keep expanded Details content visible"
+    );
 
     set_editor_input_at(&mut app, "int x^2 dx", 2);
     let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
-    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    let changed = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    let entry = crate::help::entry("int").expect("int entry");
     assert_eq!(
         app.current_help_context(&ctx),
         HelpContext::new("int"),
@@ -6383,6 +6416,404 @@ fn help_details_state_persists_across_layouts_and_resets_on_entry_change() {
         !app.help_details.expanded(),
         "changing contextual Help entry must reset Details collapsed"
     );
+    assert!(changed.iter().any(|(text, _)| text == entry.title));
+    assert!(
+        !changed.iter().any(|(text, _)| text == "Syntax"),
+        "changed contextual entry must hide verbose Details content"
+    );
+}
+
+#[test]
+fn help_details_resets_on_close_reopen_and_f1_opens_contextual_entry() {
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1100.0, 2400.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.settings.layout = LayoutMode::Rail;
+    app.help_open = true;
+    app.help_explicit_narrow = false;
+    set_editor_input_at(&mut app, "2 + 3", 5);
+
+    let first_open = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    assert!(app.help_open);
+    assert!(
+        !app.help_details.expanded(),
+        "first Help open starts collapsed"
+    );
+    assert!(first_open.iter().any(|(text, _)| text == "Quick Start"));
+    assert!(!first_open.iter().any(|(text, _)| text == "Syntax"));
+
+    let expanded = expand_help_details_in_chrome(&ctx, &mut app, size);
+    assert!(app.help_details.expanded());
+    assert!(expanded.iter().any(|(text, _)| text == "Syntax"));
+
+    let texts = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    let help_pos = texts
+        .iter()
+        .find(|(text, _)| text == "Help")
+        .expect("header Help button")
+        .1
+        .center();
+    for events in click_positions(egui::PointerButton::Primary, help_pos) {
+        let _ = render_chrome_frame(&ctx, &mut app, size, events);
+    }
+    assert!(!app.help_open, "header Help button must close Help");
+    assert!(
+        !app.help_details.expanded(),
+        "closing Help must reset Details collapsed"
+    );
+
+    set_editor_input_at(&mut app, "int x^2 dx", 2);
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    let reopened = render_chrome_with_shortcuts(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::F1, egui::Modifiers::NONE)],
+    );
+    let settled = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    assert!(app.help_open, "F1 must reopen Help");
+    assert_eq!(
+        app.current_help_context(&ctx),
+        HelpContext::new("int"),
+        "F1 must open the contextual Help entry for the editor input"
+    );
+    assert!(
+        !app.help_details.expanded(),
+        "reopening Help with F1 must reset Details collapsed"
+    );
+    for texts in [&reopened, &settled] {
+        assert!(
+            texts.iter().any(|(text, _)| text == "Integral"),
+            "F1 must open the Integral entry; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+        assert!(texts.iter().any(|(text, _)| text == "Calculus · SageMath"));
+        assert!(
+            !texts.iter().any(|(text, _)| text == "Syntax"),
+            "reopened F1 Help must keep Details collapsed"
+        );
+    }
+}
+
+#[test]
+fn help_panel_actions_load_examples_and_insert_templates_without_history_or_worker() {
+    let size = egui::vec2(1280.0, 12000.0);
+    let entry = crate::help::entry("quick_start").expect("quick_start entry");
+    for (example_index, needs_details) in [(0usize, false), (1, false), (2, true)] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.settings.layout = LayoutMode::Rail;
+        app.help_open = true;
+        app.help_explicit_narrow = false;
+        set_editor_input_at(&mut app, "old draft", 9);
+        let session_before = app.session.clone();
+        let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+        let texts = if needs_details {
+            expand_help_details_in_chrome(&ctx, &mut app, size)
+        } else {
+            render_chrome_frame(&ctx, &mut app, size, vec![])
+        };
+        let example = entry.examples[example_index].input;
+        let pos = texts
+            .iter()
+            .find(|(text, _)| text == example)
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing Help example button {example:?} (needs_details={needs_details}); texts: {:?}",
+                    texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                )
+            });
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_chrome_frame(&ctx, &mut app, size, events);
+        }
+        let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+        assert_eq!(app.input, example);
+        assert_eq!(
+            app.compiled_input.as_ref().map(|(text, _)| text.as_str()),
+            Some(example),
+            "example load must refresh the live preview"
+        );
+        assert_eq!(
+            app.session, session_before,
+            "example load must not change history or selection"
+        );
+        assert_eq!(
+            app.bridge.submitted_count(),
+            0,
+            "example load must not submit or call a worker"
+        );
+        assert!(app.help_open);
+        assert!(
+            input_has_focus(&ctx),
+            "example load must focus the editor without submitting"
+        );
+        assert_eq!(
+            editor_char_cursor_state(&ctx),
+            Some(expected_char_cursor(example, example.len())),
+            "example load must put the cursor at the end"
+        );
+    }
+
+    // Template button inside expanded Details inserts at the editor cursor.
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.settings.layout = LayoutMode::Rail;
+    app.help_open = true;
+    app.help_explicit_narrow = false;
+    set_editor_input_at(&mut app, "x+", 2);
+    let session_before = app.session.clone();
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    let texts = expand_help_details_in_chrome(&ctx, &mut app, size);
+    let template = &crate::help::templates()[0];
+    let pos = texts
+        .iter()
+        .find(|(text, _)| text == template.label)
+        .map(|(_, rect)| rect.center())
+        .unwrap_or_else(|| {
+            panic!(
+                "missing Help template button {:?}; texts: {:?}",
+                template.label,
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            )
+        });
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_chrome_frame(&ctx, &mut app, size, events);
+    }
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    assert_eq!(app.input, "x+int  dx");
+    assert_eq!(
+        app.compiled_input.as_ref().map(|(text, _)| text.as_str()),
+        Some("x+int  dx"),
+        "template insertion must refresh the live preview"
+    );
+    assert_eq!(
+        editor_char_cursor_state(&ctx),
+        Some(expected_char_cursor("x+int  dx", 6)),
+        "template insertion must place the cursor between before/after text"
+    );
+    assert_eq!(
+        app.session, session_before,
+        "template insertion must not change history or selection"
+    );
+    assert_eq!(
+        app.bridge.submitted_count(),
+        0,
+        "template insertion must not submit or call a worker"
+    );
+    assert!(
+        input_has_focus(&ctx),
+        "template insertion must focus the editor without submitting"
+    );
+}
+
+#[test]
+fn help_panel_browse_examples_and_formula_collection_actions_in_rail_and_desk() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        for (label, expected_tab) in [
+            ("Browse examples", BrowserTab::Examples),
+            ("Formula collection", BrowserTab::Formulas),
+        ] {
+            let ctx = egui::Context::default();
+            let mut app = LocalCasApp::test_app(&ctx);
+            app.settings.layout = layout;
+            app.help_open = true;
+            app.help_explicit_narrow = false;
+            let size = egui::vec2(1280.0, 12000.0);
+            let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+            let texts = expand_help_details_in_chrome(&ctx, &mut app, size);
+            let pos = texts
+                .iter()
+                .find(|(text, _)| text == label)
+                .map(|(_, rect)| rect.center())
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{layout:?} layout help panel missing {label:?}; texts: {:?}",
+                        texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                    )
+                });
+            for events in click_positions(egui::PointerButton::Primary, pos) {
+                let _ = render_chrome_frame(&ctx, &mut app, size, events);
+            }
+            assert!(
+                app.browser.open,
+                "{layout:?} layout {label:?} must open the browser"
+            );
+            assert_eq!(
+                app.browser.tab, expected_tab,
+                "{layout:?} layout {label:?} must select the matching browser tab"
+            );
+            assert_eq!(app.bridge.submitted_count(), 0);
+        }
+    }
+}
+
+#[test]
+fn help_panel_shortcuts_esc_f1_and_editor_focus_stay_unchanged() {
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1100.0, 760.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.settings.layout = LayoutMode::Rail;
+    app.help_open = true;
+    app.help_explicit_narrow = false;
+    set_editor_input_at(&mut app, "2 + 3", 5);
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    assert!(input_has_focus(&ctx), "editor should start focused");
+
+    let _ = expand_help_details_in_chrome(&ctx, &mut app, size);
+    app.focus_input = true;
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+    assert!(input_has_focus(&ctx), "editor should be refocused");
+    assert!(app.help_details.expanded());
+    for _ in 0..3 {
+        let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+        assert!(
+            input_has_focus(&ctx),
+            "rendering expanded Help must not steal editor focus"
+        );
+    }
+
+    let _ = render_chrome_with_shortcuts(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert_eq!(
+        app.input, "",
+        "Esc must still clear the focused editor input"
+    );
+    assert!(app.help_open, "Esc must not close Help");
+    assert!(
+        app.help_details.expanded(),
+        "Esc with the same contextual entry must preserve expanded Details"
+    );
+
+    let _ = render_chrome_with_shortcuts(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::F1, egui::Modifiers::NONE)],
+    );
+    assert!(!app.help_open, "F1 must still close Help");
+    assert!(!app.help_details.expanded());
+    assert!(
+        input_has_focus(&ctx),
+        "F1 must not steal focus from the editor"
+    );
+
+    let reopened = render_chrome_with_shortcuts(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::F1, egui::Modifiers::NONE)],
+    );
+    assert!(app.help_open, "F1 must still reopen Help");
+    assert!(
+        !app.help_details.expanded(),
+        "F1 reopen must reset Details collapsed"
+    );
+    assert!(input_has_focus(&ctx));
+    assert!(
+        reopened.iter().any(|(text, _)| text == "Quick Start"),
+        "reopened Help must show the contextual entry"
+    );
+    assert!(!reopened.iter().any(|(text, _)| text == "Syntax"));
+}
+
+#[test]
+fn help_panel_narrow_layouts_and_schemes_keep_primary_content_readable_and_unclipped() {
+    let size_cases = [
+        ("360x520", egui::vec2(360.0, 520.0)),
+        ("720x520", egui::vec2(720.0, 520.0)),
+        ("1100x760", egui::vec2(1100.0, 760.0)),
+    ];
+    let entry = crate::help::entry("quick_start").expect("quick_start entry");
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            for (size_label, size) in size_cases {
+                let ctx = egui::Context::default();
+                let mut app = LocalCasApp::test_app(&ctx);
+                set_test_scheme(&ctx, &mut app, scheme_id);
+                app.settings.layout = layout;
+                app.help_open = true;
+                app.help_explicit_narrow = size.x < HELP_AUTO_COLLAPSE_WIDTH;
+                let _ = render_chrome_frame(&ctx, &mut app, size, vec![]);
+                let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
+                    let available_width = ui.ctx().content_rect().width();
+                    app.chrome_ui(ui, available_width);
+                });
+                let mut clipped_texts = Vec::new();
+                for clipped in &output.shapes {
+                    collect_clipped_texts(&clipped.shape, clipped.clip_rect, &mut clipped_texts);
+                }
+                let mut detailed_texts = Vec::new();
+                for clipped in &output.shapes {
+                    collect_text_details(&clipped.shape, &mut detailed_texts);
+                }
+                output.drop_without_applying_deltas();
+                let meta = compact_meta_line(entry.category, &app.active_display_name());
+                // Known #89 narrow Desk panel squeeze: at 360 px the left history
+                // and right Help panel minimums exceed the viewport, so the pane
+                // extends off-screen. Keep vertical clipping/readability checks
+                // here and enforce horizontal non-clipping everywhere else.
+                let known_narrow_desk_squeeze = layout == LayoutMode::Desk && size.x < 400.0;
+                for label in [
+                    entry.title,
+                    meta.as_str(),
+                    entry.summary,
+                    "Guided tour",
+                    entry.examples[0].input,
+                    entry.examples[1].input,
+                    "Details",
+                ] {
+                    if known_narrow_desk_squeeze
+                        && (label == entry.examples[0].input || label == entry.examples[1].input)
+                    {
+                        continue;
+                    }
+                    let matches: Vec<_> = clipped_texts
+                        .iter()
+                        .filter(|(text, _, _)| text == label)
+                        .collect();
+                    assert!(
+                        !matches.is_empty(),
+                        "{scheme_id} {layout:?} {size_label}: missing Help text {label:?}; texts: {:?}",
+                        clipped_texts
+                            .iter()
+                            .map(|(text, _, _)| text)
+                            .collect::<Vec<_>>()
+                    );
+                    for (text, rect, clip) in matches {
+                        let inside_y =
+                            rect.min.y >= clip.min.y - 0.5 && rect.max.y <= clip.max.y + 0.5;
+                        let inside_x =
+                            rect.min.x >= clip.min.x - 0.5 && rect.max.x <= clip.max.x + 0.5;
+                        assert!(
+                            inside_y && (known_narrow_desk_squeeze || inside_x),
+                            "{scheme_id} {layout:?} {size_label}: `{text}` clipped: rect {rect:?} vs clip {clip:?}"
+                        );
+                    }
+                }
+                let summary = detailed_texts
+                    .iter()
+                    .find(|(text, _, _, _)| text == entry.summary)
+                    .expect("rendered summary");
+                assert!(
+                    !summary.2,
+                    "{scheme_id} {layout:?} {size_label}: summary must wrap, not elide"
+                );
+                assert!(
+                    clipped_texts
+                        .iter()
+                        .all(|(text, _, _)| !text.contains("Active backend:")),
+                    "{scheme_id} {layout:?} {size_label}: capability note must stay in Details"
+                );
+            }
+        }
+    }
 }
 
 #[test]
