@@ -98,7 +98,8 @@ calculus calls are unmapped and rejected in lowering.
   `cancellation_strategy`), optional `[catalog]`
   (`worker`/`none`/`inline`/`qalculate`/`external`, with inline entries or a
   directory-confined bounded `.json`/`.toml` metadata path for `external`),
-  and `[syntax]` (lowering mode, operators/templates, constants, functions,
+  and `[syntax]` (lowering mode, operators/templates including optional
+  `matrix_column_template` for single-column matrices, constants, functions,
   units/aliases/prefixes). Schema v2 JSON-lines workers have no manifest result
   normalization rules: external/embedded/command workers speak the existing
   JSON-lines protocol and own any text/LaTeX normalization; `oneshot_cli`

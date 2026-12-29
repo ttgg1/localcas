@@ -1115,7 +1115,7 @@ def _encode_request(token, code, kind, name):
 
 
 _METHOD_ERROR_RE = re.compile(
-    r"^MethodError: no method matching ([A-Za-z_][A-Za-z0-9_!]*)\((.*)\)$"
+    r"^MethodError: no method matching (\S+)\((.*)\)$"
 )
 _METHOD_ARG_TYPE_RE = re.compile(
     r"::((?:[^{},]|\{[^{}]*\})+)(?:,\s*|$)"
@@ -1163,22 +1163,36 @@ def _friendly_julia_type(raw):
     return base or "unknown"
 
 
+def _is_julia_identifier(name):
+    if not name:
+        return False
+    if not (name[0].isalpha() or name[0] == "_"):
+        return False
+    return all(ch.isalnum() or ch in "_!" for ch in name)
+
+
 def _friendly_method_error(line):
     match = _METHOD_ERROR_RE.match(line)
     if match is None:
         return None
     name = match.group(1)
     inner = match.group(2)
+    if _is_julia_identifier(name):
+        subject = name
+    else:
+        subject = "operator %s" % (name,)
     types = [
         _friendly_julia_type(item.group(1))
         for item in _METHOD_ARG_TYPE_RE.finditer(inner)
     ]
     if not types:
+        if subject.startswith("operator "):
+            return "invalid arguments for %s" % (subject,)
         return "invalid arguments for %s" % (name,)
     if len(types) == 1:
-        return "%s does not accept %s arguments" % (name, types[0])
+        return "%s does not accept %s arguments" % (subject, types[0])
     return "%s does not accept arguments of type %s" % (
-        name,
+        subject,
         ", ".join(types),
     )
 

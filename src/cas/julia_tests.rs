@@ -555,6 +555,25 @@ multi_cleaned = clean(
 assert multi_cleaned == (
     "sin does not accept arguments of type integer, integer"
 ), multi_cleaned
+operator_cleaned = clean(
+    "MethodError: no method matching +(::Matrix{Int64}, ::Int64)\n"
+    "The function `+` exists, but no method is defined for this combination of argument types.\n"
+    "\nClosest candidates are:\n"
+    "  +(::Any, ::Any, ::Any, ::Any...)\n"
+    "   @ Base operators.jl:596"
+)
+assert operator_cleaned == (
+    "operator + does not accept arguments of type matrix, integer"
+), operator_cleaned
+assert "::" not in operator_cleaned and "Matrix{" not in operator_cleaned
+unary_operator_cleaned = clean(
+    "MethodError: no method matching -(::Matrix{Int64})\n"
+    "Closest candidates are:\n  -(::Real)"
+)
+assert unary_operator_cleaned == (
+    "operator - does not accept matrix arguments"
+), unary_operator_cleaned
+assert "::" not in unary_operator_cleaned
 parse_cleaned = clean("ParseError:\n# Error @ none:1:3\n1+\n# └ ── premature end of input")
 assert "syntax error" in parse_cleaned
 assert "premature end of input" in parse_cleaned

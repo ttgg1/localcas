@@ -937,6 +937,26 @@ fn protocol_rejections_preserve_session_and_deny_sympy_fallback() {
         "{}",
         factorial.message
     );
+    let operator = h.expect_input_error(6, "[1, 2; 3, 4] + 1");
+    assert_eq!(operator.kind, "JuliaError");
+    assert!(
+        operator
+            .message
+            .contains("operator + does not accept arguments of type matrix, integer"),
+        "{}",
+        operator.message
+    );
+    assert!(!operator.message.contains("::"), "{}", operator.message);
+    assert!(
+        !operator.message.contains("Matrix{"),
+        "{}",
+        operator.message
+    );
+    assert!(
+        !operator.message.contains("Closest candidates"),
+        "{}",
+        operator.message
+    );
 
     for (id, kind, feature) in [
         (10_u64, EvalKind::Raw, "raw backend code"),
