@@ -956,6 +956,165 @@ fn copy_actions_labels_and_copied_code_follow_entry_backend() {
     }
 }
 
+fn run_copy_actions_frame(
+    ctx: &egui::Context,
+    entry: &HistoryEntry,
+    latex: Option<&str>,
+    typst: &mut TypstManager,
+    time: f64,
+    events: Vec<egui::Event>,
+) -> (
+    Vec<(String, egui::Rect, bool)>,
+    Option<egui::accesskit::TreeUpdate>,
+) {
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 300.0));
+    let output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(screen),
+            time: Some(time),
+            events,
+            ..Default::default()
+        },
+        |ui| {
+            copy_actions(
+                ui,
+                entry,
+                latex,
+                "fallback",
+                "out",
+                typst,
+                false,
+                false,
+                crate::cas::registry::builtin_registry(),
+            );
+        },
+    );
+    let update = output.platform_output.accesskit_update.clone();
+    let mut texts = Vec::new();
+    for clipped in &output.shapes {
+        collect_error_action_texts(&clipped.shape, &mut texts);
+    }
+    output.drop_without_applying_deltas();
+    (texts, update)
+}
+
+fn click_copy_action(
+    ctx: &egui::Context,
+    entry: &HistoryEntry,
+    latex: Option<&str>,
+    typst: &mut TypstManager,
+    label: &str,
+    time: f64,
+) -> (
+    Vec<(String, egui::Rect, bool)>,
+    Option<egui::accesskit::TreeUpdate>,
+) {
+    let (texts, _) = run_copy_actions_frame(ctx, entry, latex, typst, time, vec![]);
+    let pos = texts
+        .iter()
+        .find(|(text, _, _)| text == label)
+        .map(|(_, rect, _)| rect.center())
+        .unwrap_or_else(|| panic!("missing copy button `{label}`"));
+    let steps = [
+        vec![egui::Event::PointerMoved(pos)],
+        vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![],
+    ];
+    for events in steps {
+        let _ = run_copy_actions_frame(ctx, entry, latex, typst, time, events);
+    }
+    run_copy_actions_frame(ctx, entry, latex, typst, time, vec![])
+}
+
+fn assert_copy_confirmation(
+    texts: &[(String, egui::Rect, bool)],
+    update: &Option<egui::accesskit::TreeUpdate>,
+    expected: &str,
+) {
+    assert!(
+        texts.iter().any(|(text, _, _)| text == expected),
+        "missing visible copy confirmation `{expected}`; texts: {texts:?}"
+    );
+    let update = update.as_ref().expect("accesskit update");
+    assert!(
+        update.nodes.iter().any(|(_, node)| {
+            node.role() == egui::accesskit::Role::Status
+                && node.label() == Some(expected)
+                && !node.is_hidden()
+        }),
+        "missing accessible copy confirmation `{expected}`; nodes: {:?}",
+        update
+            .nodes
+            .iter()
+            .map(|(_, node)| (node.role(), node.label()))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn copy_actions_show_accessible_confirmation_replace_and_expire() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let entry = sample_entry(77);
+    let mut typst = TypstManager::new();
+    typst.set_ready_for_test(entry.id, "x^2", "x^2");
+    let time = 10.0;
+
+    for (label, expected) in [
+        ("Copy LaTeX", "Copied LaTeX."),
+        ("Copy Typst", "Copied Typst."),
+        ("Copy Sage", "Copied Sage."),
+        ("Copy text", "Copied text."),
+    ] {
+        let (texts, update) = click_copy_action(&ctx, &entry, Some("x^2"), &mut typst, label, time);
+        assert_copy_confirmation(&texts, &update, expected);
+        for previous in [
+            "Copied LaTeX.",
+            "Copied Typst.",
+            "Copied Sage.",
+            "Copied text.",
+        ] {
+            if previous != expected {
+                assert!(
+                    texts.iter().all(|(text, _, _)| text != previous),
+                    "`{previous}` was not replaced by `{expected}`: {texts:?}"
+                );
+            }
+        }
+    }
+
+    // Confirmation expires after its brief display window.
+    let (texts, update) =
+        run_copy_actions_frame(&ctx, &entry, Some("x^2"), &mut typst, time + 3.0, vec![]);
+    assert!(
+        texts
+            .iter()
+            .all(|(text, _, _)| !text.starts_with("Copied ")),
+        "copy confirmation did not expire: {texts:?}"
+    );
+    let update = update.expect("accesskit update");
+    assert!(
+        update.nodes.iter().all(|(_, node)| {
+            !(node.role() == egui::accesskit::Role::Status
+                && node
+                    .label()
+                    .is_some_and(|label| label.starts_with("Copied ")))
+        }),
+        "expired copy confirmation still exposed to accessibility"
+    );
+}
+
 fn collect_status_texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Color32, bool)>) {
     match shape {
         egui::Shape::Text(text) => {

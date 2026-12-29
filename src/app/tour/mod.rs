@@ -156,7 +156,7 @@ static RAIL_STEPS: [TourStep; 8] = [
         id: "rail-results-history",
         target: TourTarget::RailHistory,
         title: "Results, history, and copy actions",
-        body: "Each calculation appears in the history with its typeset result. Rail history cards expose accessible outcome status text and detail only, with no visible glyph or selectable row; browser rows are keyboard-focusable with full accessible labels and selected state. Result cards offer Copy LaTeX, Copy Typst, Copy Sage, and Copy text actions; Cancel stops a running calculation.",
+        body: "Each calculation appears in the history with its typeset result. Rail history cards expose accessible outcome status text and detail only, with no visible glyph or selectable row; browser rows are keyboard-focusable with full accessible labels and selected state. Result cards offer Copy LaTeX, Copy Typst, Copy Sage, and Copy text actions, each showing brief visible and accessible confirmation without changing focus or selection; Cancel stops a running calculation or background export.",
         demo_input: None,
     },
     TourStep {
@@ -215,7 +215,7 @@ static DESK_STEPS: [TourStep; 8] = [
         id: "desk-results-history",
         target: TourTarget::DeskResult,
         title: "Results, history, and copy actions",
-        body: "The selected result appears in the result card with its visible distinct non-color-only outcome glyph and accessible status text, plus Copy LaTeX, Copy Typst, Copy Sage, and Copy text actions. Desk history rows show visible outcome glyphs, and history and browser rows are keyboard-focusable with full accessible labels and selected state. Pick any entry in the left History sidebar; Cancel stops a running calculation.",
+        body: "The selected result appears in the result card with its visible distinct non-color-only outcome glyph and accessible status text, plus Copy LaTeX, Copy Typst, Copy Sage, and Copy text actions that show brief visible and accessible confirmation without changing focus or selection. Desk history rows show visible outcome glyphs, and history and browser rows are keyboard-focusable with full accessible labels and selected state. Pick any entry in the left History sidebar; Cancel stops a running calculation or background export.",
         demo_input: None,
     },
     TourStep {

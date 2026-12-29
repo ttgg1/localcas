@@ -44,6 +44,78 @@ fn next_step_buttons_id() -> egui::Id {
     egui::Id::unique("localcas-next-step-buttons")
 }
 
+/// How long a result-card copy confirmation stays visible.
+const COPY_CONFIRMATION_TTL_SECS: f64 = 2.5;
+
+#[derive(Clone)]
+struct CopyConfirmation {
+    entry_id: u64,
+    message: String,
+    expires_at: f64,
+}
+
+fn copy_confirmation_id() -> egui::Id {
+    egui::Id::unique("localcas-copy-confirmation")
+}
+
+/// Record a copy confirmation for one result card, replacing any previous one.
+pub(super) fn record_copy_confirmation(
+    ctx: &egui::Context,
+    entry_id: u64,
+    message: impl Into<String>,
+) {
+    let now = ctx.input(|input| input.time);
+    let confirmation = CopyConfirmation {
+        entry_id,
+        message: message.into(),
+        expires_at: now + COPY_CONFIRMATION_TTL_SECS,
+    };
+    ctx.data_mut(|data| data.insert_temp(copy_confirmation_id(), confirmation));
+    ctx.request_repaint_after(std::time::Duration::from_secs_f64(
+        COPY_CONFIRMATION_TTL_SECS,
+    ));
+}
+
+fn copy_confirmation_for(ui: &egui::Ui, entry_id: u64) -> Option<String> {
+    let now = ui.input(|input| input.time);
+    let confirmation = ui
+        .ctx()
+        .data(|data| data.get_temp::<CopyConfirmation>(copy_confirmation_id()))?;
+    if confirmation.entry_id != entry_id {
+        return None;
+    }
+    if now >= confirmation.expires_at {
+        ui.ctx().data_mut(|data| {
+            data.remove::<CopyConfirmation>(copy_confirmation_id());
+        });
+        return None;
+    }
+    Some(confirmation.message)
+}
+
+fn copy_with_confirmation(ui: &egui::Ui, entry_id: u64, message: impl Into<String>, text: String) {
+    ui.ctx().copy_text(text);
+    record_copy_confirmation(ui.ctx(), entry_id, message);
+}
+
+fn copy_confirmation_ui(ui: &mut egui::Ui, entry_id: u64) {
+    let Some(message) = copy_confirmation_for(ui, entry_id) else {
+        return;
+    };
+    let response = ui.add(
+        egui::Label::new(egui::RichText::new(message.as_str()).small().weak())
+            .wrap()
+            .show_tooltip_when_elided(false),
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::accesskit::Role::Status, true, message.clone())
+    });
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.clear_value();
+        node.set_label(message.as_str());
+    });
+}
+
 /// Clear the previous frame's Next steps button rects before rendering a view.
 pub(super) fn clear_next_step_buttons(ctx: &egui::Context) {
     ctx.data_mut(|data| {
@@ -230,13 +302,43 @@ pub(super) fn result_card(
     (response.response.rect, request)
 }
 
-fn copy_code_button(ui: &mut egui::Ui, entry: &HistoryEntry, registry: &BackendRegistry) {
-    if ui
-        .button(format!("Copy {}", registry.code_label(entry.backend)))
-        .clicked()
-    {
-        ui.ctx().copy_text(entry.sage_display.clone());
+fn copy_focus_snapshot_id() -> egui::Id {
+    egui::Id::unique("localcas-copy-focus-snapshot")
+}
+
+/// Capture the pre-render focus owner so copy-button clicks can keep focus
+/// where it was even after the editor surrendered focus on the pointer click.
+pub(super) fn snapshot_focus_for_copy(ctx: &egui::Context) {
+    let focused = ctx.memory(|memory| memory.focused());
+    ctx.data_mut(|data| data.insert_temp(copy_focus_snapshot_id(), focused));
+}
+
+fn focus_before_copy(ui: &egui::Ui) -> Option<egui::Id> {
+    ui.ctx()
+        .data(|data| data.get_temp::<Option<egui::Id>>(copy_focus_snapshot_id()))
+        .unwrap_or_else(|| ui.memory(|memory| memory.focused()))
+}
+
+fn restore_copy_focus(ui: &egui::Ui, focus_before: Option<egui::Id>, copied: bool) {
+    if copied {
+        if let Some(id) = focus_before {
+            ui.memory_mut(|memory| memory.request_focus(id));
+        }
     }
+}
+
+fn copy_code_button(ui: &mut egui::Ui, entry: &HistoryEntry, registry: &BackendRegistry) -> bool {
+    let code_label = registry.code_label(entry.backend);
+    if ui.button(format!("Copy {code_label}")).clicked() {
+        copy_with_confirmation(
+            ui,
+            entry.id,
+            format!("Copied {code_label}."),
+            entry.sage_display.clone(),
+        );
+        return true;
+    }
+    false
 }
 
 /// Copy/action row for a value outcome, including the guided Copy Typst flow.
@@ -255,9 +357,12 @@ fn copy_actions(
     let mut show_steps_clicked = false;
     let mut typst_failure: Option<&str> = None;
     let mut typst_request: Option<&str> = None;
+    let focus_before = focus_before_copy(ui);
+    let mut copied = false;
     ui.horizontal_wrapped(|ui| {
         if ui.button("Copy LaTeX").clicked() {
-            ui.ctx().copy_text(copy_latex_text(latex, text));
+            copy_with_confirmation(ui, entry.id, "Copied LaTeX.", copy_latex_text(latex, text));
+            copied = true;
         }
         let typst_latex = if matches!(entry.kind, CalculationKind::RawSage) {
             None
@@ -276,7 +381,8 @@ fn copy_actions(
                         .on_hover_text("Copy Typst math body (wrap in $…$ in Typst)")
                         .clicked()
                     {
-                        ui.ctx().copy_text(converted.clone());
+                        copy_with_confirmation(ui, entry.id, "Copied Typst.", converted.clone());
+                        copied = true;
                     }
                 }
                 Some(TypstStatus::Failed(message)) => {
@@ -289,6 +395,7 @@ fn copy_actions(
                         .clicked()
                     {
                         typst_request = Some(typst_latex);
+                        copied = true;
                     }
                 }
                 None => {
@@ -298,13 +405,22 @@ fn copy_actions(
                         .clicked()
                     {
                         typst_request = Some(typst_latex);
+                        copied = true;
                     }
                 }
             }
         }
-        copy_code_button(ui, entry, registry);
+        if copy_code_button(ui, entry, registry) {
+            copied = true;
+        }
         if ui.button("Copy text").clicked() {
-            ui.ctx().copy_text(copy_plain_text(latex, text, stdout));
+            copy_with_confirmation(
+                ui,
+                entry.id,
+                "Copied text.",
+                copy_plain_text(latex, text, stdout),
+            );
+            copied = true;
         }
         if show_steps
             && ui
@@ -314,7 +430,9 @@ fn copy_actions(
         {
             show_steps_clicked = true;
         }
+        copy_confirmation_ui(ui, entry.id);
     });
+    restore_copy_focus(ui, focus_before, copied);
     if let Some(message) = typst_failure {
         let full = format!("Copy Typst failed: {message}");
         let label = egui::RichText::new(full.as_str())
@@ -385,8 +503,12 @@ fn error_actions_with_capabilities(
             )
         });
     }
+    let focus_before = focus_before_copy(ui);
+    let mut copied = false;
     ui.horizontal_wrapped(|ui| {
-        copy_code_button(ui, entry, registry);
+        if copy_code_button(ui, entry, registry) {
+            copied = true;
+        }
         let accent = ui.visuals().hyperlink_color;
         for fix in &fixes {
             let response = ui
@@ -401,7 +523,9 @@ fn error_actions_with_capabilities(
                 });
             }
         }
+        copy_confirmation_ui(ui, entry.id);
     });
+    restore_copy_focus(ui, focus_before, copied);
     request
 }
 
@@ -579,8 +703,12 @@ pub(super) fn outcome_view(
                 }
             }
             let mut request = None;
+            let focus_before = focus_before_copy(ui);
+            let mut copied = false;
             ui.horizontal_wrapped(|ui| {
-                copy_code_button(ui, entry, registry);
+                if copy_code_button(ui, entry, registry) {
+                    copied = true;
+                }
                 let default_unavailable = PlotOpenAvailability::unavailable(
                     "Interactive plot data is unavailable; showing the legacy PNG plot.",
                 );
@@ -597,7 +725,9 @@ pub(super) fn outcome_view(
                 if response.clicked() && enabled {
                     request = Some(ResultCardRequest::OpenPlot { entry_id: entry.id });
                 }
+                copy_confirmation_ui(ui, entry.id);
             });
+            restore_copy_focus(ui, focus_before, copied);
             request
         }
         Outcome::Error { message } => {

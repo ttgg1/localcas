@@ -272,6 +272,12 @@ impl TypstManager {
         self.cache.status(id, latex)
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_ready_for_test(&mut self, id: u64, latex: &str, text: &str) {
+        self.cache.begin(id, latex);
+        self.cache.apply(id, latex, Ok(text.to_string()));
+    }
+
     /// Request conversion for `id` + `latex`. Conversion runs on a background
     /// thread so the UI never blocks; results are picked up by [`Self::poll`].
     pub fn request(&mut self, ctx: &Context, id: u64, latex: &str) {

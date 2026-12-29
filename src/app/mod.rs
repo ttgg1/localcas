@@ -1101,7 +1101,11 @@ impl LocalCasApp {
 impl eframe::App for LocalCasApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_bridge_events();
-        self.typst.poll(ui.ctx());
+        for outcome in self.typst.poll(ui.ctx()) {
+            if let typst::TypstOutcome::Copied { id, .. } = outcome {
+                result_card::record_copy_confirmation(ui.ctx(), id, "Copied Typst.");
+            }
+        }
         self.export.poll();
 
         let ctx = ui.ctx().clone();
