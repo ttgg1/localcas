@@ -67,23 +67,36 @@ pub(super) fn formula_row(
         child.set_clip_rect(rect.intersect(ui.clip_rect()));
         child.style_mut().interaction.selectable_labels = false;
         child.set_width((width - 16.0).max(1.0));
+        let selected_text = ui.visuals().selection.stroke.color;
+        let selected_color = |text: egui::RichText| {
+            if selected {
+                text.color(selected_text)
+            } else {
+                text
+            }
+        };
         child.horizontal(|ui| {
             if favorite {
-                ui.add(egui::Label::new("★").selectable(false));
+                ui.add(
+                    egui::Label::new(selected_color(egui::RichText::new("★"))).selectable(false),
+                );
             }
             ui.add(
-                egui::Label::new(egui::RichText::new(&formula.title).strong())
+                egui::Label::new(selected_color(egui::RichText::new(&formula.title).strong()))
                     .truncate()
                     .selectable(false),
             );
             if custom {
-                ui.add(egui::Label::new(egui::RichText::new("custom").weak()).selectable(false));
+                ui.add(
+                    egui::Label::new(selected_color(egui::RichText::new("custom").weak()))
+                        .selectable(false),
+                );
             }
         });
         child.add(
-            egui::Label::new(
+            egui::Label::new(selected_color(
                 egui::RichText::new(format!("{} · {}", formula.subject, formula.topic)).small(),
-            )
+            ))
             .truncate()
             .selectable(false),
         );
