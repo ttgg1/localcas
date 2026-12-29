@@ -120,6 +120,7 @@ pub fn browser_window_ui(
         });
     if !open || action.close {
         state.open = false;
+        state.cancel_delete_formula();
     }
     action
 }

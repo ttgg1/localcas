@@ -2903,7 +2903,10 @@ Detail actions:
 - **Favorite/Unfavorite** toggles persistence.
 - **Add formula** opens the editor for a new custom formula. **Edit** and
   **Delete** appear only for user-added formulas; built-in formulas are
-  read-only and cannot be edited or deleted.
+  read-only and cannot be edited or deleted. **Delete** first shows an inline
+  confirmation naming the custom formula with **Confirm delete** and
+  **Cancel**; Cancel leaves the stored formula, favorites, recents, and
+  selection unchanged, while confirming removes it and updates the UI.
 
 The Add/Edit formula editor includes title, subject/topic (with pickers for
 existing values), comma-separated tags, level, multiline LaTeX with live RaTeX
@@ -2911,8 +2914,10 @@ preview and live LaTeX validation, description, variable legend rows
 (symbol/meaning/units, with add/remove), assumptions, notes, alternate forms,
 constants, optional friendly example, and optional Sage equivalent. Required
 fields (title, subject, topic, LaTeX formula, description) and invalid LaTeX
-are validated with friendly inline errors; partial/blank variable rows are
-dropped when saving. Saving assigns a collision-free `user-...` id for new
+are validated with friendly inline errors; editing a field revalidates only
+that field so untouched field errors remain visible, and save I/O errors
+persist until the next Save attempt or success. Partial/blank variable rows
+are dropped when saving. Saving assigns a collision-free `user-...` id for new
 formulas, preserves the id on edits, persists, and selects the saved formula;
 Cancel discards edits. Custom formulas merge read-only with the built-ins in
 browse/search/detail.
