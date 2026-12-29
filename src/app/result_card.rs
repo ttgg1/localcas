@@ -155,13 +155,59 @@ pub(super) fn result_card(
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 status_dot(ui, &entry.outcome, scheme);
-                ui.label(
-                    egui::RichText::new(entry.input.as_str())
-                        .monospace()
-                        .strong(),
-                );
                 let display_name = registry.display_name(entry.backend);
-                preview::backend_badge_named(ui, &display_name);
+                let spacing = ui.spacing().item_spacing.x;
+                let small_font = egui::TextStyle::Small.resolve(ui.style());
+                let badge_natural_width = ui
+                    .painter()
+                    .layout_no_wrap(
+                        display_name.clone(),
+                        small_font,
+                        ui.visuals().weak_text_color(),
+                    )
+                    .size()
+                    .x;
+                let available = ui.available_width().max(1.0);
+                let badge_width = badge_natural_width
+                    .min((available * 0.5).max(1.0))
+                    .min(available);
+                let input_width = (available - badge_width - spacing).max(1.0);
+                let line_height = ui
+                    .text_style_height(&egui::TextStyle::Monospace)
+                    .max(ui.text_style_height(&egui::TextStyle::Small));
+                ui.allocate_ui_with_layout(
+                    egui::vec2(input_width, line_height),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(entry.input.as_str())
+                                    .monospace()
+                                    .strong(),
+                            )
+                            .truncate()
+                            .show_tooltip_when_elided(false),
+                        )
+                        .on_hover_text(entry.input.as_str());
+                    },
+                );
+                if badge_natural_width <= badge_width + 0.5 {
+                    preview::backend_badge_named(ui, &display_name);
+                } else {
+                    let badge = egui::RichText::new(display_name.as_str()).small().weak();
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(badge_width, line_height),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            ui.add(
+                                egui::Label::new(badge)
+                                    .truncate()
+                                    .show_tooltip_when_elided(false),
+                            )
+                            .on_hover_text(format!("Produced by {display_name} backend"));
+                        },
+                    );
+                }
             });
             ui.separator();
             request = outcome_view(
@@ -270,15 +316,24 @@ fn copy_actions(
         }
     });
     if let Some(message) = typst_failure {
-        let label = egui::RichText::new(format!("Copy Typst failed: {message}"))
+        let full = format!("Copy Typst failed: {message}");
+        let label = egui::RichText::new(full.as_str())
             .small()
             .color(ui.visuals().error_fg_color);
-        if compact_failure {
-            ui.add(egui::Label::new(label).truncate())
-                .on_hover_text(message);
+        let response = if compact_failure {
+            ui.add(
+                egui::Label::new(label)
+                    .truncate()
+                    .show_tooltip_when_elided(false),
+            )
         } else {
-            ui.add(egui::Label::new(label).wrap());
-        }
+            ui.add(
+                egui::Label::new(label)
+                    .wrap()
+                    .show_tooltip_when_elided(false),
+            )
+        };
+        response.on_hover_text(full.as_str());
     }
     if let Some(typst_latex) = typst_request {
         typst.request(ui.ctx(), entry.id, typst_latex);

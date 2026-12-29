@@ -207,7 +207,8 @@ fn entry_card(
                                 .monospace()
                                 .strong(),
                         )
-                        .truncate(),
+                        .truncate()
+                        .show_tooltip_when_elided(false),
                     )
                     .on_hover_text(entry.input.as_str());
                 });
@@ -215,11 +216,16 @@ fn entry_card(
                     CalculationKind::RawSage => {
                         ui.horizontal(|ui| {
                             preview::raw_badge(ui, &registry.code_label(entry.backend));
-                            ui.label(
-                                egui::RichText::new(entry.sage_display.as_str())
-                                    .monospace()
-                                    .weak(),
-                            );
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(entry.sage_display.as_str())
+                                        .monospace()
+                                        .weak(),
+                                )
+                                .truncate()
+                                .show_tooltip_when_elided(false),
+                            )
+                            .on_hover_text(entry.sage_display.as_str());
                         });
                     }
                     _ => {

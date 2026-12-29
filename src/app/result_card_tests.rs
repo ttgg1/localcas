@@ -269,6 +269,135 @@ fn compact_rail_failure_label_stays_single_row_while_desk_wraps() {
 }
 
 #[test]
+fn compact_rail_failure_exposes_full_error_via_accesskit_and_tooltip() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    ctx.all_styles_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let entry = sample_entry(22);
+    let mut typst = TypstManager::new();
+    typst.set_pandoc(Some("/nonexistent/localcas-pandoc".to_string()));
+    typst.request(&ctx, entry.id, "x^2");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        typst.poll(&ctx);
+        if matches!(typst.status(entry.id, "x^2"), Some(TypstStatus::Failed(_))) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for Typst failure"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let width = 180.0;
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 300.0));
+    let output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ui| {
+            ui.set_width(width);
+            copy_actions(
+                ui,
+                &entry,
+                Some("x^2"),
+                "fallback",
+                "out",
+                &mut typst,
+                true,
+                false,
+                crate::cas::registry::builtin_registry(),
+            );
+        },
+    );
+    let mut texts = Vec::new();
+    for clipped in &output.shapes {
+        collect_error_action_texts(&clipped.shape, &mut texts);
+    }
+    let (full, rect, elided) = texts
+        .iter()
+        .find(|(text, ..)| text.starts_with("Copy Typst failed: "))
+        .cloned()
+        .unwrap_or_else(|| panic!("missing compact failure label; texts: {texts:?}"));
+    assert!(elided, "narrow compact failure label must elide: {full:?}");
+    assert!(
+        full.contains("/nonexistent/localcas-pandoc"),
+        "full error label: {full:?}"
+    );
+    assert!(
+        rect.min.x >= screen.min.x - 1.0 && rect.max.x <= screen.max.x + 1.0,
+        "compact failure label escaped narrow row: {rect:?} vs {screen:?}"
+    );
+    let update = output
+        .platform_output
+        .accesskit_update
+        .clone()
+        .expect("accesskit update");
+    let node = update
+        .nodes
+        .iter()
+        .find_map(|(_, node)| {
+            (node.role() == egui::accesskit::Role::Label && node.value() == Some(full.as_str()))
+                .then_some(node)
+        })
+        .unwrap_or_else(|| panic!("missing full compact failure label in accesskit tree"));
+    assert_eq!(node.description(), Some(full.as_str()));
+    output.drop_without_applying_deltas();
+
+    let pos = rect.center();
+    let mut hover_frames = Vec::new();
+    for _ in 0..3 {
+        let hovered = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(screen),
+                events: vec![egui::Event::PointerMoved(pos)],
+                ..Default::default()
+            },
+            |ui| {
+                ui.set_width(width);
+                copy_actions(
+                    ui,
+                    &entry,
+                    Some("x^2"),
+                    "fallback",
+                    "out",
+                    &mut typst,
+                    true,
+                    false,
+                    crate::cas::registry::builtin_registry(),
+                );
+            },
+        );
+        let mut visible = Vec::new();
+        for clipped in &hovered.shapes {
+            collect_error_action_texts(&clipped.shape, &mut visible);
+        }
+        hovered.drop_without_applying_deltas();
+        hover_frames.push(
+            visible
+                .into_iter()
+                .map(|(text, _, _)| text)
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert!(
+        hover_frames.iter().any(|frame| {
+            frame
+                .iter()
+                .filter(|text| text.as_str() == full.as_str())
+                .count()
+                >= 2
+        }),
+        "hovering compact failure must show full error tooltip; frames: {hover_frames:?}"
+    );
+}
+
+#[test]
 fn show_steps_action_is_limited_to_completed_value_integrals() {
     let mut entry = sample_entry(30);
     entry.input = "int x^2 dx".to_string();

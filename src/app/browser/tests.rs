@@ -4351,3 +4351,148 @@ fn browser_tabs_expose_accessible_names_and_selected_state() {
         );
     }
 }
+
+#[test]
+fn example_row_keeps_load_action_inside_row_and_exposes_full_metadata_at_narrow_widths() {
+    let long_entry = examples::ExampleEntry {
+        id: "long-example",
+        title: "A deliberately long example title that cannot fit beside its metadata and action at narrow widths",
+        description: "Long metadata example.",
+        input: "very_long_example_input_name + another_long_symbol_name * 12345",
+        category: examples::ExampleCategory::Advanced,
+        tags: (0..8)
+            .map(|index| format!("long tag number {index}"))
+            .collect(),
+    };
+    let meta = format!(
+        "{} · {}",
+        long_entry.category.label(),
+        long_entry.tags.join(", ")
+    );
+    let load_hint = "Click to load into input (replaces current text; does not run)";
+    let expected_description = format!(
+        "{}\n{}\n{}\n{}",
+        meta, long_entry.description, long_entry.input, load_hint
+    );
+    for width in [700.0_f32, 360.0, 220.0] {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let scheme = crate::app::scheme::scheme_by_id("high_contrast");
+        crate::app::scheme::apply_visuals(&ctx, &scheme);
+        let frame = |events: Vec<egui::Event>| {
+            let mut clicked = false;
+            let mut row_origin = egui::Pos2::ZERO;
+            let output = ctx.run_ui(row_test_input(events), |ui| {
+                ui.set_width(width);
+                row_origin = ui.cursor().min;
+                clicked |= example_row(ui, &long_entry, EXAMPLE_ROW_HEIGHT);
+            });
+            let update = output
+                .platform_output
+                .accesskit_update
+                .clone()
+                .expect("accesskit update");
+            let texts = rendered_rich_texts(&output);
+            output.drop_without_applying_deltas();
+            (clicked, update, texts, row_origin)
+        };
+        let _ = frame(vec![]);
+        let (_, update, texts, row_origin) = frame(vec![]);
+        let row_rect = egui::Rect::from_min_size(row_origin, egui::vec2(width, EXAMPLE_ROW_HEIGHT));
+        let (row_id, node) =
+            find_accesskit_row_node(&update, egui::accesskit::Role::Button, long_entry.title);
+        assert_eq!(node.description(), Some(expected_description.as_str()));
+        assert!(node.supports_action(egui::accesskit::Action::Focus));
+        assert!(node.supports_action(egui::accesskit::Action::Click));
+        assert_hidden_accesskit_row_children(&update, row_id, node);
+        for target in [
+            long_entry.title,
+            meta.as_str(),
+            long_entry.description,
+            long_entry.input,
+            "Load →",
+        ] {
+            let rendered = find_rendered_text(&texts, target);
+            assert!(
+                rendered.rect.min.x >= row_rect.min.x - 0.5
+                    && rendered.rect.max.x <= row_rect.max.x + 0.5
+                    && rendered.rect.min.y >= row_rect.min.y - 0.5
+                    && rendered.rect.max.y <= row_rect.max.y + 0.5,
+                "width {width}: `{target}` rect {:?} escaped row {:?}",
+                rendered.rect,
+                row_rect
+            );
+        }
+        let load_rect = find_rendered_text(&texts, "Load →").rect;
+        assert!(
+            load_rect.width() > 10.0,
+            "width {width}: Load action collapsed"
+        );
+        let pos = load_rect.center();
+        let mut clicked = false;
+        for events in click_events(pos) {
+            let (frame_clicked, _, _, _) = frame(events);
+            clicked |= frame_clicked;
+        }
+        assert!(clicked, "width {width}: Load → must remain clickable");
+    }
+}
+
+#[test]
+fn examples_browser_load_action_stays_inside_window_at_standard_and_minimum_sizes() {
+    let scheme = crate::app::scheme::scheme_by_id("dark_laboratory");
+    let style = crate::app::scheme::math_style(&scheme, 1.0);
+    for size in [egui::vec2(1280.0, 800.0), egui::vec2(720.0, 440.0)] {
+        let dir = TestDir::new("examples-load-action");
+        let ctx = egui::Context::default();
+        crate::app::scheme::apply_visuals(&ctx, &scheme);
+        let mut renderer = MathRenderer::new(&ctx);
+        let mut state = BrowserState::new(dir.path());
+        state.open_examples();
+        let first = &examples::all_examples()[0];
+        let mut run = |state: &mut BrowserState, events| {
+            let mut action = BrowserAction::default();
+            let output = ctx.run_ui(constants_browser_input(size, events), |ui| {
+                action = browser_window_ui(ui.ctx(), state, &mut renderer, &style);
+            });
+            let texts = rendered_texts(&output);
+            output.drop_without_applying_deltas();
+            (texts, action)
+        };
+        let _ = run(&mut state, vec![]);
+        let (texts, _) = run(&mut state, vec![]);
+        let load = texts
+            .iter()
+            .filter(|(text, _)| text == "Load →")
+            .min_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y))
+            .unwrap_or_else(|| {
+                panic!(
+                    "size {size:?}: missing Load → action; texts: {:?}",
+                    texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                )
+            });
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        assert!(
+            load.1.min.x >= screen.min.x - 1.0
+                && load.1.max.x <= screen.max.x + 1.0
+                && load.1.min.y >= screen.min.y - 1.0
+                && load.1.max.y <= screen.max.y + 1.0,
+            "size {size:?}: Load → escaped window: {:?} vs {:?}",
+            load.1,
+            screen
+        );
+        let pos = load.1.center();
+        let mut load_input = None;
+        let mut close = false;
+        let mut selecting = false;
+        for events in click_events(pos) {
+            let (_, action) = run(&mut state, events);
+            load_input = load_input.or(action.load_input);
+            close |= action.close;
+            selecting |= label_selection_active(&ctx);
+        }
+        assert_eq!(load_input.as_deref(), Some(first.input));
+        assert!(close, "size {size:?}: Load → must close the browser");
+        assert!(!selecting, "size {size:?}: Load → must not select row text");
+    }
+}

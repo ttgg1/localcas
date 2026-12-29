@@ -15833,3 +15833,421 @@ fn desk_history_and_result_header_render_distinct_status_glyphs_across_schemes_a
         }
     }
 }
+
+#[test]
+fn inline_help_strip_exposes_full_text_via_accesskit_and_tooltip_without_focus_or_wrapping() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        for (size_label, size) in [
+            ("standard", egui::vec2(1100.0, 760.0)),
+            ("minimum", egui::vec2(720.0, 520.0)),
+            ("narrow", egui::vec2(360.0, 520.0)),
+        ] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let scheme = scheme_by_id("dark_laboratory");
+            apply_visuals(&ctx, &scheme);
+            let mut app = app_with_assist_constants(&ctx);
+            app.help_open = false;
+            app.settings.layout = layout;
+            warm_assist_input(&ctx, &mut app, layout, size);
+            set_editor_input_at(&mut app, "normal(0, 1, x)", 3);
+            for _ in 0..2 {
+                let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            }
+            let (update, texts, _, _, _) =
+                render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            let node = update
+                .nodes
+                .iter()
+                .find_map(|(_, node)| {
+                    (node.role() == egui::accesskit::Role::Label
+                        && node.value() == Some(INLINE_NORMAL_LINE)
+                        && node.description() == Some(INLINE_NORMAL_LINE))
+                    .then_some(node)
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{layout:?} {size_label}: inline strip missing full AccessKit text/description"
+                    )
+                });
+            assert!(
+                !node.supports_action(egui::accesskit::Action::Focus),
+                "{layout:?} {size_label}: inline strip must stay inert (no Focus)"
+            );
+            assert!(
+                !node.supports_action(egui::accesskit::Action::Click),
+                "{layout:?} {size_label}: inline strip must stay inert (no Click)"
+            );
+            assert!(
+                !node.is_hidden(),
+                "{layout:?} {size_label}: inline strip must be exposed to accessibility"
+            );
+            let strip = texts
+                .iter()
+                .find(|text| text.text == INLINE_NORMAL_LINE)
+                .unwrap_or_else(|| {
+                    panic!("{layout:?} {size_label}: inline strip was not rendered")
+                });
+            assert!(
+                strip.rect.height() <= 24.0,
+                "{layout:?} {size_label}: inline strip wrapped: {:?}",
+                strip.rect
+            );
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            assert!(
+                strip.rect.min.x >= screen.min.x - 1.0 && strip.rect.max.x <= screen.max.x + 1.0,
+                "{layout:?} {size_label}: inline strip escaped screen: {:?} vs {:?}",
+                strip.rect,
+                screen
+            );
+        }
+    }
+
+    let ctx = egui::Context::default();
+    ctx.all_styles_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(360.0, 520.0);
+    let mut app = app_with_assist_constants(&ctx);
+    app.help_open = false;
+    app.settings.layout = layout;
+    warm_assist_input(&ctx, &mut app, layout, size);
+    set_editor_input_at(&mut app, "normal(0, 1, x)", 3);
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    let strip_rect = inline_text_rect(&texts, INLINE_NORMAL_LINE)
+        .unwrap_or_else(|| panic!("narrow inline strip missing: {texts:?}"));
+    assert!(
+        strip_rect.height() <= 24.0,
+        "narrow inline strip must keep one row: {strip_rect:?}"
+    );
+    let mut hover_frames = Vec::new();
+    for _ in 0..3 {
+        let hovered = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![egui::Event::PointerMoved(strip_rect.center())],
+        );
+        hover_frames.push(
+            hovered
+                .into_iter()
+                .map(|(text, _)| text)
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert!(
+        hover_frames.iter().any(|frame| {
+            frame
+                .iter()
+                .filter(|text| text.as_str() == INLINE_NORMAL_LINE)
+                .count()
+                >= 2
+        }),
+        "hovering inline strip must show full-text tooltip; frames: {hover_frames:?}"
+    );
+}
+
+#[test]
+fn desk_long_history_and_result_header_inputs_stay_inside_window_with_full_accesskit_text() {
+    let long_input = format!("integrate({} + 1, x)", "sin(x)^2 + cos(x)^2 + ".repeat(8));
+    let long_code = format!("{} + 1", "sin(x)**2 + cos(x)**2 + ".repeat(8));
+    for size in [egui::vec2(1100.0, 760.0), egui::vec2(720.0, 520.0)] {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut app = LocalCasApp::test_app(&ctx);
+        set_test_scheme(&ctx, &mut app, "high_contrast");
+        app.settings.layout = LayoutMode::Desk;
+        app.help_open = false;
+        let mut entry = terminal_entry(401);
+        entry.input = long_input.clone();
+        entry.sage_display = long_code.clone();
+        app.session = Session::new(vec![entry]);
+        app.session.select(Some(401));
+        set_editor_input_at(&mut app, "1 + 1", 5);
+        for _ in 0..2 {
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        }
+        let (update, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let expected_description =
+            format!("{long_input}\nBackend: SageMath\nSage: {long_code}\nStatus: Result");
+        let (_, row) = find_app_accesskit_node(
+            &update,
+            egui::accesskit::Role::ListItem,
+            long_input.as_str(),
+        );
+        assert_eq!(row.description(), Some(expected_description.as_str()));
+        assert_eq!(row.is_selected(), Some(true));
+        let header_node = update
+            .nodes
+            .iter()
+            .find_map(|(_, node)| {
+                (node.role() == egui::accesskit::Role::Label
+                    && node.value() == Some(long_input.as_str())
+                    && node.description() == Some(long_input.as_str()))
+                .then_some(node)
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "size {size:?}: result header input missing full AccessKit label/description"
+                )
+            });
+        assert!(
+            !header_node.is_hidden(),
+            "size {size:?}: result header input must remain exposed"
+        );
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        for text in texts
+            .iter()
+            .filter(|text| text.text == long_input || text.text == "SageMath")
+        {
+            assert!(
+                text.rect.min.x >= screen.min.x - 1.0
+                    && text.rect.max.x <= screen.max.x + 1.0
+                    && text.rect.min.y >= screen.min.y - 1.0
+                    && text.rect.max.y <= screen.max.y + 1.0,
+                "size {size:?}: `{}` overflowed window: {:?} vs {:?}",
+                text.text,
+                text.rect,
+                screen
+            );
+        }
+        assert!(
+            texts.iter().filter(|text| text.text == "SageMath").count() >= 2,
+            "size {size:?}: result header badge must remain rendered; texts: {:?}",
+            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn raw_sage_preview_and_rail_history_truncate_with_full_accesskit_and_tooltip_text() {
+    let long_code = format!("{} + 1", "integrate(sin(x)^2, x) + ".repeat(6));
+    let history_input = format!("sage: {long_code} # history-input");
+    let history_display = format!("{long_code} # history-code");
+    let preview_input = format!("sage: {long_code} # live-preview");
+
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        for size in [egui::vec2(1100.0, 760.0), egui::vec2(720.0, 520.0)] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let mut app = LocalCasApp::test_app(&ctx);
+            set_test_scheme(&ctx, &mut app, "high_contrast");
+            app.settings.layout = layout;
+            app.help_open = false;
+            let mut entry = terminal_entry(402);
+            entry.kind = crate::mathlang::CalculationKind::RawSage;
+            entry.input = history_input.clone();
+            entry.sage_display = history_display.clone();
+            entry.latex = None;
+            entry.outcome = Outcome::Value {
+                latex: None,
+                text: "history result".to_string(),
+                stdout: String::new(),
+            };
+            app.session = Session::new(vec![entry]);
+            app.session.select(Some(402));
+            for _ in 0..2 {
+                let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            }
+            set_editor_input_at(&mut app, &preview_input, preview_input.len());
+            for _ in 0..2 {
+                let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            }
+            let (update, texts, _, _, _) =
+                render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            let compiled_display = app
+                .compiled_input
+                .as_ref()
+                .and_then(|(_, result)| result.as_ref().ok())
+                .map(|compiled| {
+                    assert!(
+                        matches!(compiled.kind, crate::mathlang::CalculationKind::RawSage),
+                        "{layout:?} {size:?}: preview fixture must be raw Sage"
+                    );
+                    compiled.sage_display.clone()
+                })
+                .unwrap_or_else(|| {
+                    panic!("{layout:?} {size:?}: raw Sage preview failed to compile")
+                });
+            let preview_text = texts
+                .iter()
+                .find(|text| text.text == compiled_display)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{layout:?} {size:?}: raw Sage preview text missing; texts: {:?}",
+                        texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+                    )
+                });
+            assert!(
+                preview_text.rect.height() <= 24.0,
+                "{layout:?} {size:?}: raw Sage preview must stay one row: {:?}",
+                preview_text.rect
+            );
+            assert!(
+                preview_text.rect.min.x >= -1.0 && preview_text.rect.max.x <= size.x + 1.0,
+                "{layout:?} {size:?}: raw Sage preview escaped width: {:?}",
+                preview_text.rect
+            );
+            assert!(
+                update.nodes.iter().any(|(_, node)| {
+                    node.role() == egui::accesskit::Role::Label
+                        && node.value() == Some(compiled_display.as_str())
+                        && node.description() == Some(compiled_display.as_str())
+                        && !node.is_hidden()
+                }),
+                "{layout:?} {size:?}: raw Sage preview missing full AccessKit text/description"
+            );
+            assert!(
+                update.nodes.iter().any(|(_, node)| {
+                    node.role() == egui::accesskit::Role::Label
+                        && node.value() == Some(history_input.as_str())
+                        && node.description() == Some(history_input.as_str())
+                        && !node.is_hidden()
+                }),
+                "{layout:?} {size:?}: history input missing full AccessKit text/description"
+            );
+            if layout == LayoutMode::Rail {
+                if let Some(input_text) = texts.iter().find(|text| text.text == history_input) {
+                    assert!(
+                        input_text.rect.min.x >= -1.0 && input_text.rect.max.x <= size.x + 1.0,
+                        "rail history input escaped width: {:?}",
+                        input_text.rect
+                    );
+                }
+                assert!(
+                    update.nodes.iter().any(|(_, node)| {
+                        node.role() == egui::accesskit::Role::Label
+                            && node.value() == Some(history_display.as_str())
+                            && node.description() == Some(history_display.as_str())
+                            && !node.is_hidden()
+                    }),
+                    "{size:?}: rail raw Sage history display missing full AccessKit text/description"
+                );
+                if let Some(history_display_text) =
+                    texts.iter().find(|text| text.text == history_display)
+                {
+                    assert!(
+                        history_display_text.rect.height() <= 24.0,
+                        "rail raw Sage history display must stay one row: {:?}",
+                        history_display_text.rect
+                    );
+                }
+            } else {
+                let (_, row) = find_app_accesskit_node(
+                    &update,
+                    egui::accesskit::Role::ListItem,
+                    history_input.as_str(),
+                );
+                let description = row.description().unwrap_or("");
+                assert!(
+                    description.contains(&history_display)
+                        && description.contains("Status: Result"),
+                    "{size:?}: desk history row missing full Sage code/status: {description:?}"
+                );
+            }
+        }
+    }
+
+    // Hover tooltips remain full text at narrow widths.
+    let ctx = egui::Context::default();
+    ctx.all_styles_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let size = egui::vec2(360.0, 900.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.settings.layout = LayoutMode::Rail;
+    app.help_open = false;
+    let mut entry = terminal_entry(403);
+    entry.kind = crate::mathlang::CalculationKind::RawSage;
+    entry.input = history_input.clone();
+    entry.sage_display = history_display.clone();
+    entry.latex = None;
+    entry.outcome = Outcome::Value {
+        latex: None,
+        text: "history result".to_string(),
+        stdout: String::new(),
+    };
+    app.session = Session::new(vec![entry]);
+    app.session.select(Some(403));
+    let _ = render_rail(&ctx, &mut app, size, vec![]);
+    let _ = render_rail(&ctx, &mut app, size, vec![]);
+    set_editor_input_at(&mut app, &preview_input, preview_input.len());
+    let _ = render_rail(&ctx, &mut app, size, vec![]);
+    let texts = render_rail(&ctx, &mut app, size, vec![]);
+    let compiled_display = app
+        .compiled_input
+        .as_ref()
+        .and_then(|(_, result)| result.as_ref().ok())
+        .map(|compiled| compiled.sage_display.clone())
+        .expect("raw Sage preview fixture");
+    let input_rect = texts
+        .iter()
+        .find(|(text, _)| text == &history_input)
+        .map(|(_, rect)| *rect)
+        .unwrap_or_else(|| {
+            panic!(
+                "rail history input text; texts: {:?}",
+                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+            )
+        });
+    let preview_rect = texts
+        .iter()
+        .find(|(text, _)| text == &compiled_display)
+        .map(|(_, rect)| *rect)
+        .expect("raw Sage preview text");
+    let mut input_hover_frames = Vec::new();
+    for _ in 0..3 {
+        let hovered = render_rail(
+            &ctx,
+            &mut app,
+            size,
+            vec![egui::Event::PointerMoved(input_rect.center())],
+        );
+        input_hover_frames.push(
+            hovered
+                .into_iter()
+                .map(|(text, _)| text)
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert!(
+        input_hover_frames.iter().any(|frame| {
+            frame
+                .iter()
+                .filter(|text| text.as_str() == history_input.as_str())
+                .count()
+                >= 2
+        }),
+        "rail history input tooltip must show full input; frames: {input_hover_frames:?}"
+    );
+    let mut preview_hover_frames = Vec::new();
+    for _ in 0..3 {
+        let hovered = render_rail(
+            &ctx,
+            &mut app,
+            size,
+            vec![egui::Event::PointerMoved(preview_rect.center())],
+        );
+        preview_hover_frames.push(
+            hovered
+                .into_iter()
+                .map(|(text, _)| text)
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert!(
+        preview_hover_frames.iter().any(|frame| {
+            frame
+                .iter()
+                .filter(|text| text.as_str() == compiled_display.as_str())
+                .count()
+                >= 2
+        }),
+        "raw Sage preview tooltip must show full code; frames: {preview_hover_frames:?}"
+    );
+}
