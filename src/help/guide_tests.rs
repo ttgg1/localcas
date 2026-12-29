@@ -3915,7 +3915,7 @@ fn guide_documents_accessible_rows_status_truncation_and_header_notices() {
     let guide_needles = [
         "accesskit",
         "selected state",
-        "hidden visual child labels",
+        "visual child labels under a hidden accessibility subtree",
         "scheme aware focus stroke",
         "space/enter",
         "text click",
@@ -3929,6 +3929,8 @@ fn guide_documents_accessible_rows_status_truncation_and_header_notices() {
         "error: <message>",
         "status: <detail>",
         "desk result header",
+        "desk result header and desk history rows",
+        "status/detail only",
         "raw sage preview",
         "rail history input",
         "inline help strip",
@@ -3967,6 +3969,12 @@ fn guide_documents_accessible_rows_status_truncation_and_header_notices() {
                 "{path} missing accessible rows/status/truncation/notices needle {needle:?}"
             );
         }
+        for stale in ["hidden visual child labels", "result/value", "value/result"] {
+            assert!(
+                !text.contains(stale),
+                "{path} contains stale accessible wording {stale:?}"
+            );
+        }
     }
 
     let constants = normalize(include_str!("../../docs/guide/constants-and-units.md"));
@@ -3978,7 +3986,8 @@ fn guide_documents_accessible_rows_status_truncation_and_header_notices() {
         "at most 24 px",
         "accesskit roles",
         "explicit selected state",
-        "hidden visual child labels",
+        "visual child labels under a hidden accessibility subtree",
+        "desk result header and desk history rows",
         "text click non selection",
         "non color only",
         "… pending",
@@ -4002,7 +4011,9 @@ fn guide_documents_accessible_rows_status_truncation_and_header_notices() {
     let guide_text = normalize(&guide_text);
     for needle in [
         "actionable accesskit roles",
-        "hidden visual child labels",
+        "visual child labels under a hidden accessibility subtree",
+        "desk result header and desk history rows",
+        "status/detail only",
         "scheme aware focus stroke",
         "non color only",
         "⚠ warning:",
@@ -4023,6 +4034,9 @@ fn guide_documents_accessible_rows_status_truncation_and_header_notices() {
         "role::listitem",
         "role::button",
         "role::status",
+        "visual child labels under a hidden accessibility subtree",
+        "desk result header and desk history rows",
+        "status/detail only",
         "non color only",
         "… pending",
         "● result",
@@ -4057,7 +4071,9 @@ fn guide_documents_accessible_rows_status_truncation_and_header_notices() {
     let quick = normalize(crate::help::quick_start().note.expect("quick_start note"));
     for needle in [
         "accesskit roles",
-        "hidden visual child labels",
+        "visual child labels under a hidden accessibility subtree",
+        "desk result header and desk history rows",
+        "desk and rail expose accessible role::status",
         "selected state",
         "non color only",
         "error: <message>",

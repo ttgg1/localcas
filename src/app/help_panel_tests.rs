@@ -2547,7 +2547,7 @@ fn accessible_rows_status_truncation_and_header_notices_contract_is_documented()
         for needle in [
             "accesskit",
             "selected state",
-            "hidden visual child labels",
+            "visual child labels under a hidden accessibility subtree",
             "scheme aware focus stroke",
             "space/enter",
             "text click",
@@ -2561,6 +2561,8 @@ fn accessible_rows_status_truncation_and_header_notices_contract_is_documented()
             "error: <message>",
             "status: <detail>",
             "desk result header",
+            "desk result header and desk history rows",
+            "status/detail only",
             "raw sage preview",
             "rail history input",
             "inline help strip",
@@ -2583,6 +2585,12 @@ fn accessible_rows_status_truncation_and_header_notices_contract_is_documented()
                 "{source} missing accessible rows/status/truncation/notices needle {needle:?}"
             );
         }
+        for stale in ["hidden visual child labels", "result/value", "value/result"] {
+            assert!(
+                !text.contains(stale),
+                "{source} contains stale accessible wording {stale:?}"
+            );
+        }
     }
 
     let quick = normalize(crate::help::quick_start().note.expect("quick_start note"));
@@ -2595,7 +2603,7 @@ fn accessible_rows_status_truncation_and_header_notices_contract_is_documented()
     for (source, text) in [("quick_start note", &quick), ("functions note", &functions)] {
         for needle in [
             "accesskit roles",
-            "hidden visual child labels",
+            "visual child labels under a hidden accessibility subtree",
             "selected state",
             "scheme aware focus stroke",
             "space/enter",
@@ -2615,6 +2623,8 @@ fn accessible_rows_status_truncation_and_header_notices_contract_is_documented()
         "× error",
         "○ cancelled",
         "role::status",
+        "desk result header and desk history rows",
+        "desk and rail expose accessible role::status",
         "inline help strip",
         "accessibility text",
         "copy typst failed: <message>",

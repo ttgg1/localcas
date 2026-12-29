@@ -217,21 +217,22 @@ Formulas/Constants/Guide rows use `Role::ListItem`, browser Examples rows use
 Selectable rows set explicit selected state via AccessKit `selected` (not
 `WidgetInfo::selected`, which maps to toggled); `widget_info` runs before
 `on_hover_text` so tooltips remain accessible descriptions, and visual child
-labels live under a hidden child AccessKit subtree (hidden visual child labels)
-to avoid duplicate announcements. Rows stay keyboard-focusable and activate with Space/Enter,
+labels under a hidden accessibility subtree avoid duplicate announcements.
+Rows stay keyboard-focusable and activate with Space/Enter,
 pointer click, or AccessKit Click; text clicks never select label text, and
 the shared `paint_row_focus` scheme-aware focus stroke, #82 selection/hover
 precedence, truncation, and existing tooltip strings are preserved.
 
 Outcome status uses distinct non-color-only monospace glyphs in
-`src/app/result_card.rs` (`outcome_status_glyph`: `…` Pending, `●` Result/Value,
+`src/app/result_card.rs` (`outcome_status_glyph`: `…` Pending, `●` Result,
 `▲` Plot, `×` Error, `○` Cancelled) with existing scheme colors and existing
-status labels (`Pending`, `Result`, `Plot`, `Error`, `Cancelled`). Each outcome
-is exposed as an AccessKit `Role::Status` node with the status label and
-detail (`Error: <message>` when present) and the raw glyph value cleared; Desk
-history row descriptions append `Status: <detail>`, and Rail outcome cards
-expose the same status/detail. The Ready/status pill `●` and status-pill text
-stay unchanged.
+status labels (`Pending`, `Result`, `Plot`, `Error`, `Cancelled`). Visible
+glyphs appear in the Desk result header and Desk history rows; each outcome
+is exposed as an AccessKit `Role::Status` node on Desk and Rail with the status
+label and detail (`Error: <message>` when present) and the raw glyph value
+cleared; Desk history row descriptions append `Status: <detail>`, and Rail
+outcome cards expose the same accessible status/detail only. The Ready/status
+pill `●` and status-pill text stay unchanged.
 
 Long content wraps or truncates deliberately while keeping full text available
 through tooltips and accessibility descriptions. The Desk result header

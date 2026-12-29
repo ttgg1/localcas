@@ -4040,7 +4040,7 @@ fn docs_and_help_document_accessible_rows_status_truncation_and_header_notices()
         for needle in [
             "accesskit",
             "selected state",
-            "hidden visual child labels",
+            "visual child labels under a hidden accessibility subtree",
             "scheme aware focus stroke",
             "space/enter",
             "text click",
@@ -4054,6 +4054,8 @@ fn docs_and_help_document_accessible_rows_status_truncation_and_header_notices()
             "error: <message>",
             "status: <detail>",
             "desk result header",
+            "desk result header and desk history rows",
+            "status/detail only",
             "raw sage preview",
             "rail history input",
             "inline help strip",
@@ -4074,6 +4076,12 @@ fn docs_and_help_document_accessible_rows_status_truncation_and_header_notices()
             assert!(
                 text.contains(needle),
                 "{path} missing accessible rows/status/truncation/notices needle {needle:?}"
+            );
+        }
+        for stale in ["hidden visual child labels", "result/value", "value/result"] {
+            assert!(
+                !text.contains(stale),
+                "{path} contains stale accessible wording {stale:?}"
             );
         }
     }
@@ -4113,7 +4121,8 @@ fn docs_and_help_document_accessible_rows_status_truncation_and_header_notices()
         "at most 24 px",
         "accesskit roles",
         "explicit selected state",
-        "hidden visual child labels",
+        "visual child labels under a hidden accessibility subtree",
+        "desk result header and desk history rows",
         "text click non selection",
         "non color only",
         "… pending",
@@ -4147,7 +4156,9 @@ fn docs_and_help_document_accessible_rows_status_truncation_and_header_notices()
     for needle in [
         "accesskit roles",
         "full labels/descriptions",
-        "hidden visual child labels",
+        "visual child labels under a hidden accessibility subtree",
+        "desk result header and desk history rows",
+        "desk and rail expose accessible role::status",
         "selected state",
         "scheme aware focus stroke",
         "space/enter",
@@ -4187,7 +4198,7 @@ fn docs_and_help_document_accessible_rows_status_truncation_and_header_notices()
         "accesskit roles",
         "full untruncated labels",
         "explicit selected state",
-        "hidden visual child labels",
+        "visual child labels under a hidden accessibility subtree",
         "space/enter",
         "text click",
         "scheme aware focus stroke",

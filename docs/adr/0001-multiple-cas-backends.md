@@ -875,13 +875,15 @@ Custom rows use shared `accessible_row_info`/`accessible_row_child` helpers in
 `src/app/scheme/styling.rs`: Desk history and browser Formulas/Constants/Guide
 rows expose `Role::ListItem` and browser Examples rows expose `Role::Button`,
 with full untruncated labels/descriptions, Focus/Click actions, explicit
-AccessKit `selected` state on selectable rows, hidden visual child labels to
-avoid duplicate announcements, Space/Enter/pointer/AccessKit Click activation,
-text-click non-selection, and the #84 focus stroke. Outcome status uses
-distinct non-color-only monospace glyphs (`…` Pending, `●` Result/Value, `▲`
-Plot, `×` Error, `○` Cancelled) with scheme colors and AccessKit `Role::Status`
+AccessKit `selected` state on selectable rows, visual child labels under a
+hidden accessibility subtree to avoid duplicate announcements, Space/Enter/
+pointer/AccessKit Click activation, text-click non-selection, and the #84 focus
+stroke. Desk result header and Desk history rows use distinct non-color-only
+monospace glyphs (`…` Pending, `●` Result, `▲` Plot, `×` Error, `○` Cancelled)
+with scheme colors, and Desk and Rail expose AccessKit `Role::Status`
 label/detail (`Error: <message>`); Desk history row descriptions append
-`Status: <detail>` and Rail outcome cards expose status/detail. Long content
+`Status: <detail>` and Rail outcome cards expose accessible status/detail only.
+Long content
 wraps or truncates deliberately with full tooltip and accessibility text (Desk
 result header input and long custom badges, raw Sage previews and code/no-LaTeX
 fallbacks, Rail history input/raw Sage display, the inert one-row at-most-24-px

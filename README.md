@@ -93,12 +93,13 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
 - **Accessible rows, outcome status, and deliberate truncation**: Desk history
   rows and browser Examples/Formulas/Constants/Guide rows expose actionable
   AccessKit roles with full untruncated labels and descriptions, explicit
-  selected state for selectable rows, hidden visual child labels, Space/Enter,
-  pointer, and AccessKit Click activation, text-click non-selection, and the
-  shared scheme-aware focus stroke. Outcomes use distinct non-color-only
-  monospace glyphs (`…` Pending, `●` Result/Value, `▲` Plot, `×` Error, `○`
-  Cancelled) with scheme colors and accessible status/detail (`Error:
-  <message>`) on Desk and Rail. Long content wraps or truncates deliberately
+  selected state for selectable rows, visual child labels under a hidden
+  accessibility subtree, Space/Enter, pointer, and AccessKit Click activation,
+  text-click non-selection, and the shared scheme-aware focus stroke. Desk
+  result header and Desk history rows use distinct non-color-only monospace
+  glyphs (`…` Pending, `●` Result, `▲` Plot, `×` Error, `○` Cancelled) with
+  scheme colors, and Desk and Rail expose AccessKit `Role::Status`
+  status/detail (`Error: <message>`). Long content wraps or truncates deliberately
   with full tooltip and accessibility text: Desk result header input and
   custom badge, raw Sage previews, Rail history input/raw display, the inert
   one-row inline help strip, fixed-height Examples rows with `Load →` kept
@@ -3491,17 +3492,18 @@ focus visuals.
 Desk history rows and browser Examples/Formulas/Constants/Guide rows expose
 actionable AccessKit semantics through `accessible_row_info` and
 `accessible_row_child`: full untruncated labels and descriptions, explicit
-AccessKit `selected` state on selectable rows, hidden visual child labels to
-avoid duplicate announcements, Focus/Click actions, Space/Enter and pointer
-activation, text-click non-selection, and the preserved scheme-aware focus
-stroke. Browser Examples rows are actionable `Role::Button` load controls with
-full metadata/description/input/load-hint descriptions; Desk history and
-Formulas/Constants/Guide rows use `Role::ListItem`. Outcome status uses
-distinct non-color-only monospace glyphs — `…` Pending, `●` Value/Result, `▲`
-Plot, `×` Error, `○` Cancelled — with scheme colors, existing status labels,
-and AccessKit `Role::Status` label/detail (`Error: <message>` when present);
-Desk history descriptions include `Status: <detail>` and Rail cards expose
-outcome status/detail. Long content is deliberately wrapped or truncated with
+AccessKit `selected` state on selectable rows, visual child labels under a
+hidden accessibility subtree to avoid duplicate announcements, Focus/Click
+actions, Space/Enter and pointer activation, text-click non-selection, and the
+preserved scheme-aware focus stroke. Browser Examples rows are actionable
+`Role::Button` load controls with full metadata/description/input/load-hint
+descriptions; Desk history and Formulas/Constants/Guide rows use
+`Role::ListItem`. Desk result header and Desk history rows show distinct
+non-color-only monospace glyphs — `…` Pending, `●` Result, `▲` Plot, `×`
+Error, `○` Cancelled — with scheme colors and existing status labels, while
+Desk and Rail expose AccessKit `Role::Status` label/detail (`Error:
+<message>` when present); Desk history descriptions include `Status:
+<detail>` and Rail cards expose outcome status/detail only. Long content is deliberately wrapped or truncated with
 full tooltip and accessibility disclosure: Desk result header input (one line
 with backend badge kept visible) and long custom badges, raw Sage previews and
 code/no-LaTeX fallbacks, Rail history input and raw Sage display, the inert
