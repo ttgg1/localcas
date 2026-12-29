@@ -27,6 +27,10 @@ name = "cli_stdio"
 path = "tests/cli_stdio.rs"
 
 [[test]]
+name = "cli_serve"
+path = "tests/cli_serve.rs"
+
+[[test]]
 name = "install_script"
 path = "tests/install_script.rs"
 
