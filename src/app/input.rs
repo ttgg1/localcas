@@ -1,7 +1,7 @@
 use crate::assist::{
-    inline_help_with_prefix, popup_for_input, quick_fixes_for_diagnostics_with_prefix,
-    route_assist_keys, update_popup, AssistKeyAction, AssistKeys, AssistKind, AssistPopup,
-    PopupMode, QuickFixKind,
+    inline_help_with_prefix, popup_for_input_ranked, quick_fixes_for_diagnostics_with_prefix,
+    route_assist_keys, update_popup_ranked, AssistKeyAction, AssistKeys, AssistKind, AssistPopup,
+    AssistRow, PopupMode, QuickFixKind,
 };
 use crate::cas::BackendFeature;
 use crate::help::Template;
@@ -239,17 +239,22 @@ impl LocalCasApp {
 
                 let focused = response.has_focus();
                 let vars = session_var_names(&self.session.entries);
+                let capabilities = self.active_capabilities();
+                let now_secs = self.usage_now_secs();
                 let mut focus_lost = false;
                 if response.changed() {
                     self.history_cursor = None;
                     self.refresh_diagnostics();
-                    let updated = update_popup(
+                    let updated = update_popup_ranked(
                         self.assist_popup.as_ref(),
                         &self.input,
                         cursor,
                         &self.browser.constants_catalog,
                         &vars,
                         false,
+                        &capabilities,
+                        &self.usage,
+                        now_secs,
                     );
                     self.assist_popup = self.capability_filtered_popup(updated);
                 } else if self.assist_popup.is_some() {
@@ -258,13 +263,16 @@ impl LocalCasApp {
                     // here: ordinary typing without an open popup must stay
                     // popup-free, and a dismissed picker stays dismissed.
                     if focused {
-                        let updated = update_popup(
+                        let updated = update_popup_ranked(
                             self.assist_popup.as_ref(),
                             &self.input,
                             cursor,
                             &self.browser.constants_catalog,
                             &vars,
                             false,
+                            &capabilities,
+                            &self.usage,
+                            now_secs,
                         );
                         self.assist_popup = self.capability_filtered_popup(updated);
                     } else if !picker_escape {
@@ -278,6 +286,7 @@ impl LocalCasApp {
 
                 let mut popup = self.assist_popup.take();
                 let mut accept: Option<(String, usize)> = None;
+                let mut accepted_row: Option<AssistRow> = None;
                 let mut refocus = false;
                 let had_popup = popup.is_some();
 
@@ -304,6 +313,9 @@ impl LocalCasApp {
                     || (had_popup && (keys.up || keys.down));
 
                 if route_key {
+                    let tab_candidate = (keys.tab && popup.is_some())
+                        .then(|| popup.as_ref().and_then(|state| state.selected_row().cloned()))
+                        .flatten();
                     match route_assist_keys(&self.input, cursor, &mut popup, keys) {
                         AssistKeyAction::Submit => {
                             self.submit_input();
@@ -315,6 +327,7 @@ impl LocalCasApp {
                             cursor: new_cursor,
                         } => {
                             accept = Some((new_input, new_cursor));
+                            accepted_row = tab_candidate;
                             refocus = true;
                         }
                         AssistKeyAction::Dismiss => {
@@ -332,12 +345,15 @@ impl LocalCasApp {
                             // auto-accepting. Shift+Tab with no popup is
                             // intentionally ignored.
                             if keys.tab && !had_popup && popup.is_none() {
-                                popup = self.capability_filtered_popup(popup_for_input(
+                                popup = self.capability_filtered_popup(popup_for_input_ranked(
                                     &self.input,
                                     cursor,
                                     &self.browser.constants_catalog,
                                     &vars,
                                     true,
+                                    &capabilities,
+                                    &self.usage,
+                                    now_secs,
                                 ));
                             }
                             refocus = true;
@@ -361,6 +377,9 @@ impl LocalCasApp {
                 if keys_enabled && accept.is_none() {
                     if let Some(state) = popup.as_ref() {
                         if let Some(clicked) = assist_popup::assist_popup_ui(ui, &response, state) {
+                            let clicked_row = popup
+                                .as_ref()
+                                .and_then(|state| state.rows.get(clicked).cloned());
                             let action = route_assist_keys(
                                 &self.input,
                                 cursor,
@@ -376,6 +395,7 @@ impl LocalCasApp {
                             } = action
                             {
                                 accept = Some((new_input, new_cursor));
+                                accepted_row = clicked_row;
                             }
                             refocus = true;
                         }
@@ -387,6 +407,9 @@ impl LocalCasApp {
                     cursor = new_cursor;
                     self.history_cursor = None;
                     popup = None;
+                    if let Some(row) = accepted_row.take() {
+                        self.record_completion_use(&row);
+                    }
                     set_editor_cursor(ui.ctx(), &self.input, new_cursor);
                     self.refresh_diagnostics();
                     refocus = true;
@@ -545,6 +568,7 @@ impl LocalCasApp {
                 });
 
                 self.assist_popup = popup;
+                self.last_cursor_byte = cursor.min(self.input.len());
 
                 if picker_escape {
                     refocus = true;

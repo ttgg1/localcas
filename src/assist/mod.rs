@@ -16,11 +16,14 @@ pub use capability::{
     completion_syntax_supported,
 };
 pub use completion::{
-    completion_context, completion_popup, completion_rows, completion_site, ranked_completion_rows,
-    CompletionContext, CompletionSite,
+    completion_context, completion_popup, completion_popup_ranked, completion_rows,
+    completion_site, ranked_completion_rows, CompletionContext, CompletionSite,
 };
 pub use constants::{constant_for_token, constant_note, constant_picker_rows, ConstantDetails};
-pub use context::{popup_for_input, route_assist_keys, update_popup, AssistKeyAction, AssistKeys};
+pub use context::{
+    popup_for_input, popup_for_input_ranked, route_assist_keys, update_popup, update_popup_ranked,
+    AssistKeyAction, AssistKeys,
+};
 pub use inline::{inline_help, inline_help_with_prefix, InlineHelp};
 pub use insertion::{apply_accept, skeleton_for_completion, skeleton_for_row, InsertionSkeleton};
 pub use next_steps::{

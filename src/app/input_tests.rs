@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::{HistoryEntry, Outcome};
-use crate::assist::PopupMode;
+use crate::assist::{popup_for_input_ranked, PopupMode, UsageStore};
 use crate::mathlang::CalculationKind;
 
 fn entry_with_input(id: u64, input: &str) -> HistoryEntry {
@@ -100,11 +100,32 @@ fn assist_catalog() -> crate::constants::ConstantsCatalog {
     .expect("fixture catalog")
 }
 
+fn ranked_popup(
+    input: &str,
+    cursor: usize,
+    catalog: &crate::constants::ConstantsCatalog,
+    vars: &[String],
+    explicit_tab: bool,
+) -> Option<crate::assist::AssistPopup> {
+    let capabilities = crate::cas::BackendCapabilities::sage();
+    let usage = UsageStore::new();
+    popup_for_input_ranked(
+        input,
+        cursor,
+        catalog,
+        vars,
+        explicit_tab,
+        &capabilities,
+        &usage,
+        1_000,
+    )
+}
+
 #[test]
 fn assist_keys_enter_always_submits_and_closes_popup() {
     let catalog = assist_catalog();
     for input in ["pi", "e", "a", "s", "inf", "#c", "5 m to "] {
-        let mut popup = popup_for_input(input, input.len(), &catalog, &[], false);
+        let mut popup = ranked_popup(input, input.len(), &catalog, &[], false);
         if matches!(input, "#c" | "5 m to ") {
             assert!(popup.is_some(), "`{input}` should have a popup open");
         }
@@ -150,7 +171,7 @@ fn assist_keys_tab_accepts_open_popup_and_escape_dismisses_then_clears() {
     );
     assert!(closed.is_none());
 
-    let popup = popup_for_input("s", 1, &catalog, &[], true).expect("explicit Tab opens popup");
+    let popup = ranked_popup("s", 1, &catalog, &[], true).expect("explicit Tab opens popup");
     assert_eq!(popup.mode, PopupMode::Completion);
     assert!(popup.rows.len() > 1);
     let mut state = Some(popup);
@@ -199,6 +220,7 @@ fn assist_keys_tab_accepts_open_popup_and_escape_dismisses_then_clears() {
 
     state.as_mut().unwrap().selected = 0;
     let selected = state.as_ref().unwrap().rows[0].insert_text.clone();
+    assert_eq!(selected, "solve");
     let action = route_assist_keys(
         "s",
         1,
@@ -211,14 +233,15 @@ fn assist_keys_tab_accepts_open_popup_and_escape_dismisses_then_clears() {
     assert_eq!(
         action,
         AssistKeyAction::Accept {
-            input: selected.clone(),
-            cursor: selected.len(),
-        }
+            input: "solve(, x)".to_string(),
+            cursor: 6,
+        },
+        "accepting the ranked solve row applies its Help template skeleton"
     );
     assert!(state.is_none());
 
     // A single candidate still requires an explicit open, then Tab accepts.
-    let popup = popup_for_input("pi", 2, &catalog, &[], true).expect("pi popup");
+    let popup = ranked_popup("pi", 2, &catalog, &[], true).expect("pi popup");
     assert_eq!(popup.mode, PopupMode::Completion);
     assert!(popup.rows.iter().any(|row| row.insert_text == "pi"));
     let mut state = Some(popup);
@@ -241,7 +264,7 @@ fn assist_keys_tab_accepts_open_popup_and_escape_dismisses_then_clears() {
 
     // Session variable `a` opens via explicit Tab and Enter submits.
     let vars = vec!["a".to_string()];
-    let popup = popup_for_input("a", 1, &catalog, &vars, true).expect("session variable popup");
+    let popup = ranked_popup("a", 1, &catalog, &vars, true).expect("session variable popup");
     assert!(popup.rows.iter().any(|row| row.insert_text == "a"));
     let mut closed = None;
     assert_eq!(
@@ -258,7 +281,7 @@ fn assist_keys_tab_accepts_open_popup_and_escape_dismisses_then_clears() {
     );
 
     // Escape dismisses before clearing; a second Escape clears.
-    let popup = popup_for_input("5 m to ", 7, &catalog, &[], false).expect("unit popup");
+    let popup = ranked_popup("5 m to ", 7, &catalog, &[], false).expect("unit popup");
     let mut state = Some(popup);
     assert_eq!(
         route_assist_keys(
@@ -294,7 +317,7 @@ fn ordinary_typing_never_opens_popup_while_triggers_do() {
         "s", "pi", "e", "a", "x", "x ", "5 m", "9.81 ", "2 + 3", "sin(x)", "5 m to",
     ] {
         assert!(
-            popup_for_input(input, input.len(), &catalog, &[], false).is_none(),
+            ranked_popup(input, input.len(), &catalog, &[], false).is_none(),
             "ordinary typing `{input}` must not open a popup"
         );
     }
@@ -305,12 +328,12 @@ fn ordinary_typing_never_opens_popup_while_triggers_do() {
         ("5 m to ", PopupMode::Units),
         ("5 m -> ", PopupMode::Units),
     ] {
-        let popup = popup_for_input(input, input.len(), &catalog, &[], false)
+        let popup = ranked_popup(input, input.len(), &catalog, &[], false)
             .unwrap_or_else(|| panic!("`{input}` should open a popup"));
         assert_eq!(popup.mode, expected, "`{input}` popup mode");
     }
-    let popup = popup_for_input("9.81 ", 5, &catalog, &[], true).expect("Tab opens units");
+    let popup = ranked_popup("9.81 ", 5, &catalog, &[], true).expect("Tab opens units");
     assert_eq!(popup.mode, PopupMode::Units);
-    let popup = popup_for_input("5 m", 3, &catalog, &[], true).expect("Tab opens completion");
+    let popup = ranked_popup("5 m", 3, &catalog, &[], true).expect("Tab opens completion");
     assert_eq!(popup.mode, PopupMode::Completion);
 }

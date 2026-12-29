@@ -195,6 +195,7 @@ impl LocalCasApp {
         let mut save = false;
         let mut cancel = false;
         let mut start_tour = false;
+        let mut reset_usage = false;
         let max_scroll_height = (ctx.content_rect().height() - 120.0).max(120.0);
         let modal = egui::Modal::new(egui::Id::unique("localcas_settings")).show(ctx, |ui| {
             ui.set_width(460.0);
@@ -573,6 +574,10 @@ impl LocalCasApp {
                 ui.add_space(6.0);
                 ui.colored_label(ui.visuals().error_fg_color, error.as_str());
             }
+            if let Some(status) = &self.settings_usage_status {
+                ui.add_space(6.0);
+                ui.add(egui::Label::new(egui::RichText::new(status.as_str()).small().weak()).wrap());
+            }
 
             ui.add_space(12.0);
             ui.horizontal(|ui| {
@@ -589,10 +594,21 @@ impl LocalCasApp {
                 {
                     start_tour = true;
                 }
+                let reset_response = ui
+                    .add(egui::Button::new("Reset completion usage"))
+                    .on_hover_text(
+                        "Clear learned completion usage counters and remove usage.json",
+                    );
+                if reset_response.clicked() {
+                    reset_usage = true;
+                }
             });
         });
 
         let should_close = modal.should_close();
+        if reset_usage {
+            self.reset_completion_usage();
+        }
         if start_tour {
             self.close_settings();
             self.start_tour(ctx);

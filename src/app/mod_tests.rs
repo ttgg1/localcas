@@ -12374,3 +12374,1140 @@ fn settings_dropdown_layouts_schemes_and_narrow_remain_accessible() {
         }
     }
 }
+
+fn usage_test_app(ctx: &egui::Context, name: &str, now: u64) -> (LocalCasApp, PathBuf) {
+    let root = test_output_dir(name);
+    let mut app = LocalCasApp::test_app_in_dir(ctx, root.clone());
+    app.usage_clock = Some(now);
+    (app, root)
+}
+
+fn popup_row_position(app: &LocalCasApp, insert: &str) -> usize {
+    let popup = app.assist_popup.as_ref().expect("open assist popup");
+    popup
+        .rows
+        .iter()
+        .position(|row| row.insert_text == insert)
+        .unwrap_or_else(|| {
+            panic!(
+                "missing `{insert}` in popup rows {:?}",
+                popup
+                    .rows
+                    .iter()
+                    .map(|row| row.insert_text.as_str())
+                    .collect::<Vec<_>>()
+            )
+        })
+}
+
+fn clear_assist_input_with_escape(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    layout: LayoutMode,
+    size: egui::Vec2,
+) {
+    for _ in 0..4 {
+        if app.input.is_empty() && app.assist_popup.is_none() {
+            return;
+        }
+        let _ = render_for_layout(
+            ctx,
+            app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+        );
+    }
+    assert!(app.input.is_empty(), "input did not clear: {:?}", app.input);
+    assert!(app.assist_popup.is_none(), "popup did not close");
+}
+
+fn select_popup_insert_with_down(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    layout: LayoutMode,
+    size: egui::Vec2,
+    insert: &str,
+) {
+    let len = app
+        .assist_popup
+        .as_ref()
+        .map(|popup| popup.rows.len())
+        .unwrap_or(0);
+    for _ in 0..len.max(1) {
+        if app
+            .assist_popup
+            .as_ref()
+            .and_then(|popup| popup.selected_row())
+            .is_some_and(|row| row.insert_text == insert)
+        {
+            return;
+        }
+        let _ = render_for_layout(
+            ctx,
+            app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::ArrowDown, egui::Modifiers::NONE)],
+        );
+    }
+    panic!("could not select `{insert}` in completion popup");
+}
+
+fn open_typed_completion_popup(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    layout: LayoutMode,
+    size: egui::Vec2,
+    typed: &str,
+) {
+    let _ = render_for_layout(ctx, app, layout, size, vec![assist_text(typed)]);
+    assert_eq!(app.input, typed);
+    assert!(
+        app.assist_popup.is_none(),
+        "ordinary typing `{typed}` must not auto-open a popup"
+    );
+    let _ = render_for_layout(
+        ctx,
+        app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert_eq!(
+        app.assist_popup.as_ref().map(|popup| popup.mode),
+        Some(crate::assist::PopupMode::Completion),
+        "explicit Tab should open completion for `{typed}`"
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn accept_skeleton_at_cursor(
+    ctx: &egui::Context,
+    app: &mut LocalCasApp,
+    layout: LayoutMode,
+    size: egui::Vec2,
+    input: &str,
+    cursor: usize,
+    expected_text: &str,
+    expected_cursor: usize,
+) {
+    set_editor_input_at(app, input, cursor);
+    let _ = render_for_layout(ctx, app, layout, size, vec![]);
+    let _ = render_for_layout(
+        ctx,
+        app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert!(
+        app.assist_popup.is_some(),
+        "explicit Tab opens popup for `{input}`"
+    );
+    if app
+        .assist_popup
+        .as_ref()
+        .and_then(|popup| popup.selected_row())
+        .map(|row| row.insert_text.as_str())
+        != Some("int")
+    {
+        select_popup_insert_with_down(ctx, app, layout, size, "int");
+    }
+    let popup = app.assist_popup.as_ref().expect("explicit Tab opens popup");
+    assert_eq!(
+        popup.selected_row().map(|row| row.insert_text.as_str()),
+        Some("int")
+    );
+    let _ = render_for_layout(
+        ctx,
+        app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, expected_text);
+    let expected = expected_char_cursor(expected_text, expected_cursor);
+    assert_eq!(editor_char_cursor_state(ctx), Some(expected));
+}
+
+#[test]
+fn assist_int_skeleton_tab_and_click_accept_exact_text_cursor_and_usage() {
+    let now = 1_000_000;
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    let expected_usage = crate::assist::UsageEntry {
+        count: 1,
+        last_used_secs: now,
+    };
+
+    // Keyboard Tab acceptance at empty input.
+    {
+        let ctx = egui::Context::default();
+        let (mut app, _root) = usage_test_app(&ctx, "assist-int-tab", now);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        let popup = app.assist_popup.as_ref().expect("explicit Tab popup");
+        assert_eq!(
+            popup.selected_row().map(|row| row.insert_text.as_str()),
+            Some("int")
+        );
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        assert_eq!(app.input, "int  dx");
+        assert_eq!(
+            editor_char_cursor_state(&ctx),
+            Some(expected_char_cursor("int  dx", 4))
+        );
+        assert!(app.assist_popup.is_none());
+        assert!(app.session.entries.is_empty());
+        assert_eq!(app.bridge.submitted_count(), 0);
+        assert_eq!(
+            app.usage.entries.get("command:int"),
+            Some(&expected_usage),
+            "Tab acceptance records usage once"
+        );
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("x^2")]);
+        assert_eq!(app.input, "int x^2 dx");
+        assert_eq!(
+            editor_char_cursor_state(&ctx),
+            Some(expected_char_cursor("int x^2 dx", 7))
+        );
+        assert!(input_has_focus(&ctx));
+        assert!(app.session.entries.is_empty());
+        assert_eq!(app.bridge.submitted_count(), 0);
+    }
+
+    // Click acceptance of the same row at empty input is identical.
+    {
+        let ctx = egui::Context::default();
+        let (mut app, _root) = usage_test_app(&ctx, "assist-int-click", now);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        assert_eq!(
+            app.assist_popup
+                .as_ref()
+                .and_then(|popup| popup.selected_row())
+                .map(|row| row.insert_text.as_str()),
+            Some("int")
+        );
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let pos = find_row_rect(&texts, "int  —").center();
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+        }
+        assert_eq!(app.input, "int  dx");
+        assert_eq!(
+            editor_char_cursor_state(&ctx),
+            Some(expected_char_cursor("int  dx", 4))
+        );
+        assert!(app.assist_popup.is_none());
+        assert_eq!(
+            app.usage.entries.get("command:int"),
+            Some(&expected_usage),
+            "click acceptance records usage identically"
+        );
+        assert!(app.session.entries.is_empty());
+        assert_eq!(app.bridge.submitted_count(), 0);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("x^2")]);
+        assert_eq!(app.input, "int x^2 dx");
+        assert!(input_has_focus(&ctx));
+        assert_eq!(app.bridge.submitted_count(), 0);
+    }
+}
+
+#[test]
+fn assist_int_skeleton_preserves_suffix_and_guards_duplicate_dx() {
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    for (input, cursor, expected_text, expected_cursor) in [
+        ("dx", 0, "int dx", 4),
+        (" dx", 0, "int  dx", 4),
+        (" +1", 0, "int  dx +1", 4),
+        ("dx + 1", 0, "int dx + 1", 4),
+        ("int dx", 3, "int  dx", 4),
+    ] {
+        let ctx = egui::Context::default();
+        let (mut app, _root) = usage_test_app(&ctx, "assist-int-suffix", 1_000_000);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        accept_skeleton_at_cursor(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            input,
+            cursor,
+            expected_text,
+            expected_cursor,
+        );
+        assert!(app.assist_popup.is_none());
+        assert!(app.session.entries.is_empty(), "`{input}` must not submit");
+        assert_eq!(app.bridge.submitted_count(), 0);
+    }
+}
+
+#[test]
+fn assist_other_skeleton_commands_accept_via_tab() {
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    for (typed, command, expected_text, expected_cursor) in [
+        ("d", "d/dx", "d/dx ", 5),
+        ("sol", "solve", "solve(, x)", 6),
+        ("pl", "plot", "plot(, x=-5..5)", 5),
+    ] {
+        let ctx = egui::Context::default();
+        let (mut app, _root) = usage_test_app(&ctx, "assist-skeleton-tab", 1_000_000);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        open_typed_completion_popup(&ctx, &mut app, layout, size, typed);
+        assert_eq!(
+            app.assist_popup
+                .as_ref()
+                .and_then(|popup| popup.selected_row())
+                .map(|row| row.insert_text.as_str()),
+            Some(command),
+            "`{typed}` should select `{command}`"
+        );
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        assert_eq!(app.input, expected_text, "`{command}`");
+        assert_eq!(
+            editor_char_cursor_state(&ctx),
+            Some(expected_char_cursor(expected_text, expected_cursor)),
+            "`{command}` cursor"
+        );
+        assert!(app.assist_popup.is_none());
+        assert!(app.session.entries.is_empty());
+        assert_eq!(app.bridge.submitted_count(), 0);
+    }
+
+    // Typing into a solve skeleton lands before the existing `, x)` suffix.
+    let ctx = egui::Context::default();
+    let (mut app, _root) = usage_test_app(&ctx, "assist-solve-typing", 1_000_000);
+    warm_assist_input(&ctx, &mut app, layout, size);
+    open_typed_completion_popup(&ctx, &mut app, layout, size, "sol");
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_text("x^2 - 4 = 0")],
+    );
+    assert_eq!(app.input, "solve(x^2 - 4 = 0, x)");
+    assert_eq!(
+        editor_char_cursor_state(&ctx),
+        Some(expected_char_cursor("solve(x^2 - 4 = 0, x)", 17))
+    );
+}
+
+#[test]
+fn assist_usage_acceptance_raises_frequency_ranking_within_tier() {
+    let now = 1_000_000;
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    let ctx = egui::Context::default();
+    let (mut app, root) = usage_test_app(&ctx, "assist-usage-frequency", now);
+    app.usage
+        .record_use(crate::assist::AssistKind::Function, "sin", now);
+    app.usage
+        .record_use(crate::assist::AssistKind::Function, "sinh", now);
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    // Equal count/recency ties stay in catalog order: sin before sinh, with
+    // the common command still in its higher top-level tier.
+    open_typed_completion_popup(&ctx, &mut app, layout, size, "si");
+    assert!(popup_row_position(&app, "simplify") < popup_row_position(&app, "sin"));
+    assert!(popup_row_position(&app, "sin") < popup_row_position(&app, "sinh"));
+
+    // Accepting sinh once raises its frequency within the function tier.
+    select_popup_insert_with_down(&ctx, &mut app, layout, size, "sinh");
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.input, "sinh");
+    assert_eq!(
+        app.usage.entries.get("function:sinh"),
+        Some(&crate::assist::UsageEntry {
+            count: 2,
+            last_used_secs: now,
+        })
+    );
+    let path = crate::assist::usage_path_in(&root.join("config"));
+    assert_eq!(crate::assist::UsageStore::load(&path), app.usage);
+
+    clear_assist_input_with_escape(&ctx, &mut app, layout, size);
+    open_typed_completion_popup(&ctx, &mut app, layout, size, "si");
+    assert!(
+        popup_row_position(&app, "sinh") < popup_row_position(&app, "sin"),
+        "accepted usage should rank sinh ahead of sin in the same tier"
+    );
+    assert!(
+        popup_row_position(&app, "simplify") < popup_row_position(&app, "sinh"),
+        "usage must not cross the top-level common-command tier"
+    );
+
+    // A second acceptance raises frequency again without duplicating rows.
+    select_popup_insert_with_down(&ctx, &mut app, layout, size, "sinh");
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert_eq!(
+        app.usage.entries.get("function:sinh"),
+        Some(&crate::assist::UsageEntry {
+            count: 3,
+            last_used_secs: now,
+        })
+    );
+    clear_assist_input_with_escape(&ctx, &mut app, layout, size);
+    open_typed_completion_popup(&ctx, &mut app, layout, size, "si");
+    assert!(popup_row_position(&app, "sinh") < popup_row_position(&app, "sin"));
+    assert_eq!(
+        app.assist_popup
+            .as_ref()
+            .unwrap()
+            .rows
+            .iter()
+            .filter(|row| row.insert_text == "sinh")
+            .count(),
+        1
+    );
+    assert_eq!(app.bridge.submitted_count(), 0);
+    assert!(app.session.entries.is_empty());
+}
+
+#[test]
+fn assist_usage_recency_ranks_recent_then_decays_to_deterministic_tie() {
+    let day = 86_400u64;
+    let now = 10_000_000u64;
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    let ctx = egui::Context::default();
+    let (mut app, _root) = usage_test_app(&ctx, "assist-usage-recency", now);
+    app.usage.entries.insert(
+        crate::assist::usage_key(crate::assist::AssistKind::Function, "sin"),
+        crate::assist::UsageEntry {
+            count: 1,
+            last_used_secs: now - 40 * day,
+        },
+    );
+    app.usage.entries.insert(
+        crate::assist::usage_key(crate::assist::AssistKind::Function, "sinh"),
+        crate::assist::UsageEntry {
+            count: 1,
+            last_used_secs: now,
+        },
+    );
+    warm_assist_input(&ctx, &mut app, layout, size);
+    open_typed_completion_popup(&ctx, &mut app, layout, size, "si");
+    assert!(
+        popup_row_position(&app, "sinh") < popup_row_position(&app, "sin"),
+        "recent equal-count use ranks first"
+    );
+
+    // After enough decay both entries fall into the 0 recency bucket, leaving
+    // equal scores and the deterministic catalog fallback (sin before sinh).
+    clear_assist_input_with_escape(&ctx, &mut app, layout, size);
+    app.usage_clock = Some(now + 40 * day);
+    open_typed_completion_popup(&ctx, &mut app, layout, size, "si");
+    assert!(popup_row_position(&app, "sin") < popup_row_position(&app, "sinh"));
+    let first = app
+        .assist_popup
+        .as_ref()
+        .unwrap()
+        .rows
+        .iter()
+        .map(|row| row.insert_text.clone())
+        .collect::<Vec<_>>();
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    let second = app
+        .assist_popup
+        .as_ref()
+        .unwrap()
+        .rows
+        .iter()
+        .map(|row| row.insert_text.clone())
+        .collect::<Vec<_>>();
+    assert_eq!(first, second, "decayed tie order is deterministic");
+}
+
+#[test]
+fn assist_context_tiers_still_win_over_usage() {
+    let now = 5_000_000;
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    let ctx = egui::Context::default();
+    let (mut app, _root) = usage_test_app(&ctx, "assist-usage-context", now);
+    for (kind, text) in [
+        (crate::assist::AssistKind::Command, "int"),
+        (crate::assist::AssistKind::Command, "simplify"),
+        (crate::assist::AssistKind::Function, "mean"),
+        (crate::assist::AssistKind::Function, "sin"),
+        (crate::assist::AssistKind::Unit, "m"),
+        (crate::assist::AssistKind::Constant, "pi"),
+    ] {
+        app.usage.entries.insert(
+            crate::assist::usage_key(kind, text),
+            crate::assist::UsageEntry {
+                count: 100,
+                last_used_secs: now,
+            },
+        );
+    }
+    warm_assist_input(&ctx, &mut app, layout, size);
+
+    // Unit position: unit rows stay ahead of heavily used functions.
+    set_editor_input_at(&mut app, "9.81 m", "9.81 m".len());
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+    assert!(app.assist_popup.is_none());
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert_eq!(
+        app.assist_popup.as_ref().map(|popup| popup.mode),
+        Some(crate::assist::PopupMode::Completion)
+    );
+    assert!(
+        popup_row_position(&app, "m") < popup_row_position(&app, "mean"),
+        "unit position must keep units ahead of boosted functions"
+    );
+    assert_eq!(
+        app.assist_popup
+            .as_ref()
+            .unwrap()
+            .rows
+            .first()
+            .map(|row| row.kind),
+        Some(crate::assist::AssistKind::Unit)
+    );
+    clear_assist_input_with_escape(&ctx, &mut app, layout, size);
+
+    // `#` constants picker keeps its dedicated mode/catalog order and never
+    // mixes completions or reorders by usage.
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#")]);
+    let popup = app.assist_popup.as_ref().expect("# constants popup");
+    assert_eq!(popup.mode, crate::assist::PopupMode::Constants);
+    assert!(popup
+        .rows
+        .iter()
+        .all(|row| row.kind == crate::assist::AssistKind::Constant));
+    assert!(!popup.rows.iter().any(|row| row.insert_text == "mean"));
+    assert!(!popup.rows.iter().any(|row| row.insert_text == "int"));
+    clear_assist_input_with_escape(&ctx, &mut app, layout, size);
+
+    // After an operator: expression rows outrank boosted commands.
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("x + ")]);
+    assert!(
+        app.assist_popup.is_none(),
+        "ordinary typing must not auto-open"
+    );
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert!(
+        popup_row_position(&app, "mean") < popup_row_position(&app, "int"),
+        "after-operator expression tier beats boosted command"
+    );
+    assert!(popup_row_position(&app, "pi") < popup_row_position(&app, "int"));
+    assert!(popup_row_position(&app, "m") < popup_row_position(&app, "int"));
+    clear_assist_input_with_escape(&ctx, &mut app, layout, size);
+
+    // Inside a call: argument values/functions outrank boosted commands.
+    let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("sin(")]);
+    assert!(
+        app.assist_popup.is_none(),
+        "ordinary call typing must not auto-open"
+    );
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert!(
+        popup_row_position(&app, "pi") < popup_row_position(&app, "mean"),
+        "call arguments prioritize constants over functions"
+    );
+    assert!(
+        popup_row_position(&app, "mean") < popup_row_position(&app, "int"),
+        "call arguments prioritize functions over commands"
+    );
+    assert!(popup_row_position(&app, "m") < popup_row_position(&app, "int"));
+    assert_eq!(app.bridge.submitted_count(), 0);
+    assert!(app.session.entries.is_empty());
+}
+
+#[test]
+fn assist_capability_filtering_reacts_to_backend_switch_and_restores_on_sage() {
+    use crate::cas::fake::FakeConfig;
+
+    let now = 2_000_000;
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    let ctx = egui::Context::default();
+    let (mut app, _root) = usage_test_app(&ctx, "assist-usage-backend-switch", now);
+    for (kind, text) in [
+        (crate::assist::AssistKind::Command, "int"),
+        (crate::assist::AssistKind::Command, "d/dx"),
+        (crate::assist::AssistKind::Command, "solve"),
+        (crate::assist::AssistKind::Command, "simplify"),
+        (crate::assist::AssistKind::Command, "plot"),
+        (crate::assist::AssistKind::Function, "mean"),
+        (crate::assist::AssistKind::Function, "normal"),
+        (crate::assist::AssistKind::Function, "laplace"),
+        (crate::assist::AssistKind::Unit, "m"),
+    ] {
+        app.usage.entries.insert(
+            crate::assist::usage_key(kind, text),
+            crate::assist::UsageEntry {
+                count: 100,
+                last_used_secs: now,
+            },
+        );
+    }
+    warm_assist_input(&ctx, &mut app, layout, size);
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    assert!(app.assist_popup.is_some());
+    for visible in ["int", "d/dx", "solve", "simplify", "plot", "mean", "m"] {
+        popup_row_position(&app, visible);
+    }
+
+    let cases = [
+        (
+            BackendId::custom("octave").unwrap(),
+            FakeConfig::octave(),
+            vec![
+                "int", "d/dx", "solve", "simplify", "plot", "sage:", "mean", "normal", "laplace",
+                "steps", "m", "unit",
+            ],
+            vec!["sin", "det", "dot"],
+        ),
+        (
+            BackendId::SymPy,
+            FakeConfig::sympy(),
+            vec![
+                "plot", "sage:", "laplace", "steps", "mean", "normal", "m", "unit",
+            ],
+            vec!["int", "d/dx", "solve", "simplify", "sin", "pi", "det"],
+        ),
+    ];
+    for (backend, config, disabled, supported) in cases {
+        let handle = BackendHandle::fake(config).0;
+        app.switch_backend(backend, handle);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .unwrap_or_else(|| panic!("{backend:?}: open popup should refresh on switch"));
+        for hidden in disabled {
+            assert!(
+                !popup.rows.iter().any(|row| row.insert_text == hidden),
+                "{backend:?}: boosted/disabled `{hidden}` must be absent"
+            );
+        }
+        for visible in supported {
+            assert!(
+                popup.rows.iter().any(|row| row.insert_text == visible),
+                "{backend:?}: supported `{visible}` should remain visible"
+            );
+        }
+        assert!(app.session.entries.is_empty());
+        assert_eq!(app.bridge.submitted_count(), 0);
+
+        let (sage_handle, _) = BackendHandle::fake(FakeConfig::sage());
+        app.switch_backend(BackendId::Sage, sage_handle);
+        let popup = app.assist_popup.as_ref().expect("Sage popup restored");
+        for restored in ["int", "d/dx", "solve", "simplify", "plot", "mean", "m"] {
+            assert!(
+                popup.rows.iter().any(|row| row.insert_text == restored),
+                "Sage should restore `{restored}`"
+            );
+        }
+        assert!(app.session.entries.is_empty());
+        assert_eq!(app.bridge.submitted_count(), 0);
+    }
+}
+
+#[test]
+fn assist_custom_manifest_backend_completions_follow_capabilities() {
+    use crate::cas::fake::FakeConfig;
+
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    let ctx = egui::Context::default();
+    let root = test_output_dir("assist-custom-completions");
+    let config = root.join("config");
+    write_user_manifest(&config, "toy_cas.toml", &custom_manifest_toml());
+    let registry = load_app_registry(&config);
+    let custom = BackendId::custom("toy_cas").unwrap();
+    let mut app = LocalCasApp::test_app_in_dir(&ctx, root.clone());
+    app.usage_clock = Some(3_000_000);
+    app.registry = registry.clone();
+    let handle = BackendHandle::fake(FakeConfig::new(custom)).0;
+    app.switch_backend(custom, handle);
+    for (kind, text) in [
+        (crate::assist::AssistKind::Command, "int"),
+        (crate::assist::AssistKind::Command, "solve"),
+        (crate::assist::AssistKind::Function, "mean"),
+    ] {
+        app.usage.entries.insert(
+            crate::assist::usage_key(kind, text),
+            crate::assist::UsageEntry {
+                count: 100,
+                last_used_secs: 3_000_000,
+            },
+        );
+    }
+    warm_assist_input(&ctx, &mut app, layout, size);
+    let _ = render_for_layout(
+        &ctx,
+        &mut app,
+        layout,
+        size,
+        vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+    );
+    let popup = app.assist_popup.as_ref().expect("Toy CAS completion popup");
+    for hidden in [
+        "int", "d/dx", "solve", "plot", "mean", "normal", "laplace", "det", "dot", "unit", "m",
+    ] {
+        assert!(
+            !popup.rows.iter().any(|row| row.insert_text == hidden),
+            "Toy CAS capability/usage filter should hide `{hidden}`"
+        );
+    }
+    for visible in [
+        "simplify",
+        "factor",
+        "expand",
+        "sin",
+        "pi",
+        "e",
+        "golden_ratio",
+    ] {
+        assert!(
+            popup.rows.iter().any(|row| row.insert_text == visible),
+            "Toy CAS should keep `{visible}`"
+        );
+    }
+    assert!(app.session.entries.is_empty());
+    assert_eq!(app.bridge.submitted_count(), 0);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn assist_usage_persists_across_restart_and_corrupt_or_missing_files_are_safe() {
+    let now = 4_000_000;
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+
+    // Missing and corrupt files load as an empty store and accepting rewrites
+    // a valid file.
+    let ctx = egui::Context::default();
+    let root = test_output_dir("assist-usage-corrupt");
+    let config = root.join("config");
+    {
+        let mut app = LocalCasApp::test_app_in_dir(&ctx, root.clone());
+        assert!(app.usage.is_empty(), "missing usage file is safe");
+        app.usage_clock = Some(now);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        open_typed_completion_popup(&ctx, &mut app, layout, size, "si");
+        assert!(app.assist_popup.is_some());
+    }
+    std::fs::create_dir_all(&config).unwrap();
+    let path = crate::assist::usage_path_in(&config);
+    std::fs::write(&path, "{ not valid json").unwrap();
+    {
+        let mut app = LocalCasApp::test_app_in_dir(&ctx, root.clone());
+        assert!(app.usage.is_empty(), "corrupt usage file falls back safely");
+        app.usage_clock = Some(now);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        open_typed_completion_popup(&ctx, &mut app, layout, size, "si");
+        select_popup_insert_with_down(&ctx, &mut app, layout, size, "sinh");
+        let _ = render_for_layout(
+            &ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        assert_eq!(app.input, "sinh");
+        assert_eq!(
+            app.usage.entries.get("function:sinh"),
+            Some(&crate::assist::UsageEntry {
+                count: 1,
+                last_used_secs: now,
+            })
+        );
+        let saved = crate::assist::UsageStore::load(&path);
+        assert_eq!(saved, app.usage);
+        assert!(
+            !saved.is_empty(),
+            "corrupt file should be replaced by valid JSON"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&root);
+
+    // Roundtrip across app restart using the same isolated config directory.
+    let roundtrip_ctx = egui::Context::default();
+    let roundtrip_root = test_output_dir("assist-usage-roundtrip");
+    let roundtrip_path = crate::assist::usage_path_in(&roundtrip_root.join("config"));
+    let expected_usage = crate::assist::UsageEntry {
+        count: 1,
+        last_used_secs: now,
+    };
+    {
+        let mut app = LocalCasApp::test_app_in_dir(&roundtrip_ctx, roundtrip_root.clone());
+        app.usage_clock = Some(now);
+        warm_assist_input(&roundtrip_ctx, &mut app, layout, size);
+        open_typed_completion_popup(&roundtrip_ctx, &mut app, layout, size, "si");
+        select_popup_insert_with_down(&roundtrip_ctx, &mut app, layout, size, "sinh");
+        let _ = render_for_layout(
+            &roundtrip_ctx,
+            &mut app,
+            layout,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        assert_eq!(app.input, "sinh");
+        assert_eq!(
+            app.usage.entries.get("function:sinh"),
+            Some(&expected_usage)
+        );
+        assert!(roundtrip_path.is_file());
+        assert!(app.session.entries.is_empty());
+        assert_eq!(app.bridge.submitted_count(), 0);
+    }
+    let restart_ctx = egui::Context::default();
+    let mut restarted = LocalCasApp::test_app_in_dir(&restart_ctx, roundtrip_root.clone());
+    restarted.usage_clock = Some(now);
+    assert_eq!(
+        restarted.usage.entries.get("function:sinh"),
+        Some(&expected_usage),
+        "usage counters roundtrip across restart"
+    );
+    assert!(!restarted.usage.entries.contains_key("function:sin"));
+    warm_assist_input(&restart_ctx, &mut restarted, layout, size);
+    open_typed_completion_popup(&restart_ctx, &mut restarted, layout, size, "si");
+    assert!(
+        popup_row_position(&restarted, "sinh") < popup_row_position(&restarted, "sin"),
+        "persisted usage drives ranking after restart"
+    );
+    assert!(restarted.session.entries.is_empty());
+    assert_eq!(restarted.bridge.submitted_count(), 0);
+    let _ = std::fs::remove_dir_all(&roundtrip_root);
+}
+
+#[test]
+fn settings_reset_completion_usage_clears_ranking_memory_file_and_refreshes_popup() {
+    let now = 6_000_000;
+    let layout = LayoutMode::Rail;
+    let size = egui::vec2(1100.0, 760.0);
+    let ctx = egui::Context::default();
+    let root = test_output_dir("assist-usage-reset");
+    let config = root.join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let path = crate::assist::usage_path_in(&config);
+    let mut seeded = crate::assist::UsageStore::new();
+    seeded.record_use(crate::assist::AssistKind::Function, "sinh", now);
+    seeded.save(&path).unwrap();
+    let mut app = LocalCasApp::test_app_in_dir(&ctx, root.clone());
+    app.usage_clock = Some(now);
+    assert!(!app.usage.is_empty());
+    warm_assist_input(&ctx, &mut app, layout, size);
+    open_typed_completion_popup(&ctx, &mut app, layout, size, "si");
+    assert!(
+        popup_row_position(&app, "sinh") < popup_row_position(&app, "sin"),
+        "seeded usage ranks sinh first before reset"
+    );
+    let input_before = app.input.clone();
+    let session_before = app.session.clone();
+    let settings_before = app.settings.clone();
+    let layout_draft_before = app.settings_layout;
+    let scheme_draft_before = app.settings_scheme.clone();
+    let backend_draft_before = app.settings_backend;
+    app.open_settings(&ctx);
+    let dialog_size = egui::vec2(1000.0, 1200.0);
+    let _ = render_settings_dialog(&ctx, &mut app, dialog_size, vec![]);
+    let texts = render_settings_dialog(&ctx, &mut app, dialog_size, vec![]);
+    let pos = button_center(&texts, "Reset completion usage");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_settings_dialog(&ctx, &mut app, dialog_size, events);
+    }
+    assert!(app.usage.is_empty(), "reset clears in-memory usage");
+    assert!(!path.exists(), "reset removes persisted usage file");
+    assert_eq!(app.input, input_before, "reset preserves editor input");
+    assert_eq!(
+        app.session, session_before,
+        "reset preserves history/selection"
+    );
+    assert_eq!(
+        app.settings, settings_before,
+        "reset preserves saved settings"
+    );
+    assert_eq!(app.settings_layout, layout_draft_before);
+    assert_eq!(app.settings_scheme, scheme_draft_before);
+    assert_eq!(app.settings_backend, backend_draft_before);
+    assert!(app.settings_open, "reset keeps Settings open for feedback");
+    assert_eq!(app.bridge.submitted_count(), 0);
+    let popup = app.assist_popup.as_ref().expect("open popup refreshed");
+    let sin_pos = popup
+        .rows
+        .iter()
+        .position(|row| row.insert_text == "sin")
+        .expect("sin row");
+    let sinh_pos = popup
+        .rows
+        .iter()
+        .position(|row| row.insert_text == "sinh")
+        .expect("sinh row");
+    assert!(
+        sin_pos < sinh_pos,
+        "reset refreshes open popup ranking back to catalog order"
+    );
+    let feedback = render_settings_dialog(&ctx, &mut app, dialog_size, vec![]);
+    assert!(
+        feedback
+            .iter()
+            .any(|(text, _)| text.contains("Completion usage reset.")),
+        "reset should show feedback: {:?}",
+        feedback.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn settings_reset_completion_usage_is_accessible_and_keyboard_activatable() {
+    let now = 7_000_000;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let root = test_output_dir("assist-usage-reset-accesskit");
+    let config = root.join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let path = crate::assist::usage_path_in(&config);
+    let mut seeded = crate::assist::UsageStore::new();
+    seeded.record_use(crate::assist::AssistKind::Command, "int", now);
+    seeded.save(&path).unwrap();
+    let mut app = LocalCasApp::test_app_in_dir(&ctx, root.clone());
+    app.usage_clock = Some(now);
+    app.open_settings(&ctx);
+    let dialog_size = egui::vec2(1000.0, 1200.0);
+
+    let warm = ctx.run_ui(raw_input(dialog_size, vec![]), |ui| {
+        app.settings_dialog_ui(ui.ctx());
+    });
+    warm.drop_without_applying_deltas();
+    let output = ctx.run_ui(raw_input(dialog_size, vec![]), |ui| {
+        app.settings_dialog_ui(ui.ctx());
+    });
+    let update = output
+        .platform_output
+        .accesskit_update
+        .clone()
+        .expect("accesskit update");
+    let button = update.nodes.iter().find_map(|(id, node)| {
+        (node.role() == egui::accesskit::Role::Button
+            && node.label() == Some("Reset completion usage"))
+        .then(|| (*id, node.description().map(str::to_string)))
+    });
+    let buttons: Vec<(egui::accesskit::Role, String)> = update
+        .nodes
+        .iter()
+        .filter_map(|(_, node)| node.label().map(|label| (node.role(), label.to_string())))
+        .collect();
+    let node_count = update.nodes.len();
+    output.drop_without_applying_deltas();
+    let (node_id, description) = button.unwrap_or_else(|| {
+        panic!(
+            "reset button missing from accessibility tree; nodes {node_count}; labelled nodes: {buttons:?}"
+        )
+    });
+    assert_eq!(
+        description.as_deref(),
+        Some("Clear learned completion usage counters and remove usage.json")
+    );
+
+    // Focus through the accessibility tree and activate with Enter, proving
+    // the button is keyboard reachable and labelled.
+    let output = ctx.run_ui(
+        raw_input(
+            dialog_size,
+            vec![egui::Event::AccessKitActionRequest(
+                egui::accesskit::ActionRequest {
+                    action: egui::accesskit::Action::Focus,
+                    target_tree: egui::accesskit::TreeId::ROOT,
+                    target_node: node_id,
+                    data: None,
+                },
+            )],
+        ),
+        |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        },
+    );
+    output.drop_without_applying_deltas();
+    let output = ctx.run_ui(
+        raw_input(
+            dialog_size,
+            vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+        ),
+        |ui| {
+            app.settings_dialog_ui(ui.ctx());
+        },
+    );
+    output.drop_without_applying_deltas();
+    assert!(app.usage.is_empty(), "keyboard activation clears usage");
+    assert!(!path.exists(), "keyboard activation removes usage file");
+    assert_eq!(
+        app.settings_usage_status.as_deref(),
+        Some("Completion usage reset.")
+    );
+    assert_eq!(app.bridge.submitted_count(), 0);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn assist_skeleton_acceptance_works_across_layouts_schemes_and_narrow_windows() {
+    let size_cases = [
+        ("narrow", egui::vec2(720.0, 520.0)),
+        ("very_narrow", egui::vec2(360.0, 520.0)),
+    ];
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            for (size_label, size) in size_cases {
+                let ctx = egui::Context::default();
+                let (mut app, _root) = usage_test_app(&ctx, "assist-skeleton-layouts", 1_000_000);
+                apply_visuals(&ctx, &scheme_by_id(scheme_id));
+                app.settings.layout = layout;
+                warm_assist_input(&ctx, &mut app, layout, size);
+
+                // Ordinary typing never auto-opens a popup.
+                let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("int")]);
+                assert_eq!(app.input, "int");
+                assert!(
+                    app.assist_popup.is_none(),
+                    "{scheme_id} {layout:?} {size_label}: typing must not auto-open popup"
+                );
+                // Tab opens, click accepts the highlighted `int` row.
+                let _ = render_for_layout(
+                    &ctx,
+                    &mut app,
+                    layout,
+                    size,
+                    vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+                );
+                assert_eq!(
+                    app.assist_popup
+                        .as_ref()
+                        .and_then(|popup| popup.selected_row())
+                        .map(|row| row.insert_text.as_str()),
+                    Some("int"),
+                    "{scheme_id} {layout:?} {size_label}: selected int row"
+                );
+                let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                let pos = find_row_rect(&texts, "int  —").center();
+                for events in click_positions(egui::PointerButton::Primary, pos) {
+                    let _ = render_for_layout(&ctx, &mut app, layout, size, events);
+                }
+                assert_eq!(
+                    app.input, "int  dx",
+                    "{scheme_id} {layout:?} {size_label}: click accept"
+                );
+                assert_eq!(
+                    editor_char_cursor_state(&ctx),
+                    Some(expected_char_cursor("int  dx", 4)),
+                    "{scheme_id} {layout:?} {size_label}: click cursor"
+                );
+                assert!(app.session.entries.is_empty());
+                assert_eq!(app.bridge.submitted_count(), 0);
+                let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("x^2")]);
+                assert_eq!(app.input, "int x^2 dx");
+                assert!(
+                    input_has_focus(&ctx),
+                    "{scheme_id} {layout:?} {size_label}: focus kept after click accept"
+                );
+
+                // Escape clears; Tab opens and Tab accepts at the same cursor.
+                clear_assist_input_with_escape(&ctx, &mut app, layout, size);
+                let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+                let _ = render_for_layout(
+                    &ctx,
+                    &mut app,
+                    layout,
+                    size,
+                    vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+                );
+                let _ = render_for_layout(
+                    &ctx,
+                    &mut app,
+                    layout,
+                    size,
+                    vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+                );
+                assert_eq!(
+                    app.input, "int  dx",
+                    "{scheme_id} {layout:?} {size_label}: Tab accept"
+                );
+                assert_eq!(
+                    editor_char_cursor_state(&ctx),
+                    Some(expected_char_cursor("int  dx", 4)),
+                    "{scheme_id} {layout:?} {size_label}: Tab cursor"
+                );
+                assert!(
+                    input_has_focus(&ctx),
+                    "{scheme_id} {layout:?} {size_label}: focus kept after Tab accept"
+                );
+                assert!(app.session.entries.is_empty());
+                assert_eq!(app.bridge.submitted_count(), 0);
+            }
+        }
+    }
+}

@@ -365,6 +365,32 @@ pub fn completion_popup(
     })
 }
 
+/// Build a ranked completion popup using the current site, capabilities,
+/// usage store, and explicit clock. Returns `None` when no rows remain after
+/// capability filtering or prefix matching.
+pub fn completion_popup_ranked(
+    query: &str,
+    replace_start: usize,
+    session_vars: &[String],
+    site: CompletionSite,
+    capabilities: &BackendCapabilities,
+    usage: &UsageStore,
+    now_secs: u64,
+) -> Option<AssistPopup> {
+    let rows = ranked_completion_rows(query, session_vars, site, capabilities, usage, now_secs);
+    if rows.is_empty() {
+        return None;
+    }
+    Some(AssistPopup {
+        mode: PopupMode::Completion,
+        rows,
+        selected: 0,
+        replace_start,
+        query: query.to_string(),
+        note: None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
