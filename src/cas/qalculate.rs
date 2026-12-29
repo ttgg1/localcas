@@ -6,18 +6,13 @@
 //! Python proxy worker that runs one-shot `qalc` invocations with isolated
 //! configuration directories and ordered assignment preludes.
 
-use std::path::PathBuf;
-use std::sync::mpsc::Receiver;
-use std::sync::Arc;
-
 use crate::cas::manifest_runtime;
-use crate::cas::worker::{Interpreter, WorkerBackend};
-use crate::cas::{
-    BackendCapabilities, BackendDescriptor, BackendEvent, BackendId, BackendRequest, CasBackend,
-};
-
+use crate::cas::worker::Interpreter;
 #[cfg(test)]
 use crate::cas::worker::{self, InterpreterCandidate, WorkerSpec};
+#[cfg(test)]
+use crate::cas::BackendCapabilities;
+use crate::cas::BackendId;
 #[cfg(test)]
 use std::process::Child;
 
@@ -115,67 +110,6 @@ pub(crate) static QALCULATE_WORKER_SPEC: WorkerSpec = WorkerSpec {
     thread_prefix: "qalculate",
     raw_code_label: "raw Qalculate! code",
 };
-
-/// Process-backed Qalculate! backend handle using the generic worker runtime.
-pub struct QalculateHandle {
-    worker: WorkerBackend,
-}
-
-impl QalculateHandle {
-    pub fn spawn(
-        qalc_path: Option<String>,
-        plot_dir: PathBuf,
-        notify: Arc<dyn Fn() + Send + Sync>,
-    ) -> QalculateHandle {
-        let spec = manifest_runtime::builtin_runtime_spec(BackendId::Qalculate)
-            .expect("canonical Qalculate! manifest must compile");
-        QalculateHandle {
-            worker: WorkerBackend::spawn_runtime(spec, qalc_path, plot_dir, notify),
-        }
-    }
-
-    pub fn discover_interpreter(override_exe: Option<&str>) -> Result<Interpreter, String> {
-        discover_qalculate_interpreter(override_exe)
-    }
-}
-
-impl CasBackend for QalculateHandle {
-    fn id(&self) -> BackendId {
-        BackendId::Qalculate
-    }
-
-    fn descriptor(&self) -> BackendDescriptor {
-        BackendDescriptor::qalculate()
-    }
-
-    fn capabilities(&self) -> BackendCapabilities {
-        BackendCapabilities::qalculate()
-    }
-
-    fn submit(&self, request: BackendRequest) {
-        self.worker.submit(request);
-    }
-
-    fn cancel(&self, id: u64) {
-        self.worker.cancel(id);
-    }
-
-    fn refresh_constants(&self) {
-        self.worker.refresh_constants();
-    }
-
-    fn shutdown(&self) {
-        self.worker.shutdown();
-    }
-
-    fn events(&self) -> &Receiver<BackendEvent> {
-        self.worker.events()
-    }
-
-    fn submitted_count(&self) -> usize {
-        self.worker.submitted_count()
-    }
-}
 
 /// Friendly static-catalog message returned by the Qalculate! proxy worker.
 pub const fn constants_message() -> &'static str {

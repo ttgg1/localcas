@@ -275,30 +275,6 @@ const SYNTAX_KEYS: &[&str] = &[
     "unit_prefixes",
 ];
 
-const CAPABILITY_KEYS: [&str; 21] = [
-    "symbolic_evaluation",
-    "numeric_evaluation",
-    "exact_rationals",
-    "calculus",
-    "matrices",
-    "solve",
-    "odes",
-    "pdes",
-    "vectors",
-    "complex",
-    "combinatorics",
-    "distributions",
-    "statistics",
-    "transforms",
-    "units_conversions",
-    "physical_constants",
-    "plots",
-    "raw_code",
-    "session_assignments",
-    "replay",
-    "advanced_helpers",
-];
-
 /// Deterministic validation or loading diagnostic for one manifest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManifestError {
@@ -4589,9 +4565,13 @@ impl<'a> Validator<'a> {
     fn parse_capabilities(&mut self, root: &Table) -> Option<ManifestCapabilities> {
         let table = self.require_table(root, "", "capabilities")?;
         let errors_before = self.errors.len();
-        let mut allowed = Vec::with_capacity(CAPABILITY_KEYS.len() + 1);
+        let mut allowed = Vec::with_capacity(BackendFeature::ALL.len() + 1);
         allowed.push("cancellation_strategy");
-        allowed.extend_from_slice(&CAPABILITY_KEYS);
+        allowed.extend(
+            BackendFeature::ALL
+                .iter()
+                .map(|feature| feature_key(*feature)),
+        );
         self.reject_unknown_keys(table, "capabilities", &allowed);
 
         let mut features = BTreeMap::new();

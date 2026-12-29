@@ -1,17 +1,15 @@
 //! Local SymPy backend adapter over the generic worker runtime.
 
-use std::path::PathBuf;
+#[cfg(test)]
 use std::process::Child;
-use std::sync::mpsc::Receiver;
-use std::sync::Arc;
 
 use crate::cas::manifest_runtime;
-use crate::cas::worker::{self, Interpreter, WorkerBackend};
+use crate::cas::worker::Interpreter;
 #[cfg(test)]
-use crate::cas::worker::{InterpreterCandidate, WorkerSpec};
-use crate::cas::{
-    BackendCapabilities, BackendDescriptor, BackendEvent, BackendId, BackendRequest, CasBackend,
-};
+use crate::cas::worker::{self, InterpreterCandidate, WorkerSpec};
+#[cfg(test)]
+use crate::cas::BackendCapabilities;
+use crate::cas::BackendId;
 
 /// Embedded, self-contained SymPy JSON-lines worker script.
 pub const WORKER_SCRIPT: &str = include_str!("worker/sympy_worker.py");
@@ -63,81 +61,6 @@ pub(crate) static SYMPY_WORKER_SPEC: WorkerSpec = WorkerSpec {
 /// executable), `python3`, `python`, and `/usr/bin/python`.
 pub fn discover_interpreter(override_exe: Option<&str>) -> Result<Interpreter, String> {
     manifest_runtime::discover_builtin_interpreter(BackendId::SymPy, override_exe)
-}
-
-/// Spawn the long-lived SymPy worker process with piped stdio.
-pub fn spawn_worker_process(interp: &Interpreter) -> Result<Child, String> {
-    let manifest = manifest_runtime::builtin_manifest(BackendId::SymPy)
-        .expect("canonical SymPy manifest must exist");
-    let script = manifest_runtime::builtin_embedded_script(BackendId::SymPy)?;
-    let envs: Vec<(String, String)> = manifest
-        .worker
-        .env
-        .iter()
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
-    worker::spawn_python_worker_owned(interp, &script, &envs, &manifest.worker.args)
-}
-
-/// Process-backed SymPy backend handle using the generic worker runtime.
-pub struct SymPyHandle {
-    worker: WorkerBackend,
-}
-
-impl SymPyHandle {
-    pub fn spawn(
-        sympy_python: Option<String>,
-        plot_dir: PathBuf,
-        notify: Arc<dyn Fn() + Send + Sync>,
-    ) -> SymPyHandle {
-        let spec = manifest_runtime::builtin_runtime_spec(BackendId::SymPy)
-            .expect("canonical SymPy manifest must compile");
-        SymPyHandle {
-            worker: WorkerBackend::spawn_runtime(spec, sympy_python, plot_dir, notify),
-        }
-    }
-
-    pub fn discover_interpreter(override_exe: Option<&str>) -> Result<Interpreter, String> {
-        discover_interpreter(override_exe)
-    }
-}
-
-impl CasBackend for SymPyHandle {
-    fn id(&self) -> BackendId {
-        BackendId::SymPy
-    }
-
-    fn descriptor(&self) -> BackendDescriptor {
-        BackendDescriptor::sympy()
-    }
-
-    fn capabilities(&self) -> BackendCapabilities {
-        BackendCapabilities::sympy()
-    }
-
-    fn submit(&self, request: BackendRequest) {
-        self.worker.submit(request);
-    }
-
-    fn cancel(&self, id: u64) {
-        self.worker.cancel(id);
-    }
-
-    fn refresh_constants(&self) {
-        self.worker.refresh_constants();
-    }
-
-    fn shutdown(&self) {
-        self.worker.shutdown();
-    }
-
-    fn events(&self) -> &Receiver<BackendEvent> {
-        self.worker.events()
-    }
-
-    fn submitted_count(&self) -> usize {
-        self.worker.submitted_count()
-    }
 }
 
 #[cfg(test)]

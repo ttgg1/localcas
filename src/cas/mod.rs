@@ -62,14 +62,10 @@ pub use manifest_runtime::{
     manifest_runtime_spec, manifest_uses_override, parse_target_version, probe_manifest,
     spawn_worker_from_manifest, ManifestDiscovery, ManifestProbe,
 };
-pub use maxima::MaximaHandle;
-pub use pari_gp::PariGpHandle;
 pub use protocol::{
     ConstantEntry, ErrorInfo, EvalKind, PlotDataWire, PlotSeriesWire, Request, Response,
 };
-pub use qalculate::QalculateHandle;
 pub use registry::BackendRegistry;
-pub use sympy::SymPyHandle;
 pub use worker::RuntimeWorkerSpec;
 
 /// Stable identity of a local CAS backend.
