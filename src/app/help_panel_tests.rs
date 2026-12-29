@@ -150,6 +150,56 @@ fn octave_backend_support_note_lists_limits_and_keeps_supported_features() {
     assert!(note.contains("advanced Sage-only helpers"), "{note}");
 }
 
+#[test]
+fn julia_backend_support_note_lists_limits_and_keeps_supported_features() {
+    use crate::cas::{BackendFeature, BackendId};
+
+    let julia = BackendId::custom("julia").expect("julia id");
+    let note = backend_support_note(julia);
+    assert!(note.contains("Active backend: Julia"), "{note}");
+    assert!(note.contains("unavailable features:"), "{note}");
+    assert!(note.contains("Select SageMath in Settings"), "{note}");
+    let capabilities = crate::cas::registry::builtin_registry()
+        .capabilities(julia)
+        .expect("julia manifest capabilities");
+    assert!(capabilities.numeric_evaluation);
+    assert!(capabilities.exact_rationals);
+    assert!(capabilities.matrices);
+    assert!(capabilities.vectors);
+    assert!(capabilities.complex);
+    assert!(capabilities.combinatorics);
+    assert!(capabilities.session_assignments);
+    assert!(capabilities.replay);
+    for feature in BackendFeature::ALL {
+        let label = feature.label();
+        if capabilities.supports(feature) {
+            assert!(
+                !features_list_contains_unavailable(&note, label),
+                "supported feature listed as unavailable: {label}: {note}"
+            );
+        } else {
+            assert!(
+                note.contains(label),
+                "missing unavailable feature {label}: {note}"
+            );
+        }
+    }
+    assert!(!note.contains("numeric evaluation"), "{note}");
+    assert!(!note.contains("exact rationals"), "{note}");
+    assert!(!note.contains("matrices"), "{note}");
+    assert!(!note.contains("vectors"), "{note}");
+    assert!(!note.contains("complex numbers"), "{note}");
+    assert!(!note.contains("combinatorics"), "{note}");
+    assert!(note.contains("symbolic evaluation"), "{note}");
+    assert!(note.contains("calculus"), "{note}");
+    assert!(note.contains("solving equations"), "{note}");
+    assert!(note.contains("units and conversions"), "{note}");
+    assert!(note.contains("physical constants catalog"), "{note}");
+    assert!(note.contains("plots"), "{note}");
+    assert!(note.contains("raw backend code"), "{note}");
+    assert!(note.contains("advanced Sage-only helpers"), "{note}");
+}
+
 fn features_list_contains_unavailable(note: &str, label: &str) -> bool {
     let Some(list) = note
         .split("unavailable features: ")
@@ -468,6 +518,16 @@ fn help_panel_quick_start_documents_backend_dropdown_and_discovery() {
         "src/cas/manifests/octave.toml",
         "src/cas/worker/octave_worker.py",
         "Physical constants are unavailable in the GNU Octave backend",
+        "Julia",
+        "Julia executable",
+        "LOCALCAS_JULIA_PATH",
+        "LOCALCAS_JULIA_VERSION",
+        "LOCALCAS_JULIA_TIMEOUT_MS",
+        "julia_path",
+        "Copy Julia",
+        "src/cas/manifests/julia.toml",
+        "src/cas/worker/julia_worker.py",
+        "Physical constants are unavailable in the Julia backend",
     ] {
         assert!(
             note.contains(needle),

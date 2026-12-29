@@ -787,6 +787,12 @@ fn copy_actions_labels_and_copied_code_follow_entry_backend() {
             "Copy Sage",
             "2+3*4",
         ),
+        (
+            BackendId::custom("julia").unwrap(),
+            "Copy Julia",
+            "Copy Sage",
+            "1//3",
+        ),
     ] {
         let entry = HistoryEntry {
             backend,
@@ -846,6 +852,12 @@ fn error_actions_labels_and_copied_code_follow_entry_backend() {
             "Copy Octave",
             "Copy Sage",
             "inv([1, 2; 3, 4; 5, 6])",
+        ),
+        (
+            BackendId::custom("julia").unwrap(),
+            "Copy Julia",
+            "Copy Sage",
+            "inv([1 2; 3 4; 5 6])",
         ),
     ] {
         let entry = HistoryEntry {

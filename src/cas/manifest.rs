@@ -5,9 +5,9 @@
 //! metadata, interpreter discovery/probe settings, worker protocol config,
 //! capability table, and a syntax/lowering mapping. Loading is pure: it never
 //! starts workers, runs scripts, or touches the network. Built-in manifests for
-//! SageMath, SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave live under
-//! `src/cas/manifests/` as canonical schema examples; existing runtime lowering
-//! remains the default for the legacy built-ins.
+//! SageMath, SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia live
+//! under `src/cas/manifests/` as canonical schema examples; existing runtime
+//! lowering remains the default for the legacy built-ins.
 //!
 //! Schema v2 `[discovery]` supports the generic Python probe mode and a
 //! `direct` probe-free mode. Both modes may declare optional
@@ -66,9 +66,11 @@
 //! - `[syntax]`: optional `lowering = "manifest" | "builtin_adapter"`
 //!   (default `manifest`), optional `adapter` (required for
 //!   `builtin_adapter`, must match a built-in backend id), `raw_prefix`,
-//!   operator spellings, structural templates for assignments, constants,
-//!   calls, equations, calculus, solving, matrices, vectors, units, and raw
-//!   prefixes, plus the `[syntax.constants]`, `[syntax.functions]`,
+//!   operator spellings (including optional `exact_divide_operator` for
+//!   statically exact division), structural templates for assignments,
+//!   constants, calls, equations, calculus, solving, matrices, vectors,
+//!   units, and raw prefixes, plus the `[syntax.constants]`,
+//!   `[syntax.functions]`,
 //!   `[syntax.units]`, `[syntax.unit_aliases]`, and optional
 //!   `[syntax.unit_prefixes]` mapping tables. Unit tables map tokens for
 //!   lowering only; the exact offline unit catalog metadata (factors,
@@ -117,6 +119,8 @@ pub const QALCULATE_MANIFEST_TOML: &str = include_str!("manifests/qalculate.toml
 pub const PARI_GP_MANIFEST_TOML: &str = include_str!("manifests/pari_gp.toml");
 /// Canonical GNU Octave manifest TOML.
 pub const OCTAVE_MANIFEST_TOML: &str = include_str!("manifests/octave.toml");
+/// Canonical Julia manifest TOML.
+pub const JULIA_MANIFEST_TOML: &str = include_str!("manifests/julia.toml");
 
 /// Maximum external constants metadata file size accepted by external catalogs.
 pub const MAX_EXTERNAL_CATALOG_BYTES: u64 = 256 * 1024;
@@ -233,6 +237,7 @@ const SYNTAX_KEYS: &[&str] = &[
     "subtract_operator",
     "multiply_operator",
     "divide_operator",
+    "exact_divide_operator",
     "power_operator",
     "cross_template",
     "factorial_template",
@@ -250,6 +255,7 @@ const SYNTAX_KEYS: &[&str] = &[
     "plot_template",
     "vector_template",
     "matrix_template",
+    "matrix_column_template",
     "matrix_row_template",
     "matrix_row_separator",
     "matrix_cell_separator",
@@ -844,6 +850,7 @@ pub struct SyntaxMapping {
     pub subtract_operator: String,
     pub multiply_operator: String,
     pub divide_operator: String,
+    pub exact_divide_operator: String,
     pub power_operator: String,
     pub cross_template: Template,
     pub factorial_template: Template,
@@ -861,6 +868,7 @@ pub struct SyntaxMapping {
     pub plot_template: Option<Template>,
     pub vector_template: Option<Template>,
     pub matrix_template: Option<Template>,
+    pub matrix_column_template: Option<Template>,
     pub matrix_row_template: Option<Template>,
     pub matrix_row_separator: String,
     pub matrix_cell_separator: String,
@@ -920,6 +928,7 @@ impl BackendManifest {
 /// compile-time lookup used by runtime launchers.
 pub fn builtin_worker_script(path: &str) -> Option<&'static str> {
     match path {
+        "src/cas/worker/julia_worker.py" => Some(include_str!("worker/julia_worker.py")),
         "src/cas/worker/maxima_worker.py" => Some(include_str!("worker/maxima_worker.py")),
         "src/cas/worker/octave_worker.py" => Some(include_str!("worker/octave_worker.py")),
         "src/cas/worker/pari_gp_worker.py" => Some(include_str!("worker/pari_gp_worker.py")),
@@ -961,7 +970,8 @@ pub fn builtin_manifests() -> Result<Vec<BackendManifest>, Vec<ManifestError>> {
     let qalculate = load_manifest(QALCULATE_MANIFEST_TOML)?;
     let pari_gp = load_manifest(PARI_GP_MANIFEST_TOML)?;
     let octave = load_manifest(OCTAVE_MANIFEST_TOML)?;
-    Ok(vec![sage, sympy, maxima, qalculate, pari_gp, octave])
+    let julia = load_manifest(JULIA_MANIFEST_TOML)?;
+    Ok(vec![sage, sympy, maxima, qalculate, pari_gp, octave, julia])
 }
 
 /// Parse and validate a manifest from TOML source.
@@ -2096,6 +2106,7 @@ impl ManifestLowering {
             }
             Expr::Matrix { rows, span } => {
                 self.require_feature(BackendFeature::Matrices, *span, "matrices")?;
+                let single_column = !rows.is_empty() && rows.iter().all(|row| row.len() == 1);
                 let mut rendered_rows = Vec::with_capacity(rows.len());
                 for row in rows {
                     let mut cells = Vec::with_capacity(row.len());
@@ -2115,12 +2126,20 @@ impl ManifestLowering {
                     rendered_rows.push(rendered_row);
                 }
                 let rows = rendered_rows.join(&syntax.matrix_row_separator);
-                self.render_optional_named(
-                    &syntax.matrix_template,
-                    &[("rows", &rows)],
-                    *span,
-                    "matrices",
-                )
+                let template = if single_column {
+                    syntax
+                        .matrix_column_template
+                        .as_ref()
+                        .or(syntax.matrix_template.as_ref())
+                } else {
+                    syntax.matrix_template.as_ref()
+                };
+                match template {
+                    Some(template) => {
+                        self.render_named_template(template, &[("rows", &rows)], *span, "matrices")
+                    }
+                    None => Err(self.missing_template(*span, "matrices")),
+                }
             }
             Expr::EquationList { equations, span } => {
                 self.require_feature(BackendFeature::Solve, *span, "equation lists")?;
@@ -2376,10 +2395,21 @@ impl ManifestLowering {
                 } else {
                     self.lower_expr(rhs)?
                 };
+                let operator = if self
+                    .manifest
+                    .capabilities
+                    .supports(BackendFeature::ExactRationals)
+                    && expr_is_statically_exact(lhs)
+                    && expr_is_statically_exact(rhs)
+                {
+                    &syntax.exact_divide_operator
+                } else {
+                    &syntax.divide_operator
+                };
                 Ok(format!(
                     "{}{}{}",
                     self.maybe_paren(lhs, PREC_MUL)?,
-                    syntax.divide_operator,
+                    operator,
                     rhs_rendered
                 ))
             }
@@ -4838,6 +4868,11 @@ impl<'a> Validator<'a> {
             self.validated_string(table, "syntax", "multiply_operator", validate_operator);
         let divide_operator =
             self.validated_string(table, "syntax", "divide_operator", validate_operator);
+        let exact_divide_operator = if table.get("exact_divide_operator").is_some() {
+            self.validated_string(table, "syntax", "exact_divide_operator", validate_operator)
+        } else {
+            divide_operator.clone()
+        };
         let power_operator =
             self.validated_string(table, "syntax", "power_operator", validate_operator);
         let cross_template = self.validated_template(
@@ -4984,6 +5019,15 @@ impl<'a> Validator<'a> {
                 required: &["rows"],
             },
         );
+        let matrix_column_template = self.optional_template(
+            table,
+            "syntax",
+            "matrix_column_template",
+            TemplateKind::Named {
+                allowed: &["rows"],
+                required: &["rows"],
+            },
+        );
         let matrix_row_template = self.optional_template(
             table,
             "syntax",
@@ -4995,14 +5039,14 @@ impl<'a> Validator<'a> {
         );
         let matrix_row_separator = if table.get("matrix_row_separator").is_some() {
             self.validated_string(table, "syntax", "matrix_row_separator", |value| {
-                validate_non_empty_text(value, "matrix_row_separator")
+                validate_separator_text(value, "matrix_row_separator")
             })
         } else {
             Some(", ".to_string())
         };
         let matrix_cell_separator = if table.get("matrix_cell_separator").is_some() {
             self.validated_string(table, "syntax", "matrix_cell_separator", |value| {
-                validate_non_empty_text(value, "matrix_cell_separator")
+                validate_separator_text(value, "matrix_cell_separator")
             })
         } else {
             Some(", ".to_string())
@@ -5116,6 +5160,7 @@ impl<'a> Validator<'a> {
             subtract_operator: subtract_operator?,
             multiply_operator: multiply_operator?,
             divide_operator: divide_operator?,
+            exact_divide_operator: exact_divide_operator?,
             power_operator: power_operator?,
             cross_template: cross_template?,
             factorial_template: factorial_template?,
@@ -5133,6 +5178,7 @@ impl<'a> Validator<'a> {
             plot_template: plot_template?,
             vector_template: vector_template?,
             matrix_template: matrix_template?,
+            matrix_column_template: matrix_column_template?,
             matrix_row_template: matrix_row_template?,
             matrix_row_separator: matrix_row_separator?,
             matrix_cell_separator: matrix_cell_separator?,
@@ -5640,6 +5686,16 @@ fn validate_non_empty_text(value: &str, field: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_separator_text(value: &str, field: &str) -> Result<(), String> {
+    if value.is_empty() {
+        return Err(format!("{field} must not be empty"));
+    }
+    if value.chars().any(|ch| ch == '\0' || ch.is_control()) {
+        return Err(format!("{field} must not contain control characters"));
+    }
+    Ok(())
+}
+
 fn validate_raw_prefix(value: &str) -> Result<(), String> {
     if value.is_empty() {
         return Err("raw_prefix must not be empty".to_string());
@@ -5734,6 +5790,39 @@ fn parse_cancellation_strategy(value: &str) -> Result<CancellationStrategy, Stri
             "invalid cancellation_strategy `{other}`; expected `kill_and_replay` or `none`"
         )),
     }
+}
+
+/// Whether a friendly expression is statically exact rational/integer
+/// arithmetic for `exact_divide_operator` selection.
+///
+/// Integer literals and unary sign are exact. Binary `+`, `-`, `*`, implicit
+/// multiplication, and `/` are exact when both operands are exact; `^` is exact
+/// when its base is exact and its exponent is a nonnegative integer literal.
+/// Decimal/exponent literals, identifiers (including mapped constants such as
+/// `pi`), function calls, factorials, matrices/vectors, and all other
+/// constructs are conservatively non-exact and keep `divide_operator`.
+fn expr_is_statically_exact(expr: &Expr) -> bool {
+    match expr {
+        Expr::Number { value, .. } => is_integer_literal(value),
+        Expr::Unary { expr, .. } => expr_is_statically_exact(expr),
+        Expr::Binary { op, lhs, rhs, .. } => match op {
+            BinaryOp::Add
+            | BinaryOp::Sub
+            | BinaryOp::Mul
+            | BinaryOp::ImplicitMul
+            | BinaryOp::Div => expr_is_statically_exact(lhs) && expr_is_statically_exact(rhs),
+            BinaryOp::Pow => {
+                expr_is_statically_exact(lhs)
+                    && matches!(rhs.as_ref(), Expr::Number { value, .. } if is_integer_literal(value))
+            }
+            BinaryOp::Cross => false,
+        },
+        _ => false,
+    }
+}
+
+fn is_integer_literal(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 fn normalize_number_literal(value: &str) -> String {

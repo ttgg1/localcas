@@ -5501,6 +5501,7 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         "Qalculate! — ",
         "PARI/GP — ",
         "GNU Octave — ",
+        "Julia — ",
         "Refresh",
         "SymPy Python interpreter",
         "Sage Python interpreter",
@@ -5508,6 +5509,7 @@ fn settings_backend_selection_cancel_save_persists_and_swaps_backend() {
         "Qalculate! executable",
         "PARI/GP executable",
         "GNU Octave executable",
+        "Julia executable",
         "Active: Starting…",
         "Auto-detected at startup",
         "Refresh re-probes",
@@ -5739,6 +5741,25 @@ fn status_header_shows_active_backend_name_version_and_error_states() {
             BackendStatus::Error("failed to start GNU Octave proxy worker: detail".to_string()),
             "GNU Octave error — check Settings",
         ),
+        (
+            BackendId::custom("julia").unwrap(),
+            BackendStatus::Ready {
+                version: "Julia 1.12.3".to_string(),
+            },
+            "● Julia 1.12.3",
+        ),
+        (
+            BackendId::custom("julia").unwrap(),
+            BackendStatus::Error(
+                "failed to find a Julia interpreter: Julia not found — check Settings (Julia executable); install Julia or set an override path in Settings".to_string(),
+            ),
+            "Julia not found — check Settings",
+        ),
+        (
+            BackendId::custom("julia").unwrap(),
+            BackendStatus::Error("failed to start Julia proxy worker: detail".to_string()),
+            "Julia error — check Settings",
+        ),
     ] {
         let mut app = LocalCasApp::test_app(&ctx);
         app.active_backend = backend;
@@ -5756,7 +5777,7 @@ fn status_header_shows_active_backend_name_version_and_error_states() {
 fn history_provenance_badges_render_for_mixed_backends_in_all_surfaces() {
     use crate::cas::fake::FakeConfig;
 
-    let size = egui::vec2(520.0, 2300.0);
+    let size = egui::vec2(520.0, 3200.0);
     for scheme_id in ["dark_laboratory", "white_paper"] {
         for layout in [LayoutMode::Rail, LayoutMode::Desk] {
             let ctx = egui::Context::default();
@@ -5778,7 +5799,10 @@ fn history_provenance_badges_render_for_mixed_backends_in_all_surfaces() {
             let mut octave = terminal_entry(5);
             octave.backend = BackendId::custom("octave").unwrap();
             octave.input = "sin(pi/6)".to_string();
-            app.session = Session::new(vec![sage, sympy, maxima, qalculate, octave]);
+            let mut julia = terminal_entry(6);
+            julia.backend = BackendId::custom("julia").unwrap();
+            julia.input = "1/3".to_string();
+            app.session = Session::new(vec![sage, sympy, maxima, qalculate, octave, julia]);
             app.session.select(Some(4));
             // Switching the active backend must not erase per-entry badges.
             let handle = BackendHandle::fake(FakeConfig::sympy()).0;
@@ -5810,6 +5834,10 @@ fn history_provenance_badges_render_for_mixed_backends_in_all_surfaces() {
             assert!(
                 all.contains(&"GNU Octave"),
                 "{scheme_id} {layout:?}: missing GNU Octave badge; texts: {all:?}"
+            );
+            assert!(
+                all.contains(&"Julia"),
+                "{scheme_id} {layout:?}: missing Julia badge; texts: {all:?}"
             );
         }
     }
@@ -6205,6 +6233,11 @@ fn desk_history_tooltip_uses_entry_backend_code_label() {
         (
             BackendId::custom("octave").unwrap(),
             "Octave code: x**2",
+            "Sage: x**2",
+        ),
+        (
+            BackendId::custom("julia").unwrap(),
+            "Julia code: x**2",
             "Sage: x**2",
         ),
     ] {
@@ -7912,7 +7945,7 @@ fn octave_manifest_settings_discovery_override_persistence_and_status() {
     app.config_dir = config.clone();
     wait_for_app_discovery(&mut app);
 
-    assert_eq!(app.registry.len(), 6);
+    assert_eq!(app.registry.len(), 7);
     let order: Vec<String> = app
         .registry
         .manifests()
@@ -7921,7 +7954,15 @@ fn octave_manifest_settings_discovery_override_persistence_and_status() {
         .collect();
     assert_eq!(
         order,
-        vec!["sage", "sympy", "maxima", "qalculate", "pari_gp", "octave"]
+        vec![
+            "sage",
+            "sympy",
+            "maxima",
+            "qalculate",
+            "pari_gp",
+            "octave",
+            "julia"
+        ]
     );
     assert_eq!(
         app.availability_for(octave, None),
@@ -8650,6 +8691,901 @@ fn octave_preview_raw_badge_uses_manifest_code_label() {
     assert!(texts.iter().all(|text| text != "Sage"), "{texts:?}");
 }
 
+#[test]
+fn julia_manifest_settings_discovery_override_persistence_and_status() {
+    use crate::cas::fake::{FakeConfig, FakeConstants};
+    use crate::cas::ManifestProbe;
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, Mutex};
+
+    let ctx = egui::Context::default();
+    let dir = test_output_dir("julia-settings-discovery");
+    let config = dir.join("config");
+    let julia = BackendId::custom("julia").unwrap();
+    let constants_message = "Physical constants are unavailable in the Julia backend; select SageMath in Settings for physical constants.";
+    let unavailable_message = "failed to find a Julia interpreter at `/bad/julia`: not executable; Julia not found — check Settings (Julia executable); install Julia or set a valid override path in Settings";
+
+    type CallLog = Arc<Mutex<Vec<(BackendId, Option<String>)>>>;
+    let calls: CallLog = Arc::new(Mutex::new(Vec::new()));
+    let calls_probe = calls.clone();
+    let probe: DiscoveryProbe = Arc::new(move |id, override_exe| {
+        calls_probe.lock().unwrap().push((id, override_exe.clone()));
+        if id == julia {
+            match override_exe.as_deref() {
+                Some("/bad/julia") => Err(unavailable_message.to_string()),
+                Some(path) => Ok(ManifestProbe {
+                    version: Some("Julia 1.12.3".to_string()),
+                    detail: Some(format!(
+                        "Python 3 available: python3; Julia target `{path}` (Julia 1.12.3)"
+                    )),
+                }),
+                None => Ok(ManifestProbe {
+                    version: Some("Julia 1.12.3".to_string()),
+                    detail: Some(
+                        "Python 3 available: python3; Julia target `julia` (Julia 1.12.3)"
+                            .to_string(),
+                    ),
+                }),
+            }
+        } else {
+            let suffix = override_exe
+                .as_deref()
+                .map(|value| format!("@{value}"))
+                .unwrap_or_else(|| "@auto".to_string());
+            Ok(ManifestProbe {
+                version: Some(format!("{} probe{suffix}", id.display_name())),
+                detail: Some(format!("detail for {}", id.as_str())),
+            })
+        }
+    });
+    let mut app = LocalCasApp::test_app_with_probe(&ctx, probe);
+    app.config_dir = config.clone();
+    wait_for_app_discovery(&mut app);
+
+    assert_eq!(app.registry.len(), 7);
+    let order: Vec<String> = app
+        .registry
+        .manifests()
+        .iter()
+        .map(|manifest| manifest.backend.id.clone())
+        .collect();
+    assert_eq!(
+        order,
+        vec![
+            "sage",
+            "sympy",
+            "maxima",
+            "qalculate",
+            "pari_gp",
+            "octave",
+            "julia"
+        ]
+    );
+    assert_eq!(
+        app.availability_for(julia, None),
+        BackendAvailability::Available {
+            version: Some("Julia 1.12.3".to_string()),
+            detail: Some(
+                "Python 3 available: python3; Julia target `julia` (Julia 1.12.3)".to_string()
+            ),
+        }
+    );
+
+    type SpawnRecord = (BackendId, BTreeMap<String, String>);
+    let spawns: Arc<Mutex<Vec<SpawnRecord>>> = Arc::new(Mutex::new(Vec::new()));
+    let spawns_clone = spawns.clone();
+    app.backend_factory = Arc::new(move |id: BackendId, overrides: &BTreeMap<String, String>| {
+        spawns_clone.lock().unwrap().push((id, overrides.clone()));
+        let fake = if id == julia {
+            FakeConfig::julia().with_constants(FakeConstants::unavailable(constants_message))
+        } else {
+            FakeConfig::new(id)
+        };
+        BackendHandle::fake(fake).0
+    });
+
+    let size = egui::vec2(1000.0, 1200.0);
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    let texts = open_backend_dropdown(&ctx, &mut app, size);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.contains(&"Julia — Julia 1.12.3"),
+        "dropdown missing Julia with version/status: {all:?}"
+    );
+
+    let texts = select_backend_option(&ctx, &mut app, size, "Julia");
+    assert_eq!(app.settings_backend, julia);
+    assert_eq!(app.settings.backend, BackendId::Sage);
+    assert_eq!(app.active_backend, BackendId::Sage);
+    assert!(spawns.lock().unwrap().is_empty());
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    let joined = all.join("\n");
+    assert!(all.contains(&"Julia executable"), "{all:?}");
+    assert!(
+        joined.contains("Julia supports:"),
+        "capability summary missing: {joined}"
+    );
+    for needle in [
+        "numeric evaluation",
+        "exact rationals",
+        "matrices",
+        "vectors",
+        "complex numbers",
+        "combinatorics",
+        "session assignments",
+        "session replay after cancel or restart",
+        "Unavailable in Julia:",
+        "symbolic evaluation",
+        "calculus",
+        "solving equations",
+        "units and conversions",
+        "physical constants catalog",
+        "plots",
+        "raw backend code",
+        "SageMath in Settings",
+        "Save switches the active backend to Julia.",
+    ] {
+        assert!(
+            joined.contains(needle),
+            "Julia settings missing {needle:?}: {joined}"
+        );
+    }
+
+    // Selecting the backend only changed the draft; saving persists the
+    // julia_path override and spawns the active backend with that override.
+    app.settings_overrides
+        .insert("julia_path".to_string(), "  /opt/julia  ".to_string());
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let texts = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render_settings_dialog(&ctx, &mut app, size, events);
+    }
+    assert!(!app.settings_open);
+    assert_eq!(app.settings.backend, julia);
+    assert_eq!(app.active_backend, julia);
+    assert_eq!(app.bridge.id(), julia);
+    assert_eq!(
+        app.settings.effective_override("julia_path").as_deref(),
+        Some("/opt/julia")
+    );
+    let recorded = spawns.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].0, julia);
+    assert_eq!(
+        recorded[0].1.get("julia_path").map(String::as_str),
+        Some("/opt/julia")
+    );
+    let loaded = load_settings(&config);
+    assert_eq!(loaded.backend, julia);
+    assert_eq!(
+        loaded.effective_override("julia_path").as_deref(),
+        Some("/opt/julia")
+    );
+    assert_eq!(
+        loaded.override_accessor("julia_path").as_deref(),
+        Some("/opt/julia")
+    );
+
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "Julia 1.12.3".to_string()
+        }
+    );
+    assert_eq!(
+        app.browser.constants_status,
+        ConstantsLoadState::Unavailable(constants_message.to_string())
+    );
+    assert!(app.browser.constants_catalog.entries.is_empty());
+    assert_eq!(app.browser.constants_catalog.sage_entries().count(), 0);
+    let header = render_header(&ctx, &mut app, egui::vec2(1100.0, 760.0), vec![]);
+    let header_texts: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        header_texts.contains(&"● Julia 1.12.3"),
+        "header: {header_texts:?}"
+    );
+
+    // Saving a changed active override restarts the active Julia backend with
+    // the new executable path.
+    app.open_settings(&ctx);
+    app.settings_overrides
+        .insert("julia_path".to_string(), "/second/julia".to_string());
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let texts = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let save_pos = button_center(&texts, "Save");
+    for events in click_positions(egui::PointerButton::Primary, save_pos) {
+        let _ = render_settings_dialog(&ctx, &mut app, size, events);
+    }
+    let recorded = spawns.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(recorded[1].0, julia);
+    assert_eq!(
+        recorded[1].1.get("julia_path").map(String::as_str),
+        Some("/second/julia")
+    );
+    app.poll_bridge_events();
+
+    // A missing/error startup message also maps to the concise status pill.
+    let missing = "failed to find a Julia interpreter: Julia not found — check Settings (Julia executable); install Julia or set an override path in Settings";
+    let error_handle = BackendHandle::fake(FakeConfig::julia().with_startup_error(missing)).0;
+    app.switch_backend(julia, error_handle);
+    app.poll_bridge_events();
+    assert!(matches!(app.status, BackendStatus::Error(_)));
+    let header = render_header(&ctx, &mut app, egui::vec2(1100.0, 760.0), vec![]);
+    let header_texts: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        header_texts.contains(&"Julia not found — check Settings"),
+        "header: {header_texts:?}"
+    );
+
+    // An unavailable override probes through DiscoveryManager and surfaces in
+    // the dropdown and selected detail line.
+    app.open_settings(&ctx);
+    wait_for_app_discovery(&mut app);
+    app.settings_overrides
+        .insert("julia_path".to_string(), "/bad/julia".to_string());
+    app.refresh_discovery();
+    wait_for_app_discovery(&mut app);
+    assert!(calls.lock().unwrap().iter().any(|(id, override_exe)| {
+        *id == julia && override_exe.as_deref() == Some("/bad/julia")
+    }));
+    assert_eq!(
+        app.availability_for(julia, Some("/bad/julia")),
+        BackendAvailability::Unavailable {
+            message: unavailable_message.to_string()
+        }
+    );
+    let _ = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let texts = render_settings_dialog(&ctx, &mut app, size, vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(
+        all.contains(&"Julia — Unavailable"),
+        "unavailable override dropdown status missing: {all:?}"
+    );
+    let detail = format!("Unavailable — {unavailable_message}");
+    assert!(
+        all.contains(&detail.as_str()),
+        "unavailable override detail missing: {all:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn julia_manifest_capability_diagnostics_pickers_quick_fixes_and_layouts() {
+    use crate::cas::fake::{FakeConfig, FakeConstants};
+
+    let constants_message = "Physical constants are unavailable in the Julia backend; select SageMath in Settings for physical constants.";
+    let julia = BackendId::custom("julia").unwrap();
+    let size = egui::vec2(1100.0, 760.0);
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.settings.layout = layout;
+        let handle = BackendHandle::fake(
+            FakeConfig::julia().with_constants(FakeConstants::unavailable(constants_message)),
+        )
+        .0;
+        app.switch_backend(julia, handle);
+        app.poll_bridge_events();
+        assert_eq!(
+            app.status,
+            BackendStatus::Ready {
+                version: "Julia 1.12.3".to_string()
+            }
+        );
+        assert_eq!(
+            app.browser.constants_status,
+            ConstantsLoadState::Unavailable(constants_message.to_string())
+        );
+        assert!(!app.browser.constants_supported());
+        assert!(app.browser.constants_catalog.entries.is_empty());
+        assert_eq!(app.browser.constants_catalog.sage_entries().count(), 0);
+        assert_eq!(app.browser.constants_catalog.scipy_entries().count(), 0);
+        assert_eq!(
+            app.browser
+                .constants_catalog
+                .qalculate_catalog_entries()
+                .count(),
+            0
+        );
+        assert_eq!(
+            app.browser
+                .constants_catalog
+                .manifest_catalog_entries()
+                .count(),
+            0
+        );
+
+        // Scalar next steps map to calculus/solve/plots, all unavailable for
+        // Julia, so the row is hidden and Convert is absent.
+        let mut scalar = next_steps_entry(110, "x^2 - 1");
+        scalar.backend = julia;
+        app.session = Session::new(vec![scalar]);
+        app.session.select(Some(110));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            !all.contains(&"Next steps"),
+            "{layout:?}: scalar Julia next steps must be hidden; texts: {all:?}"
+        );
+        for label in [
+            "Plot",
+            "Differentiate",
+            "Integrate",
+            "Solve = 0",
+            "Convert to…",
+        ] {
+            assert!(
+                !all.contains(&label),
+                "{layout:?}: unexpected scalar action {label}; texts: {all:?}"
+            );
+        }
+        assert!(
+            all.contains(&"Copy Julia"),
+            "{layout:?}: missing Copy Julia; texts: {all:?}"
+        );
+
+        // Matrices remain a supported family: square matrices offer matrix
+        // actions and non-square matrices offer transpose only.
+        let mut matrix = next_steps_entry(111, "[1,2;3,4]");
+        matrix.backend = julia;
+        app.session = Session::new(vec![matrix]);
+        app.session.select(Some(111));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        for label in [
+            "Next steps",
+            "det",
+            "inverse",
+            "eigenvalues",
+            "transpose",
+            "Copy Julia",
+        ] {
+            assert!(
+                all.contains(&label),
+                "{layout:?}: missing `{label}`; texts: {all:?}"
+            );
+        }
+        let mut rectangle = next_steps_entry(112, "[1;2;3]");
+        rectangle.backend = julia;
+        app.session = Session::new(vec![rectangle]);
+        app.session.select(Some(112));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.contains(&"Next steps") && all.contains(&"transpose"),
+            "{layout:?}: non-square matrix must offer transpose; texts: {all:?}"
+        );
+        for label in ["det", "inverse", "eigenvalues"] {
+            assert!(
+                !all.contains(&label),
+                "{layout:?}: non-square matrix must not offer {label}; texts: {all:?}"
+            );
+        }
+
+        // Units quantities keep no Convert action and explain the limitation.
+        let mut quantity = next_steps_entry(113, "5 m");
+        quantity.backend = julia;
+        app.session = Session::new(vec![quantity]);
+        app.session.select(Some(113));
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            !all.contains(&"Convert to…") && !all.contains(&"Next steps"),
+            "{layout:?}: Julia units next steps must be gated; texts: {all:?}"
+        );
+        assert!(
+            all.iter()
+                .any(|text| text.contains("unsupported by Julia backend")
+                    && text.contains("units and conversions")
+                    && text.contains("SageMath")
+                    && text.contains("Settings")),
+            "{layout:?}: missing units capability note; texts: {all:?}"
+        );
+
+        // Result-card Convert picker surface names the Julia limitation
+        // and lists no unit rows.
+        app.result_unit_picker = Some(crate::app::ResultUnitPickerState {
+            entry_id: 113,
+            source: "5 m".to_string(),
+            dimension: crate::mathlang::units::UnitDimension::LENGTH,
+            query: String::new(),
+            selected: 0,
+            anchor: egui::Rect::from_min_size(egui::pos2(40.0, 60.0), egui::vec2(80.0, 24.0)),
+        });
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.iter().any(|text| text.contains("Convert to")),
+            "{layout:?}: picker header missing; texts: {all:?}"
+        );
+        assert!(
+            all.iter()
+                .any(|text| text.contains("unsupported by Julia backend")
+                    && text.contains("SageMath")
+                    && text.contains("Settings")),
+            "{layout:?}: Convert picker note missing; texts: {all:?}"
+        );
+        assert!(
+            all.contains(&"No compatible units available in this backend."),
+            "{layout:?}: Convert picker unavailable message missing; texts: {all:?}"
+        );
+        assert!(
+            !all.iter().any(|text| text.starts_with("ft  —")),
+            "{layout:?}: unsupported unit rows should not be listed; texts: {all:?}"
+        );
+        app.result_unit_picker = None;
+
+        // Editor unit picker opens empty with an explicit Julia note.
+        app.session = Session::new(Vec::new());
+        app.input.clear();
+        app.assist_popup = None;
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        warm_assist_input(&ctx, &mut app, layout, size);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("unit(")]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .unwrap_or_else(|| panic!("{layout:?}: unit picker did not open"));
+        assert_eq!(popup.mode, crate::assist::PopupMode::Units);
+        assert!(popup.rows.is_empty());
+        assert!(popup.note.as_deref().is_some_and(|note| {
+            note.contains("Julia") && note.contains("SageMath") && note.contains("Settings")
+        }));
+        assert!(
+            texts
+                .iter()
+                .any(|(text, _)| text.contains("unsupported by Julia backend")
+                    && text.contains("units and conversions")),
+            "{layout:?}: popup note missing; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+
+        // Constants `#` picker stays empty with the unavailable note and no
+        // stale Sage/SciPy rows.
+        app.input.clear();
+        app.assist_popup = None;
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![assist_text("#")]);
+        let popup = app
+            .assist_popup
+            .as_ref()
+            .unwrap_or_else(|| panic!("{layout:?}: constants picker did not open"));
+        assert_eq!(popup.mode, crate::assist::PopupMode::Constants);
+        assert!(popup.rows.is_empty());
+        let constants_note = popup.note.clone().unwrap_or_default();
+        assert!(
+            constants_note.contains("Julia")
+                && constants_note.contains("SageMath")
+                && constants_note.contains("Settings"),
+            "{layout:?}: constants note missing: {constants_note}"
+        );
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let joined = texts
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            joined.contains(&constants_note),
+            "{layout:?}: constants note not rendered; texts: {joined}"
+        );
+        assert!(!joined.contains("golden_ratio"), "{layout:?}: {joined}");
+        assert!(!joined.contains("SciPy · CODATA"), "{layout:?}: {joined}");
+
+        // Inline `#c` help names the physical-constants limitation and does not
+        // leak stale Sage/SciPy constant text.
+        app.assist_popup = None;
+        set_editor_input_at(&mut app, "#c", 2);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+        assert!(
+            all.iter()
+                .any(|text| text.contains("unsupported by Julia backend")
+                    && text.contains("physical constants")),
+            "{layout:?}: inline constants note missing; texts: {all:?}"
+        );
+        assert!(
+            !all.contains(&INLINE_C_LINE),
+            "{layout:?}: stale Sage constant inline help leaked; texts: {all:?}"
+        );
+
+        // Constant/unit quick fixes are gated when those families are absent.
+        set_editor_input_at(&mut app, "#spe", 4);
+        assert!(
+            crate::assist::quick_fixes_for_diagnostics_with_prefix(
+                "#spe",
+                &app.diagnostics,
+                &app.browser.constants_catalog,
+                "julia:",
+            )
+            .iter()
+            .all(|fix| fix.kind != crate::assist::QuickFixKind::UnknownConstant),
+            "{layout:?}: constant quick fixes must be gated; diagnostics: {:?}",
+            app.diagnostics
+        );
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            !texts
+                .iter()
+                .any(|(text, _)| text.starts_with("Replace with #")),
+            "{layout:?}: constant quick fix button leaked; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+        set_editor_input_at(&mut app, "unit(fot)", "unit(fot)".len());
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let texts = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        assert!(
+            !texts.iter().any(|(text, _)| text == "Replace fot with ft"),
+            "{layout:?}: unit quick fix button leaked; texts: {:?}",
+            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+        );
+
+        // Unsupported lowering inputs stay as friendly Julia diagnostics
+        // in the editor and never submit to the bridge or create history.
+        for (input, feature) in [
+            ("phi = const", "symbolic evaluation"),
+            ("int x dx", "calculus"),
+            ("5 m", "units and conversions"),
+            ("#c", "physical constants catalog"),
+            ("plot x^2 0 2", "plots"),
+            ("julia: 1 + 1", "raw backend code"),
+        ] {
+            app.session = Session::new(Vec::new());
+            set_editor_input_at(&mut app, input, input.len());
+            app.diagnostic_submitted = false;
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+            let _ = render_for_layout(
+                &ctx,
+                &mut app,
+                layout,
+                size,
+                vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+            );
+            assert_eq!(
+                app.bridge.submitted_count(),
+                0,
+                "{layout:?}: `{input}` must not call worker"
+            );
+            assert!(
+                app.session.entries.is_empty(),
+                "{layout:?}: `{input}` must not create history"
+            );
+            assert_eq!(app.input, input, "{layout:?}: editor input changed");
+            assert!(
+                app.diagnostic_submitted,
+                "{layout:?}: `{input}` must show submitted error tone"
+            );
+            let message = app
+                .diagnostics
+                .first()
+                .map(|diagnostic| diagnostic.message.clone())
+                .unwrap_or_default();
+            assert!(
+                message.contains("unsupported by Julia backend"),
+                "{layout:?}: `{input}`: {message}"
+            );
+            assert!(
+                message.contains(feature),
+                "{layout:?}: `{input}`: {message}"
+            );
+            assert!(
+                message.contains("SageMath"),
+                "{layout:?}: `{input}`: {message}"
+            );
+            assert!(
+                message.contains("Settings"),
+                "{layout:?}: `{input}`: {message}"
+            );
+            assert!(
+                !message.contains("Traceback"),
+                "{layout:?}: `{input}`: {message}"
+            );
+        }
+
+        // Supported exact rationals and combinatorics lower through the
+        // generic manifest engine while unsupported families stay gated.
+        app.session = Session::new(Vec::new());
+        set_editor_input_at(&mut app, "1/3", "1/3".len());
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let (_, compiled) = app
+            .compiled_input
+            .as_ref()
+            .expect("Julia exact-rational live preview");
+        let lowered = compiled.as_ref().expect("Julia exact rational lowers");
+        assert_eq!(lowered.sage_display, "1//3");
+        assert_eq!(lowered.sage_code, "1//3");
+        set_editor_input_at(&mut app, "5!", "5!".len());
+        let _ = render_for_layout(&ctx, &mut app, layout, size, vec![]);
+        let (_, compiled) = app
+            .compiled_input
+            .as_ref()
+            .expect("Julia combinatorics live preview");
+        let lowered = compiled.as_ref().expect("Julia combinatorics lowers");
+        assert_eq!(lowered.sage_code, "factorial(big(5))");
+    }
+
+    // Help rail note names Julia unavailable families and keeps Sage help.
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    let handle = BackendHandle::fake(
+        FakeConfig::julia().with_constants(FakeConstants::unavailable(constants_message)),
+    )
+    .0;
+    app.switch_backend(julia, handle);
+    let size = egui::vec2(360.0, 6400.0);
+    let texts = render_help_rail(&ctx, &mut app, size, vec![]);
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    let note = all
+        .iter()
+        .find(|text| text.contains("Active backend: Julia"))
+        .unwrap_or_else(|| panic!("Julia help note missing: {all:?}"));
+    for needle in [
+        "symbolic evaluation",
+        "calculus",
+        "solving equations",
+        "units and conversions",
+        "physical constants catalog",
+        "plots",
+        "raw backend code",
+        "advanced Sage-only helpers",
+        "SageMath in Settings",
+    ] {
+        assert!(note.contains(needle), "{note}");
+    }
+    assert!(!note.contains("exact rationals"), "{note}");
+    assert!(!note.contains("matrices"), "{note}");
+    assert!(!note.contains("vectors"), "{note}");
+    assert!(!note.contains("complex numbers"), "{note}");
+    assert!(!note.contains("combinatorics"), "{note}");
+    assert!(
+        all.contains(&"Sage:"),
+        "Sage help content must remain: {all:?}"
+    );
+}
+
+#[test]
+fn julia_sage_switching_preserves_provenance_live_preview_and_renders_all_layouts() {
+    use crate::cas::fake::{FakeConfig, FakeConstants};
+
+    let constants_message = "Physical constants are unavailable in the Julia backend; select SageMath in Settings for physical constants.";
+    let julia = BackendId::custom("julia").unwrap();
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Rail;
+
+    // Start on Sage and complete one Sage entry.
+    app.submit_derived_input("2 + 5".to_string());
+    app.poll_bridge_events();
+    let sage_done = app.session.entries.last().expect("sage entry");
+    assert_eq!(sage_done.backend, BackendId::Sage);
+    assert_eq!(sage_done.sage_display, "2+5");
+    assert!(matches!(sage_done.outcome, Outcome::Value { .. }));
+
+    // Switch to Julia with a fake worker; history survives, constants are
+    // gated empty, and the live preview re-lowers for Julia.
+    let handle = BackendHandle::fake(
+        FakeConfig::julia().with_constants(FakeConstants::unavailable(constants_message)),
+    )
+    .0;
+    app.switch_backend(julia, handle);
+    app.poll_bridge_events();
+    assert_eq!(
+        app.status,
+        BackendStatus::Ready {
+            version: "Julia 1.12.3".to_string()
+        }
+    );
+    assert_eq!(app.active_display_name(), "Julia");
+    assert_eq!(app.active_code_label(), "Julia");
+    assert_eq!(app.active_raw_prefix(), "julia:");
+    assert_eq!(app.session.entries.len(), 1);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert_eq!(app.session.entries[0].sage_display, "2+5");
+    assert!(!app.browser.constants_supported());
+    assert!(app.browser.constants_catalog.entries.is_empty());
+    assert_eq!(
+        app.browser.constants_status,
+        ConstantsLoadState::Unavailable(constants_message.to_string())
+    );
+
+    set_editor_input_at(&mut app, "1/3", "1/3".len());
+    let (_, compiled) = app.compiled_input.as_ref().expect("Julia live preview");
+    let lowered = compiled.as_ref().expect("Julia preview lowers");
+    assert_eq!(lowered.input, "1/3");
+    assert_eq!(lowered.sage_display, "1//3");
+    assert_eq!(lowered.sage_code, "1//3");
+    assert!(lowered.latex.is_some());
+
+    // New submissions use Julia lowering and stamp provenance.
+    app.submit_derived_input("1/3".to_string());
+    let submitted = app.session.entries.last().expect("Julia submission");
+    assert_eq!(submitted.backend, julia);
+    assert_eq!(submitted.input, "1/3");
+    assert_eq!(submitted.sage_display, "1//3");
+    assert_eq!(submitted.outcome, Outcome::Pending);
+    app.poll_bridge_events();
+    match &app
+        .session
+        .entries
+        .last()
+        .expect("completed julia entry")
+        .outcome
+    {
+        Outcome::Value { text, .. } => assert_eq!(text, "1//3"),
+        other => panic!("unexpected Julia outcome: {other:?}"),
+    }
+    assert_eq!(app.session.entries.len(), 2);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert_eq!(app.session.entries[1].backend, julia);
+
+    // Switch back to Sage: historical provenance survives, the live preview
+    // re-lowers for Sage, and new entries are stamped Sage.
+    let handle = BackendHandle::fake(FakeConfig::sage()).0;
+    app.switch_backend(BackendId::Sage, handle);
+    app.poll_bridge_events();
+    set_editor_input_at(&mut app, "x^2 + 1", "x^2 + 1".len());
+    let (_, compiled) = app.compiled_input.as_ref().expect("Sage live preview");
+    let lowered = compiled.as_ref().expect("Sage preview lowers");
+    assert_eq!(lowered.sage_display, "x**2+1");
+    app.session.select(Some(app.session.entries[1].id));
+    assert_eq!(app.session.entries.len(), 2);
+    assert_eq!(app.session.entries[0].backend, BackendId::Sage);
+    assert_eq!(app.session.entries[1].backend, julia);
+    assert!(matches!(
+        app.session.entries[1].outcome,
+        Outcome::Value { .. }
+    ));
+
+    // Rail/Desk across light/dark schemes and narrow/wide viewports render
+    // without panic while history carries mixed Sage/Julia provenance.
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+            let ctx = egui::Context::default();
+            set_test_scheme(&ctx, &mut app, scheme_id);
+            app.settings.layout = layout;
+            for (size, check_badges) in [
+                (egui::vec2(1100.0, 900.0), true),
+                (egui::vec2(720.0, 520.0), false),
+            ] {
+                let _ = chrome_texts(&ctx, &mut app, size);
+                let texts = chrome_texts(&ctx, &mut app, size);
+                if check_badges {
+                    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+                    assert!(
+                        all.contains(&"SageMath"),
+                        "{scheme_id} {layout:?}: missing SageMath badge; texts: {all:?}"
+                    );
+                    assert!(
+                        all.contains(&"Julia"),
+                        "{scheme_id} {layout:?}: missing Julia badge; texts: {all:?}"
+                    );
+                    assert!(
+                        all.contains(&"Copy Julia"),
+                        "{scheme_id} {layout:?}: missing Copy Julia; texts: {all:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn julia_preview_raw_badge_uses_manifest_code_label() {
+    use crate::mathlang::{CalculationKind, CompiledCalculation};
+
+    let ctx = egui::Context::default();
+    let style = crate::app::scheme::math_style(&crate::app::scheme::default_scheme(), 1.0);
+    let mut renderer = crate::render::MathRenderer::new(&ctx);
+    let compiled = CompiledCalculation {
+        input: "julia: 1 + 1".to_string(),
+        latex: None,
+        sage_display: "1 + 1".to_string(),
+        sage_code: "1 + 1".to_string(),
+        kind: CalculationKind::RawSage,
+    };
+    let output = ctx.run_ui(raw_input(egui::vec2(600.0, 200.0), vec![]), |ui| {
+        super::preview::show_input_preview_with_label(
+            ui,
+            &mut renderer,
+            Some(&Ok(compiled.clone())),
+            &style,
+            "Julia",
+        );
+    });
+    let texts: Vec<String> = rendered_texts(&output)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect();
+    output.drop_without_applying_deltas();
+    assert!(texts.iter().any(|text| text == "Julia"), "{texts:?}");
+    assert!(texts.iter().all(|text| text != "Sage"), "{texts:?}");
+    let output = ctx.run_ui(raw_input(egui::vec2(600.0, 200.0), vec![]), |ui| {
+        super::preview::show_large_input_preview_with_label(
+            ui,
+            &mut renderer,
+            Some(&Ok(compiled.clone())),
+            &style,
+            "Julia",
+        );
+    });
+    let texts: Vec<String> = rendered_texts(&output)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect();
+    output.drop_without_applying_deltas();
+    assert!(texts.iter().any(|text| text == "Julia"), "{texts:?}");
+    assert!(texts.iter().all(|text| text != "Sage"), "{texts:?}");
+}
+
+#[test]
+fn julia_history_and_removed_julia_manifest_stay_readable() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.settings.layout = LayoutMode::Desk;
+    let julia = BackendId::custom("julia").unwrap();
+    let removed = BackendId::custom("removed_julia").unwrap();
+    let mut julia_entry = terminal_entry(501);
+    julia_entry.backend = julia;
+    julia_entry.input = "1/3".to_string();
+    julia_entry.sage_display = "1//3".to_string();
+    let mut removed_entry = terminal_entry(502);
+    removed_entry.backend = removed;
+    removed_entry.input = "2 + 2".to_string();
+    removed_entry.sage_display = "2+2".to_string();
+    app.session = Session::new(vec![julia_entry, removed_entry]);
+    app.session.select(Some(501));
+
+    let _ = chrome_texts(&ctx, &mut app, egui::vec2(1100.0, 760.0));
+    let texts = chrome_texts(&ctx, &mut app, egui::vec2(1100.0, 760.0));
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"Julia"), "{all:?}");
+    assert!(all.contains(&"Copy Julia"), "{all:?}");
+    assert!(all.contains(&"removed_julia"), "{all:?}");
+    app.session.select(Some(502));
+    let _ = chrome_texts(&ctx, &mut app, egui::vec2(1100.0, 760.0));
+    let texts = chrome_texts(&ctx, &mut app, egui::vec2(1100.0, 760.0));
+    let all: Vec<&str> = texts.iter().map(|(text, _)| text.as_str()).collect();
+    assert!(all.contains(&"Julia"), "{all:?}");
+    assert!(all.contains(&"removed_julia"), "{all:?}");
+    assert!(all.contains(&"Copy removed_julia"), "{all:?}");
+
+    // Built-in Julia metadata is readable; an unknown/removed Julia-like
+    // custom id falls back to its raw id and empty registry behavior.
+    assert_eq!(
+        crate::cas::registry::builtin_registry().display_name(julia),
+        "Julia"
+    );
+    let missing = crate::cas::BackendRegistry::default();
+    assert_eq!(missing.display_name(julia), "julia");
+    assert_eq!(missing.display_name(removed), "removed_julia");
+
+    let dir = test_output_dir("julia-history-persist");
+    let data = dir.join("data");
+    save_history(&data, &app.session.entries).unwrap();
+    let loaded = load_history(&data);
+    assert_eq!(loaded.len(), 2);
+    assert_eq!(loaded[0].backend, julia);
+    assert_eq!(loaded[0].backend.as_str(), "julia");
+    assert_eq!(loaded[1].backend, removed);
+    assert_eq!(loaded[1].backend.as_str(), "removed_julia");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn custom_manifest_toml() -> String {
     r##"schema_version = 2
 
@@ -9137,7 +10073,7 @@ fn user_manifest_load_errors_surface_in_header_settings_and_help_without_blockin
     );
     let registry = load_app_registry(&config);
     assert_eq!(registry.user_errors().len(), 1);
-    assert_eq!(registry.len(), 6, "valid builtins remain available");
+    assert_eq!(registry.len(), 7, "valid builtins remain available");
 
     let mut app = LocalCasApp::test_app(&ctx);
     app.config_dir = config.clone();
@@ -10224,7 +11160,7 @@ fn add_backend_config_dir_reports_per_file_errors_and_rejects_unsafe_scripts() {
             && error.message.contains("without control characters")));
     assert_eq!(
         registry.len(),
-        7,
+        8,
         "valid builtins and fixture remain loaded"
     );
     assert!(registry
@@ -10660,6 +11596,10 @@ fn settings_dropdown_lists_builtins_and_custom_manifest_with_statuses() {
                 version: Some("GNU Octave 11.3.0".to_string()),
                 detail: Some("octave probe detail".to_string()),
             }),
+            BackendId::Custom("julia") => Ok(ManifestProbe {
+                version: Some("Julia 1.12.3".to_string()),
+                detail: Some("julia probe detail".to_string()),
+            }),
             _ => Ok(ManifestProbe {
                 version: Some("Toy CAS 2.5".to_string()),
                 detail: Some("toy probe detail".to_string()),
@@ -10690,6 +11630,7 @@ fn settings_dropdown_lists_builtins_and_custom_manifest_with_statuses() {
         "Qalculate! — Qalculate! 5.13.1",
         "PARI/GP — Unavailable",
         "GNU Octave — GNU Octave 11.3.0",
+        "Julia — Julia 1.12.3",
         "Toy CAS — Toy CAS 2.5",
     ] {
         assert!(
@@ -10707,7 +11648,8 @@ fn settings_dropdown_lists_builtins_and_custom_manifest_with_statuses() {
     assert!(position("Maxima") < position("Qalculate!"));
     assert!(position("Qalculate!") < position("PARI/GP"));
     assert!(position("PARI/GP") < position("GNU Octave"));
-    assert!(position("GNU Octave") < position("Toy CAS"));
+    assert!(position("GNU Octave") < position("Julia"));
+    assert!(position("Julia") < position("Toy CAS"));
     assert!(
         texts.iter().any(|(text, _)| text == "SageMath 10.11"),
         "selected active availability detail line missing: {all:?}"
@@ -11239,6 +12181,7 @@ fn settings_unknown_custom_backend_shows_warning_selected_fallback_and_persists(
         "Qalculate!",
         "PARI/GP",
         "GNU Octave",
+        "Julia",
     ] {
         assert!(
             dropdown_all
@@ -11373,6 +12316,8 @@ fn settings_dropdown_layouts_schemes_and_narrow_remain_accessible() {
                 let probe: DiscoveryProbe = Arc::new(|id, _override_exe| {
                     let version = if id == BackendId::custom("octave").unwrap() {
                         "GNU Octave 11.3.0".to_string()
+                    } else if id == BackendId::custom("julia").unwrap() {
+                        "Julia 1.12.3".to_string()
                     } else {
                         format!("{} 1.0", id.display_name())
                     };
@@ -11401,6 +12346,7 @@ fn settings_dropdown_layouts_schemes_and_narrow_remain_accessible() {
                     "Qalculate! — Qalculate! 1.0",
                     "PARI/GP — PARI/GP 1.0",
                     "GNU Octave — GNU Octave 11.3.0",
+                    "Julia — Julia 1.12.3",
                 ] {
                     assert!(
                         all.contains(&needle),

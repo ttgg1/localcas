@@ -16,6 +16,7 @@ maxima-tests = []
 qalculate-tests = []
 pari-tests = []
 octave-tests = []
+julia-tests = []
 
 [[test]]
 name = "cli_version"
@@ -59,6 +60,11 @@ required-features = ["pari-tests"]
 name = "octave_backend"
 path = "tests/octave_backend.rs"
 required-features = ["octave-tests"]
+
+[[test]]
+name = "julia_backend"
+path = "tests/julia_backend.rs"
+required-features = ["julia-tests"]
 
 [dependencies]
 eframe = "0.38"

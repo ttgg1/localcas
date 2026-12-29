@@ -169,6 +169,11 @@ impl FakeConfig {
             .with_version("GNU Octave 11.3.0")
     }
 
+    pub fn julia() -> Self {
+        Self::new(BackendId::custom("julia").expect("julia is a valid custom backend id"))
+            .with_version("Julia 1.12.3")
+    }
+
     pub fn with_version(mut self, version: impl Into<String>) -> Self {
         self.version = version.into();
         self

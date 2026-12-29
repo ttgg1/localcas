@@ -224,13 +224,14 @@ fn assert_worker_spec_drift(manifest: &BackendManifest, spec: &WorkerSpec) {
 #[test]
 fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     let manifests = builtin_manifests().expect("built-in manifests must validate");
-    assert_eq!(manifests.len(), 6);
+    assert_eq!(manifests.len(), 7);
     assert_eq!(manifests[0].backend.id, "sage");
     assert_eq!(manifests[1].backend.id, "sympy");
     assert_eq!(manifests[2].backend.id, "maxima");
     assert_eq!(manifests[3].backend.id, "qalculate");
     assert_eq!(manifests[4].backend.id, "pari_gp");
     assert_eq!(manifests[5].backend.id, "octave");
+    assert_eq!(manifests[6].backend.id, "julia");
 
     let sage = load_manifest(SAGE_MANIFEST_TOML).expect("sage manifest");
     let sympy = load_manifest(SYMPY_MANIFEST_TOML).expect("sympy manifest");
@@ -238,6 +239,7 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     let qalculate = load_manifest(QALCULATE_MANIFEST_TOML).expect("qalculate manifest");
     let pari_gp = load_manifest(PARI_GP_MANIFEST_TOML).expect("pari_gp manifest");
     let octave = load_manifest(OCTAVE_MANIFEST_TOML).expect("octave manifest");
+    let julia = load_manifest(JULIA_MANIFEST_TOML).expect("julia manifest");
     assert_worker_spec_drift(&sage, &crate::sage::interpreter::SAGE_WORKER_SPEC);
     assert_worker_spec_drift(&sympy, &crate::cas::sympy::SYMPY_WORKER_SPEC);
     assert_worker_spec_drift(&maxima, &crate::cas::maxima::MAXIMA_WORKER_SPEC);
@@ -301,6 +303,21 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
         octave_script_source,
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(octave_script_path))
             .expect("read GNU Octave embedded worker script")
+    );
+    assert_eq!(
+        julia.worker.entry_point,
+        WorkerEntryPoint::EmbeddedScript("src/cas/worker/julia_worker.py".to_string())
+    );
+    let julia_script_source = builtin_worker_script("src/cas/worker/julia_worker.py")
+        .expect("julia embedded script in builtin map");
+    let julia_script_path = match &julia.worker.entry_point {
+        WorkerEntryPoint::EmbeddedScript(path) => path,
+        other => panic!("expected embedded script entry point, got {other:?}"),
+    };
+    assert_eq!(
+        julia_script_source,
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(julia_script_path))
+            .expect("read Julia embedded worker script")
     );
     let maxima_script_path = match &maxima.worker.entry_point {
         WorkerEntryPoint::EmbeddedScript(path) => path,
@@ -530,6 +547,75 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     assert_eq!(octave.syntax.matrix_row_separator, "; ");
     assert_eq!(octave.syntax.matrix_cell_separator, ", ");
 
+    let julia_id = BackendId::custom("julia").expect("julia custom id");
+    assert!(!julia_id.is_builtin());
+    assert_eq!(julia.backend_id(), Some(julia_id));
+    assert_eq!(julia.schema_version, SCHEMA_VERSION);
+    assert_eq!(julia.backend.display_name, "Julia");
+    assert_eq!(julia.backend.code_label, "Julia");
+    assert_eq!(julia.backend.error_label, "Julia error");
+    assert_eq!(julia.backend.raw_code_label, "raw Julia code");
+    assert_eq!(julia.backend.thread_prefix, "julia");
+    assert_eq!(julia.backend.override_key, "julia_path");
+    assert_eq!(julia.backend.override_env, "LOCALCAS_JULIA_PATH");
+    assert_eq!(julia.worker.protocol, WorkerProtocol::JsonLines);
+    assert_eq!(julia.worker.startup_timeout_secs, 60);
+    assert_eq!(julia.worker.startup_timeout_secs, HANDSHAKE_TIMEOUT_SECS);
+    assert!(julia.worker.args.is_empty());
+    assert_eq!(julia.discovery.mode, DiscoveryMode::PythonProbe);
+    assert_eq!(julia.discovery.candidates.len(), 3);
+    let julia_discovery = julia.descriptor().expect("julia manifest descriptor");
+    assert_eq!(julia_discovery.id, julia_id);
+    assert_eq!(julia_discovery.display_name, "Julia");
+    assert!(julia.descriptor_matches(&julia_discovery));
+    assert_eq!(
+        julia.capabilities.to_backend_capabilities(julia_id),
+        julia_discovery.capabilities
+    );
+    assert_eq!(
+        julia.capabilities.cancellation_strategy,
+        CancellationStrategy::KillAndReplay
+    );
+    assert_eq!(
+        julia.catalog.as_ref().map(|catalog| catalog.kind),
+        Some(CatalogKind::None)
+    );
+    assert_eq!(julia.syntax.lowering, LoweringKind::Manifest);
+    assert_eq!(julia.syntax.adapter, None);
+    assert_eq!(julia.syntax.raw_prefix, "julia:");
+    assert_eq!(julia.syntax.exact_divide_operator, "//");
+    assert_eq!(julia.syntax.equation_operator, "==");
+    assert_eq!(
+        julia.syntax.assignment_template.as_str(),
+        "{name} = {value}"
+    );
+    assert_eq!(
+        julia.syntax.vector_template.as_ref().map(Template::as_str),
+        Some("[{args}]")
+    );
+    assert_eq!(
+        julia.syntax.matrix_template.as_ref().map(Template::as_str),
+        Some("[{rows}]")
+    );
+    assert_eq!(
+        julia
+            .syntax
+            .matrix_column_template
+            .as_ref()
+            .map(Template::as_str),
+        Some("[{rows};;]")
+    );
+    assert_eq!(
+        julia
+            .syntax
+            .matrix_row_template
+            .as_ref()
+            .map(Template::as_str),
+        Some("{cells}")
+    );
+    assert_eq!(julia.syntax.matrix_row_separator, "; ");
+    assert_eq!(julia.syntax.matrix_cell_separator, " ");
+
     // Schema v2 UI metadata, catalog kinds, lowering adapters, and targets.
     assert_eq!(sage.backend.code_label, "Sage");
     assert_eq!(sage.backend.error_label, "Sage error");
@@ -565,6 +651,11 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     assert_eq!(octave.backend.raw_code_label, "raw Octave code");
     assert_eq!(octave.backend.override_key, "octave_path");
     assert_eq!(octave.backend.override_env, "LOCALCAS_OCTAVE_PATH");
+    assert_eq!(julia.backend.code_label, "Julia");
+    assert_eq!(julia.backend.error_label, "Julia error");
+    assert_eq!(julia.backend.raw_code_label, "raw Julia code");
+    assert_eq!(julia.backend.override_key, "julia_path");
+    assert_eq!(julia.backend.override_env, "LOCALCAS_JULIA_PATH");
 
     assert_eq!(
         sage.catalog.as_ref().map(|c| c.kind),
@@ -588,6 +679,10 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
     );
     assert_eq!(
         octave.catalog.as_ref().map(|c| c.kind),
+        Some(CatalogKind::None)
+    );
+    assert_eq!(
+        julia.catalog.as_ref().map(|c| c.kind),
         Some(CatalogKind::None)
     );
     for (manifest, adapter) in [
@@ -779,6 +874,36 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
         "{octave_override}"
     );
     assert!(octave_override.contains("nope"), "{octave_override}");
+    let julia_target = julia
+        .discovery
+        .target
+        .as_ref()
+        .expect("Julia discovery target");
+    assert_eq!(
+        julia_target.program_candidates,
+        vec!["julia", "/usr/bin/julia"]
+    );
+    assert_eq!(julia_target.version_args, vec!["--version"]);
+    assert_eq!(julia_target.version_marker.as_deref(), Some("julia"));
+    assert_eq!(julia_target.version_source, VersionSource::Stdout);
+    assert_eq!(julia_target.probe_timeout_secs, 5);
+    assert_eq!(
+        julia_target.program_env.as_deref(),
+        Some("LOCALCAS_JULIA_PATH")
+    );
+    assert_eq!(
+        julia_target.version_env.as_deref(),
+        Some("LOCALCAS_JULIA_VERSION")
+    );
+    assert_eq!(julia_target.command_label.as_deref(), Some("julia"));
+    assert!(julia
+        .discovery
+        .missing_interpreter_error
+        .as_ref()
+        .unwrap()
+        .render(&[("failures", "x")])
+        .unwrap()
+        .contains("Julia proxy"));
 
     for (manifest, literal_prefix, literal_suffix) in [
         (
@@ -810,6 +935,11 @@ fn builtin_manifests_match_runtime_specs_descriptors_and_protocol() {
             &octave,
             "failed to start GNU Octave proxy worker: failed to spawn worker with ",
             "; install Python 3 or check the GNU Octave executable override in Settings (GNU Octave executable)",
+        ),
+        (
+            &julia,
+            "failed to start Julia proxy worker: failed to spawn worker with ",
+            "; install Python 3 or check the Julia executable override in Settings (Julia executable)",
         ),
     ] {
         let spawn_error = manifest
@@ -1476,6 +1606,919 @@ fn octave_manifest_capability_mismatch_diagnostics_and_classifier_agree() {
         assert!(errors[0].message.contains("SageMath"));
         assert!(errors[0].message.contains("Settings"));
     }
+}
+
+#[test]
+fn julia_manifest_capabilities_catalog_descriptor_and_discovery_drift() {
+    let manifest = load_manifest(JULIA_MANIFEST_TOML).expect("julia manifest");
+    let id = BackendId::custom("julia").expect("julia id");
+    assert_eq!(manifest.schema_version, SCHEMA_VERSION);
+    assert_eq!(manifest.backend_id(), Some(id));
+    assert!(!id.is_builtin());
+    assert!(!BackendId::ALL.contains(&id));
+    assert_eq!(BackendId::ALL.len(), 5);
+    assert_eq!(manifest.backend.id, "julia");
+    assert_eq!(manifest.backend.display_name, "Julia");
+    assert_eq!(manifest.backend.code_label, "Julia");
+    assert_eq!(manifest.backend.error_label, "Julia error");
+    assert_eq!(manifest.backend.raw_code_label, "raw Julia code");
+    assert_eq!(manifest.backend.thread_prefix, "julia");
+    assert_eq!(manifest.backend.override_key, "julia_path");
+    assert_eq!(manifest.backend.override_env, "LOCALCAS_JULIA_PATH");
+    assert_eq!(
+        manifest.catalog.as_ref().map(|catalog| catalog.kind),
+        Some(CatalogKind::None)
+    );
+    assert_eq!(manifest.syntax.lowering, LoweringKind::Manifest);
+    assert_eq!(manifest.syntax.adapter, None);
+    assert_eq!(manifest.syntax.raw_prefix, "julia:");
+    assert_eq!(manifest.syntax.exact_divide_operator, "//");
+    assert_eq!(manifest.syntax.equation_operator, "==");
+    assert_eq!(
+        manifest.syntax.assignment_template.as_str(),
+        "{name} = {value}"
+    );
+    assert_eq!(manifest.syntax.constant_template.as_str(), "const({name})");
+    assert_eq!(
+        manifest
+            .syntax
+            .vector_template
+            .as_ref()
+            .map(Template::as_str),
+        Some("[{args}]")
+    );
+    assert_eq!(
+        manifest
+            .syntax
+            .matrix_template
+            .as_ref()
+            .map(Template::as_str),
+        Some("[{rows}]")
+    );
+    assert_eq!(
+        manifest
+            .syntax
+            .matrix_column_template
+            .as_ref()
+            .map(Template::as_str),
+        Some("[{rows};;]")
+    );
+    assert_eq!(
+        manifest
+            .syntax
+            .matrix_row_template
+            .as_ref()
+            .map(Template::as_str),
+        Some("{cells}")
+    );
+    assert_eq!(manifest.syntax.matrix_row_separator, "; ");
+    assert_eq!(manifest.syntax.matrix_cell_separator, " ");
+    assert_eq!(
+        manifest.syntax.factorial_template.as_str(),
+        "factorial(big({expr}))"
+    );
+    assert!(manifest.syntax.units.is_empty());
+    assert!(manifest.syntax.unit_aliases.is_empty());
+
+    for feature in [
+        BackendFeature::NumericEvaluation,
+        BackendFeature::ExactRationals,
+        BackendFeature::Matrices,
+        BackendFeature::Vectors,
+        BackendFeature::Complex,
+        BackendFeature::Combinatorics,
+        BackendFeature::SessionAssignments,
+        BackendFeature::Replay,
+    ] {
+        assert!(
+            manifest.capabilities.supports(feature),
+            "Julia manifest must support {feature:?}"
+        );
+    }
+    for feature in [
+        BackendFeature::SymbolicEvaluation,
+        BackendFeature::Calculus,
+        BackendFeature::Solve,
+        BackendFeature::Odes,
+        BackendFeature::Pdes,
+        BackendFeature::Distributions,
+        BackendFeature::Statistics,
+        BackendFeature::Transforms,
+        BackendFeature::UnitsConversions,
+        BackendFeature::PhysicalConstants,
+        BackendFeature::Plots,
+        BackendFeature::RawCode,
+        BackendFeature::AdvancedHelpers,
+    ] {
+        assert!(
+            !manifest.capabilities.supports(feature),
+            "Julia manifest must not support {feature:?}"
+        );
+    }
+    assert_eq!(
+        manifest.capabilities.cancellation_strategy,
+        CancellationStrategy::KillAndReplay
+    );
+    assert_eq!(
+        manifest.capabilities.to_backend_capabilities(id),
+        BackendCapabilities {
+            backend: id,
+            symbolic_evaluation: false,
+            numeric_evaluation: true,
+            exact_rationals: true,
+            calculus: false,
+            matrices: true,
+            solve: false,
+            odes: false,
+            pdes: false,
+            vectors: true,
+            complex: true,
+            combinatorics: true,
+            distributions: false,
+            statistics: false,
+            transforms: false,
+            units_conversions: false,
+            physical_constants: false,
+            plots: false,
+            raw_code: false,
+            session_assignments: true,
+            replay: true,
+            advanced_helpers: false,
+            cancellation_strategy: CancellationStrategy::KillAndReplay,
+        }
+    );
+    let descriptor = manifest.descriptor().expect("julia descriptor");
+    assert_eq!(descriptor.id, id);
+    assert_eq!(descriptor.display_name, "Julia");
+    assert!(manifest.descriptor_matches(&descriptor));
+    assert!(manifest.capabilities.matches(&descriptor.capabilities));
+
+    assert_eq!(manifest.discovery.mode, DiscoveryMode::PythonProbe);
+    assert_eq!(manifest.discovery.candidates.len(), 3);
+    assert_eq!(
+        manifest.discovery.candidates,
+        vec![
+            ManifestCandidate {
+                program: "python3".to_string(),
+                args: Vec::new(),
+            },
+            ManifestCandidate {
+                program: "python".to_string(),
+                args: Vec::new(),
+            },
+            ManifestCandidate {
+                program: "/usr/bin/python".to_string(),
+                args: Vec::new(),
+            },
+        ]
+    );
+    let target = manifest
+        .discovery
+        .target
+        .as_ref()
+        .expect("julia discovery target");
+    assert_eq!(target.program_candidates, vec!["julia", "/usr/bin/julia"]);
+    assert_eq!(target.version_args, vec!["--version"]);
+    assert_eq!(target.version_marker.as_deref(), Some("julia"));
+    assert_eq!(target.version_regex, None);
+    assert_eq!(target.version_source, VersionSource::Stdout);
+    assert_eq!(target.probe_timeout_secs, 5);
+    assert_eq!(target.program_env.as_deref(), Some("LOCALCAS_JULIA_PATH"));
+    assert_eq!(
+        target.version_env.as_deref(),
+        Some("LOCALCAS_JULIA_VERSION")
+    );
+    assert_eq!(target.command_label.as_deref(), Some("julia"));
+    let missing = target
+        .missing_error
+        .render(&[("failures", "julia: missing")])
+        .expect("julia missing_error renders");
+    assert!(
+        missing.contains("failed to find a Julia interpreter"),
+        "{missing}"
+    );
+    assert!(
+        missing.contains("Julia not found — check Settings (Julia executable)"),
+        "{missing}"
+    );
+    assert!(missing.contains("juliaup"), "{missing}");
+    assert!(missing.contains("tried: julia: missing"), "{missing}");
+    let override_error = target
+        .override_error
+        .as_ref()
+        .expect("julia override_error")
+        .render(&[("path", "/bad/julia"), ("err", "nope")])
+        .expect("julia override_error renders");
+    assert!(
+        override_error.contains("failed to find a Julia interpreter at `/bad/julia`"),
+        "{override_error}"
+    );
+    assert!(
+        override_error.contains("Julia not found — check Settings (Julia executable)"),
+        "{override_error}"
+    );
+    assert!(override_error.contains("nope"), "{override_error}");
+    let probe_missing = manifest
+        .discovery
+        .missing_interpreter_error
+        .as_ref()
+        .expect("julia probe missing error")
+        .render(&[("failures", "python3: missing")])
+        .expect("julia probe missing error renders");
+    assert!(
+        probe_missing.contains("no Python 3 interpreter able to launch the Julia proxy was found"),
+        "{probe_missing}"
+    );
+    assert_eq!(manifest.worker.protocol, WorkerProtocol::JsonLines);
+    assert_eq!(manifest.worker.startup_timeout_secs, 60);
+    assert_eq!(manifest.worker.startup_timeout_secs, HANDSHAKE_TIMEOUT_SECS);
+    assert!(manifest.worker.args.is_empty());
+    assert_eq!(
+        manifest.worker.entry_point,
+        WorkerEntryPoint::EmbeddedScript("src/cas/worker/julia_worker.py".to_string())
+    );
+    assert!(builtin_worker_script("src/cas/worker/julia_worker.py").is_some());
+    let script_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cas/worker/julia_worker.py");
+    assert!(script_path.is_file(), "{}", script_path.display());
+    assert_eq!(
+        builtin_worker_script("src/cas/worker/julia_worker.py").expect("julia script"),
+        std::fs::read_to_string(&script_path).expect("read julia script")
+    );
+    let spawn_error = manifest
+        .worker
+        .spawn_error
+        .as_ref()
+        .expect("julia spawn_error")
+        .render(&[("program", "python3"), ("err", "boom")])
+        .expect("julia spawn_error renders");
+    assert_eq!(
+        spawn_error,
+        "failed to start Julia proxy worker: failed to spawn worker with python3: boom; install Python 3 or check the Julia executable override in Settings (Julia executable)"
+    );
+}
+
+#[test]
+fn julia_manifest_lowers_numeric_exact_arithmetic_assignments_constants_and_functions() {
+    let manifest = load_manifest(JULIA_MANIFEST_TOML).expect("julia manifest");
+    let lowering = ManifestLowering::new(manifest);
+    assert_eq!(
+        lowering.backend_id(),
+        Some(BackendId::custom("julia").expect("julia id"))
+    );
+
+    for (input, expected) in [
+        ("1 + 2*3", "1+2*3"),
+        ("(1 + 2)*3", "(1+2)*3"),
+        ("1 - (2 - 3)", "1-(2-3)"),
+        ("2^3", "2^3"),
+        ("-2 + 5", "-2+5"),
+        ("1.50", "1.50"),
+        ("1/3", "1//3"),
+        ("2/3", "2//3"),
+        ("7/2", "7//2"),
+        ("1/2 + 1/3", "1//2+1//3"),
+        ("(1/2)/3", "1//2//3"),
+        ("3/(1/2)", "3//(1//2)"),
+        ("(1 + 2)/3", "(1+2)//3"),
+        ("1/2^2", "1//2^2"),
+        ("2^3/2", "2^3//2"),
+        ("1.5/2", "1.5/2"),
+        ("1/2.0", "1/2.0"),
+        ("1.5/2.5", "1.5/2.5"),
+        ("x/2", "x/2"),
+        ("2/x", "2/x"),
+        ("sin(1)/2", "sin(1)/2"),
+        ("pi/2", "pi/2"),
+        ("2x + 1", "2*x+1"),
+        ("pi", "pi"),
+        ("e", "exp(1)"),
+        ("i", "im"),
+        ("I", "im"),
+        ("i^2", "im^2"),
+        ("inf", "Inf"),
+        ("oo", "Inf"),
+        ("infinity", "Inf"),
+        ("sin(x)", "sin(x)"),
+        ("cos(x)", "cos(x)"),
+        ("tan(x)", "tan(x)"),
+        ("cot(x)", "cot(x)"),
+        ("sec(x)", "sec(x)"),
+        ("csc(x)", "csc(x)"),
+        ("asin(x)", "asin(x)"),
+        ("arcsin(x)", "asin(x)"),
+        ("acos(x)", "acos(x)"),
+        ("arccos(x)", "acos(x)"),
+        ("atan(x)", "atan(x)"),
+        ("arctan(x)", "atan(x)"),
+        ("sinh(x)", "sinh(x)"),
+        ("cosh(x)", "cosh(x)"),
+        ("tanh(x)", "tanh(x)"),
+        ("asinh(1)", "asinh(1)"),
+        ("acosh(2)", "acosh(2)"),
+        ("atanh(1/2)", "atanh(1//2)"),
+        ("ln(x)", "log(x)"),
+        ("log(x)", "log(x)"),
+        ("exp(x)", "exp(x)"),
+        ("sqrt(x)", "sqrt(x)"),
+        ("abs(x)", "abs(x)"),
+        ("round(2.5)", "round(2.5)"),
+        ("floor(2.5)", "floor(2.5)"),
+        ("ceil(2.5)", "ceil(2.5)"),
+        ("sign(-2)", "sign(-2)"),
+        ("sgn(-2)", "sign(-2)"),
+        ("factorial(5)", "factorial(big(5))"),
+        ("5!", "factorial(big(5))"),
+        ("binom(5, 2)", "binomial(big(5), 2)"),
+        ("choose(5, 2)", "binomial(big(5), 2)"),
+    ] {
+        let lowered = lowering
+            .lower(input)
+            .unwrap_or_else(|errors| panic!("{input}: {errors:?}"));
+        assert_eq!(lowered.code, expected, "{input}");
+        assert_eq!(lowered.display, expected, "{input} display");
+        assert_eq!(lowered.kind, CalculationKind::Expression, "{input}");
+        assert!(lowered.latex.is_some(), "{input} latex");
+    }
+
+    let assignment = lowering.lower("x = 4").expect("assignment");
+    assert_eq!(assignment.input, "x = 4");
+    assert_eq!(assignment.display, "x = 4");
+    assert_eq!(assignment.code, "4");
+    assert_eq!(
+        assignment.kind,
+        CalculationKind::Assignment { name: "x".into() }
+    );
+    let dependent = lowering.lower("y = x/2").expect("dependent assignment");
+    assert_eq!(dependent.display, "y = x/2");
+    assert_eq!(dependent.code, "x/2");
+    assert_eq!(
+        dependent.kind,
+        CalculationKind::Assignment { name: "y".into() }
+    );
+    let exact_assignment = lowering.lower("r = 1/3").expect("exact assignment");
+    assert_eq!(exact_assignment.display, "r = 1//3");
+    assert_eq!(exact_assignment.code, "1//3");
+
+    // Unary log/ln reject the binary form instead of reversing Julia's
+    // `log(base, x)` argument order.
+    for input in ["log(x, 2)", "ln(x, 2)"] {
+        let binary_log = lowering
+            .lower(input)
+            .expect_err("binary log/ln must be rejected");
+        assert!(
+            binary_log[0]
+                .message
+                .contains("backend manifest error for Julia"),
+            "{input}: {binary_log:?}"
+        );
+        assert!(
+            binary_log[0].message.contains("expects 1 argument(s)"),
+            "{input}: {binary_log:?}"
+        );
+        assert!(binary_log[0].message.contains("Julia"), "{input}");
+        assert!(binary_log[0].message.contains("SageMath"), "{input}");
+        assert!(binary_log[0].message.contains("Settings"), "{input}");
+    }
+}
+
+#[test]
+fn julia_manifest_lowers_vectors_matrices_complex_and_linear_algebra() {
+    let lowering = ManifestLowering::new(load_manifest(JULIA_MANIFEST_TOML).expect("julia"));
+
+    for (input, expected) in [
+        ("[1, 2, 3]", "[1, 2, 3]"),
+        ("[x, y]", "[x, y]"),
+        ("[[1, 2], [3, 4]]", "[1 2; 3 4]"),
+        ("[1, 2; 3, 4]", "[1 2; 3 4]"),
+        ("[1, 2; 3, -4]", "[1 2; 3 -4]"),
+        ("[1/2, 2; 3, 4]", "[1//2 2; 3 4]"),
+        ("[1; 2; 3]", "[1; 2; 3;;]"),
+        ("[[1]]", "[1;;]"),
+        ("det([[1]])", "det([1;;])"),
+        ("inverse([[1]])", "inv([1;;])"),
+        ("transpose([1; 2; 3])", "transpose([1; 2; 3;;])"),
+        ("conjugate(3 + 4i)", "conj(3+4*im)"),
+        ("conj(2 + i)", "conj(2+im)"),
+        ("real_part(3 + 4i)", "real(3+4*im)"),
+        ("re(3 + 4i)", "real(3+4*im)"),
+        ("imag_part(3 + 4i)", "imag(3+4*im)"),
+        ("im(3 + 4i)", "imag(3+4*im)"),
+        ("arg(1 + i)", "angle(1+im)"),
+        ("polar(2, pi/3)", "((2)*exp(im*(pi/3)))"),
+        ("rect(2, pi/3)", "((2)*cos(pi/3)+im*(2)*sin(pi/3))"),
+        ("1/polar(2, pi/3)", "1/((2)*exp(im*(pi/3)))"),
+        ("polar(2, pi/3)^2", "((2)*exp(im*(pi/3)))^2"),
+        ("1/rect(2, pi/3)", "1/((2)*cos(pi/3)+im*(2)*sin(pi/3))"),
+        ("rect(2, pi/3)^2", "((2)*cos(pi/3)+im*(2)*sin(pi/3))^2"),
+        ("polar(1 + 2, pi/3)", "((1+2)*exp(im*(pi/3)))"),
+        ("rect(1 + 1, 0)", "((1+1)*cos(0)+im*(1+1)*sin(0))"),
+        ("polar(2, pi/6 + pi/6)", "((2)*exp(im*(pi/6+pi/6)))"),
+        (
+            "rect(2, pi/6 + pi/6)",
+            "((2)*cos(pi/6+pi/6)+im*(2)*sin(pi/6+pi/6))",
+        ),
+        ("det([[1, 2], [3, 4]])", "det([1 2; 3 4])"),
+        ("transpose([[1, 2], [3, 4]])", "transpose([1 2; 3 4])"),
+        ("inverse([[1, 2], [3, 4]])", "inv([1 2; 3 4])"),
+        ("rank([[1, 2], [3, 4]])", "rank([1 2; 3 4])"),
+        ("trace([[1, 2], [3, 4]])", "tr([1 2; 3 4])"),
+        ("eigenvalues([[1, 2], [3, 4]])", "eigvals([1 2; 3 4])"),
+        ("dot([1, 2, 3], [4, 5, 6])", "dot([1, 2, 3], [4, 5, 6])"),
+        ("cross([1, 2, 3], [4, 5, 6])", "cross([1, 2, 3], [4, 5, 6])"),
+        ("[1, 2, 3] × [4, 5, 6]", "cross([1, 2, 3], [4, 5, 6])"),
+        ("norm([3, 4])", "norm([3, 4])"),
+    ] {
+        let lowered = lowering
+            .lower(input)
+            .unwrap_or_else(|errors| panic!("{input}: {errors:?}"));
+        assert_eq!(lowered.code, expected, "{input}");
+        assert_eq!(lowered.kind, CalculationKind::Expression, "{input}");
+    }
+}
+
+#[test]
+fn julia_manifest_rejects_unsupported_constructs_with_friendly_diagnostics() {
+    let lowering = ManifestLowering::new(load_manifest(JULIA_MANIFEST_TOML).expect("julia"));
+
+    for (input, expected_label) in [
+        ("phi = const", "symbolic evaluation"),
+        ("int x dx", "calculus"),
+        ("int 0..1 x dx", "calculus"),
+        ("d/dx sin(x)", "calculus"),
+        ("lim x->0 sin(x)/x", "calculus"),
+        ("sum 1/n^2, n=1..2", "calculus"),
+        ("prod 1/n, n=1..2", "calculus"),
+        ("taylor(exp(x), x=0, 3)", "calculus"),
+        ("nint(sin(x), x=0..pi)", "calculus"),
+        ("find_root(x^2 - 2, x=0..2)", "solving equations"),
+        ("nsolve(cos(x) = x, x=0.7)", "solving equations"),
+        ("solve(x^2 = 4, x)", "solving equations"),
+        ("solve([x+y=3, x-y=1], [x,y])", "solving equations"),
+        ("y' == k*y", "ODE solving"),
+        ("u_t + c*u_x == 0", "PDE solving"),
+        ("normal(0, 1, x)", "probability distributions"),
+        ("mean([1, 2])", "statistics"),
+        ("laplace(1, t, s)", "integral transforms"),
+        ("5 m", "units and conversions"),
+        ("5 m to ft", "units and conversions"),
+        ("unit(m)", "units and conversions"),
+        ("#c", "physical constants catalog"),
+        ("julia: 1 + 1", "raw backend code"),
+        ("plot(sin(x), x=-5..5)", "plots"),
+        ("plot x^2 0 2", "plots"),
+        ("steps(int x dx)", "advanced Sage-only helpers"),
+    ] {
+        let errors = lowering
+            .lower(input)
+            .expect_err(&format!("{input} must be rejected"));
+        let message = &errors[0].message;
+        assert!(
+            message.contains("unsupported by Julia backend"),
+            "{input}: {message}"
+        );
+        assert!(
+            message.contains(expected_label),
+            "{input}: expected `{expected_label}` in {message}"
+        );
+        assert!(
+            message.contains("SageMath") && message.contains("Settings"),
+            "{input}: missing remediation in {message}"
+        );
+        assert!(
+            errors[0].span.end > errors[0].span.start,
+            "{input}: empty span"
+        );
+    }
+
+    for (input, function) in [
+        ("gamma(x)", "gamma"),
+        ("erf(1)", "erf"),
+        ("rref([[1, 2], [3, 4]])", "rref"),
+        ("eigenvectors([[1, 2], [3, 4]])", "eigenvectors"),
+        ("charpoly([[1, 2], [3, 4]])", "charpoly"),
+        ("approx(pi, 8)", "approx"),
+        ("simplify(x + 1)", "simplify"),
+        ("factor(x^2 - 1)", "factor"),
+        ("expand((x + 1)^2)", "expand"),
+        ("grad(x^2*y, [x, y])", "grad"),
+        ("foo(x)", "foo"),
+    ] {
+        let errors = lowering
+            .lower(input)
+            .expect_err(&format!("{input} must be rejected"));
+        let message = &errors[0].message;
+        assert!(
+            message.contains("unsupported by Julia backend"),
+            "{input}: {message}"
+        );
+        assert!(
+            message.contains(&format!("function `{function}` is not mapped")),
+            "{input}: {message}"
+        );
+        assert!(
+            message.contains("SageMath") && message.contains("Settings"),
+            "{input}: missing remediation in {message}"
+        );
+    }
+
+    let wrong_prefix = lowering
+        .lower("sage: 1 + 1")
+        .expect_err("Sage prefix must be rejected");
+    let message = &wrong_prefix[0].message;
+    assert!(message.contains("Julia backend"), "{message}");
+    assert!(message.contains("raw_prefix `julia:`"), "{message}");
+    assert!(message.contains("SageMath"), "{message}");
+    assert!(message.contains("Settings"), "{message}");
+}
+
+#[test]
+fn julia_manifest_capability_mismatch_diagnostics_and_classifier_agree() {
+    let base = JULIA_MANIFEST_TOML;
+    let julia_id = BackendId::custom("julia").expect("julia id");
+    let julia_caps = load_manifest(base)
+        .expect("julia manifest")
+        .capabilities
+        .to_backend_capabilities(julia_id);
+
+    for input in [
+        "1 + 2*3",
+        "1/3",
+        "1.5",
+        "x = 4",
+        "r = 1/3",
+        "pi",
+        "e",
+        "i^2",
+        "sin(pi/2)",
+        "log(x)",
+        "ln(x)",
+        "round(2.5)",
+        "floor(2.5)",
+        "ceil(2.5)",
+        "sign(-2)",
+        "sgn(-2)",
+        "asinh(1)",
+        "acosh(2)",
+        "atanh(1/2)",
+        "conjugate(3 + 4i)",
+        "polar(2, pi/3)",
+        "rect(2, pi/3)",
+        "[1, 2, 3]",
+        "[[1, 2], [3, 4]]",
+        "det([[1, 2], [3, 4]])",
+        "transpose([[1, 2], [3, 4]])",
+        "inverse([[1, 2], [3, 4]])",
+        "rank([[1, 2], [3, 4]])",
+        "trace([[1, 2], [3, 4]])",
+        "eigenvalues([[1, 2], [3, 4]])",
+        "dot([1, 2, 3], [4, 5, 6])",
+        "cross([1, 2, 3], [4, 5, 6])",
+        "norm([3, 4])",
+        "5!",
+        "factorial(5)",
+        "binom(5, 2)",
+        "choose(5, 2)",
+    ] {
+        let required = crate::cas::required_features_for_capabilities(input, &julia_caps)
+            .unwrap_or_else(|errors| panic!("{input}: {errors:?}"));
+        let missing = crate::cas::missing_features(&julia_caps, &required);
+        assert!(
+            missing.is_empty(),
+            "{input}: Julia capabilities reject supported input {missing:?} ({required:?})"
+        );
+    }
+
+    for (input, expected) in [
+        ("phi = const", BackendFeature::SymbolicEvaluation),
+        ("int x dx", BackendFeature::Calculus),
+        ("solve(x^2 = 4, x)", BackendFeature::Solve),
+        ("y' == k*y", BackendFeature::Odes),
+        ("u_t + c*u_x == 0", BackendFeature::Pdes),
+        ("normal(0, 1, x)", BackendFeature::Distributions),
+        ("mean([1, 2])", BackendFeature::Statistics),
+        ("laplace(1, t, s)", BackendFeature::Transforms),
+        ("5 m", BackendFeature::UnitsConversions),
+        ("#c", BackendFeature::PhysicalConstants),
+        ("plot x^2 0 2", BackendFeature::Plots),
+        ("sage: 1 + 1", BackendFeature::RawCode),
+        ("steps(int x dx)", BackendFeature::AdvancedHelpers),
+        ("foo(x)", BackendFeature::AdvancedHelpers),
+    ] {
+        let required = crate::cas::required_features_for_capabilities(input, &julia_caps)
+            .unwrap_or_else(|errors| panic!("{input}: {errors:?}"));
+        let missing = crate::cas::missing_features(&julia_caps, &required);
+        assert!(
+            missing.contains(&expected),
+            "{input}: expected missing {expected:?} in {missing:?} ({required:?})"
+        );
+        let message = julia_caps.unsupported_message_with_backend_name(expected, "Julia");
+        assert!(message.contains("Julia"), "{message}");
+        assert!(message.contains("SageMath"), "{message}");
+        assert!(message.contains("Settings"), "{message}");
+    }
+
+    for (needle, replacement, input, expected_label) in [
+        (
+            "matrices = true",
+            "matrices = false",
+            "[[1, 2], [3, 4]]",
+            "matrices",
+        ),
+        ("vectors = true", "vectors = false", "[1, 2, 3]", "vectors"),
+        (
+            "complex = true",
+            "complex = false",
+            "i^2",
+            "complex numbers",
+        ),
+        (
+            "combinatorics = true",
+            "combinatorics = false",
+            "5!",
+            "combinatorics",
+        ),
+        (
+            "session_assignments = true",
+            "session_assignments = false",
+            "x = 4",
+            "session assignments",
+        ),
+        (
+            "numeric_evaluation = true",
+            "numeric_evaluation = false",
+            "1 + 1",
+            "symbolic evaluation",
+        ),
+    ] {
+        let source = base.replace(needle, replacement);
+        assert_ne!(source, base, "missing fixture line {needle}");
+        let manifest = load_manifest(&source).expect("modified julia manifest validates");
+        let errors = ManifestLowering::new(manifest)
+            .lower(input)
+            .expect_err("capability mismatch must reject");
+        assert!(
+            errors[0].message.contains("Julia backend"),
+            "{input}: {}",
+            errors[0].message
+        );
+        assert!(
+            errors[0].message.contains(expected_label),
+            "{input}: expected {expected_label} in {}",
+            errors[0].message
+        );
+        assert!(errors[0].message.contains("SageMath"));
+        assert!(errors[0].message.contains("Settings"));
+    }
+
+    let exact_off = base.replace("exact_rationals = true", "exact_rationals = false");
+    let exact_off_manifest = load_manifest(&exact_off).expect("julia exact-off manifest");
+    let exact_off_lowering = ManifestLowering::new(exact_off_manifest);
+    assert_eq!(
+        exact_off_lowering
+            .lower("1/3")
+            .expect("float division")
+            .code,
+        "1/3"
+    );
+    assert_eq!(
+        exact_off_lowering
+            .lower("1/2 + 1/3")
+            .expect("float division")
+            .code,
+        "1/2+1/3"
+    );
+}
+
+#[test]
+fn schema_v2_exact_divide_operator_defaults_validates_and_lowers_exact_rationals() {
+    let base = toy_manifest_toml("toy");
+    let default = load_manifest(&base).expect("default manifest validates");
+    assert_eq!(default.syntax.divide_operator, "/");
+    assert_eq!(default.syntax.exact_divide_operator, "/");
+    assert_eq!(
+        ManifestLowering::new(default)
+            .lower("1/3")
+            .expect("default division")
+            .code,
+        "1/3"
+    );
+
+    let exact = base.replace(
+        "divide_operator = \"/\"",
+        "divide_operator = \"/\"\nexact_divide_operator = \"//\"",
+    );
+    assert_ne!(exact, base);
+    let exact_manifest = load_manifest(&exact).expect("exact divide manifest validates");
+    assert_eq!(exact_manifest.syntax.divide_operator, "/");
+    assert_eq!(exact_manifest.syntax.exact_divide_operator, "//");
+    let lowering = ManifestLowering::new(exact_manifest);
+    for (input, expected) in [
+        ("1/3", "1//3"),
+        ("2/3", "2//3"),
+        ("7/2", "7//2"),
+        ("1/2 + 1/3", "1//2+1//3"),
+        ("(1/2)/3", "1//2//3"),
+        ("3/(1/2)", "3//(1//2)"),
+        ("(1 + 2)/3", "(1+2)//3"),
+        ("1/(2 + 1)", "1//(2+1)"),
+        ("1/2^2", "1//2^2"),
+        ("2^3/2", "2^3//2"),
+        ("-1/2", "-1//2"),
+        ("1.5/2", "1.5/2"),
+        ("1/2.0", "1/2.0"),
+        ("x/2", "x/2"),
+        ("2/x", "2/x"),
+        ("sin(1)/2", "sin(1)/2"),
+        ("1/sin(1)", "1/sin(1)"),
+        ("pi/2", "PI/2"),
+    ] {
+        let lowered = lowering
+            .lower(input)
+            .unwrap_or_else(|errors| panic!("{input}: {errors:?}"));
+        assert_eq!(lowered.code, expected, "{input}");
+    }
+
+    let exact_off = exact.replace("exact_rationals = true", "exact_rationals = false");
+    let exact_off_manifest = load_manifest(&exact_off).expect("exact-off manifest validates");
+    let exact_off_lowering = ManifestLowering::new(exact_off_manifest);
+    assert_eq!(exact_off_lowering.lower("1/3").expect("slash").code, "1/3");
+    assert_eq!(
+        exact_off_lowering.lower("1/2 + 1/3").expect("slash").code,
+        "1/2+1/3"
+    );
+
+    let symbolic_off = exact.replace("symbolic_evaluation = true", "symbolic_evaluation = false");
+    let symbolic_off_manifest =
+        load_manifest(&symbolic_off).expect("numeric-only exact manifest validates");
+    let numeric_lowering = ManifestLowering::new(symbolic_off_manifest);
+    assert_eq!(
+        numeric_lowering.lower("1/3").expect("exact division").code,
+        "1//3"
+    );
+    assert_eq!(
+        numeric_lowering
+            .lower("1.5/2")
+            .expect("float division")
+            .code,
+        "1.5/2"
+    );
+
+    for (replacement, expected) in [
+        ("exact_divide_operator = \"\"", "must not be empty"),
+        ("exact_divide_operator = \"div\"", "invalid operator"),
+        ("exact_divide_operator = \"//\\t\"", "invalid operator"),
+        ("exact_divide_operator = \"(/)\"", "invalid operator"),
+    ] {
+        let invalid = base.replace(
+            "divide_operator = \"/\"",
+            &format!("divide_operator = \"/\"\n{replacement}"),
+        );
+        let errors = errors_for(&invalid);
+        let error = error_at(&errors, "syntax.exact_divide_operator");
+        assert!(
+            error.message.contains(expected),
+            "{replacement}: {}",
+            error.message
+        );
+        assert!(error.line.is_some(), "{replacement}: missing line");
+        assert!(error.column.is_some(), "{replacement}: missing column");
+    }
+
+    let unknown_key = exact.replace(
+        "exact_divide_operator = \"//\"",
+        "exact_divide_operator = \"//\"\nexact_divide_typo = \"/\"",
+    );
+    let errors = errors_for(&unknown_key);
+    let error = error_at(&errors, "syntax.exact_divide_typo");
+    assert!(error.message.contains("unknown key"), "{}", error.message);
+
+    // Existing built-in manifests omit the optional key and keep their prior
+    // division spelling for strict integer/rational division.
+    for (toml, expected) in [
+        (SAGE_MANIFEST_TOML, "1/2"),
+        (SYMPY_MANIFEST_TOML, "1/2"),
+        (MAXIMA_MANIFEST_TOML, "1/2"),
+        (QALCULATE_MANIFEST_TOML, "1/2"),
+        (PARI_GP_MANIFEST_TOML, "1/2"),
+        (OCTAVE_MANIFEST_TOML, "1/2"),
+    ] {
+        let manifest = load_manifest(toml).expect("builtin manifest validates");
+        assert_eq!(manifest.syntax.exact_divide_operator, "/");
+        assert_eq!(
+            ManifestLowering::new(manifest)
+                .lower("1/2")
+                .expect("builtin division")
+                .code,
+            expected
+        );
+    }
+    assert_eq!(
+        ManifestLowering::new(load_manifest(JULIA_MANIFEST_TOML).expect("julia"))
+            .lower("1/2")
+            .expect("julia exact division")
+            .code,
+        "1//2"
+    );
+}
+
+#[test]
+fn schema_v2_matrix_separators_allow_space_cells_and_reject_empty_or_control() {
+    let base = rich_lowering_manifest_toml("rich");
+    let spaced = base.replace(
+        "raw_prefix = \"rich:\"",
+        "raw_prefix = \"rich:\"\nmatrix_row_separator = \"; \"\nmatrix_cell_separator = \" \"",
+    );
+    let manifest = load_manifest(&spaced).expect("space matrix cell separator validates");
+    assert_eq!(manifest.syntax.matrix_row_separator, "; ");
+    assert_eq!(manifest.syntax.matrix_cell_separator, " ");
+    assert_eq!(
+        ManifestLowering::new(manifest)
+            .lower("[1, 2; 3, 4]")
+            .expect("matrix lowers")
+            .code,
+        "mat([1 2]; [3 4])"
+    );
+
+    for (line, expected) in [
+        ("matrix_cell_separator = \"\"", "must not be empty"),
+        ("matrix_row_separator = \"\"", "must not be empty"),
+        ("matrix_cell_separator = \"\\t\"", "control characters"),
+        ("matrix_row_separator = \"\\n\"", "control characters"),
+    ] {
+        let source = base.replace(
+            "raw_prefix = \"rich:\"",
+            &format!("raw_prefix = \"rich:\"\n{line}"),
+        );
+        let errors = errors_for(&source);
+        let path = if line.starts_with("matrix_cell") {
+            "syntax.matrix_cell_separator"
+        } else {
+            "syntax.matrix_row_separator"
+        };
+        let error = error_at(&errors, path);
+        assert!(
+            error.message.contains(expected),
+            "{line}: {}",
+            error.message
+        );
+    }
+}
+
+#[test]
+fn schema_v2_matrix_column_template_handles_single_column_matrices() {
+    let base = rich_lowering_manifest_toml("rich");
+    let with_column = base.replace(
+        "matrix_template = \"mat({rows})\"",
+        "matrix_template = \"mat({rows})\"\nmatrix_column_template = \"col({rows})\"",
+    );
+    let manifest = load_manifest(&with_column).expect("matrix column template validates");
+    assert_eq!(
+        manifest
+            .syntax
+            .matrix_column_template
+            .as_ref()
+            .map(Template::as_str),
+        Some("col({rows})")
+    );
+    let lowering = ManifestLowering::new(manifest);
+    assert_eq!(
+        lowering.lower("[1, 2; 3, 4]").expect("2x2 matrix").code,
+        "mat([1, 2], [3, 4])"
+    );
+    assert_eq!(
+        lowering.lower("[1; 2; 3]").expect("column matrix").code,
+        "col([1], [2], [3])"
+    );
+    assert_eq!(
+        lowering.lower("[[1]]").expect("1x1 matrix").code,
+        "col([1])"
+    );
+
+    let invalid = base.replace(
+        "matrix_template = \"mat({rows})\"",
+        "matrix_template = \"mat({rows})\"\nmatrix_column_template = \"col({cells})\"",
+    );
+    let errors = errors_for(&invalid);
+    let error = error_at(&errors, "syntax.matrix_column_template");
+    assert!(
+        error
+            .message
+            .contains("unknown template placeholder `{cells}`"),
+        "{}",
+        error.message
+    );
+}
+
+#[test]
+fn julia_fake_config_reports_version_and_custom_backend_identity() {
+    use crate::cas::fake::FakeConfig;
+
+    let config = FakeConfig::julia();
+    let julia = BackendId::custom("julia").expect("julia id");
+    assert_eq!(config.id, julia);
+    assert_eq!(config.version, "Julia 1.12.3");
+    let (handle, _control) = crate::cas::BackendHandle::fake(config);
+    assert_eq!(handle.id(), julia);
 }
 
 #[test]
@@ -2415,6 +3458,10 @@ fn load_manifest_file_reports_read_errors_without_panicking() {
 fn builtin_worker_script_map_covers_all_embedded_worker_files() {
     for (path, expected) in [
         (
+            "src/cas/worker/julia_worker.py",
+            include_str!("worker/julia_worker.py"),
+        ),
+        (
             "src/cas/worker/maxima_worker.py",
             crate::cas::maxima::WORKER_SCRIPT,
         ),
@@ -3266,14 +4313,22 @@ fn write_user_manifest(config_dir: &Path, file: &str, source: &str) -> PathBuf {
 #[test]
 fn registry_loads_builtins_descriptors_capabilities_metadata_and_sources() {
     let registry = BackendRegistry::builtins().expect("builtins registry");
-    assert_eq!(registry.len(), 6);
+    assert_eq!(registry.len(), 7);
     assert!(!registry.is_empty());
     assert!(registry.user_errors().is_empty());
     let manifests = registry.manifests();
     let ids: Vec<&str> = manifests.iter().map(|m| m.backend.id.as_str()).collect();
     assert_eq!(
         ids,
-        vec!["sage", "sympy", "maxima", "qalculate", "pari_gp", "octave"]
+        vec![
+            "sage",
+            "sympy",
+            "maxima",
+            "qalculate",
+            "pari_gp",
+            "octave",
+            "julia"
+        ]
     );
     for (id, expected_descriptor) in [
         (BackendId::Sage, BackendDescriptor::sage()),
@@ -3317,6 +4372,28 @@ fn registry_loads_builtins_descriptors_capabilities_metadata_and_sources() {
         Some("Octave")
     );
     assert_eq!(registry.manifest_source(octave), None);
+    let julia = BackendId::custom("julia").expect("julia id");
+    let julia_manifest = registry.get(julia).expect("julia builtin manifest");
+    assert_eq!(julia_manifest.backend.display_name, "Julia");
+    let julia_descriptor = registry.descriptor(julia).expect("julia descriptor");
+    assert_eq!(julia_descriptor.id, julia);
+    assert_eq!(julia_descriptor.display_name, "Julia");
+    assert!(julia_manifest.descriptor_matches(&julia_descriptor));
+    assert_eq!(
+        registry.capabilities(julia),
+        Some(julia_descriptor.capabilities)
+    );
+    assert_eq!(
+        registry.metadata(julia).map(|meta| meta.id.as_str()),
+        Some("julia")
+    );
+    assert_eq!(
+        registry
+            .metadata(julia)
+            .map(|meta| meta.code_label.as_str()),
+        Some("Julia")
+    );
+    assert_eq!(registry.manifest_source(julia), None);
     let custom = BackendId::custom("custom_missing").unwrap();
     assert_eq!(registry.get(custom), None);
     assert_eq!(registry.descriptor(custom), None);
@@ -3326,7 +4403,7 @@ fn registry_loads_builtins_descriptors_capabilities_metadata_and_sources() {
 
     let missing_config = fresh_dir("registry-missing-config");
     let empty = BackendRegistry::load_from_config_dir(&missing_config).expect("missing dir ok");
-    assert_eq!(empty.len(), 6);
+    assert_eq!(empty.len(), 7);
     assert!(empty.user_errors().is_empty());
     drop(std::fs::remove_dir_all(&missing_config));
 }
@@ -3350,7 +4427,7 @@ fn registry_loads_custom_manifests_sorted_with_descriptor_and_source() {
         "{:?}",
         registry.user_errors()
     );
-    assert_eq!(registry.len(), 8);
+    assert_eq!(registry.len(), 9);
     let ids: Vec<&str> = registry
         .manifests()
         .iter()
@@ -3365,6 +4442,7 @@ fn registry_loads_custom_manifests_sorted_with_descriptor_and_source() {
             "qalculate",
             "pari_gp",
             "octave",
+            "julia",
             "custom_a",
             "custom_b"
         ]
@@ -3442,7 +4520,7 @@ fn registry_reports_reserved_duplicate_override_invalid_and_per_file_errors() {
     );
 
     let registry = BackendRegistry::load_from_config_dir(&config).expect("load registry");
-    assert_eq!(registry.len(), 8);
+    assert_eq!(registry.len(), 9);
     assert!(registry
         .get(BackendId::custom("custom_dup").unwrap())
         .is_some());
@@ -3506,7 +4584,7 @@ fn registry_reserves_all_builtin_manifest_ids_including_octave() {
         &toy_manifest_toml("octave").replace("toy_override", "user_octave_override"),
     );
     let registry = BackendRegistry::load_from_config_dir(&config).expect("load registry");
-    assert_eq!(registry.len(), 6);
+    assert_eq!(registry.len(), 7);
     assert_eq!(
         registry
             .get(BackendId::custom("octave").unwrap())
@@ -3517,6 +4595,38 @@ fn registry_reserves_all_builtin_manifest_ids_including_octave() {
     );
     assert_eq!(
         registry.manifest_source(BackendId::custom("octave").unwrap()),
+        None
+    );
+    assert_eq!(registry.user_errors().len(), 1);
+    assert_eq!(registry.user_errors()[0].file, reserved);
+    assert!(registry.user_errors()[0]
+        .errors
+        .iter()
+        .any(|error| error.path == "backend.id"
+            && error.message.contains("reserved by a built-in manifest")));
+    let _ = std::fs::remove_dir_all(&config);
+}
+
+#[test]
+fn registry_reserves_builtin_julia_manifest_id() {
+    let config = fresh_dir("registry-reserved-julia");
+    let reserved = write_user_manifest(
+        &config,
+        "julia.toml",
+        &toy_manifest_toml("julia").replace("toy_override", "user_julia_override"),
+    );
+    let registry = BackendRegistry::load_from_config_dir(&config).expect("load registry");
+    assert_eq!(registry.len(), 7);
+    assert_eq!(
+        registry
+            .get(BackendId::custom("julia").unwrap())
+            .expect("builtin julia stays loaded")
+            .backend
+            .id,
+        "julia"
+    );
+    assert_eq!(
+        registry.manifest_source(BackendId::custom("julia").unwrap()),
         None
     );
     assert_eq!(registry.user_errors().len(), 1);
@@ -4126,7 +5236,7 @@ fn new_syntax_templates_and_unit_tables_validate_with_paths_and_spans() {
 #[test]
 fn builtin_manifest_adapters_drive_production_lowering_dispatch() {
     let manifests = builtin_manifests().expect("builtins validate");
-    assert_eq!(manifests.len(), 6);
+    assert_eq!(manifests.len(), 7);
     for manifest in &manifests {
         let id = manifest.backend_id().expect("builtin id");
         match manifest.syntax.lowering {
@@ -4156,7 +5266,10 @@ fn builtin_manifest_adapters_drive_production_lowering_dispatch() {
                 );
             }
             LoweringKind::Manifest => {
-                assert_eq!(id, BackendId::custom("octave").expect("octave id"));
+                assert!(
+                    id == BackendId::custom("octave").expect("octave id")
+                        || id == BackendId::custom("julia").expect("julia id")
+                );
                 assert_eq!(manifest.syntax.adapter, None);
                 assert!(!id.is_builtin());
                 let descriptor = manifest.descriptor().expect("manifest descriptor");
@@ -4172,7 +5285,9 @@ fn builtin_manifest_adapters_drive_production_lowering_dispatch() {
                     .is_empty());
                 let errors = crate::cas::lower_with_manifest(manifest, "int x dx")
                     .expect_err("manifest capability diagnostics apply");
-                assert!(errors[0].message.contains("GNU Octave backend"));
+                assert!(errors[0]
+                    .message
+                    .contains(&format!("{} backend", manifest.backend.display_name)));
                 assert!(errors[0].message.contains("SageMath"));
                 assert!(errors[0].message.contains("Settings"));
             }
@@ -4203,7 +5318,10 @@ fn builtin_manifest_core_lowering_parity_matches_runtime_adapters() {
         let id = manifest.backend_id().expect("builtin id");
         let Some(adapter) = manifest.syntax.adapter else {
             assert_eq!(manifest.syntax.lowering, LoweringKind::Manifest);
-            assert_eq!(id, BackendId::custom("octave").expect("octave id"));
+            assert!(
+                id == BackendId::custom("octave").expect("octave id")
+                    || id == BackendId::custom("julia").expect("julia id")
+            );
             continue;
         };
         assert_eq!(manifest.syntax.lowering, LoweringKind::BuiltinAdapter);
