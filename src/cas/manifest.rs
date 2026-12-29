@@ -66,9 +66,11 @@
 //! - `[syntax]`: optional `lowering = "manifest" | "builtin_adapter"`
 //!   (default `manifest`), optional `adapter` (required for
 //!   `builtin_adapter`, must match a built-in backend id), `raw_prefix`,
-//!   operator spellings, structural templates for assignments, constants,
-//!   calls, equations, calculus, solving, matrices, vectors, units, and raw
-//!   prefixes, plus the `[syntax.constants]`, `[syntax.functions]`,
+//!   operator spellings (including optional `exact_divide_operator` for
+//!   statically exact division), structural templates for assignments,
+//!   constants, calls, equations, calculus, solving, matrices, vectors,
+//!   units, and raw prefixes, plus the `[syntax.constants]`,
+//!   `[syntax.functions]`,
 //!   `[syntax.units]`, `[syntax.unit_aliases]`, and optional
 //!   `[syntax.unit_prefixes]` mapping tables. Unit tables map tokens for
 //!   lowering only; the exact offline unit catalog metadata (factors,

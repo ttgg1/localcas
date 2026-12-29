@@ -4,7 +4,7 @@
 
 # localcas
 
-**Friendly calculator math, typeset live and computed locally by SageMath (default), SymPy, Maxima, Qalculate!, PARI/GP, or GNU Octave.**
+**Friendly calculator math, typeset live and computed locally by SageMath (default), SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, or Julia.**
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 [![Release: nightly](https://img.shields.io/badge/release-nightly-blue.svg)](https://github.com/ttgg1/localcas/releases/tag/nightly)
@@ -18,7 +18,9 @@ documented subset; Qalculate! is an optional fourth local backend with a
 calculator-focused documented subset; PARI/GP is an optional fifth local
 backend with an exact-arithmetic and algebraic documented subset; GNU Octave is
 an optional sixth local backend declared by a built-in manifest with a
-numeric/matrix/vector/complex documented subset. You can also
+numeric/matrix/vector/complex documented subset; Julia is an optional seventh
+local backend declared by a built-in manifest with a numeric/exact-rational/
+matrix/vector/complex/combinatorics documented subset. You can also
 add a local backend with a schema v2 TOML manifest (and optional adapter
 script) under `$XDG_CONFIG_HOME/localcas/manifests` without Rust changes. You type
 friendly, calculator-style math (such as
@@ -40,7 +42,7 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   conversions, vectors and vector calculus, matrices and linear systems,
   complex numbers and phasors, plots, assignments, symbolic constants,
   and a raw `sage:` escape hatch.
-- **Local CAS engines (SageMath default, optional SymPy, optional Maxima, optional Qalculate!, optional PARI/GP, optional GNU Octave)**:
+- **Local CAS engines (SageMath default, optional SymPy, optional Maxima, optional Qalculate!, optional PARI/GP, optional GNU Octave, optional Julia)**:
   SageMath is the default backend and supports every localcas feature; SymPy
   is a second local backend with a documented capability subset (common
   symbolic/numeric calculus, solve, matrices, vectors, complex numbers,
@@ -58,7 +60,12 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   Octave is a sixth local backend declared by the built-in manifest engine with
   a numeric/matrix/vector/complex subset (numeric evaluation, matrices, column
   vectors, complex numbers, assignments, and replay) and rejects unavailable
-  families before worker dispatch.
+  families before worker dispatch; Julia is a seventh local backend declared
+  by the built-in manifest engine with a numeric/exact-rational/matrix/vector/
+  complex/combinatorics subset (numeric evaluation, exact rationals, matrices,
+  vectors, complex numbers, combinatorics, assignments, and replay) and rejects
+  unavailable families before worker dispatch. Julia uses only base Julia
+  stdlib with no package installs and no network access.
   Local backends can also be defined by TOML manifests (`schema_version = 2`)
   in `$XDG_CONFIG_HOME/localcas/manifests` plus an optional JSON-lines adapter
   script or command; registry loading, Settings selection, lowering,
@@ -68,7 +75,7 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   installed local process in a persistent session, with cancellation and
   worker recovery that replay prior assignments. Selecting a backend or editing
   an interpreter, Maxima executable, Qalculate! executable, PARI/GP executable,
-  or GNU Octave executable override happens in Settings through the **CAS backend dropdown**,
+  GNU Octave executable, or Julia executable override happens in Settings through the **CAS backend dropdown**,
   which auto-detects availability and discovered versions for loaded backend
   manifests. localcas
   itself uses no network connection at runtime (optional export tools such as
@@ -99,8 +106,9 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   Sage mathematical constants plus runtime SciPy physical constants loaded from
   the active backend's Python, Qalculate! lists its built-in `Qalculate!`
   catalog of 5 mathematical plus 19 physical constants with no Sage or SciPy
-  rows, Maxima, PARI/GP, and GNU Octave show a friendly unavailable note with
-  no rows, and custom manifests with `[catalog] kind = "inline"` provide their own static
+  rows, Maxima, PARI/GP, GNU Octave, and Julia show a friendly unavailable
+  note with no rows, and custom manifests with `[catalog] kind = "inline"`
+  provide their own static
   manifest catalog; search, filters, favorites, recent items, and user-added
   custom formulas are included.
 - **Calculation history export**: one shared-header **Export** button in both
@@ -110,7 +118,7 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   and a **Clean export (typeset only)** option.
 - **Two layouts and polished desktop integration**: REPL + help rail and
   Calculator desk layouts, curated color schemes, copy as LaTeX/Typst/backend
-  code (`Copy Sage`, `Copy SymPy`, `Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, or `Copy Octave`), keyboard shortcuts,
+  code (`Copy Sage`, `Copy SymPy`, `Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, `Copy Octave`, or `Copy Julia`), keyboard shortcuts,
   persistent history/settings with per-entry backend provenance, desktop
   entry, and SVG icon.
 
@@ -127,7 +135,8 @@ Python that can import SymPy; the optional Maxima backend needs a local Maxima
 executable and Python 3; the optional Qalculate! backend needs a local `qalc`
 executable and Python 3; the optional PARI/GP backend needs a local `gp`
 executable and Python 3; the optional GNU Octave backend needs a local
-`octave-cli` executable and Python 3. Custom backends need whatever local program their
+`octave-cli` executable and Python 3; the optional Julia backend needs a local
+`julia` executable and Python 3. Custom backends need whatever local program their
 user manifest declares (for example an executable script or command); no
 network access is used.
 
@@ -283,6 +292,35 @@ network access is used.
     subset of features; see [CAS backends](#cas-backends) for the capability
     table and limitations. GNU Octave itself is not bundled; the `octave-cli`
     executable and Python 3 must be present at runtime.
+- **Optional: local Julia** (seventh backend, declared by the built-in
+  manifest engine) plus a Python 3 interpreter for the proxy worker. Select
+  **Julia** under **CAS backend** in **Settings**.
+  - `localcas` discovers Julia by validating **Julia executable** from
+    Settings (or `LOCALCAS_JULIA_PATH`) with `julia --version`, otherwise it
+    tries `julia` and `/usr/bin/julia`; the lowercase `julia` marker is shown
+    as `Julia <version>` (for example `Julia 1.12.3`). It then probes
+    `python3`, `python`, and `/usr/bin/python` for a stdlib Python 3 proxy that
+    owns a persistent `julia` process with `--startup-file=no`,
+    `--history-file=no`, `--quiet`, and `--color=no` flags and a generated
+    driver script in a temporary directory. Set **Julia executable** in
+    Settings to override the executable path; leave it blank to auto-detect.
+    `LOCALCAS_JULIA_VERSION` passes the validated version label to the proxy.
+    Each evaluation is bounded by `LOCALCAS_JULIA_TIMEOUT_MS` (default `5000`
+    ms); a timeout kills and restarts `julia` and replays recorded assignments.
+  - The Julia proxy preserves inherited `HOME`/`PATH`, forces
+    `JULIA_LOAD_PATH=@stdlib`, `JULIA_NUM_THREADS=1`, and
+    `JULIA_PKG_OFFLINE=true`, uses only base Julia stdlib (`LinearAlgebra`,
+    `Base64`), installs no packages, and makes no network access.
+  - The header status pill shows `● Julia 1.12.3` (or the detected
+    `Julia <version>`), `Julia not found — check Settings` for
+    discovery/missing-interpreter failures (including `failed to find a Julia
+    interpreter`), or `Julia error — check Settings` for spawn failures and
+    other errors; full details appear in the tooltip and Settings.
+  - The Julia backend supports a documented numeric/exact-rational/matrix/
+    vector/complex/combinatorics subset of features; see
+    [CAS backends](#cas-backends) for the capability table and limitations.
+    Julia itself is not bundled; the `julia` executable and Python 3 must be
+    present at runtime.
 - **Optional: `pandoc`** for **Copy Typst** and Typst/PDF history export
   (tested with pandoc 3.11). It calls `pandoc -f latex -t typst` locally to
   convert result LaTeX to Typst math. By default it runs `pandoc` from `PATH`;
@@ -301,7 +339,8 @@ network access is used.
   the `.tex` with `pdflatex`/TeX.
 
 None of the backends is bundled; the installed Sage, SymPy, Maxima,
-Qalculate!, PARI/GP, or GNU Octave environment must be present at runtime.
+Qalculate!, PARI/GP, GNU Octave, or Julia environment must be present at
+runtime.
 
 ## CAS backends
 
@@ -318,14 +357,21 @@ it rejects unavailable feature families with positioned diagnostics before
 calling its worker. **GNU Octave** is a sixth local backend declared through
 the built-in manifest engine with a numeric/matrix/vector/complex documented
 subset; it rejects unavailable feature families with positioned diagnostics
-before calling its worker. GNU Octave is the built-in manifest `octave`
-(`src/cas/manifests/octave.toml`, `BackendId::Custom("octave")`) with an
-embedded stdlib Python 3 proxy worker (`src/cas/worker/octave_worker.py`) and
-generic `manifest` lowering; it has no hardcoded `BackendId` variant, Settings
-branch, or per-backend Rust lowering module. Localcas also loads user-defined
+before calling its worker. **Julia** is a seventh local backend declared
+through the built-in manifest engine with a numeric/exact-rational/
+matrix/vector/complex/combinatorics documented subset; it rejects unavailable
+feature families with positioned diagnostics before calling its worker. GNU
+Octave is the built-in manifest `octave` (`src/cas/manifests/octave.toml`,
+`BackendId::Custom("octave")`) and Julia is the built-in manifest `julia`
+(`src/cas/manifests/julia.toml`, `BackendId::Custom("julia")`), each with an
+embedded stdlib Python 3 proxy worker (`src/cas/worker/octave_worker.py`,
+`src/cas/worker/julia_worker.py`) and generic `manifest` lowering; neither has
+a hardcoded `BackendId` variant, Settings branch, or per-backend Rust lowering
+module. Julia uses only the base Julia stdlib (`LinearAlgebra`, `Base64`) with
+no package installs and no network access. Localcas also loads user-defined
 TOML backend manifests from `$XDG_CONFIG_HOME/localcas/manifests` (schema
 `schema_version = 2`); user
-backends appear in Settings after the six built-ins sorted by manifest file
+backends appear in Settings after the seven built-ins sorted by manifest file
 name and drive their own metadata, capabilities, lowering templates, catalogs,
 and generic JSON-lines or declarative `oneshot_cli` worker launch. The registry
 loads user manifests at startup; adding or editing a manifest requires a
@@ -337,7 +383,7 @@ network access.
 
 - Open **Settings** (`Ctrl+,` or the header's **Settings** button), choose a
   **CAS backend** from the **CAS backend dropdown** (`SageMath (default)`,
-  `SymPy`, `Maxima`, `Qalculate!`, `PARI/GP`, `GNU Octave`, or a loaded
+  `SymPy`, `Maxima`, `Qalculate!`, `PARI/GP`, `GNU Octave`, `Julia`, or a loaded
   user-manifest backend), and press **Save**. **Cancel** discards drafts. Settings renders
   the **CAS backend dropdown** and one override field per loaded manifest with
   manifest-provided labels, override keys, and environment notes; the override
@@ -350,11 +396,12 @@ network access.
   summarized in the header, Settings, and Help without blocking built-ins or
   valid user manifests.
 - The **CAS backend dropdown** lists all registered backends in registry order:
-  the six built-ins first (`sage`, `sympy`, `maxima`, `qalculate`, `pari_gp`,
-  `octave`), then user manifests sorted by file name. Each option
+  the seven built-ins first (`sage`, `sympy`, `maxima`, `qalculate`, `pari_gp`,
+  `octave`, `julia`), then user manifests sorted by file name. Each option
   is formatted `label — status`, where status is `Checking…`, `Available`, the
   discovered version string (for example `Maxima — Maxima 5.50.0`,
-  `Qalculate! — Qalculate! 5.13.1`, or `GNU Octave — GNU Octave 11.3.0`), or
+  `Qalculate! — Qalculate! 5.13.1`, `GNU Octave — GNU Octave 11.3.0`, or
+  `Julia — Julia 1.12.3`), or
   `Unavailable`; `SageMath (default)`
   keeps its default label. Hovering an option shows its full detail or
   actionable error, and a selected detail line below the dropdown shows
@@ -437,36 +484,54 @@ network access.
   missing or invalid discovery reports `failed to find a GNU Octave
   interpreter` and `GNU Octave not found — check Settings` with full install or
   override details in the tooltip and Settings.
+- **Julia discovery** validates **Julia executable** from Settings (or
+  `LOCALCAS_JULIA_PATH`) with `julia --version`, otherwise tries `julia` and
+  `/usr/bin/julia`; the lowercase `julia` marker (stdout) is shown as
+  `Julia <version>` (for example `Julia 1.12.3`). It then probes `python3`,
+  `python`, and `/usr/bin/python` for a stdlib Python 3 proxy that owns a
+  persistent `julia --startup-file=no --history-file=no --quiet --color=no`
+  process using base Julia stdlib only. `LOCALCAS_JULIA_PATH` and
+  `LOCALCAS_JULIA_VERSION` pass the validated executable and version label to
+  the proxy; `LOCALCAS_JULIA_TIMEOUT_MS` overrides the per-evaluation timeout
+  (default `5000` ms), and timeouts kill/restart `julia` and replay recorded
+  assignments. Julia requires both the `julia` executable and Python 3. Its
+  `[discovery.target]` manifest metadata declares `julia --version` validation
+  (`LOCALCAS_JULIA_PATH`, `LOCALCAS_JULIA_VERSION`); missing or invalid
+  discovery reports `failed to find a Julia interpreter` and `Julia not found —
+  check Settings` with full install or override details in the tooltip and
+  Settings.
 - Settings overrides take precedence over environment fallbacks and default
   candidates. Blank interpreter/executable fields mean auto-detect. Saving
   applies a backend change or an active backend interpreter/Maxima executable/
-  Qalculate! executable/PARI/GP executable/GNU Octave executable/custom
-  manifest override change by spawning/switching the worker; changing only the
+  Qalculate! executable/PARI/GP executable/GNU Octave executable/Julia
+  executable/custom manifest override change by spawning/switching the worker;
+  changing only the
   inactive backend's override persists for the next time that backend is
   selected.
 - The header status pill shows `Starting…`, `Restarting…`, `● SageMath
   <version>`, `● SymPy <version>`, `● Maxima <version>`, `● Qalculate!
-  <version>`, `● PARI/GP <version>`, `● GNU Octave <version>`, or `● <custom
-  display name> <version>`
-  (for example `● Maxima 5.50.0`, `● Qalculate! 5.13.1`, `● PARI/GP 2.19.1`, or
-  `● GNU Octave 11.3.0`),
+  <version>`, `● PARI/GP <version>`, `● GNU Octave <version>`, `● Julia
+  <version>`, or `● <custom display name> <version>`
+  (for example `● Maxima 5.50.0`, `● Qalculate! 5.13.1`, `● PARI/GP 2.19.1`,
+  `● GNU Octave 11.3.0`, or `● Julia 1.12.3`),
   `SageMath not found — check Settings`, `SymPy not found — check Settings`,
   `Maxima not found — check Settings`, `Qalculate! not found — check
-  Settings`, `PARI/GP not found — check Settings`, or `GNU Octave not found —
-  check Settings` (for discovery failures; PARI/GP spawn failures report
-  `PARI/GP error — check Settings` and GNU Octave spawn failures report `GNU
-  Octave error — check Settings`), or
+  Settings`, `PARI/GP not found — check Settings`, `GNU Octave not found —
+  check Settings`, or `Julia not found — check Settings` (for discovery
+  failures; PARI/GP spawn failures report `PARI/GP error — check Settings`,
+  GNU Octave spawn failures report `GNU Octave error — check Settings`, and
+  Julia spawn failures report `Julia error — check Settings`), or
   `SageMath error — check Settings`, `SymPy error — check Settings`,
   `Maxima error — check Settings`, `Qalculate! error — check Settings`,
-  `PARI/GP error — check Settings`, or `GNU Octave error — check Settings`
-  (for other errors). Hovering
+  `PARI/GP error — check Settings`, `GNU Octave error — check Settings`, or
+  `Julia error — check Settings` (for other errors). Hovering
   shows full diagnostic details, which also appear in red in Settings when
   present.
 - `settings.json` persists `backend` (`"sage"` default, `"sympy"`, `"maxima"`,
   `"qalculate"`, `"pari_gp"`, `"octave"` for the built-in GNU Octave manifest,
-  or a valid custom manifest slug) and
-  `backend_overrides` keyed by each manifest's `override_key` (`octave_path`
-  for GNU Octave; legacy `sage_python`, `sympy_python`, `maxima_path`,
+  `"julia"` for the built-in Julia manifest, or a valid custom manifest slug)
+  and `backend_overrides` keyed by each manifest's `override_key` (`octave_path`
+  for GNU Octave, `julia_path` for Julia; legacy `sage_python`, `sympy_python`, `maxima_path`,
   `qalc_path`, and `gp_path` fields are migrated and mirrored). Legacy settings without `backend` or with
   an unrepresentable value fall back to SageMath without failing startup;
   valid unknown custom ids remain persisted and report a clean unavailable
@@ -474,39 +539,41 @@ network access.
 
 ### Capability table
 
-| Capability | SageMath (default) | SymPy | Maxima | Qalculate! | PARI/GP | GNU Octave |
-|---|---|---|---|---|---|---|
-| symbolic evaluation | yes | yes | yes | yes | yes | no |
-| numeric evaluation | yes | yes | yes | yes | yes | yes |
-| exact rationals | yes | yes | yes | yes | yes | no |
-| calculus | yes | yes | yes | yes | no | no |
-| matrices | yes | yes | yes | no | yes | yes |
-| solving equations | yes | yes | yes | yes | no | no |
-| ODE solving | yes | no | no | no | no | no |
-| PDE solving | yes | no | no | no | no | no |
-| vectors | yes | yes | no | no | no | yes |
-| complex numbers | yes | yes | yes | yes | yes | yes |
-| combinatorics | yes | yes | yes | yes | yes | no |
-| probability distributions | yes | no | no | no | no | no |
-| statistics | yes | no | no | no | no | no |
-| integral transforms | yes | no | no | no | no | no |
-| units and conversions | yes | no | no | yes | no | no |
-| physical constants catalog | yes | yes | no | yes | no | no |
-| plots | yes | no | no | no | no | no |
-| raw backend code | yes | no | no | no | no | no |
-| session assignments | yes | yes | yes | yes | yes | yes |
-| session replay after cancel or restart | yes | yes | yes | yes | yes | yes |
-| advanced Sage-only helpers | yes | no | no | no | no | no |
+| Capability | SageMath (default) | SymPy | Maxima | Qalculate! | PARI/GP | GNU Octave | Julia |
+|---|---|---|---|---|---|---|---|
+| symbolic evaluation | yes | yes | yes | yes | yes | no | no |
+| numeric evaluation | yes | yes | yes | yes | yes | yes | yes |
+| exact rationals | yes | yes | yes | yes | yes | no | yes |
+| calculus | yes | yes | yes | yes | no | no | no |
+| matrices | yes | yes | yes | no | yes | yes | yes |
+| solving equations | yes | yes | yes | yes | no | no | no |
+| ODE solving | yes | no | no | no | no | no | no |
+| PDE solving | yes | no | no | no | no | no | no |
+| vectors | yes | yes | no | no | no | yes | yes |
+| complex numbers | yes | yes | yes | yes | yes | yes | yes |
+| combinatorics | yes | yes | yes | yes | yes | no | yes |
+| probability distributions | yes | no | no | no | no | no | no |
+| statistics | yes | no | no | no | no | no | no |
+| integral transforms | yes | no | no | no | no | no | no |
+| units and conversions | yes | no | no | yes | no | no | no |
+| physical constants catalog | yes | yes | no | yes | no | no | no |
+| plots | yes | no | no | no | no | no | no |
+| raw backend code | yes | no | no | no | no | no | no |
+| session assignments | yes | yes | yes | yes | yes | yes | yes |
+| session replay after cancel or restart | yes | yes | yes | yes | yes | yes | yes |
+| advanced Sage-only helpers | yes | no | no | no | no | no | no |
 
 The Settings capability summary and Help panel active-backend note are derived
-from the same capability metadata as this table (GNU Octave's capabilities come
-from its built-in manifest). SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave
-unavailable input fails before worker dispatch with diagnostics such as
+from the same capability metadata as this table (GNU Octave's and Julia's
+capabilities come from their built-in manifests). SymPy, Maxima, Qalculate!,
+PARI/GP, GNU Octave, and Julia unavailable input fails before worker dispatch
+with diagnostics such as
 `unsupported by SymPy backend: plots; select SageMath in Settings for plots.`,
 `unsupported by Maxima backend: plots; select SageMath in Settings for plots.`,
 `unsupported by Qalculate! backend: plots; select SageMath in Settings for
 plots.`, `unsupported by PARI/GP backend: plots; select SageMath in Settings
 for plots.`, `unsupported by GNU Octave backend: plots; select SageMath in
+Settings for plots.`, `unsupported by Julia backend: plots; select SageMath in
 Settings for plots.`, or `unsupported by SymPy backend: units and conversions;
 select SageMath in Settings for units and conversions.`
 
@@ -568,14 +635,14 @@ select SageMath in Settings for units and conversions.`
   backend: vectors; select SageMath in Settings for vectors.`, and `unsupported
   by Maxima backend: physical constants catalog; select SageMath in Settings
   for physical constants catalog.`
-- **Plot next step**: on SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave
-  the **Plot** action is hidden while supported **Differentiate**,
+- **Plot next step**: on SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and
+  Julia the **Plot** action is hidden while supported **Differentiate**,
   **Integrate**, and **Solve = 0** actions remain on SymPy, Maxima, and
-  Qalculate! (Qalculate! supports calculus and scalar solve); PARI/GP and GNU
-  Octave hide all four scalar next steps while matrix actions remain. Unit
-  picker rows are withheld and the **Convert to…** action is omitted on Maxima,
-  SymPy, PARI/GP, and GNU Octave; Qalculate! keeps unit pickers and **Convert
-  to…** because it supports units.
+  Qalculate! (Qalculate! supports calculus and scalar solve); PARI/GP, GNU
+  Octave, and Julia hide all four scalar next steps while matrix actions
+  remain. Unit picker rows are withheld and the **Convert to…** action is
+  omitted on Maxima, SymPy, PARI/GP, GNU Octave, and Julia; Qalculate! keeps
+  unit pickers and **Convert to…** because it supports units.
 - **Constants catalog**: Maxima has no physical-constants catalog or static
   Sage fallback rows; the Constants tab shows a friendly unavailable note
   (`Physical constants are unavailable in the Maxima backend; select SageMath
@@ -688,8 +755,9 @@ select SageMath in Settings for units and conversions.`
   constants (`golden_ratio`, `euler_gamma`, `catalan`, `log2`, `khinchin`,
   `glaisher`, `twinprime`, `mertens`) are rejected; only the basic constants
   above are available. GNU Octave maps `pi`, `e` (`exp(1)`), `i`/`I` (`1i`),
-  and `inf`/`oo`/`infinity` (`Inf`); named Sage constants are not mapped and
-  are not usable there.
+  and `inf`/`oo`/`infinity` (`Inf`); Julia maps `pi`, `e` (`exp(1)`),
+  `i`/`I` (`im`), and `inf`/`oo`/`infinity` (`Inf`); named Sage constants are
+  not mapped and are not usable there.
 - **Symbolic transcendentals**: PARI/GP's `sin(x)`, `cos(x)`, `tan(x)`,
   `exp(x)`, `log(x)`, `sqrt(x)`, and related transcendental functions return
   truncated power series for symbolic arguments (`O(x^17)`). Localcas rejects
@@ -834,6 +902,102 @@ select SageMath in Settings for units and conversions.`
   are false, while constant declarations still require
   `symbolic_evaluation`).
 
+### Julia limitations
+
+- **What works on Julia**: ordinary numeric arithmetic, exact rationals
+  (statically exact integer/rational arithmetic lowers `/` to Julia `//`, so
+  `1/3` becomes `1//3` and displays `1/3`; variable or decimal division stays
+  floating `/`), matrices (`[1, 2; 3, 4]` and nested literals lower to
+  space-separated Julia matrix literals `[1 2; 3 4]`; `det`, `transpose`,
+  `inverse`/`inv`, `rank`, `trace`/`tr`, and `eigenvalues`/`eigvals` work),
+  vectors (`[1, 2, 3]` with `dot`, `cross`, and `norm`), complex numbers and
+  phasors (`i`/`I` lower to `im`; `conjugate`/`conj`, `real_part`/`re`,
+  `imag_part`/`im`, `arg`/`angle`, `polar`, and `rect` with parenthesized
+  operands), combinatorics (`factorial(5)`/`5!` lower to
+  `factorial(big(5))`, `binom`/`choose` to `binomial(big(n), k)` for
+  arbitrary-precision results; `gamma` is unavailable), session assignments,
+  and replay after cancel or restart. Basic functions such as `sin`, `cos`,
+  `tan`, `cot`, `sec`, `csc`, `asin`/`arcsin`, `acos`/`arccos`,
+  `atan`/`arctan`, `sinh`/`cosh`/`tanh`, `asinh`/`acosh`/`atanh`, unary
+  `ln`/`log`, `exp`, `sqrt`, `abs`, `round` (ties-to-even, so `round(2.5)` is
+  `2`), `floor`, `ceil`, and `sign`/`sgn` are mapped. Julia maps `pi`, `e` (`exp(1)`), `i`/`I` (`im`), and `inf`/`oo`/`infinity`
+  (`Inf`); named Sage constants are not mapped. `pi` displays as
+  `3.141592653589793` in text with `\pi` LaTeX, rationals display as `a/b`
+  and `\frac{a}{b}`, vectors display as `[1, 2, 3]`, and matrices display as
+  `[1, 2; 3, 4]`; Julia output is normalized to friendly text and LaTeX with
+  no Julia wrappers, stacktraces, or syntax leaks.
+- **Unsupported families**: Julia does not support `symbolic evaluation`
+  (`phi = const` is rejected because constant declarations require symbolic
+  evaluation), `calculus` (`int`, `d/dx`, limits, sums/products, Taylor
+  series, `nint`, `find_root`), `solving equations` (`solve`, `nsolve`,
+  top-level `==` auto-solve), `ODE solving`, `PDE solving`, `probability
+  distributions`, `statistics` (`mean`/`variance`/`stddev`), `integral
+  transforms`, `units and conversions` (`5 m`, `unit(...)`, `to`),
+  `physical constants catalog` (`#name`), `plots`, `raw backend code` (the
+  `julia:` prefix is reserved but raw code is rejected), and `advanced
+  Sage-only helpers` (`steps(...)`, statistical-mechanics helpers). These
+  constructs are rejected before worker dispatch with positioned diagnostics
+  naming Julia and SageMath in Settings, for example `unsupported by Julia
+  backend: calculus; select SageMath in Settings for calculus.`,
+  `unsupported by Julia backend: symbolic evaluation; select SageMath in
+  Settings for symbolic evaluation.`, and `unsupported by Julia backend:
+  plots; select SageMath in Settings for plots.` Unmapped functions (`gamma`,
+  `erf`, `rref`, `eigenvectors`, `charpoly`, `approx`, `simplify`, `factor`,
+  `expand`, vector calculus commands such as `grad`/`div`/`curl`/`laplacian`,
+  and unknown names) fail in lowering with `unsupported by Julia backend:
+  function ... is not mapped`; binary `log(x, base)` and `ln(x, base)` are
+  rejected because the manifest maps only unary Julia `log(x)` (Julia's
+  binary `log(base, x)` has reversed arguments).
+- **Lowering and vector/matrix notes**: friendly `2x + 3` lowers to `2*x+3`,
+  `1/3` to `1//3`, `[1, 2, 3]` to `[1, 2, 3]`, `[[1, 2], [3, 4]]` and
+  `[1, 2; 3, 4]` both lower to `[1 2; 3 4]`, `det([1, 2; 3, 4])` to
+  `det([1 2; 3 4])`, `inverse(...)` to `inv(...)`, `eigenvalues(...)` to
+  `eigvals(...)`, `trace(...)` to `tr(...)`, `polar(2, pi/3)` to
+  `((2)*exp(im*(pi/3)))`, `rect(2, pi/3)` to
+  `((2)*cos(pi/3)+im*(2)*sin(pi/3))`, and `factorial(5)`/`5!` to
+  `factorial(big(5))`. Compound operands stay grouped, e.g. `polar(1 + 2,
+  pi/3)` and `rect(1 + 1, 0)` render as `((1+2)*exp(im*(pi/3)))` and
+  `((1+1)*cos(0)+im*(1+1)*sin(0))`. Matrix result cards keep
+  `det`/`inverse`/`eigenvalues`/`transpose` **Next steps**; all scalar next
+  steps (Plot, Differentiate, Integrate, Solve = 0) and **Convert to…** are
+  hidden. `gamma`, `erf`, `rref`, `eigenvectors`, `charpoly`, and vector
+  calculus commands are not mapped and are rejected in lowering.
+- **Constants, units, and stale catalog**: Julia has no physical-constants
+  catalog or units/conversions support. `#name` physical constants and
+  `unit(...)`/`5 m`/`to` conversions are rejected before worker dispatch; the
+  Constants tab shows `Physical constants are unavailable in the Julia
+  backend; select SageMath in Settings for physical constants.` with no rows
+  (no stale Sage, SciPy, or Qalculate! entries), the `#` picker stays empty
+  with the capability note, and inline `#name` help names the limitation. Only
+  the basic constants `pi`, `e`, `i`/`I`, and `inf`/`oo`/`infinity` are
+  mapped; named Sage constants such as `golden_ratio` are not mapped and are
+  not usable on Julia.
+- **Timeout, replay, and base-stdlib runtime**: `LOCALCAS_JULIA_TIMEOUT_MS`
+  controls the per-evaluation timeout (default `5000` ms). On timeout or
+  unexpected `julia` exit the proxy kills/restarts the process group, starts a
+  fresh Julia process, replays recorded successful assignments in order, and
+  returns a structured `Timeout` or `Julia error` message while the worker
+  survives; replay failures are structured errors and failed assignments do
+  not enter the replay log. The stdlib Python 3 proxy runs
+  `julia --startup-file=no --history-file=no --quiet --color=no` with a
+  generated driver script in a temporary directory, preserves inherited
+  `HOME`/`PATH`, sets `JULIA_LOAD_PATH=@stdlib`, `JULIA_NUM_THREADS=1`, and
+  `JULIA_PKG_OFFLINE=true`, uses only base Julia stdlib (`LinearAlgebra`,
+  `Base64`), installs no packages, shells out to no other CAS, and makes no
+  network access.
+- **Provenance and manifest**: result-card copy labels follow the entry's
+  backend (`Copy Julia`), Desk history tooltips use the `Julia code:` prefix,
+  and provenance badges show `Julia`. `src/cas/manifests/julia.toml` is the
+  built-in schema v2 manifest with id `julia` (loaded as
+  `BackendId::Custom("julia")`, with no hardcoded `BackendId` variant or
+  UI/lowering branches), display name `Julia`, code label `Julia`, error label
+  `Julia error`, raw code label `raw Julia code`, thread prefix `julia`,
+  override key `julia_path`, embedded worker script
+  `src/cas/worker/julia_worker.py`, `lowering = "manifest"`, and
+  `exact_divide_operator = "//"`. It declares `[catalog] kind = "none"`,
+  honest capability booleans, lowering templates, and `[discovery.target]`
+  `julia --version` validation (marker `julia`, `Julia 1.12.3`-style version).
+
 ### Constants across backends
 
 - SageMath, SymPy, and Qalculate! support friendly built-in mathematical
@@ -872,7 +1036,13 @@ select SageMath in Settings for units and conversions.`
   physical constants catalog; select SageMath in Settings for physical
   constants catalog.`), and the catalog shows `Physical constants are
   unavailable in the GNU Octave backend; select SageMath in Settings for
-  physical constants.` with no stale Sage, SciPy, or Qalculate! rows.
+  physical constants.` with no stale Sage, SciPy, or Qalculate! rows. Julia
+  likewise has no physical constants or constants catalog: `#name` input is
+  rejected before worker dispatch (`unsupported by Julia backend: physical
+  constants catalog; select SageMath in Settings for physical constants
+  catalog.`), and the catalog shows `Physical constants are unavailable in the
+  Julia backend; select SageMath in Settings for physical constants.` with no
+  stale Sage, SciPy, or Qalculate! rows.
 - On SageMath and SymPy the Constants catalog starts with 12 static Sage
   mathematical constants; a missing SciPy leaves those 12 static entries usable
   and shows a friendly unavailable warning with **Retry** naming the active
@@ -881,8 +1051,8 @@ select SageMath in Settings for units and conversions.`
   entries are cleared and the runtime catalog reloads from the new backend;
   SageMath and SymPy keep the 12 static entries during loading, Qalculate!
   installs its built-in `Qalculate!` catalog as Ready immediately with no Sage
-  or SciPy rows, and Maxima, PARI/GP, and GNU Octave show the unavailable state
-  with no rows (no stale Sage, SciPy, or Qalculate! entries).
+  or SciPy rows, and Maxima, PARI/GP, GNU Octave, and Julia show the
+  unavailable state with no rows (no stale Sage, SciPy, or Qalculate! entries).
 - When SciPy is missing on SageMath/SymPy, the `#` picker keeps static entries
   with an unavailable note for physical constants, and `#name` evaluation
   reports a friendly error such as `physical constants are unavailable because
@@ -895,7 +1065,8 @@ select SageMath in Settings for units and conversions.`
 - Unit-bearing `#name` constants compose with unit conversions on SageMath and
   Qalculate!. On SymPy, `#name` values are scalar approximate floats without
   unit metadata because units and conversions are unsupported, and Maxima,
-  PARI/GP, and GNU Octave reject physical constants and units entirely. A custom manifest can
+  PARI/GP, GNU Octave, and Julia reject physical constants and units entirely.
+  A custom manifest can
   declare `[catalog] kind = "inline"` with `[[catalog.constants]]` entries
   (`slug`, `token`, `title`, `description`, `value`, `aliases`, and optional
   `units`, `physical`, `category`, `latex`, `provenance`), or `kind =
@@ -917,29 +1088,32 @@ select SageMath in Settings for units and conversions.`
   and assist popup, clears the old runtime constants catalog, restores the 12
   static Sage mathematical constants fallback on SageMath/SymPy, installs the
   built-in Qalculate! catalog as Ready on Qalculate! (no Sage or SciPy rows),
-  shows the unavailable note with no rows on Maxima, PARI/GP, and GNU Octave,
-  and re-lowers the live input preview for the new backend.
+  shows the unavailable note with no rows on Maxima, PARI/GP, GNU Octave, and
+  Julia, and re-lowers the live input preview for the new backend.
 - Completed history is not replayed into another backend, and session
   variables do not transfer; each backend worker starts a fresh namespace.
 - Every history entry stores its producing `backend` in `history.json`
   (legacy entries default to SageMath); custom manifest slugs are preserved,
   and unknown/removed custom ids deserialize permissively and stay readable
   with their raw id. Rail cards, Desk result cards, and Desk history rows show
-  a `SageMath`, `SymPy`, `Maxima`, `Qalculate!`, `PARI/GP`, `GNU Octave`, or
-  custom manifest display-name provenance badge (raw id when unavailable).
+  a `SageMath`, `SymPy`, `Maxima`, `Qalculate!`, `PARI/GP`, `GNU Octave`,
+  `Julia`, or custom manifest display-name provenance badge (raw id when
+  unavailable).
 - Result-card copy labels follow the entry's backend: `Copy Sage`,
   `Copy SymPy`, `Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, `Copy Octave`,
-  or `Copy <custom code_label>` (raw custom id fallback when the manifest is
-  unavailable). Desk history tooltips use `Sage:`, `SymPy code:`,
-  `Maxima code:`, `Qalculate! code:`, `PARI/GP code:`, `Octave code:`, or
-  `<custom code_label> code:` (raw custom id fallback when the manifest is
-  unavailable). Selecting an older entry after switching or removing a manifest
+  `Copy Julia`, or `Copy <custom code_label>` (raw custom id fallback when the
+  manifest is unavailable). Desk history tooltips use `Sage:`,
+  `SymPy code:`, `Maxima code:`, `Qalculate! code:`, `PARI/GP code:`,
+  `Octave code:`, `Julia code:`, or `<custom code_label> code:` (raw custom id
+  fallback when the manifest is unavailable). Selecting an older entry after
+  switching or removing a manifest
   keeps its original label, badge, and copied code.
 - The Help panel shows the active backend's manifest metadata (`backend:
   SageMath`, `backend: SymPy`, `backend: Maxima`, `backend: Qalculate!`,
-  `backend: PARI/GP`, `backend: GNU Octave`, or a custom manifest display
-  name/raw id) and an active capability note; for SymPy, Maxima, Qalculate!,
-  PARI/GP, GNU Octave, and custom manifests it lists unavailable feature
+  `backend: PARI/GP`, `backend: GNU Octave`, `backend: Julia`, or a custom
+  manifest display name/raw id) and an active capability note; for SymPy,
+  Maxima, Qalculate!, PARI/GP, GNU Octave, Julia, and custom manifests it
+  lists unavailable feature
   families from the manifest capability table and points to SageMath in
   Settings while retaining the existing Sage-oriented help content. Manifest
   load errors are also surfaced in Help.
@@ -951,7 +1125,8 @@ manifest model (`schema_version = 2`), validation, directory loader, and
 generic `ManifestLowering` engine. Canonical built-in examples live in
 `src/cas/manifests/sage.toml`, `src/cas/manifests/sympy.toml`,
 `src/cas/manifests/maxima.toml`, `src/cas/manifests/qalculate.toml`,
-`src/cas/manifests/pari_gp.toml`, and `src/cas/manifests/octave.toml`.
+`src/cas/manifests/pari_gp.toml`, `src/cas/manifests/octave.toml`, and
+`src/cas/manifests/julia.toml`.
 `src/cas/registry.rs` loads those built-ins
 plus user manifests from `$XDG_CONFIG_HOME/localcas/manifests` (normally
 `~/.config/localcas/manifests`, `.toml` files sorted by file name; a missing
@@ -1078,15 +1253,19 @@ is a documented transitional escape hatch for complex built-in quirks
 (arity-dependent rewrites, Maxima `block([var], ...)` localization,
 Qalculate!/PARI/GP identifier/unit/transcendental validation, and proxy output
 normalization); validation restricts it to matching built-in ids. The built-in
-GNU Octave manifest uses `lowering = "manifest"` through the generic template
-engine with capability enforcement and positioned diagnostics (disabled
-construct -> standard capability diagnostic before worker dispatch; missing
-template -> diagnostic naming manifest/construct), and the generic capability
-check permits numeric-only backends (expression/assignment and integer/division
-literals with `numeric_evaluation` even when `symbolic_evaluation` and
-`exact_rationals` are false; constant declarations still require
-`symbolic_evaluation`). All manifests still declare capability metadata and
-syntax templates as canonical schema examples.
+GNU Octave and Julia manifests use `lowering = "manifest"` through the generic
+template engine with capability enforcement and positioned diagnostics
+(disabled construct -> standard capability diagnostic before worker dispatch;
+missing template -> diagnostic naming manifest/construct), and the generic
+capability check permits numeric-only backends (expression/assignment and
+integer/division literals with `numeric_evaluation` even when
+`symbolic_evaluation` and `exact_rationals` are false; constant declarations
+still require `symbolic_evaluation`). The optional
+`exact_divide_operator` (`"//"` for Julia) emits exact division only for
+statically exact integer/rational operands when `exact_rationals` is
+supported; decimals, calls, and variable operands keep `/`. All manifests
+still declare capability metadata and syntax templates as canonical schema
+examples.
 
 **Security and validation errors**: loading/validation never executes scripts
 or processes and never uses the network. Unknown keys at every level are
@@ -1283,10 +1462,10 @@ backend computes.
 Friendly input is whitespace-insensitive, single-line math. The live preview
 above the input shows how your input is parsed, and every result can be copied
 as LaTeX, Typst (via local pandoc), or as its equivalent backend code (`Copy
-Sage`, `Copy SymPy`, `Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, or `Copy
-Octave`). The
+Sage`, `Copy SymPy`, `Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, `Copy
+Octave`, or `Copy Julia`). The
 examples below assume the default SageMath backend; SymPy, Maxima, Qalculate!,
-PARI/GP, and GNU Octave support the
+PARI/GP, GNU Octave, and Julia support the
 subsets listed in [CAS backends](#cas-backends) and reject unsupported
 constructs with a friendly diagnostic instead of claiming they work.
 
@@ -1353,8 +1532,8 @@ Details worth knowing:
   variables automatically. Previously assigned names keep their values.
 - **Symbolic constants**: `name = const` declares a symbolic constant such as
   `phi = const` (rejected with a PARI/GP diagnostic; PARI/GP supports only
-  value assignments; GNU Octave also rejects symbolic constant declarations
-  because it is numeric-only). Symbolic constants stay symbolic in results instead of
+  value assignments; GNU Octave and Julia also reject symbolic constant declarations
+  because they are numeric-focused). Symbolic constants stay symbolic in results instead of
   becoming values, including through `d/dx`, `int`, and `lim`; for
   example `d/dx (phi x^2)` keeps `phi`. Built-in names (`pi`, `e`, `inf`,
   `golden_ratio`, function and command names) and reserved `__` worker names
@@ -1471,7 +1650,7 @@ Details worth knowing:
   and the worker survives while Sage constants remain usable; the Constants
   catalog instead shows an unavailable warning naming the active backend's
   Python. Raw `sage:` code is untouched on SageMath and rejected on SymPy,
-  Maxima, Qalculate!, PARI/GP, and GNU Octave.
+  Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia.
 - **Constants picker (`#`)**: typing `#` opens an in-place, searchable
   constants picker that filters aliases, titles, slugs, symbols, values, and
   descriptions as you type. Selecting a physical constant inserts its
@@ -1483,8 +1662,8 @@ Details worth knowing:
   physical constants. On Maxima the `#` picker stays empty with the Maxima
   capability note and no static Sage rows. On Qalculate! the `#` picker lists
   the built-in Qalculate! catalog's mathematical and physical entries with
-  preferred aliases and fallback `#slug`, and needs no SciPy load. On PARI/GP
-  and GNU Octave the `#` picker stays empty with the physical-constants
+  preferred aliases and fallback `#slug`, and needs no SciPy load. On PARI/GP,
+  GNU Octave, and Julia the `#` picker stays empty with the physical-constants
   capability note and no stale rows.
 - **Units and conversions**: numeric literals followed by a unit expression
   are quantities (`5 m`, `5m`, `5 m/s^2`, `100 km/h`), evaluated against an
@@ -1556,10 +1735,10 @@ Details worth knowing:
   from the built-in `Qalculate! built-in catalog` (no Sage or SciPy rows), with
   units and titles/descriptions derived from the same metadata table used by
   lowering. **Units and conversions are supported on SageMath and Qalculate!**: on SymPy,
-  Maxima, PARI/GP, and GNU Octave, unit quantities, `unit(...)`, conversions,
+  Maxima, PARI/GP, GNU Octave, and Julia, unit quantities, `unit(...)`, conversions,
   and unit-bearing physical-constant composition are rejected before worker
   dispatch, unit picker rows are withheld with a capability note, and the
-  result-card **Convert to…** action is omitted (GNU Octave also hides all
+  result-card **Convert to…** action is omitted (GNU Octave and Julia also hide all
   scalar next steps while matrix actions remain). Qalculate! supports unit quantities,
   `unit(...)`, conversions, `to base`, affine temperatures (`degC` lowers to
   `celsius`, `degF` to `fahrenheit`), unit gauss (`G` -> `gauss`; physical
@@ -1641,7 +1820,7 @@ Details worth knowing:
   and on error result cards next to the backend copy action (**Copy Sage** on
   SageMath entries, **Copy SymPy** on SymPy entries, **Copy Maxima** on Maxima
   entries, **Copy Qalculate** on Qalculate! entries, **Copy PARI/GP** on
-  PARI/GP entries, **Copy Octave** on GNU Octave entries). Each button is a native,
+  PARI/GP entries, **Copy Octave** on GNU Octave entries, **Copy Julia** on Julia entries). Each button is a native,
   keyboard-accessible control with a hover tooltip that states the exact
   rewrite and that the input is only rewritten and will not be evaluated until
   you press Enter or submit. Clicking one rewrites the editor at the exact
@@ -1660,7 +1839,7 @@ Details worth knowing:
     `Replace kgg with kg` (rewriting to `unit(kg)`); an unknown simple physical constant such as
     `#spe` offers `Replace with #c` (rewriting to `#c`) from the active loaded
     constants catalog (SciPy runtime on SageMath/SymPy or the built-in
-    Qalculate! catalog on Qalculate!; PARI/GP and GNU Octave have no loaded
+    Qalculate! catalog on Qalculate!; PARI/GP, GNU Octave, and Julia have no loaded
     catalog and skip constant fixes); an unknown command/function such as `simplfy(x)` offers
     `Replace simplfy with simplify` (rewriting to `simplify(x)`) using only the
     Help command/function registry. Candidates must pass the similarity
@@ -1705,7 +1884,7 @@ Details worth knowing:
   keyboard/mouse handling for popups and **Next steps** is unchanged.
 - **Step-by-step integration**: `steps(...)` and **Show steps** require the
   SageMath backend (advanced Sage-only helpers); on SymPy, Maxima,
-  Qalculate!, PARI/GP, and GNU Octave they are rejected or hidden. On SageMath, `steps(...)` wraps exactly one integral argument in any
+  Qalculate!, PARI/GP, GNU Octave, and Julia they are rejected or hidden. On SageMath, `steps(...)` wraps exactly one integral argument in any
   of the three `int` forms: `steps(int x^2 dx)`,
   `steps(int x^2 dx, x=0..1)`, and `steps(int 0..1 x^2 dx)` (for example
   `steps(int x*exp(x) dx)` for integration by parts). The worker runs SymPy's
@@ -1784,7 +1963,7 @@ Details worth knowing:
   gives a friendly error, and reassigning it to a number (`phi = 2`) makes it
   usable.
 - **Differential equations**: ODEs require the SageMath backend; the separate
-  SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave backends reject `y' == ...` and `ode(...)` with
+  SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia backends reject `y' == ...` and `ode(...)` with
   an unsupported diagnostic. `'` is a postfix derivative on the dependent
   name: `y'` is the first derivative with respect to the default independent
   variable `x`, `y''` is second order, and `y'(t)`/`y''(t)` name an explicit
@@ -1818,7 +1997,7 @@ Details worth knowing:
   second-order parameters; the equivalent Sage form for reference is
   `desolve(diff(y(x), x) == k*y(x), y(x))`.
 - **Partial differential equations**: PDEs require the SageMath backend; the
-  separate SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave backends reject PDE suffix shorthand
+  separate SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia backends reject PDE suffix shorthand
   with an unsupported diagnostic. Textbook suffix shorthand works inside
   top-level `==` PDE equations: `u_t` is ∂u/∂t, `u_x` is ∂u/∂x, repeated or
   mixed suffix letters mean higher or mixed partial derivatives (`u_tt`,
@@ -1849,7 +2028,7 @@ Details worth knowing:
   raw `sage:` remains the escape hatch. See SymPy's PDE documentation:
   https://docs.sympy.org/latest/modules/solvers/pde.html.
 - **Laplace and Fourier transforms**: transforms require the SageMath backend;
-  the separate SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave backends reject them with an
+  the separate SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia backends reject them with an
   unsupported diagnostic. Four
   three-argument commands are
   available: `laplace(expr, t, s)`, `inverse_laplace(expr, s, t)`,
@@ -1920,7 +2099,7 @@ Details worth knowing:
   probability distributions remain unsupported there, and GNU Octave rejects
   combinatorics and factorials as an unsupported capability.
 - **Probability distributions**: distribution helpers require the SageMath
-  backend; the SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave backends reject them with an
+  backend; the SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia backends reject them with an
   unsupported diagnostic.
   Direct scalar PDF/PMF helpers with companion
   `<family>_cdf`, `<family>_mean`, `<family>_variance`, and `<family>_stddev`
@@ -1948,7 +2127,7 @@ Details worth knowing:
   worker errors, and the worker survives); sampling/`rvs` is deferred in v1.
 - **Statistics and statistical mechanics**: list statistics and
   statistical-mechanics helpers require the SageMath backend; the SymPy,
-  Maxima, Qalculate!, PARI/GP, and GNU Octave backends reject `mean`/`variance`/`stddev` as statistics and
+  Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia backends reject `mean`/`variance`/`stddev` as statistics and
   `boltzmann`, `fermi_dirac`, `bose_einstein`, `maxwell_boltzmann`, and
   `partition` as advanced Sage-only helpers. List statistics `mean(v)`,
   `variance(v)`, and `stddev(v)` take one vector/list of scalar values and use
@@ -2016,7 +2195,9 @@ Details worth knowing:
   for the GP equality operator, while `=` remains the assignment operator.
   GNU Octave likewise rejects `solve(...)`, `nsolve(...)`, equation lists, and
   top-level `==` auto-solve under solving equations with a GNU Octave
-  diagnostic naming SageMath in Settings.
+  diagnostic naming SageMath in Settings. Julia likewise rejects `solve(...)`,
+  `nsolve(...)`, equation lists, and top-level `==` auto-solve under solving
+  equations with a Julia diagnostic naming SageMath in Settings.
 - **Vectors and vector calculus**: `[a, b, c]` creates a Sage vector;
   components may be any scalar friendly expressions (including symbolic
   constants, e.g. `[phi, 0, 1]`; nested vectors are rejected, and vector
@@ -2047,7 +2228,9 @@ Details worth knowing:
   vector literals lowered to column vectors with `dot`, `cross`, and `norm`
   (use `dot(u, v)` because Octave `u * v` differs in semantics), but vector
   calculus commands (`grad`, `div`, `curl`, `laplacian`) are not mapped and are
-  rejected in lowering.
+  rejected in lowering. Julia supports vector literals (`[1, 2, 3]` stays
+  `[1, 2, 3]`) with `dot`, `cross`, and `norm`, while vector calculus commands
+  (`grad`, `div`, `curl`, `laplacian`) are unmapped and rejected in lowering.
 - **Matrices and linear systems**: matrices can be written with nested
   bracket rows or MATLAB-style semicolon-separated rows inside single
   brackets. `[[1, 2], [3, 4]]` and `[1, 2; 3, 4]` both create the same 2x2
@@ -2115,7 +2298,12 @@ Details worth knowing:
   `rank`, `trace`, `rref`, and `eigenvalues` (`eig`), with matrix **Next
   steps** available; `eigenvectors` and `charpoly` are unmapped and rejected
   in lowering, solve systems are rejected under solving equations, and all
-  scalar next steps remain hidden.
+  scalar next steps remain hidden. Julia supports space-separated matrix
+  literals (`[1 2; 3 4]`), matrix multiplication, `det`, `transpose`,
+  `inverse` (`inv`), `rank`, `trace` (`tr`), and `eigenvalues` (`eigvals`) with
+  matrix **Next steps** available; `rref`, `eigenvectors`, and `charpoly` are
+  unmapped and rejected in lowering, solve systems are rejected under solving
+  equations, and all scalar next steps remain hidden.
 - **Complex numbers and phasors**: both `i` and `I` denote the imaginary
   unit in friendly input, so `(1 + 2i) * (3 - i)` → `5i + 5`, `2i`, and
   `abs(3 + 4i)` → `5` work with normal implicit multiplication (`2i`, `i θ`,
@@ -2153,12 +2341,13 @@ Details worth knowing:
   `polar(r, theta)` to `((r)*exp(1i*(theta)))`, and `rect(r, theta)` to
   `((r)*cos(theta)+1i*(r)*sin(theta))` with compound operands parenthesized.
 - **Raw Sage**: raw backend code requires the SageMath backend; the SymPy,
-  Maxima, Qalculate!, PARI/GP, and GNU Octave backends reject `sage:` input
+  Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia backends reject `sage:` input
   with
   `unsupported by SymPy backend: raw backend code; select SageMath in Settings
-  for raw backend code.` (or the corresponding Maxima, Qalculate!, PARI/GP, or
-  GNU Octave diagnostic; GNU Octave reserves the `octave:` prefix but still
-  rejects raw code). On SageMath, lines starting with `sage:`
+  for raw backend code.` (or the corresponding Maxima, Qalculate!, PARI/GP,
+  GNU Octave, or Julia diagnostic; GNU Octave reserves the `octave:` prefix
+  and Julia reserves the `julia:` prefix while both still reject raw code).
+  On SageMath, lines starting with `sage:`
   are sent to Sage with Sage's
   preparser applied and share the same session namespace. They have no
   friendly LaTeX preview; the result is typeset via Sage's `latex()` when
@@ -2358,7 +2547,10 @@ with no rows and no stale Sage, SciPy, or Qalculate! entries. On GNU Octave the
 tab shows `Physical constants are unavailable in the GNU Octave backend; select
 SageMath in Settings for physical constants.` with no rows and no stale Sage,
 SciPy, or Qalculate! entries; its `#` picker stays empty with the capability
-note.
+note. On Julia the tab shows `Physical constants are unavailable in the Julia
+backend; select SageMath in Settings for physical constants.` with no rows and
+no stale Sage, SciPy, or Qalculate! entries; its `#` picker stays empty with
+the capability note.
 
 The tab provides **search** (matching name/alias/title/description/units/value
 and related fields), a source filter with **All**, **Sage**, and **SciPy**
@@ -2507,7 +2699,7 @@ pending work, and help state.
   (`∫`, `d/dx`, `lim`, `Σ`, `solve`, `simplify`, `factor`, `expand`, `approx`,
   `plot`), a result card with **Copy LaTeX** / **Copy Typst** / **Copy Sage**
   or **Copy SymPy** or **Copy Maxima** or **Copy Qalculate** or **Copy PARI/GP**
-  or **Copy Octave** / **Copy text** buttons (Copy Typst appears when the result has LaTeX; the
+  **Copy Octave** / **Copy Julia** / **Copy text** buttons (Copy Typst appears when the result has LaTeX; the
   code copy label follows the entry's backend), **Show steps**
   and the wrapped **Next steps** row (with **Convert to…** compatible-unit
   picker) when applicable and supported by the active backend, and a
@@ -2522,13 +2714,13 @@ reference** buttons that open the Examples & Formulas browser (the Constants
 catalog button opens the Constants tab, and Guide & reference opens the Guide
 tab), and template chips that insert a snippet with the cursor in the
 first blank. The panel header shows `backend: SageMath`, `backend: SymPy`,
-`backend: Maxima`, `backend: Qalculate!`, `backend: PARI/GP`, or `backend: GNU
-Octave`, and an
+`backend: Maxima`, `backend: Qalculate!`, `backend: PARI/GP`, `backend: GNU
+Octave`, or `backend: Julia`, and an
 active-backend capability note is shown for the active backend: SageMath
 reports all localcas features are supported; SymPy, Maxima, Qalculate!,
-PARI/GP, and GNU Octave list unavailable feature families and point to
+PARI/GP, GNU Octave, and Julia list unavailable feature families and point to
 SageMath in Settings.
-Existing Sage-oriented help content stays available on all six backends. It
+Existing Sage-oriented help content stays available on all seven backends. It
 also has a **Guided tour**
 button to replay the tour. A quiet read-only inline help strip in the input
 card previews recognized command/function/constant/unit metadata while you
@@ -2568,7 +2760,7 @@ type, while F1 or the Help button still opens this full panel.
   diagnostics and on error result cards next to the backend copy action
   (**Copy Sage** on SageMath entries, **Copy SymPy** on SymPy entries,
   **Copy Maxima** on Maxima entries, **Copy Qalculate** on Qalculate! entries,
-  **Copy PARI/GP** on PARI/GP entries, **Copy Octave** on GNU Octave entries);
+  **Copy PARI/GP** on PARI/GP entries, **Copy Octave** on GNU Octave entries, **Copy Julia** on Julia entries);
   see
   **Inline and error-card quick fixes** above for rule details, exact labels,
   click behavior, and suppression cases. Examples include `Replace fot with ft`,
@@ -2618,14 +2810,14 @@ desk), walking through the header/status/logo, the input card and live typeset
 preview, Enter evaluation with `#`/unit pickers and Tab-accepted suggestions,
 results and copy actions (the guided-tour text currently lists **Copy Sage**;
 actual result-card copy labels follow each entry's backend: **Copy Sage**,
-**Copy SymPy**, **Copy Maxima**, **Copy Qalculate**, **Copy PARI/GP**, or
-**Copy Octave**, while
+**Copy SymPy**, **Copy Maxima**, **Copy Qalculate**, **Copy PARI/GP**,
+**Copy Octave**, or **Copy Julia**, while
 **Copy LaTeX** and **Copy Typst** stay available), contextual help
 and clickable
 examples and templates, session variables and symbolic constants (`a = 5`,
 `phi = const`), Settings (layout switch, color schemes, **CAS backend dropdown**
 with availability discovery/Refresh, and
-Sage/SymPy/Maxima/Qalculate!/PARI/GP/GNU Octave/Pandoc interpreter and tool overrides) and the
+Sage/SymPy/Maxima/Qalculate!/PARI/GP/GNU Octave/Julia/Pandoc interpreter and tool overrides) and the
 Examples/formulas/constants browser, and plots/raw Sage. The callout shows
 progress (for example `2 / 8`) and **Back** / **Next** / **Skip** / **Finish**
 controls; **Finish** appears on the last step, and **Esc** dismisses the tour
@@ -2723,7 +2915,7 @@ stays available so you can retry after fixing the issue. A hung `pandoc`
 process is stopped after 10 seconds and reported as a failure. Changing the
 pandoc executable invalidates cached finished conversions. **Copy LaTeX**,
 the backend copy action (**Copy Sage**, **Copy SymPy**, **Copy Maxima**,
-**Copy Qalculate**, **Copy PARI/GP**, or **Copy Octave**, matching the entry's
+**Copy Qalculate**, **Copy PARI/GP**, **Copy Octave**, or **Copy Julia**, matching the entry's
 backend), and
 **Copy text** continue to work
 independently. To use a
@@ -2894,7 +3086,7 @@ fallbacks):
   producing backend (`backend`: a built-in id or valid custom slug; legacy
   entries default to SageMath; unknown/removed custom ids stay readable with
   their raw id) for provenance badges and `Copy Sage`/`Copy SymPy`/`Copy
-  Maxima`/`Copy Qalculate`/`Copy PARI/GP`/`Copy Octave`/custom
+  Maxima`/`Copy Qalculate`/`Copy PARI/GP`/`Copy Octave`/`Copy Julia`/custom
   `Copy <code_label>` labels.
 - `$XDG_CONFIG_HOME/localcas/formulas.json` — user-added custom formula
   definitions (same schema as built-ins; built-ins themselves are embedded
@@ -2911,7 +3103,7 @@ history; history persists.
 
 ## Testing and development
 
-Fast routine development checks (do not launch real Sage, SymPy, Maxima, Qalculate!, PARI/GP `gp`, or GNU Octave `octave-cli`):
+Fast routine development checks (do not launch real Sage, SymPy, Maxima, Qalculate!, PARI/GP `gp`, GNU Octave `octave-cli`, or Julia `julia`):
 
 ```sh
 cargo build
@@ -2920,14 +3112,14 @@ cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 ```
 
-`cargo test` includes unit tests for the parser/LaTeX/Sage/SymPy/Maxima/Qalculate!/PARI/GP/GNU Octave
+`cargo test` includes unit tests for the parser/LaTeX/Sage/SymPy/Maxima/Qalculate!/PARI/GP/GNU Octave/Julia
 lowering, backend contract, manifest loader/schema v2 validation, generic
 manifest runtime and add-a-backend TOML fixture with fake local JSON-lines
 scripts, registry/UI provenance and persistence, security path/command
 rejection, renderer, help registry and docs drift checks, and app state, plus
 the fast `cli_version` and `install_script` integration tests. The default fast
-suite never launches `qalc`, `gp`, `octave-cli`, real Sage, SymPy, or Maxima tools; fixture
-workers are short-lived shell scripts and Qalculate!/PARI/GP/GNU Octave script self-tests
+suite never launches `qalc`, `gp`, `octave-cli`, `julia`, real Sage, SymPy, or Maxima tools; fixture
+workers are short-lived shell scripts and Qalculate!/PARI/GP/GNU Octave/Julia script self-tests
 inspect embedded Python source or run pure helper functions only. The real-Sage
 integration targets (`worker_protocol` and `sage_bridge`) are gated behind the
 `sage-tests` feature because Sage interpreter startup dominates test runtime;
@@ -2935,9 +3127,10 @@ the real-SymPy integration target (`sympy_backend`) is gated behind
 `sympy-tests`, the real-Maxima integration target (`maxima_backend`) is gated
 behind `maxima-tests`, the real-Qalculate! integration target
 (`qalculate_backend`) is gated behind `qalculate-tests`, the real-PARI/GP
-integration target (`pari_backend`) is gated behind `pari-tests`, and the
+integration target (`pari_backend`) is gated behind `pari-tests`, the
 real-GNU Octave integration target (`octave_backend`) is gated behind
-`octave-tests`.
+`octave-tests`, and the real-Julia integration target (`julia_backend`) is
+gated behind `julia-tests`.
 
 Full suite (required before commit/merge/PR):
 
@@ -2948,12 +3141,13 @@ CARGO_BUILD_JOBS=$(nproc) cargo test --features maxima-tests
 CARGO_BUILD_JOBS=$(nproc) cargo test --features qalculate-tests
 CARGO_BUILD_JOBS=$(nproc) cargo test --features pari-tests
 CARGO_BUILD_JOBS=$(nproc) cargo test --features octave-tests
-CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --features julia-tests
+CARGO_BUILD_JOBS=$(nproc) cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests
 cargo fmt --all -- --check
-cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -D warnings
+cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -D warnings
 ```
 
-Targeted real-Sage, SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave runs:
+Targeted real-Sage, SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia runs:
 
 ```sh
 cargo test --test worker_protocol --features sage-tests
@@ -2963,6 +3157,7 @@ cargo test --test maxima_backend --features maxima-tests
 cargo test --test qalculate_backend --features qalculate-tests
 cargo test --test pari_backend --features pari-tests
 cargo test --test octave_backend --features octave-tests
+cargo test --test julia_backend --features julia-tests
 ```
 
 The real-Sage integration tests require Sage: if no Sage-capable Python
@@ -2987,8 +3182,14 @@ tests skip gracefully (printing `skipping GNU Octave backend integration
 tests: ...` with the discovery error) when no `octave-cli` executable or Python
 3 proxy is discovered; when GNU Octave is present they run against the real
 manifest backend and persistent `octave-cli` proxy and cover timeout handling
-via `LOCALCAS_OCTAVE_TIMEOUT_MS` (default `5000` ms). The manifest tests and
-default doc/drift tests always run in the fast suite.
+via `LOCALCAS_OCTAVE_TIMEOUT_MS` (default `5000` ms). The `julia_backend`
+integration tests skip gracefully (printing `skipping Julia backend
+integration tests: ...` with the discovery error) when no `julia` executable or
+Python 3 proxy is discovered; when Julia is present they run against the real
+manifest backend and persistent base-stdlib Julia proxy and cover timeout
+handling via `LOCALCAS_JULIA_TIMEOUT_MS` (default `5000` ms). The manifest
+tests and default doc/drift tests always run in the fast suite and never launch
+Julia.
 
 Installer and packaging scripts also have standalone shell tests (the packaging
 test needs `makepkg` on an Arch-family system):
@@ -3018,7 +3219,7 @@ Issues and pull requests are welcome on GitHub:
   mention the layout and color scheme when relevant.
 - **Feature requests**: describe the math or workflow you want and an example
   input if possible. On SageMath, check whether the raw `sage:` escape hatch
-  already covers it; on SymPy, Maxima, Qalculate!, PARI/GP, or GNU Octave,
+  already covers it; on SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, or Julia,
   check the [CAS backends](#cas-backends) limitations and whether the SageMath
   backend provides the feature.
 - **Pull requests**: keep changes focused, add or update tests where behavior

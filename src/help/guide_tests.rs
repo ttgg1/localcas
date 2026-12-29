@@ -1012,6 +1012,7 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "fourth local backend",
         "fifth local backend",
         "sixth local backend",
+        "seventh local backend",
         "CAS backend",
         "CAS backend dropdown",
         "`label — status`",
@@ -1056,9 +1057,18 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "`LOCALCAS_OCTAVE_VERSION`",
         "`LOCALCAS_OCTAVE_TIMEOUT_MS`",
         "`GNU Octave 11.3.0`",
+        "Julia executable",
+        "`julia_path`",
+        "`julia --version`",
+        "`julia` and `/usr/bin/julia`",
+        "`LOCALCAS_JULIA_PATH`",
+        "`LOCALCAS_JULIA_VERSION`",
+        "`LOCALCAS_JULIA_TIMEOUT_MS`",
+        "`Julia 1.12.3`",
         "failed to find a Qalculate! interpreter",
         "failed to find a PARI/GP interpreter",
         "failed to find a GNU Octave interpreter",
+        "failed to find a Julia interpreter",
         "Qalculate! built-in catalog",
         "5 mathematical plus 19 physical constants",
         "Starting…",
@@ -1071,6 +1081,8 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "● PARI/GP 2.19.1",
         "● GNU Octave",
         "● GNU Octave 11.3.0",
+        "● Julia",
+        "● Julia 1.12.3",
         "SageMath not found — check Settings",
         "SymPy not found — check Settings",
         "Maxima not found — check Settings",
@@ -1085,6 +1097,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "GNU Octave not found — check Settings",
         "GNU Octave error — check Settings",
         "GNU Octave spawn failures report `GNU Octave error — check Settings`",
+        "Julia not found — check Settings",
+        "Julia error — check Settings",
+        "Julia spawn failures report `Julia error — check Settings`",
         "Active:",
         "Save switches the active backend to",
         "cancels pending entries",
@@ -1098,12 +1113,14 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "Copy Qalculate",
         "Copy PARI/GP",
         "Copy Octave",
+        "Copy Julia",
         "SymPy code:",
         "Sage:",
         "Maxima code:",
         "Qalculate! code:",
         "PARI/GP code:",
         "Octave code:",
+        "Julia code:",
         "maxima_path",
         "gp_path",
         "Maxima supports:",
@@ -1114,6 +1131,8 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "PARI/GP does not support:",
         "GNU Octave supports:",
         "GNU Octave does not support:",
+        "Julia supports:",
+        "Julia does not support:",
         "Maxima supports basic `pi`",
         "Maxima limitations",
         "Qalculate! limitations",
@@ -1122,6 +1141,8 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "Physical constants are unavailable in the PARI/GP backend; select SageMath in Settings for physical constants.",
         "GNU Octave limitations",
         "Physical constants are unavailable in the GNU Octave backend; select SageMath in Settings for physical constants.",
+        "Julia limitations",
+        "Physical constants are unavailable in the Julia backend; select SageMath in Settings for physical constants.",
         "no stale Sage, SciPy, or Qalculate! rows",
         "symbolic transcendentals",
         "normalized",
@@ -1136,6 +1157,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "src/cas/manifests/pari_gp.toml",
         "src/cas/manifests/octave.toml",
         "src/cas/worker/octave_worker.py",
+        "src/cas/manifests/julia.toml",
+        "src/cas/worker/julia_worker.py",
+        "exact_divide_operator = \"//\"",
         "control characters in template sources",
         "`./`/`..` script paths",
         "executable validation",
@@ -1153,13 +1177,16 @@ fn guide_documents_backends_selection_switching_and_limitations() {
         "no network",
         "cargo test --features pari-tests",
         "cargo test --features octave-tests",
-        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -D warnings",
+        "cargo test --features julia-tests",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -D warnings",
         "cargo test --test pari_backend --features pari-tests",
         "cargo test --test octave_backend --features octave-tests",
+        "cargo test --test julia_backend --features julia-tests",
         "skipping PARI/GP backend integration tests",
         "skipping GNU Octave backend integration tests",
-        "never launches `qalc`, `gp`, `octave-cli`",
+        "skipping Julia backend integration tests",
+        "never launches `qalc`, `gp`, `octave-cli`, `julia`",
     ] {
         assert!(
             backends_normalized.contains(needle),
@@ -1214,6 +1241,18 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "src/cas/manifests/octave.toml",
                 "src/cas/worker/octave_worker.py",
                 "Physical constants are unavailable in the GNU Octave backend",
+                "Julia",
+                "Julia executable",
+                "julia_path",
+                "Copy Julia",
+                "LOCALCAS_JULIA_PATH",
+                "LOCALCAS_JULIA_VERSION",
+                "LOCALCAS_JULIA_TIMEOUT_MS",
+                "julia --version",
+                "Julia 1.12.3",
+                "src/cas/manifests/julia.toml",
+                "src/cas/worker/julia_worker.py",
+                "Physical constants are unavailable in the Julia backend",
             ],
         ),
         (
@@ -1277,6 +1316,18 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "GNU Octave 11.3.0",
                 "src/cas/manifests/octave.toml",
                 "src/cas/worker/octave_worker.py",
+                "Julia",
+                "Julia executable",
+                "julia_path",
+                "Copy Julia",
+                "Julia code:",
+                "LOCALCAS_JULIA_PATH",
+                "LOCALCAS_JULIA_VERSION",
+                "LOCALCAS_JULIA_TIMEOUT_MS",
+                "Julia 1.12.3",
+                "src/cas/manifests/julia.toml",
+                "src/cas/worker/julia_worker.py",
+                "Physical constants are unavailable in the Julia backend",
             ],
         ),
         (
@@ -1323,6 +1374,15 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "src/cas/manifests/octave.toml",
                 "src/cas/worker/octave_worker.py",
                 "LOCALCAS_OCTAVE_TIMEOUT_MS",
+                "Julia",
+                "Julia executable",
+                "julia_path",
+                "Copy Julia",
+                "unsupported by Julia backend",
+                "LOCALCAS_JULIA_PATH",
+                "LOCALCAS_JULIA_VERSION",
+                "LOCALCAS_JULIA_TIMEOUT_MS",
+                "julia:",
             ],
         ),
         (
@@ -1371,6 +1431,15 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "GNU Octave 11.3.0",
                 "GNU Octave backend; select SageMath in Settings for physical constants.",
                 "no stale Sage, SciPy, or Qalculate! rows",
+                "Julia",
+                "Julia executable",
+                "julia_path",
+                "Physical constants are unavailable in the Julia backend",
+                "LOCALCAS_JULIA_PATH",
+                "LOCALCAS_JULIA_VERSION",
+                "julia --version",
+                "Julia 1.12.3",
+                "Julia backend; select SageMath in Settings for physical constants.",
             ],
         ),
         (
@@ -1392,6 +1461,7 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "PARI/GP rejects plot input",
                 "GNU Octave",
                 "GNU Octave rejects plot input",
+                "Julia rejects plot input",
                 "all scalar next steps",
             ],
         ),
@@ -1412,6 +1482,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "GNU Octave",
                 "unsupported by GNU Octave backend",
                 "GNU Octave rejects",
+                "Julia",
+                "unsupported by Julia backend",
+                "Julia rejects",
             ],
         ),
         (
@@ -1427,12 +1500,13 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Qalculate!",
                 "x`, `y`, `z`, and `n",
                 "unsupported by Qalculate! backend",
-                "On SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave the **Plot** action is hidden",
+                "On SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia the **Plot** action is hidden",
                 "PARI/GP",
                 "PARI/GP has no calculus support",
-                "PARI/GP and GNU Octave reject all calculus",
+                "PARI/GP, GNU Octave, and Julia reject all calculus",
                 "GNU Octave",
                 "GNU Octave also has no calculus support",
+                "Julia also has no calculus support",
                 "all scalar next steps",
             ],
         ),
@@ -1453,6 +1527,7 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Copy PARI/GP",
                 "GNU Octave",
                 "GNU Octave rejects combinatorics",
+                "Julia supports combinatorics",
                 "`gamma(x)` remains available",
             ],
         ),
@@ -1471,6 +1546,7 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "Copy PARI/GP",
                 "GNU Octave",
                 "GNU Octave rejects list statistics",
+                "Julia rejects list statistics",
             ],
         ),
         (
@@ -1497,6 +1573,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "GNU Octave",
                 "GNU Octave rejects",
                 "Copy Octave",
+                "Julia",
+                "Copy Julia",
+                "unsupported by Julia backend",
             ],
         ),
         (
@@ -1522,6 +1601,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "GNU Octave supports matrix literals",
                 "dot(u, v)",
                 "Copy Octave",
+                "Julia",
+                "Copy Julia",
+                "Julia supports matrix literals",
             ],
         ),
         (
@@ -1542,6 +1624,9 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "GNU Octave",
                 "GNU Octave also supports complex numbers and phasors",
                 "Copy Octave",
+                "Julia",
+                "Julia supports numeric complex numbers and phasors",
+                "Copy Julia",
             ],
         ),
         (
@@ -1570,6 +1655,11 @@ fn guide_documents_backends_selection_switching_and_limitations() {
                 "octave_path",
                 "GNU Octave executable",
                 "LOCALCAS_OCTAVE_TIMEOUT_MS",
+                "Julia",
+                "julia_path",
+                "Copy Julia",
+                "LOCALCAS_JULIA_TIMEOUT_MS",
+                "julia --version",
             ],
         ),
     ];
@@ -1751,15 +1841,15 @@ fn guide_documents_qalculate_limits_and_test_commands() {
         "qalculate! code:",
         "src/cas/manifests/qalculate.toml",
         "cargo test --features qalculate-tests",
-        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -d warnings",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -d warnings",
         "cargo test --test qalculate_backend --features qalculate-tests",
         "skipping qalculate! backend integration tests",
         "the default fast suite never launches `qalc`, `gp`",
         "active loaded constants catalog",
         "active constants catalog is unavailable",
-        "the sympy, maxima, qalculate!, pari/gp, and gnu octave backends reject",
-        "corresponding maxima, qalculate!, pari/gp, or gnu octave diagnostic",
+        "the sympy, maxima, qalculate!, pari/gp, gnu octave, and julia backends reject",
+        "corresponding maxima, qalculate!, pari/gp, gnu octave, or julia diagnostic",
         "**qalculate!** when the qalculate! catalog is loaded",
     ] {
         assert!(
@@ -1845,8 +1935,8 @@ fn guide_documents_pari_gp_limits_and_test_commands() {
         "symbolic transcendentals",
         "src/cas/manifests/pari_gp.toml",
         "cargo test --features pari-tests",
-        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -d warnings",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -d warnings",
         "cargo test --test pari_backend --features pari-tests",
         "skipping pari/gp backend integration tests",
         "never launches `qalc`, `gp`",
@@ -1884,13 +1974,13 @@ fn guide_documents_pari_gp_limits_and_test_commands() {
         "src/cas/manifests/pari_gp.toml",
         "manifest `[discovery.target]` metadata",
         "cargo test --features pari-tests",
-        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -d warnings",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -d warnings",
         "cargo test --test pari_backend --features pari-tests",
         "skipping pari/gp backend integration tests",
         "never launches `qalc`, `gp`",
-        "the sympy, maxima, qalculate!, pari/gp, and gnu octave backends reject",
-        "corresponding maxima, qalculate!, pari/gp, or gnu octave diagnostic",
+        "the sympy, maxima, qalculate!, pari/gp, gnu octave, and julia backends reject",
+        "corresponding maxima, qalculate!, pari/gp, gnu octave, or julia diagnostic",
         "gp -f -q",
         "repl",
     ] {
@@ -2045,11 +2135,12 @@ fn guide_documents_gnu_octave_limits_and_test_commands() {
         "dot(u, v)",
         "never shells out to sympy",
         "cargo test --features octave-tests",
-        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -d warnings",
+        "cargo test --features julia-tests",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -d warnings",
         "cargo test --test octave_backend --features octave-tests",
         "skipping gnu octave backend integration tests",
-        "never launches `qalc`, `gp`, `octave-cli`",
+        "never launches `qalc`, `gp`, `octave-cli`, `julia`",
     ] {
         assert!(
             backends.contains(&normalize(needle)),
@@ -2083,13 +2174,14 @@ fn guide_documents_gnu_octave_limits_and_test_commands() {
         "src/cas/worker/octave_worker.py",
         "`[discovery.target]` manifest metadata",
         "cargo test --features octave-tests",
-        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -d warnings",
+        "cargo test --features julia-tests",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -d warnings",
         "cargo test --test octave_backend --features octave-tests",
         "skipping gnu octave backend integration tests",
-        "never launches `qalc`, `gp`, `octave-cli`",
-        "the sympy, maxima, qalculate!, pari/gp, and gnu octave backends reject",
-        "corresponding maxima, qalculate!, pari/gp, or gnu octave diagnostic",
+        "never launches `qalc`, `gp`, `octave-cli`, `julia`",
+        "the sympy, maxima, qalculate!, pari/gp, gnu octave, and julia backends reject",
+        "corresponding maxima, qalculate!, pari/gp, gnu octave, or julia diagnostic",
         "transpose([1, 2, 3])",
         "never shells out to sympy",
     ] {
@@ -2206,6 +2298,216 @@ fn guide_gnu_octave_lowering_examples_match_actual_lowering() {
 }
 
 #[test]
+fn guide_documents_julia_limits_and_test_commands() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    let readme_raw = include_str!("../../README.md");
+    let readme = normalize(&readme_raw.to_lowercase());
+    let backends = normalize(&include_str!("../../docs/guide/backends.md").to_lowercase());
+    for needle in [
+        "julia limitations",
+        "julia supports:",
+        "julia does not support:",
+        "seventh local backend",
+        "julia --version",
+        "julia` and `/usr/bin/julia",
+        "failed to find a julia interpreter",
+        "unsupported by julia backend: plots",
+        "julia not found — check settings",
+        "julia error — check settings",
+        "physical constants are unavailable in the julia backend; select sagemath in settings for physical constants.",
+        "no stale sage, scipy, or qalculate! rows",
+        "localcas_julia_path",
+        "localcas_julia_version",
+        "localcas_julia_timeout_ms",
+        "default `5000` ms",
+        "julia_path",
+        "julia executable",
+        "copy julia",
+        "julia code:",
+        "src/cas/manifests/julia.toml",
+        "src/cas/worker/julia_worker.py",
+        "lowering = \"manifest\"",
+        "exact_divide_operator = \"//\"",
+        "[1 2; 3 4]",
+        "factorial(big(5))",
+        "base julia stdlib",
+        "no package installs",
+        "no network access",
+        "cargo test --features julia-tests",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -d warnings",
+        "cargo test --test julia_backend --features julia-tests",
+        "skipping julia backend integration tests",
+        "never launches `qalc`, `gp`, `octave-cli`, `julia`",
+    ] {
+        assert!(
+            backends.contains(&normalize(needle)),
+            "backends guide missing Julia documentation needle {needle:?}"
+        );
+    }
+
+    for needle in [
+        "julia limitations",
+        "what works on julia",
+        "julia maps `pi`",
+        "physical constants are unavailable in the julia backend; select sagemath in settings for physical constants.",
+        "no stale sage, scipy, or qalculate! rows",
+        "localcas_julia_path",
+        "localcas_julia_version",
+        "localcas_julia_timeout_ms",
+        "5000",
+        "julia_path",
+        "julia executable",
+        "`julia --version`",
+        "`julia` and `/usr/bin/julia`",
+        "● julia 1.12.3",
+        "● julia <version>",
+        "julia not found — check settings",
+        "julia error — check settings",
+        "julia spawn failures report `julia error — check settings`",
+        "failed to find a julia interpreter",
+        "copy julia",
+        "julia code:",
+        "src/cas/manifests/julia.toml",
+        "src/cas/worker/julia_worker.py",
+        "`[discovery.target]` manifest metadata",
+        "exact_divide_operator = \"//\"",
+        "factorial(big(5))",
+        "gamma",
+        "erf",
+        "rref",
+        "eigenvectors",
+        "charpoly",
+        "base julia stdlib",
+        "no package installs",
+        "no network access",
+        "cargo test --features julia-tests",
+        "sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -d warnings",
+        "cargo test --test julia_backend --features julia-tests",
+        "skipping julia backend integration tests",
+        "never launches `qalc`, `gp`, `octave-cli`, `julia`",
+        "the sympy, maxima, qalculate!, pari/gp, gnu octave, and julia backends reject",
+        "corresponding maxima, qalculate!, pari/gp, gnu octave, or julia diagnostic",
+    ] {
+        assert!(
+            readme.contains(&normalize(needle)),
+            "README missing Julia documentation needle {needle:?}"
+        );
+    }
+
+    let mut all_docs = String::from(readme_raw);
+    for source in GUIDE_SOURCES {
+        all_docs.push_str(source.markdown);
+    }
+    for entry in crate::help::all_entries() {
+        all_docs.push_str(entry.summary);
+        all_docs.push_str(entry.note.unwrap_or_default());
+    }
+    let all_docs = normalize(&all_docs.to_lowercase());
+    for stale in [
+        "julia supports symbolic",
+        "julia supports calculus",
+        "julia supports solving equations",
+        "julia supports units",
+        "julia supports physical constants",
+        "julia supports plots",
+        "julia supports raw",
+        "julia supports ode",
+        "julia supports pde",
+        "julia supports transforms",
+        "julia supports steps",
+        "julia supports named sage constants",
+        "julia is the default backend",
+        "julia is the only backend",
+        "all six built-in backends",
+        "six built-in backends",
+        "six built-ins first",
+        "after the six built-ins",
+    ] {
+        assert!(
+            !all_docs.contains(stale),
+            "README, guides, or Help contain stale Julia/six-backend claim {stale:?}"
+        );
+    }
+
+    for source in GUIDE_SOURCES {
+        let doc = normalize(&source.markdown.to_lowercase());
+        assert!(
+            doc.contains("julia"),
+            "{} must mention Julia backend selection, limits, or commands",
+            source.path
+        );
+        assert!(
+            doc.contains("settings") || doc.contains("backend"),
+            "{} must mention backend selection",
+            source.path
+        );
+    }
+}
+
+#[test]
+fn guide_julia_lowering_examples_match_actual_lowering() {
+    let lowering = crate::cas::ManifestLowering::new(
+        crate::cas::load_manifest(crate::cas::JULIA_MANIFEST_TOML)
+            .expect("Julia manifest validates"),
+    );
+    let cases = [
+        (
+            "docs/guide/backends.md",
+            include_str!("../../docs/guide/backends.md"),
+            vec![
+                ("2x + 3", "2*x+3"),
+                ("1/3", "1//3"),
+                ("[1, 2, 3]", "[1, 2, 3]"),
+                ("[[1, 2], [3, 4]]", "[1 2; 3 4]"),
+                ("[1, 2; 3, 4]", "[1 2; 3 4]"),
+                ("det([1,2;3,4])", "det([1 2; 3 4])"),
+                ("inverse([1,2;3,4])", "inv([1 2; 3 4])"),
+                ("eigenvalues([1,2;3,4])", "eigvals([1 2; 3 4])"),
+                ("trace([1,2;3,4])", "tr([1 2; 3 4])"),
+                ("polar(2, pi/3)", "((2)*exp(im*(pi/3)))"),
+                ("rect(2, pi/3)", "((2)*cos(pi/3)+im*(2)*sin(pi/3))"),
+                ("factorial(5)", "factorial(big(5))"),
+            ],
+        ),
+        (
+            "docs/guide/vectors-matrices.md",
+            include_str!("../../docs/guide/vectors-matrices.md"),
+            vec![("[1,2;3,4]", "[1 2; 3 4]")],
+        ),
+        (
+            "docs/guide/getting-started.md",
+            include_str!("../../docs/guide/getting-started.md"),
+            vec![
+                ("2x + 3", "2*x+3"),
+                ("1/3", "1//3"),
+                ("[1, 2, 3]", "[1, 2, 3]"),
+                ("[[1, 2], [3, 4]]", "[1 2; 3 4]"),
+                ("det([1,2;3,4])", "det([1 2; 3 4])"),
+                ("polar(2, pi/3)", "((2)*exp(im*(pi/3)))"),
+                ("factorial(5)", "factorial(big(5))"),
+            ],
+        ),
+    ];
+    for (path, doc, examples) in cases {
+        for (input, expected) in examples {
+            let lowered = lowering
+                .lower(input)
+                .unwrap_or_else(|diagnostics| panic!("{input}: {diagnostics:?}"));
+            assert_eq!(lowered.code, expected, "{path}: lowering {input}");
+            assert!(
+                doc.contains(&format!("`{expected}`")),
+                "{path} is missing exact lowered Julia example `{expected}`"
+            );
+        }
+    }
+}
+
+#[test]
 fn docs_document_manifest_v2_runtime_and_reject_stale_v1_claims() {
     fn normalize(text: &str) -> String {
         text.split_whitespace()
@@ -2236,6 +2538,8 @@ fn docs_document_manifest_v2_runtime_and_reject_stale_v1_claims() {
         "json-lines",
         "builtin_adapter",
         "lowering = \"manifest\"",
+        "src/cas/manifests/julia.toml",
+        "src/cas/worker/julia_worker.py",
         "per-file errors",
         "no manifest result-normalization rules",
         "no shell interpolation",

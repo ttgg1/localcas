@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-27
-- Scope: issue #77, multiple CAS backends (updated for Maxima in issue #95, Qalculate! in issue #96, PARI/GP in issue #97, GNU Octave in issue #98 via the manifest engine, manifest-driven generic backends in issue #104, and the Settings backend dropdown/discovery UI)
+- Scope: issue #77, multiple CAS backends (updated for Maxima in issue #95, Qalculate! in issue #96, PARI/GP in issue #97, GNU Octave in issue #98 via the manifest engine, manifest-driven generic backends in issue #104, Julia in issue #108 via the manifest engine, and the Settings backend dropdown/discovery UI)
 
 ## Context
 
@@ -15,7 +15,9 @@ that a partial backend supports features it cannot evaluate. A third backend
 and honest-subset rules. A sixth backend (GNU Octave) proves the same honest
 subset contract can be delivered entirely through the manifest engine and a
 proxy script without a hardcoded `BackendId` variant or per-backend Rust
-lowering module.
+lowering module; a seventh backend (Julia) extends the same manifest+adapter
+approach with exact-rational division, space-separated matrix literals,
+combinatorics, and base-Julia-stdlib runtime constraints.
 
 Issue #104 turns the TOML manifest from a metadata seam into the runtime
 backend-definition engine while preserving every built-in backend's existing
@@ -39,7 +41,10 @@ changes, and built-in manifests remain canonical examples.
   ids, including the built-in GNU Octave manifest id `octave` with display name
   `GNU Octave`, code label `Octave`, error label `GNU Octave error`, raw code
   label `raw Octave code`, thread prefix `octave`, and override key
-  `octave_path`). `Sage` is the default.
+  `octave_path`; and the built-in Julia manifest id `julia` with display name
+  `Julia`, code label `Julia`, error label `Julia error`, raw code label
+  `raw Julia code`, thread prefix `julia`, raw prefix `julia:`, and override
+  key `julia_path`). `Sage` is the default.
 - `BackendDescriptor` pairs an id with its display name and capability table.
 - `BackendCapabilities` is the declarative source of truth for feature support
   and cancellation strategy.
@@ -150,6 +155,48 @@ The built-in backends are:
   Qalculate! rows. Output is normalized to friendly text/LaTeX without Octave
   syntax leaks, and errors are structured `GNU Octave error: ...` messages
   while the worker survives.
+- **Julia**: seventh local backend declared by the built-in schema v2 manifest
+  `src/cas/manifests/julia.toml` (`julia`, loaded as
+  `BackendId::Custom("julia")`, with no new `BackendId` enum variant,
+  hardcoded Settings/status/UI branches, or per-backend Rust lowering module).
+  It uses generic `lowering = "manifest"` with
+  `exact_divide_operator = "//"` for statically exact integer/rational
+  division and an embedded stdlib Python 3 proxy worker,
+  `src/cas/worker/julia_worker.py`, over a persistent base-stdlib `julia`
+  process (`--startup-file=no`, `--history-file=no`, `--quiet`, `--color=no`;
+  `LinearAlgebra` and `Base64` only, no package installs, no SymPy/Sage
+  shelling, no network access). It supports numeric evaluation, exact
+  rationals, matrices (space-separated cell literals such as `[1 2; 3 4]`,
+  `det`, `transpose`, `inverse`/`inv`, `rank`, `trace`/`tr`,
+  `eigenvalues`/`eigvals`), vectors (`[1, 2, 3]`, `dot`, `cross`, `norm`),
+  complex numbers and phasors (`i`/`I` lower to `im`, with `conj`, `real`,
+  `imag`, `angle`, `polar`, `rect`), combinatorics (`factorial(5)`/`5!` to
+  `factorial(big(5))`, `binom`/`choose` to `binomial(big(n), k)`; `gamma` is
+  unmapped), session assignments, and replay after cancel/restart
+  (`kill_and_replay`). It is an honest subset: symbolic evaluation, calculus,
+  solving equations, ODE/PDE solving, distributions, statistics, integral
+  transforms, units and conversions, physical constants catalog, plots, raw
+  backend code, and advanced Sage-only helpers are disabled and rejected
+  before worker dispatch with positioned Julia diagnostics naming SageMath
+  in Settings (examples: `unsupported by Julia backend: calculus; select
+  SageMath in Settings for calculus.` and `unsupported by Julia backend:
+  plots; select SageMath in Settings for plots.`). Unmapped functions
+  (`gamma`, `erf`, `rref`, `eigenvectors`, `charpoly`, `approx`, `simplify`,
+  `factor`, `expand`, vector calculus commands, and unknown names) fail in
+  lowering as `function ... is not mapped`; binary `log`/`ln` are rejected
+  and only unary `log(x)` is mapped. Matrix and vector result cards keep
+  `det`/`inverse`/`eigenvalues`/`transpose` next steps while scalar next
+  steps and **Convert to…** are hidden. Only basic constants `pi`, `e`
+  (`exp(1)`), `i`/`I` (`im`), and `inf`/`oo`/`infinity` (`Inf`) are mapped;
+  named Sage constants are not mapped. `[catalog] kind = "none"` returns an
+  unavailable constants response with the message `Physical constants are
+  unavailable in the Julia backend; select SageMath in Settings for physical
+  constants.` and shows no stale Sage, SciPy, or Qalculate! rows. Output is
+  normalized to friendly text/LaTeX without Julia wrappers/stacktraces or
+  syntax leaks (`pi` text `3.141592653589793` with `\pi` LaTeX, rationals
+  `a/b` / `\frac{a}{b}`, matrices `[1, 2; 3, 4]` / pmatrix, vectors
+  `[1, 2, 3]` / column pmatrix), and errors are structured `Julia error: ...`
+  messages while the worker survives.
 
 ### Capability metadata and gating
 
@@ -159,10 +206,14 @@ The built-in backends are:
 the feature booleans and cancellation strategy for the five core built-ins;
 the built-in GNU Octave manifest declares its capability booleans (numeric
 evaluation, matrices, vectors, complex numbers, session assignments, replay;
-no symbolic/calculus/solve/ODE/PDE/units/constants/plots/raw/advanced), which
-the registry converts into `BackendCapabilities`. `BackendFeature::ALL` and
+no symbolic/calculus/solve/ODE/PDE/units/constants/plots/raw/advanced), and the
+built-in Julia manifest declares its capability booleans (numeric evaluation,
+exact rationals, matrices, vectors, complex numbers, combinatorics, session
+assignments, replay; no symbolic/calculus/solve/ODE/PDE/distributions/
+statistics/transforms/units/constants/plots/raw/advanced), which the registry
+converts into `BackendCapabilities`. `BackendFeature::ALL` and
 `BackendFeature::label()` provide stable ordering and user-facing feature names.
-All six built-in backends use `CancellationStrategy::KillAndReplay`.
+All seven built-in backends use `CancellationStrategy::KillAndReplay`.
 
 `src/cas/features.rs` classifies parsed friendly input into required feature
 families and computes missing features against a capability table.
@@ -222,6 +273,23 @@ checks disable unsupported families before any worker call:
   backend manifest`, while wrong-arity calls produce
   `backend manifest error for GNU Octave` diagnostics. The generic engine
   emits no Octave syntax leaks, and the proxy owns result normalization.
+- Julia uses the generic `ManifestLowering` engine (`lowering = "manifest"`)
+  driven by `src/cas/manifests/julia.toml`. Expression/assignment and
+  integer/rational division work with `NumericEvaluation`/`ExactRationals`;
+  `exact_divide_operator = "//"` is used only when both operands are
+  statically exact (literal integers/rationals and arithmetic over them),
+  while decimals, calls, and identifiers keep floating `/`. Templates lower
+  constants (`pi` -> `pi`, `e` -> `exp(1)`, `i`/`I` -> `im`, `inf`/`oo`/
+  `infinity` -> `Inf`), operators, vectors (`[args]`), space-separated
+  matrices (`[1 2; 3 4]`), complex helpers, `polar`/`rect` with parentheses,
+  `det`/`transpose`/`inv`/`rank`/`tr`/`eigvals`/`dot`/`cross`/`norm`, and
+  arbitrary-precision combinatorics (`factorial(big(...))`,
+  `binomial(big(...), ...)`); unsupported families are rejected with
+  positioned Julia diagnostics naming SageMath in Settings, unmapped
+  functions fail with `unsupported by Julia backend: function ... is not
+  mapped in the backend manifest`, and wrong-arity calls produce `backend
+  manifest error for Julia` diagnostics. The generic engine emits no Julia
+  syntax leaks, and the proxy owns result normalization.
 
 The UI derives capability behavior from the active capability table instead
 of maintaining a separate hardcoded backend list: Settings shows a capability
@@ -229,8 +297,8 @@ summary, the Help panel shows an active-backend support note, unit picker and
 Convert-to surfaces show capability notes, next-step actions are filtered,
 quick fixes that need unavailable features are filtered, and result-card copy
 labels follow the entry's producing backend (`Copy Sage`, `Copy SymPy`,
-`Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, `Copy Octave`, or
-`Copy <custom code_label>` with raw custom id fallback when unavailable). Maxima's physical-constants capability is
+`Copy Maxima`, `Copy Qalculate`, `Copy PARI/GP`, `Copy Octave`, `Copy Julia`,
+or `Copy <custom code_label>` with raw custom id fallback when unavailable). Maxima's physical-constants capability is
 `false`; constants catalogs and pickers stay empty with a friendly Maxima
 unavailable note instead of leaking static Sage rows. Qalculate!'s physical
 constants use its built-in `Qalculate!` catalog (5 mathematical plus 19
@@ -251,7 +319,15 @@ ODE/PDE solving, combinatorics, probability distributions, statistics, integral
 transforms, units and conversions, physical constants catalog, plots, raw
 backend code, and advanced Sage-only helpers, while its supported families
 (numeric evaluation, matrices, vectors, complex numbers, session assignments,
-replay) remain available.
+replay) remain available. Julia's manifest capability table drives the same
+capability summary, Help active-backend note, capability gating, picker notes,
+next-step filtering, and copy labels (`Copy Julia`); its unavailable features
+list covers symbolic evaluation, calculus, solving equations, ODE/PDE solving,
+probability distributions, statistics, integral transforms, units and
+conversions, physical constants catalog, plots, raw backend code, and advanced
+Sage-only helpers, while its supported families (numeric evaluation, exact
+rationals, matrices, vectors, complex numbers, combinatorics, session
+assignments, replay) remain available.
 
 ### Worker runtime and lifecycle
 
@@ -267,7 +343,8 @@ adapt the SymPy backend; `src/cas/maxima.rs` and
 and `src/cas/worker/qalculate_worker.py` adapt the Qalculate! backend;
 `src/cas/pari_gp.rs` and `src/cas/worker/pari_gp_worker.py` adapt the PARI/GP
 backend; and the generic manifest runtime launch path spawns the GNU Octave
-manifest's embedded `src/cas/worker/octave_worker.py` proxy.
+manifest's embedded `src/cas/worker/octave_worker.py` proxy and the Julia
+manifest's embedded `src/cas/worker/julia_worker.py` proxy.
 
 - Interpreter discovery probes the optional Settings override first, then the
   backend's ordered candidates. Sage probes
@@ -299,20 +376,30 @@ manifest's embedded `src/cas/worker/octave_worker.py` proxy.
   then probes `python3`, `python`, and `/usr/bin/python` for the stdlib Python
   3 proxy; `LOCALCAS_OCTAVE_PATH` and `LOCALCAS_OCTAVE_VERSION` pass the
   validated executable/version to the proxy and `LOCALCAS_OCTAVE_TIMEOUT_MS`
-  overrides the per-evaluation timeout (default `5000` ms). Executable
-  validation is declared in manifest `[discovery.target]` metadata; missing or
-  invalid discovery reports `failed to find a GNU Octave interpreter` and
-  `GNU Octave not found — check Settings`.
+  overrides the per-evaluation timeout (default `5000` ms). Julia validates
+  **Julia executable** (`julia_path` override or `LOCALCAS_JULIA_PATH`, else
+  `julia` and `/usr/bin/julia`) with `julia --version` and the lowercase
+  `julia` stdout marker, reporting `Julia <version>` (for example
+  `Julia 1.12.3`), then probes `python3`, `python`, and `/usr/bin/python` for
+  the stdlib Python 3 proxy; `LOCALCAS_JULIA_PATH` and
+  `LOCALCAS_JULIA_VERSION` pass the validated executable/version to the
+  proxy and `LOCALCAS_JULIA_TIMEOUT_MS` overrides the per-evaluation timeout
+  (default `5000` ms). Executable validation is declared in manifest
+  `[discovery.target]` metadata; missing or invalid discovery reports
+  `failed to find a GNU Octave interpreter` / `GNU Octave not found — check
+  Settings` and `failed to find a Julia interpreter` / `Julia not found —
+  check Settings`.
 - Startup reports `Starting`, then `Ready` with a version or `Error` with
   details. The header status pill shows `Starting…`, `Restarting…`,
   `● SageMath <version>` / `● SymPy <version>` / `● Maxima <version>` /
-  `● Qalculate! <version>` / `● PARI/GP <version>` / `● GNU Octave <version>`
-  (for example `● PARI/GP 2.19.1` or `● GNU Octave 11.3.0`),
-  `<backend> not found — check Settings` for discovery/missing-interpreter
-  failures (including `failed to find a PARI/GP interpreter` and `failed to
-  find a GNU Octave interpreter`; PARI/GP and GNU Octave spawn failures
-  surface as `PARI/GP error — check Settings` and `GNU Octave error — check
-  Settings`), or
+  `● Qalculate! <version>` / `● PARI/GP <version>` / `● GNU Octave <version>` /
+  `● Julia <version>` (for example `● PARI/GP 2.19.1`, `● GNU Octave 11.3.0`,
+  or `● Julia 1.12.3`), `<backend> not found — check Settings` for
+  discovery/missing-interpreter failures (including `failed to find a PARI/GP
+  interpreter`, `failed to find a GNU Octave interpreter`, and `failed to find
+  a Julia interpreter`; PARI/GP, GNU Octave, and Julia spawn failures surface
+  as `PARI/GP error — check Settings`, `GNU Octave error — check Settings`,
+  and `Julia error — check Settings`), or
   `<backend> error — check Settings` for other errors; full details appear in
   the tooltip and Settings dialog.
 - Cancellation kills the worker and restarts it, replaying recorded
@@ -388,6 +475,29 @@ manifest's embedded `src/cas/worker/octave_worker.py` proxy.
   `ok:true, available:false` with empty entries and the friendly `Physical
   constants are unavailable in the GNU Octave backend; select SageMath in
   Settings for physical constants.` message.
+- The Julia worker is a stdlib-only Python 3 proxy that owns one persistent
+  base-stdlib `julia` child process (`--startup-file=no`, `--history-file=no`,
+  `--quiet`, `--color=no`) with a generated driver script in a temporary
+  directory, preserving inherited `HOME`/`PATH`, forcing
+  `JULIA_LOAD_PATH=@stdlib`, `JULIA_NUM_THREADS=1`, and
+  `JULIA_PKG_OFFLINE=true`, and using only `LinearAlgebra` and `Base64` with no
+  package installs, no SymPy/Sage shelling, and no network access. The Julia
+  driver validates protocol input/code/AST, rejects dangerous identifiers and
+  raw/plot/unknown requests with structured `UnsupportedCapability` errors
+  naming Julia and SageMath in Settings, transports typed values in a base64
+  JSON envelope, and keeps the persistent session alive across parse/eval
+  errors. The proxy enforces `LOCALCAS_JULIA_TIMEOUT_MS` (default `5000` ms),
+  cleans up the process group/`PR_SET_PDEATHSIG`, kills/restarts on timeout or
+  unexpected exit, replays recorded successful assignments in order (failed
+  assignments are not recorded; strict replay failure starts a clean session
+  and reports a structured `ReplayError`), and returns `Timeout`/`Julia error`
+  messages. Its output normalization covers integers, exact rationals
+  (`1//1` -> `1`), floats, `Inf`/`NaN`, complex values, vectors, matrices,
+  `pi` (`3.141592653589793` text, `\pi` LaTeX), assignment display, and
+  wrapper/stacktrace cleanup. Its constants response is `ok:true,
+  available:false`, empty entries, and the friendly `Physical constants are
+  unavailable in the Julia backend; select SageMath in Settings for physical
+  constants.` message.
 
 ### Lowering seam
 
@@ -403,16 +513,16 @@ Issue #104 replaces the metadata-only schema v1 seam with schema version 2 and
 promotes it to the production backend-definition and runtime path.
 `src/cas/manifest.rs` defines the pure offline schema, validation, directory
 loader, and generic `ManifestLowering` engine. `src/cas/registry.rs` loads the
-six built-ins plus user manifests from `<config_dir>/manifests` (standard
+seven built-ins plus user manifests from `<config_dir>/manifests` (standard
 `$XDG_CONFIG_HOME/localcas/manifests` when using the XDG config directory).
 Built-in manifests under `src/cas/manifests/` are canonical schema v2 examples,
-including `octave.toml` for GNU Octave.
+including `octave.toml` for GNU Octave and `julia.toml` for Julia.
 
 - **Dynamic identity and metadata**: `BackendId` remains `Copy` and keeps the
   five core built-in variants; `BackendId::Custom(&'static str)` stores an
   interned validated lowercase `[a-z0-9_]+` slug (1-48 characters), including
-  the built-in manifest id `octave` for GNU Octave. Built-in ids are
-  reserved. `[backend]` declares `id`, `display_name`, `code_label`,
+  the built-in manifest id `octave` for GNU Octave and `julia` for Julia.
+  Built-in ids are reserved. `[backend]` declares `id`, `display_name`, `code_label`,
   `error_label`, `raw_code_label`, `thread_prefix`, `override_key`, and
   optional `override_env`. `override_env` is the Python interpreter env
   fallback in `python_probe` without a target, or must match
@@ -433,10 +543,11 @@ including `octave.toml` for GNU Octave.
   `override_error`, and `command_label`, plus bounded `version_regex`,
   `startup_error`, and `probe_timeout_secs` (default `5`). Generic version
   extraction and env binding drive Maxima (`maxima --version`), Qalculate!
-  (`qalc --version`), PARI/GP (`gp --version`), and GNU Octave (`octave-cli
+  (`qalc --version`), PARI/GP (`gp --version`), GNU Octave (`octave-cli
   --version`, `GNU Octave` marker, `LOCALCAS_OCTAVE_PATH`/
-  `LOCALCAS_OCTAVE_VERSION`) target validation instead of per-backend Rust
-  discovery hooks; the generic runtime still preserves the legacy error/status
+  `LOCALCAS_OCTAVE_VERSION`), and Julia (`julia --version`, lowercase `julia`
+  stdout marker, `LOCALCAS_JULIA_PATH`/`LOCALCAS_JULIA_VERSION`) target
+  validation instead of per-backend Rust discovery hooks; the generic runtime still preserves the legacy error/status
   messages. Direct manifests may declare target validation
   and env bindings, and otherwise launch a declared script or command without
   interpreter probing; direct discovery rejects embedded Python scripts and
@@ -506,13 +617,19 @@ including `octave.toml` for GNU Octave.
   metadata remains built-in with no manifest units catalog or external units
   file. Manifest dispatch reads `lowering`:
   - `lowering = "manifest"` (default) is the generic production lowering
-    engine for custom manifests and the built-in GNU Octave manifest. It lowers
+    engine for custom manifests and the built-in GNU Octave and Julia
+    manifests. It lowers
     the full supported AST through templates with capability checks before
     emission, positioned diagnostics, unknown-function/unit diagnostics, and
     missing-template diagnostics naming the manifest/construct. Numeric-only
     manifests may support `numeric_evaluation` without `symbolic_evaluation` or
     `exact_rationals`: expression/assignment and integer/division literals are
     allowed, while constant declarations still require `symbolic_evaluation`.
+    Optional `[syntax] exact_divide_operator` (default = `divide_operator`;
+    Julia uses `"//"`) emits exact division for statically exact operands
+    only when the manifest capability `exact_rationals` is enabled. Matrix
+    row/cell separators are validated template text; Julia uses `; ` rows and
+    a single-space cell separator because Julia matrix literals reject commas.
   - `lowering = "builtin_adapter"` plus `adapter = "sage" | "sympy" | "maxima"
     | "qalculate" | "pari_gp"` is the documented transitional escape hatch
     used only by the five core built-in manifests. Validation restricts it to a
@@ -521,7 +638,7 @@ including `octave.toml` for GNU Octave.
     `QalculateLowering`, `PariGpLowering`), preserving complex quirks such as
     arity-dependent rewrites, `block([var], ...)` localization, and
     Qalculate!/PARI/GP identifier/unit/transcendental validation. GNU Octave
-    does not use this escape hatch (it runs `lowering = "manifest"`). Built-in
+    and Julia do not use this escape hatch (they run `lowering = "manifest"`). Built-in
     manifests still declare capability metadata and syntax templates as
     canonical examples; custom manifests cannot use this escape hatch.
 - **Validation, loading, and security**: unknown keys at every level are
@@ -557,9 +674,9 @@ including `octave.toml` for GNU Octave.
 `LocalCasApp` owns a `BackendRegistry` loaded from built-ins plus the user
 manifest directory. `Settings` (`src/app/state.rs`) persists `backend` (a
 built-in id such as `"sage"`/`"sympy"`/`"maxima"`/`"qalculate"`/`"pari_gp"`/
-`"octave"` or a valid custom slug such as `"toy_fixture"`) and
+`"octave"`/`"julia"` or a valid custom slug such as `"toy_fixture"`) and
 `backend_overrides`, a `BTreeMap<String, String>` keyed by manifest
-`override_key` (for example `octave_path`). Legacy
+`override_key` (for example `octave_path` or `julia_path`). Legacy
 `sage_python`, `sympy_python`, `maxima_path`, `qalc_path`, and `gp_path`
 fields remain serde/default for migration and are mirrored to/from the map;
 blank overrides normalize to absent. Missing `backend` or an unrepresentable
@@ -598,8 +715,9 @@ drafts. Loading errors from user manifests are surfaced in the header,
 Settings, and Help without blocking built-ins.
 
 `HistoryEntry` persists `backend` per entry. Built-in provenance labels remain
-`Sage`, `SymPy`, `Maxima`, `Qalculate`, `PARI/GP`, and `GNU Octave` (copy label
-`Copy Octave`, Desk tooltip `Octave code:`); custom entries use
+`Sage`, `SymPy`, `Maxima`, `Qalculate`, `PARI/GP`, `GNU Octave`, and `Julia`
+(copy labels `Copy Octave` and `Copy Julia`, Desk tooltips `Octave code:`
+and `Julia code:`); custom entries use
 manifest metadata (`display_name`, `code_label`, `error_label`) and fall back
 to the raw custom id when the manifest is unavailable. Unknown/removed custom
 ids deserialize permissively and remain readable, selectable, and copyable
@@ -639,10 +757,12 @@ require restart. Runtime physical constants are read from the active SageMath/Sy
 interpreter's installed `scipy.constants` database when available; no SciPy
 values are fetched or hardcoded. Qalculate! uses its curated built-in catalog
 metadata in Rust (no network, no runtime SciPy load, no Sage/SciPy rows).
-Maxima, PARI/GP, and GNU Octave have no physical-constants database or catalog
-entries; PARI/GP's and GNU Octave's workers return unavailable empty constants
-responses and the app shows their friendly unavailable notes with no stale
-rows. Missing SciPy
+Maxima, PARI/GP, GNU Octave, and Julia have no physical-constants database or
+catalog entries; PARI/GP's, GNU Octave's, and Julia's workers return
+unavailable empty constants responses and the app shows their friendly
+unavailable notes with no stale rows. Julia also uses only base Julia stdlib
+with package installs disabled (`JULIA_PKG_OFFLINE=true`, `JULIA_LOAD_PATH=@stdlib`)
+and no network access. Missing SciPy
 gives a friendly unavailable message naming the active backend's Python and
 keeps static mathematical constants usable on SageMath/SymPy. The only existing caveats remain optional external export
 tools (`pandoc`/`typst`, including custom templates that import packages) and
@@ -673,9 +793,14 @@ installation scripts.
   covered by gated `octave-tests` integration tests when `octave-cli` and a
   Python 3 proxy are available. The default fast suite never launches
   `octave-cli`.
-- Unsupported SymPy, Maxima, Qalculate!, PARI/GP, or GNU Octave input fails
-  before worker dispatch with a clear diagnostic naming the feature and the
-  SageMath remediation.
+- Julia support is delivered through the same generic manifest engine and an
+  embedded base-stdlib proxy script, testable in the default suite for
+  lowering/capability/manifest/UI behavior without launching `julia`, and
+  covered by gated `julia-tests` integration tests when `julia` and a Python 3
+  proxy are available. The default fast suite never launches `julia`.
+- Unsupported SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, or Julia input
+  fails before worker dispatch with a clear diagnostic naming the feature and
+  the SageMath remediation.
 - Backend definitions, capabilities, runtime launch metadata, catalogs, and
   manifest-mode lowering are dynamically driven by loaded TOML manifests.
   Custom backends can be added from `$XDG_CONFIG_HOME/localcas/manifests`
@@ -699,4 +824,9 @@ installation scripts.
   Octave numeric-only lowering has no symbolic/calculus/SymPy fallback; its
   proxy enforces single-line code, token/identifier allow-lists, unary `log`,
   column-vector semantics (`transpose([...])`, explicit `dot(u, v)`), and
-  timeout/restart/replay behavior.
+  timeout/restart/replay behavior. Julia likewise has no symbolic/calculus/
+  SymPy fallback; its proxy/driver enforce a strict AST and token/identifier
+  allow-list, exact rational division only for statically exact operands,
+  space-separated matrix cell literals, base-stdlib-only child environment
+  (`JULIA_LOAD_PATH=@stdlib`, `JULIA_PKG_OFFLINE=true`), timeout/restart/replay,
+  and no network/package installs.

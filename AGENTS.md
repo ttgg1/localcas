@@ -25,7 +25,7 @@ Single-context layout: root `GLOSSARY.md` and `docs/adr/` when they exist. See `
 Backend definitions are TOML manifests validated by `src/cas/manifest.rs`
 (`SCHEMA_VERSION = 2`, strict unknown-key rejection with TOML path and
 line/column diagnostics). The canonical built-in manifests live in
-`src/cas/manifests/{sage,sympy,maxima,qalculate,pari_gp,octave}.toml`. The
+`src/cas/manifests/{sage,sympy,maxima,qalculate,pari_gp,octave,julia}.toml`. The
 GNU Octave built-in is manifest id `octave` loaded as `BackendId::Custom("octave")`
 with `lowering = "manifest"` and embedded proxy `src/cas/worker/octave_worker.py`
 (no hardcoded `BackendId` variant, UI branch, or per-backend Rust lowering
@@ -41,7 +41,27 @@ vectors, complex numbers, session assignments, and replay; no symbolic
 evaluation, exact rationals, calculus, solve, ODE/PDE, combinatorics,
 distributions, statistics, transforms, units/conversions, physical constants,
 plots, raw code, or advanced helpers; `[catalog] kind = "none"` returns the
-friendly GNU Octave unavailable note with no stale rows.
+friendly GNU Octave unavailable note with no stale rows. The Julia built-in is
+manifest id `julia` loaded as `BackendId::Custom("julia")` with
+`lowering = "manifest"` and embedded proxy `src/cas/worker/julia_worker.py`
+(no hardcoded `BackendId` variant, UI branch, or per-backend Rust lowering
+module). Its discovery uses Python 3 probe candidates plus `[discovery.target]`
+`julia --version` validation (lowercase `julia` stdout marker, version
+`Julia 1.12.3`-style), override key `julia_path`,
+`LOCALCAS_JULIA_PATH`/`LOCALCAS_JULIA_VERSION`, and the proxy enforces
+`LOCALCAS_JULIA_TIMEOUT_MS` (default `5000` ms) with kill/restart/replay. It
+uses only base Julia stdlib (`LinearAlgebra`, `Base64`) with
+`JULIA_LOAD_PATH=@stdlib`, `JULIA_NUM_THREADS=1`, `JULIA_PKG_OFFLINE=true`, no
+package installs, and no network access. Capabilities are honest: numeric
+evaluation, exact rationals (statically exact `/` lowers to `//`),
+matrices (space-separated cell literals), vectors, complex numbers,
+combinatorics (`factorial(big(...))`/`binomial(big(...), ...)`), session
+assignments, and replay; no symbolic evaluation, calculus, solve, ODE/PDE,
+distributions, statistics, transforms, units/conversions, physical constants,
+plots, raw code (`julia:` prefix reserved but rejected), or advanced helpers;
+`[catalog] kind = "none"` returns the friendly Julia unavailable note with no
+stale rows. Julia `gamma`/`erf`/`rref`/`eigenvectors`/`charpoly` and vector
+calculus calls are unmapped and rejected in lowering.
 
 - **Runtime roles**: `src/cas/registry.rs` loads built-ins plus user manifests
   from `$XDG_CONFIG_HOME/localcas/manifests` (`config_dir()/manifests`, sorted
@@ -49,8 +69,9 @@ friendly GNU Octave unavailable note with no stale rows.
   provides generic discovery, launch specs, and `BackendHandle` construction;
   `src/cas/worker.rs` is the shared JSON-lines supervisor.
   `src/cas/manifest.rs`/`src/cas/lowering.rs` dispatch lowering by manifest
-  `[syntax]` mode: custom manifests and the built-in GNU Octave manifest use
-  the generic `manifest` engine, while the five core built-ins explicitly use
+  `[syntax]` mode: custom manifests and the built-in GNU Octave and Julia
+  manifests use the generic `manifest` engine, while the five core built-ins
+  explicitly use
   `lowering = "builtin_adapter"` with an adapter matching their built-in id as
   a documented transitional escape hatch for complex built-in lowering/
   normalization quirks.
@@ -100,9 +121,10 @@ friendly GNU Octave unavailable note with no stale rows.
 
 - **Settings selector**: `src/app/chrome.rs` renders the **CAS backend** dropdown
   (`egui::ComboBox`, stable id `localcas_settings_cas_backend`) from
-  `BackendRegistry.manifests()` in registry order (six built-ins: `sage`,
+  `BackendRegistry.manifests()` in registry order (seven built-ins: `sage`,
   `sympy`, `maxima`, `qalculate`, `pari_gp`, then the built-in GNU Octave
-  manifest `octave`; then user manifests sorted by file name). Options are `label — status` with
+  manifest `octave` and Julia manifest `julia`; then user manifests sorted by
+  file name). Options are `label — status` with
   `Checking…`, `Available`, the discovered version, or `Unavailable`; hover
   tooltips show full detail/error, the selected detail line below shows
   `version — detail`/`Available — detail`/`Unavailable — <error>`/`Checking…`,
@@ -129,21 +151,21 @@ friendly GNU Octave unavailable note with no stale rows.
 
 ## Build and test
 
-Fast default suite (routine development; does not launch real Sage, SymPy, Maxima, Qalculate!, PARI/GP `gp`, or GNU Octave `octave-cli`):
+Fast default suite (routine development; does not launch real Sage, SymPy, Maxima, Qalculate!, PARI/GP `gp`, GNU Octave `octave-cli`, or Julia `julia`):
 
 - `cargo build`
 - `cargo test`
 - `cargo fmt --all -- --check`
 - `cargo clippy --all-targets -- -D warnings`
 
-Full suite (real Sage, SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave integration tests; required before commit/merge/PR —
+Full suite (real Sage, SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia integration tests; required before commit/merge/PR —
 interpreter startup dominates test time, so the default `cargo test` gates the
 `worker_protocol` and `sage_bridge` targets behind `sage-tests`,
 `sympy_backend` behind `sympy-tests`, `maxima_backend` behind
 `maxima-tests`, `qalculate_backend` behind `qalculate-tests`,
-`pari_backend` behind `pari-tests`, and `octave_backend` behind
-`octave-tests`; the default fast suite never launches `qalc`, `gp`, or
-`octave-cli`):
+`pari_backend` behind `pari-tests`, `octave_backend` behind
+`octave-tests`, and `julia_backend` behind `julia-tests`; the default fast
+suite never launches `qalc`, `gp`, `octave-cli`, or `julia`):
 
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features sage-tests`
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features sympy-tests`
@@ -151,11 +173,12 @@ interpreter startup dominates test time, so the default `cargo test` gates the
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features qalculate-tests`
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features pari-tests`
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features octave-tests`
-- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features julia-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests`
 - `cargo fmt --all -- --check`
-- `cargo clippy --all-targets --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -D warnings`
+- `cargo clippy --all-targets --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -D warnings`
 
-Targeted real-Sage, SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave runs:
+Targeted real-Sage, SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia runs:
 
 - `cargo test --offline --test worker_protocol --features sage-tests`
 - `cargo test --offline --test sage_bridge --features sage-tests`
@@ -164,6 +187,7 @@ Targeted real-Sage, SymPy, Maxima, Qalculate!, PARI/GP, and GNU Octave runs:
 - `cargo test --offline --test qalculate_backend --features qalculate-tests`
 - `cargo test --offline --test pari_backend --features pari-tests`
 - `cargo test --offline --test octave_backend --features octave-tests`
+- `cargo test --offline --test julia_backend --features julia-tests`
 
 ## Execution pipeline
 

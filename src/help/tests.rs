@@ -4933,6 +4933,10 @@ fn documented_capability_table_matches_backend_capabilities() {
         .expect("GNU Octave manifest validates")
         .capabilities
         .to_backend_capabilities(crate::cas::BackendId::custom("octave").expect("octave id"));
+    let julia = crate::cas::load_manifest(crate::cas::JULIA_MANIFEST_TOML)
+        .expect("Julia manifest validates")
+        .capabilities
+        .to_backend_capabilities(crate::cas::BackendId::custom("julia").expect("julia id"));
     let mut seen = HashSet::new();
     for line in body.lines() {
         let line = line.trim();
@@ -4943,7 +4947,7 @@ fn documented_capability_table_matches_backend_capabilities() {
             continue;
         }
         let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
-        assert_eq!(cells.len(), 7, "capability row must have 7 columns: {line}");
+        assert_eq!(cells.len(), 8, "capability row must have 8 columns: {line}");
         let feature = BackendFeature::ALL
             .iter()
             .copied()
@@ -4980,13 +4984,19 @@ fn documented_capability_table_matches_backend_capabilities() {
             octave.supports(feature),
             "GNU Octave support drifts from the built-in Octave manifest for {feature:?}"
         );
+        assert_eq!(
+            cells[7] == "yes",
+            julia.supports(feature),
+            "Julia support drifts from the built-in Julia manifest for {feature:?}"
+        );
         assert!(
             matches!(cells[1], "yes" | "no")
                 && matches!(cells[2], "yes" | "no")
                 && matches!(cells[3], "yes" | "no")
                 && matches!(cells[4], "yes" | "no")
                 && matches!(cells[5], "yes" | "no")
-                && matches!(cells[6], "yes" | "no"),
+                && matches!(cells[6], "yes" | "no")
+                && matches!(cells[7], "yes" | "no"),
             "support cells must be yes/no: {line}"
         );
     }
@@ -5070,6 +5080,24 @@ fn documented_capability_table_matches_backend_capabilities() {
         );
     }
 
+    let julia_start = readme
+        .find("### Julia limitations")
+        .expect("README must document Julia limitations");
+    let julia_body = &readme[julia_start..];
+    let julia_end = julia_body.find("\n### ").unwrap_or(julia_body.len());
+    let julia_limitations = test_support::normalize(&julia_body[..julia_end]);
+    for feature in BackendFeature::ALL
+        .iter()
+        .filter(|feature| !julia.supports(**feature))
+    {
+        let label = test_support::normalize(feature.label());
+        assert!(
+            julia_limitations.contains(&label),
+            "README Julia limitations missing unavailable feature label {:?}",
+            feature.label()
+        );
+    }
+
     let guide = include_str!("../../docs/guide/backends.md");
     let parse_list = |prefix: &str| -> Vec<&str> {
         guide
@@ -5091,6 +5119,8 @@ fn documented_capability_table_matches_backend_capabilities() {
     let documented_pari_unsupported = parse_list("- PARI/GP does not support: ");
     let documented_octave = parse_list("- GNU Octave supports: ");
     let documented_octave_unsupported = parse_list("- GNU Octave does not support: ");
+    let documented_julia = parse_list("- Julia supports: ");
+    let documented_julia_unsupported = parse_list("- Julia does not support: ");
     assert_eq!(
         documented_sage,
         backend_feature_labels(&sage),
@@ -5165,6 +5195,20 @@ fn documented_capability_table_matches_backend_capabilities() {
     assert_eq!(
         documented_octave_unsupported, expected_octave_unsupported,
         "backends guide GNU Octave unavailable list drifts from the built-in Octave manifest"
+    );
+    assert_eq!(
+        documented_julia,
+        backend_feature_labels(&julia),
+        "backends guide Julia capability list drifts from the built-in Julia manifest"
+    );
+    let expected_julia_unsupported: Vec<&str> = BackendFeature::ALL
+        .iter()
+        .filter(|feature| !julia.supports(**feature))
+        .map(|feature| feature.label())
+        .collect();
+    assert_eq!(
+        documented_julia_unsupported, expected_julia_unsupported,
+        "backends guide Julia unavailable list drifts from the built-in Julia manifest"
     );
     assert!(
         documented_sage.len() > documented_sympy.len(),
@@ -5372,19 +5416,22 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "cargo test --features qalculate-tests",
         "cargo test --features pari-tests",
         "cargo test --features octave-tests",
-        "cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests",
-        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests -- -D warnings",
+        "cargo test --features julia-tests",
+        "cargo test --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests",
+        "cargo clippy --all-targets --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -D warnings",
         "cargo test --test sympy_backend --features sympy-tests",
         "cargo test --test maxima_backend --features maxima-tests",
         "cargo test --test qalculate_backend --features qalculate-tests",
         "cargo test --test pari_backend --features pari-tests",
         "cargo test --test octave_backend --features octave-tests",
+        "cargo test --test julia_backend --features julia-tests",
         "skipping SymPy backend integration tests",
         "skipping Maxima backend integration tests",
         "skipping Qalculate! backend integration tests",
         "skipping PARI/GP backend integration tests",
         "skipping GNU Octave backend integration tests",
-        "never launches `qalc`, `gp`, `octave-cli`",
+        "skipping Julia backend integration tests",
+        "never launches `qalc`, `gp`, `octave-cli`, `julia`",
     ] {
         assert!(
             readme.contains(&test_support::normalize(needle)),
@@ -5484,6 +5531,22 @@ fn readme_documents_backends_switching_manifests_and_architecture() {
         "octave supports raw code",
         "gnu octave is the default backend",
         "gnu octave is the only backend",
+        "julia supports symbolic",
+        "julia supports calculus",
+        "julia supports solving equations",
+        "julia supports units",
+        "julia supports physical constants",
+        "julia supports plots",
+        "julia supports raw",
+        "julia supports ode",
+        "julia supports pde",
+        "julia supports distributions",
+        "julia supports statistics",
+        "julia supports transforms",
+        "julia supports advanced",
+        "julia supports steps",
+        "julia is the default backend",
+        "julia is the only backend",
         "sympy is the default backend",
         "maxima is the default backend",
         "sagemath is the only backend",
@@ -5520,6 +5583,8 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         "PARI/GP executable",
         "GNU Octave",
         "GNU Octave executable",
+        "Julia",
+        "Julia executable",
         "LOCALCAS_QALC_PATH",
         "LOCALCAS_QALC_VERSION",
         "LOCALCAS_GP_PATH",
@@ -5528,9 +5593,13 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         "LOCALCAS_OCTAVE_PATH",
         "LOCALCAS_OCTAVE_VERSION",
         "LOCALCAS_OCTAVE_TIMEOUT_MS",
+        "LOCALCAS_JULIA_PATH",
+        "LOCALCAS_JULIA_VERSION",
+        "LOCALCAS_JULIA_TIMEOUT_MS",
         "qalc_path",
         "gp_path",
         "octave_path",
+        "julia_path",
         "capability",
         "unavailable",
         "Settings",
@@ -5543,16 +5612,26 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         "Physical constants are unavailable in the PARI/GP backend; select SageMath in Settings for physical constants.",
         "GNU Octave has no physical constants",
         "Physical constants are unavailable in the GNU Octave backend; select SageMath in Settings for physical constants.",
+        "Julia has no physical constants",
+        "Physical constants are unavailable in the Julia backend; select SageMath in Settings for physical constants.",
         "GNU Octave — GNU Octave 11.3.0",
         "GNU Octave not found — check Settings",
         "GNU Octave error — check Settings",
         "octave-cli --version",
         "src/cas/worker/octave_worker.py",
+        "Julia supports numeric evaluation, exact rationals, matrices",
+        "Julia — Julia 1.12.3",
+        "Julia not found — check Settings",
+        "Julia error — check Settings",
+        "julia --version",
+        "src/cas/worker/julia_worker.py",
+        "Physical constants are unavailable in the Julia backend; select SageMath in Settings for physical constants.",
         "x`, `y`, `z`, and `n",
         "symbolic transcendentals",
         "normalized output",
         "src/cas/manifests/pari_gp.toml",
         "src/cas/manifests/octave.toml",
+        "src/cas/manifests/julia.toml",
         "schema v2",
         "Switching preserves completed history",
         "replay warnings",
@@ -5564,6 +5643,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         "Copy Qalculate",
         "Copy PARI/GP",
         "Copy Octave",
+        "Copy Julia",
         "TOML backend manifests",
         "`$XDG_CONFIG_HOME/localcas/manifests`",
         "generic `manifest` lowering",
@@ -5599,10 +5679,13 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "unsupported by Qalculate! backend",
                 "unsupported by PARI/GP backend",
                 "unsupported by GNU Octave backend",
+                "unsupported by Julia backend",
                 "PARI/GP has no raw input escape hatch",
                 "LOCALCAS_GP_TIMEOUT_MS",
                 "LOCALCAS_OCTAVE_TIMEOUT_MS",
+                "LOCALCAS_JULIA_TIMEOUT_MS",
                 "octave-cli",
+                "julia",
                 "raw backend code",
             ],
         ),
@@ -5628,6 +5711,8 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate! built-in catalog",
                 "GNU Octave rejects",
                 "Physical constants are unavailable in the GNU Octave backend",
+                "Julia rejects",
+                "Physical constants are unavailable in the Julia backend",
                 "no stale Sage/SciPy/Qalculate! rows",
             ],
         ),
@@ -5642,6 +5727,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate!",
                 "PARI/GP rejects plot input",
                 "GNU Octave rejects plot input",
+                "Julia rejects plot input",
                 "all scalar next steps",
             ],
         ),
@@ -5655,6 +5741,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate!",
                 "PARI/GP also rejects",
                 "GNU Octave also rejects",
+                "Julia also rejects",
             ],
         ),
         (
@@ -5667,6 +5754,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate!",
                 "PARI/GP rejects PDE suffix shorthand",
                 "GNU Octave also rejects PDE suffix shorthand",
+                "Julia also rejects PDE suffix shorthand",
             ],
         ),
         (
@@ -5679,6 +5767,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate!",
                 "PARI/GP rejects all four transforms",
                 "GNU Octave rejects all four transforms",
+                "Julia rejects all four transforms",
             ],
         ),
         (
@@ -5691,6 +5780,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate!",
                 "PARI/GP also rejects distribution helpers",
                 "GNU Octave rejects distribution helpers",
+                "Julia rejects distribution helpers",
             ],
         ),
         (
@@ -5703,6 +5793,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate!",
                 "PARI/GP rejects list statistics",
                 "GNU Octave rejects list statistics",
+                "Julia rejects list statistics",
             ],
         ),
         (
@@ -5715,6 +5806,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate!",
                 "PARI/GP has no calculus support",
                 "GNU Octave also has no calculus support",
+                "Julia also has no calculus support",
                 "integrate(x^2, 0, 1, x)",
                 "x`, `y`, `z`, and `n",
             ],
@@ -5729,6 +5821,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate!",
                 "PARI/GP rejects `nint`",
                 "GNU Octave rejects `nint`",
+                "Julia rejects `nint`",
             ],
         ),
         (
@@ -5752,6 +5845,8 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "rejects symbolic constant declarations",
                 "GNU Octave has no physical constants",
                 "Physical constants are unavailable in the GNU Octave backend; select SageMath in Settings for physical constants.",
+                "Physical constants are unavailable in the Julia backend; select SageMath in Settings for physical constants.",
+                "Julia has no physical constants",
             ],
         ),
         (
@@ -5762,6 +5857,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate!",
                 "PARI/GP likewise rejects vector literals",
                 "GNU Octave supports vector literals",
+                "Julia supports vector literals",
             ],
         ),
         (
@@ -5775,6 +5871,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "rref",
                 "eigenvectors",
                 "GNU Octave supports numeric matrix literals",
+                "Julia supports space-separated matrix literals",
             ],
         ),
         (
@@ -5785,6 +5882,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate!",
                 "PARI/GP supports complex numbers",
                 "GNU Octave supports complex numbers and numeric phasors",
+                "Julia supports complex numbers and numeric phasors",
                 "r*exp(i*theta)",
             ],
         ),
@@ -5797,6 +5895,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "comb",
                 "factorial(n)/factorial(n-k)",
                 "GNU Octave rejects combinatorics",
+                "Julia supports combinatorics",
                 "`gamma(x)` remains available",
             ],
         ),
@@ -5809,6 +5908,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "single-equation",
                 "systems/equation lists/variable lists",
                 "GNU Octave is numeric/matrix/vector/complex only and rejects",
+                "Julia is numeric/exact-rational/matrix/vector/complex/combinatorics focused and rejects",
             ],
         ),
         (
@@ -5819,6 +5919,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate! rejects `taylor`",
                 "PARI/GP has no Taylor",
                 "GNU Octave also has no Taylor",
+                "Julia also has no Taylor",
             ],
         ),
         (
@@ -5828,6 +5929,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Qalculate! rejects `approx(...)`",
                 "PARI/GP also rejects `approx(...)`",
                 "GNU Octave rejects `approx(...)`",
+                "Julia rejects `approx(...)`",
             ],
         ),
         (
@@ -5838,6 +5940,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "PARI/GP free identifiers",
                 "global namespace",
                 "GNU Octave kills/restarts its `octave-cli` child",
+                "Julia kills/restarts its base-stdlib `julia` child",
             ],
         ),
         (
@@ -5850,6 +5953,7 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
                 "Copy PARI/GP` on PARI/GP entries",
                 "normalizes GP output",
                 "GNU Octave supports the shared numeric/constant function set",
+                "Julia supports the shared numeric/constant function set",
             ],
         ),
     ];
@@ -5902,6 +6006,10 @@ fn help_quick_start_and_feature_notes_document_backends_and_limits() {
         assert!(
             text.contains("GNU Octave"),
             "help entry {key} must mention GNU Octave availability or limitations"
+        );
+        assert!(
+            text.contains("Julia"),
+            "help entry {key} must mention Julia availability or limitations"
         );
     }
 }
