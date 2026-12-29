@@ -1,17 +1,31 @@
 //! Shared assist metadata and popup state for in-place pickers/completions.
 
+pub mod capability;
 pub mod completion;
 pub mod constants;
 pub mod context;
 pub mod inline;
+pub mod insertion;
 pub mod next_steps;
 pub mod quick_fixes;
 pub mod units;
+pub mod usage;
 
-pub use completion::{completion_context, completion_popup, completion_rows, CompletionContext};
+pub use capability::{
+    completion_is_supported, completion_missing_features, completion_required_features,
+    completion_syntax_supported,
+};
+pub use completion::{
+    completion_context, completion_popup, completion_popup_ranked, completion_rows,
+    completion_site, ranked_completion_rows, CompletionContext, CompletionSite,
+};
 pub use constants::{constant_for_token, constant_note, constant_picker_rows, ConstantDetails};
-pub use context::{popup_for_input, route_assist_keys, update_popup, AssistKeyAction, AssistKeys};
+pub use context::{
+    popup_for_input, popup_for_input_ranked, route_assist_keys, update_popup, update_popup_ranked,
+    AssistKeyAction, AssistKeys,
+};
 pub use inline::{inline_help, inline_help_with_prefix, InlineHelp};
+pub use insertion::{apply_accept, skeleton_for_completion, skeleton_for_row, InsertionSkeleton};
 pub use next_steps::{
     conversion_input, matrix_shape, next_step_actions, MatrixShape, NextStepAction, NextStepKind,
 };
@@ -20,6 +34,10 @@ pub use quick_fixes::{
     quick_fixes_for_error_with_prefix, replace_span, AppliedEdit, QuickFix, QuickFixKind,
 };
 pub use units::{expr_dimension, unit_for_token, unit_picker_rows, UnitTokenMetadata};
+pub use usage::{
+    score_entry, usage_key, usage_path, usage_path_in, UsageEntry, UsageStore, MAX_USAGE_ENTRIES,
+    USAGE_FILE, USAGE_VERSION,
+};
 
 /// Kind of suggestion represented by an [`AssistRow`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -60,6 +78,13 @@ pub struct AssistRow {
     pub meta: String,
     /// Optional category/family grouping heading.
     pub group: Option<String>,
+}
+
+impl AssistRow {
+    /// Skeleton derived from the Help template for this row, if any.
+    pub fn skeleton(&self) -> Option<InsertionSkeleton> {
+        skeleton_for_row(self)
+    }
 }
 
 /// Active in-place popup state and selection.
@@ -113,27 +138,8 @@ impl AssistPopup {
     /// preserving any text after the cursor. Returns `(new_input, new_cursor)`.
     pub fn accept(&self, input: &str, cursor_byte: usize) -> Option<(String, usize)> {
         let row = self.selected_row()?;
-        let cursor = clamp_cursor(input, cursor_byte);
-        let mut start = self.replace_start.min(cursor);
-        while start > 0 && !input.is_char_boundary(start) {
-            start -= 1;
-        }
-        let mut next =
-            String::with_capacity(input.len() - (cursor - start) + row.insert_text.len());
-        next.push_str(&input[..start]);
-        next.push_str(&row.insert_text);
-        next.push_str(&input[cursor..]);
-        let new_cursor = start + row.insert_text.len();
-        Some((next, new_cursor))
+        Some(apply_accept(row, input, self.replace_start, cursor_byte))
     }
-}
-
-fn clamp_cursor(input: &str, cursor_byte: usize) -> usize {
-    let mut cursor = cursor_byte.min(input.len());
-    while cursor > 0 && !input.is_char_boundary(cursor) {
-        cursor -= 1;
-    }
-    cursor
 }
 
 #[cfg(test)]

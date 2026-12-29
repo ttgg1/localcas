@@ -150,6 +150,27 @@ calculus calls are unmapped and rejected in lowering.
   tests (`src/help/tests.rs`, `src/help/guide_tests.rs`,
   `src/app/help_panel_tests.rs`) when this UI/discovery behavior changes.
 
+## Usage-aware completions and insertion skeletons (issue #106)
+
+Completion assist code lives in `src/assist/` (`completion.rs`, `context.rs`,
+`capability.rs`, `usage.rs`, `insertion.rs`). Ranking is deterministic and
+local: context tiers always dominate; capability filtering derives from
+`BackendCapabilities` and built-in manifest syntax metadata with no
+backend-specific UI branches and never hides unknown/unclassified entries;
+accepted-only usage counters (kind + insertion text) persist atomically at
+`config_dir()/usage.json` and use bounded frequency plus recency buckets with
+an explicit clock within the same tier only. Help-template skeletons handle
+`int` (`int  dx`, cursor offset 4, duplicate `dx` guard), `d/dx`, `solve`, and
+`plot`, preserving suffix text and only editing input/cursor/focus; unmatched
+rows plain-insert. Settings has **Reset completion usage**, which clears
+memory, removes `usage.json`, refreshes an open popup, and preserves input,
+history, selection, and saved settings. No suggestion, skeleton, or reset path
+calls a worker or the network, parses result text, or auto-evaluates. Behavior
+truth/drift tests live in `src/help/tests.rs`, `src/help/guide_tests.rs`, and
+`src/app/help_panel_tests.rs`; keep `README.md`, Help registry notes,
+`docs/guide/`, and `docs/adr/0001-multiple-cas-backends.md` in sync when this
+behavior or its UI labels/commands change.
+
 ## Build and test
 
 Fast default suite (routine development; does not launch real Sage, SymPy, Maxima, Qalculate!, PARI/GP `gp`, GNU Octave `octave-cli`, or Julia `julia`):

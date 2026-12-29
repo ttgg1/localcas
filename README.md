@@ -98,8 +98,11 @@ Repository: <https://github.com/ttgg1/localcas> · Releases: <https://github.com
   `unit(` and `to `/`-> ` open unit/conversion pickers with
   dimension-compatible filtering for conversions, and explicit `Tab` at a
   unit position opens the full searchable unit picker; enriched completions
-  show signature, description, and example details with contextual ranking;
-  F1 or Help still opens the full contextual Help panel.
+  show signature, description, and example details with contextual ranking,
+  local accepted-usage frequency/recency ranking (within the same context
+  tier), capability filtering, and insertion skeletons such as `int` ->
+  `int  dx` (cursor before `dx`); F1 or Help still opens the full contextual
+  Help panel.
 - **Examples & Formulas browser**: curated friendly examples (including units
   and conversions on SageMath), 500+ independently written standard physics and
   math formulas, and a Constants catalog: SageMath and SymPy list 12 static
@@ -2744,9 +2747,51 @@ type, while F1 or the Help button still opens this full panel.
 - **Filtering and closing**: typing while a popup is open filters its list;
   deleting the trigger, moving the cursor away, or losing focus closes it.
 - **Enriched completions**: suggestion rows show signature, description, and
-  example details and rank contextually — commands first at top level,
-  functions in function contexts, units at unit positions and conversion
-  targets, and constants after `#`.
+  example details and rank by context first. At empty/top-level positions,
+  common supported commands (`int`, `d/dx`, `solve`, `simplify`, `plot`) come
+  first, then other commands, functions, session variables, units, and
+  constants; inside call arguments, session variables and constants come
+  before functions, units, and commands; after an operator or operand,
+  functions and mathematical constants come before variables, units, and
+  commands; functions come first in function contexts; units come first at
+  unit positions and conversion targets; and constants come first in the
+  dedicated `#` picker.
+- **Usage-ranked suggestions**: only accepted suggestions (`Tab` or click
+  acceptance, never highlighting or merely opening a popup) record local
+  usage counters keyed by suggestion kind and insertion text. Ranking is
+  deterministic and local: bounded frequency plus recency buckets (within one
+  minute, hour, day, week, month, or older) reorder rows only within the same
+  context tier, and ties fall back to stable registry/catalog order. Usage
+  never overrides context tiers or capability filtering, and scoring makes no
+  worker, result-text, or network calls.
+- **Capability filtering**: suggestion rows follow the active backend's
+  capability table and built-in manifest syntax metadata, so unsupported
+  commands, functions, constants, and units are withheld (for example
+  calculus rows on PARI/GP, GNU Octave, and Julia, or plots on non-SageMath
+  backends). Unknown/unclassified entries stay visible, dedicated `#` and
+  unit/conversion pickers keep their capability-aware stale-free rows, and
+  learned usage never restores an unsupported row. Switching backends
+  refreshes suggestions for the new backend.
+- **Insertion skeletons**: accepting a supported command row applies its Help
+  template skeleton. `int` inserts `int  dx` with the cursor between the two
+  spaces (offset 4), so typing `x^2` produces `int x^2 dx`; when the suffix
+  after the replacement already supplies a standalone `dx` token (with or
+  without leading whitespace), the duplicate `dx` guard inserts `int ` with
+  the cursor after the space and preserves the existing suffix. `d/dx`
+  inserts `d/dx `, `solve` inserts `solve(, x)`, and `plot` inserts
+  `plot(, x=-5..5)` with the cursor inside the arguments. Acceptance replaces
+  only the active trigger span, preserves text after the cursor, falls back
+  to plain insertion for rows without a template, and only edits input,
+  cursor, and focus. It never auto-evaluates, submits to the worker, changes
+  history, or calls the network.
+- **Usage storage and reset**: accepted usage persists atomically in
+  `$XDG_CONFIG_HOME/localcas/usage.json` (respecting XDG fallback); missing,
+  corrupt, or version-mismatched files load as an empty store without error.
+  Settings has a keyboard-accessible **Reset completion usage** button
+  (tooltip `Clear learned completion usage counters and remove usage.json`)
+  that clears in-memory usage, removes `usage.json`, shows `Completion usage
+  reset.`, and refreshes any open completion popup while leaving editor input,
+  history, selection, Settings drafts, and saved settings untouched.
 - **Inline help strip**: when the cursor is on or immediately adjacent to a
   recognized command, function, constant, or unit in friendly input, the shared
   input card renders a quiet read-only single-line strip with a weak label. It
@@ -3101,6 +3146,11 @@ fallbacks):
 - `$XDG_CONFIG_HOME/localcas/formula_meta.json` — favorite formula ids and
   recent formula ids (recent capped at 12, deduplicated, most recent first).
   Written atomically.
+- `$XDG_CONFIG_HOME/localcas/usage.json` — local accepted-completion usage
+  counters keyed by suggestion kind and insertion text (`version` schema 1).
+  Written atomically when a suggestion is accepted; missing, corrupt, or
+  version-mismatched files load as an empty store. **Reset completion usage**
+  in Settings clears memory and removes the file.
 - `$XDG_CACHE_HOME/localcas/` — cache/plot artifacts.
 
 Missing or corrupt JSON files fall back to defaults without failing startup.

@@ -1,14 +1,113 @@
 //! Pure popup trigger detection, popup state updates, and key routing.
 
-use crate::assist::completion::{completion_context, completion_popup, completion_rows};
+use crate::assist::completion::{
+    completion_context, completion_popup, completion_popup_ranked, completion_rows,
+    completion_site, ranked_completion_rows,
+};
 use crate::assist::constants::{constant_note, constant_picker_rows};
 use crate::assist::units::{expr_dimension, unit_picker_rows};
-use crate::assist::{AssistPopup, PopupMode};
+use crate::assist::{AssistPopup, PopupMode, UsageStore};
+use crate::cas::BackendCapabilities;
 use crate::constants::ConstantsCatalog;
 use crate::help::{unit_context_details, UnitContextKind};
 use crate::mathlang::ast::Calculation;
 use crate::mathlang::parser::parse;
 use crate::mathlang::units::UnitDimension;
+
+#[derive(Clone, Copy)]
+struct CompletionRanking<'a> {
+    capabilities: &'a BackendCapabilities,
+    usage: &'a UsageStore,
+    now_secs: u64,
+}
+
+impl CompletionRanking<'_> {
+    fn popup(
+        self,
+        input: &str,
+        cursor: usize,
+        query: &str,
+        replace_start: usize,
+        session_vars: &[String],
+    ) -> Option<AssistPopup> {
+        let site = completion_site(input, cursor);
+        completion_popup_ranked(
+            query,
+            replace_start,
+            session_vars,
+            site,
+            self.capabilities,
+            self.usage,
+            self.now_secs,
+        )
+    }
+
+    fn rows(
+        self,
+        input: &str,
+        cursor: usize,
+        query: &str,
+        session_vars: &[String],
+    ) -> Vec<crate::assist::AssistRow> {
+        let site = completion_site(input, cursor);
+        ranked_completion_rows(
+            query,
+            session_vars,
+            site,
+            self.capabilities,
+            self.usage,
+            self.now_secs,
+        )
+    }
+}
+
+fn legacy_completion_popup(
+    input: &str,
+    cursor: usize,
+    query: &str,
+    replace_start: usize,
+    session_vars: &[String],
+) -> Option<AssistPopup> {
+    let context = completion_context(input, cursor);
+    completion_popup(query, replace_start, session_vars, context)
+}
+
+fn legacy_completion_rows(
+    input: &str,
+    cursor: usize,
+    query: &str,
+    session_vars: &[String],
+) -> Vec<crate::assist::AssistRow> {
+    let context = completion_context(input, cursor);
+    completion_rows(query, session_vars, context)
+}
+
+fn completion_popup_for(
+    ranking: Option<CompletionRanking<'_>>,
+    input: &str,
+    cursor: usize,
+    query: &str,
+    replace_start: usize,
+    session_vars: &[String],
+) -> Option<AssistPopup> {
+    match ranking {
+        Some(ranking) => ranking.popup(input, cursor, query, replace_start, session_vars),
+        None => legacy_completion_popup(input, cursor, query, replace_start, session_vars),
+    }
+}
+
+fn completion_rows_for(
+    ranking: Option<CompletionRanking<'_>>,
+    input: &str,
+    cursor: usize,
+    query: &str,
+    session_vars: &[String],
+) -> Vec<crate::assist::AssistRow> {
+    match ranking {
+        Some(ranking) => ranking.rows(input, cursor, query, session_vars),
+        None => legacy_completion_rows(input, cursor, query, session_vars),
+    }
+}
 
 /// Build the active popup for `input` at `cursor_byte`, if any.
 ///
@@ -23,6 +122,52 @@ pub fn popup_for_input(
     catalog: &ConstantsCatalog,
     session_vars: &[String],
     explicit_tab: bool,
+) -> Option<AssistPopup> {
+    popup_for_input_inner(
+        input,
+        cursor_byte,
+        catalog,
+        session_vars,
+        explicit_tab,
+        None,
+    )
+}
+
+/// Build the active popup using capability-filtered, usage-ranked completion
+/// rows for the current site. Constants and unit pickers keep their dedicated
+/// triggers and catalog order.
+#[allow(clippy::too_many_arguments)]
+pub fn popup_for_input_ranked(
+    input: &str,
+    cursor_byte: usize,
+    catalog: &ConstantsCatalog,
+    session_vars: &[String],
+    explicit_tab: bool,
+    capabilities: &BackendCapabilities,
+    usage: &UsageStore,
+    now_secs: u64,
+) -> Option<AssistPopup> {
+    popup_for_input_inner(
+        input,
+        cursor_byte,
+        catalog,
+        session_vars,
+        explicit_tab,
+        Some(CompletionRanking {
+            capabilities,
+            usage,
+            now_secs,
+        }),
+    )
+}
+
+fn popup_for_input_inner(
+    input: &str,
+    cursor_byte: usize,
+    catalog: &ConstantsCatalog,
+    session_vars: &[String],
+    explicit_tab: bool,
+    ranking: Option<CompletionRanking<'_>>,
 ) -> Option<AssistPopup> {
     let cursor = clamp_cursor_down(input, cursor_byte);
 
@@ -59,12 +204,13 @@ pub fn popup_for_input(
                     return None;
                 }
                 if !unit_context.query.is_empty() {
-                    let context = completion_context(input, cursor);
-                    return completion_popup(
+                    return completion_popup_for(
+                        ranking,
+                        input,
+                        cursor,
                         &unit_context.query,
                         unit_context.replace_start,
                         session_vars,
-                        context,
                     );
                 }
                 return units_popup(unit_context.query, unit_context.replace_start, None);
@@ -74,8 +220,7 @@ pub fn popup_for_input(
 
     if explicit_tab {
         let (word, word_start) = word_at(input, cursor);
-        let context = completion_context(input, cursor);
-        return completion_popup(&word, word_start, session_vars, context);
+        return completion_popup_for(ranking, input, cursor, &word, word_start, session_vars);
     }
     None
 }
@@ -91,8 +236,57 @@ pub fn update_popup(
     session_vars: &[String],
     explicit_tab: bool,
 ) -> Option<AssistPopup> {
+    update_popup_inner(
+        existing,
+        input,
+        cursor_byte,
+        catalog,
+        session_vars,
+        explicit_tab,
+        None,
+    )
+}
+
+/// Refresh an existing popup using capability-filtered, usage-ranked
+/// completion rows for the current site and clock.
+#[allow(clippy::too_many_arguments)]
+pub fn update_popup_ranked(
+    existing: Option<&AssistPopup>,
+    input: &str,
+    cursor_byte: usize,
+    catalog: &ConstantsCatalog,
+    session_vars: &[String],
+    explicit_tab: bool,
+    capabilities: &BackendCapabilities,
+    usage: &UsageStore,
+    now_secs: u64,
+) -> Option<AssistPopup> {
+    update_popup_inner(
+        existing,
+        input,
+        cursor_byte,
+        catalog,
+        session_vars,
+        explicit_tab,
+        Some(CompletionRanking {
+            capabilities,
+            usage,
+            now_secs,
+        }),
+    )
+}
+
+fn update_popup_inner(
+    existing: Option<&AssistPopup>,
+    input: &str,
+    cursor_byte: usize,
+    catalog: &ConstantsCatalog,
+    session_vars: &[String],
+    explicit_tab: bool,
+    ranking: Option<CompletionRanking<'_>>,
+) -> Option<AssistPopup> {
     let cursor = clamp_cursor_down(input, cursor_byte);
-    let next = popup_for_input(input, cursor, catalog, session_vars, explicit_tab);
+    let next = popup_for_input_inner(input, cursor, catalog, session_vars, explicit_tab, ranking);
     match (existing, next) {
         (None, next) => next,
         (Some(existing), Some(mut next)) => {
@@ -114,8 +308,7 @@ pub fn update_popup(
                 // at an empty/word-boundary position) open across frames.
                 let word_was_deleted = word.is_empty() && !existing.query.is_empty();
                 if word_start == existing.replace_start && !word_was_deleted {
-                    let context = completion_context(input, cursor);
-                    let rows = completion_rows(&word, session_vars, context);
+                    let rows = completion_rows_for(ranking, input, cursor, &word, session_vars);
                     if rows.is_empty() {
                         return None;
                     }

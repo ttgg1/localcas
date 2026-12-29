@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::assist::AssistPopup;
+use crate::assist::{usage_path_in, AssistPopup, AssistRow, UsageStore};
 use crate::cas::{
     BackendCapabilities, BackendEvent, BackendFeature, BackendHandle, BackendId, BackendManifest,
     BackendRegistry, BackendStatus, LoweredCalculation,
@@ -261,8 +261,12 @@ pub struct LocalCasApp {
     pub diagnostic_submitted: bool,
     pub compiled_input: Option<(String, Result<CompiledCalculation, Vec<Diagnostic>>)>,
     pub assist_popup: Option<AssistPopup>,
+    pub usage: UsageStore,
     pub result_unit_picker: Option<ResultUnitPickerState>,
     pub pending_cursor: Option<usize>,
+    pub(crate) last_cursor_byte: usize,
+    pub(crate) usage_clock: Option<u64>,
+    pub(crate) settings_usage_status: Option<String>,
     pub logo_texture: Option<egui::TextureHandle>,
     pub header_mark_texture: Option<egui::TextureHandle>,
     pub renderer: MathRenderer,
@@ -294,6 +298,7 @@ pub struct LocalCasApp {
 impl LocalCasApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let config_dir = config_dir();
+        let usage = UsageStore::load(&usage_path_in(&config_dir));
         let settings = load_settings(&config_dir);
         let registry = Arc::new(
             BackendRegistry::load_from_config_dir(&config_dir)
@@ -376,8 +381,12 @@ impl LocalCasApp {
             diagnostic_submitted: false,
             compiled_input: None,
             assist_popup: None,
+            usage,
             result_unit_picker: None,
             pending_cursor: None,
+            last_cursor_byte: 0,
+            usage_clock: None,
+            settings_usage_status: None,
             logo_texture,
             header_mark_texture,
             renderer,
@@ -408,8 +417,8 @@ impl LocalCasApp {
     }
 
     #[cfg(test)]
-    fn test_app(ctx: &egui::Context) -> Self {
-        let probe: DiscoveryProbe = Arc::new(|id: BackendId, override_exe: Option<String>| {
+    fn fake_discovery_probe() -> DiscoveryProbe {
+        Arc::new(|id: BackendId, override_exe: Option<String>| {
             let suffix = override_exe
                 .as_deref()
                 .map(str::trim)
@@ -420,18 +429,21 @@ impl LocalCasApp {
                 version: Some(format!("{} 1.0{suffix}", id.display_name())),
                 detail: Some(format!("fake discovery for {}", id.as_str())),
             })
-        });
-        Self::test_app_with_probe(ctx, probe)
+        })
+    }
+
+    #[cfg(test)]
+    fn test_app(ctx: &egui::Context) -> Self {
+        Self::test_app_with_probe(ctx, Self::fake_discovery_probe())
+    }
+
+    #[cfg(test)]
+    fn test_app_in_dir(ctx: &egui::Context, test_export_dir: PathBuf) -> Self {
+        Self::test_app_with_probe_in_dir(ctx, Self::fake_discovery_probe(), test_export_dir)
     }
 
     #[cfg(test)]
     fn test_app_with_probe(ctx: &egui::Context, discovery_probe: DiscoveryProbe) -> Self {
-        let settings = Settings {
-            tour_completed: true,
-            ..Default::default()
-        };
-        let settings_export_format = settings.export_format;
-        let settings_export_clean = settings.export_clean;
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|duration| duration.as_nanos())
@@ -441,7 +453,23 @@ impl LocalCasApp {
             std::process::id(),
             nanos
         ));
+        Self::test_app_with_probe_in_dir(ctx, discovery_probe, test_export_dir)
+    }
+
+    #[cfg(test)]
+    fn test_app_with_probe_in_dir(
+        ctx: &egui::Context,
+        discovery_probe: DiscoveryProbe,
+        test_export_dir: PathBuf,
+    ) -> Self {
+        let settings = Settings {
+            tour_completed: true,
+            ..Default::default()
+        };
+        let settings_export_format = settings.export_format;
+        let settings_export_clean = settings.export_clean;
         let test_config_dir = test_export_dir.join("config");
+        let usage = UsageStore::load(&usage_path_in(&test_config_dir));
         let initial_scheme = scheme_by_id(&settings.color_scheme);
         apply_visuals(ctx, &initial_scheme);
         let mut renderer = MathRenderer::new(ctx);
@@ -486,8 +514,12 @@ impl LocalCasApp {
             diagnostic_submitted: false,
             compiled_input: None,
             assist_popup: None,
+            usage,
             result_unit_picker: None,
             pending_cursor: None,
+            last_cursor_byte: 0,
+            usage_clock: None,
+            settings_usage_status: None,
             logo_texture: branding::load_logo_texture(ctx).ok(),
             header_mark_texture: branding::load_header_mark_texture(ctx).ok(),
             renderer,
@@ -785,16 +817,103 @@ impl LocalCasApp {
             self.browser.set_active_backend(backend);
         }
         self.result_unit_picker = None;
-        self.assist_popup = None;
+        let previous_popup = self.assist_popup.take();
         self.compiled_input = None;
         self.diagnostics.clear();
         self.diagnostic_submitted = false;
         if !self.input.trim().is_empty() {
             self.refresh_diagnostics();
         }
+        if previous_popup
+            .as_ref()
+            .is_some_and(|popup| popup.mode == crate::assist::PopupMode::Completion)
+        {
+            self.assist_popup = previous_popup;
+            self.refresh_completion_popup();
+        }
         if cancelled {
             let _ = save_history(&data_dir(), &self.session.history_for_save());
         }
+    }
+
+    pub(crate) fn usage_now_secs(&self) -> u64 {
+        self.usage_clock.unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_secs())
+                .unwrap_or(0)
+        })
+    }
+
+    fn current_cursor_byte(&self) -> usize {
+        let mut cursor = self
+            .pending_cursor
+            .unwrap_or(self.last_cursor_byte)
+            .min(self.input.len());
+        while cursor > 0 && !self.input.is_char_boundary(cursor) {
+            cursor -= 1;
+        }
+        cursor
+    }
+
+    /// Record one accepted completion suggestion and persist usage atomically.
+    pub(super) fn record_completion_use(&mut self, row: &AssistRow) {
+        let now = self.usage_now_secs();
+        self.usage.record_use(row.kind, &row.insert_text, now);
+        let path = usage_path_in(&self.config_dir);
+        if let Err(error) = self.usage.save(&path) {
+            self.settings_error = Some(format!("Could not save completion usage: {error}"));
+        }
+    }
+
+    /// Rebuild an open completion popup with current site/capabilities/usage.
+    pub(super) fn refresh_completion_popup(&mut self) {
+        if self
+            .assist_popup
+            .as_ref()
+            .is_none_or(|popup| popup.mode != crate::assist::PopupMode::Completion)
+        {
+            return;
+        }
+        let cursor = self.current_cursor_byte();
+        let vars = session_var_names(&self.session.entries);
+        let capabilities = self.active_capabilities();
+        let now = self.usage_now_secs();
+        let updated = crate::assist::update_popup_ranked(
+            self.assist_popup.as_ref(),
+            &self.input,
+            cursor,
+            &self.browser.constants_catalog,
+            &vars,
+            false,
+            &capabilities,
+            &self.usage,
+            now,
+        );
+        self.assist_popup = updated;
+    }
+
+    /// Clear completion usage counters, remove the persisted usage file, and
+    /// refresh any open completion popup without touching unrelated UI state.
+    pub(super) fn reset_completion_usage(&mut self) {
+        self.usage.clear();
+        let path = usage_path_in(&self.config_dir);
+        let result = match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error),
+        };
+        match result {
+            Ok(()) => {
+                self.settings_usage_status = Some("Completion usage reset.".to_string());
+                self.settings_error = None;
+            }
+            Err(error) => {
+                self.settings_usage_status = None;
+                self.settings_error = Some(format!("Could not reset completion usage: {error}"));
+            }
+        }
+        self.refresh_completion_popup();
     }
 
     pub(super) fn apply_browser_action(&mut self, action: BrowserAction) {
@@ -828,12 +947,14 @@ impl LocalCasApp {
             .clone()
             .unwrap_or_default();
         self.settings_export_clean = self.settings.export_clean;
+        self.settings_usage_status = None;
         self.settings_open = true;
         self.refresh_discovery();
     }
 
     fn close_settings(&mut self) {
         self.settings_open = false;
+        self.settings_usage_status = None;
         self.settings_layout = self.settings.layout;
         self.settings_scheme = self.settings.color_scheme.clone();
         self.settings_backend = self.settings.backend;
