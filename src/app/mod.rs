@@ -8,6 +8,8 @@ mod export;
 mod formula_integration;
 pub mod help_panel;
 pub mod input;
+mod inspect_integration;
+mod inspect_panel;
 mod paths;
 mod plot_integration;
 pub mod plot_window;
@@ -39,6 +41,7 @@ use crate::sage::{BridgeEvent, BridgeHandle, BridgeStatus};
 use discovery::normalize_override_exe;
 pub use discovery::{BackendAvailability, DiscoveryManager, DiscoveryProbe, DiscoveryRequest};
 use formula_integration::{FormulaCalculationRoute, FORMULA_REQUEST_ID_BASE};
+use inspect_integration::{InspectRoute, InspectUiState, INSPECT_REQUEST_ID_BASE};
 use plot_integration::{ResampleRoute, RESAMPLE_REQUEST_ID_BASE};
 use result_cache::{ResultCache, ResultCacheKey};
 use typst::TypstManager;
@@ -305,6 +308,9 @@ pub struct LocalCasApp {
     pub(crate) plot_clock_ms: Option<u64>,
     pub(crate) formula_calculation_routes: HashMap<u64, FormulaCalculationRoute>,
     pub(crate) next_formula_request_id: u64,
+    pub(crate) inspect: InspectUiState,
+    pub(crate) inspect_routes: HashMap<u64, InspectRoute>,
+    pub(crate) next_inspect_request_id: u64,
     pub history_cursor: Option<usize>,
     pub help_open: bool,
     pub help_explicit_narrow: bool,
@@ -443,6 +449,9 @@ impl LocalCasApp {
             plot_clock_ms: None,
             formula_calculation_routes: HashMap::new(),
             next_formula_request_id: FORMULA_REQUEST_ID_BASE,
+            inspect: InspectUiState::default(),
+            inspect_routes: HashMap::new(),
+            next_inspect_request_id: INSPECT_REQUEST_ID_BASE,
             history_cursor: None,
             help_open: true,
             help_explicit_narrow: false,
@@ -592,6 +601,9 @@ impl LocalCasApp {
             plot_clock_ms: None,
             formula_calculation_routes: HashMap::new(),
             next_formula_request_id: FORMULA_REQUEST_ID_BASE,
+            inspect: InspectUiState::default(),
+            inspect_routes: HashMap::new(),
+            next_inspect_request_id: INSPECT_REQUEST_ID_BASE,
             history_cursor: None,
             help_open: true,
             help_explicit_narrow: false,
@@ -682,6 +694,12 @@ impl LocalCasApp {
             self.save_tour_completed();
             self.restore_editor_focus_after_tour(ctx);
             ctx.request_repaint();
+        }
+        if !self.settings_open
+            && self.inspect.open
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.close_inspect(ctx);
         }
         if !self.settings_open {
             let tour_result = tour::consume_shortcuts(ctx, &mut self.tour, self.settings.layout);
@@ -793,6 +811,10 @@ impl LocalCasApp {
                 // until a Completed/Cancelled event arrives.
                 BackendEvent::Started { .. } => {}
                 BackendEvent::Completed { id, outcome } => {
+                    if let Some(route) = self.inspect_routes.remove(&id) {
+                        self.apply_inspect_outcome(route, outcome);
+                        continue;
+                    }
                     if let Some(route) = self.formula_calculation_routes.remove(&id) {
                         self.apply_formula_calculation_outcome(route, outcome);
                         continue;
@@ -866,6 +888,10 @@ impl LocalCasApp {
                     }
                 }
                 BackendEvent::Cancelled { id } => {
+                    if let Some(route) = self.inspect_routes.remove(&id) {
+                        self.apply_inspect_cancelled(route);
+                        continue;
+                    }
                     if let Some(route) = self.formula_calculation_routes.remove(&id) {
                         self.apply_formula_calculation_cancelled(route);
                         continue;
@@ -968,6 +994,7 @@ impl LocalCasApp {
         self.pending_plot_backgrounds.clear();
         self.cancel_plot_resamples_on_backend_switch();
         self.cancel_formula_calculations_on_backend_switch();
+        self.cancel_inspect_on_backend_switch();
         self.replay_warning = None;
         let manifest = self.registry.get(backend).cloned();
         if let Some(manifest) = manifest {
@@ -1197,6 +1224,7 @@ impl eframe::App for LocalCasApp {
             browser::browser_window_ui(&ctx, &mut self.browser, &mut self.renderer, &browser_style);
         self.apply_browser_action(browser_action);
 
+        self.inspect_window_ui(&ctx);
         self.settings_dialog_ui(&ctx);
 
         let overlay_result = tour::tour_overlay_ui(

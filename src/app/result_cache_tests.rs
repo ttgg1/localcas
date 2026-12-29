@@ -9,6 +9,7 @@ fn result(text: &str) -> BackendResult {
         stderr: String::new(),
         image_path: None,
         plot_data: None,
+        inspect_data: None,
         error: None,
     }
 }

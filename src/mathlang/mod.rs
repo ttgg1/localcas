@@ -61,6 +61,21 @@ pub struct CompiledCalculation {
     pub kind: CalculationKind,
 }
 
+/// Parse a single friendly scalar expression (not an assignment, constant
+/// declaration, raw input, or multi-statement input).
+pub fn parse_expression(input: &str) -> Result<Expr, Vec<Diagnostic>> {
+    match parse(input)? {
+        Calculation::Expression(expr) => Ok(expr),
+        Calculation::Assignment { .. }
+        | Calculation::ConstantDeclaration { .. }
+        | Calculation::RawSage { .. } => Err(vec![Diagnostic {
+            span: Span::new(0, input.len()),
+            message: "expected a single scalar expression".to_string(),
+            hint: None,
+        }]),
+    }
+}
+
 pub fn compile(input: &str) -> Result<CompiledCalculation, Vec<Diagnostic>> {
     let calculation = parse(input)?;
     let latex = calculation_to_latex(&calculation);

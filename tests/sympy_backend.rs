@@ -814,3 +814,29 @@ fn forced_startup_failure_with_override_reports_actionable_error() {
     handle.shutdown();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn inspect_helper_returns_symbolic_subset_and_honest_plot_unsupported() {
+    if !sympy_available() {
+        return;
+    }
+    let mut h = Harness::spawn(None);
+    h.expect_startup_ready();
+    let result = h.expect_input_ok(920, "inspect(x^3 - 3x)");
+    let wire = *result.inspect_data.expect("SymPy inspect payload");
+    assert_eq!(wire.var, "x");
+    assert!(wire.simplified.is_some());
+    assert!(wire.derivative1.is_some());
+    assert!(wire.derivative2.is_some());
+    assert!(wire.taylor.is_some());
+    assert_eq!(wire.real_roots.len(), 3);
+    assert_eq!(wire.stationary.len(), 2);
+    assert!(wire.plot.is_none(), "SymPy must not fabricate plot data");
+    assert!(
+        wire.unsupported
+            .iter()
+            .any(|entry| entry.section == "plot" && entry.reason.contains("SageMath")),
+        "unsupported: {:?}",
+        wire.unsupported
+    );
+}

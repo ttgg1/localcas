@@ -38,6 +38,9 @@ pub(super) enum ResultCardRequest {
     OpenPlot {
         entry_id: u64,
     },
+    Inspect {
+        target: crate::inspect::InspectTarget,
+    },
 }
 
 fn next_step_buttons_id() -> egui::Id {
@@ -645,6 +648,27 @@ pub(super) fn outcome_view(
                     data.insert_temp(next_step_buttons_id(), rects);
                 });
             }
+            if let Some(target) = inspect_target_for_entry(entry) {
+                ui.horizontal_wrapped(|ui| {
+                    let response = ui
+                        .button("Inspect")
+                        .on_hover_text(format!(
+                            "Inspect f({}) = {}: plot, derivatives, series, roots, extrema, and analysis",
+                            target.variable, target.source
+                        ));
+                    let rect = response.rect;
+                    if response.clicked() {
+                        request = Some(ResultCardRequest::Inspect { target });
+                    }
+                    ui.ctx().data_mut(|data| {
+                        let mut rects = data
+                            .get_temp::<Vec<egui::Rect>>(next_step_buttons_id())
+                            .unwrap_or_default();
+                        rects.push(rect);
+                        data.insert_temp(next_step_buttons_id(), rects);
+                    });
+                });
+            }
             if has_conversion && !capabilities.supports(BackendFeature::UnitsConversions) {
                 ui.add(
                     egui::Label::new(
@@ -752,6 +776,17 @@ pub(super) fn outcome_view(
             None
         }
     }
+}
+
+/// Inspect target offered for suitable completed scalar result cards.
+fn inspect_target_for_entry(entry: &HistoryEntry) -> Option<crate::inspect::InspectTarget> {
+    if !matches!(entry.outcome, Outcome::Value { .. }) {
+        return None;
+    }
+    if matches!(entry.kind, CalculationKind::RawSage | CalculationKind::Plot) {
+        return None;
+    }
+    crate::inspect::target_for_input(&entry.input)
 }
 
 /// Next-step actions offered for a successful non-raw/non-plot entry,

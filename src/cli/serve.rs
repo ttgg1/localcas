@@ -1033,6 +1033,7 @@ mod tests {
                     stderr: String::new(),
                     image_path: None,
                     plot_data: None,
+                    inspect_data: None,
                     error: Some(crate::cas::ErrorInfo {
                         kind: "Error".to_string(),
                         message: "boom".to_string(),
@@ -1047,6 +1048,7 @@ mod tests {
                     stderr: String::new(),
                     image_path: None,
                     plot_data: None,
+                    inspect_data: None,
                     error: None,
                 })
             }
@@ -1167,6 +1169,7 @@ mod tests {
                 stderr: String::new(),
                 image_path: None,
                 plot_data: None,
+                inspect_data: None,
                 error: None,
             }),
         });
@@ -1187,6 +1190,7 @@ mod tests {
             stderr: String::new(),
             image_path: None,
             plot_data: None,
+            inspect_data: None,
             error: None,
         })));
         let _ = next_internal;
@@ -1262,6 +1266,7 @@ mod tests {
                 stderr: String::new(),
                 image_path: None,
                 plot_data: None,
+                inspect_data: None,
                 error: None,
             })
         });

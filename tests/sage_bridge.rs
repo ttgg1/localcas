@@ -1058,3 +1058,39 @@ fn constants_auto_load_coexists_with_eval_queue_cancel_and_replay() {
         .iter()
         .any(|event| matches!(event, BridgeEvent::ReplayWarning { .. })));
 }
+
+#[test]
+fn inspect_helper_returns_structured_analysis_and_plot_data() {
+    let mut h = Harness::spawn();
+    expect_ready(&mut h);
+    let compiled = localcas::mathlang::compile("inspect(x^3 - 3*x)").expect("compile inspect");
+    assert!(
+        compiled.sage_code.contains("__localcas_inspect__"),
+        "unexpected inspect lowering: {}",
+        compiled.sage_code
+    );
+    h.submit(eval_req(
+        901,
+        EvalKind::Expression,
+        &compiled.sage_code,
+        None,
+    ));
+    expect_started(&mut h, 901);
+    let result = expect_completed(&mut h, 901).expect("inspect request completes");
+    assert!(result.ok, "inspect failed: {:?}", result.error);
+    let wire = *result.inspect_data.expect("inspect payload");
+    assert_eq!(wire.var, "x");
+    assert_eq!(wire.simplified.as_deref(), Some("x^3 - 3*x"));
+    assert_eq!(wire.derivative1.as_deref(), Some("3*x^2 - 3"));
+    assert!(wire.taylor.is_some());
+    assert_eq!(wire.real_roots.len(), 3);
+    assert_eq!(wire.stationary.len(), 2);
+    let plot = wire.plot.expect("Sage inspect plot data");
+    assert!(!plot.series.is_empty());
+    assert!(plot.series[0].points.len() > 2);
+    assert!(
+        wire.forms.iter().any(|form| form.kind == "factored"),
+        "forms: {:?}",
+        wire.forms
+    );
+}

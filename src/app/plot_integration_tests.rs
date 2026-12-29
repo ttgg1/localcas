@@ -236,6 +236,7 @@ fn ok_plot_result(image_path: Option<String>, plot_data: Option<PlotData>) -> Ba
         stderr: String::new(),
         image_path,
         plot_data,
+        inspect_data: None,
         error: None,
     }
 }
@@ -481,6 +482,7 @@ fn initial_default_params_and_resample_success_update_window_cache_and_preserve_
                 stderr: String::new(),
                 image_path: None,
                 plot_data: None,
+                inspect_data: None,
                 error: None,
             })
         }
@@ -763,6 +765,7 @@ fn debounce_coalesce_stale_error_and_close_cleanup_route_resamples() {
                 stderr: String::new(),
                 image_path: None,
                 plot_data: None,
+                inspect_data: None,
                 error: Some(ErrorInfo {
                     kind: "ValueError".to_string(),
                     message: "parameter a must be positive".to_string(),
@@ -873,6 +876,7 @@ fn session_assignments_are_excluded_and_resampling_never_adds_history_entries() 
                 stderr: String::new(),
                 image_path: None,
                 plot_data: None,
+                inspect_data: None,
                 error: None,
             })
         }

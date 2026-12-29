@@ -75,6 +75,7 @@ fn help_key(text: &str) -> Option<&'static str> {
         "pde" => Some("pde"),
         "laplace" | "inverse_laplace" | "fourier" | "inverse_fourier" => Some("transforms"),
         "plot" => Some("plot"),
+        "inspect" => Some("inspect"),
         "dot" | "cross" | "norm" | "grad" | "div" | "curl" | "laplacian" => Some("vectors"),
         "det" | "transpose" | "inverse" | "rank" | "trace" | "rref" | "eigenvalues"
         | "eigenvectors" | "charpoly" => Some("matrices"),

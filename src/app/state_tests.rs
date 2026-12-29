@@ -601,6 +601,7 @@ fn session_transitions_and_outcome_mapping() {
             stderr: String::new(),
             image_path: image_path.map(str::to_string),
             plot_data: None,
+            inspect_data: None,
             error: None,
         };
 
@@ -846,6 +847,7 @@ fn history_entry_backend_defaults_legacy_and_session_provenance() {
         stderr: String::new(),
         image_path: None,
         plot_data: None,
+        inspect_data: None,
         error: None,
     };
     assert_eq!(
@@ -933,6 +935,7 @@ fn maxima_path_settings_and_history_backend_fallback_are_permissive() {
         stderr: String::new(),
         image_path: None,
         plot_data: None,
+        inspect_data: None,
         error: None,
     };
     assert_eq!(
@@ -1004,6 +1007,7 @@ fn qalculate_path_settings_backend_deserialization_and_error_label() {
         stderr: String::new(),
         image_path: None,
         plot_data: None,
+        inspect_data: None,
         error: None,
     };
     assert_eq!(
@@ -1072,6 +1076,7 @@ fn pari_gp_path_settings_backend_deserialization_and_error_label() {
         stderr: String::new(),
         image_path: None,
         plot_data: None,
+        inspect_data: None,
         error: None,
     };
     assert_eq!(

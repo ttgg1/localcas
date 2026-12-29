@@ -225,3 +225,6 @@ Evaluate an integral:
 ```localcas
 int x^2 dx
 ```
+
+
+The function Inspect view (`inspect(expr)` / result-card **Inspect**, with simplified forms, plot markers, derivatives, series, roots, stationary points, copy/insert actions, stale-response handling, and honest unsupported-backend notes) has fast fake/headless tests in `src/inspect/tests.rs` and `src/app/inspect_integration_tests.rs` that never launch a real CAS; gated real-backend Inspect coverage lives in `tests/sage_bridge.rs` and `tests/sympy_backend.rs` behind `sage-tests` and `sympy-tests`.

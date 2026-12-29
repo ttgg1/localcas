@@ -11,6 +11,7 @@ const REQUIRED_KEYS: &[&str] = &[
     "solve",
     "simplify",
     "taylor",
+    "inspect",
     "factor",
     "expand",
     "approx",

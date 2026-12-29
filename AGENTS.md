@@ -584,6 +584,56 @@ replay, and capability metadata). `localcas --version`/`-V` remains exact
   `src/help/guide_tests.rs`, and `src/app/help_panel_tests.rs`; keep them in
   sync with CLI/protocol behavior.
 
+## Function Inspect view (issue #133)
+
+`src/inspect/model.rs` is the pure backend-neutral model and wire format
+(`InspectWire`, explicit `Section::Ready`/`Section::Unsupported`/`Section::Error`
+states, `InspectAnalysis`, marker kinds, CSV/text helpers, `parse_inspect_command`,
+and structural family/parity summaries). `inspect(expr)` is an explicit input
+command handled before normal evaluation; it opens the same themed non-modal
+Inspect window as the visible **Inspect** button on suitable completed scalar
+result cards (unit-free single-variable expressions or assignment right-hand
+sides). Inspect uses the existing shared parser/lowering/worker/session path:
+SageMath and SymPy lower to their `__localcas_inspect__` helper through
+`src/mathlang/{sage,sympy}.rs`, return an optional structured `inspect_data`
+protocol response (`src/cas/protocol.rs`), and are routed with synthetic request
+ids (`src/app/inspect_integration.rs`, `INSPECT_REQUEST_ID_BASE = 1 << 61`) so
+the Inspect action never creates or mutates history entries, selection, or
+editor input (except explicit **Insert**). SageMath supports the richest
+analysis (including structured plot data sampled through the existing Sage
+plot path and markers derived from roots/extrema/inflections/asymptotes);
+SymPy supports the symbolic subset and reports plots as unsupported with a
+SageMath capability note; Maxima, Qalculate!, PARI/GP, GNU Octave, Julia, and
+custom backends show the local overview plus explicit per-section unsupported
+notes without a worker request. Sections are: overview (original/simplified
+forms, variable, backend, domain/assumptions, structural family/parity),
+alternative/simplified forms (preferred simplified form plus equivalent forms
+with domain caveats), interactive plot (egui_plot canvas, range controls,
+separate interactive plot viewport, shape/line-style-coded marker list that is
+never color-only, copy CSV/summary), derivatives (first three orders, simplified
+forms, monotonicity/concavity intervals, inflection points), Taylor/Maclaurin
+series (defaults a=0, n=3, point/order controls with inline validation and
+explicit update), real/complex roots (multiplicity/approximations/intervals),
+stationary points/extrema (classification plus a multivariable architecture
+card that is honestly unsupported for single-variable inspection), domain/
+limits/asymptotes, monotonicity/symmetry/periodicity, additional analysis
+(polynomial/rational anatomy, notable-values table, antiderivative, definite
+integral, curvature/arc length, fixed points/removable holes), and CAS
+provenance/assumptions/warnings/unsupported reasons. Every card has explicit
+Copy/Insert actions (clipboard confirmation is accessible; Insert edits the
+input without auto-evaluating), plot markers link selection between the marker
+list and plot canvas, pending/cancel/retry/stale-response and backend-switch
+handling discard stale data, Esc/Close Inspect restore editor focus, and the
+window follows the active color scheme live across surfaces, plot styling,
+controls, statuses, focus, and confirmations. Fast tests live in
+`src/inspect/tests.rs` and `src/app/inspect_integration_tests.rs` (fake/headless
+only, never launch real CAS); gated real-backend coverage lives in
+`tests/sage_bridge.rs` and `tests/sympy_backend.rs`. Docs truth lives in
+`docs/guide/calculus-and-steps.md`, `docs/guide/plots-and-numerics.md`,
+`docs/guide/getting-started.md`, `docs/guide/browser-settings-export.md`,
+`docs/guide/development.md`, `README.md`, and the Help `inspect` entry with
+drift tests in `src/help/guide_tests.rs`.
+
 ## Formula workbench (issue #127)
 
 Built-in formula JSON records in `src/formulas/data/*.json` may carry optional

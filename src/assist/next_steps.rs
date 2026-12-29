@@ -87,6 +87,47 @@ pub fn next_step_actions(input: &str) -> Vec<NextStepAction> {
     scalar_actions(input, expr, source)
 }
 
+/// Extract the source expression and single free variable for the Inspect
+/// view from an input expression or assignment right-hand side. Returns
+/// `None` for non-scalar values, control forms, units, physical constants, or
+/// inputs that do not have exactly one free variable.
+pub fn inspect_function_target(input: &str) -> Option<(String, String)> {
+    let calculation = parse(input).ok()?;
+    let expr = match &calculation {
+        Calculation::Expression(expr) => expr,
+        Calculation::Assignment { value, .. } => value,
+        Calculation::ConstantDeclaration { .. } | Calculation::RawSage { .. } => return None,
+    };
+    if matrix_shape(expr).is_some() || !is_scalar_candidate(expr) {
+        return None;
+    }
+    let contains_control_form = walk_expr(expr, &mut |node| {
+        matches!(
+            node,
+            Expr::Integral { .. }
+                | Expr::Derivative { .. }
+                | Expr::Limit { .. }
+                | Expr::SumProduct { .. }
+                | Expr::Taylor { .. }
+                | Expr::NInt { .. }
+                | Expr::FindRoot { .. }
+                | Expr::NSolve { .. }
+        )
+    });
+    if contains_control_form {
+        return None;
+    }
+    let mut variables: Vec<_> = expression_free_variables(expr)
+        .into_iter()
+        .filter(|(name, _)| !is_imaginary_unit_name(name))
+        .collect();
+    if variables.len() != 1 {
+        return None;
+    }
+    let source = source_slice(input, expr.span())?;
+    Some((source.to_string(), variables.remove(0).0))
+}
+
 /// Build the input for converting `source` to `unit_id`.
 pub fn conversion_input(source: &str, unit_id: &str) -> String {
     format!("{source} to {unit_id}")

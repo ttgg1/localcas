@@ -174,6 +174,7 @@ impl OneshotRuntime {
             stderr,
             image_path: None,
             plot_data: None,
+            inspect_data: None,
             error: Some(ErrorInfo {
                 kind: kind.to_string(),
                 message,
@@ -578,6 +579,7 @@ impl OneshotRuntime {
             stderr,
             image_path: None,
             plot_data: None,
+            inspect_data: None,
             error: None,
         })
     }

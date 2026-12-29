@@ -979,6 +979,692 @@ def __localcas_solve_system__(*args):
     )
 
 
+
+
+# ---------------------------------------------------------------------------
+# Function inspection helper (backend-neutral structured payload)
+# ---------------------------------------------------------------------------
+
+
+def _lc_inspect_number(value):
+    """Return (is_real_numeric, real_or_complex_text, real_value_or_none)."""
+    try:
+        approx = _sympy.N(value, 15)
+        real = float(_sympy.re(approx))
+        imag = float(_sympy.im(approx))
+        if real != real or imag != imag:
+            return False, None, None
+        if abs(imag) <= 1e-9 * max(1.0, abs(real)):
+            return True, "%g" % real, real
+        return False, "%.6g%+.6gi" % (real, imag), None
+    except Exception:
+        return None, None, None
+
+
+def _lc_inspect_fmt(value):
+    if value is None:
+        return "undefined"
+    try:
+        number = float(value)
+        if number == 0.0:
+            return "0"
+        if number.is_integer() and abs(number) < 1e15:
+            return str(int(number))
+        return "%.10g" % number
+    except Exception:
+        return str(value)
+
+
+def _lc_inspect_solve(expr, symbol):
+    """Solve expr == 0 for symbol, returning (root, multiplicity) pairs."""
+    try:
+        if expr.is_polynomial(symbol):
+            roots = _sympy.roots(expr, symbol)
+            if roots:
+                return list(roots.items())
+    except Exception:
+        pass
+    solutions = _sympy.solve(expr, symbol)
+    if isinstance(solutions, dict):
+        return list(solutions.items())
+    if not isinstance(solutions, (list, tuple, set)):
+        solutions = [solutions]
+    out = []
+    for root in solutions:
+        try:
+            if symbol in getattr(root, "free_symbols", set()):
+                continue
+        except Exception:
+            pass
+        out.append((root, None))
+    return out
+
+
+def _lc_inspect_real_numeric_roots(pairs):
+    values = []
+    for root, _multiplicity in pairs:
+        _kind, _text, numeric = _lc_inspect_number(root)
+        if numeric is not None:
+            if all(abs(numeric - existing) > 1e-7 * max(1.0, abs(existing)) for existing in values):
+                values.append(numeric)
+    values.sort()
+    return values
+
+
+def _lc_inspect_interval_list(bounds, symbol, deriv, positive, negative):
+    intervals = []
+    for index in range(len(bounds) - 1):
+        lower = bounds[index]
+        upper = bounds[index + 1]
+        if lower is None and upper is None:
+            sample = 0.0
+        elif lower is None:
+            sample = upper - 1.0
+        elif upper is None:
+            sample = lower + 1.0
+        else:
+            sample = (lower + upper) / 2.0
+        behavior = "unknown sign"
+        try:
+            sub = _sympy.N(deriv.subs(symbol, _sympy.Float(sample, 15)), 12)
+            value = complex(sub)
+            if abs(value.imag) <= 1e-8 * max(1.0, abs(value.real)):
+                if value.real > 1e-9:
+                    behavior = positive
+                elif value.real < -1e-9:
+                    behavior = negative
+        except Exception:
+            behavior = "sign unavailable"
+        intervals.append(
+            {
+                "lower": "-inf" if lower is None else _lc_inspect_fmt(lower),
+                "upper": "inf" if upper is None else _lc_inspect_fmt(upper),
+                "behavior": behavior,
+                "note": "Sign determined from a numeric interior sample.",
+            }
+        )
+    return intervals
+
+
+def _lc_inspect_bounds(roots):
+    bounds = [None]
+    for root in sorted(roots):
+        if root is not None:
+            bounds.append(root)
+    bounds.append(None)
+    return bounds
+
+
+def _lc_inspect_plain_text(value):
+    try:
+        return _sympy.sstr(value)
+    except Exception:
+        return str(value)
+
+
+def __localcas_inspect__(expr, var_name=None, point=None, order=3, lower=-5, upper=5):
+    """Compose existing SymPy operations into one structured inspect payload."""
+    try:
+        order_int = int(order)
+    except Exception:
+        raise ValueError("inspect series order must be an integer.")
+    if order_int < 0 or order_int > 20:
+        raise ValueError("inspect series order must be between 0 and 20.")
+    try:
+        lower_float = float(lower)
+        upper_float = float(upper)
+    except Exception:
+        raise ValueError("inspect plot range must be numeric.")
+    if not (lower_float == lower_float and upper_float == upper_float) or lower_float >= upper_float:
+        raise ValueError("inspect plot range lower bound must be less than upper bound.")
+    if var_name is None:
+        variables = sorted(expr.free_symbols, key=str)
+        if len(variables) != 1:
+            raise ValueError(
+                "inspect(expr) needs exactly one free variable; found %d." % len(variables)
+            )
+        symbol = variables[0]
+    else:
+        symbol = _sympy.Symbol(str(var_name))
+    point_expr = _sympy.Integer(0) if point is None else point
+    point_text = _lc_inspect_plain_text(point_expr)
+
+    data = {
+        "var": str(symbol),
+        "forms": [],
+        "real_roots": [],
+        "complex_roots": [],
+        "stationary": [],
+        "limits": [],
+        "asymptotes": [],
+        "monotonicity": [],
+        "concavity": [],
+        "inflection_points": [],
+        "symmetry": [],
+        "notable_values": [],
+        "fixed_points": [],
+        "removable_holes": [],
+        "warnings": [],
+        "assumptions": [
+            "Real-valued single-variable analysis unless complex roots are listed.",
+            "Equivalent forms are interchangeable only on their matching real domains; check denominators, logarithms, roots, and branch cuts.",
+        ],
+        "unsupported": [],
+    }
+    unsupported = data["unsupported"]
+
+    original_text = _lc_inspect_plain_text(expr)
+    try:
+        simplified = _sympy.simplify(expr)
+        data["simplified"] = _lc_inspect_plain_text(simplified)
+    except Exception as exc:
+        simplified = expr
+        unsupported.append({"section": "forms", "reason": "Simplification failed: %s" % exc})
+    seen_forms = {original_text, data.get("simplified", original_text)}
+    form_candidates = [
+        ("factored", "Factored form", lambda: _sympy.factor(expr), None),
+        ("expanded", "Expanded form", lambda: _sympy.expand(expr), None),
+        (
+            "partial_fractions",
+            "Partial fractions",
+            lambda: _sympy.apart(expr, symbol),
+            "Assumes a nonzero denominator on the original expression's domain.",
+        ),
+        ("rationalized", "Rationalized form", lambda: _sympy.radsimp(expr), None),
+        ("trigonometric", "Trigonometric simplification", lambda: _sympy.trigsimp(expr), None),
+    ]
+    try:
+        if hasattr(_sympy, "hypersimp"):
+            form_candidates.append(
+                ("hyperbolic", "Hyperbolic simplification", lambda: _sympy.hypersimp(expr), None)
+            )
+    except Exception:
+        pass
+    for kind, label, compute, caveat in form_candidates:
+        try:
+            value = compute()
+            text = _lc_inspect_plain_text(value)
+        except Exception:
+            continue
+        if not text or text in seen_forms or text == original_text:
+            continue
+        seen_forms.add(text)
+        entry = {"kind": kind, "label": label, "expression": text, "preferred": False}
+        if caveat:
+            entry["caveat"] = caveat
+        data["forms"].append(entry)
+
+    # Derivatives (first three orders, each guarded independently).
+    derivatives = []
+    d1 = None
+    d2 = None
+    d3 = None
+    try:
+        d1 = _sympy.diff(expr, symbol)
+        derivatives.append(d1)
+    except Exception as exc:
+        unsupported.append({"section": "derivatives", "reason": "First derivative failed: %s" % exc})
+    if d1 is not None:
+        try:
+            d2 = _sympy.diff(d1, symbol)
+            derivatives.append(d2)
+        except Exception as exc:
+            data["warnings"].append("Second derivative unavailable: %s" % exc)
+        try:
+            d3 = _sympy.diff(d2, symbol) if d2 is not None else None
+            if d3 is not None:
+                derivatives.append(d3)
+        except Exception as exc:
+            data["warnings"].append("Third derivative unavailable: %s" % exc)
+    if derivatives:
+        keys = ["derivative1", "derivative2", "derivative3"]
+        for index, derivative in enumerate(derivatives):
+            data[keys[index]] = _lc_inspect_plain_text(derivative)
+            try:
+                simplified_deriv = _lc_inspect_plain_text(_sympy.simplify(derivative))
+                if simplified_deriv != data[keys[index]]:
+                    data[keys[index] + "_simplified"] = simplified_deriv
+            except Exception:
+                pass
+
+    # Taylor / Maclaurin expansion.
+    try:
+        series = _sympy.series(expr, symbol, point_expr, order_int + 1).removeO()
+        data["taylor"] = {
+            "point": point_text,
+            "order": order_int,
+            "polynomial": _lc_inspect_plain_text(series),
+            "remainder_note": "Truncated polynomial through degree n (no big-O remainder shown). Valid where the function is analytic near the expansion point.",
+        }
+    except Exception as exc:
+        unsupported.append({"section": "taylor", "reason": "Series expansion failed: %s" % exc})
+
+    # Roots (real first, complex separately, with multiplicity when available).
+    try:
+        root_pairs = _lc_inspect_solve(expr, symbol)
+        if len(root_pairs) > 64:
+            root_pairs = root_pairs[:64]
+            data["warnings"].append("Root list truncated to 64 entries.")
+        for root, multiplicity in root_pairs:
+            expression_text = _lc_inspect_plain_text(root)
+            kind, text, _numeric = _lc_inspect_number(root)
+            try:
+                is_real = root.is_real
+            except Exception:
+                is_real = None
+            if is_real is None:
+                is_real = kind if kind is not None else True
+            entry = {
+                "expression": expression_text,
+                "approximation": text,
+                "multiplicity": int(multiplicity) if multiplicity is not None else None,
+            }
+            if kind is True:
+                entry["numeric"] = _numeric
+            if is_real is False or kind is False:
+                data["complex_roots"].append(entry)
+            else:
+                data["real_roots"].append(entry)
+        if not root_pairs:
+            data["root_note"] = "No roots returned by the backend solver."
+    except Exception as exc:
+        unsupported.append({"section": "roots", "reason": "Root solving failed: %s" % exc})
+
+    # Stationary points and classification.
+    if d1 is not None:
+        try:
+            critical_pairs = _lc_inspect_solve(d1, symbol)
+            if len(critical_pairs) > 64:
+                critical_pairs = critical_pairs[:64]
+                data["warnings"].append("Stationary-point list truncated to 64 entries.")
+            for root, _multiplicity in critical_pairs:
+                x_text = _lc_inspect_plain_text(root)
+                kind, approx_text, x_numeric = _lc_inspect_number(root)
+                try:
+                    y_value = expr.subs(symbol, root)
+                    y_text = _lc_inspect_plain_text(y_value)
+                except Exception:
+                    y_value = None
+                    y_text = "unavailable"
+                classification = "critical point (classification unavailable)"
+                second_text = None
+                note = None
+                if d2 is not None:
+                    try:
+                        second_value = d2.subs(symbol, root)
+                        second_text = _lc_inspect_plain_text(second_value)
+                        _s_kind, _s_text, second_numeric = _lc_inspect_number(second_value)
+                        if second_numeric is not None:
+                            tolerance = 1e-7
+                            if second_numeric > tolerance:
+                                classification = "local minimum"
+                            elif second_numeric < -tolerance:
+                                classification = "local maximum"
+                            elif d3 is not None:
+                                _t_kind, _t_text, third_numeric = _lc_inspect_number(
+                                    d3.subs(symbol, root)
+                                )
+                                if third_numeric is not None and abs(third_numeric) > tolerance:
+                                    classification = "stationary inflection"
+                                else:
+                                    classification = "higher-order stationary point"
+                            else:
+                                classification = "stationary inflection"
+                        else:
+                            try:
+                                is_zero = _sympy.simplify(second_value) == 0
+                            except Exception:
+                                is_zero = False
+                            if not is_zero:
+                                classification = "second derivative sign undetermined"
+                    except Exception as exc:
+                        note = "Second derivative evaluation failed: %s" % exc
+                _y_kind, _y_text, y_numeric = _lc_inspect_number(y_value) if y_value is not None else (None, None, None)
+                entry = {
+                    "x": x_text,
+                    "y": y_text,
+                    "classification": classification,
+                    "second_derivative": second_text,
+                }
+                if x_numeric is not None:
+                    entry["x_numeric"] = x_numeric
+                if y_numeric is not None:
+                    entry["y_numeric"] = y_numeric
+                if note:
+                    entry["note"] = note
+                data["stationary"].append(entry)
+        except Exception as exc:
+            unsupported.append({"section": "stationary", "reason": "Stationary-point analysis failed: %s" % exc})
+
+    # Monotonicity, concavity, and inflection intervals.
+    if d1 is not None:
+        try:
+            d1_roots = _lc_inspect_solve(d1, symbol)
+            numeric_roots = _lc_inspect_real_numeric_roots(d1_roots)
+            data["monotonicity"] = _lc_inspect_interval_list(
+                _lc_inspect_bounds(numeric_roots),
+                symbol,
+                d1,
+                "increasing",
+                "decreasing",
+            )
+        except Exception as exc:
+            data["warnings"].append("Monotonicity intervals unavailable: %s" % exc)
+    if d2 is not None:
+        try:
+            d2_roots = _lc_inspect_solve(d2, symbol)
+            numeric_roots = _lc_inspect_real_numeric_roots(d2_roots)
+            data["concavity"] = _lc_inspect_interval_list(
+                _lc_inspect_bounds(numeric_roots),
+                symbol,
+                d2,
+                "concave up",
+                "concave down",
+            )
+            points = []
+            for root in numeric_roots[:32]:
+                try:
+                    left = complex(_sympy.N(d2.subs(symbol, _sympy.Float(root - 0.25, 15)), 12))
+                    right = complex(_sympy.N(d2.subs(symbol, _sympy.Float(root + 0.25, 15)), 12))
+                    if left.imag != 0.0 or right.imag != 0.0:
+                        continue
+                    if not (left.real * right.real < 0.0):
+                        continue
+                    y_value = complex(_sympy.N(expr.subs(symbol, _sympy.Float(root, 15)), 12))
+                    y_numeric = y_value.real if abs(y_value.imag) < 1e-8 else None
+                    stationary = False
+                    if d1 is not None:
+                        try:
+                            d1_value = complex(
+                                _sympy.N(d1.subs(symbol, _sympy.Float(root, 15)), 12)
+                            )
+                            stationary = abs(d1_value) < 1e-6
+                        except Exception:
+                            pass
+                    point = {
+                        "expression": _lc_inspect_fmt(root),
+                        "numeric": root,
+                        "classification": "stationary inflection"
+                        if stationary
+                        else "inflection point",
+                    }
+                    if y_numeric is not None:
+                        point["y"] = y_numeric
+                    points.append(point)
+                except Exception:
+                    continue
+            data["inflection_points"] = points
+        except Exception as exc:
+            data["warnings"].append("Concavity/inflection analysis unavailable: %s" % exc)
+
+    # Limits, asymptotes, continuity and domain.
+    try:
+        limits = []
+        for target_name, target_value in [("oo", _sympy.oo), ("-oo", -_sympy.oo)]:
+            try:
+                value = _sympy.limit(expr, symbol, target_value)
+                value_text = _lc_inspect_plain_text(value)
+                kind = "finite"
+                lowered = value_text.lower()
+                if "oo" in lowered or "zoo" in lowered or "inf" in lowered:
+                    kind = "infinite"
+                limits.append(
+                    {
+                        "target": target_name,
+                        "direction": "",
+                        "value": value_text,
+                        "kind": kind,
+                    }
+                )
+                if kind == "finite":
+                    data["asymptotes"].append(
+                        {
+                            "kind": "horizontal",
+                            "location": "y = %s" % value_text,
+                            "detail": "Horizontal asymptote as %s -> %s." % (symbol, target_name),
+                            "numeric": _lc_inspect_number(value)[2],
+                        }
+                    )
+            except Exception as exc:
+                data["warnings"].append("Limit at %s unavailable: %s" % (target_name, exc))
+        try:
+            denominator = _sympy.denom(_sympy.together(expr))
+            if denominator != 1:
+                denom_pairs = _lc_inspect_solve(denominator, symbol)
+                for root, _mult in denom_pairs[:24]:
+                    _kind, approx, numeric = _lc_inspect_number(root)
+                    if numeric is None:
+                        continue
+                    left_limit = right_limit = None
+                    try:
+                        left_limit = _sympy.limit(expr, symbol, root, "-")
+                    except Exception:
+                        pass
+                    try:
+                        right_limit = _sympy.limit(expr, symbol, root, "+")
+                    except Exception:
+                        pass
+                    left_text = _lc_inspect_plain_text(left_limit) if left_limit is not None else "unavailable"
+                    right_text = _lc_inspect_plain_text(right_limit) if right_limit is not None else "unavailable"
+                    limits.append(
+                        {
+                            "target": approx or _lc_inspect_fmt(numeric),
+                            "direction": "-",
+                            "value": left_text,
+                            "kind": "infinite"
+                            if ("oo" in left_text.lower() or "zoo" in left_text.lower())
+                            else "finite",
+                        }
+                    )
+                    limits.append(
+                        {
+                            "target": approx or _lc_inspect_fmt(numeric),
+                            "direction": "+",
+                            "value": right_text,
+                            "kind": "infinite"
+                            if ("oo" in right_text.lower() or "zoo" in right_text.lower())
+                            else "finite",
+                        }
+                    )
+                    infinite_left = "oo" in left_text.lower() or "zoo" in left_text.lower()
+                    infinite_right = "oo" in right_text.lower() or "zoo" in right_text.lower()
+                    if infinite_left or infinite_right:
+                        data["asymptotes"].append(
+                            {
+                                "kind": "vertical",
+                                "location": "x = %s" % (approx or _lc_inspect_fmt(numeric)),
+                                "detail": "One-sided limits: left %s, right %s."
+                                % (left_text, right_text),
+                                "numeric": numeric,
+                            }
+                        )
+                    elif left_limit is not None and right_limit is not None:
+                        data["asymptotes"].append(
+                            {
+                                "kind": "removable",
+                                "location": "x = %s" % (approx or _lc_inspect_fmt(numeric)),
+                                "detail": "Both one-sided limits are finite (%s); removable discontinuity/hole."
+                                % left_text,
+                                "numeric": numeric,
+                            }
+                        )
+        except Exception as exc:
+            data["warnings"].append("Singularity analysis unavailable: %s" % exc)
+        # Oblique asymptotes when a finite linear asymptote exists at infinity.
+        try:
+            m = _sympy.limit(expr / symbol, symbol, _sympy.oo)
+            m_num = _lc_inspect_number(m)
+            if m_num[2] is not None and abs(m_num[2]) > 1e-9:
+                b = _sympy.limit(expr - m * symbol, symbol, _sympy.oo)
+                b_num = _lc_inspect_number(b)
+                if b_num[2] is not None:
+                    data["asymptotes"].append(
+                        {
+                            "kind": "oblique",
+                            "location": "y = %s x + %s"
+                            % (_lc_inspect_fmt(m_num[2]), _lc_inspect_fmt(b_num[2])),
+                            "detail": "Oblique asymptote as %s -> oo." % symbol,
+                        }
+                    )
+        except Exception:
+            pass
+        data["limits"] = limits
+        data["continuity"] = (
+            "No finite discontinuities or vertical asymptotes detected."
+            if not any(a.get("kind") in ("vertical", "removable") for a in data["asymptotes"])
+            else "Discontinuities/singularities appear in the limits and asymptotes list."
+        )
+        data["differentiability"] = (
+            "Differentiable on its domain away from any listed singularities; verify absolute-value or piecewise corners separately."
+        )
+    except Exception as exc:
+        unsupported.append({"section": "limits", "reason": "Limit analysis failed: %s" % exc})
+
+    # Domain via SymPy calculus utilities when available.
+    try:
+        from sympy.calculus.util import continuous_domain
+
+        domain = continuous_domain(expr, symbol, _sympy.S.Reals)
+        data["domain"] = _lc_inspect_plain_text(domain)
+    except Exception:
+        pass
+
+    # Symmetry and periodicity.
+    try:
+        mirrored = expr.subs(symbol, -symbol)
+        even = _sympy.simplify(mirrored - expr) == 0
+        odd = _sympy.simplify(mirrored + expr) == 0
+        if even:
+            data["symmetry"].append("even")
+        elif odd:
+            data["symmetry"].append("odd")
+        else:
+            data["symmetry"].append("neither even nor odd")
+    except Exception:
+        pass
+    try:
+        from sympy.calculus.util import periodicity as _lc_periodicity
+
+        period = _lc_periodicity(expr, symbol)
+        if period is not None:
+            data["periodicity"] = _lc_inspect_plain_text(period)
+    except Exception:
+        pass
+
+    # Notable values table.
+    try:
+        sample_points = [0.0, 1.0, -1.0]
+        for entry in data["stationary"][:4]:
+            if entry.get("x_numeric") is not None:
+                sample_points.append(entry["x_numeric"])
+        for entry in data["real_roots"][:4]:
+            if entry.get("numeric") is not None:
+                sample_points.append(entry["numeric"])
+        unique_points = []
+        for point in sample_points:
+            if all(abs(point - existing) > 1e-7 for existing in unique_points):
+                unique_points.append(point)
+        for point in unique_points[:10]:
+            x_expr = _sympy.Float(point, 15)
+            row = {"x": _lc_inspect_fmt(point)}
+            for key, source in [("f", expr), ("f1", d1), ("f2", d2)]:
+                if source is None:
+                    row[key] = "unavailable"
+                    continue
+                try:
+                    row[key] = _lc_inspect_plain_text(_sympy.N(source.subs(symbol, x_expr), 12))
+                except Exception:
+                    row[key] = "unavailable"
+            data["notable_values"].append(row)
+    except Exception as exc:
+        data["warnings"].append("Notable values table unavailable: %s" % exc)
+
+    # Polynomial / rational anatomy and fixed points.
+    try:
+        anatomy = {"kind": "general function", "intercepts": [], "fixed_points": [], "removable_holes": []}
+        try:
+            poly = _sympy.Poly(expr, symbol)
+            anatomy["kind"] = "polynomial"
+            anatomy["degree"] = int(poly.degree())
+            anatomy["leading"] = _lc_inspect_plain_text(poly.LC())
+            anatomy["factorization"] = _lc_inspect_plain_text(_sympy.factor(expr))
+        except Exception:
+            numerator, denominator = _sympy.fraction(_sympy.together(expr))
+            if denominator != 1:
+                anatomy["kind"] = "rational function"
+                anatomy["numerator"] = _lc_inspect_plain_text(numerator)
+                anatomy["denominator"] = _lc_inspect_plain_text(denominator)
+                anatomy["factorization"] = _lc_inspect_plain_text(_sympy.factor(expr))
+                try:
+                    common = _sympy.gcd(_sympy.Poly(numerator, symbol), _sympy.Poly(denominator, symbol))
+                    if common.degree() > 0:
+                        anatomy["removable_holes"] = [
+                            _lc_inspect_plain_text(root)
+                            for root, _m in _sympy.roots(common.as_expr(), symbol).items()
+                        ]
+                except Exception:
+                    pass
+        try:
+            intercept = _sympy.N(expr.subs(symbol, 0), 12)
+            anatomy["intercepts"].append("f(0) = %s" % _lc_inspect_plain_text(intercept))
+        except Exception:
+            pass
+        try:
+            fixed_pairs = _lc_inspect_solve(expr - symbol, symbol)
+            data["fixed_points"] = [_lc_inspect_plain_text(root) for root, _m in fixed_pairs[:16]]
+            anatomy["fixed_points"] = list(data["fixed_points"])
+        except Exception:
+            pass
+        data["polynomial"] = anatomy
+    except Exception as exc:
+        data["warnings"].append("Polynomial/rational anatomy unavailable: %s" % exc)
+        data["removable_holes"] = []
+
+    # Optional extras: antiderivative, definite integral, curvature/arc length.
+    try:
+        antiderivative = _sympy.integrate(expr, symbol)
+        data["antiderivative"] = _lc_inspect_plain_text(antiderivative)
+    except Exception:
+        pass
+    try:
+        definite = _sympy.integrate(expr, (symbol, _sympy.Float(lower_float), _sympy.Float(upper_float)))
+        value = _sympy.N(definite, 12)
+        if not getattr(value, "free_symbols", set()):
+            data["definite_integral"] = "%s on [%s, %s]" % (
+                _lc_inspect_plain_text(value),
+                _lc_inspect_fmt(lower_float),
+                _lc_inspect_fmt(upper_float),
+            )
+    except Exception:
+        pass
+    if d1 is not None and d2 is not None:
+        try:
+            curvature = _sympy.simplify(_sympy.Abs(d2) / (1 + d1**2) ** _sympy.Rational(3, 2))
+            data["curvature"] = "k(x) = %s" % _lc_inspect_plain_text(curvature)
+        except Exception:
+            pass
+        try:
+            arc_integrand = _sympy.sqrt(1 + d1**2)
+            arc = _sympy.Integral(arc_integrand, (symbol, _sympy.Float(lower_float), _sympy.Float(upper_float)))
+            arc_value = _sympy.N(arc, 10)
+            if not getattr(arc_value, "free_symbols", set()):
+                data["arc_length"] = "%s on [%s, %s]" % (
+                    _lc_inspect_plain_text(arc_value),
+                    _lc_inspect_fmt(lower_float),
+                    _lc_inspect_fmt(upper_float),
+                )
+        except Exception:
+            pass
+
+    unsupported.append(
+        {
+            "section": "plot",
+            "reason": "Plots require the SageMath backend; select SageMath in Settings to view the function graph.",
+        }
+    )
+    return {"__localcas_inspect__": True, "data": data}
+
+
 def sin(value):
     return _sympy.sin(value)
 
@@ -1083,6 +1769,7 @@ _HELPERS = {
     "__localcas_solve_system__": __localcas_solve_system__,
     "__localcas_gamma__": __localcas_gamma__,
     "__localcas_eq__": __localcas_eq__,
+    "__localcas_inspect__": __localcas_inspect__,
     "__localcas_physical_constant__": __localcas_physical_constant__,
     "matrix": matrix,
     "vector": vector,
@@ -1154,7 +1841,7 @@ def _exact_zero(value):
         return False
 
 
-_STRING_LITERAL_HELPERS = frozenset(("var", "__localcas_physical_constant__"))
+_STRING_LITERAL_HELPERS = frozenset(("var", "__localcas_physical_constant__", "__localcas_inspect__"))
 
 
 def _contains_string(value):
@@ -1241,6 +1928,8 @@ class _Evaluator:
             ):
                 raise _unsupported_construct("string argument")
             result = function(*arguments)
+            if _is_inspect_payload(result):
+                return result
             if _contains_string(result):
                 raise _unsupported_construct("string result")
             return result
@@ -1262,6 +1951,10 @@ def _parse_generated(code):
         raise ValueError("invalid expression syntax: %s" % message)
 
 
+def _is_inspect_payload(value):
+    return isinstance(value, dict) and value.get("__localcas_inspect__") is True
+
+
 def _eval_code(code, strict):
     tree = _parse_generated(code)
     created = []
@@ -1272,6 +1965,8 @@ def _eval_code(code, strict):
                 env[name] = value
         try:
             value = _Evaluator(env).evaluate(tree)
+            if _is_inspect_payload(value):
+                return value, created
             if _contains_string(value):
                 raise _unsupported_construct("string result")
             return value, created
@@ -1358,9 +2053,16 @@ def _handle_evaluation(request):
 
         if kind == "expression":
             value, _created = _eval_code(code, strict=replay)
-            latex_value, text_value = _format_value(value)
-            response["latex"] = latex_value
-            response["text"] = text_value
+            if _is_inspect_payload(value):
+                data = value.get("data") or {}
+                if not isinstance(data, dict):
+                    raise ValueError("inspect helper returned malformed data")
+                response["inspect_data"] = data
+                response["text"] = "Inspect analysis ready for %s" % data.get("var", "x")
+            else:
+                latex_value, text_value = _format_value(value)
+                response["latex"] = latex_value
+                response["text"] = text_value
         elif kind == "assignment":
             if not isinstance(name, str) or not name:
                 raise ValueError("assignment requires a non-empty 'name'")

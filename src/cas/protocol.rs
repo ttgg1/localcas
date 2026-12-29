@@ -169,6 +169,10 @@ pub enum Response {
         /// Optional structured plot result; omitted by legacy/custom workers.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         plot_data: Option<PlotDataWire>,
+        /// Optional structured function inspection payload emitted by
+        /// workers that implement the inspect helper.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        inspect_data: Option<Box<crate::inspect::InspectWire>>,
         #[serde(default)]
         error: Option<ErrorInfo>,
     },
