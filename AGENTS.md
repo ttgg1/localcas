@@ -634,6 +634,24 @@ only, never launch real CAS); gated real-backend coverage lives in
 `docs/guide/development.md`, `README.md`, and the Help `inspect` entry with
 drift tests in `src/help/guide_tests.rs`.
 
+## Result cache and startup prewarm (issue #131)
+
+Completed pure expression evaluations are cached in bounded in-memory LRU
+`src/app/result_cache.rs` (`RESULT_CACHE_CAPACITY = 64`) keyed by
+`(BackendId, session_revision, lowered code)`. Identical repeated expression
+submissions append a new completed history entry from the cache without a
+worker request; assignments, declared constants, and raw `sage:` input bump
+the revision and clear entries/pending inserts, as do backend switches,
+errors, cancellations/restarts, replay warnings, and effective Settings
+override changes; the cache is never persisted and is not used for workbench,
+plot, or derived action paths that need fresh worker state. At startup the
+selected backend worker is spawned before history load, renderer, and browser
+initialization so discovery, import, and handshake overlap startup work; once
+ready, a queued user request runs before the automatic constants catalog fetch.
+Behavior tests live in `src/app/eval_cache_tests.rs` and
+`src/app/result_cache_tests.rs`; docs truth lives in
+`docs/guide/getting-started.md` and `docs/guide/development.md`.
+
 ## Formula workbench (issue #127)
 
 Built-in formula JSON records in `src/formulas/data/*.json` may carry optional
@@ -646,9 +664,13 @@ show a clear unavailable note instead of failing silently. Formulas
 offline unit catalog, builds substituted expressions with per-input conversions
 to canonical units and optional output conversion (including affine
 `degC`/`degF`), validates finite locale-independent numbers and compatible
-units inline while preserving entered rows/errors, and gates relation-only,
-differential, vector/tensor, multi-output, reserved-symbol, and non-catalog-unit
-entries with explicit reasons. The Formulas tab detail (`src/app/browser/formulas.rs`)
+units inline while preserving entered rows/errors, and gates non-scalar,
+relation-only, differential, vector/tensor, multi-output, reserved-symbol or
+non-friendly output symbols, unused inputs, and non-catalog-unit entries with
+explicit reasons. Workbench request tokens are monotonic across session resets
+(including reselecting the same formula), and the production manifest backend
+switch invalidates pending workbench state and marks cleared formula routes
+cancelled/error before dropping them. The Formulas tab detail (`src/app/browser/formulas.rs`)
 renders an inline **Formula workbench** with an output-first substituted
 expression preview/result strip, one numeric field per non-output variable with
 persistent symbol/meaning/unit labels, searchable dimension-compatible unit
@@ -667,8 +689,9 @@ reachable with visible focus, persistent accessible labels, and wrap without
 clipping at `1280x800` and `720x440` across schemes. Parenthesized expressions
 may contain conversions (`src/mathlang/parser/core.rs` `parse_group`) so
 substituted input conversions compose inside one expression. Behavior truth;
-docs live in `README.md`, `docs/guide/statmechanics-and-formulas.md`,
-`docs/guide/browser-settings-export.md`, and `docs/guide/constants-and-units.md`.
+docs live in `docs/guide/statmechanics-and-formulas.md`,
+`docs/guide/browser-settings-export.md`, and `docs/guide/constants-and-units.md`
+(the README is only a project overview).
 Fast tests never launch real CAS and live in `src/formulas/tests.rs`,
 `src/app/browser/tests.rs`, and `src/app/formula_integration_tests.rs`.
 

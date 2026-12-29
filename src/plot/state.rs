@@ -457,6 +457,17 @@ impl PlotWindow {
             || self.spec.upper != self.initial_spec_upper
     }
 
+    /// Whether Reset range can restore the effective bounds or clear a draft
+    /// text change or validation error.
+    pub fn range_can_reset(&self) -> bool {
+        self.range_is_modified()
+            || self.range_lower_text != self.initial_range_lower_text
+            || self.range_upper_text != self.initial_range_upper_text
+            || self.range_lower_error.is_some()
+            || self.range_upper_error.is_some()
+            || self.range_order_error
+    }
+
     fn mark_scheduled(&mut self, generation: u64, now_ms: u64) {
         self.generation = generation;
         self.dirty = true;

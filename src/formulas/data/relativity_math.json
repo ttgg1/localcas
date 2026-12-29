@@ -1293,7 +1293,7 @@
   "constants": [],
   "friendly_example": null,
   "sage_equivalent": null,
-  "workbench_unavailable": "Vector, multi-output, inequality, or symbolic relation; no single scalar numeric output is defined."
+  "workbench_unavailable": "Unit-conversion definition; use the calculator's unit conversion syntax (for example `1 eV to J`) instead."
  },
  {
   "id": "rel-unit-angle",

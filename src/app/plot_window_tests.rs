@@ -1236,3 +1236,119 @@ fn hover_readout_formats_coordinates_and_nearest_point() {
     );
     output.drop_without_applying_deltas();
 }
+
+#[test]
+fn reset_range_is_available_for_blank_invalid_and_reversed_drafts() {
+    use crate::plot::{PlotRangeBound, RangeEditOutcome};
+
+    let ctx = egui::Context::default();
+    let scheme = scheme_by_id("white_paper");
+    let mut windows = single_fixture(30);
+    let _ = warm_render(&ctx, &mut windows, &scheme);
+    for (bound, text) in [
+        (PlotRangeBound::Lower, ""),
+        (PlotRangeBound::Upper, "abc"),
+        (PlotRangeBound::Upper, "-3"),
+    ] {
+        assert_eq!(
+            windows.set_range_text(30, bound, text, 0),
+            Ok(RangeEditOutcome::Invalid)
+        );
+        let window = windows.get(30).unwrap();
+        assert!(
+            window.range_can_reset(),
+            "draft {text:?} should be resettable"
+        );
+        let output = render(&ctx, &mut windows, &scheme, vec![]);
+        assert!(has_text(&output, "Reset range"), "draft {text:?}");
+        output.drop_without_applying_deltas();
+
+        click_text(&ctx, &mut windows, &scheme, "Reset range");
+        let window = windows.get(30).unwrap();
+        assert_eq!(window.range_lower_text, "-2");
+        assert_eq!(window.range_upper_text, "2");
+        assert!(window.range_lower_error.is_none());
+        assert!(window.range_upper_error.is_none());
+        assert!(!window.range_order_error);
+        assert!(!window.range_can_reset());
+        assert_eq!(window.spec.input, "plot(a*x, x=-2..2)");
+    }
+}
+
+#[test]
+fn minimum_window_size_scrolls_controls_and_canvas_into_view() {
+    let ctx = egui::Context::default();
+    let scheme = scheme_by_id("white_paper");
+    let mut windows = parameterized_multi_fixture(31);
+    let size = egui::vec2(PLOT_WINDOW_MIN_SIZE[0], PLOT_WINDOW_MIN_SIZE[1]);
+    for _ in 0..2 {
+        render_plot_windows_test_frame(&ctx, &mut windows, &scheme, LayoutMode::Desk, size, vec![])
+            .drop_without_applying_deltas();
+    }
+    let before =
+        render_plot_windows_test_frame(&ctx, &mut windows, &scheme, LayoutMode::Desk, size, vec![]);
+    assert!(has_text(&before, "Close window"));
+    assert!(
+        !has_text(&before, "Copy summary"),
+        "controls below the minimum height are initially scrolled out of view"
+    );
+    before.drop_without_applying_deltas();
+
+    let scroll = vec![
+        egui::Event::PointerMoved(egui::pos2(size.x / 2.0, size.y / 2.0)),
+        egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -140.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ];
+    let mut saw_copy = false;
+    let mut saw_canvas = false;
+    for _ in 0..24 {
+        let output = render_plot_windows_test_frame(
+            &ctx,
+            &mut windows,
+            &scheme,
+            LayoutMode::Desk,
+            size,
+            scroll.clone(),
+        );
+        if !saw_copy && has_text(&output, "Copy summary") {
+            for label in ["Copy summary", "Copy PNG fallback"] {
+                let rect = text_rect(&output, label);
+                assert!(
+                    rect.min.x >= -1.0 && rect.max.x <= size.x + 1.0,
+                    "`{label}` at {rect:?} should fit minimum width {}",
+                    size.x
+                );
+                assert!(
+                    rect.min.y >= -1.0 && rect.max.y <= size.y + 1.0,
+                    "`{label}` at {rect:?} should fit minimum height {}",
+                    size.y
+                );
+            }
+            saw_copy = true;
+        }
+        if !saw_canvas {
+            saw_canvas = rendered_shapes(&output).fills.iter().any(|(rect, fill)| {
+                *fill == color32(scheme.plot.background)
+                    && rect.width() > 100.0
+                    && rect.height() > 100.0
+            });
+        }
+        output.drop_without_applying_deltas();
+        if saw_copy && saw_canvas {
+            break;
+        }
+    }
+    assert!(
+        saw_copy,
+        "scrolling must reach clipboard controls at minimum height"
+    );
+    assert!(
+        saw_canvas,
+        "scrolling must reach the plot canvas at minimum height"
+    );
+}

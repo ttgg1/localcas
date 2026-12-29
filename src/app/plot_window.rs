@@ -189,7 +189,12 @@ pub fn show_plot_window(
                     .inner_margin(egui::Margin::same(8)),
             )
             .show(ui, |ui| {
-                plot_window_ui(ui, windows, entry_id, scheme, now_ms);
+                egui::ScrollArea::vertical()
+                    .id_salt(("localcas_plot_window_scroll", entry_id))
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        plot_window_ui(ui, windows, entry_id, scheme, now_ms);
+                    });
             });
     });
 }
@@ -262,7 +267,7 @@ impl WindowSnapshot {
             range_lower_error: window.range_lower_error,
             range_upper_error: window.range_upper_error,
             range_order_error: window.range_order_error,
-            range_modified: window.range_is_modified(),
+            range_modified: window.range_can_reset(),
             parameters: window.spec.parameters.clone(),
             drafts: window.parameter_drafts.clone(),
             view: window.view,

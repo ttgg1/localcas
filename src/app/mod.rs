@@ -993,8 +993,6 @@ impl LocalCasApp {
         let cancelled = self.session.cancel_pending();
         self.pending_plot_backgrounds.clear();
         self.cancel_plot_resamples_on_backend_switch();
-        self.cancel_formula_calculations_on_backend_switch();
-        self.cancel_inspect_on_backend_switch();
         self.replay_warning = None;
         let manifest = self.registry.get(backend).cloned();
         if let Some(manifest) = manifest {
@@ -1002,6 +1000,8 @@ impl LocalCasApp {
         } else {
             self.browser.set_active_backend(backend);
         }
+        self.cancel_formula_calculations_on_backend_switch();
+        self.cancel_inspect_on_backend_switch();
         self.result_unit_picker = None;
         let previous_popup = self.assist_popup.take();
         self.compiled_input = None;
