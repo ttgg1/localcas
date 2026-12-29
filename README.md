@@ -2795,7 +2795,9 @@ Curated physics Examples use built-in physical constants (`#g`, `#h`,
 Use the search box (case-insensitive, all tokens must match title,
 description, tags, or input) and the category filter (Getting started,
 Calculus, Algebra, Physics, Plotting, Advanced). The list is virtualized for
-fast scrolling. Clicking a row loads its friendly input into the main editor,
+fast scrolling. When no examples match, the list shows an explicit no-results
+message with a **Clear filters** action that resets the search and category
+filter. Clicking a row loads its friendly input into the main editor,
 clears diagnostics, focuses the input, and closes the browser. This is a
 simple **swap**: it replaces the current input text (which is not saved), and
 it does **not** auto-run the calculation — press Enter to evaluate.
@@ -2874,7 +2876,10 @@ units, assumptions, notes, alternate forms, constants, example, and Sage
 equivalent), subject/topic/level filters (Introductory, Intermediate,
 Advanced, Graduate), a **Favorites only** toggle, and clickable **Favorites**
 and **Recent** lists (recent formula ids are capped at 12, deduplicated, and
-most-recent-first). The result list is virtualized. Selecting a formula opens
+most-recent-first). The result list is virtualized. When no formulas match,
+the list shows an explicit no-results message with a **Clear filters** action
+that resets the search, subject/topic/level filters, and Favorites only.
+Selecting a formula opens
 a detail pane with a large live RaTeX-typeset preview (rendered
 asynchronously off the UI thread, with a source fallback on failure), the
 variable legend with meanings and units, assumptions/conditions, notes,
@@ -2980,13 +2985,16 @@ physical constants (SciPy on SageMath/SymPy, curated Qalculate! names on
 Qalculate!).
 
 Status states cover **Loading** physical constants (static Sage entries are
-usable immediately on SageMath and SymPy), a missing SciPy **unavailable**
-warning with the friendly reason and a **Retry** action while Sage entries
-remain usable (the message names the active Python, for example `SciPy is not
-available in the configured SymPy Python; physical constants are unavailable.`),
-transport or protocol **errors** with a friendly message and **Retry**, and an
-explicit **Refresh** action for manual reload. On Maxima, PARI/GP, and GNU
-Octave the unavailable note names the backend limitation and points to
+usable immediately on SageMath and SymPy; loading/refreshing shows a visible
+progress spinner and **Refresh** is disabled while a load is in flight), a
+missing SciPy **unavailable** warning with the friendly reason and a **Retry**
+action while Sage entries remain usable (the message names the active Python,
+for example `SciPy is not available in the configured SymPy Python; physical
+constants are unavailable.`), transport or protocol **errors** with a friendly
+message and **Retry**, and an explicit **Refresh** action for manual reload.
+No-results filtering shows an explicit message with a **Clear filters** action
+that resets the search, source, category, and unit filters. On Maxima, PARI/GP,
+and GNU Octave the unavailable note names the backend limitation and points to
 SageMath.
 Qalculate! keeps
 its built-in catalog entries retained across switches, restarts, and bridge
@@ -3015,8 +3023,9 @@ and **bold** emphasis, fenced read-only code blocks, and clickable `localcas`
 examples. Clicking **Load** on a Guide example loads its input into the editor,
 focuses the input, closes the browser, and does **not** auto-run; it replaces
 the current input draft like other browser inserts. Empty/no-results states are
-shown when no section matches. Search, topic filter, and selected section
-survive closing and reopening the browser.
+shown when no section matches, with a **Clear filters** action that resets the
+search and topic filter. Search, topic filter, and selected section survive
+closing and reopening the browser.
 
 ### Persistence and coverage caveats
 

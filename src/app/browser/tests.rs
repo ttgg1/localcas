@@ -1359,6 +1359,13 @@ fn constants_tab_shows_loading_unavailable_error_states_and_retry_refresh() {
     assert!(texts_contain(&texts, "Loading physical constants"));
     assert!(texts.iter().any(|(text, _)| text == "Golden ratio"));
     assert!(texts.iter().any(|(text, _)| text == "Pi"));
+    let (_, action, _) =
+        click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "Refresh");
+    assert!(
+        !action.refresh_constants,
+        "Refresh must be non-triggering while loading"
+    );
+    assert_eq!(state.constants_status, ConstantsLoadState::Loading);
 
     state.set_constants_outcome(Ok(fixture_unavailable_catalog()));
     let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
@@ -1400,6 +1407,342 @@ fn constants_tab_shows_loading_unavailable_error_states_and_retry_refresh() {
         render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
     assert!(texts_contain(&texts, "Refreshing physical constants"));
     assert!(texts.iter().any(|(text, _)| text == "Golden ratio"));
+    let (_, action, _) =
+        click_constants_browser_label(&ctx, &mut state, &mut renderer, &style, size, "Refresh");
+    assert!(
+        !action.refresh_constants,
+        "Refresh must be non-triggering while refreshing"
+    );
+    assert_eq!(state.constants_status, ConstantsLoadState::Loading);
+}
+
+#[test]
+fn browser_tabs_show_no_results_and_clear_filters_restores_results() {
+    let dir = TestDir::new("no-results");
+    let ctx = egui::Context::default();
+    let scheme = crate::app::scheme::scheme_by_id("dark_laboratory");
+    let style = crate::app::scheme::math_style(&scheme, 1.0);
+    let mut renderer = MathRenderer::new(&ctx);
+    let mut state = BrowserState::new(dir.path());
+    state.set_constants_outcome(Ok(fixture_constants_catalog()));
+    let size = egui::vec2(1280.0, 800.0);
+
+    // Examples no-results message and Clear filters reset query/category.
+    state.open_examples();
+    state.example_query = "definitely-no-such-example-term".into();
+    state.example_category = Some(ExampleCategory::Advanced);
+    state.refresh_example_cache();
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert!(texts_contain(&texts, "No examples match"));
+    assert!(texts_contain(&texts, "Showing 0 of"));
+    let _ = click_constants_browser_label(
+        &ctx,
+        &mut state,
+        &mut renderer,
+        &style,
+        size,
+        "Clear filters",
+    );
+    assert!(state.example_query.is_empty());
+    assert_eq!(state.example_category, None);
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert_eq!(state.example_entries.len(), examples::all_examples().len());
+    assert!(texts_contain(
+        &texts,
+        &format!(
+            "Showing {} of {} examples",
+            examples::all_examples().len(),
+            examples::all_examples().len()
+        )
+    ));
+
+    // Formulas no-results message and Clear filters reset query and all filters.
+    state.open_formulas();
+    state.formula_query = "definitely-no-such-formula-term".into();
+    state.subject_filter = Some("Mechanics".into());
+    state.topic_filter = Some("Kinematics".into());
+    state.level_filter = Some("Introductory".into());
+    state.favorites_only = true;
+    state.refresh_formula_cache();
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert!(texts_contain(&texts, "No formulas match"));
+    assert!(texts_contain(&texts, "0 formulas"));
+    let _ = click_constants_browser_label(
+        &ctx,
+        &mut state,
+        &mut renderer,
+        &style,
+        size,
+        "Clear filters",
+    );
+    assert!(state.formula_query.is_empty());
+    assert_eq!(state.subject_filter, None);
+    assert_eq!(state.topic_filter, None);
+    assert_eq!(state.level_filter, None);
+    assert!(!state.favorites_only);
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert_eq!(
+        state.formula_entries.len(),
+        formulas::builtin_formulas().len()
+    );
+    assert!(texts_contain(
+        &texts,
+        &format!("{} formulas", formulas::builtin_formulas().len())
+    ));
+
+    // Constants no-results message and Clear filters reset query/source/category/unit.
+    state.open_constants();
+    state.constants_query = "definitely-no-such-constant-term".into();
+    state.constants_source = Some(ConstantSource::SciPy);
+    state.constants_category = Some(ConstantCategory::Physical);
+    state.constants_unit = "zz".into();
+    state.refresh_constants_cache();
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert!(texts_contain(&texts, "No constants match"));
+    let _ = click_constants_browser_label(
+        &ctx,
+        &mut state,
+        &mut renderer,
+        &style,
+        size,
+        "Clear filters",
+    );
+    assert!(state.constants_query.is_empty());
+    assert_eq!(state.constants_source, None);
+    assert_eq!(state.constants_category, None);
+    assert!(state.constants_unit.is_empty());
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert_eq!(
+        state.constants_entries.len(),
+        state.constants_catalog.entries.len()
+    );
+    assert!(texts_contain(
+        &texts,
+        &format!(
+            "Showing {} of {} constants",
+            state.constants_catalog.entries.len(),
+            state.constants_catalog.entries.len()
+        )
+    ));
+    assert!(texts.iter().any(|(text, _)| text == "Golden ratio"));
+
+    // Guide no-results message and Clear filters reset query/topic.
+    state.open_guide();
+    state.guide_query = "definitely-no-such-guide-term".into();
+    state.guide_topic = Some("complex-numbers".into());
+    state.refresh_guide_cache();
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert!(texts_contain(&texts, "No guide sections match"));
+    let _ = click_constants_browser_label(
+        &ctx,
+        &mut state,
+        &mut renderer,
+        &style,
+        size,
+        "Clear filters",
+    );
+    assert!(state.guide_query.is_empty());
+    assert_eq!(state.guide_topic, None);
+    let total_sections: usize = crate::help::documents()
+        .iter()
+        .map(|document| document.sections.len())
+        .sum();
+    let _ = render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    let (texts, _, _) =
+        render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+    assert_eq!(state.guide_hits.len(), total_sections);
+    assert!(texts_contain(
+        &texts,
+        &format!("Showing {} of {} sections", total_sections, total_sections)
+    ));
+    assert!(texts_contain(&texts, "Getting started with localcas"));
+}
+
+#[test]
+fn constants_loading_shows_progress_indicator_and_disables_refresh_control() {
+    let dir = TestDir::new("constants-loading-a11y");
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let scheme = crate::app::scheme::scheme_by_id("dark_laboratory");
+    crate::app::scheme::apply_visuals(&ctx, &scheme);
+    let style = crate::app::scheme::math_style(&scheme, 1.0);
+    let mut renderer = MathRenderer::new(&ctx);
+    let mut state = BrowserState::new(dir.path());
+    state.open_constants();
+    let size = egui::vec2(1280.0, 800.0);
+    // The window's first frame includes an invisible sizing pass.
+    let output = ctx.run_ui(constants_browser_input(size, vec![]), |ui| {
+        let _ = browser_window_ui(ui.ctx(), &mut state, &mut renderer, &style);
+    });
+    output.drop_without_applying_deltas();
+    let output = ctx.run_ui(constants_browser_input(size, vec![]), |ui| {
+        let _ = browser_window_ui(ui.ctx(), &mut state, &mut renderer, &style);
+    });
+    let update = output.platform_output.accesskit_update.clone();
+    let texts = rendered_texts(&output);
+    assert!(texts_contain(&texts, "Loading physical constants"));
+    output.drop_without_applying_deltas();
+    let update = update.expect("accesskit update");
+    let has_progress = update
+        .nodes
+        .iter()
+        .any(|(_, node)| node.role() == egui::accesskit::Role::ProgressIndicator);
+    assert!(has_progress, "loading state must expose progress feedback");
+    let refresh = update
+        .nodes
+        .iter()
+        .find_map(|(_, node)| {
+            (node.role() == egui::accesskit::Role::Button && node.label() == Some("Refresh"))
+                .then_some(node)
+        })
+        .expect("Refresh button node");
+    assert!(
+        refresh.is_disabled(),
+        "Refresh must be disabled while loading"
+    );
+}
+
+#[test]
+fn browser_empty_and_loading_states_fit_light_dark_at_both_sizes() {
+    let dir = TestDir::new("states-layout");
+    for scheme_id in ["dark_laboratory", "white_paper"] {
+        let ctx = egui::Context::default();
+        let scheme = crate::app::scheme::scheme_by_id(scheme_id);
+        crate::app::scheme::apply_visuals(&ctx, &scheme);
+        let style = crate::app::scheme::math_style(&scheme, 1.0);
+        let mut renderer = MathRenderer::new(&ctx);
+        for size in [egui::vec2(1280.0, 800.0), egui::vec2(720.0, 440.0)] {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            let mut state = BrowserState::new(dir.path());
+            let tabs: [(BrowserTab, &str, &str); 4] = [
+                (
+                    BrowserTab::Examples,
+                    "No examples match",
+                    "No examples match the current search and category filter.",
+                ),
+                (
+                    BrowserTab::Formulas,
+                    "No formulas match",
+                    "No formulas match the current search and filters.",
+                ),
+                (
+                    BrowserTab::Constants,
+                    "No constants match",
+                    "No constants match the current search and filters.",
+                ),
+                (
+                    BrowserTab::Guide,
+                    "No guide sections match",
+                    "No guide sections match the current search and topic filter.",
+                ),
+            ];
+            for (tab, needle, full_message) in tabs {
+                state.open = true;
+                state.tab = tab;
+                match tab {
+                    BrowserTab::Examples => {
+                        state.example_query = "no-such-example-token".into();
+                        state.refresh_example_cache();
+                    }
+                    BrowserTab::Formulas => {
+                        state.formula_query = "no-such-formula-token".into();
+                        state.refresh_formula_cache();
+                    }
+                    BrowserTab::Constants => {
+                        state.set_constants_outcome(Ok(fixture_constants_catalog()));
+                        state.constants_query = "no-such-constant-token".into();
+                        state.refresh_constants_cache();
+                    }
+                    BrowserTab::Guide => {
+                        state.guide_query = "no-such-guide-token".into();
+                        state.refresh_guide_cache();
+                    }
+                }
+                let _ =
+                    render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+                let (texts, _, _) =
+                    render_constants_browser(&ctx, &mut state, &mut renderer, &style, size, vec![]);
+                assert!(
+                    texts_contain(&texts, needle),
+                    "{scheme_id} {size:?} {tab:?}: missing {needle:?}; texts: {:?}",
+                    texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                );
+                for target in [full_message, "Clear filters"] {
+                    let rect = texts
+                        .iter()
+                        .find(|(text, _)| text == target)
+                        .map(|(_, rect)| *rect)
+                        .unwrap_or_else(|| {
+                            panic!(
+                                "{scheme_id} {size:?} {tab:?}: missing {target:?}; texts: {:?}",
+                                texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                            )
+                        });
+                    assert!(
+                        rect.min.x >= screen.min.x - 1.0
+                            && rect.max.x <= screen.max.x + 1.0
+                            && rect.min.y >= screen.min.y - 1.0
+                            && rect.max.y <= screen.max.y + 1.0,
+                        "{scheme_id} {size:?} {tab:?}: {target:?} escaped window: {rect:?} vs {screen:?}"
+                    );
+                }
+            }
+
+            // Constants loading state renders progress text and keeps Refresh in-window.
+            let mut loading_state = BrowserState::new(dir.path());
+            loading_state.open_constants();
+            let _ = render_constants_browser(
+                &ctx,
+                &mut loading_state,
+                &mut renderer,
+                &style,
+                size,
+                vec![],
+            );
+            let (texts, _, _) = render_constants_browser(
+                &ctx,
+                &mut loading_state,
+                &mut renderer,
+                &style,
+                size,
+                vec![],
+            );
+            assert!(texts_contain(&texts, "Loading physical constants"));
+            for target in ["Loading physical constants…", "Refresh"] {
+                let rect = texts
+                    .iter()
+                    .find(|(text, _)| text == target)
+                    .map(|(_, rect)| *rect)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{scheme_id} {size:?} loading: missing {target:?}; texts: {:?}",
+                            texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+                        )
+                    });
+                assert!(
+                    rect.min.x >= screen.min.x - 1.0
+                        && rect.max.x <= screen.max.x + 1.0
+                        && rect.min.y >= screen.min.y - 1.0
+                        && rect.max.y <= screen.max.y + 1.0,
+                    "{scheme_id} {size:?} loading: {target:?} escaped window: {rect:?} vs {screen:?}"
+                );
+            }
+        }
+    }
 }
 
 fn render_guide_browser(

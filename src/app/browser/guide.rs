@@ -285,8 +285,14 @@ pub(super) fn guide_tab_ui(
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
                 if state.guide_hits.is_empty() {
-                    ui.add_space(8.0);
-                    ui.weak("No guide sections match the current search and topic filter.");
+                    if super::no_results_ui(
+                        ui,
+                        "No guide sections match the current search and topic filter.",
+                    ) {
+                        state.guide_query.clear();
+                        state.guide_topic = None;
+                        state.refresh_guide_cache();
+                    }
                     return;
                 }
                 let selected = state.selected_guide_section.clone();

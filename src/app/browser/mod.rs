@@ -39,6 +39,15 @@ const FORMULA_ROW_HEIGHT: f32 = 52.0;
 const CONSTANT_ROW_HEIGHT: f32 = 68.0;
 const GUIDE_ROW_HEIGHT: f32 = 56.0;
 
+/// Shared no-results state used by every browser tab. Returns `true` when
+/// the user clicks the Clear filters action; callers reset their tab filters.
+pub(super) fn no_results_ui(ui: &mut egui::Ui, message: &str) -> bool {
+    ui.add_space(8.0);
+    ui.add(egui::Label::new(egui::RichText::new(message).weak()).wrap());
+    ui.add_space(4.0);
+    ui.button("Clear filters").clicked()
+}
+
 /// Render the non-modal, resizable Examples, Formulas, Constants & Guide browser.
 ///
 /// Pure state changes and actions are collected in [`BrowserAction`]; the
