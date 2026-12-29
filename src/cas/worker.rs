@@ -1236,9 +1236,15 @@ impl Supervisor {
                     } else {
                         self.phase = Phase::Ready;
                         self.emit(BackendEvent::Status(BackendStatus::Ready { version }));
-                        self.maybe_request_constants(false);
-                        if matches!(&self.phase, Phase::Ready) {
+                        // Give an already-queued user request priority over the
+                        // automatic constants catalog fetch on the worker's
+                        // request stream, so first-evaluation latency does not
+                        // wait behind the SciPy import.
+                        if !self.queue.is_empty() {
                             self.pump_queue();
+                        }
+                        if matches!(&self.phase, Phase::Ready) {
+                            self.maybe_request_constants(false);
                         }
                     }
                 }
@@ -1521,9 +1527,11 @@ impl Supervisor {
         self.phase = Phase::Ready;
         let version = self.worker_version.clone().unwrap_or_default();
         self.emit(BackendEvent::Status(BackendStatus::Ready { version }));
-        self.maybe_request_constants(false);
-        if matches!(&self.phase, Phase::Ready) {
+        if !self.queue.is_empty() {
             self.pump_queue();
+        }
+        if matches!(&self.phase, Phase::Ready) {
+            self.maybe_request_constants(false);
         }
     }
 
