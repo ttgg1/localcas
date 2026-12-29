@@ -135,7 +135,7 @@ static RAIL_STEPS: [TourStep; 8] = [
         id: "rail-welcome",
         target: TourTarget::Header,
         title: "Welcome to localcas",
-        body: "This header shows the localcas logo, the Sage status pill, and quick buttons for Help, Examples, and Settings. The status pill reports the Sage connection, and an error pill opens Settings when clicked or activated with Enter or Space. Header notices wrap below the top row, and replay warnings show Warning severity with a focusable Dismiss button.",
+        body: "This header shows the localcas logo, the Sage status pill, and quick buttons for Help, Examples, and Settings. The status pill reports the Sage connection, and an error pill opens Settings when clicked or activated with Enter or Space. Header notices wrap below the top row, and replay warnings show Warning severity with a focusable Dismiss button. Keyboard: Alt+Left and Alt+Right move between steps, Alt+T loads a demo on the Try it step, Esc skips, and Tab reaches the callout buttons; the tour never traps focus, and ending or skipping it returns focus to the editor.",
         demo_input: None,
     },
     TourStep {
@@ -194,7 +194,7 @@ static DESK_STEPS: [TourStep; 8] = [
         id: "desk-welcome",
         target: TourTarget::Header,
         title: "Welcome to localcas",
-        body: "This header shows the localcas logo, the Sage status pill, and quick buttons for Help, Examples, and Settings. The status pill reports the Sage connection, and an error pill opens Settings when clicked or activated with Enter or Space. Header notices wrap below the top row, and replay warnings show Warning severity with a focusable Dismiss button.",
+        body: "This header shows the localcas logo, the Sage status pill, and quick buttons for Help, Examples, and Settings. The status pill reports the Sage connection, and an error pill opens Settings when clicked or activated with Enter or Space. Header notices wrap below the top row, and replay warnings show Warning severity with a focusable Dismiss button. Keyboard: Alt+Left and Alt+Right move between steps, Alt+T loads a demo on the Try it step, Esc skips, and Tab reaches the callout buttons; the tour never traps focus, and ending or skipping it returns focus to the editor.",
         demo_input: None,
     },
     TourStep {
@@ -378,6 +378,45 @@ pub fn consume_escape(ctx: &egui::Context, tour: &mut TourState) -> bool {
     } else {
         false
     }
+}
+
+/// Consume the tour's keyboard shortcuts without taking ordinary typing or
+/// Enter away from the editor. `Alt+Left` goes back, `Alt+Right` advances (and
+/// finishes on the last step), and `Alt+T` runs Try it on a demo step.
+pub fn consume_shortcuts(
+    ctx: &egui::Context,
+    tour: &mut TourState,
+    layout: LayoutMode,
+) -> TourOverlayResult {
+    let steps = steps_for_layout(layout);
+    if !tour.active || steps.is_empty() {
+        return TourOverlayResult::default();
+    }
+    let current = tour.step.min(steps.len() - 1);
+    let has_demo = steps
+        .get(current)
+        .is_some_and(|step| step.demo_input.is_some());
+    let can_back = tour.step > 0;
+    let (back, next, try_it) = ctx.input_mut(|input| {
+        let back = can_back && input.consume_key(egui::Modifiers::ALT, egui::Key::ArrowLeft);
+        let next = input.consume_key(egui::Modifiers::ALT, egui::Key::ArrowRight);
+        let try_it = has_demo && input.consume_key(egui::Modifiers::ALT, egui::Key::T);
+        (back, next, try_it)
+    });
+    let mut result = TourOverlayResult::default();
+    if back {
+        tour.back();
+        result.acted = true;
+    }
+    if try_it {
+        result.try_demo = true;
+        result.acted = true;
+    }
+    if next {
+        result.completed |= tour.next(steps.len());
+        result.acted = true;
+    }
+    result
 }
 
 mod overlay;

@@ -3393,7 +3393,12 @@ copy actions before mentioning raw `sage:` input). The callout shows
 progress (for example `2 / 8`) and **Back** / **Next** / **Skip** / **Finish**
 controls; **Finish** appears on the last step, and **Esc** dismisses the tour
 first (before the result-card **Convert to…** picker, the assist/completion popup,
-or clearing input).
+or clearing input). The callout is an accessible region whose progress is
+exposed as `Step <n> of 8: <title>` with a status role, and its native buttons
+are keyboard-focusable with a visible focus ring. While the tour is active,
+`Alt+Left` goes back, `Alt+Right` advances (and finishes on the last step),
+`Alt+T` activates **Try it** on the demo step, and `Esc` skips; these
+shortcuts do not intercept ordinary typing or `Enter`.
 
 The **Try it** button on the input step loads `int 1/(1+x^2) dx` into the
 editor and focuses it without auto-running the calculation. The dimmed backdrop
@@ -3402,12 +3407,13 @@ controls — including a running calculation's **Cancel** button — remain
 usable, and the callout never traps keyboard focus. Enter, `Ctrl+Space`,
 typing, and `Tab` while an assist popup is open continue to work in the editor
 while the tour is open; with no popup open, `Tab`/`Shift+Tab` move keyboard
-focus through the window and tour controls. When a step's target is
-absent, off-screen, or hidden (for example the help panel when it is
-auto-collapsed), the callout falls back to a centered card with no highlight.
-On very narrow viewports (under 480 px) the callout is centered as well, though
-visible targets can still be highlighted; callout positions are always clamped
-inside the window.
+focus through the window and tour controls. Navigating, finishing, skipping,
+or pressing Esc on the tour restores editor focus (unless Settings is open).
+When a step's target is absent, off-screen, or hidden (for example the
+help panel when it is auto-collapsed), the callout falls back to a centered
+card with no highlight. On very narrow viewports (under 480 px) the callout is
+centered as well, though visible targets can still be highlighted; callout
+positions are always clamped inside the window.
 
 Finishing, skipping, or pressing Esc on the tour sets `tour_completed: true`
 and persists settings best-effort; save errors surface through the existing
@@ -3424,7 +3430,9 @@ and clamps the step index safely; changing color scheme re-themes the callout.
 | Key | Action |
 |---|---|
 | `Enter` | Evaluate input (queued if another calculation is running); always evaluates even while a popup is open; in the result-card **Convert to…** search (when its search field has focus), accepts the highlighted compatible unit |
-| `Esc` | Close Settings (also via backdrop click) and return focus to the editor if Settings is open; otherwise dismiss the guided tour if active (persists completion); otherwise dismiss the result-card **Convert to…** picker if open (without clearing editor input or the assist popup); otherwise dismiss the assist/completion popup if open; otherwise clear input when the editor is focused (Escape from other focused controls does not clear or steal editor focus) |
+| `Esc` | Close Settings (also via backdrop click) and return focus to the editor if Settings is open; otherwise dismiss the guided tour if active (persists completion and restores editor focus); otherwise dismiss the result-card **Convert to…** picker if open (without clearing editor input or the assist popup); otherwise dismiss the assist/completion popup if open; otherwise clear input when the editor is focused (Escape from other focused controls does not clear or steal editor focus) |
+| `Alt+Left` / `Alt+Right` | While the guided tour is active, go to the previous / next step; `Alt+Right` finishes on the last step |
+| `Alt+T` | While the guided tour is active on the **Try it** step, load the demo input without running it |
 | `Up` / `Down` | Move the highlighted suggestion while a popup is open; otherwise recall previous/next history input |
 | `Ctrl+Space` | Open the completion/unit assist popup when the editor is focused and no popup is open (at a unit position such as `9.81 ` opens the full searchable unit picker); does not duplicate an open popup |
 | `Tab` | When Settings is open, move focus to the next dialog control (wrapping within the dialog); when the assist/completion popup is open, accept the highlighted suggestion (clicking a row also accepts it); when no popup is open, move keyboard focus to the next native control |

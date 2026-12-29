@@ -4152,3 +4152,105 @@ fn settings_modal_focus_trap_and_editor_return_contract_is_documented() {
         );
     }
 }
+
+#[test]
+fn tour_keyboard_controls_and_focus_restoration_contract_is_documented() {
+    fn normalize(text: &str) -> String {
+        text.replace('`', "")
+            .replace("**", "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let tour_copy = normalize(
+        &crate::app::tour::steps_for_layout(crate::app::LayoutMode::Rail)
+            .iter()
+            .chain(crate::app::tour::steps_for_layout(
+                crate::app::LayoutMode::Desk,
+            ))
+            .map(|step| step.body)
+            .collect::<Vec<_>>()
+            .join(" "),
+    );
+    let quick = normalize(crate::help::quick_start().note.expect("quick_start note"));
+    let cases = [
+        (
+            "README.md",
+            normalize(include_str!("../../README.md")),
+            "visible focus ring",
+            "status role",
+        ),
+        (
+            "docs/guide/getting-started.md",
+            normalize(include_str!("../../docs/guide/getting-started.md")),
+            "visible-focus",
+            "status-role",
+        ),
+        (
+            "docs/guide/browser-settings-export.md",
+            normalize(include_str!("../../docs/guide/browser-settings-export.md")),
+            "visible focus ring",
+            "status-role",
+        ),
+        (
+            "quick_start note",
+            quick.clone(),
+            "visible-focus",
+            "status-role",
+        ),
+    ];
+    for (source, text, visible_focus, status_role) in cases {
+        for needle in [
+            "alt+left",
+            "alt+right",
+            "alt+t",
+            "esc",
+            "step <n> of 8",
+            "accessible region",
+            "typing",
+            "enter",
+            "restores editor focus",
+            visible_focus,
+            status_role,
+        ] {
+            assert!(
+                text.contains(needle),
+                "{source} missing tour keyboard/focus needle {needle:?}"
+            );
+        }
+    }
+    for needle in [
+        "alt+left",
+        "alt+right",
+        "alt+t",
+        "esc skips",
+        "tab reaches the callout buttons",
+        "never traps focus",
+        "returns focus to the editor",
+    ] {
+        assert!(
+            tour_copy.contains(needle),
+            "Tour welcome copy missing issue #87 needle {needle:?}"
+        );
+    }
+    let agents = normalize(include_str!("../../AGENTS.md"));
+    for needle in [
+        "guided tour keyboard controls and focus restoration (issue #87)",
+        "consume_shortcuts",
+        "apply_tour_overlay_result",
+        "restore_editor_focus_after_tour",
+        "role::region",
+        "role::status",
+        "alt+left",
+        "alt+right",
+        "alt+t",
+        "restores editor focus",
+    ] {
+        assert!(
+            agents.contains(needle),
+            "AGENTS.md missing tour keyboard/focus needle {needle:?}"
+        );
+    }
+}

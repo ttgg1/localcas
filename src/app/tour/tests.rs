@@ -468,6 +468,165 @@ fn escape_is_consumed_only_while_tour_is_active() {
     output.drop_without_applying_deltas();
 }
 
+#[test]
+fn keyboard_shortcuts_navigate_try_it_and_finish_only_when_active() {
+    let mut tour = TourState::default();
+    let ctx = egui::Context::default();
+    let key = |key, modifiers| egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    };
+    fn run(
+        ctx: &egui::Context,
+        tour: &mut TourState,
+        events: Vec<egui::Event>,
+    ) -> TourOverlayResult {
+        let mut result = TourOverlayResult::default();
+        let output = ctx.run_ui(raw_frame(events), |ui| {
+            result = consume_shortcuts(ui.ctx(), tour, LayoutMode::Rail);
+        });
+        output.drop_without_applying_deltas();
+        result
+    }
+
+    // Inactive tours never consume tour shortcuts.
+    assert_eq!(
+        run(
+            &ctx,
+            &mut tour,
+            vec![key(egui::Key::ArrowRight, egui::Modifiers::ALT)]
+        ),
+        TourOverlayResult::default()
+    );
+    tour.start();
+    let next = run(
+        &ctx,
+        &mut tour,
+        vec![key(egui::Key::ArrowRight, egui::Modifiers::ALT)],
+    );
+    assert!(next.acted);
+    assert_eq!(tour.step, 1);
+
+    // Alt+T runs Try it only on a demo step and never advances.
+    let try_it = run(
+        &ctx,
+        &mut tour,
+        vec![key(egui::Key::T, egui::Modifiers::ALT)],
+    );
+    assert!(try_it.try_demo);
+    assert!(try_it.acted);
+    assert_eq!(tour.step, 1);
+    assert!(tour.active);
+
+    let back = run(
+        &ctx,
+        &mut tour,
+        vec![key(egui::Key::ArrowLeft, egui::Modifiers::ALT)],
+    );
+    assert!(back.acted);
+    assert_eq!(tour.step, 0);
+    let no_demo = run(
+        &ctx,
+        &mut tour,
+        vec![key(egui::Key::T, egui::Modifiers::ALT)],
+    );
+    assert!(!no_demo.try_demo);
+    assert!(!no_demo.acted);
+    assert_eq!(tour.step, 0);
+
+    // Alt+Right on the last step finishes and reports completion.
+    tour.step = 7;
+    let finish = run(
+        &ctx,
+        &mut tour,
+        vec![key(egui::Key::ArrowRight, egui::Modifiers::ALT)],
+    );
+    assert!(finish.completed);
+    assert!(finish.acted);
+    assert!(!tour.active);
+}
+
+#[test]
+fn overlay_exposes_accessible_step_progress_and_controls() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    ctx.all_styles_mut(|style| style.animation_time = 0.0);
+    let mut tour = TourState::default();
+    tour.start();
+    let mut size = default_callout_size();
+    let targets = TourTargets::new();
+
+    fn run(
+        ctx: &egui::Context,
+        tour: &mut TourState,
+        targets: &TourTargets,
+        size: &mut egui::Vec2,
+    ) -> egui::accesskit::TreeUpdate {
+        let mut update = None;
+        for _ in 0..2 {
+            let output = ctx.run_ui(raw_frame(vec![]), |ui| {
+                let _ = tour_overlay_ui(ui.ctx(), tour, LayoutMode::Rail, targets, size);
+            });
+            update = output.platform_output.accesskit_update.clone();
+            output.drop_without_applying_deltas();
+        }
+        update.expect("accesskit update")
+    }
+    let update = run(&ctx, &mut tour, &targets, &mut size);
+    let labels: Vec<(egui::accesskit::Role, Option<String>)> = update
+        .nodes
+        .iter()
+        .map(|(_, node)| (node.role(), node.label().map(str::to_string)))
+        .collect();
+    assert!(
+        update.nodes.iter().any(|(_, node)| {
+            node.role() == egui::accesskit::Role::Region && node.label() == Some("Guided tour")
+        }),
+        "callout region missing from accessibility tree: {labels:?}"
+    );
+    let (_, progress) = update
+        .nodes
+        .iter()
+        .find(|(_, node)| {
+            node.role() == egui::accesskit::Role::Status
+                && node.label() == Some("Step 1 of 8: Welcome to localcas")
+        })
+        .unwrap_or_else(|| panic!("step progress missing from accessibility tree: {labels:?}"));
+    assert_eq!(progress.role(), egui::accesskit::Role::Status);
+    for label in ["Back", "Next", "Skip"] {
+        let (_, button) = update
+            .nodes
+            .iter()
+            .find(|(_, node)| {
+                node.role() == egui::accesskit::Role::Button && node.label() == Some(label)
+            })
+            .unwrap_or_else(|| panic!("missing tour button {label:?}: {labels:?}"));
+        assert!(
+            button.supports_action(egui::accesskit::Action::Focus),
+            "{label} must be keyboard focusable"
+        );
+    }
+
+    tour.next(8);
+    let update = run(&ctx, &mut tour, &targets, &mut size);
+    assert!(
+        update.nodes.iter().any(|(_, node)| {
+            node.role() == egui::accesskit::Role::Status
+                && node.label() == Some("Step 2 of 8: Type friendly math, see it typeset")
+        }),
+        "progress did not update for step 2"
+    );
+    assert!(
+        update.nodes.iter().any(|(_, node)| {
+            node.role() == egui::accesskit::Role::Button && node.label() == Some("Try it")
+        }),
+        "Try it button missing on demo step"
+    );
+}
+
 fn collect_text_shapes(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
     match shape {
         egui::Shape::Text(text) => {

@@ -14914,16 +14914,7 @@ fn full_app_frame(
             &app.tour_targets,
             &mut app.tour_callout_size,
         );
-        if overlay_result.try_demo {
-            app.apply_example(super::tour::TOUR_DEMO_INPUT);
-        }
-        if overlay_result.changed_state() {
-            app.focus_input = true;
-            ui.ctx().request_repaint();
-        }
-        if overlay_result.completed {
-            app.save_tour_completed();
-        }
+        app.apply_tour_overlay_result(ui.ctx(), overlay_result);
     });
     let texts = rendered_texts(&output);
     let focused = ctx.memory(|memory| memory.focused());
@@ -15358,6 +15349,219 @@ fn tab_traversal_reaches_header_help_history_quick_fix_result_browser_and_tour_c
             "missing traversal region {region:?}; reached {reached:?}"
         );
     }
+}
+
+#[test]
+fn tour_keyboard_shortcuts_navigate_try_it_finish_and_restore_focus() {
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        let ctx = egui::Context::default();
+        let size = egui::vec2(1100.0, 760.0);
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.settings.layout = layout;
+        app.help_open = true;
+        app.help_explicit_narrow = false;
+        app.start_tour(&ctx);
+        for _ in 0..3 {
+            let _ = full_app_frame(&ctx, &mut app, size, vec![]);
+        }
+        assert!(app.tour.active);
+        assert_eq!(app.tour.step, 0);
+        assert!(input_has_focus(&ctx), "{layout:?}: editor starts focused");
+
+        // Ordinary typing and Enter continue to reach the editor while the
+        // tour is active; shortcuts do not take Enter away from evaluation.
+        let _ = full_app_frame(&ctx, &mut app, size, vec![assist_text("2+2")]);
+        assert_eq!(app.input, "2+2", "{layout:?}: typing passes through");
+        assert_eq!(app.tour.step, 0);
+        let _ = full_app_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(egui::Key::Enter, egui::Modifiers::NONE)],
+        );
+        assert_eq!(app.session.entries.len(), 1, "{layout:?}: Enter evaluates");
+        assert_eq!(app.bridge.submitted_count(), 1);
+        assert_eq!(app.tour.step, 0);
+        assert!(input_has_focus(&ctx));
+
+        // Alt+Right advances; Alt+T loads the demo only on the demo step;
+        // Alt+Left goes back; Alt+Right on the last step finishes.
+        let (_, focused) = full_app_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(egui::Key::ArrowRight, egui::Modifiers::ALT)],
+        );
+        assert_eq!(app.tour.step, 1);
+        assert_eq!(focused, Some(input::input_id()));
+        let _ = full_app_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(egui::Key::T, egui::Modifiers::ALT)],
+        );
+        assert_eq!(app.input, super::tour::TOUR_DEMO_INPUT);
+        assert_eq!(app.tour.step, 1);
+        assert_eq!(app.bridge.submitted_count(), 1, "Try it must not run");
+        assert!(input_has_focus(&ctx));
+        let _ = full_app_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(egui::Key::ArrowLeft, egui::Modifiers::ALT)],
+        );
+        assert_eq!(app.tour.step, 0);
+        assert!(input_has_focus(&ctx));
+
+        let total = super::tour::steps_for_layout(layout).len();
+        for expected in 1..total {
+            let _ = full_app_frame(
+                &ctx,
+                &mut app,
+                size,
+                vec![assist_key(egui::Key::ArrowRight, egui::Modifiers::ALT)],
+            );
+            assert_eq!(app.tour.step, expected, "{layout:?}: Alt+Right step");
+            assert!(app.tour.active);
+            assert!(input_has_focus(&ctx));
+        }
+        let (_, focused) = full_app_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(egui::Key::ArrowRight, egui::Modifiers::ALT)],
+        );
+        assert!(!app.tour.active, "{layout:?}: Alt+Right finishes");
+        assert!(app.settings.tour_completed);
+        assert_eq!(focused, Some(input::input_id()));
+        assert!(input_has_focus(&ctx));
+
+        // Esc skips from another focused control and returns focus to editor.
+        app.start_tour(&ctx);
+        let _ = full_app_frame(&ctx, &mut app, size, vec![]);
+        let (_, focused) = full_app_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(egui::Key::Tab, egui::Modifiers::NONE)],
+        );
+        assert_ne!(focused, Some(input::input_id()));
+        let _ = full_app_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+        );
+        assert!(!app.tour.active, "{layout:?}: Esc skips tour");
+        assert!(
+            input_has_focus(&ctx),
+            "{layout:?}: Esc restores editor focus"
+        );
+        let _ = full_app_frame(&ctx, &mut app, size, vec![]);
+        assert!(input_has_focus(&ctx), "{layout:?}: focus stays in editor");
+    }
+}
+
+#[test]
+fn tour_keyboard_navigation_survives_mid_tour_layout_switch_and_narrow_window() {
+    let ctx = egui::Context::default();
+    let size = egui::vec2(1100.0, 760.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.settings.layout = LayoutMode::Rail;
+    app.help_open = true;
+    app.help_explicit_narrow = false;
+    app.start_tour(&ctx);
+    for _ in 0..3 {
+        let _ = full_app_frame(&ctx, &mut app, size, vec![]);
+    }
+    let total = super::tour::steps_for_layout(LayoutMode::Rail).len();
+    for _ in 1..total {
+        let _ = full_app_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(egui::Key::ArrowRight, egui::Modifiers::ALT)],
+        );
+    }
+    assert_eq!(app.tour.step, total - 1);
+    let _ = full_app_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(
+            egui::Key::L,
+            egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+        )],
+    );
+    assert_eq!(app.settings.layout, LayoutMode::Desk);
+    assert!(app.tour.active);
+    assert_eq!(app.tour.step, total - 1);
+    let (texts, _) = full_app_frame(&ctx, &mut app, size, vec![]);
+    assert!(
+        texts.iter().any(|(text, _)| text.contains("8 / 8")),
+        "Desk callout should show the clamped last step: {texts:?}"
+    );
+    let _ = full_app_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::ArrowLeft, egui::Modifiers::ALT)],
+    );
+    assert_eq!(app.tour.step, total - 2);
+    let _ = full_app_frame(
+        &ctx,
+        &mut app,
+        size,
+        vec![assist_key(egui::Key::ArrowRight, egui::Modifiers::ALT)],
+    );
+    assert_eq!(app.tour.step, total - 1);
+
+    // Narrow fallback (<480 px): callout stays centered and inside the
+    // viewport, and keyboard navigation still works there.
+    let narrow = egui::vec2(440.0, 600.0);
+    let _ = full_app_frame(&ctx, &mut app, narrow, vec![]);
+    let (texts, _) = full_app_frame(&ctx, &mut app, narrow, vec![]);
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, narrow);
+    for label in ["Guided tour", "Finish", "Skip", "Back"] {
+        let rect = texts
+            .iter()
+            .find(|(text, _)| text == label)
+            .map(|(_, rect)| *rect)
+            .unwrap_or_else(|| panic!("narrow callout missing {label:?}"));
+        assert!(
+            screen.contains_rect(rect),
+            "narrow callout {label:?} {rect:?} outside {screen:?}"
+        );
+    }
+    let progress_rect = texts
+        .iter()
+        .find(|(text, _)| text.contains("8 / 8"))
+        .map(|(_, rect)| *rect)
+        .expect("narrow callout progress");
+    let callout = super::tour::callout_rect(None, app.tour_callout_size, screen);
+    assert!(
+        callout.contains_rect(progress_rect),
+        "narrow progress {progress_rect:?} should lie in centered callout {callout:?}"
+    );
+    assert!(
+        (callout.center().x - screen.center().x).abs() <= 1.0,
+        "narrow callout should be centered: {callout:?} vs {screen:?}"
+    );
+    let _ = full_app_frame(
+        &ctx,
+        &mut app,
+        narrow,
+        vec![assist_key(egui::Key::ArrowLeft, egui::Modifiers::ALT)],
+    );
+    assert_eq!(app.tour.step, total - 2);
+    let _ = full_app_frame(
+        &ctx,
+        &mut app,
+        narrow,
+        vec![assist_key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(!app.tour.active);
+    assert!(input_has_focus(&ctx));
 }
 
 fn desk_history_focus_test_app(ctx: &egui::Context, scheme_id: &str) -> (LocalCasApp, egui::Vec2) {

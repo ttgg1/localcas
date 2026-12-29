@@ -206,6 +206,33 @@ Behavior truth/drift tests live in `src/app/input_tests.rs`,
 `src/app/tour/tests.rs`; keep `README.md`, `docs/guide/`, Help registry notes,
 and Tour copy in sync when focus/keyboard behavior or labels change.
 
+## Guided tour keyboard controls and focus restoration (issue #87)
+
+The guided tour callout (`src/app/tour/overlay.rs`) is an AccessKit
+`Role::Region` named `Guided tour` with a `Role::Status` step/progress label
+`Step <n> of 8: <title>` and native keyboard-focusable Back/Next/Finish/Skip
+and Try it buttons painted with a visible accent focus ring (`paint_row_focus`).
+While the tour is active, `consume_shortcuts` in `src/app/tour/mod.rs` consumes
+only `Alt+Left` (Back), `Alt+Right` (Next, or Finish on the last step), and
+`Alt+T` (Try it only on the demo step); ordinary typing, `Enter`, and open
+popup/editor shortcuts still reach the editor, and `Esc` keeps its global
+tour-dismiss precedence. Overlay clicks and shortcuts share
+`LocalCasApp::apply_tour_overlay_result`/`restore_editor_focus_after_tour` in
+`src/app/mod.rs`: navigating, Try it, finishing, skipping, or pressing Esc
+sets `focus_input` and explicitly requests editor focus unless Settings is
+open. Navigating, Try it, finishing, skipping, and Esc therefore restore editor
+focus consistently. Tour lifecycle/persistence, callout geometry/size settling, non-blocking
+backdrop click-through, pass-through typing/Enter, and mid-tour Rail/Desk step
+clamping/narrow centering fallback stay unchanged. Behavior truth lives in
+`src/app/tour/tests.rs` and `src/app/mod_tests.rs` (`keyboard_shortcuts_*`,
+`overlay_exposes_accessible_step_progress_and_controls`,
+`tour_keyboard_shortcuts_navigate_try_it_finish_and_restore_focus`,
+`tour_keyboard_navigation_survives_mid_tour_layout_switch_and_narrow_window`);
+docs truth lives in `README.md`, `docs/guide/getting-started.md`,
+`docs/guide/browser-settings-export.md`, Tour welcome copy, and Help
+quick_start notes, with drift tests in `src/help/tests.rs` and
+`src/help/guide_tests.rs`.
+
 ## Settings modal focus and Tab trap (issue #86)
 
 Opening Settings (header button, `Ctrl+,`, or error status pill) requests focus
