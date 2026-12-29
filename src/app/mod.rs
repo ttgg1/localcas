@@ -945,6 +945,10 @@ impl LocalCasApp {
         }
     }
 
+    pub(super) fn dismiss_replay_warning(&mut self) {
+        self.replay_warning = None;
+    }
+
     fn open_settings(&mut self, ctx: &egui::Context) {
         ctx.memory_mut(|memory| memory.surrender_focus(input::input_id()));
         self.settings_layout = self.settings.layout;

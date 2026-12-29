@@ -114,12 +114,24 @@ fn rendered_texts(output: &egui::FullOutput) -> Vec<(String, egui::Rect)> {
     texts
 }
 
+fn has_header_notices(app: &LocalCasApp) -> bool {
+    app.settings_error.is_some()
+        || app.replay_warning.is_some()
+        || !app.registry.user_errors().is_empty()
+}
+
 fn render_header(
     ctx: &egui::Context,
     app: &mut LocalCasApp,
     size: egui::Vec2,
     events: Vec<egui::Event>,
 ) -> Vec<(String, egui::Rect)> {
+    if events.is_empty() && has_header_notices(app) {
+        let warm = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            egui::Panel::top("header").show(ui, |ui| app.header_ui(ui));
+        });
+        warm.drop_without_applying_deltas();
+    }
     let output = ctx.run_ui(raw_input(size, events), |ui| {
         egui::Panel::top("header").show(ui, |ui| app.header_ui(ui));
     });
@@ -319,6 +331,12 @@ fn render_rich_header(
     size: egui::Vec2,
     events: Vec<egui::Event>,
 ) -> (Vec<RenderedAppText>, Vec<AppRectFill>) {
+    if events.is_empty() && has_header_notices(app) {
+        let warm = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            egui::Panel::top("header").show(ui, |ui| app.header_ui(ui));
+        });
+        warm.drop_without_applying_deltas();
+    }
     let output = ctx.run_ui(raw_input(size, events), |ui| {
         egui::Panel::top("header").show(ui, |ui| app.header_ui(ui));
     });
@@ -1107,6 +1125,13 @@ fn chrome_texts(
     app: &mut LocalCasApp,
     size: egui::Vec2,
 ) -> Vec<(String, egui::Rect)> {
+    if has_header_notices(app) {
+        let warm = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            let available_width = ui.ctx().content_rect().width();
+            app.chrome_ui(ui, available_width);
+        });
+        warm.drop_without_applying_deltas();
+    }
     let output = ctx.run_ui(raw_input(size, vec![]), |ui| {
         let available_width = ui.ctx().content_rect().width();
         app.chrome_ui(ui, available_width);
@@ -11316,6 +11341,7 @@ fn user_manifest_load_errors_surface_in_header_settings_and_help_without_blockin
     app.config_dir = config.clone();
     app.registry = registry;
     let size = egui::vec2(1100.0, 760.0);
+    let _ = render_header(&ctx, &mut app, size, vec![]);
     let header = render_header(&ctx, &mut app, size, vec![]);
     let all: Vec<&str> = header.iter().map(|(text, _)| text.as_str()).collect();
     assert!(
@@ -14703,6 +14729,13 @@ fn full_app_frame(
     size: egui::Vec2,
     events: Vec<egui::Event>,
 ) -> (Vec<(String, egui::Rect)>, Option<egui::Id>) {
+    if events.is_empty() && has_header_notices(app) {
+        let warm = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            let available_width = ui.ctx().content_rect().width();
+            app.chrome_ui(ui, available_width);
+        });
+        warm.drop_without_applying_deltas();
+    }
     let output = ctx.run_ui(raw_input(size, events), |ui| {
         let available_width = app.handle_global_shortcuts(ui.ctx());
         app.sync_tour_layout();
@@ -15359,6 +15392,13 @@ fn render_chrome_accesskit_frame(
     Vec<AppRectStroke>,
     Option<egui::Id>,
 ) {
+    if events.is_empty() && has_header_notices(app) {
+        let warm = ctx.run_ui(raw_input(size, vec![]), |ui| {
+            let available_width = ui.ctx().content_rect().width();
+            app.chrome_ui(ui, available_width);
+        });
+        warm.drop_without_applying_deltas();
+    }
     let output = ctx.run_ui(raw_input(size, events), |ui| {
         let available_width = ui.ctx().content_rect().width();
         app.chrome_ui(ui, available_width);
@@ -16250,4 +16290,394 @@ fn raw_sage_preview_and_rail_history_truncate_with_full_accesskit_and_tooltip_te
         }),
         "raw Sage preview tooltip must show full code; frames: {preview_hover_frames:?}"
     );
+}
+
+#[test]
+fn error_status_pill_opens_settings_with_pointer_keyboard_and_accesskit() {
+    for status in [
+        BackendStatus::Error(
+            "failed to find a SageMath interpreter: tried python3, python, /usr/bin/python"
+                .to_string(),
+        ),
+        BackendStatus::Error("worker crashed during initialization".to_string()),
+    ] {
+        let expected_text = crate::app::status_text_for_backend(BackendId::Sage, &status);
+        let expected_detail = status_detail(&status).expect("error detail").to_string();
+        assert!(
+            expected_text.contains("SageMath") && expected_text.contains("check Settings"),
+            "unexpected status text: {expected_text}"
+        );
+
+        for key in [egui::Key::Space, egui::Key::Enter] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let size = egui::vec2(720.0, 520.0);
+            let mut app = LocalCasApp::test_app(&ctx);
+            app.help_open = false;
+            app.status = status.clone();
+            for _ in 0..2 {
+                let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            }
+            let (update, _, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            let (node_id, node) = find_app_accesskit_node(
+                &update,
+                egui::accesskit::Role::Button,
+                expected_text.as_str(),
+            );
+            assert_eq!(
+                node.description(),
+                Some(expected_detail.as_str()),
+                "error pill {expected_text:?} must expose full detail"
+            );
+            assert!(
+                node.supports_action(egui::accesskit::Action::Focus),
+                "error pill {expected_text:?} must support Focus"
+            );
+            assert!(
+                node.supports_action(egui::accesskit::Action::Click),
+                "error pill {expected_text:?} must support Click"
+            );
+            let _ = render_chrome_accesskit_frame(
+                &ctx,
+                &mut app,
+                size,
+                vec![accesskit_action_event(
+                    egui::accesskit::Action::Focus,
+                    node_id,
+                )],
+            );
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            let _ = render_chrome_accesskit_frame(
+                &ctx,
+                &mut app,
+                size,
+                vec![assist_key(key, egui::Modifiers::NONE)],
+            );
+            assert!(
+                app.settings_open,
+                "{key:?} on focused error pill {expected_text:?} must open Settings"
+            );
+        }
+
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let size = egui::vec2(720.0, 520.0);
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.status = status.clone();
+        for _ in 0..2 {
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        }
+        let (update, _, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let (node_id, _) = find_app_accesskit_node(
+            &update,
+            egui::accesskit::Role::Button,
+            expected_text.as_str(),
+        );
+        let _ = render_chrome_accesskit_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![accesskit_action_event(
+                egui::accesskit::Action::Click,
+                node_id,
+            )],
+        );
+        assert!(
+            app.settings_open,
+            "AccessKit Click on error pill {expected_text:?} must open Settings"
+        );
+
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let size = egui::vec2(720.0, 520.0);
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.status = status.clone();
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let (_, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let pos = texts
+            .iter()
+            .find(|text| text.text == expected_text)
+            .map(|text| text.rect.center())
+            .unwrap_or_else(|| panic!("status pill text {expected_text:?} not rendered"));
+        for events in click_positions(egui::PointerButton::Primary, pos) {
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, events);
+        }
+        assert!(
+            app.settings_open,
+            "pointer click on error pill {expected_text:?} must open Settings"
+        );
+        assert!(
+            app.replay_warning.is_none(),
+            "opening Settings from status pill must not alter replay state"
+        );
+    }
+}
+
+#[test]
+fn non_error_status_pill_stays_non_actionable_and_exposes_visible_text() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let size = egui::vec2(1100.0, 760.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.status = BackendStatus::Ready {
+        version: "10.10".to_string(),
+    };
+    for _ in 0..2 {
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    }
+    let (update, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    assert!(texts.iter().any(|text| text.text == "● SageMath 10.10"));
+    let (_, node) =
+        find_app_accesskit_node(&update, egui::accesskit::Role::Status, "● SageMath 10.10");
+    assert!(
+        !node.supports_action(egui::accesskit::Action::Focus),
+        "ready status pill must stay non-focusable"
+    );
+    assert!(
+        !node.supports_action(egui::accesskit::Action::Click),
+        "ready status pill must stay non-clickable"
+    );
+    let pos = texts
+        .iter()
+        .find(|text| text.text == "● SageMath 10.10")
+        .map(|text| text.rect.center())
+        .expect("ready pill text");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, events);
+    }
+    assert!(
+        !app.settings_open,
+        "clicking a ready status pill must not open Settings"
+    );
+}
+
+#[test]
+fn replay_warning_shows_severity_detail_and_dismisses_with_keyboard_and_pointer() {
+    let long_warning = "The previous session could not be fully replayed because a pending assignment referenced a deleted backend helper; completed entries remain visible and unchanged";
+    for key in [egui::Key::Space, egui::Key::Enter] {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let size = egui::vec2(360.0, 520.0);
+        let mut app = LocalCasApp::test_app(&ctx);
+        app.help_open = false;
+        app.replay_warning = Some(long_warning.to_string());
+        for _ in 0..2 {
+            let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        }
+        let (update, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        assert!(
+            texts.iter().any(|text| text.text.contains("Warning")),
+            "{key:?}: replay warning must show visible severity; texts: {:?}",
+            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+        );
+        assert!(
+            texts
+                .iter()
+                .any(|text| text.text == "Session state partially restored"),
+            "{key:?}: replay warning summary missing"
+        );
+        assert!(
+            texts.iter().any(|text| text.text == long_warning),
+            "{key:?}: replay warning detail must be visible without hover; texts: {:?}",
+            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+        );
+        assert!(
+            update.nodes.iter().any(|(_, node)| {
+                node.role() == egui::accesskit::Role::Label
+                    && node.value() == Some(long_warning)
+                    && !node.is_hidden()
+            }),
+            "{key:?}: replay warning detail must be exposed to accesskit"
+        );
+        let (dismiss_id, dismiss) =
+            find_app_accesskit_node(&update, egui::accesskit::Role::Button, "Dismiss");
+        assert!(
+            dismiss.supports_action(egui::accesskit::Action::Focus),
+            "{key:?}: Dismiss must be keyboard focusable"
+        );
+        assert!(
+            dismiss.supports_action(egui::accesskit::Action::Click),
+            "{key:?}: Dismiss must support click"
+        );
+        let _ = render_chrome_accesskit_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![accesskit_action_event(
+                egui::accesskit::Action::Focus,
+                dismiss_id,
+            )],
+        );
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        let _ = render_chrome_accesskit_frame(
+            &ctx,
+            &mut app,
+            size,
+            vec![assist_key(key, egui::Modifiers::NONE)],
+        );
+        assert_eq!(
+            app.replay_warning, None,
+            "{key:?} on focused Dismiss must clear replay warning"
+        );
+        let (_, after, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+        assert!(
+            !after
+                .iter()
+                .any(|text| text.text == "Session state partially restored"),
+            "{key:?}: dismissed replay warning must stay hidden"
+        );
+    }
+
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let size = egui::vec2(720.0, 520.0);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    app.replay_warning = Some(long_warning.to_string());
+    let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let (_, texts, _, _, _) = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+    let pos = texts
+        .iter()
+        .find(|text| text.text == "Dismiss")
+        .map(|text| text.rect.center())
+        .expect("Dismiss button text");
+    for events in click_positions(egui::PointerButton::Primary, pos) {
+        let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, events);
+    }
+    assert_eq!(
+        app.replay_warning, None,
+        "pointer click on Dismiss must clear replay warning"
+    );
+}
+
+#[test]
+fn header_notices_wrap_and_stay_inside_narrow_windows_with_full_accesskit_text() {
+    let settings_error = "Could not save settings: permission denied while writing /home/example/.config/localcas/settings.json because the directory is read-only and the backup file could not be replaced; check file ownership and available disk space";
+    let replay_warning = "The previous session could not be fully replayed because a pending assignment referenced a missing custom backend helper and several dependent assignments were skipped while completed results remain visible";
+    for layout in [LayoutMode::Rail, LayoutMode::Desk] {
+        for size in [
+            egui::vec2(1100.0, 760.0),
+            egui::vec2(720.0, 520.0),
+            egui::vec2(360.0, 1000.0),
+        ] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let dir = test_output_dir("header-notices-wrap");
+            let config = dir.join("config");
+            write_user_manifest(
+                &config,
+                "broken_manifest_with_a_very_long_file_name_for_header_wrapping.toml",
+                "schema_version = 2\n[backend]\nid = \"broken\"\n",
+            );
+            let registry = load_app_registry(&config);
+            let manifest_errors: Vec<String> = registry
+                .user_errors()
+                .iter()
+                .map(|error| error.to_string())
+                .collect();
+            assert!(!manifest_errors.is_empty());
+
+            let mut app = LocalCasApp::test_app(&ctx);
+            set_test_scheme(&ctx, &mut app, "high_contrast");
+            app.settings.layout = layout;
+            app.help_open = false;
+            app.config_dir = config;
+            app.registry = registry;
+            app.settings_error = Some(settings_error.to_string());
+            app.replay_warning = Some(replay_warning.to_string());
+            for _ in 0..2 {
+                let _ = render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            }
+            let (update, texts, _, _, _) =
+                render_chrome_accesskit_frame(&ctx, &mut app, size, vec![]);
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            for label in ["Settings", "Examples", "Export", "Help", "Dismiss"] {
+                let text = texts
+                    .iter()
+                    .find(|text| text.text == label)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{layout:?} {size:?}: missing {label:?}; texts: {:?}",
+                            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+                        )
+                    });
+                assert!(
+                    text.rect.min.x >= screen.min.x - 1.0
+                        && text.rect.max.x <= screen.max.x + 1.0
+                        && text.rect.min.y >= screen.min.y - 1.0
+                        && text.rect.max.y <= screen.max.y + 1.0,
+                    "{layout:?} {size:?}: {label:?} escaped window: {:?} vs {:?}",
+                    text.rect,
+                    screen
+                );
+            }
+            for (name, full_text) in [
+                ("settings error", settings_error),
+                ("replay warning", replay_warning),
+            ] {
+                let text = texts
+                    .iter()
+                    .find(|text| text.text == full_text)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{layout:?} {size:?}: missing wrapped {name}; texts: {:?}",
+                            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+                        )
+                    });
+                assert!(
+                    text.rect.min.x >= screen.min.x - 1.0
+                        && text.rect.max.x <= screen.max.x + 1.0
+                        && text.rect.min.y >= screen.min.y - 1.0
+                        && text.rect.max.y <= screen.max.y + 1.0,
+                    "{layout:?} {size:?}: {name} escaped window: {:?}",
+                    text.rect
+                );
+                if size.x < 800.0 {
+                    assert!(
+                        text.rect.height() > 26.0,
+                        "{layout:?} {size:?}: {name} must wrap instead of truncating: {:?}",
+                        text.rect
+                    );
+                }
+                assert!(
+                    update.nodes.iter().any(|(_, node)| {
+                        node.role() == egui::accesskit::Role::Label
+                            && node.value() == Some(full_text)
+                            && !node.is_hidden()
+                    }),
+                    "{layout:?} {size:?}: {name} missing full accesskit text"
+                );
+            }
+            for (index, error) in manifest_errors.iter().enumerate() {
+                let text = texts
+                    .iter()
+                    .find(|text| text.text == *error)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{layout:?} {size:?}: manifest error {index} must be visible without hover; texts: {:?}",
+                            texts.iter().map(|text| &text.text).collect::<Vec<_>>()
+                        )
+                    });
+                assert!(
+                    text.rect.min.x >= screen.min.x - 1.0
+                        && text.rect.max.x <= screen.max.x + 1.0
+                        && text.rect.max.y <= screen.max.y + 1.0,
+                    "{layout:?} {size:?}: manifest error escaped window: {:?}",
+                    text.rect
+                );
+                assert!(
+                    update.nodes.iter().any(|(_, node)| {
+                        node.role() == egui::accesskit::Role::Label
+                            && node.value() == Some(error.as_str())
+                            && !node.is_hidden()
+                    }),
+                    "{layout:?} {size:?}: manifest error {index} missing full accesskit text"
+                );
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
 }
