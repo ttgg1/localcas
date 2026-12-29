@@ -1400,3 +1400,41 @@ fn sage_lowering_physical_constant_drift_guard_includes_new_targets() {
         assert!(is_reserved_constant_name(target), "{target}");
     }
 }
+
+#[test]
+fn sage_lowers_nested_plot_vector_items_as_flat_series() {
+    let span = Span::new(0, 1);
+    let inner = Expr::Vector {
+        items: vec![
+            Expr::Ident {
+                name: "x".into(),
+                span,
+            },
+            Expr::Number {
+                value: "2".into(),
+                span,
+            },
+        ],
+        span,
+    };
+    let plot = Expr::Plot {
+        expr: Box::new(Expr::Vector {
+            items: vec![
+                inner,
+                Expr::Ident {
+                    name: "x".into(),
+                    span,
+                },
+            ],
+            span,
+        }),
+        var: "x".into(),
+        lower: None,
+        upper: None,
+        span,
+    };
+    assert_eq!(
+        expr_to_sage(&plot),
+        r#"plot([x, 2, x], (x, -5, 5), legend_label=["x", "2", "x"])"#
+    );
+}

@@ -167,6 +167,16 @@ fn ode_marker(order: u32) -> String {
     format!("__localcas_ode_y{order}__")
 }
 
+fn flatten_plot_series<'a>(expr: &'a Expr, series: &mut Vec<&'a Expr>) {
+    if let Expr::Vector { items, .. } = expr {
+        for item in items {
+            flatten_plot_series(item, series);
+        }
+    } else {
+        series.push(expr);
+    }
+}
+
 fn expr_to_sage_ctx(expr: &Expr, ctx: SageCtx<'_>) -> String {
     match expr {
         Expr::Number { value, .. } => value.clone(),
@@ -266,13 +276,15 @@ fn expr_to_sage_ctx(expr: &Expr, ctx: SageCtx<'_>) -> String {
                 .as_deref()
                 .map(|expr| expr_to_sage_ctx(expr, ctx))
                 .unwrap_or_else(|| "5".to_string());
-            if let Expr::Vector { items, .. } = expr.as_ref() {
-                let lowered = items
+            let mut series_items = Vec::new();
+            flatten_plot_series(expr, &mut series_items);
+            if matches!(expr.as_ref(), Expr::Vector { .. }) {
+                let lowered = series_items
                     .iter()
                     .map(|item| expr_to_sage_ctx(item, ctx))
                     .collect::<Vec<_>>()
                     .join(", ");
-                let labels = items
+                let labels = series_items
                     .iter()
                     .map(|item| sage_string_literal(&expr_to_friendly_source(item)))
                     .collect::<Vec<_>>()

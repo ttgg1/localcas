@@ -9,6 +9,7 @@ pub mod plot;
 pub mod render;
 
 pub use plot::{
-    PlotData, PlotDataError, PlotPoint, PlotSeries, MAX_PLOT_POINTS_PER_SERIES, MAX_PLOT_SERIES,
+    PlotData, PlotDataError, PlotParameter, PlotPoint, PlotSeries, PlotSpec, PlotSpecError,
+    MAX_PLOT_POINTS_PER_SERIES, MAX_PLOT_SERIES,
 };
 pub mod sage;
