@@ -4,7 +4,8 @@ localcas is a native desktop calculator front end for local computer algebra bac
 
 ## Canonical syntax
 
-- Install the prebuilt Linux x86_64 nightly binary with `curl -fsSL https://raw.githubusercontent.com/ttgg1/localcas/main/scripts/install.sh | sh` or from a clone with `sh scripts/install.sh`.
+- Install the default SageMath backend first (tested with Sage 10.10), for example with `sudo pacman -S sagemath` (Arch Linux), `sudo apt install sagemath` (Debian/Ubuntu), or `sudo dnf install sagemath` (Fedora); verify with `sage --version` and `python3 -c 'import sage.all, sage.repl.preparse'`.
+- Install the prebuilt Linux x86_64 nightly binary with `curl -fsSL https://raw.githubusercontent.com/ttgg1/localcas/main/scripts/install.sh | sh` or from a clone with `sh scripts/install.sh`; add `--install-sagemath` (or set `LOCALCAS_INSTALL_SAGEMATH=1`) to detect or install SageMath with the system package manager first.
 - Build and install from source with `cargo install --path . --locked`, or build a release binary with `cargo build --release --locked`.
 - Run the app from a source checkout with `cargo run`, or run the installed binary with `localcas`.
 
@@ -38,6 +39,32 @@ network access is used.
   interpreter that can `import sage.all` and
   `from sage.repl.preparse import preparse`. This is required for the default
   SageMath backend and all SageMath-specific features.
+  - Install it with your distribution's package manager:
+
+    ```sh
+    # Arch Linux
+    sudo pacman -S sagemath
+
+    # Debian / Ubuntu
+    sudo apt install sagemath
+
+    # Fedora
+    sudo dnf install sagemath
+    ```
+
+    On other systems, follow the official SageMath installation documentation
+    at <https://doc.sagemath.org/html/en/installation/> or install it with
+    conda (`conda install -c conda-forge sage`). Verify the installation with:
+
+    ```sh
+    sage --version
+    python3 -c 'import sage.all, sage.repl.preparse'
+    ```
+
+    `scripts/install.sh --install-sagemath` (or
+    `LOCALCAS_INSTALL_SAGEMATH=1 sh scripts/install.sh`) can also install the
+    `sagemath` package automatically before installing localcas; see
+    [Install script (from a clone)](#install-script-from-a-clone).
   - `localcas` discovers an interpreter automatically at startup by probing,
     in order: the Settings override, `sage -python`, `python3`, `python`, and
     `/usr/bin/python`, using the first one that can import `sage.all` and
@@ -219,6 +246,9 @@ local SageMath installation and a Sage-capable Python interpreter.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ttgg1/localcas/main/scripts/install.sh | sh
+
+# Or detect SageMath and install it first with the system package manager:
+curl -fsSL https://raw.githubusercontent.com/ttgg1/localcas/main/scripts/install.sh | sh -s -- --install-sagemath
 ```
 
 This downloads the rolling `nightly` Linux x86_64 release from GitHub,
@@ -231,7 +261,41 @@ license without root.
 git clone https://github.com/ttgg1/localcas.git
 cd localcas
 sh scripts/install.sh    # installs binary + desktop entry + icon + license (no root needed)
+sh scripts/install.sh --install-sagemath   # also detect/install SageMath first
+LOCALCAS_INSTALL_SAGEMATH=1 sh scripts/install.sh   # same, via environment
+sh scripts/install.sh --help   # usage, options, and environment variables
 ```
+
+`scripts/install.sh` accepts `--install-sagemath` (or
+`LOCALCAS_INSTALL_SAGEMATH=1`; `true`/`yes`/`on` are also accepted) to detect
+SageMath before installing localcas. Detection checks for a `sage` command on
+`PATH` whose `sage --version` succeeds, or a `python3`/`python` on `PATH` that
+can `import sage.all, sage.repl.preparse` (it does not hard-code
+`/usr/bin/python`). If SageMath is already available, the script prints an
+already-available message and does not invoke a package manager. If SageMath
+is missing, it installs the `sagemath` package using the first supported
+package manager found, with argv-only commands and no shell interpolation:
+
+- pacman: `pacman -S --needed --noconfirm sagemath`
+- apt-get: `apt-get update`, then `apt-get install -y sagemath`
+- dnf: `dnf install -y sagemath`
+- zypper: `zypper --non-interactive install sagemath`
+
+The package-manager command runs directly when the script is run as root
+(`uid 0`), otherwise through `sudo` (or `doas`) if available; if neither is
+available or no supported package manager is found, the script fails clearly
+with manual install instructions. An explicit SageMath installation failure
+(or missing package manager/privilege tool) exits non-zero **before** installing
+localcas, so no localcas files are written. Unknown options exit non-zero with
+a clear error, and `-h`/`--help` prints usage.
+
+Without `--install-sagemath`/`LOCALCAS_INSTALL_SAGEMATH=1`, SageMath is only
+checked after a successful localcas install: if detected, the installer prints
+a short `SageMath detected.` line; if missing, it prints a non-fatal `Note:`
+with distro install commands (`sudo pacman -S sagemath`, `sudo apt install
+sagemath`, `sudo dnf install sagemath`), a hint to re-run with
+`--install-sagemath` or `LOCALCAS_INSTALL_SAGEMATH=1`, and the installation
+guide URL. A missing SageMath never makes the default installer fail.
 
 `scripts/install.sh` downloads the `nightly` release assets
 (`localcas-x86_64-unknown-linux-gnu.tar.gz` and `SHA256SUMS`), verifies the

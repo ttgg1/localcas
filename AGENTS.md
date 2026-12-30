@@ -790,6 +790,45 @@ docs live in `docs/guide/statmechanics-and-formulas.md`,
 Fast tests never launch real CAS and live in `src/formulas/tests.rs`,
 `src/app/browser/tests.rs`, and `src/app/formula_integration_tests.rs`.
 
+## README setup and installer SageMath support
+
+`README.md` has a `## Setup` section documenting the Linux x86_64 prebuilt
+scope, SageMath installation (distro commands `sudo pacman -S sagemath`,
+`sudo apt install sagemath`, `sudo dnf install sagemath`; official SageMath
+docs/conda for other systems; verification `sage --version` and
+`python3 -c 'import sage.all, sage.repl.preparse'`), localcas installation
+(prebuilt nightly installer, clone installer, optional `--install-sagemath` /
+`LOCALCAS_INSTALL_SAGEMATH=1`, Arch `PKGBUILD` `makepkg -si` for the latest
+stable release with a `sagemath` dependency, and source builds via `cargo
+install --path . --locked` / `cargo build --release --locked` requiring
+Rust/Cargo), brief optional-backend setup (SymPy via Python/pip or distro
+package; `maxima`, `qalc`, `gp`, `octave-cli`, `julia` executables), and
+verification (`localcas --version`, `localcas backends`, launching `localcas`,
+Settings **Sage Python interpreter** override when auto-discovery fails).
+
+`scripts/install.sh` keeps the existing no-root localcas install flow and adds
+opt-in SageMath setup: detection via `sage --version` or `python3`/`python`
+importing `sage.all, sage.repl.preparse` (never absolute `/usr/bin/python`);
+`--install-sagemath` or truthy `LOCALCAS_INSTALL_SAGEMATH` (`1`, `true`, `yes`,
+`on`); `-h`/`--help` usage and unknown-option rejection; argv-only package
+manager install using `pacman -S --needed --noconfirm sagemath`, `apt-get
+update` + `apt-get install -y sagemath`, `dnf install -y sagemath`, or
+`zypper --non-interactive install sagemath`, run directly as root or through
+`sudo`/`doas`, failing clearly before installing localcas when explicit
+SageMath installation fails or no supported package manager/privilege tool is
+available; skipping the package manager when SageMath is already available;
+and after a default successful localcas install printing a non-fatal
+missing-SageMath `Note:` with distro commands,
+`--install-sagemath`/`LOCALCAS_INSTALL_SAGEMATH=1` hint, and installation
+guide URL, or a short `SageMath detected.` line when present. Missing SageMath
+never fails the default installer. `scripts/test-install.sh` (run by `cargo
+test install_script`) covers missing-SageMath guidance, SageMath-detected
+output, CLI/env explicit install with stub `sudo`/`pacman` creating `sage`,
+already-available package-manager skip, missing package manager failure without
+localcas files, and unknown-option rejection. Truth/drift tests live in
+`src/help/guide_tests.rs`; keep `README.md`, `docs/guide/installation.md`,
+`scripts/install.sh`, `scripts/test-install.sh`, and this section in sync.
+
 ## Build and test
 
 Always run Cargo with all available CPU threads: prefix every compile/test/clippy

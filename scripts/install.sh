@@ -11,6 +11,15 @@
 # without requiring root. The SHA-256 checksum is verified before extracting,
 # and any failure exits non-zero without installing anything.
 #
+# Options:
+#   --install-sagemath   Detect SageMath and, if missing, install the sagemath
+#                        package with the system package manager before
+#                        installing localcas. If that explicit installation
+#                        fails (or no supported package manager/privilege tool
+#                        is available), exit non-zero without installing
+#                        localcas.
+#   -h, --help           Print usage and exit.
+#
 # Environment variables:
 #   PREFIX                    Install prefix (default: $HOME/.local/bin).
 #   XDG_DATA_HOME             Data directory for the desktop entry, icon, and
@@ -20,6 +29,8 @@
 #                             SHA256SUMS are downloaded unauthenticated from
 #                             this base (file:// is supported). Used for
 #                             local/offline installs and mirrors.
+#   LOCALCAS_INSTALL_SAGEMATH Set to 1 (or true/yes/on) to behave like
+#                             --install-sagemath.
 #   GH_TOKEN / GITHUB_TOKEN   Used as "Authorization: Bearer $TOKEN" when the
 #                             repository override is unset and an
 #                             authenticated `gh` CLI is unavailable. Optional:
@@ -30,6 +41,17 @@
 #   LOCALCAS_ARCH             Test-only override for `uname -m` (used to
 #                             exercise the non-x86_64 refusal; defaults to
 #                             `uname -m`).
+#
+# SageMath behavior:
+#   SageMath is detected via `sage --version` or a `python3`/`python` on PATH
+#   that can import `sage.all` and `sage.repl.preparse`. Explicit installation
+#   uses `pacman -S --needed --noconfirm sagemath`, `apt-get update` followed
+#   by `apt-get install -y sagemath`, `dnf install -y sagemath`, or
+#   `zypper --non-interactive install sagemath`, run directly when uid 0 or
+#   through `sudo`/`doas` otherwise. If SageMath is already available, the
+#   package manager is not invoked. Without --install-sagemath, a successful
+#   localcas install prints a non-fatal note when SageMath is missing (or a
+#   short detected line when present).
 #
 # Download flow when LOCALCAS_RELEASE_BASE_URL is unset:
 #   1. If `gh` is installed and authenticated, use
@@ -51,6 +73,113 @@ die() {
   exit 1
 }
 
+usage() {
+  cat <<'EOF'
+Usage: install.sh [--install-sagemath] [--help]
+
+Install the prebuilt localcas Linux x86_64 release without root.
+
+Options:
+  --install-sagemath  Detect SageMath and, if missing, install the sagemath
+                      package with pacman, apt-get, dnf, or zypper (using
+                      sudo/doas when not root). Exits non-zero before
+                      installing localcas if SageMath installation fails.
+  -h, --help          Show this help and exit.
+
+Environment:
+  PREFIX                    Install prefix (default: $HOME/.local/bin).
+  XDG_DATA_HOME             Data directory (default: $HOME/.local/share).
+  LOCALCAS_RELEASE_BASE_URL Release asset base URL (curl/wget or file://).
+  LOCALCAS_INSTALL_SAGEMATH Set to 1 (or true/yes/on) for --install-sagemath.
+  GH_TOKEN, GITHUB_TOKEN    Optional GitHub bearer token.
+EOF
+}
+
+detect_sagemath() {
+  if command -v sage >/dev/null 2>&1; then
+    if sage --version >/dev/null 2>&1; then
+      return 0
+    fi
+  fi
+  for py in python3 python; do
+    if command -v "$py" >/dev/null 2>&1; then
+      if "$py" -c 'import sage.all, sage.repl.preparse' >/dev/null 2>&1; then
+        return 0
+      fi
+    fi
+  done
+  return 1
+}
+
+print_sagemath_manual_instructions() {
+  printf 'Install SageMath manually with your distro package manager, for example:\n'
+  printf '  Arch:          sudo pacman -S sagemath\n'
+  printf '  Debian/Ubuntu: sudo apt install sagemath\n'
+  printf '  Fedora:        sudo dnf install sagemath\n'
+  printf 'Or see https://doc.sagemath.org/html/en/installation/ and\n'
+  printf 'https://github.com/ttgg1/localcas/blob/main/docs/guide/installation.md\n'
+}
+
+run_privileged() {
+  if command -v id >/dev/null 2>&1 && [ "$(id -u)" = "0" ]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$@"
+  elif command -v doas >/dev/null 2>&1; then
+    doas "$@"
+  else
+    die "installing SageMath requires root privileges; run as root or install sudo/doas, or install SageMath manually and re-run"
+  fi
+}
+
+install_sagemath_package() {
+  if command -v pacman >/dev/null 2>&1; then
+    if ! run_privileged pacman -S --needed --noconfirm sagemath; then
+      die "failed to install SageMath with pacman; install SageMath manually and re-run"
+    fi
+  elif command -v apt-get >/dev/null 2>&1; then
+    if ! run_privileged apt-get update; then
+      die "failed to update package lists with apt-get; install SageMath manually and re-run"
+    fi
+    if ! run_privileged apt-get install -y sagemath; then
+      die "failed to install SageMath with apt-get; install SageMath manually and re-run"
+    fi
+  elif command -v dnf >/dev/null 2>&1; then
+    if ! run_privileged dnf install -y sagemath; then
+      die "failed to install SageMath with dnf; install SageMath manually and re-run"
+    fi
+  elif command -v zypper >/dev/null 2>&1; then
+    if ! run_privileged zypper --non-interactive install sagemath; then
+      die "failed to install SageMath with zypper; install SageMath manually and re-run"
+    fi
+  else
+    printf 'localcas install: SageMath is not available and no supported package manager (pacman, apt-get, dnf, zypper) was found.\n' >&2
+    print_sagemath_manual_instructions >&2
+    die "install SageMath manually and re-run without --install-sagemath"
+  fi
+}
+
+install_sagemath=0
+for arg in "$@"; do
+  case "$arg" in
+    --install-sagemath)
+      install_sagemath=1
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown option '$arg'; use --help for usage"
+      ;;
+  esac
+done
+case "${LOCALCAS_INSTALL_SAGEMATH:-}" in
+  1|true|TRUE|True|yes|YES|Yes|on|ON|On)
+    install_sagemath=1
+    ;;
+esac
+
 os="${LOCALCAS_OS:-$(uname -s)}"
 if [ "$os" != "Linux" ]; then
   die "unsupported operating system '$os'; localcas release binaries are Linux only"
@@ -59,6 +188,19 @@ fi
 arch="${LOCALCAS_ARCH:-$(uname -m)}"
 if [ "$arch" != "x86_64" ]; then
   die "unsupported architecture '$arch'; localcas release binaries are Linux x86_64 only"
+fi
+
+if [ "$install_sagemath" = 1 ]; then
+  if detect_sagemath; then
+    printf 'SageMath is already available; skipping package-manager installation.\n'
+  else
+    install_sagemath_package
+    if detect_sagemath; then
+      printf 'SageMath detected after package installation.\n'
+    else
+      printf 'Note: SageMath package installation finished, but SageMath was not detected on PATH; check PATH or set the Sage Python interpreter in Settings.\n'
+    fi
+  fi
 fi
 
 install_dir="${PREFIX:-$HOME/.local/bin}"
@@ -387,3 +529,10 @@ case ":${PATH:-}:" in
       "$install_dir" "$install_dir"
     ;;
 esac
+if detect_sagemath; then
+  printf 'SageMath detected.\n'
+else
+  printf 'Note: SageMath was not detected. The default backend needs SageMath (tested with Sage 10.10).\n'
+  print_sagemath_manual_instructions
+  printf '  Or re-run this installer with --install-sagemath (or LOCALCAS_INSTALL_SAGEMATH=1).\n'
+fi

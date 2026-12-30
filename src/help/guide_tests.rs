@@ -4612,3 +4612,142 @@ fn docs_help_and_agents_document_typeset_inspect_styled_plot_ui_and_steps_sizing
         );
     }
 }
+
+#[test]
+fn docs_readme_installation_guide_and_installer_document_setup_and_sagemath() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+
+    let readme_raw = include_str!("../../README.md");
+    let readme = normalize(readme_raw);
+    let installation = normalize(include_str!("../../docs/guide/installation.md"));
+    let installer_raw = include_str!("../../scripts/install.sh");
+    let installer = normalize(installer_raw);
+    let test_installer = normalize(include_str!("../../scripts/test-install.sh"));
+
+    assert!(
+        readme.contains("## setup"),
+        "README must have a ## Setup section"
+    );
+    for needle in [
+        "linux x86_64",
+        "sage 10.10",
+        "sudo pacman -s sagemath",
+        "sudo apt install sagemath",
+        "sudo dnf install sagemath",
+        "doc.sagemath.org",
+        "conda install -c conda-forge sage",
+        "sage --version",
+        "python3 -c 'import sage.all, sage.repl.preparse'",
+        "sage python interpreter",
+        "settings",
+        "nightly",
+        "scripts/install.sh",
+        "--install-sagemath",
+        "localcas_install_sagemath=1",
+        "pkgbuild",
+        "latest stable release",
+        "sagemath` dependency",
+        "makepkg -si",
+        "cargo install --path . --locked",
+        "cargo build --release --locked",
+        "rust/cargo",
+        "sympy",
+        "pip",
+        "maxima",
+        "qalc",
+        "gp",
+        "octave-cli",
+        "julia",
+        "localcas --version",
+        "localcas backends",
+        "docs/guide/installation.md",
+    ] {
+        assert!(
+            readme.contains(&normalize(needle)),
+            "README Setup missing setup documentation needle {needle:?}"
+        );
+    }
+
+    for needle in [
+        "--install-sagemath",
+        "localcas_install_sagemath=1",
+        "sage --version",
+        "python3 -c 'import sage.all, sage.repl.preparse'",
+        "pacman -s sagemath",
+        "apt install sagemath",
+        "dnf install sagemath",
+        "pacman -s --needed --noconfirm sagemath",
+        "apt-get update",
+        "apt-get install -y sagemath",
+        "dnf install -y sagemath",
+        "zypper --non-interactive install sagemath",
+        "sudo",
+        "doas",
+        "already available",
+        "non-fatal",
+        "no localcas files are written",
+        "no supported package manager",
+        "sagemath detected",
+        "help",
+    ] {
+        assert!(
+            installation.contains(&normalize(needle)),
+            "docs/guide/installation.md missing installer SageMath needle {needle:?}"
+        );
+    }
+
+    for needle in [
+        "#!/bin/sh",
+        "--install-sagemath",
+        "localcas_install_sagemath",
+        "usage()",
+        "-h|--help",
+        "unknown option",
+        "detect_sagemath",
+        "sage --version",
+        "import sage.all, sage.repl.preparse",
+        "python3 python",
+        "pacman -s --needed --noconfirm sagemath",
+        "apt-get update",
+        "apt-get install -y sagemath",
+        "dnf install -y sagemath",
+        "zypper --non-interactive install sagemath",
+        "sudo \"$@\"",
+        "doas \"$@\"",
+        "id -u",
+        "already available",
+        "sagemath detected",
+        "sagemath was not detected",
+        "note:",
+        "docs/guide/installation.md",
+    ] {
+        assert!(
+            installer.contains(&normalize(needle)),
+            "scripts/install.sh missing SageMath support needle {needle:?}"
+        );
+    }
+    assert!(
+        !installer_raw.contains("/usr/bin/python"),
+        "scripts/install.sh must not use absolute /usr/bin/python for SageMath detection"
+    );
+
+    for needle in [
+        "sage-missing",
+        "--install-sagemath",
+        "localcas_install_sagemath=1",
+        "sage-detected",
+        "pacman -s --needed --noconfirm sagemath",
+        "sage-no-pm",
+        "unknown-option",
+    ] {
+        assert!(
+            test_installer.contains(&normalize(needle)),
+            "scripts/test-install.sh missing SageMath test needle {needle:?}"
+        );
+    }
+}

@@ -5,6 +5,7 @@ set -eu
 
 # Keep tests deterministic even if the caller exported these variables.
 unset GH_TOKEN GITHUB_TOKEN LOCALCAS_RELEASE_BASE_URL LOCALCAS_OS LOCALCAS_ARCH
+unset LOCALCAS_INSTALL_SAGEMATH
 unset XDG_DATA_HOME
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -36,7 +37,7 @@ make_bin_dir() {
   shift
   mkdir -p "$dir"
   for cmd in uname mktemp tar gzip sha256sum mkdir rmdir rm mv cp chmod cat \
-    dirname basename curl wget; do
+    dirname basename curl wget id; do
     skip=0
     if [ "$#" -gt 0 ]; then
       for omit in "$@"; do
@@ -54,6 +55,70 @@ make_bin_dir() {
       esac
     fi
   done
+}
+
+# Create a minimal fake `sage` executable that answers `sage --version`.
+write_sage_stub() {
+  dest=$1
+  cat > "$dest" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = "--version" ]; then
+  echo "SageMath version 10.10"
+  exit 0
+fi
+exit 1
+EOF
+  chmod 755 "$dest"
+}
+
+make_sage_stub() {
+  write_sage_stub "$1/sage"
+}
+
+# Create a fake privilege-escalation tool that logs and runs its arguments.
+make_priv_stub() {
+  bin=$1
+  tool=$2
+  cat > "$bin/$tool" <<EOF
+#!/bin/sh
+if [ -n "\${PRIV_LOG:-}" ]; then
+  printf '%s %s\\n' "$tool" "\$*" >> "\$PRIV_LOG"
+fi
+exec "\$@"
+EOF
+  chmod 755 "$bin/$tool"
+}
+
+# Create a fake package manager that logs its argv, optionally "installs" the
+# sage stub, and optionally fails via PKG_EXIT.
+make_pkg_stub() {
+  bin=$1
+  pm=$2
+  cat > "$bin/$pm" <<EOF
+#!/bin/sh
+if [ -n "\${PKG_LOG:-}" ]; then
+  printf '%s %s\\n' "$pm" "\$*" >> "\$PKG_LOG"
+fi
+if [ -n "\${PKG_SAGE_DEST:-}" ] && [ -n "\${PKG_SAGE_SOURCE:-}" ]; then
+  cp "\$PKG_SAGE_SOURCE" "\$PKG_SAGE_DEST" || exit 1
+  chmod 755 "\$PKG_SAGE_DEST" || exit 1
+fi
+exit "\${PKG_EXIT:-0}"
+EOF
+  chmod 755 "$bin/$pm"
+}
+
+# Replace `id` with a stub reporting the given uid for deterministic
+# root/non-root privilege selection tests.
+make_id_stub() {
+  bin=$1
+  uid=$2
+  rm -f "$bin/id"
+  cat > "$bin/id" <<EOF
+#!/bin/sh
+echo "$uid"
+EOF
+  chmod 755 "$bin/id"
 }
 
 [ -f "$desktop_template" ] ||
@@ -495,6 +560,385 @@ for token_var in GH_TOKEN GITHUB_TOKEN; do
     "Exec=$token_prefix/localcas"
   grep -q -- "Authorization: Bearer test-secret-token" "$token_curl_log" ||
     fail "token ($token_var): Authorization header was not passed to curl"
+done
+
+# 8. Default install with SageMath missing prints non-fatal setup guidance.
+missing_sage_bin="$work/bin-sage-missing"
+make_bin_dir "$missing_sage_bin"
+missing_sage_prefix="$work/prefix-sage-missing"
+missing_sage_home="$work/home-sage-missing"
+missing_sage_xdg="$work/xdg-sage-missing"
+missing_sage_log="$work/sage-missing.log"
+mkdir -p "$missing_sage_home"
+if ! (unset GH_TOKEN GITHUB_TOKEN XDG_DATA_HOME LOCALCAS_INSTALL_SAGEMATH; \
+  HOME="$missing_sage_home" XDG_DATA_HOME="$missing_sage_xdg" \
+  PREFIX="$missing_sage_prefix" PATH="$missing_sage_bin" \
+  LOCALCAS_RELEASE_BASE_URL="file://$release" \
+  "$SH_BIN" "$install_sh") >"$missing_sage_log" 2>&1; then
+  cat "$missing_sage_log" >&2
+  fail "sage-missing: install.sh exited non-zero"
+fi
+assert_install sage-missing "$missing_sage_prefix" "$missing_sage_xdg" \
+  "Exec=$missing_sage_prefix/localcas"
+for needle in "SageMath" "--install-sagemath" "LOCALCAS_INSTALL_SAGEMATH=1" \
+  "pacman -S sagemath" "apt install sagemath" "dnf install sagemath" \
+  "docs/guide/installation.md"; do
+  grep -qF -- "$needle" "$missing_sage_log" ||
+    fail "sage-missing: output missing guidance needle: $needle"
+done
+
+# 8a. Default install with SageMath already detected prints a short detected
+#     line and not the missing-SageMath note.
+detected_sage_bin="$work/bin-sage-detected"
+make_bin_dir "$detected_sage_bin"
+make_sage_stub "$detected_sage_bin"
+detected_sage_prefix="$work/prefix-sage-detected"
+detected_sage_home="$work/home-sage-detected"
+detected_sage_xdg="$work/xdg-sage-detected"
+detected_sage_log="$work/sage-detected.log"
+mkdir -p "$detected_sage_home"
+if ! (unset GH_TOKEN GITHUB_TOKEN XDG_DATA_HOME LOCALCAS_INSTALL_SAGEMATH; \
+  HOME="$detected_sage_home" XDG_DATA_HOME="$detected_sage_xdg" \
+  PREFIX="$detected_sage_prefix" PATH="$detected_sage_bin" \
+  LOCALCAS_RELEASE_BASE_URL="file://$release" \
+  "$SH_BIN" "$install_sh") >"$detected_sage_log" 2>&1; then
+  cat "$detected_sage_log" >&2
+  fail "sage-detected: install.sh exited non-zero"
+fi
+assert_install sage-detected "$detected_sage_prefix" "$detected_sage_xdg" \
+  "Exec=$detected_sage_prefix/localcas"
+grep -qF "SageMath detected" "$detected_sage_log" ||
+  fail "sage-detected: expected SageMath detected message"
+if grep -qF "SageMath was not detected" "$detected_sage_log"; then
+  fail "sage-detected: should not print the missing-SageMath note"
+fi
+
+# Shared sage stub source created by package-manager stubs when they
+# "install" SageMath.
+sage_stub_src="$work/stub-sage-src"
+write_sage_stub "$sage_stub_src"
+
+# 8b. --install-sagemath (CLI flag and LOCALCAS_INSTALL_SAGEMATH=1) runs
+#     pacman through sudo and detects the stub sage created by pacman.
+for sage_mode in flag env; do
+  sage_bin="$work/bin-sage-install-$sage_mode"
+  make_bin_dir "$sage_bin"
+  make_id_stub "$sage_bin" 1000
+  make_priv_stub "$sage_bin" sudo
+  make_pkg_stub "$sage_bin" pacman
+  pkg_log="$work/pkg-$sage_mode.log"
+  : > "$pkg_log"
+  sage_prefix="$work/prefix-sage-install-$sage_mode"
+  sage_home="$work/home-sage-install-$sage_mode"
+  sage_xdg="$work/xdg-sage-install-$sage_mode"
+  sage_log="$work/sage-install-$sage_mode.log"
+  mkdir -p "$sage_home"
+  if [ "$sage_mode" = flag ]; then
+    if ! (unset GH_TOKEN GITHUB_TOKEN XDG_DATA_HOME LOCALCAS_INSTALL_SAGEMATH; \
+      HOME="$sage_home" XDG_DATA_HOME="$sage_xdg" PREFIX="$sage_prefix" \
+      PATH="$sage_bin" PKG_LOG="$pkg_log" \
+      PKG_SAGE_DEST="$sage_bin/sage" PKG_SAGE_SOURCE="$sage_stub_src" \
+      LOCALCAS_RELEASE_BASE_URL="file://$release" \
+      "$SH_BIN" "$install_sh" --install-sagemath) >"$sage_log" 2>&1; then
+      cat "$sage_log" >&2
+      fail "sage-install-$sage_mode: install.sh exited non-zero"
+    fi
+  else
+    if ! (unset GH_TOKEN GITHUB_TOKEN XDG_DATA_HOME; \
+      HOME="$sage_home" XDG_DATA_HOME="$sage_xdg" PREFIX="$sage_prefix" \
+      PATH="$sage_bin" PKG_LOG="$pkg_log" LOCALCAS_INSTALL_SAGEMATH=1 \
+      PKG_SAGE_DEST="$sage_bin/sage" PKG_SAGE_SOURCE="$sage_stub_src" \
+      LOCALCAS_RELEASE_BASE_URL="file://$release" \
+      "$SH_BIN" "$install_sh") >"$sage_log" 2>&1; then
+      cat "$sage_log" >&2
+      fail "sage-install-$sage_mode: install.sh exited non-zero"
+    fi
+  fi
+  assert_install "sage-install-$sage_mode" "$sage_prefix" "$sage_xdg" \
+    "Exec=$sage_prefix/localcas"
+  grep -qF -- "pacman -S --needed --noconfirm sagemath" "$pkg_log" ||
+    fail "sage-install-$sage_mode: expected pacman command was not invoked"
+  grep -qF "SageMath detected" "$sage_log" ||
+    fail "sage-install-$sage_mode: expected SageMath detected output"
+  if grep -qF "SageMath was not detected" "$sage_log"; then
+    fail "sage-install-$sage_mode: should not print the missing-SageMath note"
+  fi
+done
+
+# 8b1. apt-get path: `apt-get update` then `apt-get install -y sagemath` in
+#      order before localcas is installed.
+apt_bin="$work/bin-sage-apt"
+make_bin_dir "$apt_bin"
+make_id_stub "$apt_bin" 1000
+make_priv_stub "$apt_bin" sudo
+make_pkg_stub "$apt_bin" apt-get
+apt_pkg_log="$work/pkg-apt.log"
+: > "$apt_pkg_log"
+apt_prefix="$work/prefix-sage-apt"
+apt_home="$work/home-sage-apt"
+apt_xdg="$work/xdg-sage-apt"
+apt_log="$work/sage-apt.log"
+mkdir -p "$apt_home"
+if ! (unset GH_TOKEN GITHUB_TOKEN XDG_DATA_HOME LOCALCAS_INSTALL_SAGEMATH; \
+  HOME="$apt_home" XDG_DATA_HOME="$apt_xdg" PREFIX="$apt_prefix" \
+  PATH="$apt_bin" PKG_LOG="$apt_pkg_log" \
+  PKG_SAGE_DEST="$apt_bin/sage" PKG_SAGE_SOURCE="$sage_stub_src" \
+  LOCALCAS_RELEASE_BASE_URL="file://$release" \
+  "$SH_BIN" "$install_sh" --install-sagemath) >"$apt_log" 2>&1; then
+  cat "$apt_log" >&2
+  fail "sage-apt: install.sh exited non-zero"
+fi
+assert_install sage-apt "$apt_prefix" "$apt_xdg" "Exec=$apt_prefix/localcas"
+cat > "$work/expected-apt.log" <<'EOF'
+apt-get update
+apt-get install -y sagemath
+EOF
+if ! cmp -s "$work/expected-apt.log" "$apt_pkg_log"; then
+  cat "$apt_pkg_log" >&2
+  fail "sage-apt: expected apt-get update followed by apt-get install -y sagemath"
+fi
+grep -qF "SageMath detected" "$apt_log" ||
+  fail "sage-apt: expected SageMath detected output"
+
+# 8b2. dnf and zypper package-manager argv.
+for sage_pm in dnf zypper; do
+  pm_bin="$work/bin-sage-$sage_pm"
+  make_bin_dir "$pm_bin"
+  make_id_stub "$pm_bin" 1000
+  make_priv_stub "$pm_bin" sudo
+  make_pkg_stub "$pm_bin" "$sage_pm"
+  pm_pkg_log="$work/pkg-$sage_pm.log"
+  : > "$pm_pkg_log"
+  pm_prefix="$work/prefix-sage-$sage_pm"
+  pm_home="$work/home-sage-$sage_pm"
+  pm_xdg="$work/xdg-sage-$sage_pm"
+  pm_log="$work/sage-$sage_pm.log"
+  mkdir -p "$pm_home"
+  if ! (unset GH_TOKEN GITHUB_TOKEN XDG_DATA_HOME LOCALCAS_INSTALL_SAGEMATH; \
+    HOME="$pm_home" XDG_DATA_HOME="$pm_xdg" PREFIX="$pm_prefix" \
+    PATH="$pm_bin" PKG_LOG="$pm_pkg_log" \
+    PKG_SAGE_DEST="$pm_bin/sage" PKG_SAGE_SOURCE="$sage_stub_src" \
+    LOCALCAS_RELEASE_BASE_URL="file://$release" \
+    "$SH_BIN" "$install_sh" --install-sagemath) >"$pm_log" 2>&1; then
+    cat "$pm_log" >&2
+    fail "sage-$sage_pm: install.sh exited non-zero"
+  fi
+  assert_install "sage-$sage_pm" "$pm_prefix" "$pm_xdg" \
+    "Exec=$pm_prefix/localcas"
+  case "$sage_pm" in
+    dnf) expected_pm="dnf install -y sagemath" ;;
+    zypper) expected_pm="zypper --non-interactive install sagemath" ;;
+  esac
+  printf '%s\n' "$expected_pm" > "$work/expected-$sage_pm.log"
+  if ! cmp -s "$work/expected-$sage_pm.log" "$pm_pkg_log"; then
+    cat "$pm_pkg_log" >&2
+    fail "sage-$sage_pm: expected package command: $expected_pm"
+  fi
+  grep -qF "SageMath detected" "$pm_log" ||
+    fail "sage-$sage_pm: expected SageMath detected output"
+done
+
+# 8b3. Privilege selection: doas fallback when sudo is absent, and direct
+#      invocation when id reports uid 0.
+doas_bin="$work/bin-sage-doas"
+make_bin_dir "$doas_bin"
+make_id_stub "$doas_bin" 1000
+make_pkg_stub "$doas_bin" pacman
+make_priv_stub "$doas_bin" doas
+doas_pkg_log="$work/pkg-doas.log"
+doas_priv_log="$work/priv-doas.log"
+: > "$doas_pkg_log"
+: > "$doas_priv_log"
+doas_prefix="$work/prefix-sage-doas"
+doas_home="$work/home-sage-doas"
+doas_xdg="$work/xdg-sage-doas"
+doas_log="$work/sage-doas.log"
+mkdir -p "$doas_home"
+if ! (unset GH_TOKEN GITHUB_TOKEN XDG_DATA_HOME LOCALCAS_INSTALL_SAGEMATH; \
+  HOME="$doas_home" XDG_DATA_HOME="$doas_xdg" PREFIX="$doas_prefix" \
+  PATH="$doas_bin" PKG_LOG="$doas_pkg_log" PRIV_LOG="$doas_priv_log" \
+  PKG_SAGE_DEST="$doas_bin/sage" PKG_SAGE_SOURCE="$sage_stub_src" \
+  LOCALCAS_RELEASE_BASE_URL="file://$release" \
+  "$SH_BIN" "$install_sh" --install-sagemath) >"$doas_log" 2>&1; then
+  cat "$doas_log" >&2
+  fail "sage-doas: install.sh exited non-zero"
+fi
+assert_install sage-doas "$doas_prefix" "$doas_xdg" \
+  "Exec=$doas_prefix/localcas"
+grep -qF "doas pacman -S --needed --noconfirm sagemath" "$doas_priv_log" ||
+  fail "sage-doas: expected doas fallback to run pacman"
+grep -qF "pacman -S --needed --noconfirm sagemath" "$doas_pkg_log" ||
+  fail "sage-doas: expected pacman command was not invoked"
+
+root_bin="$work/bin-sage-root"
+make_bin_dir "$root_bin"
+make_id_stub "$root_bin" 0
+make_pkg_stub "$root_bin" pacman
+make_priv_stub "$root_bin" sudo
+root_pkg_log="$work/pkg-root.log"
+root_priv_log="$work/priv-root.log"
+: > "$root_pkg_log"
+: > "$root_priv_log"
+root_prefix="$work/prefix-sage-root"
+root_home="$work/home-sage-root"
+root_xdg="$work/xdg-sage-root"
+root_log="$work/sage-root.log"
+mkdir -p "$root_home"
+if ! (unset GH_TOKEN GITHUB_TOKEN XDG_DATA_HOME LOCALCAS_INSTALL_SAGEMATH; \
+  HOME="$root_home" XDG_DATA_HOME="$root_xdg" PREFIX="$root_prefix" \
+  PATH="$root_bin" PKG_LOG="$root_pkg_log" PRIV_LOG="$root_priv_log" \
+  PKG_SAGE_DEST="$root_bin/sage" PKG_SAGE_SOURCE="$sage_stub_src" \
+  LOCALCAS_RELEASE_BASE_URL="file://$release" \
+  "$SH_BIN" "$install_sh" --install-sagemath) >"$root_log" 2>&1; then
+  cat "$root_log" >&2
+  fail "sage-root: install.sh exited non-zero"
+fi
+assert_install sage-root "$root_prefix" "$root_xdg" "Exec=$root_prefix/localcas"
+grep -qF "pacman -S --needed --noconfirm sagemath" "$root_pkg_log" ||
+  fail "sage-root: expected pacman command was not invoked"
+if [ -s "$root_priv_log" ]; then
+  cat "$root_priv_log" >&2
+  fail "sage-root: sudo should not be invoked when uid is 0"
+fi
+
+# 8b4. Explicit package-manager failure exits non-zero before installing
+#      localcas and writes no prefix files.
+pm_fail_bin="$work/bin-sage-pm-fail"
+make_bin_dir "$pm_fail_bin"
+make_id_stub "$pm_fail_bin" 1000
+make_priv_stub "$pm_fail_bin" sudo
+make_pkg_stub "$pm_fail_bin" pacman
+pm_fail_log="$work/pkg-fail.log"
+: > "$pm_fail_log"
+run_should_fail sage-pm-fail "$work/prefix-sage-pm-fail" \
+  "$work/xdg-sage-pm-fail" \
+  env PATH="$pm_fail_bin" PKG_LOG="$pm_fail_log" PKG_EXIT=1 \
+  LOCALCAS_RELEASE_BASE_URL="file://$release" \
+  "$SH_BIN" "$install_sh" --install-sagemath
+grep -qi "failed to install SageMath" "$work/fail-sage-pm-fail.log" ||
+  fail "sage-pm-fail: error should mention failed SageMath installation"
+grep -qF "pacman -S --needed --noconfirm sagemath" "$pm_fail_log" ||
+  fail "sage-pm-fail: expected pacman command was not invoked"
+if [ -e "$work/prefix-sage-pm-fail" ]; then
+  fail "sage-pm-fail: prefix directory was created despite failure"
+fi
+
+# 8b5. Package manager succeeds but sage is still missing: warn non-fatally
+#      and install localcas successfully.
+pm_nosage_bin="$work/bin-sage-pm-nosage"
+make_bin_dir "$pm_nosage_bin"
+make_id_stub "$pm_nosage_bin" 1000
+make_priv_stub "$pm_nosage_bin" sudo
+make_pkg_stub "$pm_nosage_bin" pacman
+pm_nosage_log_file="$work/pkg-nosage.log"
+: > "$pm_nosage_log_file"
+pm_nosage_prefix="$work/prefix-sage-pm-nosage"
+pm_nosage_home="$work/home-sage-pm-nosage"
+pm_nosage_xdg="$work/xdg-sage-pm-nosage"
+pm_nosage_log="$work/sage-pm-nosage.log"
+mkdir -p "$pm_nosage_home"
+if ! (unset GH_TOKEN GITHUB_TOKEN XDG_DATA_HOME LOCALCAS_INSTALL_SAGEMATH; \
+  HOME="$pm_nosage_home" XDG_DATA_HOME="$pm_nosage_xdg" \
+  PREFIX="$pm_nosage_prefix" PATH="$pm_nosage_bin" \
+  PKG_LOG="$pm_nosage_log_file" PKG_SAGE_DEST= PKG_SAGE_SOURCE= \
+  LOCALCAS_RELEASE_BASE_URL="file://$release" \
+  "$SH_BIN" "$install_sh" --install-sagemath) >"$pm_nosage_log" 2>&1; then
+  cat "$pm_nosage_log" >&2
+  fail "sage-pm-nosage: install.sh exited non-zero"
+fi
+assert_install sage-pm-nosage "$pm_nosage_prefix" "$pm_nosage_xdg" \
+  "Exec=$pm_nosage_prefix/localcas"
+grep -qF "package installation finished, but SageMath was not detected" \
+  "$pm_nosage_log" ||
+  fail "sage-pm-nosage: expected non-fatal post-install warning"
+grep -qF "SageMath was not detected" "$pm_nosage_log" ||
+  fail "sage-pm-nosage: expected missing-SageMath note"
+grep -qF "pacman -S --needed --noconfirm sagemath" "$pm_nosage_log_file" ||
+  fail "sage-pm-nosage: expected pacman command was not invoked"
+
+# 8c. --install-sagemath with SageMath already present skips the package
+#     manager.
+already_bin="$work/bin-sage-already"
+make_bin_dir "$already_bin"
+make_sage_stub "$already_bin"
+already_pkg_log="$work/pkg-already.log"
+: > "$already_pkg_log"
+cat > "$already_bin/pacman" <<'EOF'
+#!/bin/sh
+printf 'pacman %s\n' "$*" >> "$PKG_LOG"
+exit 99
+EOF
+chmod 755 "$already_bin/pacman"
+already_prefix="$work/prefix-sage-already"
+already_home="$work/home-sage-already"
+already_xdg="$work/xdg-sage-already"
+already_log="$work/sage-already.log"
+mkdir -p "$already_home"
+if ! (unset GH_TOKEN GITHUB_TOKEN XDG_DATA_HOME LOCALCAS_INSTALL_SAGEMATH; \
+  HOME="$already_home" XDG_DATA_HOME="$already_xdg" PREFIX="$already_prefix" \
+  PATH="$already_bin" PKG_LOG="$already_pkg_log" \
+  LOCALCAS_RELEASE_BASE_URL="file://$release" \
+  "$SH_BIN" "$install_sh" --install-sagemath) >"$already_log" 2>&1; then
+  cat "$already_log" >&2
+  fail "sage-already: install.sh exited non-zero"
+fi
+assert_install sage-already "$already_prefix" "$already_xdg" \
+  "Exec=$already_prefix/localcas"
+grep -qF "already available" "$already_log" ||
+  fail "sage-already: expected already-available message"
+grep -qF "SageMath detected" "$already_log" ||
+  fail "sage-already: expected SageMath detected message"
+if [ -s "$already_pkg_log" ]; then
+  cat "$already_pkg_log" >&2
+  fail "sage-already: package manager was invoked despite SageMath being available"
+fi
+if grep -qF "SageMath was not detected" "$already_log"; then
+  fail "sage-already: should not print the missing-SageMath note"
+fi
+
+# 8d. --install-sagemath without any supported package manager fails clearly
+#     before installing localcas.
+no_pm_bin="$work/bin-no-package-manager"
+make_bin_dir "$no_pm_bin"
+run_should_fail sage-no-pm "$work/prefix-sage-no-pm" "$work/xdg-sage-no-pm" \
+  env PATH="$no_pm_bin" LOCALCAS_RELEASE_BASE_URL="file://$release" \
+  "$SH_BIN" "$install_sh" --install-sagemath
+grep -qi "SageMath" "$work/fail-sage-no-pm.log" ||
+  fail "sage-no-pm: error should mention SageMath"
+grep -qi "package manager\|manually\|pacman" "$work/fail-sage-no-pm.log" ||
+  fail "sage-no-pm: error should mention package manager or manual instructions"
+
+# 8e. Unknown options fail clearly without installing anything.
+run_should_fail unknown-option "$work/prefix-unknown-option" \
+  "$work/xdg-unknown-option" \
+  env LOCALCAS_RELEASE_BASE_URL="file://$release" \
+  "$SH_BIN" "$install_sh" --bogus
+grep -qi "unknown option" "$work/fail-unknown-option.log" ||
+  fail "unknown-option: error should mention unknown option"
+
+# 8f. -h and --help print usage and exit 0 without downloading or installing.
+for help_flag in -h --help; do
+  case "$help_flag" in
+    -h) help_name=short ;;
+    --help) help_name=long ;;
+  esac
+  help_log="$work/help-$help_name.log"
+  help_prefix="$work/prefix-help-$help_name"
+  help_xdg="$work/xdg-help-$help_name"
+  if ! (unset GH_TOKEN GITHUB_TOKEN XDG_DATA_HOME LOCALCAS_INSTALL_SAGEMATH; \
+    HOME="$work" PREFIX="$help_prefix" XDG_DATA_HOME="$help_xdg" \
+    LOCALCAS_RELEASE_BASE_URL="file://$work/missing-help-release" \
+    "$SH_BIN" "$install_sh" "$help_flag") >"$help_log" 2>&1; then
+    cat "$help_log" >&2
+    fail "help ($help_flag): exited non-zero"
+  fi
+  grep -qF "Usage:" "$help_log" ||
+    fail "help ($help_flag): usage header missing"
+  grep -qF -- "--install-sagemath" "$help_log" ||
+    fail "help ($help_flag): --install-sagemath missing from usage"
+  if [ -e "$help_prefix" ] || [ -e "$help_xdg" ]; then
+    fail "help ($help_flag): help must not download or install anything"
+  fi
 done
 
 printf 'All install script tests passed.\n'

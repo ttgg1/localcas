@@ -25,22 +25,88 @@ SageMath is the default backend and supports the full localcas feature set. Opti
 - **Examples, Formulas, Constants, and Guide browser**: curated examples, 500+ standard formulas, per-backend constants catalogs, and an offline in-app Guide built from the canonical Markdown sources in [`docs/guide/`](docs/guide/).
 - **History export and desktop integration**: PDF (Typst), Typst, or LaTeX history export with optional templates/preambles and clean typeset-only mode; two layouts, 12 color schemes, keyboard shortcuts, persistent history/settings, desktop entry, and icon.
 
-## Quick start
+## Setup
 
-Requirements: a Linux desktop for the prebuilt Linux x86_64 binary (or Rust/Cargo to build from source) and a local CAS backend. SageMath is required for the default backend and full feature set; see [Installation and prerequisites](docs/guide/installation.md) for detailed prerequisites and all install/uninstall options.
+Requirements: a Linux desktop for the prebuilt Linux x86_64 binary (only Linux x86_64 release binaries are packaged; other platforms are not supported by v1 prebuilt releases) or a Rust/Cargo stable toolchain to build from source, plus a local CAS backend. SageMath is the default backend and supports the full feature set; localcas is tested with Sage 10.10. See [Installation and prerequisites](docs/guide/installation.md) for detailed prerequisites and all install/uninstall options.
+
+### 1. Install SageMath (default backend)
+
+Install SageMath with your distribution's package manager:
 
 ```sh
-# Install the rolling Linux x86_64 nightly build without root
-curl -fsSL https://raw.githubusercontent.com/ttgg1/localcas/main/scripts/install.sh | sh
+# Arch Linux
+sudo pacman -S sagemath
 
-# Or build/run from a source checkout
-cargo run
+# Debian / Ubuntu
+sudo apt install sagemath
 
-# Or install from source
-cargo install --path . --locked
+# Fedora
+sudo dnf install sagemath
 ```
 
-`localcas --version` prints the installed version without opening a window. Run `localcas` with no arguments to launch the GUI.
+On other systems, follow the official SageMath installation documentation at <https://doc.sagemath.org/html/en/installation/> or install it with conda (`conda install -c conda-forge sage`). Verify SageMath and a Sage-capable Python with:
+
+```sh
+sage --version
+python3 -c 'import sage.all, sage.repl.preparse'
+```
+
+If auto-discovery does not find SageMath, open **Settings** (`Ctrl+,`) and set **Sage Python interpreter** to the path of a Python executable that can import `sage.all` (the same interpreter auto-discovery finds; see the installation guide).
+
+### 2. Install localcas
+
+Prebuilt binaries are rolling **nightly** Linux x86_64 releases without root:
+
+```sh
+# Prebuilt nightly installer
+curl -fsSL https://raw.githubusercontent.com/ttgg1/localcas/main/scripts/install.sh | sh
+
+# Same installer with opt-in SageMath package installation
+curl -fsSL https://raw.githubusercontent.com/ttgg1/localcas/main/scripts/install.sh | sh -s -- --install-sagemath
+```
+
+Or run the installer from a clone:
+
+```sh
+git clone https://github.com/ttgg1/localcas.git
+cd localcas
+sh scripts/install.sh
+sh scripts/install.sh --install-sagemath   # detects or installs SageMath first
+```
+
+The installer detects SageMath via `sage --version` or a `python3`/`python` that can import `sage.all` and `sage.repl.preparse`. With `--install-sagemath` or `LOCALCAS_INSTALL_SAGEMATH=1`, it uses pacman, apt-get, dnf, or zypper (with `sudo`/`doas` when not root) to install the `sagemath` package first and exits non-zero without installing localcas if that explicit installation fails or no supported package manager is found. If SageMath is already available, the package manager is skipped. Without the flag, a missing SageMath prints a non-fatal setup note and localcas still installs. See the installation guide for `PREFIX`, `XDG_DATA_HOME`, and mirror/offline installer options.
+
+Arch Linux users can instead build the packaged latest stable release from the repository `PKGBUILD` (it declares a `sagemath` dependency; the rolling `nightly` build uses the installer above):
+
+```sh
+git clone https://github.com/ttgg1/localcas.git
+cd localcas
+makepkg -si
+```
+
+Or build from source with Rust/Cargo:
+
+```sh
+cargo install --path . --locked
+# or build a release binary without installing it:
+cargo build --release --locked
+# or run directly from a source checkout:
+cargo run
+```
+
+### 3. Optional backends
+
+SageMath is the default backend. Optional backends are discovered separately: SymPy needs a Python environment that can `import sympy` (for example `python3 -m pip install sympy` or your distro's SymPy package), while Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia need their local executables (`maxima`, `qalc`, `gp`, `octave-cli`, and `julia`) on `PATH` (plus Python 3 for their proxy workers). Package names and versions vary by distribution; see [CAS backends](docs/guide/backends.md) and the Prerequisites section of [Installation and prerequisites](docs/guide/installation.md).
+
+### 4. Verify and run
+
+```sh
+localcas --version   # prints the installed version without opening a window
+localcas backends    # probes installed backends and reports availability
+localcas             # launches the GUI
+```
+
+`localcas backends` lists the backend entries and whether each is available; use **Settings** (`Ctrl+,`) to pick a backend or set the **Sage Python interpreter** (or other per-backend executable) override if auto-discovery fails. A missing backend shows `<backend> not found — check Settings` in the header status pill.
 
 ## CLI quick start
 
