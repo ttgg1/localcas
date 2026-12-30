@@ -2904,6 +2904,154 @@ fn rail_fixed_height_does_not_clip_wrapped_next_steps_worst_case() {
 }
 
 #[test]
+fn desk_value_math_is_not_height_capped_while_rail_value_math_stays_bounded() {
+    let ctx = egui::Context::default();
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    let tall_latex = r"\begin{pmatrix} 1 \\ 2 \\ 3 \\ 4 \\ 5 \\ 6 \\ 7 \\ 8 \\ 9 \\ 10 \\ 11 \\ 12 \\ 13 \\ 14 \\ 15 \\ 16 \end{pmatrix}";
+    let mut entry = next_steps_entry(88, "x^2 - 1");
+    entry.latex = Some(tall_latex.to_string());
+    entry.outcome = Outcome::Value {
+        latex: Some(tall_latex.to_string()),
+        text: "x^2 - 1".to_string(),
+        stdout: String::new(),
+    };
+    app.session = Session::new(vec![entry]);
+    app.session.select(Some(88));
+    let math_style = super::scheme::math_style(&app.active_scheme(), ctx.pixels_per_point());
+    app.renderer.request(tall_latex, &math_style);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        app.renderer.poll(&ctx);
+        if matches!(
+            app.renderer.request(tall_latex, &math_style),
+            crate::render::MathTextureState::Ready(_)
+        ) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for math render"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let max_mesh_height = |output: &egui::FullOutput| -> f32 {
+        rendered_image_meshes(output)
+            .iter()
+            .map(|(_, rect)| rect.height())
+            .fold(0.0_f32, f32::max)
+    };
+
+    app.settings.layout = LayoutMode::Desk;
+    let desk_size = egui::vec2(1100.0, 1400.0);
+    let _ = render_desk(&ctx, &mut app, desk_size, vec![]);
+    let output = ctx.run_ui(raw_input(desk_size, vec![]), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| app.desk_view(ui));
+    });
+    let desk_height = max_mesh_height(&output);
+    output.drop_without_applying_deltas();
+    assert!(
+        desk_height > 320.0,
+        "Desk result math must not be capped at the plot height limit; got {desk_height}"
+    );
+
+    app.settings.layout = LayoutMode::Rail;
+    let rail_size = egui::vec2(360.0, 1400.0);
+    let _ = render_rail(&ctx, &mut app, rail_size, vec![]);
+    let output = ctx.run_ui(raw_input(rail_size, vec![]), |ui| {
+        egui::CentralPanel::default().show(ui, |ui| app.rail_view(ui));
+    });
+    let rail_height = max_mesh_height(&output);
+    output.drop_without_applying_deltas();
+    assert!(
+        rail_height > 0.0 && rail_height <= 100.5,
+        "Rail result math must stay bounded to the compact row cap; got {rail_height}"
+    );
+    assert!(
+        desk_height > rail_height,
+        "Desk result math ({desk_height}) should be taller than bounded Rail math ({rail_height})"
+    );
+}
+
+#[test]
+fn typeset_math_preview_exposes_accessible_alt_text_and_tooltip() {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let style = super::scheme::math_style(&super::scheme::default_scheme(), ctx.pixels_per_point());
+    let mut renderer = crate::render::MathRenderer::new(&ctx);
+    let with_fallback = "x^2";
+    let fallback = "x squared";
+    let without_fallback = r"\frac{1}{2}";
+    for latex in [with_fallback, without_fallback] {
+        renderer.request(latex, &style);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            renderer.poll(&ctx);
+            if matches!(
+                renderer.request(latex, &style),
+                crate::render::MathTextureState::Ready(_)
+            ) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for math render"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    let mut render = |max_height: f32| {
+        ctx.run_ui(raw_input(egui::vec2(400.0, 240.0), vec![]), |ui| {
+            super::preview::math_or_fallback_limited(
+                ui,
+                &mut renderer,
+                with_fallback,
+                fallback,
+                &style,
+                max_height,
+            );
+            super::preview::math_or_fallback(ui, &mut renderer, without_fallback, "   ", &style);
+        })
+    };
+    let warm = render(120.0);
+    warm.drop_without_applying_deltas();
+    let output = render(120.0);
+    let update = output
+        .platform_output
+        .accesskit_update
+        .clone()
+        .expect("accesskit update");
+    output.drop_without_applying_deltas();
+
+    let images: Vec<_> = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == egui::accesskit::Role::Image)
+        .collect();
+    for expected in [fallback, without_fallback] {
+        let (_, node) = images
+            .iter()
+            .find(|(_, node)| node.label() == Some(expected))
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing accessible math image label `{expected}`; labels: {:?}",
+                    images
+                        .iter()
+                        .filter_map(|(_, node)| node.label())
+                        .collect::<Vec<_>>()
+                )
+            });
+        assert_eq!(
+            node.description(),
+            Some(expected),
+            "math image tooltip/accessible description must match its alt text"
+        );
+    }
+}
+
+#[test]
 fn next_steps_click_preserves_editor_focus_diagnostics_and_assist_popup() {
     let layout = LayoutMode::Rail;
     let size = egui::vec2(1100.0, 1400.0);

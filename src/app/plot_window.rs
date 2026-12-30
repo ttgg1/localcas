@@ -311,7 +311,26 @@ fn section_frame(scheme: &ColorScheme) -> egui::Frame {
         .fill(color32(scheme.ui.surface))
         .stroke(egui::Stroke::new(1.0, color32(scheme.ui.widget_stroke)))
         .corner_radius(egui::CornerRadius::same(scheme.ui.rounding))
-        .inner_margin(egui::Margin::same(8))
+        .inner_margin(egui::Margin::same(10))
+}
+
+fn header_frame(scheme: &ColorScheme) -> egui::Frame {
+    egui::Frame::new()
+        .fill(color32(scheme.ui.surface))
+        .stroke(egui::Stroke::new(1.0, color32(scheme.ui.widget_stroke)))
+        .corner_radius(egui::CornerRadius::same(scheme.ui.rounding))
+        .inner_margin(egui::Margin::symmetric(10, 8))
+}
+
+fn section_heading(ui: &mut egui::Ui, scheme: &ColorScheme, title: &str) {
+    ui.horizontal(|ui| {
+        let (bar, _) = ui.allocate_exact_size(egui::vec2(3.0, 15.0), egui::Sense::hover());
+        ui.painter()
+            .rect_filled(bar, egui::CornerRadius::same(2), color32(scheme.ui.accent));
+        ui.add(egui::Label::new(
+            egui::RichText::new(title).strong().size(14.5),
+        ));
+    });
 }
 
 fn plot_window_ui(
@@ -326,72 +345,84 @@ fn plot_window_ui(
     };
     let mut actions = Vec::new();
 
-    ui.horizontal_wrapped(|ui| {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(snapshot.summary.as_str())
-                    .monospace()
-                    .strong(),
-            )
-            .wrap(),
-        );
-        if ui
-            .add(egui::Button::new("Close window"))
-            .on_hover_text("Close this interactive plot window")
-            .clicked()
-        {
-            actions.push(PlotWindowAction::Close);
-        }
-    });
-
-    if let Some(error) = &snapshot.backend_error {
-        ui.separator();
+    header_frame(scheme).show(ui, |ui| {
+        ui.set_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
-            ui.label(
-                egui::RichText::new(format!("Plot error: {error}"))
-                    .color(ui.visuals().error_fg_color),
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(snapshot.summary.as_str())
+                        .monospace()
+                        .strong()
+                        .size(15.0),
+                )
+                .wrap(),
             );
             if ui
-                .button("Retry")
-                .on_hover_text("Re-evaluate the plot with the current parameters")
+                .add(egui::Button::new("Close window"))
+                .on_hover_text("Close this interactive plot window")
                 .clicked()
             {
-                actions.push(PlotWindowAction::Retry);
-            }
-            if ui
-                .button("Reset")
-                .on_hover_text("Reset parameters and plot view")
-                .clicked()
-            {
-                actions.push(PlotWindowAction::ResetAllAndView);
+                actions.push(PlotWindowAction::Close);
             }
         });
+    });
+    ui.add_space(4.0);
+
+    if let Some(error) = &snapshot.backend_error {
+        section_frame(scheme).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    egui::RichText::new(format!("Plot error: {error}"))
+                        .color(ui.visuals().error_fg_color),
+                );
+                if ui
+                    .button("Retry")
+                    .on_hover_text("Re-evaluate the plot with the current parameters")
+                    .clicked()
+                {
+                    actions.push(PlotWindowAction::Retry);
+                }
+                if ui
+                    .button("Reset")
+                    .on_hover_text("Reset parameters and plot view")
+                    .clicked()
+                {
+                    actions.push(PlotWindowAction::ResetAllAndView);
+                }
+            });
+        });
+        ui.add_space(8.0);
     }
     if snapshot.pending {
-        if snapshot.backend_error.is_none() {
-            ui.separator();
-        }
         ui.label(
-            egui::RichText::new("Pending — updating plot…").color(status_colors(scheme).pending),
+            egui::RichText::new("Pending — updating plot…")
+                .strong()
+                .color(status_colors(scheme).pending),
         );
+        ui.add_space(4.0);
     }
 
     if let Some(fallback) = &snapshot.png_fallback {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new("Legacy PNG fallback").strong());
-            let detail = match (&fallback.path, fallback.available, &fallback.message) {
-                (Some(path), true, _) => path.display().to_string(),
-                (_, true, _) => "available".to_string(),
-                (_, false, Some(message)) if !message.trim().is_empty() => message.clone(),
-                (_, false, _) => "unavailable".to_string(),
-            };
-            ui.add(egui::Label::new(detail).wrap());
+        section_frame(scheme).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(egui::RichText::new("Legacy PNG fallback").strong());
+                let detail = match (&fallback.path, fallback.available, &fallback.message) {
+                    (Some(path), true, _) => path.display().to_string(),
+                    (_, true, _) => "available".to_string(),
+                    (_, false, Some(message)) if !message.trim().is_empty() => message.clone(),
+                    (_, false, _) => "unavailable".to_string(),
+                };
+                ui.add(egui::Label::new(detail).wrap());
+            });
         });
+        ui.add_space(8.0);
     }
 
-    ui.separator();
     section_frame(scheme).show(ui, |ui| {
-        ui.label(egui::RichText::new("Plot variable and range").strong());
+        ui.set_width(ui.available_width());
+        section_heading(ui, scheme, "Plot variable and range");
         ui.horizontal_wrapped(|ui| {
             ui.label("Plot variable");
             ui.label(egui::RichText::new(snapshot.plot_var.as_str()).monospace())
@@ -502,10 +533,14 @@ fn plot_window_ui(
     });
 
     if !snapshot.parameters.is_empty() {
-        ui.separator();
+        ui.add_space(8.0);
         section_frame(scheme).show(ui, |ui| {
-            ui.label(egui::RichText::new("Plot parameters").strong());
+            ui.set_width(ui.available_width());
+            section_heading(ui, scheme, "Plot parameters");
             for (index, parameter) in snapshot.parameters.iter().enumerate() {
+                if index > 0 {
+                    ui.add_space(4.0);
+                }
                 let draft = snapshot.drafts.get(index);
                 let text = draft
                     .map(|draft| draft.text.clone())
@@ -516,7 +551,11 @@ fn plot_window_ui(
                 let step = parameter.effective_step();
                 ui.horizontal_wrapped(|ui| {
                     let label_id = ui
-                        .label(egui::RichText::new(parameter.name.as_str()).monospace())
+                        .label(
+                            egui::RichText::new(parameter.name.as_str())
+                                .monospace()
+                                .strong(),
+                        )
                         .id;
                     let slider_response = ui
                         .add(
@@ -585,6 +624,7 @@ fn plot_window_ui(
                     }
                 });
             }
+            ui.add_space(6.0);
             if ui
                 .button("Reset all parameters")
                 .on_hover_text("Reset every plot parameter to its default value")
@@ -596,10 +636,11 @@ fn plot_window_ui(
     }
 
     if !snapshot.series_labels.is_empty() {
-        ui.separator();
+        ui.add_space(8.0);
         section_frame(scheme).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            section_heading(ui, scheme, "Series");
             ui.horizontal_wrapped(|ui| {
-                ui.label(egui::RichText::new("Series").strong());
                 for (index, label) in snapshot.series_labels.iter().enumerate() {
                     let mut visible = snapshot.series_visible.get(index).copied().unwrap_or(true);
                     let response = ui
@@ -623,9 +664,10 @@ fn plot_window_ui(
         });
     }
 
-    ui.separator();
+    ui.add_space(8.0);
     section_frame(scheme).show(ui, |ui| {
-        ui.label(egui::RichText::new("View").strong());
+        ui.set_width(ui.available_width());
+        section_heading(ui, scheme, "View");
         ui.horizontal_wrapped(|ui| {
             if ui
                 .button("Reset view")
@@ -656,9 +698,10 @@ fn plot_window_ui(
         });
     });
 
-    ui.separator();
+    ui.add_space(8.0);
     section_frame(scheme).show(ui, |ui| {
-        ui.label(egui::RichText::new("Copy").strong());
+        ui.set_width(ui.available_width());
+        section_heading(ui, scheme, "Copy");
         ui.horizontal_wrapped(|ui| {
             if ui
                 .button("Copy summary")
@@ -699,6 +742,7 @@ fn plot_window_ui(
         return;
     }
 
+    ui.add_space(8.0);
     draw_plot_canvas(ui, windows, entry_id, scheme);
 }
 

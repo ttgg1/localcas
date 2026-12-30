@@ -578,14 +578,20 @@ pub(super) fn outcome_view(
                 } else {
                     text.as_str()
                 };
-                preview::math_or_fallback_limited(
-                    ui,
-                    renderer,
-                    latex,
-                    fallback,
-                    math_style,
-                    max_plot_height.max(40.0),
-                );
+                if compact_failure {
+                    preview::math_or_fallback_limited(
+                        ui,
+                        renderer,
+                        latex,
+                        fallback,
+                        math_style,
+                        max_plot_height.max(40.0),
+                    );
+                } else {
+                    // Desk result text (including multi-line steps output) keeps the
+                    // normal result type size instead of shrinking to fit a plot cap.
+                    preview::math_or_fallback(ui, renderer, latex, fallback, math_style);
+                }
             } else if !text.trim().is_empty() {
                 ui.label(egui::RichText::new(text.as_str()).monospace());
             }

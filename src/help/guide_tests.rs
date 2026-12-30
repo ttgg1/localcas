@@ -4478,3 +4478,137 @@ fn docs_help_readme_and_agents_document_function_inspect_view() {
     assert!(agents.contains("real roots"));
     assert!(agents.contains("nonconvergent") || agents.contains("non-convergent"));
 }
+
+#[test]
+fn docs_help_and_agents_document_typeset_inspect_styled_plot_ui_and_steps_sizing() {
+    fn normalize(text: &str) -> String {
+        text.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    }
+    let calculus = normalize(include_str!("../../docs/guide/calculus-and-steps.md"));
+    let plots = normalize(include_str!("../../docs/guide/plots-and-numerics.md"));
+    let getting_started = normalize(include_str!("../../docs/guide/getting-started.md"));
+    let browser_settings = normalize(include_str!("../../docs/guide/browser-settings-export.md"));
+    let backends = normalize(include_str!("../../docs/guide/backends.md"));
+    let installation = normalize(include_str!("../../docs/guide/installation.md"));
+    let agents = normalize(include_str!("../../AGENTS.md"));
+    let inspect_help = normalize(&format!(
+        "{} {}",
+        crate::help::entry("inspect").expect("inspect help").summary,
+        crate::help::entry("inspect")
+            .expect("inspect help")
+            .note
+            .unwrap_or_default()
+    ));
+    let plot_help = normalize(&format!(
+        "{} {}",
+        crate::help::entry("plot").expect("plot help").summary,
+        crate::help::entry("plot")
+            .expect("plot help")
+            .note
+            .unwrap_or_default()
+    ));
+    let int_help = normalize(&format!(
+        "{} {}",
+        crate::help::entry("int").expect("int help").summary,
+        crate::help::entry("int")
+            .expect("int help")
+            .note
+            .unwrap_or_default()
+    ));
+
+    for (name, text) in [
+        ("docs/guide/calculus-and-steps.md", &calculus),
+        ("docs/guide/plots-and-numerics.md", &plots),
+        ("AGENTS.md", &agents),
+        ("help inspect entry", &inspect_help),
+    ] {
+        for needle in ["typeset", "copy", "insert", "grouped", "styled"] {
+            assert!(
+                text.contains(needle),
+                "{name} missing typeset/styled Inspect needle {needle:?}"
+            );
+        }
+    }
+    for (name, text) in [
+        ("docs/guide/calculus-and-steps.md", &calculus),
+        ("docs/guide/plots-and-numerics.md", &plots),
+        ("AGENTS.md", &agents),
+        ("help inspect entry", &inspect_help),
+        ("help plot entry", &plot_help),
+    ] {
+        assert!(
+            text.contains("framed header") || text.contains("framed window header"),
+            "{name} missing framed header documentation"
+        );
+    }
+    for (name, text) in [
+        ("docs/guide/calculus-and-steps.md", &calculus),
+        ("AGENTS.md", &agents),
+        ("help int entry", &int_help),
+    ] {
+        for needle in ["normal result text size", "plot-height cap", "rail"] {
+            assert!(
+                text.contains(needle),
+                "{name} missing steps output sizing needle {needle:?}"
+            );
+        }
+    }
+
+    for (name, text) in [
+        ("docs/guide/getting-started.md", &getting_started),
+        ("docs/guide/browser-settings-export.md", &browser_settings),
+        ("docs/guide/backends.md", &backends),
+    ] {
+        for needle in [
+            "typeset",
+            "monospace",
+            "copy",
+            "insert",
+            "framed header",
+            "grouped",
+            "styled",
+        ] {
+            assert!(
+                text.contains(needle),
+                "{name} missing typeset/styled Inspect or plot UI needle {needle:?}"
+            );
+        }
+    }
+    for (name, text) in [
+        ("docs/guide/getting-started.md", &getting_started),
+        ("docs/guide/browser-settings-export.md", &browser_settings),
+    ] {
+        for needle in ["normal result text size", "plot-height cap", "rail"] {
+            assert!(
+                text.contains(needle),
+                "{name} missing desk steps/value sizing needle {needle:?}"
+            );
+        }
+    }
+    for needle in [
+        "latest stable release tarball",
+        "releases/latest/download",
+        "unique cache filename per makepkg invocation",
+        "reusing a stale tarball",
+        "localcas-latest-*.tar.gz",
+        "localcas_version",
+        "localcas_release_base_url",
+        "leading `v`",
+        "invalid value fails immediately",
+        "file://",
+        "version-qualified source cache filename",
+        "reuses its cached archive",
+        "sha256sums=('skip')",
+        "will not verify the tarball's integrity",
+        "published `sha256sums`",
+        "checksum",
+    ] {
+        assert!(
+            installation.contains(needle),
+            "docs/guide/installation.md missing PKGBUILD latest-release/cache/override/checksum needle {needle:?}"
+        );
+    }
+}

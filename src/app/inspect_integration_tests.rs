@@ -9,9 +9,10 @@ use crate::inspect::{
     InspectTarget, InspectTaylorWire, InspectWire,
 };
 use crate::mathlang::CalculationKind;
+use std::time::{Duration, Instant};
 
 const SIZE: egui::Vec2 = egui::Vec2::new(1100.0, 780.0);
-const TALL_SIZE: egui::Vec2 = egui::Vec2::new(1100.0, 3200.0);
+const TALL_SIZE: egui::Vec2 = egui::Vec2::new(1100.0, 4500.0);
 
 fn raw_input(size: egui::Vec2, events: Vec<egui::Event>) -> egui::RawInput {
     egui::RawInput {
@@ -102,6 +103,65 @@ fn render_inspect(
     ctx.run_ui(raw_input(size, events), |ui| {
         app.inspect_window_ui(ui.ctx());
     })
+}
+
+fn wait_for_math_latex(
+    ctx: &egui::Context,
+    renderer: &mut crate::render::MathRenderer,
+    latex: &str,
+    style: &crate::render::MathStyle,
+) {
+    renderer.request(latex, style);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        renderer.poll(ctx);
+        if matches!(
+            renderer.request(latex, style),
+            crate::render::MathTextureState::Ready(_)
+        ) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for math render of {latex:?}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn collect_image_rects(shape: &egui::Shape, out: &mut Vec<egui::Rect>) {
+    match shape {
+        egui::Shape::Mesh(mesh) => {
+            let mut rect = egui::Rect::NOTHING;
+            for vertex in &mesh.vertices {
+                rect.extend_with(vertex.pos);
+            }
+            if !rect.is_negative() && rect.is_finite() {
+                out.push(rect);
+            }
+        }
+        egui::Shape::Rect(rect) => {
+            if let Some(brush) = &rect.brush {
+                if brush.uv != egui::Rect::ZERO {
+                    out.push(rect.rect);
+                }
+            }
+        }
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_image_rects(shape, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn rendered_image_rects(output: &egui::FullOutput) -> Vec<egui::Rect> {
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        collect_image_rects(&clipped.shape, &mut out);
+    }
+    out
 }
 
 fn scalar_entry(id: u64, input: &str) -> HistoryEntry {
@@ -474,9 +534,9 @@ fn unsupported_backend_and_sympy_plot_capability_notes_are_honest_without_extra_
         crate::inspect::Section::Unsupported(ref reason)
             if reason.contains("SageMath or SymPy")
     ));
-    let warm = render_inspect(&ctx, &mut app, SIZE, vec![]);
+    let warm = render_inspect(&ctx, &mut app, TALL_SIZE, vec![]);
     warm.drop_without_applying_deltas();
-    let output = render_inspect(&ctx, &mut app, SIZE, vec![]);
+    let output = render_inspect(&ctx, &mut app, TALL_SIZE, vec![]);
     let texts = rendered_texts(&output);
     output.drop_without_applying_deltas();
     let joined = texts
@@ -515,9 +575,9 @@ fn unsupported_backend_and_sympy_plot_capability_notes_are_honest_without_extra_
         analysis.plot,
         crate::inspect::Section::Unsupported(ref reason) if reason.contains("SageMath")
     ));
-    let warm = render_inspect(&ctx, &mut app, SIZE, vec![]);
+    let warm = render_inspect(&ctx, &mut app, TALL_SIZE, vec![]);
     warm.drop_without_applying_deltas();
-    let output = render_inspect(&ctx, &mut app, SIZE, vec![]);
+    let output = render_inspect(&ctx, &mut app, TALL_SIZE, vec![]);
     let texts = rendered_texts(&output);
     output.drop_without_applying_deltas();
     let joined = texts
@@ -1018,4 +1078,153 @@ fn inspect_plot_window_reuses_shared_controls_and_raises_existing_viewport() {
         );
     }
     app.inspect.full_plot_open = false;
+}
+
+#[test]
+fn inspect_math_typesets_parseable_formulas_and_falls_back_for_unparseable_text() {
+    let ctx = egui::Context::default();
+    let scheme = crate::app::scheme::default_scheme();
+    let style = crate::app::scheme::math_style(&scheme, ctx.pixels_per_point());
+    let mut renderer = crate::render::MathRenderer::new(&ctx);
+
+    let parseable = "x^2 - 1";
+    let unparseable = "unparseable formula marker (( with words";
+    let latex = super::InspectMath::formula_latex(parseable, None)
+        .expect("parseable formula should produce LaTeX");
+    assert!(!latex.trim().is_empty());
+    assert!(
+        super::InspectMath::formula_latex(unparseable, None).is_none(),
+        "unparseable formula must not be typeset"
+    );
+    assert!(super::InspectMath::formula_latex("", None).is_none());
+    assert!(super::InspectMath::formula_latex("   ", None).is_none());
+
+    wait_for_math_latex(&ctx, &mut renderer, &latex, &style);
+    let narrow = egui::vec2(180.0, 220.0);
+    let output = ctx.run_ui(raw_input(narrow, vec![]), |ui| {
+        let mut math = super::InspectMath::new(&mut renderer, style.clone());
+        math.formula(ui, parseable, None);
+    });
+    let texts = rendered_texts(&output);
+    let images = rendered_image_rects(&output);
+    output.drop_without_applying_deltas();
+    assert!(
+        !has_text(&texts, "Typesetting…"),
+        "ready math must not show the typesetting placeholder"
+    );
+    assert!(
+        !images.is_empty(),
+        "parseable Inspect formula should render as a typeset image"
+    );
+    assert!(
+        !texts.iter().any(|(text, _)| text == parseable),
+        "parseable Inspect formula should not render as monospace fallback text"
+    );
+    assert!(
+        images
+            .iter()
+            .all(|rect| rect.max.x <= narrow.x + 1.0 && rect.width() <= narrow.x),
+        "typeset image overflowed the narrow width: {images:?}"
+    );
+
+    let output = ctx.run_ui(raw_input(narrow, vec![]), |ui| {
+        let mut math = super::InspectMath::new(&mut renderer, style.clone());
+        math.formula(ui, unparseable, None);
+    });
+    let texts = rendered_texts(&output);
+    let images = rendered_image_rects(&output);
+    output.drop_without_applying_deltas();
+    assert!(
+        images.is_empty(),
+        "unparseable Inspect formula must not render an image"
+    );
+    assert!(
+        texts
+            .iter()
+            .any(|(text, _)| text.contains("unparseable formula marker")),
+        "unparseable Inspect formula should fall back to raw text; texts: {texts:?}"
+    );
+    assert!(
+        texts.iter().all(|(_, rect)| rect.max.x <= narrow.x + 1.0),
+        "unparseable fallback text overflowed the narrow width: {texts:?}"
+    );
+}
+
+#[test]
+fn inspect_narrow_window_renders_typeset_and_unparseable_formulas_without_overflow() {
+    let ctx = egui::Context::default();
+    let scheme = crate::app::scheme::default_scheme();
+    apply_visuals(&ctx, &scheme);
+    let mut app = LocalCasApp::test_app(&ctx);
+    app.help_open = false;
+    let target = InspectTarget {
+        source: "x^3 - 3*x + 2".to_string(),
+        variable: "x".to_string(),
+    };
+    let unparseable = "unparseable formula (( marker with enough words to wrap in a narrow window";
+    let mut wire = minimal_wire();
+    wire.forms.push(InspectFormWire {
+        kind: "expanded".to_string(),
+        label: "Unparseable form".to_string(),
+        expression: unparseable.to_string(),
+        preferred: false,
+        caveat: Some("kept visible for review".to_string()),
+        status: "ok".to_string(),
+        reason: None,
+    });
+    let analysis = crate::inspect::analysis_from_wire(
+        &target,
+        BackendId::Sage,
+        "SageMath",
+        &crate::cas::BackendCapabilities::sage(),
+        [-5.0, 5.0],
+        "0",
+        3,
+        Some(1),
+        1,
+        wire,
+    );
+    app.inspect = InspectUiState::default();
+    app.inspect.open = true;
+    app.inspect.analysis = Some(analysis);
+    let math_style = crate::app::scheme::math_style(&scheme, ctx.pixels_per_point());
+    let header_latex = super::InspectMath::formula_latex(&target.source, None)
+        .expect("target expression should typeset");
+    wait_for_math_latex(&ctx, &mut app.renderer, &header_latex, &math_style);
+    let simplified_latex =
+        super::InspectMath::formula_latex("x^2", None).expect("simplified form should typeset");
+    wait_for_math_latex(&ctx, &mut app.renderer, &simplified_latex, &math_style);
+
+    let size = egui::vec2(420.0, 2400.0);
+    let warm = render_inspect(&ctx, &mut app, size, vec![]);
+    warm.drop_without_applying_deltas();
+    let output = render_inspect(&ctx, &mut app, size, vec![]);
+    let texts = rendered_texts(&output);
+    let images = rendered_image_rects(&output);
+    output.drop_without_applying_deltas();
+
+    assert!(has_text(&texts, "Overview"));
+    assert!(has_text(&texts, "Unparseable form"));
+    assert!(
+        texts
+            .iter()
+            .any(|(text, _)| text.contains("unparseable formula (( marker")),
+        "unparseable form should remain visible as monospace text; texts: {:?}",
+        texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
+    assert!(
+        !images.is_empty(),
+        "parseable Inspect formulas should render as typeset images"
+    );
+    let max_right = texts
+        .iter()
+        .map(|(_, rect)| rect.max.x)
+        .chain(images.iter().map(|rect| rect.max.x))
+        .fold(0.0_f32, f32::max);
+    assert!(
+        max_right <= size.x + 60.0,
+        "narrow Inspect window content overflowed ({max_right} > {}): texts: {:?}",
+        size.x + 60.0,
+        texts.iter().map(|(text, _)| text).collect::<Vec<_>>()
+    );
 }

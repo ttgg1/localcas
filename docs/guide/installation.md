@@ -281,16 +281,15 @@ desktop and icon caches with `update-desktop-database` and
 
 ### Arch Linux / pacman (`PKGBUILD`)
 
-The repository-root `PKGBUILD` packages the prebuilt nightly tarball (runtime
-dependencies: `glibc`, `gcc-libs`, `sagemath`). The built package installs the
-binary as `/usr/bin/localcas`, the desktop entry as
+The repository-root `PKGBUILD` packages the latest stable release tarball
+(runtime dependencies: `glibc`, `gcc-libs`, `sagemath`). The built package
+installs the binary as `/usr/bin/localcas`, the desktop entry as
 `/usr/share/applications/localcas.desktop` (with `Exec=/usr/bin/localcas`),
 the icon as
 `/usr/share/icons/hicolor/scalable/apps/localcas.svg`, and the license as
 `/usr/share/licenses/localcas/LICENSE`, so the launcher appears in your
 application menu. From a clone of the repository, build and install the
-package (`makepkg` downloads the nightly tarball from the public release
-URL):
+package:
 
 ```sh
 git clone https://github.com/ttgg1/localcas.git
@@ -298,10 +297,54 @@ cd localcas
 makepkg -si
 ```
 
-For mirrors or offline builds, set `LOCALCAS_RELEASE_BASE_URL` to another
-release base URL or a local `file://` directory and run `makepkg -si` with that
-environment. Nightly builds skip the checksum (`sha256sums=('SKIP')`); stable
-releases will pin checksums.
+By default the source URL follows the GitHub `releases/latest/download`
+redirect, so each build fetches the newest stable release asset without
+editing `PKGBUILD`. After downloading and extracting it, `pkgver()` sets the
+Arch package version automatically by querying the GitHub API for the latest
+release tag (`https://api.github.com/repos/ttgg1/localcas/releases/latest`),
+falling back to parsing the `releases/latest` redirect URL if the API is
+unavailable. The rolling `nightly` pre-release is not used by this PKGBUILD;
+`scripts/install.sh` and the manual steps above remain available for nightly
+builds. Because makepkg caches downloads by source filename, latest-mode builds
+use a unique cache filename per makepkg invocation so a repeated build
+re-downloads the current latest release instead of reusing a stale tarball. Old
+cached `localcas-latest-*.tar.gz` files can be removed from the build directory
+at any time.
+
+To pin a specific release (for reproducible builds, or to build offline or
+from a mirror), set `LOCALCAS_VERSION` and/or `LOCALCAS_RELEASE_BASE_URL`:
+
+```sh
+# Pin the version used in both the download URL and pkgver.
+LOCALCAS_VERSION=0.1.6 makepkg -si
+
+# Mirror or offline directory containing
+# localcas-x86_64-unknown-linux-gnu.tar.gz.
+LOCALCAS_RELEASE_BASE_URL=file:///path/to/dir \
+  LOCALCAS_VERSION=0.1.6 makepkg -si
+```
+
+A leading `v` in `LOCALCAS_VERSION` is accepted (`v0.1.6` and `0.1.6` are
+equivalent), and an invalid value fails immediately while `PKGBUILD` is loaded,
+before any download or network request, with an explicit `LOCALCAS_VERSION`
+error. When `LOCALCAS_RELEASE_BASE_URL` is set, `LOCALCAS_VERSION` is required:
+the mirror base URL cannot tell `pkgver()` which release it contains, so
+`pkgver()` performs no network query and rejects a missing version with an
+actionable error. A `file://` mirror therefore never touches the network during
+`pkgver()`. Pinned and mirror builds use a version-qualified source cache
+filename (`localcas-<version>-x86_64-unknown-linux-gnu.tar.gz`), so switching
+`LOCALCAS_VERSION` downloads a separate cached tarball and cannot package the
+wrong release; rebuilding the same pinned version reuses its cached archive
+(use `makepkg -f` or remove that cached file if a mirror's contents changed).
+
+Because the latest release URL (and user mirrors) change when a new release is
+published, the PKGBUILD keeps `sha256sums=('SKIP')` rather than embedding a
+stale hash. This is a deliberate tradeoff: makepkg will not verify the
+tarball's integrity (or detect a changed mirror reusing an old cached file).
+For verification, pin `LOCALCAS_VERSION` and compare the downloaded tarball
+against that release's published `SHA256SUMS` (as `scripts/install.sh` does)
+or use a mirror directory whose contents you control; alternatively add the
+known checksum to `sha256sums` for a fixed local build.
 
 ### Manual download
 

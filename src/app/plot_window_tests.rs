@@ -1206,20 +1206,47 @@ fn hover_readout_formats_coordinates_and_nearest_point() {
     let scheme = scheme_by_id("dark_laboratory");
     let mut windows = single_fixture(13);
     let _ = warm_render(&ctx, &mut windows, &scheme);
-    let output = render(&ctx, &mut windows, &scheme, vec![]);
-    let shapes = rendered_shapes(&output);
-    let plot_rect = shapes
-        .fills
-        .iter()
-        .filter(|(rect, fill)| {
-            *fill == color32(scheme.plot.background)
-                && rect.width() > 100.0
-                && rect.height() > 100.0
-        })
-        .max_by(|(a, _), (b, _)| (a.width() * a.height()).total_cmp(&(b.width() * b.height())))
-        .map(|(rect, _)| *rect)
-        .expect("plot rect");
-    output.drop_without_applying_deltas();
+    let plot_rect = |output: &egui::FullOutput| {
+        rendered_shapes(output)
+            .fills
+            .iter()
+            .filter(|(rect, fill)| {
+                *fill == color32(scheme.plot.background)
+                    && rect.width() > 100.0
+                    && rect.height() > 100.0
+            })
+            .max_by(|(a, _), (b, _)| (a.width() * a.height()).total_cmp(&(b.width() * b.height())))
+            .map(|(rect, _)| *rect)
+            .expect("plot rect")
+    };
+    // Scroll down until the readout below the plot canvas is inside the
+    // scroll viewport (the grouped controls above the canvas are scrollable).
+    let scroll = vec![
+        egui::Event::PointerMoved(egui::pos2(TEST_SIZE.x / 2.0, 300.0)),
+        egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -140.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ];
+    let mut visible_rect = None;
+    for _ in 0..12 {
+        let output = render(&ctx, &mut windows, &scheme, scroll.clone());
+        let readout_visible = rendered_shapes(&output)
+            .texts
+            .iter()
+            .any(|(text, _)| text.starts_with("Hover over the plot"));
+        if readout_visible {
+            visible_rect = Some(plot_rect(&output));
+        }
+        output.drop_without_applying_deltas();
+        if visible_rect.is_some() {
+            break;
+        }
+    }
+    let plot_rect = visible_rect.expect("plot hover readout should be reachable by scrolling");
     let output = render(
         &ctx,
         &mut windows,

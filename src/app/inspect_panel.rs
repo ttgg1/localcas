@@ -8,11 +8,13 @@ use crate::inspect::{
     InspectAnalysis, InspectStatus, MarkerKind, PlotMarker, PlotSection, Provenance, Section,
 };
 use crate::plot::{plot_data_to_csv_visible, PlotBounds, PlotData, PlotView};
+use crate::render::{MathRenderer, MathStyle};
 
 use super::inspect_integration::{InspectRangeError, InspectRangeField, InspectUiState};
 use super::plot_window::{
     draw_shared_plot_canvas, SharedPlotCanvas, PLOT_WINDOW_DEFAULT_SIZE, PLOT_WINDOW_MIN_SIZE,
 };
+use super::preview;
 use super::scheme::{accessible_row_info, color32, status_colors, ColorScheme};
 
 enum InspectAction {
@@ -43,6 +45,153 @@ struct PlotControls<'a> {
     full_window: bool,
 }
 
+/// Shared typesetting context for Inspect formulas. Expressions are converted
+/// to friendly syntax when possible, parsed, and rasterized through the app's
+/// existing MathRenderer; anything unparseable (or a rasterization failure)
+/// degrades to the previous monospace representation.
+struct InspectMath<'a> {
+    renderer: &'a mut MathRenderer,
+    style: MathStyle,
+}
+
+impl<'a> InspectMath<'a> {
+    fn new(renderer: &'a mut MathRenderer, style: MathStyle) -> Self {
+        Self { renderer, style }
+    }
+
+    fn formula_latex(raw: &str, hint: Option<&str>) -> Option<String> {
+        let raw = raw.trim();
+        if raw.is_empty() {
+            return None;
+        }
+        let mut candidates: Vec<String> = Vec::new();
+        let mut push = |candidate: String| {
+            let candidate = candidate.trim().to_string();
+            if !candidate.is_empty() && !candidates.contains(&candidate) {
+                candidates.push(candidate);
+            }
+        };
+        if let Some(hint) = hint {
+            push(hint.to_string());
+        }
+        push(crate::inspect::friendly_expression(raw));
+        push(raw.to_string());
+        for candidate in candidates {
+            if let Ok(calculation) = crate::mathlang::parse(&candidate) {
+                if let Some(latex) = crate::mathlang::latex::calculation_to_latex(&calculation) {
+                    if !latex.trim().is_empty() {
+                        return Some(latex);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn formula(&mut self, ui: &mut egui::Ui, raw: &str, hint: Option<&str>) {
+        if let Some(latex) = Self::formula_latex(raw, hint) {
+            preview::math_or_fallback(ui, self.renderer, &latex, raw.trim(), &self.style);
+        } else if !raw.trim().is_empty() {
+            mono_wrapped(ui, raw.trim());
+        }
+    }
+
+    fn inline(
+        &mut self,
+        ui: &mut egui::Ui,
+        prefix: &str,
+        raw: &str,
+        hint: Option<&str>,
+        suffix: &str,
+    ) {
+        if !prefix.is_empty() {
+            ui.label(egui::RichText::new(prefix).strong().monospace());
+        }
+        self.formula(ui, raw, hint);
+        if !suffix.is_empty() {
+            ui.label(suffix);
+        }
+    }
+
+    fn line(
+        &mut self,
+        ui: &mut egui::Ui,
+        prefix: &str,
+        raw: &str,
+        hint: Option<&str>,
+        suffix: &str,
+    ) {
+        ui.horizontal_wrapped(|ui| {
+            self.inline(ui, prefix, raw, hint, suffix);
+        });
+    }
+
+    fn value_line(&mut self, ui: &mut egui::Ui, value: &str) {
+        if let Some((prefix, rest)) = value.split_once(" = ") {
+            self.line(ui, &format!("{prefix} ="), rest, None, "");
+        } else {
+            self.line(ui, "", value, None, "");
+        }
+    }
+
+    fn list_line(&mut self, ui: &mut egui::Ui, label: &str, entries: &[String]) {
+        if entries.is_empty() {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new(format!("{label}:")).strong());
+            for (index, entry) in entries.iter().enumerate() {
+                if index > 0 {
+                    ui.label(",");
+                }
+                self.formula(ui, entry, None);
+            }
+        });
+    }
+
+    fn interval_line(&mut self, ui: &mut egui::Ui, lower: &str, upper: &str, behavior: &str) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new("(").monospace());
+            self.formula(ui, lower, None);
+            ui.label(egui::RichText::new(",").monospace());
+            self.formula(ui, upper, None);
+            ui.label(format!("): {behavior}"));
+        });
+    }
+}
+
+fn inspect_header_frame(
+    ui: &mut egui::Ui,
+    scheme: &ColorScheme,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
+    egui::Frame::new()
+        .fill(color32(scheme.ui.surface))
+        .stroke(egui::Stroke::new(1.0, color32(scheme.ui.widget_stroke)))
+        .corner_radius(egui::CornerRadius::same(scheme.ui.rounding))
+        .inner_margin(egui::Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add_contents(ui);
+        });
+}
+
+fn inspect_section_frame(
+    ui: &mut egui::Ui,
+    scheme: &ColorScheme,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
+    egui::Frame::new()
+        .fill(color32(scheme.ui.input_bg))
+        .stroke(egui::Stroke::new(1.0, color32(scheme.ui.widget_stroke)))
+        .corner_radius(egui::CornerRadius::same(scheme.ui.rounding))
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add_contents(ui);
+        });
+}
+
 impl super::LocalCasApp {
     pub(super) fn inspect_window_ui(&mut self, ctx: &egui::Context) {
         if !self.inspect.open {
@@ -58,29 +207,34 @@ impl super::LocalCasApp {
         );
         let stored_analysis = self.inspect.analysis.take();
         let confirmation = self.inspect_copy_confirmation_text(ctx);
+        let style = super::scheme::math_style(&scheme, ctx.pixels_per_point());
         let mut window_open = true;
         let mut actions = Vec::new();
 
-        egui::Window::new("Inspect")
-            .id(egui::Id::unique("localcas_inspect_window"))
-            .open(&mut window_open)
-            .collapsible(false)
-            .resizable(true)
-            .default_pos(pos)
-            .default_size([width, height])
-            .constrain_to(screen)
-            .vscroll(true)
-            .show(ctx, |ui| {
-                ui.set_width(ui.available_width().max(220.0));
-                render_inspect_content(
-                    ui,
-                    &scheme,
-                    stored_analysis.as_ref(),
-                    &mut self.inspect,
-                    confirmation.as_deref(),
-                    &mut actions,
-                );
-            });
+        {
+            let mut math = InspectMath::new(&mut self.renderer, style);
+            egui::Window::new("Inspect")
+                .id(egui::Id::unique("localcas_inspect_window"))
+                .open(&mut window_open)
+                .collapsible(false)
+                .resizable(true)
+                .default_pos(pos)
+                .default_size([width, height])
+                .constrain_to(screen)
+                .vscroll(true)
+                .show(ctx, |ui| {
+                    ui.set_width(ui.available_width().max(220.0));
+                    render_inspect_content(
+                        ui,
+                        &scheme,
+                        stored_analysis.as_ref(),
+                        &mut self.inspect,
+                        confirmation.as_deref(),
+                        &mut math,
+                        &mut actions,
+                    );
+                });
+        }
         self.inspect.analysis = stored_analysis;
         if !window_open {
             actions.push(InspectAction::Close);
@@ -155,132 +309,142 @@ impl super::LocalCasApp {
         let mut local_selected = self.inspect.selected_marker;
         let mut local_range_error = self.inspect.range_error.clone();
         let confirmation = self.inspect_copy_confirmation_text(ctx);
-
-        ctx.show_viewport_immediate(viewport_id, builder, |ui, _class| {
-            if ui.input(|input| input.viewport().close_requested()) {
-                close_plot = true;
-                return;
-            }
-            super::scheme::apply_visuals(ui.ctx(), scheme);
-            egui::CentralPanel::default()
-                .frame(
-                    egui::Frame::new()
-                        .fill(color32(scheme.ui.background))
-                        .inner_margin(egui::Margin::same(8)),
-                )
-                .show(ui, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("localcas_inspect_plot_window_scroll")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(
-                                    egui::RichText::new(format!(
-                                        "f({}) = {}",
-                                        analysis.variable, analysis.expression
-                                    ))
-                                    .monospace()
-                                    .strong(),
+        {
+            let style = super::scheme::math_style(scheme, ctx.pixels_per_point());
+            let mut math = InspectMath::new(&mut self.renderer, style);
+            ctx.show_viewport_immediate(viewport_id, builder, |ui, _class| {
+                if ui.input(|input| input.viewport().close_requested()) {
+                    close_plot = true;
+                    return;
+                }
+                super::scheme::apply_visuals(ui.ctx(), scheme);
+                egui::CentralPanel::default()
+                    .frame(
+                        egui::Frame::new()
+                            .fill(color32(scheme.ui.background))
+                            .inner_margin(egui::Margin::same(10)),
+                    )
+                    .show(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_salt("localcas_inspect_plot_window_scroll")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                inspect_header_frame(ui, scheme, |ui| {
+                                    ui.horizontal_wrapped(|ui| {
+                                        math.inline(
+                                            ui,
+                                            &format!("f({}) =", analysis.variable),
+                                            &analysis.expression,
+                                            None,
+                                            "",
+                                        );
+                                        if ui
+                                            .button("Close window")
+                                            .on_hover_text(
+                                                "Close this interactive Inspect plot window",
+                                            )
+                                            .clicked()
+                                        {
+                                            close_plot = true;
+                                        }
+                                    });
+                                });
+                                if let Some(message) = confirmation.as_deref() {
+                                    status_label(ui, message);
+                                }
+                                ui.add_space(6.0);
+                                let mut controls = PlotControls {
+                                    view: &mut local_view,
+                                    series_visible: &mut local_visibility,
+                                    lower_text: &mut local_lower,
+                                    upper_text: &mut local_upper,
+                                    selected_marker: &mut local_selected,
+                                    range_error: &mut local_range_error,
+                                    full_window: true,
+                                };
+                                let mut plot_actions = Vec::new();
+                                render_plot_controls(
+                                    ui,
+                                    scheme,
+                                    analysis,
+                                    plot,
+                                    &mut controls,
+                                    &mut plot_actions,
                                 );
-                                if ui
-                                    .button("Close window")
-                                    .on_hover_text("Close this interactive Inspect plot window")
-                                    .clicked()
-                                {
-                                    close_plot = true;
+                                for action in plot_actions {
+                                    match action {
+                                        PlotControlAction::UpdateRange => apply_controls = true,
+                                        PlotControlAction::CopyCsv => {
+                                            let csv = plot_data_to_csv_visible(
+                                                &plot.data,
+                                                &local_visibility,
+                                            );
+                                            copy_actions.push(("plot CSV".to_string(), csv));
+                                        }
+                                        PlotControlAction::CopySummary => {
+                                            copy_actions.push((
+                                                "plot summary".to_string(),
+                                                plot_summary_text(analysis),
+                                            ));
+                                        }
+                                        PlotControlAction::OpenFullPlot => {}
+                                    }
+                                }
+                                ui.separator();
+                                let canvas_height =
+                                    (ui.available_height() - 180.0).clamp(220.0, 520.0);
+                                let outcome = draw_shared_plot_canvas(
+                                    ui,
+                                    scheme,
+                                    SharedPlotCanvas {
+                                        widget_id: egui::Id::unique(
+                                            "localcas_inspect_plot_full_widget",
+                                        ),
+                                        height: canvas_height,
+                                        var: &analysis.variable,
+                                        data: Some(&plot.data),
+                                        series_visibility: &local_visibility,
+                                        markers: &plot.markers,
+                                        selected_marker: local_selected,
+                                        view: local_view,
+                                        hide_curves: false,
+                                    },
+                                );
+                                if let Some(index) = outcome.clicked_marker {
+                                    local_selected = if local_selected == Some(index) {
+                                        None
+                                    } else {
+                                        Some(index)
+                                    };
+                                }
+                                if outcome.double_clicked {
+                                    reset_plot_view(&mut local_view, &plot.data);
+                                } else if plot_view_interacted(ui, &outcome) {
+                                    if let Some(bounds) = outcome.bounds {
+                                        local_view.bounds = Some(bounds);
+                                        local_view.auto_fit = false;
+                                    }
+                                } else if local_view.auto_fit {
+                                    if let Some(bounds) = outcome.bounds {
+                                        local_view.bounds = Some(bounds);
+                                    }
+                                }
+                                if let Some(index) = local_selected {
+                                    if let Some(marker) = plot.markers.get(index) {
+                                        wrapped_label(
+                                            ui,
+                                            &format!(
+                                                "Selected marker: {} — {}",
+                                                marker.accessible_label(),
+                                                marker.detail
+                                            ),
+                                        );
+                                    }
                                 }
                             });
-                            if let Some(message) = confirmation.as_deref() {
-                                status_label(ui, message);
-                            }
-                            ui.separator();
-                            let mut controls = PlotControls {
-                                view: &mut local_view,
-                                series_visible: &mut local_visibility,
-                                lower_text: &mut local_lower,
-                                upper_text: &mut local_upper,
-                                selected_marker: &mut local_selected,
-                                range_error: &mut local_range_error,
-                                full_window: true,
-                            };
-                            let mut plot_actions = Vec::new();
-                            render_plot_controls(
-                                ui,
-                                analysis,
-                                plot,
-                                &mut controls,
-                                &mut plot_actions,
-                            );
-                            for action in plot_actions {
-                                match action {
-                                    PlotControlAction::UpdateRange => apply_controls = true,
-                                    PlotControlAction::CopyCsv => {
-                                        let csv =
-                                            plot_data_to_csv_visible(&plot.data, &local_visibility);
-                                        copy_actions.push(("plot CSV".to_string(), csv));
-                                    }
-                                    PlotControlAction::CopySummary => {
-                                        copy_actions.push((
-                                            "plot summary".to_string(),
-                                            plot_summary_text(analysis),
-                                        ));
-                                    }
-                                    PlotControlAction::OpenFullPlot => {}
-                                }
-                            }
-                            ui.separator();
-                            let canvas_height = (ui.available_height() - 180.0).clamp(220.0, 520.0);
-                            let outcome = draw_shared_plot_canvas(
-                                ui,
-                                scheme,
-                                SharedPlotCanvas {
-                                    widget_id: egui::Id::unique(
-                                        "localcas_inspect_plot_full_widget",
-                                    ),
-                                    height: canvas_height,
-                                    var: &analysis.variable,
-                                    data: Some(&plot.data),
-                                    series_visibility: &local_visibility,
-                                    markers: &plot.markers,
-                                    selected_marker: local_selected,
-                                    view: local_view,
-                                    hide_curves: false,
-                                },
-                            );
-                            if let Some(index) = outcome.clicked_marker {
-                                local_selected = if local_selected == Some(index) {
-                                    None
-                                } else {
-                                    Some(index)
-                                };
-                            }
-                            if outcome.double_clicked {
-                                reset_plot_view(&mut local_view, &plot.data);
-                            } else if plot_view_interacted(ui, &outcome) {
-                                if let Some(bounds) = outcome.bounds {
-                                    local_view.bounds = Some(bounds);
-                                    local_view.auto_fit = false;
-                                }
-                            } else if local_view.auto_fit {
-                                if let Some(bounds) = outcome.bounds {
-                                    local_view.bounds = Some(bounds);
-                                }
-                            }
-                            if let Some(index) = local_selected {
-                                if let Some(marker) = plot.markers.get(index) {
-                                    wrapped_label(
-                                        ui,
-                                        &format!(
-                                            "Selected marker: {} — {}",
-                                            marker.accessible_label(),
-                                            marker.detail
-                                        ),
-                                    );
-                                }
-                            }
-                        });
-                });
-        });
+                    });
+            });
+        }
         self.inspect.analysis = stored_analysis;
         if close_plot {
             self.inspect.full_plot_open = false;
@@ -306,32 +470,39 @@ fn render_inspect_content(
     analysis: Option<&InspectAnalysis>,
     state: &mut InspectUiState,
     confirmation: Option<&str>,
+    math: &mut InspectMath<'_>,
     actions: &mut Vec<InspectAction>,
 ) {
-    ui.horizontal_wrapped(|ui| {
-        ui.heading("Inspect");
-        if let Some(analysis) = analysis {
-            ui.label(
-                egui::RichText::new(format!(
-                    "f({}) = {}",
-                    analysis.variable, analysis.expression
-                ))
-                .monospace()
-                .strong(),
-            );
-            ui.label(egui::RichText::new(format!("Backend: {}", analysis.backend_name)).small());
-        }
-        let close = ui
-            .button("Close Inspect")
-            .on_hover_text("Close the Inspect view (Esc)");
-        if state.focus_pending {
-            close.request_focus();
-            state.focus_pending = false;
-        }
-        if close.clicked() {
-            actions.push(InspectAction::Close);
-        }
+    inspect_header_frame(ui, scheme, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("Inspect");
+            if let Some(analysis) = analysis {
+                math.inline(
+                    ui,
+                    &format!("f({}) =", analysis.variable),
+                    &analysis.expression,
+                    None,
+                    "",
+                );
+                ui.label(
+                    egui::RichText::new(format!("Backend: {}", analysis.backend_name))
+                        .small()
+                        .weak(),
+                );
+            }
+            let close = ui
+                .button("Close Inspect")
+                .on_hover_text("Close the Inspect view (Esc)");
+            if state.focus_pending {
+                close.request_focus();
+                state.focus_pending = false;
+            }
+            if close.clicked() {
+                actions.push(InspectAction::Close);
+            }
+        });
     });
+    ui.add_space(4.0);
     if let Some(message) = confirmation {
         status_label(ui, message);
     }
@@ -341,7 +512,7 @@ fn render_inspect_content(
     };
     status_ui(ui, scheme, &analysis.status);
     if !matches!(analysis.status, InspectStatus::Ready) {
-        render_overview_card(ui, scheme, analysis, actions);
+        render_overview_card(ui, scheme, analysis, math, actions);
         match &analysis.status {
             InspectStatus::Pending => {
                 ui.horizontal_wrapped(|ui| {
@@ -390,17 +561,17 @@ fn render_inspect_content(
         return;
     }
 
-    render_overview_card(ui, scheme, analysis, actions);
-    render_forms_card(ui, scheme, analysis, actions);
+    render_overview_card(ui, scheme, analysis, math, actions);
+    render_forms_card(ui, scheme, analysis, math, actions);
     render_plot_card(ui, scheme, analysis, state, actions);
-    render_derivatives_card(ui, scheme, analysis, state, actions);
-    render_series_card(ui, scheme, analysis, state, actions);
-    render_roots_card(ui, scheme, analysis, state, actions);
-    render_stationary_card(ui, scheme, analysis, state, actions);
-    render_multivariable_card(ui, scheme, analysis, actions);
-    render_limits_card(ui, scheme, analysis, actions);
-    render_intervals_card(ui, scheme, analysis, actions);
-    render_additional_card(ui, scheme, analysis, actions);
+    render_derivatives_card(ui, scheme, analysis, state, math, actions);
+    render_series_card(ui, scheme, analysis, state, math, actions);
+    render_roots_card(ui, scheme, analysis, state, math, actions);
+    render_stationary_card(ui, scheme, analysis, state, math, actions);
+    render_multivariable_card(ui, scheme, analysis, math, actions);
+    render_limits_card(ui, scheme, analysis, math, actions);
+    render_intervals_card(ui, scheme, analysis, math, actions);
+    render_additional_card(ui, scheme, analysis, math, actions);
     render_provenance_card(ui, scheme, analysis, actions);
 }
 
@@ -435,16 +606,18 @@ fn card(
     title: &str,
     add_contents: impl FnOnce(&mut egui::Ui),
 ) {
-    ui.add_space(6.0);
+    ui.add_space(10.0);
     egui::Frame::new()
         .fill(color32(scheme.ui.surface))
         .stroke(egui::Stroke::new(1.0, color32(scheme.ui.widget_stroke)))
         .corner_radius(egui::CornerRadius::same(scheme.ui.rounding))
-        .inner_margin(egui::Margin::same(8))
+        .inner_margin(egui::Margin::same(12))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(egui::RichText::new(title).strong());
-            ui.add_space(2.0);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(title).strong().size(15.0));
+            });
+            ui.add_space(4.0);
             add_contents(ui);
         });
 }
@@ -610,17 +783,23 @@ fn render_overview_card(
     ui: &mut egui::Ui,
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
+    math: &mut InspectMath<'_>,
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Overview", |ui| {
         if let Some(overview) = section_ready(&analysis.overview) {
-            ui.label(
-                egui::RichText::new(format!("f({}) = {}", overview.variable, overview.original))
-                    .monospace()
-                    .strong(),
+            math.line(
+                ui,
+                &format!("f({}) =", overview.variable),
+                &overview.original,
+                None,
+                "",
             );
             if let Some(simplified) = &overview.simplified {
-                wrapped_label(ui, &format!("Simplified form: {simplified}"));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(egui::RichText::new("Simplified form:").strong());
+                    math.formula(ui, simplified, None);
+                });
             }
             wrapped_label(ui, &format!("Variable: {}", overview.variable));
             wrapped_label(ui, &format!("Backend: {}", overview.backend_name));
@@ -667,6 +846,7 @@ fn render_forms_card(
     ui: &mut egui::Ui,
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
+    math: &mut InspectMath<'_>,
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Alternative and simplified forms", |ui| {
@@ -677,7 +857,7 @@ fn render_forms_card(
             return;
         };
         wrapped_label(ui, "Original form (always preserved):");
-        mono_wrapped(ui, &forms.original);
+        math.formula(ui, &forms.original, None);
         copy_insert_buttons(
             ui,
             "original form",
@@ -694,7 +874,7 @@ fn render_forms_card(
         }
         for form in &forms.forms {
             ui.separator();
-            form_ui(ui, form, &forms.original, actions);
+            form_ui(ui, form, &forms.original, math, actions);
         }
         if let Some(caveat) = &forms.caveat {
             ui.separator();
@@ -705,7 +885,13 @@ fn render_forms_card(
     });
 }
 
-fn form_ui(ui: &mut egui::Ui, form: &FormEntry, original: &str, actions: &mut Vec<InspectAction>) {
+fn form_ui(
+    ui: &mut egui::Ui,
+    form: &FormEntry,
+    original: &str,
+    math: &mut InspectMath<'_>,
+    actions: &mut Vec<InspectAction>,
+) {
     ui.horizontal_wrapped(|ui| {
         ui.label(egui::RichText::new(form.label.as_str()).strong());
         if form.status == FormStatus::Ready && form.preferred {
@@ -715,7 +901,16 @@ fn form_ui(ui: &mut egui::Ui, form: &FormEntry, original: &str, actions: &mut Ve
     });
     match form.status {
         FormStatus::Ready => {
-            mono_wrapped(ui, &form.expression);
+            let hint = form.friendly_expression.as_str();
+            math.formula(
+                ui,
+                &form.expression,
+                if hint.trim().is_empty() {
+                    None
+                } else {
+                    Some(hint)
+                },
+            );
             if let Some(caveat) = &form.caveat {
                 wrapped_label(ui, &format!("Caveat: {caveat}"));
             }
@@ -815,145 +1010,157 @@ fn toggle_plot_button(ui: &mut egui::Ui, label: &str, active: bool, tooltip: &st
 
 fn render_plot_controls(
     ui: &mut egui::Ui,
+    scheme: &ColorScheme,
     analysis: &InspectAnalysis,
     plot: &PlotSection,
     controls: &mut PlotControls<'_>,
     actions: &mut Vec<PlotControlAction>,
 ) {
-    ui.label(format!("Plot variable: {}", analysis.variable));
-    if let Some(error) = controls.range_error.as_ref() {
-        let message = error.message();
-        let response = ui.label(
-            egui::RichText::new(message.as_str())
-                .small()
-                .color(ui.visuals().error_fg_color),
-        );
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::accesskit::Role::Status, true, message.clone())
+    ui.add_space(2.0);
+    inspect_section_frame(ui, scheme, |ui| {
+        ui.label(egui::RichText::new(format!("Plot variable: {}", analysis.variable)).strong());
+        if let Some(error) = controls.range_error.as_ref() {
+            let message = error.message();
+            let response = ui.label(
+                egui::RichText::new(message.as_str())
+                    .small()
+                    .color(ui.visuals().error_fg_color),
+            );
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::accesskit::Role::Status, true, message.clone())
+            });
+        }
+        let error_color = ui.visuals().error_fg_color;
+        let lower_bad = controls
+            .range_error
+            .as_ref()
+            .and_then(InspectRangeError::field)
+            == Some(InspectRangeField::Lower);
+        let upper_bad = controls
+            .range_error
+            .as_ref()
+            .and_then(InspectRangeError::field)
+            == Some(InspectRangeField::Upper);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("{} range", analysis.variable));
+            let lower_frame = if lower_bad {
+                egui::Frame::new()
+                    .stroke(egui::Stroke::new(1.5, error_color))
+                    .inner_margin(egui::Margin::same(1))
+            } else {
+                egui::Frame::NONE
+            };
+            lower_frame
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(controls.lower_text)
+                            .id_salt("inspect_range_lower")
+                            .desired_width(72.0)
+                            .hint_text("lower"),
+                    )
+                    .accessible_name(format!("Inspect plot {} lower bound", analysis.variable))
+                })
+                .inner
+                .on_hover_text("Lower numeric plot bound (exclusive of the upper bound)");
+            ui.label("to");
+            let upper_frame = if upper_bad {
+                egui::Frame::new()
+                    .stroke(egui::Stroke::new(1.5, error_color))
+                    .inner_margin(egui::Margin::same(1))
+            } else {
+                egui::Frame::NONE
+            };
+            upper_frame
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(controls.upper_text)
+                            .id_salt("inspect_range_upper")
+                            .desired_width(72.0)
+                            .hint_text("upper"),
+                    )
+                    .accessible_name(format!("Inspect plot {} upper bound", analysis.variable))
+                })
+                .inner
+                .on_hover_text("Upper numeric plot bound (must exceed the lower bound)");
+            if ui
+                .button("Reset range")
+                .on_hover_text("Restore the inspected range bounds")
+                .clicked()
+            {
+                *controls.lower_text = crate::mathlang::format_number(analysis.range[0]);
+                *controls.upper_text = crate::mathlang::format_number(analysis.range[1]);
+                *controls.range_error = None;
+            }
+            if ui
+                .button("Update range")
+                .on_hover_text("Re-run Inspect once with this plot range and the series controls")
+                .clicked()
+            {
+                actions.push(PlotControlAction::UpdateRange);
+            }
         });
-    }
-    let error_color = ui.visuals().error_fg_color;
-    let lower_bad = controls
-        .range_error
-        .as_ref()
-        .and_then(InspectRangeError::field)
-        == Some(InspectRangeField::Lower);
-    let upper_bad = controls
-        .range_error
-        .as_ref()
-        .and_then(InspectRangeError::field)
-        == Some(InspectRangeField::Upper);
-    ui.horizontal_wrapped(|ui| {
-        ui.label(format!("{} range", analysis.variable));
-        let lower_frame = if lower_bad {
-            egui::Frame::new()
-                .stroke(egui::Stroke::new(1.5, error_color))
-                .inner_margin(egui::Margin::same(1))
-        } else {
-            egui::Frame::NONE
-        };
-        lower_frame
-            .show(ui, |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(controls.lower_text)
-                        .id_salt("inspect_range_lower")
-                        .desired_width(72.0)
-                        .hint_text("lower"),
-                )
-                .accessible_name(format!("Inspect plot {} lower bound", analysis.variable))
-            })
-            .inner
-            .on_hover_text("Lower numeric plot bound (exclusive of the upper bound)");
-        ui.label("to");
-        let upper_frame = if upper_bad {
-            egui::Frame::new()
-                .stroke(egui::Stroke::new(1.5, error_color))
-                .inner_margin(egui::Margin::same(1))
-        } else {
-            egui::Frame::NONE
-        };
-        upper_frame
-            .show(ui, |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(controls.upper_text)
-                        .id_salt("inspect_range_upper")
-                        .desired_width(72.0)
-                        .hint_text("upper"),
-                )
-                .accessible_name(format!("Inspect plot {} upper bound", analysis.variable))
-            })
-            .inner
-            .on_hover_text("Upper numeric plot bound (must exceed the lower bound)");
-        if ui
-            .button("Reset range")
-            .on_hover_text("Restore the inspected range bounds")
-            .clicked()
-        {
-            *controls.lower_text = crate::mathlang::format_number(analysis.range[0]);
-            *controls.upper_text = crate::mathlang::format_number(analysis.range[1]);
-            *controls.range_error = None;
-        }
-        if ui
-            .button("Update range")
-            .on_hover_text("Re-run Inspect once with this plot range and the series controls")
-            .clicked()
-        {
-            actions.push(PlotControlAction::UpdateRange);
-        }
     });
 
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .button("Reset view")
-            .on_hover_text("Reset zoom and pan to the plotted bounds")
-            .clicked()
-        {
-            reset_plot_view(controls.view, &plot.data);
-        }
-        let auto_fit = controls.view.auto_fit;
-        if toggle_plot_button(
-            ui,
-            "Auto-fit",
-            auto_fit,
-            "Fit the view to the current plot data",
-        ) {
-            set_auto_fit(controls.view, &plot.data, !auto_fit);
-        }
-        let equal_aspect = controls.view.equal_aspect;
-        if toggle_plot_button(
-            ui,
-            "Equal aspect",
-            equal_aspect,
-            "Use equal x and y scaling",
-        ) {
-            controls.view.equal_aspect = !equal_aspect;
-        }
-        let grid = controls.view.grid;
-        if toggle_plot_button(ui, "Grid", grid, "Show or hide the plot grid") {
-            controls.view.grid = !grid;
-        }
+    ui.add_space(8.0);
+    inspect_section_frame(ui, scheme, |ui| {
+        ui.label(egui::RichText::new("View").strong());
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button("Reset view")
+                .on_hover_text("Reset zoom and pan to the plotted bounds")
+                .clicked()
+            {
+                reset_plot_view(controls.view, &plot.data);
+            }
+            let auto_fit = controls.view.auto_fit;
+            if toggle_plot_button(
+                ui,
+                "Auto-fit",
+                auto_fit,
+                "Fit the view to the current plot data",
+            ) {
+                set_auto_fit(controls.view, &plot.data, !auto_fit);
+            }
+            let equal_aspect = controls.view.equal_aspect;
+            if toggle_plot_button(
+                ui,
+                "Equal aspect",
+                equal_aspect,
+                "Use equal x and y scaling",
+            ) {
+                controls.view.equal_aspect = !equal_aspect;
+            }
+            let grid = controls.view.grid;
+            if toggle_plot_button(ui, "Grid", grid, "Show or hide the plot grid") {
+                controls.view.grid = !grid;
+            }
+        });
     });
 
     let series_count = plot.data.series.len();
     controls.series_visible.resize(series_count, true);
     controls.series_visible.truncate(series_count);
-    ui.horizontal_wrapped(|ui| {
+    ui.add_space(8.0);
+    inspect_section_frame(ui, scheme, |ui| {
         ui.label(egui::RichText::new("Series").strong());
-        for (index, series) in plot.data.series.iter().enumerate() {
-            let label = crate::plot::series_display_label(series, index);
-            let mut visible = controls.series_visible[index];
-            let response = ui
-                .checkbox(&mut visible, label.as_str())
-                .on_hover_text(format!("Show or hide series {label}"));
-            if response.changed() {
-                controls.series_visible[index] = visible;
+        ui.horizontal_wrapped(|ui| {
+            for (index, series) in plot.data.series.iter().enumerate() {
+                let label = crate::plot::series_display_label(series, index);
+                let mut visible = controls.series_visible[index];
+                let response = ui
+                    .checkbox(&mut visible, label.as_str())
+                    .on_hover_text(format!("Show or hide series {label}"));
+                if response.changed() {
+                    controls.series_visible[index] = visible;
+                }
             }
+        });
+        if series_count > 0 && controls.series_visible.iter().all(|visible| !*visible) {
+            ui.label(egui::RichText::new("All series hidden — enable a series to view it.").weak());
         }
     });
-    if series_count > 0 && controls.series_visible.iter().all(|visible| !*visible) {
-        ui.label(egui::RichText::new("All series hidden — enable a series to view it.").weak());
-    }
 
+    ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
         if !controls.full_window
             && ui
@@ -979,6 +1186,7 @@ fn render_plot_controls(
         }
     });
 
+    ui.add_space(6.0);
     marker_list_ui(
         ui,
         plot,
@@ -1014,7 +1222,14 @@ fn render_plot_card(
                 range_error: &mut state.range_error,
                 full_window: false,
             };
-            render_plot_controls(ui, analysis, plot, &mut controls, &mut control_actions);
+            render_plot_controls(
+                ui,
+                scheme,
+                analysis,
+                plot,
+                &mut controls,
+                &mut control_actions,
+            );
         }
         for action in control_actions {
             match action {
@@ -1186,6 +1401,7 @@ fn render_derivatives_card(
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
     state: &InspectUiState,
+    math: &mut InspectMath<'_>,
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Derivatives, sign chart & concavity", |ui| {
@@ -1207,9 +1423,21 @@ fn render_derivatives_card(
                 ui.label(egui::RichText::new(label).strong().monospace());
                 provenance_tag(ui, derivative.provenance);
             });
-            mono_wrapped(ui, &derivative.expression);
+            let hint = derivative.friendly_expression.as_str();
+            math.formula(
+                ui,
+                &derivative.expression,
+                if hint.trim().is_empty() {
+                    None
+                } else {
+                    Some(hint)
+                },
+            );
             if let Some(simplified) = &derivative.simplified {
-                wrapped_label(ui, &format!("Simplified: {simplified}"));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(egui::RichText::new("Simplified:").strong());
+                    math.formula(ui, simplified, None);
+                });
             }
             expression_actions(
                 ui,
@@ -1229,13 +1457,7 @@ fn render_derivatives_card(
             ui.separator();
             ui.label(egui::RichText::new("Monotonicity intervals").strong());
             for interval in &section.monotonicity {
-                wrapped_label(
-                    ui,
-                    &format!(
-                        "({}, {}): {}",
-                        interval.lower, interval.upper, interval.behavior
-                    ),
-                );
+                math.interval_line(ui, &interval.lower, &interval.upper, &interval.behavior);
                 if let Some(note) = &interval.note {
                     ui.add(egui::Label::new(egui::RichText::new(note).small().weak()).wrap());
                 }
@@ -1247,13 +1469,7 @@ fn render_derivatives_card(
             ui.separator();
             ui.label(egui::RichText::new("Concavity intervals").strong());
             for interval in &section.concavity {
-                wrapped_label(
-                    ui,
-                    &format!(
-                        "({}, {}): {}",
-                        interval.lower, interval.upper, interval.behavior
-                    ),
-                );
+                math.interval_line(ui, &interval.lower, &interval.upper, &interval.behavior);
                 if let Some(note) = &interval.note {
                     ui.add(egui::Label::new(egui::RichText::new(note).small().weak()).wrap());
                 }
@@ -1263,11 +1479,11 @@ fn render_derivatives_card(
             ui.separator();
             ui.label(egui::RichText::new("Inflection points").strong());
             for point in &section.inflection_points {
-                let mut text = format!("{var} = {} — {}", point.expression, point.classification);
+                let mut suffix = format!(" — {}", point.classification);
                 if let Some(numeric) = point.numeric {
-                    text.push_str(&format!(" ({var} ≈ {numeric:.6})"));
+                    suffix.push_str(&format!(" ({var} ≈ {numeric:.6})"));
                 }
-                wrapped_label(ui, &text);
+                math.line(ui, &format!("{var} ="), &point.expression, None, &suffix);
                 provenance_tag(ui, point.provenance);
                 let marker = marker_index_for(
                     analysis,
@@ -1295,6 +1511,7 @@ fn render_series_card(
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
     state: &mut InspectUiState,
+    math: &mut InspectMath<'_>,
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Taylor / Maclaurin series", |ui| {
@@ -1347,7 +1564,16 @@ fn render_series_card(
                 analysis.variable, series.point, series.order
             ),
         );
-        mono_wrapped(ui, &series.polynomial);
+        let series_hint = series.friendly_polynomial.as_str();
+        math.formula(
+            ui,
+            &series.polynomial,
+            if series_hint.trim().is_empty() {
+                None
+            } else {
+                Some(series_hint)
+            },
+        );
         if let Some(note) = &series.remainder_note {
             ui.add(
                 egui::Label::new(
@@ -1372,6 +1598,7 @@ fn render_roots_card(
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
     state: &InspectUiState,
+    math: &mut InspectMath<'_>,
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Roots and zeroes", |ui| {
@@ -1387,17 +1614,17 @@ fn render_roots_card(
             wrapped_label(ui, "No real roots returned by the backend solver.");
         }
         for root in &roots.real {
-            let mut text = format!("{var} = {}", root.expression);
+            let mut suffix = String::new();
             if let Some(approx) = &root.approximation {
-                text.push_str(&format!(" ≈ {approx}"));
+                suffix.push_str(&format!(" ≈ {approx}"));
             }
             if let Some(multiplicity) = root.multiplicity {
-                text.push_str(&format!(" · multiplicity {multiplicity}"));
+                suffix.push_str(&format!(" · multiplicity {multiplicity}"));
             }
             if let Some(interval) = &root.interval {
-                text.push_str(&format!(" · approx bracket {interval}"));
+                suffix.push_str(&format!(" · approx bracket {interval}"));
             }
-            wrapped_label(ui, &text);
+            math.line(ui, &format!("{var} ="), &root.expression, None, &suffix);
             provenance_tag(ui, root.provenance);
             if root.approximation.is_some() || root.numeric.is_some() {
                 ui.label(
@@ -1424,14 +1651,14 @@ fn render_roots_card(
             wrapped_label(ui, "No complex roots returned by the backend solver.");
         }
         for root in &roots.complex {
-            let mut text = format!("{var} = {}", root.expression);
+            let mut suffix = String::new();
             if let Some(approx) = &root.approximation {
-                text.push_str(&format!(" ≈ {approx}"));
+                suffix.push_str(&format!(" ≈ {approx}"));
             }
             if let Some(multiplicity) = root.multiplicity {
-                text.push_str(&format!(" · multiplicity {multiplicity}"));
+                suffix.push_str(&format!(" · multiplicity {multiplicity}"));
             }
-            wrapped_label(ui, &text);
+            math.line(ui, &format!("{var} ="), &root.expression, None, &suffix);
             provenance_tag(ui, root.provenance);
             if root.approximation.is_some() || root.numeric.is_some() {
                 ui.label(egui::RichText::new("Approximation: numeric").small().weak());
@@ -1507,6 +1734,7 @@ fn render_stationary_card(
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
     state: &InspectUiState,
+    math: &mut InspectMath<'_>,
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Stationary points and extrema", |ui| {
@@ -1525,20 +1753,31 @@ fn render_stationary_card(
             }
         }
         for point in &section.points {
-            let mut text = format!("{var} = {} — {}", point.x, point.classification);
+            let mut suffix = format!(" — {}", point.classification);
             if let Some(x) = point.x_numeric {
-                text.push_str(&format!(" ({var} ≈ {x:.6})"));
+                suffix.push_str(&format!(" ({var} ≈ {x:.6})"));
             }
-            wrapped_label(ui, &text);
+            math.line(ui, &format!("{var} ="), &point.x, None, &suffix);
             provenance_tag(ui, point.provenance);
-            let mut detail = format!("f({var}) = {}", point.y);
-            if let Some(y) = point.y_numeric {
-                detail.push_str(&format!(" (≈ {y:.6})"));
-            }
-            if let Some(second) = &point.second_derivative {
-                detail.push_str(&format!(" · f''({var}) = {second}"));
-            }
-            wrapped_label(ui, &detail);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    egui::RichText::new(format!("f({var}) ="))
+                        .strong()
+                        .monospace(),
+                );
+                math.formula(ui, &point.y, None);
+                if let Some(y) = point.y_numeric {
+                    ui.label(format!("(≈ {y:.6})"));
+                }
+                if let Some(second) = &point.second_derivative {
+                    ui.label(
+                        egui::RichText::new(format!("· f''({var}) ="))
+                            .strong()
+                            .monospace(),
+                    );
+                    math.formula(ui, second, None);
+                }
+            });
             if let Some(note) = &point.note {
                 wrapped_label(ui, note);
             }
@@ -1584,6 +1823,7 @@ fn render_multivariable_card(
     ui: &mut egui::Ui,
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
+    math: &mut InspectMath<'_>,
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Multivariable analysis", |ui| {
@@ -1600,9 +1840,7 @@ fn render_multivariable_card(
             ("Hessian", &section.hessian),
             ("Hessian eigenvalues", &section.eigenvalues),
         ] {
-            if !entries.is_empty() {
-                wrapped_label(ui, &format!("{label}: {}", entries.join(", ")));
-            }
+            math.list_line(ui, label, entries);
         }
         wrapped_label(ui, &format!("Classification: {}", section.classification));
         if let Some(note) = &section.note {
@@ -1632,6 +1870,7 @@ fn render_limits_card(
     ui: &mut egui::Ui,
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
+    math: &mut InspectMath<'_>,
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Domain, limits & asymptotes", |ui| {
@@ -1672,10 +1911,17 @@ fn render_limits_card(
                 } else {
                     format!("{}^{}", limit.target, limit.direction)
                 };
-                wrapped_label(
-                    ui,
-                    &format!("{var} -> {target}: {} ({})", limit.value, limit.kind),
-                );
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        egui::RichText::new(format!("{var} ->"))
+                            .strong()
+                            .monospace(),
+                    );
+                    math.formula(ui, &target, None);
+                    ui.label(":");
+                    math.formula(ui, &limit.value, None);
+                    ui.label(format!("({})", limit.kind));
+                });
             }
         } else {
             wrapped_label(ui, "Limits: not returned by the backend.");
@@ -1684,13 +1930,13 @@ fn render_limits_card(
             ui.separator();
             ui.label(egui::RichText::new("Asymptotes & singularities").strong());
             for asymptote in &section.asymptotes {
-                wrapped_label(
-                    ui,
-                    &format!(
-                        "{} asymptote: {} — {}",
-                        asymptote.kind, asymptote.location, asymptote.detail
-                    ),
-                );
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        egui::RichText::new(format!("{} asymptote:", asymptote.kind)).strong(),
+                    );
+                    math.formula(ui, &asymptote.location, None);
+                    ui.label(format!("— {}", asymptote.detail));
+                });
             }
         }
         ui.add(
@@ -1744,6 +1990,7 @@ fn render_intervals_card(
     ui: &mut egui::Ui,
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
+    math: &mut InspectMath<'_>,
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Monotonicity, symmetry & periodicity", |ui| {
@@ -1763,13 +2010,7 @@ fn render_intervals_card(
             if !entries.is_empty() {
                 ui.label(egui::RichText::new(label).strong());
                 for interval in entries {
-                    wrapped_label(
-                        ui,
-                        &format!(
-                            "({}, {}): {}",
-                            interval.lower, interval.upper, interval.behavior
-                        ),
-                    );
+                    math.interval_line(ui, &interval.lower, &interval.upper, &interval.behavior);
                 }
             }
         }
@@ -1821,6 +2062,7 @@ fn render_additional_card(
     ui: &mut egui::Ui,
     scheme: &ColorScheme,
     analysis: &InspectAnalysis,
+    math: &mut InspectMath<'_>,
     actions: &mut Vec<InspectAction>,
 ) {
     card(ui, scheme, "Additional useful analysis", |ui| {
@@ -1838,45 +2080,40 @@ fn render_additional_card(
                 wrapped_label(ui, &format!("Degree: {degree}"));
             }
             if let Some(leading) = &poly.leading {
-                wrapped_label(ui, &format!("Leading coefficient: {leading}"));
+                math.inline(ui, "Leading coefficient:", leading, None, "");
             }
             if let Some(numerator) = &poly.numerator {
-                wrapped_label(ui, &format!("Numerator: {numerator}"));
+                math.inline(ui, "Numerator:", numerator, None, "");
             }
             if let Some(denominator) = &poly.denominator {
-                wrapped_label(ui, &format!("Denominator: {denominator}"));
+                math.inline(ui, "Denominator:", denominator, None, "");
             }
             if let Some(factorization) = &poly.factorization {
-                wrapped_label(ui, &format!("Factorization: {factorization}"));
+                math.inline(ui, "Factorization:", factorization, None, "");
             }
-            if !poly.intercepts.is_empty() {
-                wrapped_label(ui, &format!("Intercepts: {}", poly.intercepts.join(", ")));
-            }
-            if !poly.fixed_points.is_empty() {
-                wrapped_label(
-                    ui,
-                    &format!("Fixed points: {}", poly.fixed_points.join(", ")),
-                );
-            }
-            if !poly.removable_holes.is_empty() {
-                wrapped_label(
-                    ui,
-                    &format!("Removable holes: {}", poly.removable_holes.join(", ")),
-                );
-            }
+            math.list_line(ui, "Intercepts", &poly.intercepts);
+            math.list_line(ui, "Fixed points", &poly.fixed_points);
+            math.list_line(ui, "Removable holes", &poly.removable_holes);
         }
         if !section.notable_values.is_empty() {
             ui.separator();
             ui.label(egui::RichText::new("Notable values table").strong());
             provenance_tag(ui, section.notable_values_provenance);
             for row in &section.notable_values {
-                wrapped_label(
-                    ui,
-                    &format!(
-                        "{} = {} · f = {} · f' = {} · f'' = {}",
-                        analysis.variable, row.x, row.f, row.f1, row.f2
-                    ),
-                );
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        egui::RichText::new(format!("{} =", analysis.variable))
+                            .strong()
+                            .monospace(),
+                    );
+                    math.formula(ui, &row.x, None);
+                    ui.label(egui::RichText::new("· f =").strong().monospace());
+                    math.formula(ui, &row.f, None);
+                    ui.label(egui::RichText::new("· f' =").strong().monospace());
+                    math.formula(ui, &row.f1, None);
+                    ui.label(egui::RichText::new("· f'' =").strong().monospace());
+                    math.formula(ui, &row.f2, None);
+                });
             }
             copy_button(
                 ui,
@@ -1906,7 +2143,7 @@ fn render_additional_card(
                         },
                     );
                 });
-                wrapped_label(ui, value);
+                math.value_line(ui, value);
                 let plain = if value.starts_with("k(") {
                     value
                         .split_once(" = ")
@@ -1926,17 +2163,9 @@ fn render_additional_card(
                 );
             }
         }
-        if !section.fixed_points.is_empty() && section.polynomial.is_none() {
-            wrapped_label(
-                ui,
-                &format!("Fixed points: {}", section.fixed_points.join(", ")),
-            );
-        }
-        if !section.removable_holes.is_empty() && section.polynomial.is_none() {
-            wrapped_label(
-                ui,
-                &format!("Removable holes: {}", section.removable_holes.join(", ")),
-            );
+        if section.polynomial.is_none() {
+            math.list_line(ui, "Fixed points", &section.fixed_points);
+            math.list_line(ui, "Removable holes", &section.removable_holes);
         }
         render_gaps(ui, &section.gaps);
     });

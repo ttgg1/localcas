@@ -456,7 +456,8 @@ dependencies.
   primary-drag/plain-scroll pan, Ctrl/Cmd+wheel or pinch zoom, secondary-drag
   box zoom, double-click/`Reset view`, `Auto-fit`, `Equal aspect`, `Grid`,
   hover coordinates/nearest visible series, axes labels plot variable and `y`,
-  grouped themed range/parameter/series/view/copy cards, read-only plot
+  framed window header, accent-bar section headings, grouped themed
+  range/parameter/series/view/copy section cards, read-only plot
   variable label, editable numeric range-bound fields (accessible names `Plot
   <var> lower bound`/`upper bound`, inline errors, **Reset range**, symbolic
   read-only note), wrapped narrow controls, native focusable/keyboard-
@@ -684,7 +685,11 @@ labelled exact; unsupported backends show `unsupported / not computed` rather
 than `numeric`.
 
 Expression-bearing cards and rows expose **Copy** and, only when the text parses
-in friendly syntax, **Insert** (editor only, no auto-evaluation); tables and
+in friendly syntax, **Insert** (editor only, no auto-evaluation); Inspect
+formulas are typeset through the shared `MathRenderer` (unparseable or
+unrasterizable formulas fall back to monospace) while Copy/Insert remain, and
+the Inspect window, its full plot window, and the interactive plot window use
+framed headers and styled grouped section cards. Tables and
 summaries expose Copy/CSV/text actions (roots, stationary, limits, intervals,
 notable values, multivariable, provenance). The plot window copy confirmation is
 shown in both the Inspect window and the separate plot window. Pending/cancel/
@@ -706,6 +711,23 @@ only, never launch real CAS); gated real-backend coverage lives in
 `docs/guide/getting-started.md`, `docs/guide/browser-settings-export.md`,
 `docs/guide/backends.md`, `docs/guide/development.md`, `README.md`, and the Help
 `inspect` entry with drift tests in `src/help/guide_tests.rs`.
+
+## Result text sizing and steps output
+
+`src/app/result_card.rs` `outcome_view` renders completed `Outcome::Value`
+math with unbounded `preview::math_or_fallback` in Desk result cards
+(`compact_failure == false`), so multi-line `steps(...)` and other value math
+keep normal result text size instead of shrinking to a plot-height cap. Rail
+history cards (`compact_failure == true`) keep
+`preview::math_or_fallback_limited` with the compact height cap so fixed-height
+rows stay bounded. Typeset math images expose their fallback text (or LaTeX
+when the fallback is empty) as image `alt_text` and hover tooltip/accessible
+description in `src/app/preview.rs`. Behavior truth lives in
+`src/app/mod_tests.rs`
+(`desk_value_math_is_not_height_capped_while_rail_value_math_stays_bounded`,
+`typeset_math_preview_exposes_accessible_alt_text_and_tooltip`); docs truth
+lives in `docs/guide/calculus-and-steps.md`, `docs/guide/getting-started.md`,
+and `docs/guide/browser-settings-export.md`.
 
 ## Result cache and startup prewarm (issue #131)
 
@@ -770,12 +792,16 @@ Fast tests never launch real CAS and live in `src/formulas/tests.rs`,
 
 ## Build and test
 
+Always run Cargo with all available CPU threads: prefix every compile/test/clippy
+invocation with `CARGO_BUILD_JOBS=$(nproc)` (or pass `-j "$(nproc)"`), including
+targeted tests and subagent runs. Do not leave Cargo on its default job limit.
+
 Fast default suite (routine development; does not launch real Sage, SymPy, Maxima, Qalculate!, PARI/GP `gp`, GNU Octave `octave-cli`, or Julia `julia`; includes `cli_version`, `cli_stdio`, and `cli_serve`):
 
-- `cargo build`
-- `cargo test`
+- `CARGO_BUILD_JOBS=$(nproc) cargo build`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test`
 - `cargo fmt --all -- --check`
-- `cargo clippy --all-targets -- -D warnings`
+- `CARGO_BUILD_JOBS=$(nproc) cargo clippy --all-targets -- -D warnings`
 
 Full suite (real Sage, SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia integration tests; required before commit/merge/PR —
 interpreter startup dominates test time, so the default `cargo test` gates the
@@ -795,22 +821,22 @@ suite never launches `qalc`, `gp`, `octave-cli`, or `julia`):
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features julia-tests`
 - `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests`
 - `cargo fmt --all -- --check`
-- `cargo clippy --all-targets --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -D warnings`
+- `CARGO_BUILD_JOBS=$(nproc) cargo clippy --all-targets --offline --features sage-tests,sympy-tests,maxima-tests,qalculate-tests,pari-tests,octave-tests,julia-tests -- -D warnings`
 
 Targeted real-Sage, SymPy, Maxima, Qalculate!, PARI/GP, GNU Octave, and Julia runs:
 
-- `cargo test --offline --test cli_stdio`
-- `cargo test --offline --test cli_serve`
-- `cargo test --offline --test worker_protocol --features sage-tests`
-- `cargo test --offline --test sage_bridge --features sage-tests`
-- `cargo test --offline --test cli_sage --features sage-tests`
-- `cargo test --offline --test sympy_backend --features sympy-tests`
-- `cargo test --offline --test cli_sympy --features sympy-tests`
-- `cargo test --offline --test maxima_backend --features maxima-tests`
-- `cargo test --offline --test qalculate_backend --features qalculate-tests`
-- `cargo test --offline --test pari_backend --features pari-tests`
-- `cargo test --offline --test octave_backend --features octave-tests`
-- `cargo test --offline --test julia_backend --features julia-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --test cli_stdio`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --test cli_serve`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --test worker_protocol --features sage-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --test sage_bridge --features sage-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --test cli_sage --features sage-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --test sympy_backend --features sympy-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --test cli_sympy --features sympy-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --test maxima_backend --features maxima-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --test qalculate_backend --features qalculate-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --test pari_backend --features pari-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --test octave_backend --features octave-tests`
+- `CARGO_BUILD_JOBS=$(nproc) cargo test --offline --test julia_backend --features julia-tests`
 
 ## Execution pipeline
 

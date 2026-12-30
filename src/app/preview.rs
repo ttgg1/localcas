@@ -35,6 +35,11 @@ fn show_math_limited(
     style: &MathStyle,
     max_height: f32,
 ) -> egui::Rect {
+    let accessible_text = if fallback.trim().is_empty() {
+        latex
+    } else {
+        fallback
+    };
     match renderer.request(latex, style) {
         MathTextureState::Ready(texture) => {
             let max_width = ui.available_width().max(1.0);
@@ -44,22 +49,22 @@ fn show_math_limited(
                 max_width,
                 max_height,
             );
-            ui.add(egui::Image::from_texture(&texture).fit_to_exact_size(desired))
-                .rect
+            ui.add(
+                egui::Image::from_texture(&texture)
+                    .fit_to_exact_size(desired)
+                    .alt_text(accessible_text),
+            )
+            .on_hover_text(accessible_text)
+            .rect
         }
         MathTextureState::Pending => ui.weak("Typesetting…").rect,
         MathTextureState::Failed => {
-            let text = if fallback.trim().is_empty() {
-                latex
-            } else {
-                fallback
-            };
             ui.add(
-                egui::Label::new(egui::RichText::new(text).monospace())
+                egui::Label::new(egui::RichText::new(accessible_text).monospace())
                     .truncate()
                     .show_tooltip_when_elided(false),
             )
-            .on_hover_text(text)
+            .on_hover_text(accessible_text)
             .rect
         }
     }
